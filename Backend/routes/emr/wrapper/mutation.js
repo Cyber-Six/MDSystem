@@ -1015,7 +1015,7 @@ const Mutation = {
     const params = appliances.flatMap(a => [a.name, a.archable, a.description, user.id]);
 
     const query = `
-      INSERT INTO "OralApplianceCatalog" (name, archable, description, created_by)
+      INSERT INTO "oralApplianceCatalog" (name, archable, description, created_by)
       VALUES ${values}
       ON CONFLICT (name) DO NOTHING
       RETURNING *;
@@ -1148,11 +1148,11 @@ const Mutation = {
     ]);
 
     const query = `
-      UPDATE "OralApplianceCatalog" AS oac
+      UPDATE "oralApplianceCatalog" AS oac
       SET name        = COALESCE(v.name, oac.name),
           description = COALESCE(v.description, oac.description),
           archable    = COALESCE(v.archable, oac.archable),
-          isActive    = COALESCE(v.isActive, oac.isActive)
+          "isActive"  = COALESCE(v.isActive, oac."isActive")
       FROM (VALUES ${values}) AS v(id, name, description, archable, isActive)
       WHERE oac.id = v.id
       RETURNING oac.*;
