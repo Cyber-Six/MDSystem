@@ -2,7 +2,7 @@
 
 ## Record catalog administration
 
-Administrators can manage school programs, allergens, vaccines, hospitalization conditions, operations, medications, and oral appliances under Management → Service Management. The staff server exposes `/documents/service-catalogs/:kind` for listing and creation and `/documents/service-catalogs/:kind/:id` for renaming and deletion; every operation requires medical administrator access. Deletion is rejected when a database foreign key references the entry. Existing patient-facing custom-choice workflows remain available. Renaming an entry changes its displayed name wherever that shared entry is used.
+Administrators can manage school programs, allergens, vaccines, hospitalization conditions, operations, medications, and oral appliances under Management → Service Management. The staff server exposes `/documents/service-catalogs/:kind` for listing and creation and `/documents/service-catalogs/:kind/:id` for renaming and deletion; every operation requires medical administrator access. Deletion is rejected when a database foreign key references the entry. Patient forms select vaccines from the managed catalog; staff administrators add missing vaccines in Service Management. Other patient-facing custom-choice workflows remain available. Renaming an entry changes its displayed name wherever that shared entry is used.
 
 ## OB-GYN form fields
 

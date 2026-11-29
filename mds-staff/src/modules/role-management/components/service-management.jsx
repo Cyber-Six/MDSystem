@@ -9,6 +9,7 @@ export default function ServiceManagement() {
   const [labels, setLabels] = useState([]);
   const [label, setLabel] = useState('');
   const [description, setDescription] = useState('');
+  const [page, setPage] = useState(1);
   const [editingId, setEditingId] = useState(null);
   const [editLabel, setEditLabel] = useState('');
   const [editDescription, setEditDescription] = useState('');
@@ -18,6 +19,16 @@ export default function ServiceManagement() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteError, setDeleteError] = useState('');
   const deleteDialog = useRef(null);
+  const pageSize = 10;
+  const normalizedLabel = label.trim().replace(/\s+/g, ' ').toLowerCase();
+  const filteredLabels = normalizedLabel
+    ? labels.filter(item => item.label.replace(/\s+/g, ' ').toLowerCase().includes(normalizedLabel))
+    : labels;
+  const exactMatchExists = normalizedLabel
+    ? labels.some(item => item.label.trim().replace(/\s+/g, ' ').toLowerCase() === normalizedLabel)
+    : false;
+  const pageCount = Math.max(1, Math.ceil(filteredLabels.length / pageSize));
+  const visibleLabels = filteredLabels.slice((page - 1) * pageSize, page * pageSize);
 
   useEffect(() => {
     const dialog = deleteDialog.current;
@@ -34,6 +45,7 @@ export default function ServiceManagement() {
         return;
       }
       setLabels(response.data.labels);
+      setPage(1);
       setReady(true);
       setError('');
     } catch (err) {
@@ -52,6 +64,7 @@ export default function ServiceManagement() {
       await axiosRequest.post('/documents/service-labels', { label, description });
       setLabel('');
       setDescription('');
+      setPage(1);
       await load();
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to add the label.');
@@ -89,6 +102,7 @@ export default function ServiceManagement() {
     try {
       await axiosRequest.delete(`/documents/service-labels/${deleteTarget.id}`);
       setDeleteTarget(null);
+      setPage(1);
       await load();
     } catch (err) {
       setDeleteError(err.response?.data?.message || 'Unable to delete the label. Please try again.');
@@ -107,25 +121,29 @@ export default function ServiceManagement() {
       <div><h4 className="text-sm font-semibold text-secondary-900 dark:text-white">Add a document label</h4><p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">Give the document type a name and description.</p></div>
       <div className="grid gap-4 md:grid-cols-2">
       <div>
-        <label htmlFor="service-label" className={fieldLabelClassName}>Label name</label>
-        <input id="service-label" value={label} onChange={event => setLabel(event.target.value)} maxLength={250} required placeholder="e.g. Laboratory results" className={fieldClassName} />
+        <label htmlFor="service-label" className={fieldLabelClassName}>Search or add label</label>
+        <input id="service-label" value={label} onChange={event => { setLabel(event.target.value); setPage(1); }} maxLength={250} required placeholder="Type a document label" className={fieldClassName} />
       </div>
       <div>
         <label htmlFor="service-description" className={fieldLabelClassName}>Description</label>
-        <textarea id="service-description" value={description} onChange={event => setDescription(event.target.value)} maxLength={2000} required rows={2} placeholder="What is this document used for?" className={fieldClassName} />
+        <textarea id="service-description" value={description} onChange={event => setDescription(event.target.value)} maxLength={2000} required={!exactMatchExists} rows={2} placeholder="What is this document used for?" className={fieldClassName} />
       </div>
       </div>
       <div className="flex justify-end">
-      <button type="submit" disabled={busy || !ready || !label.trim() || !description.trim()} className={`min-h-11 cursor-pointer rounded bg-primary-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:bg-neutral-400 disabled:text-neutral-700 dark:disabled:bg-neutral-700 dark:disabled:text-neutral-400 ${focusClassName}`}>Add label</button>
+      <button type="submit" disabled={busy || !ready || !label.trim() || !description.trim() || exactMatchExists} className={`min-h-11 cursor-pointer rounded bg-primary-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:bg-neutral-400 disabled:text-neutral-700 dark:disabled:bg-neutral-700 dark:disabled:text-neutral-400 ${focusClassName}`}>{exactMatchExists ? 'Already exists' : 'Add label'}</button>
       </div>
     </form>
+
+    {ready && normalizedLabel && <p className="-mt-4 text-xs text-secondary-500 dark:text-neutral-400" aria-live="polite">
+      {exactMatchExists ? 'This label already exists. Use Edit to change its details.' : 'New label name'}
+    </p>}
 
     {error && <p role="alert" className="text-sm text-error-700 dark:text-error-400">{error}</p>}
     {ready && labels.some(item => !Number.isInteger(item.recordCount)) && <p role="status" className="rounded-lg border border-neutral-300 bg-neutral-50 p-3 text-sm text-secondary-700 dark:border-neutral-600 dark:bg-neutral-900/40 dark:text-neutral-200">Record counts are unavailable from the connected staff server. Update or restart the server, then reload this page.</p>}
     <section aria-labelledby="document-label-list">
-    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><div><h4 id="document-label-list" className="text-sm font-semibold text-secondary-900 dark:text-white">Available labels</h4><p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">Labels linked to patient documents cannot be deleted.</p></div>{ready && <span className="text-xs font-medium text-secondary-500 dark:text-neutral-400">{labels.length} {labels.length === 1 ? 'label' : 'labels'}</span>}</div>
+    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><div><h4 id="document-label-list" className="text-sm font-semibold text-secondary-900 dark:text-white">Available labels</h4><p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">Labels linked to patient documents cannot be deleted.</p></div>{ready && <span className="text-xs font-medium text-secondary-500 dark:text-neutral-400">{filteredLabels.length ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, filteredLabels.length)} of ${filteredLabels.length}` : '0'} {filteredLabels.length === 1 ? 'label' : 'labels'}</span>}</div>
     <ul className="overflow-hidden rounded-xl border border-neutral-200 divide-y divide-neutral-200 dark:border-neutral-700 dark:divide-neutral-700">
-      {labels.map(item => <li key={item.id} className="p-4">
+      {visibleLabels.map(item => <li key={item.id} className="p-4">
         {editingId === item.id ? (
           <form onSubmit={event => saveEdit(event, item)} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end">
             <div>
@@ -156,7 +174,12 @@ export default function ServiceManagement() {
         )}
       </li>)}
     </ul>
-    {ready && !labels.length && <p className="py-6 text-center text-sm text-secondary-500 dark:text-neutral-400">No document labels yet. Add one above to get started.</p>}
+    {ready && !visibleLabels.length && <p className="py-6 text-center text-sm text-secondary-500 dark:text-neutral-400">{normalizedLabel ? 'No labels match your search. Add this label if it is new.' : 'No document labels yet. Add one above to get started.'}</p>}
+    {ready && pageCount > 1 && <nav aria-label="Document label pages" className="mt-3 flex items-center justify-center gap-3">
+      <button type="button" disabled={page === 1} onClick={() => setPage(current => Math.max(1, current - 1))} className="min-h-9 rounded-lg border border-neutral-300 px-3 text-sm font-medium text-secondary-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-800">Previous</button>
+      <span className="text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">Page {page} of {pageCount}</span>
+      <button type="button" disabled={page === pageCount} onClick={() => setPage(current => Math.min(pageCount, current + 1))} className="min-h-9 rounded-lg border border-neutral-300 px-3 text-sm font-medium text-secondary-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-800">Next</button>
+    </nav>}
     </section>
     <dialog ref={deleteDialog} onCancel={event => { event.preventDefault(); if (!busy) setDeleteTarget(null); }} aria-labelledby="delete-label-title" aria-describedby="delete-label-description" className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-neutral-200 bg-white p-0 text-secondary-900 shadow-2xl backdrop:bg-black/60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white">
       <div className="p-6">

@@ -32,7 +32,7 @@ Staff endpoints require medical authentication and patient-scoped document view 
 
 The staff router also exposes generated-document template, preview, generation, listing, and download routes. See [analytics and documents](analytics.md) and the router for their current contracts.
 
-Document labels are managed through admin-only `GET`, `POST`, `PUT /service-labels/:id`, and `DELETE /service-labels/:id` endpoints on the staff router. New labels require a name (up to 250 characters) and description (up to 2,000 characters); older labels may have no description. The list reports `recordCount`, the number of linked `patientRawDocument` rows across all statuses. Delete returns 409 if any such row references the label. The description column is added by `schemas/migrations/20261129_document_label_description.psql`.
+Document labels are managed through admin-only `GET`, `POST`, `PUT /service-labels/:id`, and `DELETE /service-labels/:id` endpoints on the staff router. New labels require a name (up to 250 characters) and description (up to 2,000 characters); older labels may have no description. The list reports `recordCount`, the number of linked `patientRawDocument` rows across all statuses. Delete returns 409 if any such row references the label. Fresh Compose initialization applies `schemas/migrations/20261129_document_label_description.psql`. Existing databases are not migrated by routine app deployments; back up the target database, then apply the migration once with `docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' < schemas/migrations/20261129_document_label_description.psql`.
 
 ## Storage, concurrency, and notifications
 

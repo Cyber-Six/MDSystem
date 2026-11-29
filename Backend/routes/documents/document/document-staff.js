@@ -117,7 +117,17 @@ router.post('/service-labels', jwtProtect('medical'), async (req, res) => {
     await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'CREATE_DOCUMENT_LABEL', details: JSON.stringify(result.rows[0]), changedBy: 'Medical' });
     await client.query('COMMIT');
     return res.status(201).json({ success: true, label: result.rows[0] });
-  } catch (err) { if (client) await client.query('ROLLBACK'); logger.error('Failed to create document label', { error: err.message }); return res.status(500).json({ error: 'CREATE_FAILED' }); }
+  } catch (err) {
+    if (client) await client.query('ROLLBACK');
+    logger.error('Failed to create document label', { error: err.message });
+    if (err.code === '42703' && err.message?.includes('description')) {
+      return res.status(503).json({
+        error: 'DOCUMENT_LABEL_SCHEMA_REQUIRED',
+        message: 'Document label database setup is missing. Apply schemas/migrations/20261129_document_label_description.psql, then retry.',
+      });
+    }
+    return res.status(500).json({ error: 'CREATE_FAILED' });
+  }
   finally { if (client) client.release(); }
 });
 
