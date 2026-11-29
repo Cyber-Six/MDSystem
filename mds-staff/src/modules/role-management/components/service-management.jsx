@@ -1,12 +1,30 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
+
+const fieldClassName = 'w-full min-h-11 rounded border border-neutral-300 bg-white px-3 py-2 text-base text-secondary-900 placeholder:text-secondary-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/40 sm:text-sm dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:placeholder:text-neutral-500';
+const fieldLabelClassName = 'mb-1 block text-sm font-medium text-secondary-700 dark:text-neutral-200';
+const focusClassName = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500';
 
 export default function ServiceManagement() {
   const [labels, setLabels] = useState([]);
   const [label, setLabel] = useState('');
+  const [description, setDescription] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [editLabel, setEditLabel] = useState('');
+  const [editDescription, setEditDescription] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
+  const deleteDialog = useRef(null);
+
+  useEffect(() => {
+    const dialog = deleteDialog.current;
+    if (deleteTarget && dialog && !dialog.open) dialog.showModal();
+    if (!deleteTarget && dialog?.open) dialog.close();
+  }, [deleteTarget]);
+
   const load = useCallback(async () => {
     try {
       const response = await axiosRequest.get('/documents/service-labels');
@@ -18,30 +36,141 @@ export default function ServiceManagement() {
       setLabels(response.data.labels);
       setReady(true);
       setError('');
-    } catch (err) { setReady(false); setError(err.response?.data?.message || 'Unable to load document labels.'); }
+    } catch (err) {
+      setReady(false);
+      setError(err.response?.data?.message || 'Unable to load document labels.');
+    }
   }, []);
+
   useEffect(() => { load(); }, [load]);
+
   const create = async (event) => {
-    event.preventDefault(); setBusy(true); setError('');
-    try { await axiosRequest.post('/documents/service-labels', { label }); setLabel(''); await load(); }
-    catch (err) { setError(err.response?.data?.message || 'Unable to add the label.'); }
-    finally { setBusy(false); }
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await axiosRequest.post('/documents/service-labels', { label, description });
+      setLabel('');
+      setDescription('');
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to add the label.');
+    } finally {
+      setBusy(false);
+    }
   };
-  const remove = async (item) => {
-    if (!window.confirm(`Delete the document label "${item.label}"?`)) return;
-    setBusy(true); setError('');
-    try { await axiosRequest.delete(`/documents/service-labels/${item.id}`); await load(); }
-    catch (err) { setError(err.response?.data?.message || 'Unable to delete the label.'); }
-    finally { setBusy(false); }
+
+  const startEdit = (item) => {
+    setEditingId(item.id);
+    setEditLabel(item.label || '');
+    setEditDescription(item.description || '');
+    setError('');
   };
-  return <div className="space-y-4">
-    <div><h3 className="text-base font-semibold text-secondary-900 dark:text-white">Document labels</h3><p className="text-sm text-secondary-500 dark:text-neutral-400">Manage reusable labels staff can request from patients. Labels already used by patient documents cannot be deleted.</p></div>
-    <form onSubmit={create} className="flex flex-wrap items-end gap-2">
-      <div className="flex-1 min-w-48"><label htmlFor="service-label" className="block text-sm font-medium mb-1">New document label</label><input id="service-label" value={label} onChange={e => setLabel(e.target.value)} maxLength={250} required className="w-full rounded border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 px-3 py-2" /></div>
-      <button disabled={busy || !ready || !label.trim()} className="rounded bg-primary-500 px-4 py-2 text-white disabled:opacity-50">Add label</button>
+
+  const saveEdit = async (event, item) => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await axiosRequest.put(`/documents/service-labels/${item.id}`, { label: editLabel, description: editDescription });
+      setEditingId(null);
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to update the label.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!deleteTarget || busy) return;
+    setBusy(true);
+    setDeleteError('');
+    try {
+      await axiosRequest.delete(`/documents/service-labels/${deleteTarget.id}`);
+      setDeleteTarget(null);
+      await load();
+    } catch (err) {
+      setDeleteError(err.response?.data?.message || 'Unable to delete the label. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <div className="max-w-6xl space-y-6">
+    <div>
+      <h3 className="text-base font-semibold text-secondary-900 dark:text-white">Document labels</h3>
+      <p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">Manage the document types staff can request from patients.</p>
+    </div>
+
+    <form onSubmit={create} className="space-y-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4 sm:p-5 dark:border-neutral-700 dark:bg-neutral-900/40">
+      <div><h4 className="text-sm font-semibold text-secondary-900 dark:text-white">Add a document label</h4><p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">Give the document type a name and description.</p></div>
+      <div className="grid gap-4 md:grid-cols-2">
+      <div>
+        <label htmlFor="service-label" className={fieldLabelClassName}>Label name</label>
+        <input id="service-label" value={label} onChange={event => setLabel(event.target.value)} maxLength={250} required placeholder="e.g. Laboratory results" className={fieldClassName} />
+      </div>
+      <div>
+        <label htmlFor="service-description" className={fieldLabelClassName}>Description</label>
+        <textarea id="service-description" value={description} onChange={event => setDescription(event.target.value)} maxLength={2000} required rows={2} placeholder="What is this document used for?" className={fieldClassName} />
+      </div>
+      </div>
+      <div className="flex justify-end">
+      <button type="submit" disabled={busy || !ready || !label.trim() || !description.trim()} className={`min-h-11 cursor-pointer rounded bg-primary-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:bg-neutral-400 disabled:text-neutral-700 dark:disabled:bg-neutral-700 dark:disabled:text-neutral-400 ${focusClassName}`}>Add label</button>
+      </div>
     </form>
+
     {error && <p role="alert" className="text-sm text-error-700 dark:text-error-400">{error}</p>}
-    <ul className="divide-y divide-neutral-200 dark:divide-neutral-700">{labels.map(item => <li key={item.id} className="flex items-center justify-between gap-3 py-3"><span>{item.label}</span><button type="button" disabled={busy} onClick={() => remove(item)} className="rounded px-3 py-2 text-sm text-error-700 dark:text-error-400 hover:bg-error-50 disabled:opacity-50" aria-label={`Delete ${item.label}`}>Delete</button></li>)}</ul>
-    {!labels.length && !error && <p className="text-sm text-secondary-500">No document labels found.</p>}
+    {ready && labels.some(item => !Number.isInteger(item.recordCount)) && <p role="status" className="rounded-lg border border-neutral-300 bg-neutral-50 p-3 text-sm text-secondary-700 dark:border-neutral-600 dark:bg-neutral-900/40 dark:text-neutral-200">Record counts are unavailable from the connected staff server. Update or restart the server, then reload this page.</p>}
+    <section aria-labelledby="document-label-list">
+    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><div><h4 id="document-label-list" className="text-sm font-semibold text-secondary-900 dark:text-white">Available labels</h4><p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">Labels linked to patient documents cannot be deleted.</p></div>{ready && <span className="text-xs font-medium text-secondary-500 dark:text-neutral-400">{labels.length} {labels.length === 1 ? 'label' : 'labels'}</span>}</div>
+    <ul className="overflow-hidden rounded-xl border border-neutral-200 divide-y divide-neutral-200 dark:border-neutral-700 dark:divide-neutral-700">
+      {labels.map(item => <li key={item.id} className="p-4">
+        {editingId === item.id ? (
+          <form onSubmit={event => saveEdit(event, item)} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end">
+            <div>
+              <label htmlFor={`edit-label-${item.id}`} className="mb-1 block text-sm font-medium text-secondary-700 dark:text-neutral-200">Label</label>
+              <input id={`edit-label-${item.id}`} value={editLabel} onChange={event => setEditLabel(event.target.value)} maxLength={250} required className={fieldClassName} />
+            </div>
+            <div>
+              <label htmlFor={`edit-description-${item.id}`} className="mb-1 block text-sm font-medium text-secondary-700 dark:text-neutral-200">Description</label>
+              <textarea id={`edit-description-${item.id}`} value={editDescription} onChange={event => setEditDescription(event.target.value)} maxLength={2000} rows={2} className={fieldClassName} />
+            </div>
+            <div className="flex gap-2">
+              <button type="submit" disabled={busy || !editLabel.trim()} className={`min-h-11 cursor-pointer rounded bg-primary-500 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50 ${focusClassName}`}>Save</button>
+              <button type="button" disabled={busy} onClick={() => setEditingId(null)} className={`min-h-11 cursor-pointer rounded border border-neutral-300 px-3 py-2 text-sm font-medium text-secondary-700 transition-colors hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-700 ${focusClassName}`}>Cancel</button>
+            </div>
+          </form>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-medium text-secondary-900 dark:text-white">{item.label}</p>
+              <p className="mt-1 whitespace-pre-wrap break-words text-sm text-secondary-500 dark:text-neutral-400">{item.description || 'No description provided'}</p>
+              <p className="mt-2 text-xs font-medium text-secondary-600 dark:text-neutral-300">{Number.isInteger(item.recordCount) ? `${item.recordCount} linked ${item.recordCount === 1 ? 'record' : 'records'}` : 'Record count unavailable'}</p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <button type="button" disabled={busy} onClick={() => startEdit(item)} className={`min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-medium text-primary-700 transition-colors hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-primary-300 dark:hover:bg-primary-900/20 ${focusClassName}`}>Edit</button>
+              <button type="button" disabled={busy} onClick={() => { setDeleteError(''); setDeleteTarget(item); }} aria-label={`Delete ${item.label}`} className={`min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-medium text-error-700 transition-colors hover:bg-error-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-error-400 dark:hover:bg-error-900/20 ${focusClassName}`}>Delete</button>
+            </div>
+          </div>
+        )}
+      </li>)}
+    </ul>
+    {ready && !labels.length && <p className="py-6 text-center text-sm text-secondary-500 dark:text-neutral-400">No document labels yet. Add one above to get started.</p>}
+    </section>
+    <dialog ref={deleteDialog} onCancel={event => { event.preventDefault(); if (!busy) setDeleteTarget(null); }} aria-labelledby="delete-label-title" aria-describedby="delete-label-description" className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-neutral-200 bg-white p-0 text-secondary-900 shadow-2xl backdrop:bg-black/60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white">
+      <div className="p-6">
+        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-error-50 text-error-700 dark:bg-error-900/30 dark:text-error-400" aria-hidden="true">
+          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3" /></svg>
+        </div>
+        <h2 id="delete-label-title" className="text-lg font-semibold">Delete document label?</h2>
+        <p id="delete-label-description" className="mt-2 break-words text-sm leading-relaxed text-secondary-600 dark:text-neutral-300">Delete <strong className="text-secondary-900 dark:text-white">{deleteTarget?.label}</strong>? Labels linked to patient documents cannot be deleted.</p>
+        {deleteError && <p role="alert" className="mt-4 rounded-lg border border-error-200 bg-error-50 p-3 text-sm text-error-700 dark:border-error-800 dark:bg-error-900/20 dark:text-error-400">{deleteError}</p>}
+      </div>
+      <div className="flex justify-end gap-3 border-t border-neutral-200 px-6 py-4 dark:border-neutral-700">
+        <button type="button" autoFocus disabled={busy} onClick={() => setDeleteTarget(null)} className={`min-h-11 rounded-lg border border-neutral-300 px-4 text-sm font-medium text-secondary-700 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-700 ${focusClassName}`}>Cancel</button>
+        <button type="button" disabled={busy} onClick={remove} className={`min-h-11 rounded-lg bg-error-600 px-4 text-sm font-semibold text-white hover:bg-error-700 disabled:opacity-50 ${focusClassName}`}>{busy ? 'Deleting…' : 'Delete label'}</button>
+      </div>
+    </dialog>
   </div>;
 }

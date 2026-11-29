@@ -28,7 +28,11 @@ const RoleManagementPage = () => {
   const [activeSection, setActiveSection] = useState(() => (
     readPersistedViewState(ROLE_MANAGEMENT_SECTION_STORAGE_KEY, 'staff', isRoleManagementSection)
   ));
-  const { refetch: refetchPermissions } = usePermissions();
+  const { refetch: refetchPermissions, isAdmin, isLoading } = usePermissions();
+
+  useEffect(() => {
+    if (!isLoading && !isAdmin && activeModule === 'services') setActiveModule('roles');
+  }, [activeModule, isAdmin, isLoading]);
 
   useEffect(() => {
     if (!isRoleManagementModule(activeModule)) return;
@@ -43,7 +47,7 @@ const RoleManagementPage = () => {
   const modules = [
     { id: 'roles', label: 'Role Management', icon: 'shield' },
     { id: 'users', label: 'User Management', icon: 'users' },
-    { id: 'services', label: 'Service Management', icon: 'patients' },
+    ...(isAdmin ? [{ id: 'services', label: 'Service Management', icon: 'patients' }] : []),
   ];
 
   const sections = [
@@ -138,7 +142,7 @@ const RoleManagementPage = () => {
           <UserManagement />
         </div>
       )}
-      {activeModule === 'services' && <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700 p-5"><ServiceManagement /></div>}
+      {activeModule === 'services' && isAdmin && !isLoading && <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700 p-5"><ServiceManagement /></div>}
     </div>
   );
 };

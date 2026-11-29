@@ -514,7 +514,7 @@ router.get('/requests', jwtProtect("patient"), checkCredentialsStatus, async (re
 
     // Get all submissions for this patient, grouped by document tag
     const result = await db.query(
-      `SELECT rdt.id, rdt.label, rdt."isActive",
+      `SELECT rdt.id, rdt.label, rdt.description, rdt."isActive",
               prd.id as "submissionId", prd.status, prd.file,
               prd."notes",
               prd."recordedBy", prd."created_at" as "submittedAt",
@@ -536,6 +536,7 @@ router.get('/requests', jwtProtect("patient"), checkCredentialsStatus, async (re
         docMap.set(row.id, {
           id: row.id,
           label: row.label,
+          description: row.description,
           isActive: row.isActive,
           submission: null,
           rejectedSubmissions: [],

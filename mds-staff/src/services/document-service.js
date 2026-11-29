@@ -41,8 +41,9 @@ export const getRequiredDocuments = async (patientId) => {
   return response.data.documents;
 };
 
-export const createCustomDocumentRequest = async (patientId, label, notes = null) => {
-  const response = await axiosRequest.post('/documents/required/custom', { patientId, label, notes });
+// Kept for older staff clients; new labels are managed in Service Management.
+export const createCustomDocumentRequest = async (patientId, label, notes = null, description = '') => {
+  const response = await axiosRequest.post('/documents/required/custom', { patientId, label, notes, description });
   if (!response.data?.success) throw new Error(response.data?.message || 'Failed to create document request');
   return response.data;
 };
