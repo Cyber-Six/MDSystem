@@ -93,9 +93,9 @@ router.delete('/service-catalogs/:kind/:id', jwtProtect('medical'), async (req, 
 router.get('/service-labels', jwtProtect('medical'), async (req, res) => {
   try {
     if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ error: 'FORBIDDEN' });
-    const result = await db.query(`SELECT t.id, t.label, t.description, COUNT(p.id)::int AS "recordCount"
+    const result = await db.query(`SELECT t.id, t.label, to_jsonb(t)->>'description' AS description, COUNT(p.id)::int AS "recordCount"
       FROM "rawDocumentTag" t LEFT JOIN "patientRawDocument" p ON p."documentTagId" = t.id
-      WHERE t."isActive" = true GROUP BY t.id, t.label, t.description ORDER BY lower(t.label), t.id`);
+      WHERE t."isActive" = true GROUP BY t.id, t.label ORDER BY lower(t.label), t.id`);
     return res.json({ success: true, labels: result.rows });
   } catch (err) { logger.error('Failed to list document labels', { error: err.message }); return res.status(500).json({ error: 'FETCH_FAILED' }); }
 });

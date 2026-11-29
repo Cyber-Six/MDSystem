@@ -8,8 +8,9 @@ const catalogs = [
 ];
 const field = 'w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-secondary-900 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-900 dark:text-white';
 
-export default function RecordCatalogManagement() {
-  const [kind, setKind] = useState('programs');
+export default function RecordCatalogManagement({ catalogType = 'catalogs' }) {
+  const choices = catalogType === 'programs' ? catalogs.slice(0, 1) : catalogs.slice(1);
+  const [kind, setKind] = useState(() => catalogType === 'programs' ? 'programs' : catalogs[1][0]);
   const [items, setItems] = useState([]);
   const [name, setName] = useState('');
   const [archable, setArchable] = useState(false);
@@ -29,6 +30,8 @@ export default function RecordCatalogManagement() {
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
   }, [kind]);
+
+  useEffect(() => { setKind(choices[0][0]); }, [catalogType]);
 
   useEffect(() => {
     if (pendingDelete && !dialog.current.open) dialog.current.showModal();
@@ -55,10 +58,10 @@ export default function RecordCatalogManagement() {
     finally { setBusy(false); }
   };
 
-  return <section className="mt-8 max-w-6xl border-t border-neutral-200 pt-6 dark:border-neutral-700">
-    <h3 className="text-base font-semibold text-secondary-900 dark:text-white">Record catalogs</h3>
-    <p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">Manage choices used in patient records. Entries linked to records cannot be deleted.</p>
-    <div className="mt-4 max-w-sm"><label htmlFor="record-catalog" className="mb-1 block text-sm font-medium text-secondary-700 dark:text-neutral-200">Catalog</label><select id="record-catalog" value={kind} disabled={busy} onChange={e => setKind(e.target.value)} className={field}>{catalogs.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+  return <section className="max-w-6xl">
+    <h3 className="text-base font-semibold text-secondary-900 dark:text-white">{catalogType === 'programs' ? 'School programs' : 'Record catalogs'}</h3>
+    <p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">{catalogType === 'programs' ? 'Manage the programs patients can select in their school information.' : 'Manage the other choices available in patient medical and dental records.'} Entries linked to records cannot be deleted.</p>
+    {choices.length > 1 && <div className="mt-4 max-w-sm"><label htmlFor="record-catalog" className="mb-1 block text-sm font-medium text-secondary-700 dark:text-neutral-200">Catalog</label><select id="record-catalog" value={kind} disabled={busy} onChange={e => setKind(e.target.value)} className={field}>{choices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>}
     <form onSubmit={save} className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-700 dark:bg-neutral-900/40">
       <div className="min-w-48 flex-1"><label htmlFor="catalog-name" className="mb-1 block text-sm font-medium text-secondary-700 dark:text-neutral-200">{editing ? 'Edit name' : 'New name'}</label><input id="catalog-name" value={name} onChange={e => setName(e.target.value)} maxLength={kind === 'appliances' ? 50 : 100} required className={field} /></div>
       {kind === 'appliances' && !editing && <label className="flex min-h-10 items-center gap-2 text-sm text-secondary-700 dark:text-neutral-200"><input type="checkbox" checked={archable} onChange={e => setArchable(e.target.checked)} /> Specify upper or lower arch</label>}
