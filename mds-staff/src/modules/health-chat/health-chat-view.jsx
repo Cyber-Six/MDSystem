@@ -1,7 +1,8 @@
 import React, { useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { RefreshCw, Stethoscope } from 'lucide-react';
-import { HealthChatProvider, useHealthChat } from './context/health-chat-context';
+import { HealthChatProvider } from './context/health-chat-context';
+import { useHealthChat } from './context/health-chat-store';
 import { useHealthChatSocket } from './hooks/use-health-chat-socket';
 import FilterTabs from './components/filter-tabs';
 import PatientList from './components/patient-list';

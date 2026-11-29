@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { useHealthChat } from '../context/health-chat-context';
+import { useHealthChat } from '../context/health-chat-store';
 import PatientListItem from './patient-list-item';
 
 const PatientList = () => {
@@ -21,27 +21,24 @@ const PatientList = () => {
   const scrollContainerRef = useRef(null);
   const loadMoreSentinelRef = useRef(null);
 
-  // Which statuses each filter bucket covers
-  const FILTER_STATUS_MAP = {
-    active:  ['Ongoing'],
-    pending: ['Open'],
-    archive: ['Closed', 'Expired'],
-  };
-
-  // Build the full set of statuses the current filters allow
-  const allowedStatuses = new Set(
-    (selectedFilters || []).flatMap(f => FILTER_STATUS_MAP[f] || [])
-  );
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    update();
+    const timer = setInterval(update, 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Filter tickets by effective status (expiresAt-aware)
-  const now = Date.now();
-  const visibleTickets = tickets.filter(ticket => {
-    const effectiveStatus =
-      ticket.status === 'Ongoing' && ticket.expiresAt && new Date(ticket.expiresAt).getTime() < now
-        ? 'Expired'
-        : ticket.status;
-    return allowedStatuses.has(effectiveStatus);
-  });
+  const visibleTickets = useMemo(() => {
+    const filterStatuses = { active: ['Ongoing'], pending: ['Open'], archive: ['Closed', 'Expired'] };
+    const allowedStatuses = new Set((selectedFilters || []).flatMap(f => filterStatuses[f] || []));
+    return tickets.filter(ticket => {
+      const effectiveStatus = ticket.status === 'Ongoing' && ticket.expiresAt && new Date(ticket.expiresAt).getTime() < now
+        ? 'Expired' : ticket.status;
+      return allowedStatuses.has(effectiveStatus);
+    });
+  }, [tickets, selectedFilters, now]);
 
   // Track known ticket IDs to detect genuinely new entries for enter animation
   // Uses a persistent ref that only grows — IDs are never removed so re-renders
@@ -71,12 +68,11 @@ const PatientList = () => {
     currentIds.forEach(id => knownTicketIds.current.add(id));
 
     if (entering.size > 0) {
-      setNewTicketIds(entering);
-      // Clear entering state after animation completes
-      const timer = setTimeout(() => setNewTicketIds(new Set()), 500);
-      return () => clearTimeout(timer);
+      const start = setTimeout(() => setNewTicketIds(entering), 0);
+      const end = setTimeout(() => setNewTicketIds(new Set()), 500);
+      return () => { clearTimeout(start); clearTimeout(end); };
     }
-  }, [tickets]);
+  }, [visibleTickets]);
 
   useEffect(() => {
     const root = scrollContainerRef.current;

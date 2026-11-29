@@ -1,13 +1,13 @@
 jest.mock('../../../utils/logger.js', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
 jest.mock('../../../config/middleware/jwtProtect.js', () => ({ jwtProtect: jest.fn(() => jest.fn()) }));
-jest.mock('../../../config/db.js', () => ({ query: jest.fn() }));
+jest.mock('../../../config/db.js', () => ({ query: jest.fn(), connect: jest.fn() }));
 jest.mock('../../../config/query.js', () => ({ connect: jest.fn(), setSystemAuditLog: jest.fn() }));
 jest.mock('../../../config/multer.js', () => ({ promoteFile: jest.fn(), deleteFile: jest.fn() }));
 jest.mock('../../../services/doc-generate-module/index.js', () => ({}));
-jest.mock('../../../services/doc-generate-module/prescription-normalized.js', () => ({}));
+jest.mock('../../../services/doc-generate-module/prescription-normalized.js', () => ({ normalizeTag: value => String(value).toLowerCase() }));
 jest.mock('../../../services/doc-generate-module/medical-certificate-normalized.js', () => ({}));
-jest.mock('../../health-chat/resolvers/wrapper/helper.js', () => ({ formatMessage: jest.fn() }));
-jest.mock('../../../config/sockets', () => ({ emitToRoom: jest.fn(), notifyUser: jest.fn() }));
+jest.mock('../../health-chat/resolvers/wrapper/helper.js', () => ({ formatMessage: jest.fn(async row => row) }));
+jest.mock('../../../config/sockets', () => ({ emitToRoom: jest.fn(), emitToAuthorizedHealthChatRoom: jest.fn(), notifyUser: jest.fn() }));
 jest.mock('../../../services/authorization/permit.js', () => ({ permissions: { document_allow_view: 'document_allow_view', document_allow_manage: 'document_allow_manage' }, isMedicalPermittedPatientBased: jest.fn(), isMedicalPermitted: jest.fn() }));
 
 const db = require('../../../config/db.js');
@@ -18,6 +18,46 @@ const handler = route.stack.at(-1).handle;
 const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn() });
 
 beforeEach(() => jest.clearAllMocks());
+
+test('generated chat document linkage checks document ownership and attaches idempotently in one transaction', async () => {
+  const client = { query: jest.fn(), release: jest.fn() };
+  db.connect.mockResolvedValue(client);
+  client.query
+    .mockResolvedValueOnce({})
+    .mockResolvedValueOnce({ rows: [{ id: 7, patientId: 5, medicalId: 3, status: 'Ongoing', documentId: 99, documentPatientId: 5 }] })
+    .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 12, consultationVirtualId: 7, documentId: 99 }] })
+    .mockResolvedValueOnce({});
+
+  await expect(router.attachGeneratedDocumentToHealthChat({
+    chatId: 7, documentId: 99, patientId: 5, medicalId: 3, physicianName: 'Clinician', documentLabel: 'Prescription',
+  })).resolves.toEqual({ attached: true, alreadyAttached: false });
+
+  expect(client.query.mock.calls[2][0]).toContain('"documentId"');
+  expect(client.query.mock.calls[2][0]).toContain('ON CONFLICT ("documentId")');
+  expect(client.query).toHaveBeenNthCalledWith(4, 'COMMIT');
+  expect(client.release).toHaveBeenCalled();
+  expect(require('../../../config/sockets').emitToAuthorizedHealthChatRoom).toHaveBeenCalledWith(7, 'healthchat:new-message', expect.objectContaining({ message: expect.objectContaining({ documentId: 99 }) }));
+});
+
+test('retries do not emit duplicate document messages and cross-patient documents are rejected', async () => {
+  const client = { query: jest.fn(), release: jest.fn() };
+  db.connect.mockResolvedValue(client);
+  client.query
+    .mockResolvedValueOnce({})
+    .mockResolvedValueOnce({ rows: [{ id: 7, patientId: 5, medicalId: 3, status: 'Ongoing', documentId: 99, documentPatientId: 5 }] })
+    .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+    .mockResolvedValueOnce({ rows: [{ consultationVirtualId: 7 }] })
+    .mockResolvedValueOnce({});
+  await expect(router.attachGeneratedDocumentToHealthChat({ chatId: 7, documentId: 99, patientId: 5, medicalId: 3, physicianName: 'Clinician' }))
+    .resolves.toEqual({ attached: false, alreadyAttached: true });
+  expect(require('../../../config/sockets').emitToAuthorizedHealthChatRoom).not.toHaveBeenCalled();
+
+  const wrongOwner = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 7, patientId: 5, medicalId: 3, status: 'Ongoing', documentId: 100, documentPatientId: 6 }] }), release: jest.fn() };
+  db.connect.mockResolvedValueOnce(wrongOwner);
+  await expect(router.attachGeneratedDocumentToHealthChat({ chatId: 7, documentId: 100, patientId: 5, medicalId: 3, physicianName: 'Clinician' }))
+    .rejects.toThrow('The chat or patient document was not found.');
+  expect(wrongOwner.query).toHaveBeenLastCalledWith('ROLLBACK');
+});
 
 test('requires a patient ID and document view permission', async () => {
   const res = response();

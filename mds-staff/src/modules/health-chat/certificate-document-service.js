@@ -5,4 +5,5 @@ export {
   generateMedicalCertificate,
   downloadDocumentBlob,
   previewMedicalCertificate,
+  attachGeneratedDocumentToChat,
 } from '../../services/certificate-document-service';

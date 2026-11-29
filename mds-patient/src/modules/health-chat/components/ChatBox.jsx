@@ -2,7 +2,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Send, AlertCircle, X, Lock, RefreshCw, Stethoscope, Clock, Pill, Plus, Paperclip, Loader2 } from 'lucide-react';
 import MessageBubble from './MessageBubble';
 import TypingIndicator from './TypingIndicator';
-import { FilePreview, useClipboardPaste } from './FileAttachment';
+import { FilePreview } from './FileAttachment';
+import { useClipboardPaste } from './use-clipboard-paste';
 import ConfirmModal from './ConfirmModal';
 import ExpiryWarningBanner from './ExpiryWarningBanner';
 import { uploadFile } from '../health-chat-service';
@@ -26,6 +27,9 @@ const ChatBox = ({
   formatTime,
   onRetry,
   onRefresh,
+  onLoadOlderMessages,
+  hasOlderMessages,
+  isLoadingOlderMessages,
   ticketStatus,
   ticketPurpose,
   ticketCreatedAt,
@@ -36,7 +40,6 @@ const ChatBox = ({
   onFileStaged,
   onFileRemoved,
   isSocketConnected,
-  socketError,
   onOpenMedicineRequest,
   expiresAt,
   isExtendingSession,
@@ -57,6 +60,23 @@ const ChatBox = ({
   const [attachmentError, setAttachmentError] = useState('');
   const plusMenuRef = useRef(null);
   const localFileInputRef = useRef(null);
+  const messagesScrollRef = useRef(null);
+
+  const loadOlderPreservingAnchor = async () => {
+    const container = messagesScrollRef.current;
+    const firstVisible = container && [...container.querySelectorAll('[data-chat-message-id]')]
+      .find(node => node.getBoundingClientRect().bottom > container.getBoundingClientRect().top);
+    const anchorId = firstVisible?.getAttribute('data-chat-message-id');
+    const anchorTop = firstVisible?.getBoundingClientRect().top;
+    await onLoadOlderMessages?.();
+    if (anchorId == null || anchorTop == null) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!container) return;
+      const anchor = [...container.querySelectorAll('[data-chat-message-id]')]
+        .find(node => node.getAttribute('data-chat-message-id') === anchorId);
+      if (anchor) container.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
+    }));
+  };
 
   useEffect(() => {
     if (!showPlusMenu) return;
@@ -218,9 +238,19 @@ const ChatBox = ({
 
       {/* ── Messages area — ONLY this div scrolls ── */}
       <div
+        ref={messagesScrollRef}
         className="flex-1 min-h-0 overflow-y-auto bg-neutral-100 dark:bg-neutral-800"
       >
         <div className="px-5 py-5 space-y-1">
+
+          {hasOlderMessages && (
+            <div className="flex justify-center pb-3">
+              <button type="button" onClick={loadOlderPreservingAnchor} disabled={isLoadingOlderMessages}
+                className="text-sm text-secondary-700 dark:text-secondary-300 disabled:opacity-50">
+                {isLoadingOlderMessages ? 'Loading older messages…' : 'Load older messages'}
+              </button>
+            </div>
+          )}
 
           {/* Initializing */}
           {messages.length === 0 && isInitializing && !ticketPurpose && (
@@ -286,13 +316,14 @@ const ChatBox = ({
             const isFirstInGroup = !prev || prev.userType !== message.userType || String(prev.userId) !== String(message.userId) || prev.promptType === 'system';
             const isLastInGroup  = !next || next.userType !== message.userType || String(next.userId) !== String(message.userId) || next.promptType === 'system';
             return (
-              <MessageBubble
-                key={message.id}
-                message={message}
-                formatTime={formatTime}
-                isFirstInGroup={isFirstInGroup}
-                isLastInGroup={isLastInGroup}
-              />
+              <div key={message.id} data-chat-message-id={String(message.id)}>
+                <MessageBubble
+                  message={message}
+                  formatTime={formatTime}
+                  isFirstInGroup={isFirstInGroup}
+                  isLastInGroup={isLastInGroup}
+                />
+              </div>
             );
           })}
 

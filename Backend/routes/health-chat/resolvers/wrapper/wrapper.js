@@ -1,7 +1,7 @@
 const db = require("../../../../config/query.js");
 const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
-const { promoteFile } = require("../../../../config/multer.js");
-const { emitToRoom, notifyUser } = require("../../../../config/sockets");
+const { promoteFile, copyStagedFile, unstageFile, deleteFile } = require("../../../../config/multer.js");
+const { emitToUser, emitToAuthorizedHealthChatRoom, emitToAuthorizedHealthChatStaffByPatient, emitToAuthorizedHealthChatUser, removeUserFromRoom, notifyUser } = require("../../../../config/sockets");
 const {
   isMedicalAdmin,
   isMedicalPermittedPatientBased,
@@ -17,7 +17,6 @@ const {
   formatChatRecord,
   formatChatRecordsBatch,
   formatMessage,
-  hasActiveTicket,
   getParticipantInfo,
   getParticipantInfoBatch,
   autoExpireTickets,
@@ -30,6 +29,108 @@ const HEALTH_CHAT_ROOMS_BY_PATIENT_BRANCH = Object.freeze({
   QuezonCity: ['notif:healthchat:QuezonCity', 'notif:healthchat:Both'],
   Both: ['notif:healthchat:Manila', 'notif:healthchat:QuezonCity', 'notif:healthchat:Both'],
 });
+
+const CLIENT_REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function validateClientRequestId(clientRequestId, res) {
+  if (clientRequestId != null && !CLIENT_REQUEST_ID_PATTERN.test(String(clientRequestId))) {
+    throwGraphQLError(res).message("Invalid client request ID.").status(400).throw();
+  }
+  return clientRequestId == null ? null : String(clientRequestId).toLowerCase();
+}
+
+async function findMessageByClientRequest({ chatId, userId, userType, clientRequestId }) {
+  if (!clientRequestId) return null;
+  const result = await db.query(
+    `SELECT *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor
+     FROM "HealthChatPrompt"
+     WHERE "consultationVirtualId" = $1 AND "userType" = $2
+       AND "userId" = $3 AND "clientRequestId" = $4::uuid
+     LIMIT 1`,
+    [chatId, userType, userId, clientRequestId]
+  );
+  return result.rows[0] || null;
+}
+
+async function cleanupRetriedStagedFile(message, userId, filename) {
+  if (!filename || !message.stagedFilename || String(message.stagedFilename).toLowerCase() !== String(filename).toLowerCase()) return;
+  try { await unstageFile(userId, filename); }
+  catch (error) {
+    if (error.message !== 'FILE_NOT_FOUND') logger.warn(`[HEALTHCHAT] Staged attachment cleanup failed: ${error.message}`);
+  }
+}
+
+async function persistMessageWithClientRequest({
+  chatId, userId, userType, text, filename, promptType, clientRequestId, isAdmin = false,
+}) {
+  const client = await db.connect();
+  let copiedFilename = null;
+  let commitAttempted = false;
+  try {
+    await client.query('BEGIN');
+    const lockKey = `${chatId}:${userType}:${userId}:${clientRequestId}`;
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [lockKey]);
+
+    const existing = await client.query(
+      `SELECT *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor
+       FROM "HealthChatPrompt"
+       WHERE "consultationVirtualId" = $1 AND "userType" = $2
+         AND "userId" = $3 AND "clientRequestId" = $4::uuid
+       LIMIT 1`,
+      [chatId, userType, userId, clientRequestId]
+    );
+    if (existing.rows[0]) {
+      await client.query('COMMIT');
+      await cleanupRetriedStagedFile(existing.rows[0], userId, filename);
+      return { row: existing.rows[0], created: false };
+    }
+
+    const eligible = userType === 'Patient'
+      ? await client.query(
+        `SELECT id FROM "HealthChat"
+         WHERE id = $1 AND "patientId" = $2 AND status IN ('Open', 'Ongoing')
+         FOR UPDATE`,
+        [chatId, userId]
+      )
+      : await client.query(
+        `SELECT id FROM "HealthChat"
+         WHERE id = $1 AND status = 'Ongoing'
+           AND ($2::boolean OR "medicalId" = $3)
+         FOR UPDATE`,
+        [chatId, isAdmin, userId]
+      );
+    if (!eligible.rows[0]) {
+      throw Object.assign(new Error('The chat is no longer active or assigned to this user.'), { status: 400 });
+    }
+
+    const finalFilename = filename && promptType === 'file'
+      ? (copiedFilename = await copyStagedFile(userId, filename, 'eConsultation'))
+      : filename || null;
+    const inserted = await client.query(
+      `INSERT INTO "HealthChatPrompt"
+       ("consultationVirtualId", "text", "filename", "promptType", "userId", "userType", "clientRequestId", "stagedFilename")
+       VALUES ($1, $2, $3, $4, $5, $6, $7::uuid, $8::uuid)
+       RETURNING *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
+      [chatId, text || null, finalFilename, promptType, userId, userType, clientRequestId, copiedFilename ? filename : null]
+    );
+    commitAttempted = true;
+    await client.query('COMMIT');
+    if (copiedFilename) {
+      try { await unstageFile(userId, filename); }
+      catch (error) { logger.warn(`[HEALTHCHAT] Staged attachment cleanup failed: ${error.message}`); }
+    }
+    return { row: inserted.rows[0], created: true };
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch {}
+    if (copiedFilename && !commitAttempted) {
+      try { await deleteFile('eConsultation', copiedFilename); }
+      catch (cleanupError) { logger.warn(`[HEALTHCHAT] Attachment cleanup failed: ${cleanupError.message}`); }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
 
 async function getPatientBranch(patientId) {
   if (!patientId) return 'Both';
@@ -66,26 +167,14 @@ async function recordHandoff(client, chatId, actorId, fromId, toId, action) {
     ? `${label(actorId)} took over this conversation from ${label(fromId)}.`
     : `${label(actorId)} transferred this conversation from ${label(fromId)} to ${label(toId)}.`;
   const result = await client.query(
-    `INSERT INTO "HealthChatPrompt" ("consultationVirtualId", "text", "promptType", "userId", "userType") VALUES ($1, $2, 'system', $3, 'Medical') RETURNING *`,
+    `INSERT INTO "HealthChatPrompt" ("consultationVirtualId", "text", "promptType", "userId", "userType") VALUES ($1, $2, 'system', $3, 'Medical') RETURNING *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
     [chatId, text, actorId]
   );
   return result.rows[0];
 }
 
 async function emitHealthChatStaffEventByPatient(patientId, eventName, payload) {
-  let rooms;
-
-  try {
-    const patientBranch = await getPatientBranch(patientId);
-    rooms = getHealthChatRoomsByPatientBranch(patientBranch);
-  } catch (error) {
-    logger.error(`[HEALTHCHAT] Failed to resolve patient branch for socket routing: ${error.message}`);
-    rooms = HEALTH_CHAT_ROOMS_BY_PATIENT_BRANCH.Both;
-  }
-
-  for (const room of new Set(rooms)) {
-    emitToRoom(room, eventName, payload);
-  }
+  await emitToAuthorizedHealthChatStaffByPatient(patientId, eventName, payload);
 }
 
 const Query = {
@@ -161,7 +250,7 @@ const Query = {
   /**
    * Get messages for a ticket (patient view)
    */
-  _getTicketMessages: async (_, { chatId, offset, limit }, { user, res }) => {
+  _getTicketMessages: async (_, { chatId, offset, limit, before }, { user, res }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -172,13 +261,40 @@ const Query = {
       throwGraphQLError(res).message("Chat not found").status(404).throw();
     }
 
-    const result = await db.query(
-      `SELECT * FROM "HealthChatPrompt"
-       WHERE "consultationVirtualId" = $1
-       ORDER BY stamp ASC
-       LIMIT $2 OFFSET $3`,
-      [chatId, limit || 50, offset || 0]
-    );
+    const pageSize = Math.min(100, Math.max(1, Number.isInteger(limit) ? limit : 50));
+    let result;
+    if (before) {
+      const match = String(before).match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{1,6}(?:Z|[+-]\d\d:\d\d))\|(\d+)$/);
+      const cursorId = Number(match?.[2]);
+      if (!match || !Number.isSafeInteger(cursorId) || cursorId <= 0 || !Number.isFinite(Date.parse(match[1]))) {
+        throwGraphQLError(res).message("Invalid message cursor").status(400).throw();
+      }
+      result = await db.query(
+        `SELECT page.*, to_char(page.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || page.id::text AS cursor
+         FROM (
+           SELECT * FROM "HealthChatPrompt"
+           WHERE "consultationVirtualId" = $1 AND (stamp, id) < ($2::timestamptz, $3::int)
+           ORDER BY stamp DESC, id DESC
+           LIMIT $4
+         ) page
+         ORDER BY stamp ASC, id ASC`,
+        [chatId, match[1], cursorId, pageSize]
+      );
+    } else {
+      // Keep offset for older clients during rollout; new clients use before cursors.
+      const safeOffset = Number.isInteger(offset) && offset >= 0 ? offset : 0;
+      result = await db.query(
+        `SELECT page.*, to_char(page.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || page.id::text AS cursor
+         FROM (
+           SELECT * FROM "HealthChatPrompt"
+           WHERE "consultationVirtualId" = $1
+           ORDER BY stamp DESC, id DESC
+           LIMIT $2 OFFSET $3
+         ) page
+         ORDER BY stamp ASC, id ASC`,
+        [chatId, pageSize, safeOffset]
+      );
+    }
 
     // Batch-fetch all sender info in one query to avoid N+1
     const senderIds = result.rows.map(r => r.userId).filter(Boolean);
@@ -414,7 +530,7 @@ const Query = {
   /**
    * Get messages for any ticket (medical view)
    */
-  _getMessages: async (_, { chatId, offset, limit }, { user, res }) => {
+  _getMessages: async (_, { chatId, offset, limit, before }, { user, res }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -437,12 +553,24 @@ const Query = {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }
 
+    const pageSize = Math.min(100, Math.max(1, Number.isInteger(limit) ? limit : 50));
+    const cursorMatch = before && String(before).match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{1,6}(?:Z|[+-]\d\d:\d\d))\|(\d+)$/);
+    const cursorId = Number(cursorMatch?.[2]);
+    if (before && (!cursorMatch || !Number.isSafeInteger(cursorId) || cursorId <= 0 || !Number.isFinite(Date.parse(cursorMatch[1])))) {
+      throwGraphQLError(res).message("Invalid message cursor").status(400).throw();
+    }
     const result = await db.query(
-      `SELECT * FROM "HealthChatPrompt"
-       WHERE "consultationVirtualId" = $1
-       ORDER BY stamp ASC
-       LIMIT $2 OFFSET $3`,
-      [chatId, limit || 50, offset || 0]
+      `SELECT page.*, to_char(page.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || page.id::text AS cursor
+       FROM (
+         SELECT * FROM "HealthChatPrompt"
+         WHERE "consultationVirtualId" = $1
+           AND ($2::timestamptz IS NULL OR (stamp, id) < ($2::timestamptz, $3::int))
+         ORDER BY stamp DESC, id DESC
+         LIMIT $4 OFFSET $5
+       ) page
+       ORDER BY stamp ASC, id ASC`,
+      [chatId, cursorMatch ? cursorMatch[1] : null, cursorMatch ? cursorId : 0,
+        pageSize, cursorMatch ? 0 : (Number.isInteger(offset) && offset >= 0 ? offset : 0)]
     );
 
     // Batch-fetch all sender info in one query to avoid N+1
@@ -673,14 +801,21 @@ const Query = {
     const isAdmin = await isMedicalAdmin(user.id);
 
     // Effective page size
-    const pageSize = limit || 50;
+    const pageSize = Math.min(100, Math.max(1, Number.isInteger(limit) ? limit : 50));
 
     let result;
     if (before) {
-      const params = [patientId, before, pageSize];
+      const cursorMatch = String(before).match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{1,6}(?:Z|[+-]\d\d:\d\d))\|(\d+)$/);
+      const beforeStamp = cursorMatch?.[1];
+      const beforeId = cursorMatch?.[2];
+      const cursorId = Number(beforeId);
+      if (!cursorMatch || !Number.isSafeInteger(cursorId) || cursorId <= 0 || !Number.isFinite(Date.parse(cursorMatch[1]))) {
+        throwGraphQLError(res).message("Invalid message cursor").status(400).throw();
+      }
+      const params = [patientId, beforeStamp, cursorId, pageSize];
       const ownershipFilter = isAdmin
         ? ''
-        : ` AND (hc.status = 'Open' OR hc."medicalId" = $4)`;
+        : ` AND (hc.status = 'Open' OR hc."medicalId" = $5)`;
       if (!isAdmin) {
         params.push(user.id);
       }
@@ -690,18 +825,18 @@ const Query = {
       result = await db.query(
         `SELECT * FROM (
            SELECT
-             p.*,
+             p.*, to_char(p.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || p.id::text AS cursor,
              hc.purpose  AS ticket_purpose,
              hc.status   AS ticket_status,
              hc.session_end AS ticket_session_end,
              hc.closed_by_type AS ticket_closed_by
            FROM "HealthChatPrompt" p
            JOIN "HealthChat" hc ON hc.id = p."consultationVirtualId"
-           WHERE hc."patientId" = $1 AND p.stamp < $2${ownershipFilter}
-           ORDER BY p.stamp DESC
-           LIMIT $3
+            WHERE hc."patientId" = $1 AND (p.stamp, p.id) < ($2::timestamptz, $3::int)${ownershipFilter}
+            ORDER BY p.stamp DESC, p.id DESC
+            LIMIT $4
          ) sub
-         ORDER BY stamp ASC`,
+          ORDER BY stamp ASC, id ASC`,
         params
       );
     } else {
@@ -718,7 +853,7 @@ const Query = {
       result = await db.query(
         `SELECT * FROM (
            SELECT
-             p.*,
+             p.*, to_char(p.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || p.id::text AS cursor,
              hc.purpose  AS ticket_purpose,
              hc.status   AS ticket_status,
              hc.session_end AS ticket_session_end,
@@ -726,10 +861,10 @@ const Query = {
            FROM "HealthChatPrompt" p
            JOIN "HealthChat" hc ON hc.id = p."consultationVirtualId"
            WHERE hc."patientId" = $1${ownershipFilter}
-           ORDER BY p.stamp DESC
+           ORDER BY p.stamp DESC, p.id DESC
            LIMIT $2
          ) sub
-         ORDER BY stamp ASC`,
+         ORDER BY stamp ASC, id ASC`,
         params
       );
     }
@@ -883,39 +1018,52 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
 
-    // Check if patient already has an active ticket
-    const hasActive = await hasActiveTicket(user.id);
-    if (hasActive) {
-      throwGraphQLError(res)
-        .message("You already have an active ticket. Please wait for it to be resolved.")
-        .status(400)
-        .throw();
+    await autoExpireTickets(user.id);
+    const client = await db.connect();
+    let created;
+    try {
+      await client.query('BEGIN');
+      // Serialize ticket creation for this patient across all app instances.
+      await client.query('SELECT pg_advisory_xact_lock(41027, $1::int)', [user.id]);
+      const activeTicket = await client.query(
+        `SELECT 1 FROM "HealthChat"
+         WHERE "patientId" = $1 AND status IN ('Open', 'Ongoing')
+         LIMIT 1`,
+        [user.id]
+      );
+      if (activeTicket.rowCount > 0) {
+        await client.query('ROLLBACK');
+        throwGraphQLError(res)
+          .message("You already have an active ticket. Please wait for it to be resolved.")
+          .status(400)
+          .throw();
+      }
+
+      const result = await client.query(
+        `INSERT INTO "HealthChat" ("patientId", "purpose", "notes", "status")
+         VALUES ($1, $2, $3, 'Open') RETURNING *`,
+        [user.id, input.purpose, input.notes || null]
+      );
+      created = result.rows[0];
+      if (!created) throw new Error('Failed to create ticket');
+
+      await client.query(
+        `INSERT INTO "HealthChatPrompt"
+         ("consultationVirtualId", "text", "promptType", "userId", "userType")
+         VALUES ($1, 'Consultation request submitted. Waiting for staff response.', 'system', NULL, 'Medical')`,
+        [created.id]
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      try { await client.query('ROLLBACK'); } catch {}
+      throw error;
+    } finally {
+      client.release();
     }
 
-    const result = await db.query(
-      `INSERT INTO "HealthChat" ("patientId", "purpose", "notes", "status")
-       VALUES ($1, $2, $3, 'Open')
-       RETURNING *`,
-      [user.id, input.purpose, input.notes || null]
-    );
+    const chatId = created.id;
 
-    if (result.rowCount === 0) {
-      throwGraphQLError(res).message("Failed to create ticket").status(500).throw();
-    }
-
-    const chatId = result.rows[0].id;
-
-    // Insert a creation system message so the ticket has an inactivity timestamp anchor.
-    // autoExpireTickets uses MAX(stamp) to detect stale Open tickets; without this
-    // message a pending ticket with no chat activity would never be auto-expired.
-    await db.query(
-      `INSERT INTO "HealthChatPrompt"
-       ("consultationVirtualId", "text", "promptType", "userId", "userType")
-       VALUES ($1, 'Consultation request submitted. Waiting for staff response.', 'system', NULL, 'Medical')`,
-      [chatId]
-    );
-
-    const chat = await formatChatRecord(result.rows[0]);
+    const chat = await formatChatRecord(created);
 
     // Notify only health-chat permitted staff about new ticket
     await emitHealthChatStaffEventByPatient(chat.patientId, 'healthchat:ticket-created', { chat });
@@ -936,6 +1084,11 @@ const Mutation = {
     }
 
     const { chatId, text, filename, promptType } = input;
+    const clientRequestId = validateClientRequestId(input.clientRequestId, res);
+
+    if (!['text', 'file'].includes(promptType)) {
+      throwGraphQLError(res).message("Invalid message type.").status(400).throw();
+    }
 
     // Validate that at least text or filename is provided
     const hasText = text && text.trim().length > 0;
@@ -954,6 +1107,14 @@ const Mutation = {
       throwGraphQLError(res).message("Chat not found").status(404).throw();
     }
 
+    const priorMessage = await findMessageByClientRequest({
+      chatId, userId: user.id, userType: 'Patient', clientRequestId,
+    });
+    if (priorMessage) {
+      await cleanupRetriedStagedFile(priorMessage, user.id, filename);
+      return { success: true, message: await formatMessage(priorMessage) };
+    }
+
     // Auto-expire any expired tickets before checking status
     await autoExpireTickets(user.id);
 
@@ -966,20 +1127,33 @@ const Mutation = {
         .throw();
     }
 
-    // Promote file if uploading
-    // Note: Using "eConsultation" category for Health Chat files (legacy name for backward compatibility)
-    let finalFilename = filename;
-    if (filename && promptType === 'file') {
-      finalFilename = await promoteFile(user.id, filename, "eConsultation");
+    let result;
+    let created = true;
+    if (clientRequestId) {
+      const persisted = await persistMessageWithClientRequest({
+        chatId, userId: user.id, userType: 'Patient', text, filename, promptType, clientRequestId,
+      });
+      result = { rows: [persisted.row], rowCount: 1 };
+      created = persisted.created;
+    } else {
+      // Keep support for older clients that do not yet send an idempotency key.
+      let finalFilename = filename;
+      if (filename && promptType === 'file') {
+        finalFilename = await promoteFile(user.id, filename, "eConsultation");
+      }
+      result = await db.query(
+        `WITH eligible AS (
+           SELECT id FROM "HealthChat"
+           WHERE id = $1 AND "patientId" = $5 AND status IN ('Open', 'Ongoing')
+           FOR UPDATE
+         )
+         INSERT INTO "HealthChatPrompt"
+         ("consultationVirtualId", "text", "filename", "promptType", "userId", "userType")
+         SELECT eligible.id, $2, $3, $4, $5, 'Patient' FROM eligible
+         RETURNING *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
+        [chatId, text || null, finalFilename || null, promptType, user.id]
+      );
     }
-
-    const result = await db.query(
-      `INSERT INTO "HealthChatPrompt"
-       ("consultationVirtualId", "text", "filename", "promptType", "userId", "userType")
-       VALUES ($1, $2, $3, $4, $5, 'Patient')
-       RETURNING *`,
-      [chatId, text || null, finalFilename || null, promptType, user.id]
-    );
 
     if (result.rowCount === 0) {
       throwGraphQLError(res).message("Failed to send message").status(500).throw();
@@ -987,8 +1161,10 @@ const Mutation = {
 
     const message = await formatMessage(result.rows[0]);
 
+    if (!created) return { success: true, message };
+
     // Emit to chat room for real-time delivery
-    emitToRoom(`healthchat:${chatId}`, 'healthchat:new-message', {
+    emitToAuthorizedHealthChatRoom(chatId, 'healthchat:new-message', {
       chatId,
       message,
       senderType: 'Patient'
@@ -1000,11 +1176,11 @@ const Mutation = {
       [chatId]
     );
     if (chatInfo.rows[0]?.medicalId) {
-      notifyUser(String(chatInfo.rows[0].medicalId), 'healthchat:new-message', {
+      emitToAuthorizedHealthChatUser(chatId, chatInfo.rows[0].medicalId, 'healthchat:new-message', {
         chatId,
         message,
         senderType: 'Patient'
-      }).catch(err => logger.error(`[HEALTHCHAT] notifyUser failed: ${err.message}`));
+      }).catch(err => logger.error(`[HEALTHCHAT] authorized delivery failed: ${err.message}`));
     }
 
     return {
@@ -1033,7 +1209,7 @@ const Mutation = {
            session_end = NOW(),
            closed_by_type = 'Patient'
        WHERE id = $1 AND "patientId" = $2 AND status IN ('Open', 'Ongoing')
-       RETURNING *`,
+       RETURNING *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
       [chatId, user.id]
     );
 
@@ -1052,7 +1228,7 @@ const Mutation = {
     const chat = await formatChatRecord(result.rows[0]);
 
     // Emit to chat room about ticket closure
-    emitToRoom(`healthchat:${chatId}`, 'healthchat:ticket-closed', {
+    emitToAuthorizedHealthChatRoom(chatId, 'healthchat:ticket-closed', {
       chatId,
       closedBy: 'Patient',
       chat
@@ -1113,8 +1289,7 @@ const Mutation = {
          SET status = 'Ongoing',
              "medicalId" = $1,
              session_start = NOW(),
-             notes = COALESCE($2, notes),
-             consent_logged = true
+             notes = COALESCE($2, notes)
          WHERE id = $3 AND status = 'Open'
          RETURNING *`,
         [user.id, notes, chatId]
@@ -1299,6 +1474,11 @@ const Mutation = {
     const isAdmin = await isMedicalAdmin(user.id);
 
     const { chatId, text, filename, promptType } = input;
+    const clientRequestId = validateClientRequestId(input.clientRequestId, res);
+
+    if (!['text', 'file'].includes(promptType)) {
+      throwGraphQLError(res).message("Invalid message type.").status(400).throw();
+    }
 
     // Validate that at least text or filename is provided
     const hasText = text && text.trim().length > 0;
@@ -1307,18 +1487,6 @@ const Mutation = {
     if (!hasText && !hasFile) {
       throwGraphQLError(res)
         .message("Message must contain either text or a file.")
-        .status(400)
-        .throw();
-    }
-
-    // Auto-expire any expired tickets before checking status
-    await autoExpireTickets();
-
-    // Check chat status
-    const { isActive, status } = await checkChatStatus(chatId);
-    if (!isActive) {
-      throwGraphQLError(res)
-        .message(`Cannot send message. Chat is ${status || 'not active'}.`)
         .status(400)
         .throw();
     }
@@ -1334,28 +1502,62 @@ const Mutation = {
     }
 
     const chat = chatResult.rows[0];
-    if (chat.status !== 'Ongoing') {
-      throwGraphQLError(res).message("Only ongoing tickets can receive staff messages.").status(400).throw();
-    }
-
     if (!isAdmin && Number(chat.medicalId) !== Number(user.id)) {
       throwGraphQLError(res).message("Only the assigned staff can send messages to this ticket.").status(403).throw();
     }
 
-    // Promote file if uploading
-    // Note: Using "eConsultation" category for Health Chat files (legacy name for backward compatibility)
-    let finalFilename = filename;
-    if (filename && promptType === 'file') {
-      finalFilename = await promoteFile(user.id, filename, "eConsultation");
+    const priorMessage = await findMessageByClientRequest({
+      chatId, userId: user.id, userType: 'Medical', clientRequestId,
+    });
+    if (priorMessage) {
+      await cleanupRetriedStagedFile(priorMessage, user.id, filename);
+      return { success: true, message: await formatMessage(priorMessage) };
     }
 
-    const result = await db.query(
-      `INSERT INTO "HealthChatPrompt"
-       ("consultationVirtualId", "text", "filename", "promptType", "userId", "userType")
-       VALUES ($1, $2, $3, $4, $5, 'Medical')
-       RETURNING *`,
-      [chatId, text || null, finalFilename || null, promptType, user.id]
-    );
+    // Auto-expire any expired tickets before checking status
+    await autoExpireTickets();
+
+    // Check chat status
+    const { isActive, status } = await checkChatStatus(chatId);
+    if (!isActive) {
+      throwGraphQLError(res)
+        .message(`Cannot send message. Chat is ${status || 'not active'}.`)
+        .status(400)
+        .throw();
+    }
+
+    if (chat.status !== 'Ongoing') {
+      throwGraphQLError(res).message("Only ongoing tickets can receive staff messages.").status(400).throw();
+    }
+
+    let result;
+    let created = true;
+    if (clientRequestId) {
+      const persisted = await persistMessageWithClientRequest({
+        chatId, userId: user.id, userType: 'Medical', text, filename, promptType, clientRequestId, isAdmin,
+      });
+      result = { rows: [persisted.row], rowCount: 1 };
+      created = persisted.created;
+    } else {
+      // Keep support for older clients that do not yet send an idempotency key.
+      let finalFilename = filename;
+      if (filename && promptType === 'file') {
+        finalFilename = await promoteFile(user.id, filename, "eConsultation");
+      }
+      result = await db.query(
+        `WITH eligible AS (
+           SELECT id FROM "HealthChat"
+           WHERE id = $1 AND status = 'Ongoing'
+             AND ($6::boolean OR "medicalId" = $5)
+           FOR UPDATE
+         )
+         INSERT INTO "HealthChatPrompt"
+         ("consultationVirtualId", "text", "filename", "promptType", "userId", "userType")
+         SELECT eligible.id, $2, $3, $4, $5, 'Medical' FROM eligible
+         RETURNING *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
+        [chatId, text || null, finalFilename || null, promptType, user.id, isAdmin]
+      );
+    }
 
     if (result.rowCount === 0) {
       throwGraphQLError(res).message("Failed to send message").status(500).throw();
@@ -1363,8 +1565,10 @@ const Mutation = {
 
     const message = await formatMessage(result.rows[0]);
 
+    if (!created) return { success: true, message };
+
     // Emit to chat room for real-time delivery
-    emitToRoom(`healthchat:${chatId}`, 'healthchat:new-message', {
+    emitToAuthorizedHealthChatRoom(chatId, 'healthchat:new-message', {
       chatId,
       message,
       senderType: 'Medical'
@@ -1460,7 +1664,7 @@ const Mutation = {
     const chat = await formatChatRecord(result.rows[0]);
 
     // Emit to chat room about ticket closure
-    emitToRoom(`healthchat:${chatId}`, 'healthchat:ticket-closed', {
+    emitToAuthorizedHealthChatRoom(chatId, 'healthchat:ticket-closed', {
       chatId,
       closedBy: 'Medical',
       chat
@@ -1599,9 +1803,13 @@ const Mutation = {
 
     const updatedChat = await formatChatRecord(result.rows[0]);
 
-    emitToRoom(`healthchat:${chatId}`, 'healthchat:new-message', { chatId, message: await formatMessage(handoffMessage), senderType: 'Medical' });
+    if (fromMedicalId && Number(fromMedicalId) !== Number(toMedicalId)) {
+      await removeUserFromRoom(`healthchat:${chatId}`, fromMedicalId);
+    }
+
+    emitToAuthorizedHealthChatRoom(chatId, 'healthchat:new-message', { chatId, message: await formatMessage(handoffMessage), senderType: 'Medical' });
     // Notify the entire chat room about the transfer
-    emitToRoom(`healthchat:${chatId}`, 'healthchat:ticket-transferred', {
+    emitToAuthorizedHealthChatRoom(chatId, 'healthchat:ticket-transferred', {
       chatId,
       patientId: updatedChat.patientId,
       fromMedicalId,
@@ -1620,13 +1828,7 @@ const Mutation = {
 
     // Directly notify the previous assignee so they can immediately drop the thread.
     if (fromMedicalId && Number(fromMedicalId) !== Number(toMedicalId)) {
-      notifyUser(String(fromMedicalId), 'healthchat:ticket-transferred', {
-        chatId,
-        patientId: updatedChat.patientId,
-        fromMedicalId,
-        toMedicalId,
-        chat: updatedChat,
-      }).catch(err => logger.error(`[HEALTHCHAT] notifyUser failed: ${err.message}`));
+      emitToUser(String(fromMedicalId), 'healthchat:ticket-transferred', { assignmentChanged: true });
     }
 
     // Also notify the patient if they're offline
@@ -1709,9 +1911,13 @@ const Mutation = {
 
     const updatedChat = await formatChatRecord(result.rows[0]);
 
-    emitToRoom(`healthchat:${chatId}`, 'healthchat:new-message', { chatId, message: await formatMessage(handoffMessage), senderType: 'Medical' });
+    if (previousMedicalId && Number(previousMedicalId) !== Number(user.id)) {
+      await removeUserFromRoom(`healthchat:${chatId}`, previousMedicalId);
+    }
+
+    emitToAuthorizedHealthChatRoom(chatId, 'healthchat:new-message', { chatId, message: await formatMessage(handoffMessage), senderType: 'Medical' });
     // Notify the entire chat room about the takeover
-    emitToRoom(`healthchat:${chatId}`, 'healthchat:ticket-taken-over', {
+    emitToAuthorizedHealthChatRoom(chatId, 'healthchat:ticket-taken-over', {
       chatId,
       patientId: updatedChat.patientId,
       fromMedicalId: previousMedicalId,
@@ -1730,13 +1936,7 @@ const Mutation = {
 
     // Notify previous assignee so their active thread disappears immediately.
     if (previousMedicalId && Number(previousMedicalId) !== Number(user.id)) {
-      notifyUser(String(previousMedicalId), 'healthchat:ticket-taken-over', {
-        chatId,
-        patientId: updatedChat.patientId,
-        fromMedicalId: previousMedicalId,
-        toMedicalId: user.id,
-        chat: updatedChat,
-      }).catch(err => logger.error(`[HEALTHCHAT] notifyUser failed: ${err.message}`));
+      emitToUser(String(previousMedicalId), 'healthchat:ticket-taken-over', { assignmentChanged: true });
     }
 
     // Also notify the patient if they're offline
@@ -1818,7 +2018,7 @@ const Mutation = {
     const updatedChat = await formatChatRecord(chat);
 
     // Notify the entire chat room (real-time update for both sides)
-    emitToRoom(`healthchat:${chatId}`, 'healthchat:session-extended', {
+    emitToAuthorizedHealthChatRoom(chatId, 'healthchat:session-extended', {
       chatId,
       expiresAt: updatedChat.expiresAt,
       extendedBy: isPatient ? 'Patient' : 'Medical',
@@ -1827,12 +2027,12 @@ const Mutation = {
 
     // Also push to offline party
     if (isPatient && updatedChat.medicalId) {
-      notifyUser(String(updatedChat.medicalId), 'healthchat:session-extended', {
+      emitToAuthorizedHealthChatUser(chatId, updatedChat.medicalId, 'healthchat:session-extended', {
         chatId,
         expiresAt: updatedChat.expiresAt,
         extendedBy: 'Patient',
         chat: updatedChat
-      }).catch(err => logger.error(`[HEALTHCHAT] notifyUser failed: ${err.message}`));
+      }).catch(err => logger.error(`[HEALTHCHAT] authorized delivery failed: ${err.message}`));
     } else if (!isPatient && updatedChat.patientId) {
       notifyUser(String(updatedChat.patientId), 'healthchat:session-extended', {
         chatId,

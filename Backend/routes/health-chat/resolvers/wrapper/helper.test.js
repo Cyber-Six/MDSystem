@@ -55,8 +55,15 @@ test('last message and formatting support system senders, unread counts and no m
   expect(await helper.getLastMessageInfo(2)).toEqual({ lastMessage: { id: 3, userId: null, stamp: 'today', unread_count: null, sender: null }, lastMessageAt: 'today', unreadCount: 0 });
   db.query.mockResolvedValueOnce(rows({ id: 4, userId: 7, stamp: 'today', unread_count: 2 })).mockResolvedValueOnce(rows({ id: 7, first_name: 'A' }));
   expect((await helper.getLastMessageInfo(2)).lastMessage.sender.firstName).toBe('A');
+  expect(db.query.mock.calls[2][0]).toContain('ORDER BY stamp DESC, id DESC');
+  expect(db.query.mock.calls[2][0]).toContain('LEFT JOIN last_medical lm ON true');
+  expect(db.query.mock.calls[2][0]).toContain('(p.stamp, p.id) >');
   db.query.mockResolvedValueOnce(rows({ id: 7 }));
-  expect((await helper.formatMessage({ id: 8, userId: 7 })).sender.id).toBe(7);
+  const formatted = await helper.formatMessage({ id: 8, userId: 7, stagedFilename: 'private-staged-id', clientRequestId: 'private-request-id', cursor: '2026-04-05T08:09:10.123456+00:00|8' });
+  expect(formatted.sender.id).toBe(7);
+  expect(formatted.cursor).toBe('2026-04-05T08:09:10.123456+00:00|8');
+  expect(formatted).not.toHaveProperty('stagedFilename');
+  expect(formatted).not.toHaveProperty('clientRequestId');
 });
 
 test('single chat formatting joins patient, medical and last message with expiry', async () => {
@@ -84,6 +91,9 @@ test('batch formatter handles empty input, duplicate user IDs, absent messages a
     { id: 3, patientId: null, medicalId: null, status: 'Closed' }
   ]);
   expect(db.query.mock.calls[0][1]).toEqual([[7, 8, 9]]);
+  expect(db.query.mock.calls[1][0]).toContain('ORDER BY "consultationVirtualId", stamp DESC, id DESC');
+  expect(db.query.mock.calls[2][0]).toContain('ORDER BY "consultationVirtualId", stamp DESC, id DESC');
+  expect(db.query.mock.calls[2][0]).toContain('(p.stamp, p.id) >');
   expect(formatted[0].patient.firstName).toBe('P'); expect(formatted[0].lastMessage.sender.id).toBe(7);
   expect(formatted[0].expiresAt.toISOString()).toBe('2026-01-05T00:00:00.000Z'); expect(formatted[0].unreadCount).toBe(2);
   expect(formatted[1]).toMatchObject({ lastMessage: null, lastMessageAt: null, unreadCount: 0, expiresAt: null });

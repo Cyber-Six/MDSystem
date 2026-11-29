@@ -141,6 +141,17 @@ async function promoteFile(userId, stagedFileName, type) {
   return uniqueId;
 }
 
+// Copy rather than consume the staged source until a chat transaction commits.
+async function copyStagedFile(userId, stagedFileName, type) {
+  const stagedPath = await getStagedFile(userId, stagedFileName);
+  if (!stagedPath) throw new Error('FILE_NOT_FOUND');
+  if (!Object.hasOwn(MEDIA_PATH, type)) throw new Error('INVALID_TYPE');
+  await fs.mkdir(MEDIA_PATH[type], { recursive: true });
+  const uniqueId = uuidv4();
+  await fs.copyFile(stagedPath, path.join(MEDIA_PATH[type], `${uniqueId}${path.extname(stagedPath)}`));
+  return uniqueId;
+}
+
 // Check if a file exists in MEDIA_PATH[type] by UUID and return its extension
 async function checkFileByUuid(type, uuid) {
   // Validate type
@@ -177,6 +188,7 @@ async function deleteFile(type, uuid, throwNotFound = false) {
 
 
 module.exports = {
+  copyStagedFile,
   upload,
   validateFileType,
   stageFile,

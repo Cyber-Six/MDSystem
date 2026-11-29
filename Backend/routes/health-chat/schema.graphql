@@ -60,10 +60,12 @@ type HealthChatPrompt {
   consultationVirtualId: Int!
   text: String
   filename: UUID
+  documentId: Int
   promptType: PromptType!
   userId: Int  # Nullable for system messages
   userType: UserType!
   stamp: Date!
+  cursor: String
   sender: ChatParticipant
 }
 
@@ -125,6 +127,7 @@ input SendMessageInput {
   text: String
   filename: UUID
   promptType: PromptType!
+  clientRequestId: String
 }
 
 input ApproveTicketInput {
@@ -141,7 +144,7 @@ input CloseTicketInput {
 type PatientQuery {
   getMyTickets(status: ChatStatus, offset: Int, limit: Int): HealthChatList!
   getMyTicket(chatId: ID!): HealthChat
-  getTicketMessages(chatId: ID!, offset: Int, limit: Int): [HealthChatPrompt!]!
+  getTicketMessages(chatId: ID!, offset: Int, limit: Int, before: String): [HealthChatPrompt!]!
 }
 
 # Medical-only queries
@@ -150,7 +153,7 @@ type MedicalQuery {
   getActiveTickets(location: Designation, offset: Int, limit: Int): HealthChatList!
   getAllTickets(location: Designation, status: ChatStatus, offset: Int, limit: Int): HealthChatList!
   getTicket(chatId: ID!): HealthChat
-  getMessages(chatId: ID!, offset: Int, limit: Int): [HealthChatPrompt!]!
+  getMessages(chatId: ID!, offset: Int, limit: Int, before: String): [HealthChatPrompt!]!
   getPatientConversations(location: Designation, statuses: [ChatStatus], searchTerm: String, offset: Int, limit: Int): PatientConversationList!
   getPatientMessages(patientId: Int!, offset: Int, limit: Int, before: String): [HealthChatPrompt!]!
   getTransferCandidates(chatId: ID!): [ChatParticipant!]!
@@ -161,14 +164,14 @@ type Query {
   # Patient queries
   getMyTickets(status: ChatStatus, offset: Int, limit: Int): HealthChatList!
   getMyTicket(chatId: ID!): HealthChat
-  getTicketMessages(chatId: ID!, offset: Int, limit: Int): [HealthChatPrompt!]!
+  getTicketMessages(chatId: ID!, offset: Int, limit: Int, before: String): [HealthChatPrompt!]!
 
   # Medical queries
   getPendingTickets(location: Designation, offset: Int, limit: Int): HealthChatList!
   getActiveTickets(location: Designation, offset: Int, limit: Int): HealthChatList!
   getAllTickets(location: Designation, status: ChatStatus, offset: Int, limit: Int): HealthChatList!
   getTicket(chatId: ID!): HealthChat
-  getMessages(chatId: ID!, offset: Int, limit: Int): [HealthChatPrompt!]!
+  getMessages(chatId: ID!, offset: Int, limit: Int, before: String): [HealthChatPrompt!]!
   getPatientConversations(location: Designation, statuses: [ChatStatus], searchTerm: String, offset: Int, limit: Int): PatientConversationList!
   getPatientMessages(patientId: Int!, offset: Int, limit: Int, before: String): [HealthChatPrompt!]!
   getTransferCandidates(chatId: ID!): [ChatParticipant!]!

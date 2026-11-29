@@ -1,0 +1,5 @@
+-- Run outside an explicit transaction. This index makes attachment retries
+-- idempotent while avoiding a blocking scan of chat history.
+CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "HealthChatPrompt_documentId_unique_idx"
+  ON "HealthChatPrompt" ("documentId")
+  WHERE "documentId" IS NOT NULL;

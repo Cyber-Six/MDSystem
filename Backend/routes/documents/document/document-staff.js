@@ -26,7 +26,7 @@ const {
   parseMedicalCertificateRequirementRows,
 } = require('../../../services/doc-generate-module/medical-certificate-normalized.js');
 const { formatMessage } = require('../../health-chat/resolvers/wrapper/helper.js');
-const { emitToRoom, notifyUser } = require('../../../config/sockets');
+const { emitToAuthorizedHealthChatRoom, notifyUser } = require('../../../config/sockets');
 const { permissions, isMedicalPermittedPatientBased, isMedicalPermitted, isMedicalAdmin } = require('../../../services/authorization/permit.js');
 
 const router = express.Router();
@@ -664,7 +664,7 @@ async function validateGeneratedDocumentChatAccess(chatId, patientId, medicalId,
     throw createRouteError(400, 'HEALTH_CHAT_PATIENT_MISMATCH', 'The health chat ticket does not belong to this patient.');
   }
 
-  if (chat.status !== 'Ongoing' && chat.status !== 'Open') {
+  if (chat.status !== 'Ongoing') {
     throw createRouteError(
       400,
       'HEALTH_CHAT_NOT_ACTIVE',
@@ -672,7 +672,7 @@ async function validateGeneratedDocumentChatAccess(chatId, patientId, medicalId,
     );
   }
 
-  if (chat.medicalId && Number(chat.medicalId) !== Number(medicalId)) {
+  if (!chat.medicalId || Number(chat.medicalId) !== Number(medicalId)) {
     throw createRouteError(
       403,
       'HEALTH_CHAT_FORBIDDEN',
@@ -684,7 +684,7 @@ async function validateGeneratedDocumentChatAccess(chatId, patientId, medicalId,
 }
 
 async function emitHealthChatMessage(chatId, message, patientId) {
-  emitToRoom(`healthchat:${chatId}`, 'healthchat:new-message', {
+  emitToAuthorizedHealthChatRoom(chatId, 'healthchat:new-message', {
     chatId,
     message,
     senderType: 'Medical',
@@ -707,7 +707,7 @@ async function attachGeneratedDocumentToHealthChat({
   physicianName,
   documentLabel = 'Document',
 }) {
-  if (!chatId) return;
+  if (!chatId) return { attached: false, skipped: true };
 
   const normalizedLabel = normalizeTemplateRouteType(documentLabel);
   const isPrescription = normalizedLabel === PRESCRIPTION_DOC_TYPE;
@@ -716,19 +716,52 @@ async function attachGeneratedDocumentToHealthChat({
     ? `/documents/${normalizedLabel}/view/${documentId}`
     : `/documents/generated/download/${documentId}`;
   const logText = `${documentLabel} issued by ${physicianName}. View PDF Document: ${documentViewPath}`;
-  const virtualDocumentFileId = isPrescription || isMedicalCertificate
-    ? `document:${normalizedLabel}:${documentId}`
-    : `document:${documentId}`;
+  const client = await db.connect();
+  let insertResult;
+  try {
+    await client.query('BEGIN');
+    const ownership = await client.query(
+      `SELECT hc.id, hc."patientId", hc."medicalId", hc.status,
+              pd.id AS "documentId", pd."patientId" AS "documentPatientId"
+       FROM "HealthChat" hc
+       JOIN "PatientDocuments" pd ON pd.id = $2
+       WHERE hc.id = $1
+       FOR UPDATE OF hc, pd`,
+      [chatId, documentId]
+    );
+    const linkedContext = ownership.rows[0];
+    if (!linkedContext || Number(linkedContext.patientId) !== Number(patientId) ||
+        Number(linkedContext.documentPatientId) !== Number(patientId)) {
+      throw createRouteError(404, 'HEALTH_CHAT_DOCUMENT_NOT_FOUND', 'The chat or patient document was not found.');
+    }
+    if (Number(linkedContext.medicalId) !== Number(medicalId)) {
+      throw createRouteError(403, 'HEALTH_CHAT_FORBIDDEN', 'The chat is no longer assigned to this staff member.');
+    }
 
-  const insertResult = await db.query(
-    `INSERT INTO "HealthChatPrompt"
-       ("consultationVirtualId", "text", "filename", "promptType", "userId", "userType")
-     VALUES
-       ($1, $2, NULL, 'text', $3, 'Medical'),
-       ($1, NULL, $4, 'file', $3, 'Medical')
-     RETURNING *`,
-    [chatId, logText, medicalId, virtualDocumentFileId]
-  );
+    insertResult = await client.query(
+      `INSERT INTO "HealthChatPrompt"
+         ("consultationVirtualId", "text", "documentId", "promptType", "userId", "userType")
+       VALUES ($1, $2, $4, 'file', $3, 'Medical')
+       ON CONFLICT ("documentId") WHERE "documentId" IS NOT NULL DO NOTHING
+       RETURNING *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
+      [chatId, logText, medicalId, documentId]
+    );
+    if (insertResult.rowCount === 0) {
+      const existing = await client.query(
+        `SELECT * FROM "HealthChatPrompt" WHERE "documentId" = $1`,
+        [documentId]
+      );
+      if (Number(existing.rows[0]?.consultationVirtualId) !== Number(chatId)) {
+        throw createRouteError(409, 'HEALTH_CHAT_DOCUMENT_ALREADY_LINKED', 'The document is already linked to another conversation.');
+      }
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 
   for (const row of insertResult.rows) {
     const formatted = await formatMessage(row);
@@ -742,7 +775,49 @@ async function attachGeneratedDocumentToHealthChat({
     issuedBy: medicalId,
     documentType: normalizeTag(documentLabel),
   });
+  return { attached: insertResult.rowCount > 0, alreadyAttached: insertResult.rowCount === 0 };
 }
+
+router.post('/healthchat/:chatId/attach/:documentId', jwtProtect('medical'), async (req, res) => {
+  const chatId = Number(req.params.chatId);
+  const documentId = Number(req.params.documentId);
+  if (!Number.isSafeInteger(chatId) || chatId <= 0 || !Number.isSafeInteger(documentId) || documentId <= 0) {
+    return res.status(400).json({ error: 'INVALID_PARAMS' });
+  }
+  try {
+    const document = await db.query(
+      `SELECT pd."patientId", LOWER(dt.template) AS "templateType",
+              up.first_name AS "physicianFirstName", up.last_name AS "physicianLastName"
+       FROM "PatientDocuments" pd
+       JOIN "documentTemplate" dt ON dt.id = pd."templateId"
+       LEFT JOIN "UsersPersonal" up ON up.id = pd."issuedBy"
+       WHERE pd.id = $1`,
+      [documentId]
+    );
+    const row = document.rows[0];
+    if (!row) return res.status(404).json({ error: 'DOCUMENT_NOT_FOUND' });
+    const normalizedTemplate = normalizeTemplateRouteType(row.templateType);
+    if (![PRESCRIPTION_DOC_TYPE, MEDICAL_CERTIFICATE_DOC_TYPE].includes(normalizedTemplate)) {
+      return res.status(400).json({ error: 'UNSUPPORTED_DOCUMENT_TYPE' });
+    }
+    if (!await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_generate, row.patientId)) {
+      return res.status(403).json({ error: 'FORBIDDEN' });
+    }
+    const label = normalizedTemplate === MEDICAL_CERTIFICATE_DOC_TYPE ? 'Medical Certificate' : 'Prescription';
+    const result = await attachGeneratedDocumentToHealthChat({
+      chatId,
+      documentId,
+      patientId: row.patientId,
+      medicalId: req.user.id,
+      physicianName: [row.physicianFirstName, row.physicianLastName].filter(Boolean).join(' ') || 'your healthcare provider',
+      documentLabel: label,
+    });
+    return res.json({ success: true, healthChatAttachment: result });
+  } catch (error) {
+    logger.warn('Health chat document attachment retry failed', { chatId, documentId, error: error.message });
+    return res.status(error.statusCode || 500).json({ error: error.errorCode || 'CHAT_ATTACHMENT_FAILED' });
+  }
+});
 
 async function getPrescriptionNormalizedRows(documentId) {
   const normalizedDataResult = await db.query(
@@ -1914,6 +1989,7 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
     const shouldPersist = docGen.shouldPersist(docType);
     const isPrescriptionDocument = docType === PRESCRIPTION_DOC_TYPE;
     const isMedicalCertificateDocument = docType === MEDICAL_CERTIFICATE_DOC_TYPE;
+    let healthChatAttachment = null;
 
     const enrichedData = {
       ...data,
@@ -2133,7 +2209,7 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
       if ((isPrescriptionDocument || isMedicalCertificateDocument) && validatedChat?.id) {
         try {
           const documentLabel = isPrescriptionDocument ? 'Prescription' : 'Medical Certificate';
-          await attachGeneratedDocumentToHealthChat({
+          healthChatAttachment = await attachGeneratedDocumentToHealthChat({
             chatId: validatedChat.id,
             documentId,
             patientId: actualPatientId,
@@ -2148,6 +2224,7 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
             docType,
             error: chatErr.message,
           });
+          healthChatAttachment = { attached: false, error: 'CHAT_ATTACHMENT_FAILED' };
         }
       }
 
@@ -2171,6 +2248,7 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
         documentId,
         filename: generatedDocument.filename,
         metadata: generatedDocument.metadata,
+        ...(validatedChat?.id ? { healthChatAttachment } : {}),
       });
     } else {
       logger.info('Document generated (stream only)', {
@@ -2689,3 +2767,4 @@ router.get('/:docType', jwtProtect('medical'), async (req, res) => {
 });
 
 module.exports = router;
+module.exports.attachGeneratedDocumentToHealthChat = attachGeneratedDocumentToHealthChat;

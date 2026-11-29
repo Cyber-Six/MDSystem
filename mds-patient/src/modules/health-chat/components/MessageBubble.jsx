@@ -20,6 +20,10 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
   const isSystem = message.promptType === 'system';
   const isFile = message.promptType === 'file';
 
+  if (isFile && message.documentId) {
+    return <GeneratedDocumentMessage message={message} formatTime={formatTime} />;
+  }
+
   // System event pill
   if (isSystem) {
     return (
@@ -244,5 +248,16 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
     </>
   );
 };
+
+function GeneratedDocumentMessage({ message, formatTime }) {
+  const { blobUrl, loading, error } = useAuthFile(getFileUrl(`document:${message.documentId}`));
+  return (
+    <div className="flex flex-col items-start mb-2">
+      {blobUrl ? <a href={blobUrl} target="_blank" rel="noreferrer" className="rounded-xl border px-4 py-3 text-sm text-primary-700 dark:text-primary-300">Open generated document</a>
+        : <span className="rounded-xl border px-4 py-3 text-sm text-neutral-500">{loading ? 'Loading document…' : error ? 'Document unavailable' : 'Document unavailable'}</span>}
+      <span className="text-[10px] mt-1 px-1 text-neutral-400">{formatTime(message.stamp)}</span>
+    </div>
+  );
+}
 
 export default React.memo(MessageBubble);
