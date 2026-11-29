@@ -9,7 +9,7 @@ const { createAuthMiddleware } = require('./socket-auth');
 beforeEach(() => { jest.resetAllMocks(); require('../query').getCredentialLockStateByUserId.mockResolvedValue({ status: 'Active' }); require('../query').isActiveMedicalPersonnel.mockResolvedValue(true); });
 async function authenticate(decoded, auth = { token: 'signed-token' }) {
   jwt.verify.mockReturnValue(decoded);
-  const socket = { handshake: { auth } };
+  const socket = { handshake: { auth }, data: {} };
   const next = jest.fn();
   await createAuthMiddleware()(socket, next);
   return { socket, next };
@@ -27,7 +27,10 @@ test.each([{ role: 'patient' }, { id: 4 }, { id: 4, role: null }])('rejects inco
 });
 test('attaches a normalized patient identity without checking a staff anchor', async () => {
   const { socket, next } = await authenticate({ id: 12, role: 'PATIENT' });
-  expect(socket).toMatchObject({ userId: '12', userRole: 'patient', sessionId: null });
+  expect(socket).toMatchObject({
+    userId: '12', userRole: 'patient', sessionId: null,
+    data: { userId: '12', userRole: 'patient' },
+  });
   expect(next).toHaveBeenCalledWith();
   expect(getStaffAnchor).not.toHaveBeenCalled();
   expect(jwt.verify).toHaveBeenCalledWith('signed-token', process.env.JWT_SECRET, { algorithms: ['HS256'], audience: 'mdsystem-app', issuer: 'mdsystem-auth' });
@@ -44,7 +47,10 @@ test.each([null, 'different'])('rejects inactive anchor %j', async anchor => {
 test('accepts medical identity with its current anchor', async () => {
   getStaffAnchor.mockResolvedValue('active');
   const { socket, next } = await authenticate({ id: 1, role: 'Medical', sid: 'active' });
-  expect(socket).toMatchObject({ userId: '1', userRole: 'medical', sessionId: 'active' });
+  expect(socket).toMatchObject({
+    userId: '1', userRole: 'medical', sessionId: 'active',
+    data: { userId: '1', userRole: 'medical' },
+  });
   expect(next).toHaveBeenCalledWith();
 });
 test.each(['TokenExpiredError', 'JsonWebTokenError'])('handles %s without leaking verifier details', async name => {

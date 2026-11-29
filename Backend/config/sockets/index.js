@@ -28,7 +28,21 @@
  */
 
 const { initSocket, getIO } = require('./socket-server');
-const { emitToUser, emitToUsers, emitToAll, emitToRoom, removeUserFromRoom, emitToAuthorizedHealthChatRoom, emitToAuthorizedHealthChatStaffByPatient, emitToAuthorizedHealthChatUser, emitToRole, emitToUserWithAck, notifyUser, notifyUsers } = require('./socket-emitter');
+const {
+  emitToUser,
+  emitToUsers,
+  emitInventoryStockChanged,
+  emitToAll,
+  emitToRoom,
+  removeUserFromRoom,
+  emitToAuthorizedHealthChatRoom,
+  emitToAuthorizedHealthChatStaffByPatient,
+  emitToAuthorizedHealthChatUser,
+  emitToRole,
+  emitToUserWithAck,
+  notifyUser,
+  notifyUsers,
+} = require('./socket-emitter');
 const { isConnected, getSocketIds, getConnectedCount, isConnectedAnywhere } = require('./socket-store');
 const { registerHandler, registerHandlers, getRegisteredEvents } = require('./socket-events');
 const { getPendingCount } = require('./notification-store');
