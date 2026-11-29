@@ -1,4 +1,7 @@
 import RecordDisclosure from '../record-disclosure';
+import VisualAcuityFields from '../visual-acuity-fields';
+import { changeUpdateVisionField, getUpdateVisionFields } from './update-vision';
+import { ReviewVisionGrades } from '../initial-record/review-components';
 import AllergyOptionGroup from '../allergy-option-group';
 import useCatalogSearch from '../use-catalog-search';
 import React, { useState, useEffect } from 'react';
@@ -377,8 +380,8 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                                         />
                                         <RecordDisclosure open={isChecked}>
                                           <div className="ml-6 mt-1 mb-1 flex gap-2">
-                                            <select className="text-xs border border-neutral-300 dark:border-neutral-600 rounded px-2 py-1 bg-white dark:bg-neutral-800 dark:text-white" value={formData.allergyDetails?.[allergen.id]?.severity || 'Unknown'} onChange={(e) => { const details = { ...(formData.allergyDetails || {}) }; details[allergen.id] = { ...details[allergen.id], severity: e.target.value }; handleInputChange('allergyDetails', details); }}>
-                                              <option value="Unknown">Severity: Unknown</option>
+                                            <select data-invalid-allergy-severity={isChecked && !['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity) ? 'true' : undefined} aria-label={`Severity for ${allergen.allergen} (required)`} aria-invalid={isChecked && !['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity)} className="text-xs border border-neutral-300 dark:border-neutral-600 rounded px-2 py-1 bg-white dark:bg-neutral-800 dark:text-white" value={['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity) ? formData.allergyDetails[allergen.id].severity : ''} onChange={(e) => { const details = { ...(formData.allergyDetails || {}) }; details[allergen.id] = { ...details[allergen.id], severity: e.target.value }; handleInputChange('allergyDetails', details); }}>
+                                              <option value="">Select severity (required)</option>
                                               <option value="Mild">Severity: Mild</option>
                                               <option value="Moderate">Severity: Moderate</option>
                                               <option value="Severe">Severity: Severe</option>
@@ -414,8 +417,8 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                                       />
                                       <RecordDisclosure open={isChecked}>
                                         <div className="ml-6 mt-1 mb-1 flex gap-2">
-                                          <select className="text-xs border border-neutral-300 dark:border-neutral-600 rounded px-2 py-1 bg-white dark:bg-neutral-800 dark:text-white" value={formData.allergyDetails?.[allergen.id]?.severity || 'Unknown'} onChange={(e) => { const details = { ...(formData.allergyDetails || {}) }; details[allergen.id] = { ...details[allergen.id], severity: e.target.value }; handleInputChange('allergyDetails', details); }}>
-                                            <option value="Unknown">Severity: Unknown</option>
+                                          <select data-invalid-allergy-severity={isChecked && !['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity) ? 'true' : undefined} aria-label={`Severity for ${allergen.allergen} (required)`} aria-invalid={isChecked && !['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity)} className="text-xs border border-neutral-300 dark:border-neutral-600 rounded px-2 py-1 bg-white dark:bg-neutral-800 dark:text-white" value={['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity) ? formData.allergyDetails[allergen.id].severity : ''} onChange={(e) => { const details = { ...(formData.allergyDetails || {}) }; details[allergen.id] = { ...details[allergen.id], severity: e.target.value }; handleInputChange('allergyDetails', details); }}>
+                                            <option value="">Select severity (required)</option>
                                             <option value="Mild">Severity: Mild</option>
                                             <option value="Moderate">Severity: Moderate</option>
                                             <option value="Severe">Severity: Severe</option>
@@ -630,43 +633,18 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
           onToggle={toggleAccordion}
         >
           <div className="space-y-4">
-            <div className="flex items-center gap-6">
-              <p className="text-sm text-secondary-700 dark:text-neutral-400 mr-4">Do you wear glasses or contact lenses?</p>
-              <RadioButton label="Yes" name="visualAcuity" value="yes" checked={formData.visualAcuity === 'yes'} onChange={(e) => handleInputChange('visualAcuity', e.target.value)} />
-              <RadioButton label="No" name="visualAcuity" value="no" checked={formData.visualAcuity === 'no'} onChange={(e) => handleInputChange('visualAcuity', e.target.value)} />
-            </div>
-            <RecordDisclosure open={formData.visualAcuity === 'yes'}>
-              <div className="space-y-4">
-                {catalogs.visualAcuity.length > 0 && (
-                  <Select
-                    label="Visual Acuity Type *"
-                    required
-                    options={catalogs.visualAcuity.map(va => ({
-                      value: va.id,
-                      label: va.name
-                    }))}
-                    value={formData.acuityId || ''}
-                    onChange={(e) => handleInputChange('acuityId', e.target.value)}
-                  />
-                )}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <Input
-                    label="Right Eye (OD) *"
-                    required
-                    placeholder="e.g., 20/20, -2.00"
-                    value={formData.rightEye || ''}
-                    onChange={(e) => handleInputChange('rightEye', e.target.value)}
-                  />
-                  <Input
-                    label="Left Eye (OS) *"
-                    required
-                    placeholder="e.g., 20/20, -1.75"
-                    value={formData.leftEye || ''}
-                    onChange={(e) => handleInputChange('leftEye', e.target.value)}
-                  />
-                </div>
+            <VisualAcuityFields data={getUpdateVisionFields(formData)} onFieldChange={(field, value) => onChange(changeUpdateVisionField(formData, field, value))} />
+            {formData.vision?.legacy && (
+              <div>
+                <p className="text-sm font-medium">
+                  {formData.visualAcuityCatalog?.find(item => String(item.id) === String(formData.vision.legacy.acuityId))?.name || 'Previously recorded visual acuity'}
+                </p>
+                <ReviewVisionGrades labels={['Grade']} eyes={{
+                  os: { Grade: formData.vision.legacy.os },
+                  od: { Grade: formData.vision.legacy.od },
+                }} />
               </div>
-            </RecordDisclosure>
+            )}
             <Textarea
               label="Visual Acuity Notes (Optional)"
               placeholder="Any additional information about your vision, glasses, or eye health."
@@ -892,6 +870,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                               <Input
                                 label="Admission Date"
                                 type="date"
+                                data-missing-record-detail={formData.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
                                 value={formData.hospitalizationDates?.[condition.id]?.admissionDate || ''}
                                 onChange={(e) => handleInputChange('hospitalizationDates', { ...(formData.hospitalizationDates || {}), [condition.id]: { ...(formData.hospitalizationDates?.[condition.id] || {}), admissionDate: e.target.value } })}
                               />
@@ -925,6 +904,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                               <Input
                                 label="Admission Date"
                                 type="date"
+                                data-missing-record-detail={formData.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
                                 value={formData.hospitalizationDates?.[condition.id]?.admissionDate || ''}
                                 onChange={(e) => handleInputChange('hospitalizationDates', { ...(formData.hospitalizationDates || {}), [condition.id]: { ...(formData.hospitalizationDates?.[condition.id] || {}), admissionDate: e.target.value } })}
                               />
@@ -1043,6 +1023,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                               <Input
                                 label="Date of Operation"
                                 type="date"
+                                data-missing-record-detail={formData.operationDates?.[procedure.id] ? undefined : 'operation'}
                                 value={formData.operationDates?.[procedure.id] || ''}
                                 onChange={(e) => handleInputChange('operationDates', { ...(formData.operationDates || {}), [procedure.id]: e.target.value })}
                               />
@@ -1070,6 +1051,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                               <Input
                                 label="Date of Operation"
                                 type="date"
+                                data-missing-record-detail={formData.operationDates?.[procedure.id] ? undefined : 'operation'}
                                 value={formData.operationDates?.[procedure.id] || ''}
                                 onChange={(e) => handleInputChange('operationDates', { ...(formData.operationDates || {}), [procedure.id]: e.target.value })}
                               />

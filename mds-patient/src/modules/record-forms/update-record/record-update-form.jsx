@@ -1,3 +1,6 @@
+import { restoreUpdateVisionDraft, updateVisionGradesValid } from './update-vision';
+import { fetchAllMedicalCatalogs } from './medical-history-service';
+import { fetchAllDentalCatalogs } from './dental-history-service';
 import { getPersonalInfoLengthErrors } from '@mdsystem/core/validation/personal-info';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ProgressStepper, { getRecordScrollContainer } from './progress-stepper';
@@ -29,6 +32,8 @@ const RecordUpdateForm = ({
   const { subscribe } = usePatientNotifications();
   const formRef = useRef(null);
   const initialTicketSyncStarted = useRef(false);
+  const latestTicketRef = useRef(null);
+  const statusRequestRef = useRef(0);
   const patientSessionId = useRef(localStorage.getItem('patient_refreshToken')?.split(':')[0]);
   const isCurrentPatientSession = useCallback(() =>
     localStorage.getItem('patient_refreshToken')?.split(':')[0] === patientSessionId.current, []);
@@ -43,7 +48,7 @@ const RecordUpdateForm = ({
   const [sessionChanged, setSessionChanged] = useState(false);
   const [prefillAttempt, setPrefillAttempt] = useState(0);
   const [recordDraft, setRecordDraft] = useState(() => restoredRecordDraft);
-  const formData = useMemo(() => ({ ...patientDefaults, ...recordDraft }), [patientDefaults, recordDraft]);
+  const formData = useMemo(() => restoreUpdateVisionDraft(patientDefaults, recordDraft), [patientDefaults, recordDraft]);
   const [draftRestored, setDraftRestored] = useState(Boolean(Object.keys(restoredRecordDraft).length || cachedDraft?.data?.recordType));
   const [revisionDraftRestored, setRevisionDraftRestored] = useState(false);
   const [needsPhotoReupload, setNeedsPhotoReupload] = useState(Boolean(cachedDraft?.data?.requiresPhotoReupload));
@@ -107,23 +112,32 @@ const RecordUpdateForm = ({
     else if (recordDraft.upperTeethPhoto || recordDraft.lowerTeethPhoto) setNeedsPhotoReupload(true);
   }, [recordDraft.upperTeethPhoto, recordDraft.lowerTeethPhoto]);
 
-  const syncRevisionStatus = useCallback(async () => {
-    setTicketStatusLoading(true);
-    setTicketStatusError(false);
+  const syncRevisionStatus = useCallback(async ({ background = false } = {}) => {
+    const requestId = ++statusRequestRef.current;
+    if (!background) {
+      setTicketStatusLoading(true);
+      setTicketStatusError(false);
+    }
     try {
       const ticket = await getUpdateTicketStatus({ strict: true });
-      if (!isCurrentPatientSession()) return;
+      if (!isCurrentPatientSession() || requestId !== statusRequestRef.current) return;
+      const previous = latestTicketRef.current;
+      const sameRevision = previous?.status === 'Revision' && ticket?.status === 'Revision' && String(previous.id) === String(ticket.id);
+      latestTicketRef.current = ticket;
       setActiveTicket(ticket);
       setTicketStatusError(false);
       // Render the ticket and staff note while revision data is still loading.
       // The revision action remains disabled until the prefill request finishes.
       setTicketStatusLoading(false);
-      setUpdateReviewConfirmed(false);
-      setReviewConfirmationError(false);
+      if (!sameRevision) {
+        setUpdateReviewConfirmed(false);
+        setReviewConfirmationError(false);
+      }
 
       if (ticket && ticket.status === 'Revision') {
 
         setRevisionStatus(ticket);
+        if (sameRevision) return;
         setIsLoadingRevisionPrefill(true);
 
         const revisionFlow = `${draftFlowBase}-revision`;
@@ -167,9 +181,9 @@ const RecordUpdateForm = ({
       clearRecordFormDraft(`${draftFlowBase}-revision`);
 
     } catch (error) {
-      if (isCurrentPatientSession()) setTicketStatusError(true);
+      if (!background && requestId === statusRequestRef.current && isCurrentPatientSession()) setTicketStatusError(true);
     } finally {
-      if (isCurrentPatientSession()) setTicketStatusLoading(false);
+      if (requestId === statusRequestRef.current && isCurrentPatientSession()) setTicketStatusLoading(false);
     }
   }, [draftFlowBase, isCurrentPatientSession]);
 
@@ -189,11 +203,26 @@ const RecordUpdateForm = ({
   // Keep revision modal in sync with live update-ticket status changes.
   useEffect(() => {
     const unsubscribe = subscribe('updateTicket:statusChanged', () => {
-      syncRevisionStatus();
+      syncRevisionStatus({ background: true });
     });
 
     return () => unsubscribe();
   }, [subscribe, syncRevisionStatus]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') syncRevisionStatus({ background: true });
+    };
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      statusRequestRef.current += 1;
+    };
+  }, [syncRevisionStatus]);
 
   // Load the stored personal profile for review and to determine OB-GYN visibility.
   useEffect(() => {
@@ -299,6 +328,48 @@ const RecordUpdateForm = ({
     ],
   }, { includeProfile: false, isEmployee: formData.profileType === 'Employee' }).map(issue => ({ section: 'Personal Info', sectionIndex: 0, ...issue }));
 
+  const getRequiredMedicalDetailsErrors = () => {
+    const errors = [];
+    // If user said yes to allergies, check sub-fields
+    if (formData.hasAllergies === 'yes') {
+      const selectedAllergies = formData.selectedAllergies || [];
+      if (selectedAllergies.length > 0) {
+        for (const allergenId of selectedAllergies) {
+        const detail = formData.allergyDetails?.[allergenId];
+        if (!(detail?.status || 'Active') || !['Mild', 'Moderate', 'Severe'].includes(detail?.severity)) {
+          errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in Status and Severity for all selected allergies.' });
+          break;
+        }
+        }
+      }
+    }
+    // If user said yes to hospitalizations, check at least one condition is checked with an admission date
+    if (formData.hasHospitalizations === 'yes') {
+      const conditions = formData.hospitalizationConditions || {};
+      const dates = formData.hospitalizationDates || {};
+      const checkedIds = Object.entries(conditions).filter(([, v]) => v).map(([k]) => k);
+      if (checkedIds.length > 0) {
+        const missingDate = checkedIds.some(id => !dates[id]?.admissionDate);
+        if (missingDate) {
+        errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in the Admission Date for all selected hospitalizations.' });
+        }
+      }
+    }
+    // If user said yes to surgeries, check at least one procedure is checked with an operation date
+    if (formData.hasSurgeries === 'yes') {
+      const conditions = formData.operationConditions || {};
+      const dates = formData.operationDates || {};
+      const checkedIds = Object.entries(conditions).filter(([, v]) => v).map(([k]) => k);
+      if (checkedIds.length > 0) {
+        const missingDate = checkedIds.some(id => !dates[id]);
+        if (missingDate) {
+        errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in the Operation Date for all selected surgeries.' });
+        }
+      }
+    }
+    return errors;
+  };
+
   // Validate required fields before allowing Next
   const validateCurrentStep = () => {
     const stepName = steps[safeCurrentStep];
@@ -327,47 +398,13 @@ const RecordUpdateForm = ({
     }
 
     if (stepName === 'Medical History') {
+      if (!updateVisionGradesValid(formData)) errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Enter a number from -9999 to 9999 or a ratio with parts from 1 to 9999.' });
+      if (Object.entries(formData.immunizations || {}).some(([id, selected]) => selected && !formData.immunizationDetails?.[id]?.date)) errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please enter the date for each selected immunization.' });
       // Lifestyle habits are always required
       if (!formData.smoker || !formData.alcoholDrinker) {
         errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in all Lifestyle Habits (Smoker, Alcohol Drinker) before proceeding.' });
       }
-      // If user said yes to allergies, check sub-fields
-      if (formData.hasAllergies === 'yes') {
-        const selectedAllergies = formData.selectedAllergies || [];
-        if (selectedAllergies.length > 0) {
-          for (const allergenId of selectedAllergies) {
-            const detail = formData.allergyDetails?.[allergenId];
-            if (!detail?.status || !detail?.severity) {
-              errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in Status and Severity for all selected allergies.' });
-              break;
-            }
-          }
-        }
-      }
-      // If user said yes to hospitalizations, check at least one condition is checked with an admission date
-      if (formData.hasHospitalizations === 'yes') {
-        const conditions = formData.hospitalizationConditions || {};
-        const dates = formData.hospitalizationDates || {};
-        const checkedIds = Object.entries(conditions).filter(([, v]) => v).map(([k]) => k);
-        if (checkedIds.length > 0) {
-          const missingDate = checkedIds.some(id => !dates[id]?.admissionDate);
-          if (missingDate) {
-            errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in the Admission Date for all selected hospitalizations.' });
-          }
-        }
-      }
-      // If user said yes to surgeries, check at least one procedure is checked with an operation date
-      if (formData.hasSurgeries === 'yes') {
-        const conditions = formData.operationConditions || {};
-        const dates = formData.operationDates || {};
-        const checkedIds = Object.entries(conditions).filter(([, v]) => v).map(([k]) => k);
-        if (checkedIds.length > 0) {
-          const missingDate = checkedIds.some(id => !dates[id]);
-          if (missingDate) {
-            errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in the Operation Date for all selected surgeries.' });
-          }
-        }
-      }
+      errors.push(...getRequiredMedicalDetailsErrors());
       // If user said yes to medications, check at least one medication is selected
       if (formData.hasMedications === 'yes') {
         const selected = formData.selectedMedications || {};
@@ -479,6 +516,24 @@ const RecordUpdateForm = ({
     });
   }, []);
 
+  // A restored draft can open directly on review without mounting the catalog steps.
+  useEffect(() => {
+    if (!recordType || steps[safeCurrentStep] !== 'Review & Submit') return;
+    let active = true;
+    const requests = [];
+    if (recordType !== 'dental') requests.push(fetchAllMedicalCatalogs());
+    if (recordType !== 'medical') requests.push(fetchAllDentalCatalogs());
+    Promise.all(requests).then(results => {
+      if (!active || !isCurrentPatientSession()) return;
+      results.forEach(catalogs => {
+        Object.entries(catalogs).forEach(([domain, items]) => {
+          if (Array.isArray(items)) items.forEach(item => registerCatalogItem(domain, item));
+        });
+      });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [recordType, safeCurrentStep, steps.length, registerCatalogItem, isCurrentPatientSession]);
+
   const handleEdit = (step) => {
     setCurrentStep(step);
     scrollToFormTop();
@@ -486,6 +541,17 @@ const RecordUpdateForm = ({
 
   const handleSubmit = async () => {
     if (sessionChanged || !isCurrentPatientSession()) return;
+    const medicalDetailsErrors = steps.includes('Medical History') ? getRequiredMedicalDetailsErrors() : [];
+    if (medicalDetailsErrors.length) {
+      setValidationErrors(medicalDetailsErrors);
+      setShowValidationModal(true);
+      return;
+    }
+    if (steps.includes('Medical History') && !updateVisionGradesValid(formData)) {
+      setValidationErrors([{ section: 'Medical History', sectionIndex: steps.indexOf('Medical History'), message: 'Enter a number from -9999 to 9999 or a ratio with parts from 1 to 9999.' }]);
+      setShowValidationModal(true);
+      return;
+    }
     if (formData.profileType === 'Student' && revisionStatus?.status !== 'Revision' && !updateReviewConfirmed) {
       const reviewStepIndex = steps.indexOf('Review & Submit');
       setReviewConfirmationError(true);
@@ -702,6 +768,10 @@ const RecordUpdateForm = ({
     const scopeMap = { Medical: 'medical', Dental: 'dental', Both: 'both' };
     const recordTypeForRevision = scopeMap[revisionStatus.scope] || 'medical';
 
+    if (revisionDraftRestored && revisionPrefillData?.vision) {
+      setRecordDraft(previous => restoreUpdateVisionDraft(revisionPrefillData, previous));
+    }
+
     if (!revisionDraftRestored && revisionPrefillData && Object.keys(revisionPrefillData).length > 0) {
       setRecordDraft(previous => {
         const merged = { ...previous, ...revisionPrefillData };
@@ -797,6 +867,7 @@ const RecordUpdateForm = ({
       {/* Validation Error Modal */}
       <ValidationWarningModal
         isOpen={showValidationModal}
+        currentStep={currentStep}
         onClose={() => setShowValidationModal(false)}
         errors={validationErrors}
         onGoToSection={(stepIndex) => { setCurrentStep(stepIndex); setShowValidationModal(false); }}
@@ -859,7 +930,7 @@ const RecordUpdateForm = ({
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
                 </svg>
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-secondary-900 dark:text-primary-200 uppercase tracking-wide">Staff Note</p>
+                  <p className="text-xs font-semibold text-secondary-900 dark:text-primary-200 uppercase tracking-wide">Staff Feedback</p>
                   <p className="text-sm text-secondary-800 dark:text-neutral-200 mt-1 whitespace-pre-wrap break-words max-h-28 overflow-y-auto">{revisionStatus.notes}</p>
                 </div>
               </div>
@@ -896,9 +967,19 @@ const RecordUpdateForm = ({
                 {backButtonState.label}
               </button>
 
-              <span className="text-sm text-neutral-500 dark:text-neutral-400">
-                Step {steps.length > 0 ? safeCurrentStep + 1 : 0} of {steps.length}
-              </span>
+              {isSubmitting ? (
+                <span role="status" aria-live="polite" className="flex items-center gap-2 text-sm font-medium text-secondary-700 dark:text-neutral-200">
+                  <svg className="h-4 w-4 animate-spin text-primary-600 dark:text-primary-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                  </svg>
+                  <span>Submitting your update…</span>
+                </span>
+              ) : (
+                <span className="text-sm text-neutral-500 dark:text-neutral-400">
+                  Step {steps.length > 0 ? safeCurrentStep + 1 : 0} of {steps.length}
+                </span>
+              )}
 
               <button
                 onClick={safeCurrentStep === steps.length - 1 ? handleSubmit : handleNext}

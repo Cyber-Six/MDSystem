@@ -120,6 +120,7 @@ export const AccordionSection = ({
     <button
       type="button"
       aria-expanded={isOpen}
+      data-record-accordion={id}
       onClick={() => onToggle(id)}
       className={`w-full min-h-13 flex items-center justify-between px-6 py-4 text-left
                  transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-inset

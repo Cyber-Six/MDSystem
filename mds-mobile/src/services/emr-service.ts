@@ -416,7 +416,7 @@ const buildAllergyRecords = (bg: FormData['medicalBackground']) => {
     .map(([id, val]) => ({
       allergenCatalogId: id,
       status: (typeof val === 'object' && val?.status) ? val.status : 'Active',
-      severity: (typeof val === 'object' && val?.severity) ? val.severity : 'Unknown',
+      severity: (typeof val === 'object' && val?.severity) ? val.severity : '',
       notes: null,
       date_identified: null,
     }));
@@ -427,14 +427,13 @@ const buildAllergyRecords = (bg: FormData['medicalBackground']) => {
 
 const buildHospitalizationRecords = (bg: FormData['medicalBackground']) => {
   if (bg?.hasHospitalization !== 'Yes') return { hospitalizations: [], notes: null };
-  const today = new Date().toISOString().split('T')[0];
   const hospitalizations = Object.entries(bg.hospitalizationConditions || {})
     .filter(([, checked]) => checked)
     .map(([id]) => {
       const perItem = bg.hospitalizationDates?.[id];
       const admissionDate = perItem?.admissionDate
         ? new Date(perItem.admissionDate).toISOString().split('T')[0]
-        : (bg.hospitalizationDate ? new Date(bg.hospitalizationDate).toISOString().split('T')[0] : today);
+        : (bg.hospitalizationDate ? new Date(bg.hospitalizationDate).toISOString().split('T')[0] : null);
       const dischargeDate = perItem?.dischargeDate
         ? new Date(perItem.dischargeDate).toISOString().split('T')[0]
         : (bg.hospitalizationDischargeDate ? new Date(bg.hospitalizationDischargeDate).toISOString().split('T')[0] : null);
@@ -445,14 +444,13 @@ const buildHospitalizationRecords = (bg: FormData['medicalBackground']) => {
 
 const buildOperationRecords = (bg: FormData['medicalBackground']) => {
   if (bg?.hasOperation !== 'Yes') return { operations: [], notes: null };
-  const today = new Date().toISOString().split('T')[0];
   const operations = Object.entries(bg.operationConditions || {})
     .filter(([, checked]) => checked)
     .map(([id]) => {
       const perItemDate = bg.operationDates?.[id];
       const operationDate = perItemDate
         ? new Date(perItemDate).toISOString().split('T')[0]
-        : (bg.operationDate ? new Date(bg.operationDate).toISOString().split('T')[0] : today);
+        : (bg.operationDate ? new Date(bg.operationDate).toISOString().split('T')[0] : null);
       return { procedureId: id, operationDate, notes: bg.operationNotes || null };
     });
   return { operations, notes: bg.operationNotes || null };

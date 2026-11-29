@@ -1,7 +1,16 @@
 import React from 'react';
 import { Input, Textarea, Checkbox } from './form-elements';
+import useCatalogSearch from '../../use-catalog-search';
+import { searchOralApplianceCatalog, createOralApplianceCatalog } from '@core/services/emr-service';
 
-const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalProcedureCatalog = [], catalogsLoading = false, fieldErrors = {}, onClearFieldError = () => {} }) => {
+const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalProcedureCatalog = [], catalogsLoading = false, fieldErrors = {}, onClearFieldError = () => {}, onCatalogItemSelected }) => {
+  const [applianceError, setApplianceError] = React.useState('');
+  const applianceSearch = useCatalogSearch({ catalog: oralApplianceCatalog, searchFn: searchOralApplianceCatalog, createFn: createOralApplianceCatalog, onItemSelected: onCatalogItemSelected });
+  const selectAppliance = (item) => {
+    if (!item) { setApplianceError('Unable to add the appliance. Please try again.'); return; }
+    setApplianceError('');
+    handleApplianceChange(item.id, true);
+  };
   const handleChange = (field, value) => {
     onClearFieldError(field);
     onChange({ ...data, [field]: value });
@@ -221,47 +230,20 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
               </div>
             )}
 
-            {/* Other / custom appliance */}
-            <div className="dental-option-card dental-option-other mt-3">
-              <div>
-                <Checkbox
-                  label="Other:"
-                  checked={typeof data.intraOralAppliances?.other === 'object' ? !!data.intraOralAppliances.other?.checked : !!data.intraOralAppliances?.other}
-                  onChange={(e) => handleApplianceChange('other', e.target.checked)}
-                />
-                {(typeof data.intraOralAppliances?.other === 'object' ? !!data.intraOralAppliances.other?.checked : !!data.intraOralAppliances?.other) && (
-                  <>
-                    <div className="ml-6 mt-1">
-                      <div className={fieldErrors.applianceOther ? 'rounded-lg border border-error-500 bg-error-50 p-2' : ''}>
-                        <Input
-                          placeholder="Specify other appliance..."
-                          value={data.applianceOther || ''}
-                          onChange={(e) => handleChange('applianceOther', e.target.value)}
-                        />
-                        {fieldErrors.applianceOther && <p className="mt-1 text-sm text-error-600">{fieldErrors.applianceOther}</p>}
-                      </div>
-                    </div>
-                    <div className="ml-6 mt-1 mb-2 flex gap-4">
-                      {['Upper', 'Lower', 'Both'].map((loc) => {
-                        const otherArch = typeof data.intraOralAppliances?.other === 'object' ? (data.intraOralAppliances.other?.arch || '') : '';
-                        return (
-                          <label key={loc} className="flex items-center text-sm">
-                            <input
-                              type="radio"
-                              name="applianceArch-other"
-                              value={loc}
-                              checked={otherArch === loc}
-                              onChange={(e) => handleApplianceArchChange('other', e.target.value)}
-                              className="form-checkbox"
-                            />
-                            <span className="ml-1 text-secondary-700">{loc}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </div>
+            <div className="mt-4" ref={applianceSearch.wrapperRef}>
+              <label htmlFor="appliance-search" className="block text-sm font-medium mb-2">Other appliances (search or add)</label>
+              <input id="appliance-search" className="form-input w-full" value={applianceSearch.input} placeholder="Type at least 3 characters" onFocus={() => applianceSearch.setFocused(true)} onChange={(event) => { setApplianceError(''); applianceSearch.handleInputChange(event.target.value); }} />
+              {applianceSearch.focused && applianceSearch.input.trim().length >= 3 && (
+                <div className="mt-2 rounded-lg border border-neutral-300 dark:border-neutral-600 p-2">
+                  {applianceSearch.suggestions.map(item => <button key={item.id} type="button" className="block w-full rounded px-3 py-2 text-left hover:bg-neutral-100 dark:hover:bg-neutral-700" onMouseDown={event => event.preventDefault()} onClick={() => selectAppliance(applianceSearch.selectItem(item))}>{item.name}</button>)}
+                  <button type="button" disabled={applianceSearch.creating || applianceSearch.searching || applianceSearch.hasExactMatch} className="block w-full px-3 py-2 text-left text-sm font-semibold text-primary-600 dark:text-primary-400 disabled:opacity-50" onMouseDown={event => event.preventDefault()} onClick={async () => selectAppliance(await applianceSearch.createItem(applianceSearch.input))}>{applianceSearch.creating ? 'Adding…' : applianceSearch.searching ? 'Checking for existing options…' : applianceSearch.hasExactMatch ? 'Already in the list. Select the matching option.' : `+ Add "${applianceSearch.input.trim()}" as a new appliance`}</button>
+                  {applianceSearch.searching && <p className="px-3 py-2 text-sm">Searching…</p>}
+                </div>
+              )}
+              {applianceError && <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{applianceError}</p>}
+            </div>
+            <div className="mt-4">
+              <Input label="Appliance notes" placeholder="Enter any additional details..." value={data.applianceNotes || ''} onChange={(e) => handleChange('applianceNotes', e.target.value)} />
             </div>
           </div>
         )}

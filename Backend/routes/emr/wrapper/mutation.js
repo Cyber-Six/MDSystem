@@ -475,6 +475,32 @@ const Mutation = {
   },
 
   _VisualAcuityProfile: async (_, { args, recordId }, { user, res }) => {
+    const acuity = args.input.acuity;
+    if (acuity) {
+      const validGrade = value => {
+        if (typeof value !== 'string' && typeof value !== 'number') return false;
+        const s = String(value).trim();
+        if (s === '' || s === 'N/A') return true;
+        if (s.length > 32) return false;
+        if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(s)) return Math.abs(Number(s)) <= 9999;
+        const ratio = /^(\d+)\/(\d+)$/.exec(s);
+        return !!ratio && Number(ratio[1]) > 0 && Number(ratio[1]) <= 9999 && Number(ratio[2]) > 0 && Number(ratio[2]) <= 9999;
+      };
+      let valid = validGrade(acuity.left_eye) && validGrade(acuity.right_eye);
+      const storedNotes = acuity.notes ?? args.input.notes;
+      if (typeof storedNotes === 'string' && storedNotes.startsWith('VA_META::')) {
+        try {
+          const meta = JSON.parse(storedNotes.slice('VA_META::'.length));
+          for (const kind of ['eyeglasses', 'contactLenses']) {
+            for (const eye of ['od', 'os']) {
+              const value = meta?.grades?.[kind]?.[eye];
+              if (value != null && !validGrade(value)) valid = false;
+            }
+          }
+        } catch { valid = false; }
+      }
+      if (!valid) throwGraphQLError(res).status(400).message('Invalid visual acuity grade. Use a number from -9999 to 9999 or a ratio with parts from 1 to 9999.').throw();
+    }
     // Anchor and cleanup existing records
     await anchor.VisualAcuity(recordId);
     await remove.VisualAcuityRecord(recordId);
@@ -567,6 +593,10 @@ const Mutation = {
 
   _HospitalizationProfile: async (_, {args, recordId}, { user, res }) => {
 
+    if (args.input.hospitalizations.some(item => !item.admissionDate)) {
+      throwGraphQLError(res).status(400).message('Admission date is required for each hospitalization.').throw();
+    }
+
     await anchor.Hospitalization(recordId);
     await remove.HospitalizationRecord(recordId);
 
@@ -613,6 +643,10 @@ const Mutation = {
   },
 
   _OperationProfile: async (_, {args, recordId}, { user, res }) => {
+
+    if (args.input.operations.some(item => !item.operationDate)) {
+      throwGraphQLError(res).status(400).message('Operation date is required for each surgery.').throw();
+    }
 
     await anchor.Operation(recordId);
     await remove.OperationRecord(recordId);
@@ -735,6 +769,10 @@ const Mutation = {
   },
 
   _AllergyProfile: async (_, {args, recordId}, { user, res }) => {
+
+    if (args.input.allergies.some(item => typeof item.status !== 'string' || !item.status.trim() || !['Mild', 'Moderate', 'Severe'].includes(item.severity))) {
+      throwGraphQLError(res).status(400).message('Select Mild, Moderate, or Severe severity and a status for each allergy.').throw();
+    }
 
     await anchor.Allergy(recordId);
     await remove.AllergyRecord(recordId);

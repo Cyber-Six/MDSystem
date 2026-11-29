@@ -1,5 +1,6 @@
+import { getUpdateVisionFields } from './update-vision';
 import React, { useEffect } from 'react';
-import { ReviewSectionHeader, ReviewDataRow, ReviewNote, resolveCatalogLabel, formatReviewDate } from '../initial-record/review-components';
+import { InitialReviewVisionGrades, ReviewVisionGrades, ReviewSectionHeader, ReviewDataRow, ReviewNote, resolveCatalogLabel, formatReviewDate } from '../initial-record/review-components';
 
 const ReviewGroup = ({ title, children }) => (
   <div className="medical-review-group">
@@ -11,8 +12,8 @@ const reviewListTones = {
   medical: 'border-error-200 bg-error-100 text-error-800 dark:border-error-900 dark:bg-error-900/30 dark:text-error-200',
   vaccine: 'border-success-200 bg-success-100 text-success-800 dark:border-success-900 dark:bg-success-900/30 dark:text-success-200',
   allergy: 'border-error-200 bg-error-100 text-error-800 dark:border-error-900 dark:bg-error-900/30 dark:text-error-200',
-  hospital: 'border-blue-200 bg-blue-100 text-blue-800 dark:border-blue-900 dark:bg-blue-900/30 dark:text-blue-200',
-  operation: 'border-violet-200 bg-violet-100 text-violet-800 dark:border-violet-900 dark:bg-violet-900/30 dark:text-violet-200',
+  hospital: 'border-error-200 bg-error-100 text-error-800 dark:border-error-900 dark:bg-error-900/50 dark:text-error-200',
+  operation: 'border-warning-200 bg-warning-100 text-warning-800 dark:border-warning-900 dark:bg-warning-900/50 dark:text-warning-200',
   medication: 'border-teal-200 bg-teal-100 text-teal-800 dark:border-teal-900 dark:bg-teal-900/30 dark:text-teal-200',
   dental: 'border-amber-200 bg-amber-100 text-amber-800 dark:border-amber-900 dark:bg-amber-900/30 dark:text-amber-200',
   appliance: 'border-blue-200 bg-blue-100 text-blue-800 dark:border-blue-900 dark:bg-blue-900/30 dark:text-blue-200',
@@ -25,6 +26,9 @@ const ReviewList = ({ items, tone = 'medical' }) => items.length ? (
 ) : <span className="text-secondary-500 dark:text-neutral-400">None reported</span>;
 
 const ReviewStep = ({ formData, onEdit, steps = [], recordType, revisionNotes = null, isRevision = false, isReviewConfirmed = false, reviewConfirmationError = false, onReviewConfirmedChange = () => {}, onValidationStateChange = () => {} }) => {
+  const vision = getUpdateVisionFields(formData);
+  const legacyVision = formData.vision?.legacy ?? (!formData.vision && formData.visualAcuity === 'yes'
+    ? { os: formData.leftEye, od: formData.rightEye, acuityId: formData.acuityId } : null);
   const registry = formData.catalogRegistry || {};
   const getCatalogName = (domain, id) => resolveCatalogLabel(null, id, registry?.[domain] || {}) || `Unresolved choice (${id})`;
   const selectedMap = (selection, domain) => Object.entries(selection || {}).filter(([, selected]) => selected).map(([id]) => getCatalogName(domain, id));
@@ -84,10 +88,9 @@ const ReviewStep = ({ formData, onEdit, steps = [], recordType, revisionNotes = 
     'Smoker': smokingDetails,
     'Alcohol Drinker': alcoholDetails,
     'Vaper': vapingDetails,
-    'Glasses or contact lenses': formData.visualAcuity,
-    'Visual acuity type': formData.visualAcuity === 'yes' && formData.acuityId ? getCatalogName('visualAcuity', formData.acuityId) : undefined,
-    'Grade OD': formData.visualAcuity === 'yes' ? formData.rightEye : undefined,
-    'Grade OS': formData.visualAcuity === 'yes' ? formData.leftEye : undefined,
+    'Eyeglasses': vision.eyeglasses,
+    'Contact Lenses': vision.contactLenses,
+    'Visual acuity type': legacyVision && (formData.visualAcuityCatalog?.find(item => String(item.id) === String(legacyVision.acuityId))?.name || 'Previously recorded'),
     'Menstruation duration': formData.menstruationDuration != null && formData.menstruationDuration !== '' ? formData.menstruationDuration + ' days' : undefined,
     'Visual acuity notes': formData.visualAcuityNotes,
     'Last menstrual period': formData.sex === 'Female' ? formatReviewDate(formData.lastMenstrualPeriod) : undefined,
@@ -163,7 +166,15 @@ const ReviewStep = ({ formData, onEdit, steps = [], recordType, revisionNotes = 
             <ReviewGroup title="History of Hospitalizations">{renderRows(medicalRows, ['Hospitalizations'])}{formData.hasHospitalizations === 'yes' && renderRows(medicalRows, ['Hospitalization history'], true)}<ReviewNote label="Hospitalization notes" value={formData.hospitalizationNotes} /></ReviewGroup>
             <ReviewGroup title="History of Operation">{renderRows(medicalRows, ['Surgeries'])}{formData.hasSurgeries === 'yes' && renderRows(medicalRows, ['Operations'], true)}<ReviewNote label="Surgery notes" value={formData.surgeryNotes} /></ReviewGroup>
             <ReviewGroup title="Medications">{renderRows(medicalRows, ['Medications'])}{formData.hasMedications === 'yes' && renderRows(medicalRows, ['Selected medications'], true)}<ReviewNote label="Medication notes" value={formData.medicationNotes} /></ReviewGroup>
-            <ReviewGroup title="Daily habits and vision">{renderRows(medicalRows, ['Smoker', 'Alcohol Drinker', 'Vaper', 'Glasses or contact lenses', ...(formData.visualAcuity === 'yes' ? ['Visual acuity type', 'Grade OD', 'Grade OS'] : [])])}<ReviewNote label="Visual acuity notes" value={formData.visualAcuityNotes} /></ReviewGroup>
+            <ReviewGroup title="Daily habits and vision">
+              {renderRows(medicalRows, ['Smoker', 'Alcohol Drinker', 'Vaper', 'Eyeglasses', 'Contact Lenses'])}
+              <InitialReviewVisionGrades data={vision} />
+              {legacyVision && <>
+                {renderRows(medicalRows, ['Visual acuity type'])}
+                <ReviewVisionGrades labels={['Grade']} eyes={{ os: { Grade: legacyVision.os }, od: { Grade: legacyVision.od } }} />
+              </>}
+              <ReviewNote label="Visual acuity notes" value={formData.visualAcuityNotes} />
+            </ReviewGroup>
           </div>
         </section>
         {formData.sex === 'Female' && <section className="form-section">

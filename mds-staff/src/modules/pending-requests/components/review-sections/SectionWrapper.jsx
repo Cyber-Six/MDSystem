@@ -114,7 +114,7 @@ export const ReviewNote = ({ label, value }) => hasReviewValue(value) && (
 export const ReviewChip = ({ tone, children, detail, ...props }) => (
   <span className="record-review-chip" data-tone={tone} {...props}>
     {children}
-    {detail && <span className="font-normal">{detail}</span>}
+    {detail && <span className="record-review-chip-detail">{detail}</span>}
   </span>
 );
 

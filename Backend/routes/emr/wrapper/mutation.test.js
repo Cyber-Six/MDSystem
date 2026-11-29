@@ -19,6 +19,38 @@ const { normalizeName } = require('../../../utils/validator.js');
 beforeEach(() => jest.clearAllMocks());
 
 test.each([
+  ['_AllergyProfile', 'Allergy', 'AllergyRecord', { allergies: [{ status: 'Active', severity: ' ' }] }, 'Select Mild, Moderate, or Severe'],
+  ['_AllergyProfile', 'Allergy', 'AllergyRecord', { allergies: [{ status: 'Active', severity: 'Unknown' }] }, 'Select Mild, Moderate, or Severe'],
+  ['_AllergyProfile', 'Allergy', 'AllergyRecord', { allergies: [{ status: '', severity: 'Mild' }] }, 'Select Mild, Moderate, or Severe'],
+  ['_HospitalizationProfile', 'Hospitalization', 'HospitalizationRecord', { hospitalizations: [{ conditionId: 1 }] }, 'Admission date'],
+  ['_OperationProfile', 'Operation', 'OperationRecord', { operations: [{ procedureId: 1 }] }, 'Operation date'],
+])('%s rejects missing details before changing records', async (method, anchorName, removeName, input, message) => {
+  anchor[anchorName] = jest.fn();
+  remove[removeName] = jest.fn();
+  await expect(Mutation[method](null, { args: { input }, recordId: 12 }, { user: { id: 7 }, res: {} })).rejects.toThrow(message);
+  expect(anchor[anchorName]).not.toHaveBeenCalled();
+  expect(remove[removeName]).not.toHaveBeenCalled();
+});
+
+test.each([
+  { left_eye: '20/15660', right_eye: '350' },
+  { left_eye: '150', right_eye: '-3213122120' },
+  { left_eye: '150', right_eye: '350', notes: 'VA_META::{"grades":{"contactLenses":{"od":"3009991231231221"}}}' },
+])('rejects invalid eye grades before modifying records', async (acuity) => {
+  anchor.VisualAcuity = jest.fn();
+  remove.VisualAcuityRecord = jest.fn();
+  await expect(Mutation._VisualAcuityProfile(null, { args: { input: { acuity } }, recordId: 12 }, { user: { id: 7 }, res: {} })).rejects.toThrow('Invalid visual acuity grade');
+  expect(anchor.VisualAcuity).not.toHaveBeenCalled();
+  expect(remove.VisualAcuityRecord).not.toHaveBeenCalled();
+});
+
+test('validates visual acuity metadata in profile notes', async () => {
+  anchor.VisualAcuity = jest.fn();
+  await expect(Mutation._VisualAcuityProfile(null, { args: { input: { acuity: { left_eye: '150', right_eye: '350' }, notes: 'VA_META::{"grades":{"eyeglasses":{"os":"20/15660"}}}' } }, recordId: 12 }, { user: { id: 7 }, res: {} })).rejects.toThrow('Invalid visual acuity grade');
+  expect(anchor.VisualAcuity).not.toHaveBeenCalled();
+});
+
+test.each([
   ['_MedicalHistory', 'MedicalHistory', 'MedicalCondition', 'conditions', { conditionId: 3 }],
   ['_ImmunizationProfile', 'Immunization', 'ImmunizationRecord', 'immunizations', { vaccineTypeId: 8 }],
 ])('%s ignores legacy notes with or without child entries', async (method, table, child, field, entry) => {

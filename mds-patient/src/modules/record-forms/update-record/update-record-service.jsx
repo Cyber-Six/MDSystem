@@ -1,3 +1,4 @@
+import { buildUpdateVisionInput, readUpdateVision, updateVisionGradesValid } from './update-vision';
 /**
  * Update Record Service
  * 
@@ -226,6 +227,7 @@ async function fetchUpdatePrefill(scope, { approved = false, stageExistingPhotos
         vapeUser vapeType vapeFrequency yearsVaping
         notes
       }
+      visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, limit: 200) { id code name isValid }
       visualAcuityProfile: getVisualAcuityProfile {
         notes
         acuity { acuityId left_eye right_eye notes }
@@ -392,7 +394,7 @@ export async function mapRevisionDataToFormData(backendData, { stageExistingPhot
       formData.selectedAllergies.push(allergy.allergenCatalogId);
       formData.allergyDetails[allergy.allergenCatalogId] = {
         status: allergy.status || 'Active',
-        severity: allergy.severity || 'Mild'
+        severity: allergy.severity || ''
       };
     }
   } else {
@@ -575,7 +577,7 @@ export async function mapRevisionDataToFormData(backendData, { stageExistingPhot
   formData.oralApplianceOtherDescription = backendData.oralApplianceProfile?.otherDescription || '';
   formData.oralApplianceOtherArch = backendData.oralApplianceProfile?.otherArch || 'None';
   formData.dentalProcedureNotes = backendData.dentalProcedureProfile?.notes || '';
-  formData.visualAcuityNotes = backendData.visualAcuityProfile?.acuity?.notes || backendData.visualAcuityProfile?.notes || '';
+  Object.assign(formData, readUpdateVision(backendData.visualAcuityProfile, backendData.visualAcuityCatalog || []));
 
   // Dental Photos - Convert file IDs to preview URLs
   if (backendData.dentalPhotoRecord?.upperTeeth) {
@@ -854,7 +856,7 @@ export async function createAllergyProfile(formData, request = sendGraphQLReques
       allergies.push({
         allergenCatalogId: allergenId,
         status: detail.status || 'Active',
-        severity: detail.severity || 'Mild',
+        severity: detail.severity || '',
         notes: null,
         date_identified: null
       });
@@ -936,19 +938,7 @@ export async function createVisualAcuityProfile(formData, request = sendGraphQLR
     }
   `;
 
-  const hasVisualAcuity = formData.visualAcuity === 'yes';
-  const input = {
-    notes: formData.visualAcuityNotes || (hasVisualAcuity ? 'Uses corrective lenses' : null),
-    acuity: hasVisualAcuity && formData.acuityId
-      ? {
-          acuityId: formData.acuityId,
-          left_eye: formData.leftEye || 'N/A',
-          right_eye: formData.rightEye || 'N/A',
-          notes: formData.visualAcuityNotes || null,
-          recorded_at: new Date().toISOString().split('T')[0]
-        }
-      : null
-  };
+  const input = buildUpdateVisionInput(formData);
 
   const response = await request(mutation, { input });
 
@@ -1464,6 +1454,20 @@ async function createDentalPhotoRecord(upperTeethFileId, lowerTeethFileId, reque
  * Main submission handler - orchestrates the entire update process
  */
 export async function submitUpdateRecord(formData, recordType, options = {}) {
+
+  if (recordType === 'medical' || recordType === 'both') {
+    if (!updateVisionGradesValid(formData)) throw new Error('Enter valid eye grades before submitting.');
+    const visionCode = formData.vision?.eyeglasses ? 'GLASSES' : formData.vision?.contactLenses ? 'CONTACTS' : null;
+    if (visionCode && !formData.visualAcuityCatalog?.some(item => item.code === visionCode && item.isValid !== false)) {
+      const data = await sendGraphQLRequest(
+        'query UpdateVisualAcuityCatalog { visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, limit: 200) { id code name isValid } }',
+        {},
+        { strict: true },
+      );
+      formData = { ...formData, visualAcuityCatalog: data.visualAcuityCatalog || [] };
+    }
+    buildUpdateVisionInput(formData);
+  }
 
   const skipPersonalUpdate = Boolean(options?.skipPersonalUpdate);
 

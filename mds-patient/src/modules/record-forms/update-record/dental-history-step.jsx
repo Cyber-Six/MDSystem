@@ -312,7 +312,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
             <p className="text-sm text-secondary-600 dark:text-neutral-400">Upload photos of your upper and lower teeth.</p>
 
             {/* Upper Teeth Photo */}
-            <div className="border-2 border-dashed border-neutral-300 dark:border-neutral-600 rounded-lg p-5">
+            <div data-missing-record-detail="upper-teeth-photo" className="border-2 border-dashed border-neutral-300 dark:border-neutral-600 rounded-lg p-5">
               <label className="block text-sm font-medium text-secondary-700 dark:text-primary-500 mb-2">
                 Upload Photo of Upper Teeth *
               </label>
@@ -339,7 +339,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
             </div>
 
             {/* Lower Teeth Photo */}
-            <div className="border-2 border-dashed border-neutral-300 dark:border-neutral-600 rounded-lg p-5">
+            <div data-missing-record-detail="lower-teeth-photo" className="border-2 border-dashed border-neutral-300 dark:border-neutral-600 rounded-lg p-5">
               <label className="block text-sm font-medium text-secondary-700 dark:text-primary-500 mb-2">
                 Upload Photo of Lower Teeth *
               </label>

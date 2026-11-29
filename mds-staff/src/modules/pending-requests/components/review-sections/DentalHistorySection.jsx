@@ -172,14 +172,13 @@ const DentalHistorySection = ({
   const appliances = oralApplianceProfile?.appliances ?? [];
   const hasVisit = [dentalHistory?.seenByDentist, dentalHistory?.lastDentalCleaning,
     dentalHistory?.lastVisitDate, dentalHistory?.purpose].some(hasReviewValue);
-  const hasApplianceDetails = [oralApplianceProfile?.otherDescription, oralApplianceProfile?.otherArch,
-    oralApplianceProfile?.notes].some(hasReviewValue);
+  const hasApplianceNotes = hasReviewValue(oralApplianceProfile?.notes);
   const hasPhotos = Boolean(dentalPhotoRecord?.upperTeeth || dentalPhotoRecord?.lowerTeeth);
   const seenByDentist = dentalHistory?.seenByDentist == null ? '' : dentalHistory.seenByDentist ? 'Yes' : 'No';
   const originalCleaning = getOriginal('lastDentalCleaning', dentalHistory?.lastDentalCleaning ?? '');
 
   if (!(hasVisit || procedures.length || hasReviewValue(dentalProcedureProfile?.notes) ||
-    appliances.length || hasApplianceDetails || hasPhotos || hasEdits)) return null;
+    appliances.length || hasApplianceNotes || hasPhotos || hasEdits)) return null;
 
   const renderDentalVisitHistory = () => (
       <dl className="space-y-0">
@@ -234,7 +233,7 @@ const DentalHistorySection = ({
     >
       {hasVisit && renderDentalVisitHistory()}
 
-      {(appliances.length > 0 || hasApplianceDetails) && (
+      {(appliances.length > 0 || hasApplianceNotes) && (
         <div className="space-y-2">
           <h4 className="m-0 text-sm font-semibold text-secondary-800 dark:text-neutral-100">Intra-Oral Appliances</h4>
           {appliances.length > 0 && (
@@ -247,10 +246,6 @@ const DentalHistorySection = ({
               ))}
             </div>
           )}
-          <dl>
-            <DataRow label="Other Appliance Description" value={oralApplianceProfile?.otherDescription} />
-            <DataRow label="Other Appliance Location" value={oralApplianceProfile?.otherArch} />
-          </dl>
           <ReviewNote label="Appliance Notes" value={oralApplianceProfile?.notes} />
         </div>
       )}

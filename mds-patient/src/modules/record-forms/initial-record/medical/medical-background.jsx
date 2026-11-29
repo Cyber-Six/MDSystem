@@ -1,3 +1,4 @@
+import VisualAcuityFields from '../../visual-acuity-fields';
 import RecordDisclosure from '../../record-disclosure';
 import AllergyOptionGroup from '../../allergy-option-group';
 import useCatalogSearch from '../../use-catalog-search';
@@ -129,7 +130,7 @@ const MedicalBackgroundForm = ({
 
   const handleAllergyToggle = (allergenId, checked) => {
     const current = data.allergies?.[allergenId];
-    const severity = (typeof current === 'object' && current?.severity) ? current.severity : 'Unknown';
+    const severity = (typeof current === 'object' && current?.severity) ? current.severity : '';
     const status = (typeof current === 'object' && current?.status) ? current.status : 'Active';
     onChange({ ...data, allergies: { ...data.allergies, [allergenId]: { checked, severity, status } } });
   };
@@ -144,7 +145,7 @@ const MedicalBackgroundForm = ({
   const handleAllergyStatus = (allergenId, status) => {
     const current = data.allergies?.[allergenId];
     const prevChecked = typeof current === 'object' ? !!current?.checked : !!current;
-    const severity = (typeof current === 'object' && current?.severity) ? current.severity : 'Unknown';
+    const severity = (typeof current === 'object' && current?.severity) ? current.severity : '';
     onChange({ ...data, allergies: { ...data.allergies, [allergenId]: { checked: prevChecked, severity, status } } });
   };
 
@@ -162,8 +163,6 @@ const MedicalBackgroundForm = ({
     </div>
   );
 
-  const hasVisualAcuity = !!(data.eyeglasses || data.contactLenses);
-  const hasDualLensTypes = !!(data.eyeglasses && data.contactLenses);
 
   return (
     <div className="space-y-4">
@@ -393,7 +392,7 @@ const MedicalBackgroundForm = ({
                           .map((allergen) => {
                             const allergyVal = data.allergies?.[allergen.id];
                             const isChecked = typeof allergyVal === 'object' ? !!allergyVal?.checked : !!allergyVal;
-                            const severity = typeof allergyVal === 'object' ? (allergyVal?.severity || 'Unknown') : 'Unknown';
+                            const severity = typeof allergyVal === 'object' ? (['Mild', 'Moderate', 'Severe'].includes(allergyVal?.severity) ? allergyVal.severity : '') : '';
                             const status = typeof allergyVal === 'object' ? (allergyVal?.status || 'Active') : 'Active';
                             return (
                               <div key={allergen.id} className={`allergy-option-card ${isChecked ? 'is-selected' : ''}`}>
@@ -406,10 +405,12 @@ const MedicalBackgroundForm = ({
                                   <div className="ml-6 mt-1 mb-1 flex gap-2">
                                     <select
                                       className="form-input text-xs py-1 px-2"
+                                      data-invalid-allergy-severity={isChecked && !severity ? 'true' : undefined}
+                                      aria-label={`Severity for ${allergen.allergen} (required)`} aria-invalid={isChecked && !severity}
                                       value={severity}
                                       onChange={(e) => handleAllergySeverity(allergen.id, e.target.value)}
                                     >
-                                      <option value="Unknown">Severity: Unknown</option>
+                                      <option value="">Select severity (required)</option>
                                       <option value="Mild">Severity: Mild</option>
                                       <option value="Moderate">Severity: Moderate</option>
                                       <option value="Severe">Severity: Severe</option>
@@ -441,7 +442,7 @@ const MedicalBackgroundForm = ({
                     {additionalCatalogItems(allergenCatalog, allergenOthers.dynamicItems).map((allergen) => {
                       const allergyVal = data.allergies?.[allergen.id];
                       const isChecked = typeof allergyVal === 'object' ? !!allergyVal?.checked : !!allergyVal;
-                      const severity = typeof allergyVal === 'object' ? (allergyVal?.severity || 'Unknown') : 'Unknown';
+                      const severity = typeof allergyVal === 'object' ? (['Mild', 'Moderate', 'Severe'].includes(allergyVal?.severity) ? allergyVal.severity : '') : '';
                       const status = typeof allergyVal === 'object' ? (allergyVal?.status || 'Active') : 'Active';
                       return (
                         <div key={allergen.id}>
@@ -454,10 +455,12 @@ const MedicalBackgroundForm = ({
                             <div className="ml-6 mt-1 mb-1 flex gap-2">
                               <select
                                 className="form-input text-xs py-1 px-2"
-                                value={severity}
+                                data-invalid-allergy-severity={isChecked && !severity ? 'true' : undefined}
+                                      aria-label={`Severity for ${allergen.allergen} (required)`} aria-invalid={isChecked && !severity}
+                                      value={severity}
                                 onChange={(e) => handleAllergySeverity(allergen.id, e.target.value)}
                               >
-                                <option value="Unknown">Severity: Unknown</option>
+                                <option value="">Select severity (required)</option>
                                 <option value="Mild">Severity: Mild</option>
                                 <option value="Moderate">Severity: Moderate</option>
                                 <option value="Severe">Severity: Severe</option>
@@ -642,7 +645,8 @@ const MedicalBackgroundForm = ({
                             <Input
                               label="Admission Date:"
                               type="date"
-                              value={data.hospitalizationDates?.[condition.id]?.admissionDate || ''}
+                              data-missing-record-detail={data.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
+                                value={data.hospitalizationDates?.[condition.id]?.admissionDate || ''}
                               onChange={(e) => onChange({ ...data, hospitalizationDates: { ...data.hospitalizationDates, [condition.id]: { ...data.hospitalizationDates?.[condition.id], admissionDate: e.target.value } } })}
                             />
                             <Input
@@ -672,7 +676,8 @@ const MedicalBackgroundForm = ({
                           <Input
                             label="Admission Date:"
                             type="date"
-                            value={data.hospitalizationDates?.[condition.id]?.admissionDate || ''}
+                            data-missing-record-detail={data.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
+                                value={data.hospitalizationDates?.[condition.id]?.admissionDate || ''}
                             onChange={(e) => onChange({ ...data, hospitalizationDates: { ...data.hospitalizationDates, [condition.id]: { ...data.hospitalizationDates?.[condition.id], admissionDate: e.target.value } } })}
                           />
                           <Input
@@ -821,7 +826,8 @@ const MedicalBackgroundForm = ({
                             <Input
                               label="Date of Operation:"
                               type="date"
-                              value={data.operationDates?.[procedure.id] || ''}
+                              data-missing-record-detail={data.operationDates?.[procedure.id] ? undefined : 'operation'}
+                                value={data.operationDates?.[procedure.id] || ''}
                               onChange={(e) => onChange({ ...data, operationDates: { ...data.operationDates, [procedure.id]: e.target.value } })}
                             />
                           </div>
@@ -845,7 +851,8 @@ const MedicalBackgroundForm = ({
                           <Input
                             label="Date of Operation:"
                             type="date"
-                            value={data.operationDates?.[procedure.id] || ''}
+                            data-missing-record-detail={data.operationDates?.[procedure.id] ? undefined : 'operation'}
+                                value={data.operationDates?.[procedure.id] || ''}
                             onChange={(e) => onChange({ ...data, operationDates: { ...data.operationDates, [procedure.id]: e.target.value } })}
                           />
                         </div>
@@ -1235,81 +1242,7 @@ const MedicalBackgroundForm = ({
             </svg>
           }
         >
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <Checkbox
-                  label="Eyeglasses"
-                  checked={data.eyeglasses || false}
-                  onChange={(e) => handleChange('eyeglasses', e.target.checked)}
-                />
-              </div>
-              <div>
-                <Checkbox
-                  label="Contact Lenses"
-                  checked={data.contactLenses || false}
-                  onChange={(e) => handleChange('contactLenses', e.target.checked)}
-                />
-              </div>
-            </div>
-            <RecordDisclosure open={hasVisualAcuity && !hasDualLensTypes}>
-              <>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <Input
-                    label="Grade: OD (Right Eye)"
-                    placeholder="e.g., -2.00"
-                    value={data.gradeOD || ''}
-                    onChange={(e) => handleChange('gradeOD', e.target.value)}
-                  />
-                  <Input
-                    label="Grade: OS (Left Eye)"
-                    placeholder="e.g., -1.75"
-                    value={data.gradeOS || ''}
-                    onChange={(e) => handleChange('gradeOS', e.target.value)}
-                  />
-                </div>
-              </>
-            </RecordDisclosure>
-            <RecordDisclosure open={hasDualLensTypes}>
-              <div className="space-y-4">
-                <div className="rounded-xl border border-primary-200 bg-primary-50/40 p-4">
-                  <h4 className="text-sm font-semibold text-primary-800 mb-3">Eyeglasses Grade</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <Input
-                      label="OD (Right Eye)"
-                      placeholder="e.g., -2.00"
-                      value={data.gradeODEyeglasses || ''}
-                      onChange={(e) => handleChange('gradeODEyeglasses', e.target.value)}
-                    />
-                    <Input
-                      label="OS (Left Eye)"
-                      placeholder="e.g., -1.75"
-                      value={data.gradeOSEyeglasses || ''}
-                      onChange={(e) => handleChange('gradeOSEyeglasses', e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-primary-200 bg-white p-4">
-                  <h4 className="text-sm font-semibold text-primary-800 mb-3">Contact Lenses Grade</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <Input
-                      label="OD (Right Eye)"
-                      placeholder="e.g., -2.00"
-                      value={data.gradeODContactLenses || ''}
-                      onChange={(e) => handleChange('gradeODContactLenses', e.target.value)}
-                    />
-                    <Input
-                      label="OS (Left Eye)"
-                      placeholder="e.g., -1.75"
-                      value={data.gradeOSContactLenses || ''}
-                      onChange={(e) => handleChange('gradeOSContactLenses', e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
-            </RecordDisclosure>
-          </div>
+          <VisualAcuityFields data={data} onFieldChange={handleChange} />
         </AccordionSection>
       </div>
     </div>

@@ -1,3 +1,5 @@
+import { getMedicalBackgroundErrors } from '../medical-background-validation';
+import { initialVisualGradesValid } from '../../visual-grade-validation';
 import { getDateOfBirthError, getPersonalInfoLengthErrors } from '@mdsystem/core/validation/personal-info';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -284,6 +286,7 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
   // Comprehensive form validation - returns array of { section, sectionIndex, message }
   const validateAllFields = (data) => {
     const errors = [];
+    if (!initialVisualGradesValid(data.medicalBackground)) errors.push({ section: 'Medical Background', sectionIndex: 2, message: 'Enter a number from -9999 to 9999 or a ratio with parts from 1 to 9999.' });
     const pi = data.personalInfo || {};
     for (const issue of getPersonalInfoLengthErrors(pi, { isEmployee: false })) {
       errors.push({ section: 'Personal Information', sectionIndex: 0, ...issue });
@@ -320,6 +323,7 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
 
     // ---- Medical Background (Step 2) ----
     const mb = data.medicalBackground || {};
+    errors.push(...getMedicalBackgroundErrors(mb));
     if (!mb.hasHospitalization) errors.push({ section: 'Medical Background', sectionIndex: 2, message: 'Hospitalization question is required (Yes/No)' });
     if (!mb.hasOperation) errors.push({ section: 'Medical Background', sectionIndex: 2, message: 'Surgery/Operation question is required (Yes/No)' });
 
@@ -328,11 +332,6 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
     if (!dh.firstTimeDentist) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'First time dentist question is required' });
     if (!dh.lastDentalCleaning) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Last dental cleaning is required' });
     if (!dh.hasIntraOralAppliance) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Intra-oral appliance question is required (Yes/No)' });
-    const otherAppliance = dh.intraOralAppliances?.other;
-    const otherApplianceChecked = typeof otherAppliance === 'object' ? Boolean(otherAppliance?.checked) : Boolean(otherAppliance);
-    if (dh.hasIntraOralAppliance === 'yes' && otherApplianceChecked && !dh.applianceOther?.trim()) {
-      errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Please specify the appliance type' });
-    }
     if (!dh.upperTeethPhoto) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Upper teeth photo is required' });
     if (!dh.lowerTeethPhoto) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Lower teeth photo is required' });
 
@@ -477,7 +476,6 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
         if (msg.includes('first time dentist')) errors.firstTimeDentist = err.message;
         if (msg.includes('last dental cleaning')) errors.lastDentalCleaning = err.message;
         if (msg.includes('intra-oral appliance')) errors.hasIntraOralAppliance = err.message;
-        if (msg.includes('specify the appliance')) errors.applianceOther = err.message;
         if (msg.includes('upper teeth photo')) errors.upperTeethPhoto = err.message;
         if (msg.includes('lower teeth photo')) errors.lowerTeethPhoto = err.message;
       }
@@ -498,6 +496,21 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
 
   // Static form - no validation blocking navigation, only on submit
   const validateStep = (step) => {
+    const backgroundErrors = step === 2 ? getMedicalBackgroundErrors(formData.medicalBackground) : [];
+    if (step === 2) {
+      const selectedWithoutDate = Object.entries(formData.medicalBackground?.immunizations || {}).some(([id, selected]) => selected && !formData.medicalBackground?.immunizationDates?.[id]);
+      if (selectedWithoutDate) backgroundErrors.push({ section: 'Medical Background', sectionIndex: 2, message: 'Please enter the date for each selected immunization.' });
+    }
+    if (backgroundErrors.length) {
+      setValidationErrors(backgroundErrors);
+      setShowValidationModal(true);
+      return false;
+    }
+    if (step === 2 && !initialVisualGradesValid(formData.medicalBackground)) {
+      setValidationErrors([{ section: 'Medical Background', sectionIndex: 2, message: 'Enter a number from -9999 to 9999 or a ratio with parts from 1 to 9999.' }]);
+      setShowValidationModal(true);
+      return false;
+    }
     return true;
   };
 
@@ -658,6 +671,7 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
             data={formData.dentalHistory}
             onChange={handleDentalHistoryChange}
             oralApplianceCatalog={catalogs.oralApplianceCatalog}
+            onCatalogItemSelected={(item) => handleCatalogItemSelected('oralApplianceCatalog', item)}
             dentalProcedureCatalog={catalogs.dentalProcedureCatalog}
             catalogsLoading={catalogs.catalogsLoading}
             fieldErrors={fieldErrors}
@@ -822,6 +836,7 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
       {/* Validation Warning Modal */}
       <ValidationWarningModal
         isOpen={showValidationModal}
+        currentStep={currentStep}
         onClose={() => {
           setShowValidationModal(false);
           setFieldErrors({});

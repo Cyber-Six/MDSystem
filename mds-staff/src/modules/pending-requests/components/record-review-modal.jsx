@@ -312,7 +312,7 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
               {unresolvedChoices.length > 0 && <div role="alert" className="p-4 text-error-700">Some submitted choices could not be resolved. Request correction before approval.</div>}
               <div className="record-review-sections">
                 {recordData.ticketNotes?.trim() && (
-                  <SectionWrapper title="Ticket Notes">
+                  <SectionWrapper title={ticket.status === TICKET_STATUS.REVISION_SUBMITTED ? 'Requested Changes' : 'Ticket Notes'}>
                     <p className="m-0 whitespace-pre-wrap break-words text-sm text-secondary-900 dark:text-neutral-100">{recordData.ticketNotes}</p>
                   </SectionWrapper>
                 )}

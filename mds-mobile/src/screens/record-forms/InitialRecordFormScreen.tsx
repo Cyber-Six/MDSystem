@@ -256,7 +256,7 @@ const InitialRecordFormScreen: React.FC = () => {
           .filter(([, val]) => (typeof val === 'object' ? (val as any)?.checked : !!val));
         for (const [, val] of selectedAllergies) {
           const detail = typeof val === 'object' ? val as any : {};
-          if (!detail.status || !detail.severity) {
+          if (!detail.status || !['Mild', 'Moderate', 'Severe'].includes(detail.severity)) {
             errors.push('Please fill in Status and Severity for all selected allergies');
             break;
           }
@@ -277,6 +277,15 @@ const InitialRecordFormScreen: React.FC = () => {
       if (mb.eyeglasses || mb.contactLenses) {
         if (!mb.gradeOD?.trim()) errors.push('Right eye (OD) grade is required when visual acuity is enabled');
         if (!mb.gradeOS?.trim()) errors.push('Left eye (OS) grade is required when visual acuity is enabled');
+        const validGrade = (value: string) => {
+          const text = value.trim();
+          if (!text || text === 'N/A') return true;
+          if (text.length > 32) return false;
+          if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) return Math.abs(Number(text)) <= 9999;
+          const ratio = /^(\d+)\/(\d+)$/.exec(text);
+          return !!ratio && Number(ratio[1]) > 0 && Number(ratio[1]) <= 9999 && Number(ratio[2]) > 0 && Number(ratio[2]) <= 9999;
+        };
+        if (![mb.gradeOD, mb.gradeOS].every(value => validGrade(value || ''))) errors.push('Eye grades must be numbers from -9999 to 9999 or ratios with parts from 1 to 9999');
       }
     }
 

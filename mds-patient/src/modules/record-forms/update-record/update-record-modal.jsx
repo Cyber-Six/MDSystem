@@ -107,7 +107,7 @@ const UpdateRecordModal = ({
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
               </svg>
               <div className="flex-1">
-                <p className="text-xs font-semibold text-secondary-900 dark:text-primary-200 uppercase tracking-wide mb-1">Staff Note</p>
+                <p className="text-xs font-semibold text-secondary-900 dark:text-primary-200 uppercase tracking-wide mb-1">Staff Feedback</p>
                 <div className="text-sm text-secondary-800 dark:text-neutral-200 whitespace-pre-wrap leading-relaxed break-words max-h-28 overflow-y-auto bg-white/50 dark:bg-neutral-900/50 rounded-lg px-3 py-2 border-l-3 border-yellow-600">
                   {revisionNote}
                 </div>

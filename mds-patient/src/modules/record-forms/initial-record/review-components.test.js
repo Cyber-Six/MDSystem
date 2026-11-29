@@ -38,7 +38,8 @@ const initialFixture = (gender = 'Female') => ({
   },
   dentalHistory: {
     firstTimeDentist: 'no', lastDentalConsultation: '2025-04', lastDentalCleaning: '0 to 6 months ago', hasIntraOralAppliance: 'yes',
-    applianceOther: 'Custom guard', intraOralAppliances: { other: { checked: true, arch: 'Upper' }, 701: { checked: true, arch: 'Lower' } },
+    applianceNotes: 'Remove before meals', applianceOther: 'Custom guard',
+    intraOralAppliances: { other: { checked: true, arch: 'Upper' }, 701: { checked: true, arch: 'Lower' } },
     selectedDentalProcedures: { 801: true }, upperTeethPhoto: { name: 'upper.png', preview: 'data:image/png;base64,AA==' },
   },
   obgyne: { lastMenstrualPeriod: '2025-05-01', menarcheYearAge: '12', menstruationDuration: 5, padsPerDay: 0, dysmenorrhea: 'No' },
@@ -72,8 +73,16 @@ describe('patient review summaries', () => {
 
   test('shows Student initial values, custom choices, details, photos, and female fields', () => {
     const html = renderToStaticMarkup(<ReviewForm {...initialProps(initialFixture())} />);
-    for (const value of ['QA asthma', 'Mother', 'QA vaccine', '2025', 'QA pollen', 'Environmental', 'Mild', 'Active', 'QA hospitalization', 'Admitted:', 'QA operation', 'QA medication', 'Pain relief', '0 sticks/day', 'Custom guard', 'Upper', 'upper.png', 'Menstruation Duration']) expect(html).toContain(value);
+    for (const value of ['QA asthma', 'Mother', 'QA vaccine', '2025', 'QA pollen', 'Environmental', 'Mild', 'Active', 'QA hospitalization', 'Admitted:', 'QA operation', 'QA medication', 'Pain relief', '0 sticks/day', 'Remove before meals', 'upper.png', 'Menstruation Duration']) expect(html).toContain(value);
     expect(html).not.toContain('undefined');
+  });
+
+  test.each([ReviewForm, EmployeeReviewForm])('keeps legacy appliance details out of freeform notes', (Review) => {
+    const html = renderToStaticMarkup(<Review {...initialProps(initialFixture())} />);
+    expect(html).toContain('Remove before meals');
+    expect(html).toContain('Lower');
+    expect(html).not.toContain('Custom guard');
+    expect(html).not.toContain('Location: Upper');
   });
 
   test.each([
@@ -131,10 +140,10 @@ describe('patient review summaries', () => {
       upperTeethPhoto: { name: 'update-upper.png', preview: 'data:image/png;base64,AA==' },
     };
     const html = renderToStaticMarkup(<UpdateReview formData={update} recordType="both" steps={['Personal Info', 'Medical History', 'Dental History', 'Review & Submit']} onEdit={() => {}} />);
-    for (const value of ['QA asthma', 'Mother', 'QA pollen', 'QA vaccine', 'Dose:', 'QA hospitalization', 'QA operation', 'QA medication', 'Two lines', 'Grade OD', 'QA cleaning', 'Upper', 'update-upper.png']) expect(html).toContain(value);
+    for (const value of ['QA asthma', 'Mother', 'QA pollen', 'QA vaccine', 'Dose:', 'QA hospitalization', 'QA operation', 'QA medication', 'Two lines', 'Left Eye', 'Right Eye', 'OS', 'OD', 'QA cleaning', 'Upper', 'update-upper.png']) expect(html).toContain(value);
     for (const group of ['School Information', 'Emergency Contact Information', 'Medical History', 'Medical Background', 'History of Allergies', 'Daily habits and vision', 'OB-GYNE History', 'Dental visits', 'Intra-Oral Appliances']) expect(html).toContain(group);
     expect(html).toContain('medical-review-groups');
-    expect(html).not.toContain('sm:grid-cols-2');
+    expect(html).toContain('sm:grid-cols-2');
     expect(html).not.toContain('undefined');
   });
 });

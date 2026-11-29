@@ -130,9 +130,11 @@ const MedicalBackgroundSection = ({
               {allergies.map((item, index) => {
                 const allergen = catalogs.allergenCatalog?.find((entry) => String(entry.id) === String(item.allergenCatalogId));
                 const details = [allergen?.type, item.severity, item.status, formatReviewDate(item.dateIdentified)]
-                  .filter(hasReviewValue).join('; ');
+                  .filter(hasReviewValue).join(' · ');
+                const category = String(allergen?.type || 'other').toLowerCase().replace(/[^a-z]+/g, '-');
+                const severity = String(item.severity || 'unknown').toLowerCase().replace(/[^a-z]+/g, '-');
                 return (
-                  <ReviewChip key={item.id ?? index} tone="condition" detail={details && `(${details})`} data-review-entry={`allergyProfile:${index}`}>
+                  <ReviewChip key={item.id ?? index} tone={`allergy-${category}`} detail={details && `(${details})`} data-severity={severity} data-review-entry={`allergyProfile:${index}`}>
                     {allergen?.allergen || 'Unresolved choice'}
                   </ReviewChip>
                 );
@@ -145,30 +147,28 @@ const MedicalBackgroundSection = ({
       </ReviewGroup>
 
       <ReviewGroup title="Hospitalizations">
-        {hospitalizations.length > 0
-          ? <dl><DataRow label="Hospitalization" value={true} /></dl>
-          : <NoEntries>No hospitalizations recorded for this ticket.</NoEntries>}
-        {hospitalizations.map((item, index) => (
-          <dl key={item.id ?? index} data-review-entry={`hospitalizationProfile:${index}`}>
-            <DataRow label={getCatalogName(catalogs.hospitalizationCatalog, item.conditionId) || 'Unresolved choice'}
-              value={[item.admissionDate && `Admitted: ${formatReviewDate(item.admissionDate)}`,
-                item.dischargeDate && `Discharged: ${formatReviewDate(item.dischargeDate)}`].filter(Boolean).join(' · ') || 'Date not specified'} />
-          </dl>
-        ))}
+        {hospitalizations.length > 0 ? <>
+          <dl><DataRow label="Hospitalization" value={true} /></dl>
+          <div className="flex flex-wrap gap-2" aria-label="Hospitalization records">
+            {hospitalizations.map((item, index) => <ReviewChip key={item.id ?? index} tone="hospitalization" data-review-entry={`hospitalizationProfile:${index}`}
+              detail={`(${[item.admissionDate && `Admitted ${formatReviewDate(item.admissionDate)}`, item.dischargeDate && `Discharged ${formatReviewDate(item.dischargeDate)}`].filter(Boolean).join(' · ') || 'Date not specified'})`}>
+              {getCatalogName(catalogs.hospitalizationCatalog, item.conditionId) || 'Unresolved choice'}
+            </ReviewChip>)}
+          </div>
+        </> : <NoEntries>No hospitalizations recorded for this ticket.</NoEntries>}
         <ReviewNote label="Hospitalization Notes" value={hospitalizationProfile?.notes} />
         {hospitalizationNotes.map((note, index) => <ReviewNote key={index} label={`Hospitalization Notes (${note.names.join(', ')})`} value={note.value} />)}
       </ReviewGroup>
 
       <ReviewGroup title="Surgery and Operations">
-        {operations.length > 0
-          ? <dl><DataRow label="Surgery/Operation" value={true} /></dl>
-          : <NoEntries>No surgeries or operations recorded for this ticket.</NoEntries>}
-        {operations.map((item, index) => (
-          <dl key={item.id ?? index} data-review-entry={`operationProfile:${index}`}>
-            <DataRow label={getCatalogName(catalogs.operationCatalog, item.procedureId) || 'Unresolved choice'}
-              value={formatReviewDate(item.operationDate) || 'Date not specified'} />
-          </dl>
-        ))}
+        {operations.length > 0 ? <>
+          <dl><DataRow label="Surgery/Operation" value={true} /></dl>
+          <div className="flex flex-wrap gap-2" aria-label="Surgery and operation records">
+            {operations.map((item, index) => <ReviewChip key={item.id ?? index} tone="procedure" detail={`(${formatReviewDate(item.operationDate) || 'Date not specified'})`} data-review-entry={`operationProfile:${index}`}>
+              {getCatalogName(catalogs.operationCatalog, item.procedureId) || 'Unresolved choice'}
+            </ReviewChip>)}
+          </div>
+        </> : <NoEntries>No surgeries or operations recorded for this ticket.</NoEntries>}
         <ReviewNote label="Operation Notes" value={operationProfile?.notes} />
         {operationNotes.map((note, index) => <ReviewNote key={index} label={`Operation Notes (${note.names.join(', ')})`} value={note.value} />)}
       </ReviewGroup>
@@ -251,8 +251,22 @@ const MedicalBackgroundSection = ({
               <>
                 <DataRow label="Eyeglasses" value={visualDetails.eyeglasses} />
                 <DataRow label="Contact Lenses" value={visualDetails.contactLenses} />
-                <DataRow label="Grade OD" value={visualDetails.grades?.eyeglasses?.od ?? visualDetails.grades?.contactLenses?.od} />
-                <DataRow label="Grade OS" value={visualDetails.grades?.eyeglasses?.os ?? visualDetails.grades?.contactLenses?.os} />
+                <div className="grid grid-cols-1 gap-2 py-2 sm:grid-cols-2" aria-label="Vision grades by eye">
+                  <div className="rounded-lg border border-secondary-200 bg-secondary-50/70 px-3 py-2 dark:border-neutral-700 dark:bg-neutral-800/60">
+                    <div className="flex items-center justify-between gap-2 border-b border-secondary-200 pb-2 dark:border-neutral-700"><div className="text-xs font-semibold text-secondary-700 dark:text-neutral-200">Left Eye</div><span className="rounded-full bg-secondary-200 px-2 py-0.5 text-[10px] font-bold tracking-wide text-secondary-700 dark:bg-neutral-700 dark:text-neutral-200">OS</span></div>
+                    <div className="grid grid-cols-1 gap-2 pt-2">
+                      {visualDetails.eyeglasses && <div><div className="text-[11px] text-secondary-600 dark:text-neutral-400">Eyeglasses</div><div className="mt-0.5 text-sm font-semibold tabular-nums text-secondary-900 dark:text-neutral-100">{hasReviewValue(visualDetails.grades?.eyeglasses?.os) ? visualDetails.grades.eyeglasses.os : 'Not recorded'}</div></div>}
+                      {visualDetails.contactLenses && <div><div className="text-[11px] text-secondary-600 dark:text-neutral-400">Contact lenses</div><div className="mt-0.5 text-sm font-semibold tabular-nums text-secondary-900 dark:text-neutral-100">{hasReviewValue(visualDetails.grades?.contactLenses?.os) ? visualDetails.grades.contactLenses.os : 'Not recorded'}</div></div>}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-secondary-200 bg-secondary-50/70 px-3 py-2 dark:border-neutral-700 dark:bg-neutral-800/60">
+                    <div className="flex items-center justify-between gap-2 border-b border-secondary-200 pb-2 dark:border-neutral-700"><div className="text-xs font-semibold text-secondary-700 dark:text-neutral-200">Right Eye</div><span className="rounded-full bg-secondary-200 px-2 py-0.5 text-[10px] font-bold tracking-wide text-secondary-700 dark:bg-neutral-700 dark:text-neutral-200">OD</span></div>
+                    <div className="grid grid-cols-1 gap-2 pt-2">
+                      {visualDetails.eyeglasses && <div><div className="text-[11px] text-secondary-600 dark:text-neutral-400">Eyeglasses</div><div className="mt-0.5 text-sm font-semibold tabular-nums text-secondary-900 dark:text-neutral-100">{hasReviewValue(visualDetails.grades?.eyeglasses?.od) ? visualDetails.grades.eyeglasses.od : 'Not recorded'}</div></div>}
+                      {visualDetails.contactLenses && <div><div className="text-[11px] text-secondary-600 dark:text-neutral-400">Contact lenses</div><div className="mt-0.5 text-sm font-semibold tabular-nums text-secondary-900 dark:text-neutral-100">{hasReviewValue(visualDetails.grades?.contactLenses?.od) ? visualDetails.grades.contactLenses.od : 'Not recorded'}</div></div>}
+                    </div>
+                  </div>
+                </div>
               </>
             )}
             {isEditing && <DataRow label="Vision Assessment" value={acuityType} />}
@@ -280,7 +294,7 @@ const MedicalBackgroundSection = ({
             />}
           </dl>
         )}
-        <ReviewNote label="Visual Acuity Notes" value={visualAcuityProfile?.notes} />
+        <ReviewNote label="Visual Acuity Notes" value={visualDetails?.patientNote ?? visualAcuityProfile?.notes} />
       </ReviewGroup>
 
       {/* ── Vital Signs (Height / Weight) ── */}

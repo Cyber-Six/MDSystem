@@ -46,11 +46,12 @@ const EmployeeOBGYNEForm = ({ data, onChange, fieldErrors = {}, onClearFieldErro
         {/* Last Menstrual Period */}
         <div className="mb-6">
           <label className="form-label">
-            WHEN WAS YOUR LAST MENSTRUAL PERIOD?
+            WHEN WAS YOUR LAST MENSTRUAL PERIOD? <span className="text-error-500">*</span>
           </label>
           <p className="text-xs text-secondary-500 mb-2">(Kailan ang unang araw ng huling regla?)</p>
           <Input
             type="date"
+            required
             placeholder="mm/dd/yyyy"
             value={data.lastMenstrualPeriod || ''}
             onChange={(e) => handleChange('lastMenstrualPeriod', e.target.value)}

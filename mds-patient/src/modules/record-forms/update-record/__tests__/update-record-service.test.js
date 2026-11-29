@@ -1,10 +1,67 @@
 import { axiosRequest } from '../../../../packages-core-adapter';
-import { createImmunizationProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
+import { createImmunizationProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
+import { changeUpdateVisionField, getUpdateVisionFields, updateVisionGradesValid } from '../update-vision';
+
+test.each(['StudentProfile', 'EmployeeProfile'])('preserves both sets of visual acuity grades for %s', async (__typename) => {
+  const catalog = [{ id: '4', code: 'CONTACTS' }, { id: '9', code: 'GLASSES' }];
+  const metadata = {
+    version: 2, eyeglasses: true, contactLenses: true,
+    grades: { eyeglasses: { os: '-1.75', od: '300' }, contactLenses: { os: '20/40', od: '0' } },
+  };
+  const form = await mapRevisionDataToFormData({
+    emrProfile: { __typename },
+    visualAcuityCatalog: catalog,
+    visualAcuityProfile: { acuity: { acuityId: '4', left_eye: '20/40', right_eye: '0', notes: 'VA_META::' + JSON.stringify(metadata) } },
+  });
+  expect(getUpdateVisionFields(form)).toMatchObject({
+    gradeOSEyeglasses: '-1.75', gradeODEyeglasses: '300', gradeOSContactLenses: '20/40', gradeODContactLenses: '0',
+  });
+  const contactsOnly = changeUpdateVisionField(form, 'eyeglasses', false);
+  expect(getUpdateVisionFields(contactsOnly).gradeOD).toBe('0');
+  const edited = changeUpdateVisionField(contactsOnly, 'gradeOS', '20/30');
+  const both = changeUpdateVisionField(edited, 'eyeglasses', true);
+  expect(updateVisionGradesValid(changeUpdateVisionField(both, 'gradeODContactLenses', '20/15660'))).toBe(false);
+  const request = jest.fn().mockResolvedValue({ createVisualAcuityProfile: {} });
+  await createVisualAcuityProfile({ ...both, visualAcuityNotes: 'Patient note' }, request);
+  const { input } = request.mock.calls[0][1];
+  expect(input.acuity).toMatchObject({ acuityId: '9', left_eye: '-1.75', right_eye: '300' });
+  const reloaded = await mapRevisionDataToFormData({ visualAcuityCatalog: catalog, visualAcuityProfile: input });
+  expect(getUpdateVisionFields(reloaded)).toEqual(getUpdateVisionFields(both));
+  expect(reloaded.visualAcuityNotes).toBe('Patient note');
+});
+
+test('keeps structured visual acuity metadata out of editable notes', async () => {
+  const metadata = 'VA_META::{"version":2,"eyeglasses":true}';
+  const record = { visualAcuityProfile: { acuity: { left_eye: '150', right_eye: '300', notes: metadata } } };
+  const result = await mapRevisionDataToFormData(record);
+  expect(result.visualAcuityNotes).toBe('');
+  expect(result.leftEye).toBe('150');
+  expect(result.rightEye).toBe('300');
+  const withNotes = await mapRevisionDataToFormData({ visualAcuityProfile: { notes: 'Patient note', acuity: { left_eye: '150', right_eye: '300', notes: metadata } } });
+  expect(withNotes.visualAcuityNotes).toBe('Patient note');
+  const plain = await mapRevisionDataToFormData({ visualAcuityProfile: { acuity: { left_eye: '150', right_eye: '300', notes: 'Eye strain' } } });
+  expect(plain.visualAcuityNotes).toBe('Eye strain');
+});
 import fs from 'fs';
 import path from 'path';
 
 const { buildSchema, parse, validate } = require('../../../../../../Backend/node_modules/graphql');
 const emrSchema = buildSchema(fs.readFileSync(path.resolve(__dirname, '../../../../../../Backend/routes/emr/schema.graphql'), 'utf8'));
+
+test('reloads missing visual acuity options before creating an update ticket', async () => {
+  axiosRequest.mockReset().mockImplementation(async ({ data }) => {
+    if (data.query.includes('UpdateVisualAcuityCatalog')) return { data: { data: { visualAcuityCatalog: [{ id: '9', code: 'GLASSES', name: 'With Eye Glasses', isValid: true }] } } };
+    if (data.query.includes('GetUpdateTicketStatus')) return { data: { data: { getUpdateTicket: null } } };
+    if (data.query.includes('CreateUpdateTicket')) return { data: { data: { createUpdateTicket: '42' } } };
+    if (data.query.includes('SaveRecordUpdate')) return { data: { data: {} } };
+    if (data.query.includes('SubmitUpdateTicket')) return { data: { data: { submitUpdateTicket: 'Pending' } } };
+    throw new Error('Unexpected request');
+  });
+  await submitUpdateRecord({ vision: { eyeglasses: true, contactLenses: false, grades: { eyeglasses: { os: '150', od: '300' } } } }, 'medical', { skipPersonalUpdate: true });
+  expect(axiosRequest.mock.calls[0][0].data.query).toContain('UpdateVisualAcuityCatalog');
+  const batch = axiosRequest.mock.calls.find(([request]) => request.data.query.includes('SaveRecordUpdate'))[0].data;
+  expect(Object.values(batch.variables)).toEqual(expect.arrayContaining([expect.objectContaining({ acuity: expect.objectContaining({ acuityId: '9', left_eye: '150', right_eye: '300' }) })]));
+});
 
 it('sends medical update profiles in one serial GraphQL request before final submission', async () => {
   axiosRequest.mockReset().mockImplementation(async config => {

@@ -52,6 +52,7 @@ const OBGYNEForm = ({ data, onChange, fieldErrors = {}, onClearFieldError = () =
           <p className="text-xs text-secondary-600 mb-2">Date</p>
           <Input
             type="date"
+            required
             placeholder="mm/dd/yyyy"
             value={data.lastMenstrualPeriod || ''}
             onChange={(e) => handleChange('lastMenstrualPeriod', e.target.value)}

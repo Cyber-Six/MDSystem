@@ -316,7 +316,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
         <div className="border border-neutral-200 rounded-xl p-4 bg-white">
           <h5 className="font-semibold text-secondary-700 mb-2 text-xs uppercase tracking-wide flex items-center gap-2">
             Additional Emergency Contact
-            <span className="text-[10px] font-normal bg-secondary-100 text-secondary-500 px-2 py-0.5 rounded-full normal-case tracking-normal">Optional</span>
+            <span className="text-[10px] font-normal bg-secondary-100 text-secondary-700 dark:bg-neutral-700 dark:text-neutral-200 px-2 py-0.5 rounded-full normal-case tracking-normal">Optional</span>
           </h5>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
             <Input

@@ -603,6 +603,16 @@ export const searchStudentProgram = async (query) => {
  * @param {string} query - The text the patient typed
  * @returns {Promise<Array<{id, name, code, domain, isValid}>>}
  */
+export const searchOralApplianceCatalog = async (name) => {
+  const data = await sendGraphQLRequest(`query SearchAppliances($names: [String!]!) { searchOralApplianceCatalogs(names: $names, filterIsValid: true) { id name archable isActive } }`, { names: [name] });
+  return data.searchOralApplianceCatalogs || [];
+};
+
+export const createOralApplianceCatalog = async (name) => {
+  const data = await sendGraphQLRequest(`mutation CreateAppliances($appliances: [OralApplianceTagInput!]!) { createOralApplianceCatalogs(appliances: $appliances) { id name archable isActive } }`, { appliances: [{ name, archable: true }] });
+  return data.createOralApplianceCatalogs || [];
+};
+
 export const searchImmunizationCatalog = async (query) => {
   const gql = `
     query SearchImmunizations($names: [String!]!) {
@@ -756,7 +766,7 @@ const buildAllergyRecords = (medicalBackground) => {
     .map(([id, val]) => ({
       allergenCatalogId: id,
       status: (typeof val === 'object' && val?.status) ? val.status : 'Active',
-      severity: (typeof val === 'object' && val?.severity) ? val.severity : 'Unknown',
+      severity: (typeof val === 'object' && val?.severity) ? val.severity : '',
       notes: null,
       date_identified: null,
     }));
@@ -772,12 +782,11 @@ const buildAllergyRecords = (medicalBackground) => {
  */
 const buildHospitalizationRecords = (medicalBackground) => {
   if (medicalBackground?.hasHospitalization !== 'Yes') return { hospitalizations: [], notes: null };
-  const today = new Date().toISOString().split('T')[0];
   const hospitalizations = Object.entries(medicalBackground.hospitalizationConditions || {})
     .filter(([, checked]) => checked)
     .map(([id]) => ({
       conditionId: id,
-      admissionDate: medicalBackground.hospitalizationDates?.[id]?.admissionDate || today,
+      admissionDate: medicalBackground.hospitalizationDates?.[id]?.admissionDate || null,
       dischargeDate: medicalBackground.hospitalizationDates?.[id]?.dischargeDate || null,
       notes: medicalBackground.hospitalizationNotes || null
     }));
@@ -790,12 +799,11 @@ const buildHospitalizationRecords = (medicalBackground) => {
  */
 const buildOperationRecords = (medicalBackground) => {
   if (medicalBackground?.hasOperation !== 'Yes') return { operations: [], notes: null };
-  const today = new Date().toISOString().split('T')[0];
   const operations = Object.entries(medicalBackground.operationConditions || {})
     .filter(([, checked]) => checked)
     .map(([id]) => ({
       procedureId: id,
-      operationDate: medicalBackground.operationDates?.[id] || today,
+      operationDate: medicalBackground.operationDates?.[id] || null,
       notes: medicalBackground.operationNotes || null
     }));
   return { operations, notes: medicalBackground.operationNotes || null };
@@ -851,7 +859,7 @@ const buildOralApplianceRecords = (dentalHistory, catalog) => {
   const otherChecked = typeof other === 'object' ? Boolean(other?.checked) : Boolean(other);
   return {
     appliances,
-    notes: null,
+    notes: dentalHistory?.applianceNotes?.trim() || null,
     otherDescription: otherChecked ? dentalHistory?.applianceOther?.trim() || null : null,
     otherArch: otherChecked && typeof other === 'object' ? other.arch || null : null,
   };
@@ -1759,16 +1767,15 @@ export const mapRevisionDataToFormData = (profileData, emrData) => {
                               ? String(dh.lastVisitDate).slice(0, 7)  // YYYY-MM-DD → YYYY-MM
                               : '',
     lastDentalCleaning:   reverseMapDentalCleaningRange(dh.lastDentalCleaning || ''),
-    hasIntraOralAppliance: appliances.length > 0 || Boolean(oaProfile.otherDescription) ? 'yes' : 'no',
+    hasIntraOralAppliance: appliances.length > 0 || Boolean(oaProfile.otherDescription || oaProfile.notes) ? 'yes' : 'no',
     intraOralAppliances: {
       ...applianceMap,
       ...(oaProfile.otherDescription ? { other: { checked: true, arch: oaProfile.otherArch || '' } } : {}),
     },
     applianceOther:       oaProfile.otherDescription || '',
+    applianceNotes:       oaProfile.notes || '',
     applianceLocation:     oaProfile.otherArch || appliances[0]?.arch || '',
     selectedDentalProcedures,
-    toothExtraction:       '',   // never persisted to backend
-    dentalFilling:         '',   // never persisted to backend
     upperTeethPhoto:       null, // files must be re-uploaded
     lowerTeethPhoto:       null,
   };
@@ -1871,6 +1878,7 @@ const buildRevisionPrefillEMRQuery = (scope = 'Both') => {
     }
     oralAppliance: getOralApplianceProfile {
       appliances { tagId arch }
+      notes
       otherDescription
       otherArch
     }`;
