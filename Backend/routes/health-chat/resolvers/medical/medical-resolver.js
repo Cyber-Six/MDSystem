@@ -2,12 +2,12 @@ const Wrapper = require("../wrapper/wrapper.js");
 const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
 const db = require("../../../../config/query.js");
 const { isMedicalPermitted, permissions,
-  isMedicalPermittedPatientBased, isMedicalAdmin, getStaffBranch } = require("../../../../services/permit.js");
+  isMedicalPermittedPatientBased, isMedicalAdmin, getStaffBranch } = require("../../../../services/authorization/permit.js");
 const { getPatientIdFromChatId } = require("../wrapper/helper.js");
 
 const HEALTH_CHAT_BRANCHES = Object.freeze(['Manila', 'QuezonCity']);
 
-const branchToSet = (branch = 'Both') => {
+const branchToSet = (branch) => {
   if (branch === 'Manila') return new Set(['Manila']);
   if (branch === 'QuezonCity') return new Set(['QuezonCity']);
   return new Set(HEALTH_CHAT_BRANCHES);
@@ -38,7 +38,7 @@ async function getPatientBranch(patientId) {
   return result.rows[0]?.branch || null;
 }
 
-async function resolveEffectiveLocationScope({ userId, requestedLocation = 'Both', permissionBranch = 'Both' }) {
+async function resolveEffectiveLocationScope({ userId, requestedLocation, permissionBranch = 'Both' }) {
   const isAdminUser = await isMedicalAdmin(userId);
   if (isAdminUser) {
     return requestedLocation || 'Both';
@@ -162,7 +162,7 @@ const Query = {
     return await Wrapper.Query._getTicket(_, { chatId }, { user, res });
   },
 
-  getMessages: async (_, { chatId, offset, limit }, { user, res }) => {
+  getMessages: async (_, { chatId, offset, limit, before }, { user, res }) => {
     const patientId = await getPatientIdFromChatId(chatId);
     const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_access, patientId);
     if (!isPermitted) {
@@ -171,7 +171,7 @@ const Query = {
 
     await assertDesignationScopeForPatient({ userId: user.id, patientId, res });
 
-    return await Wrapper.Query._getMessages(_, { chatId, offset, limit }, { user, res });
+    return await Wrapper.Query._getMessages(_, { chatId, offset, limit, before }, { user, res });
   },
 
   getPatientConversations: async (_, { location='Both', statuses, searchTerm, offset, limit}, { user, res }) => {

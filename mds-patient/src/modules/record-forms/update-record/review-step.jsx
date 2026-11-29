@@ -1,187 +1,216 @@
-import React from 'react';
+import { getUpdateVisionFields } from './update-vision';
+import React, { useEffect } from 'react';
+import { InitialReviewVisionGrades, ReviewVisionGrades, ReviewSectionHeader, ReviewDataRow, ReviewNote, resolveCatalogLabel, formatReviewDate } from '../initial-record/review-components';
 
-const ReviewStep = ({ formData, onEdit, recordType, revisionNotes = null, isRevision = false }) => {
-  const SectionHeader = ({ title, onEditClick }) => (
-    <div className="flex items-center justify-between mb-4 pb-3 border-b-2 border-primary-500">
-      <h4 className="text-lg font-heading font-semibold text-secondary-800 dark:text-white">{title}</h4>
-      <button
-        type="button"
-        onClick={onEditClick}
-        className="text-sm text-primary-600 dark:text-primary-500 hover:text-primary-700 font-semibold flex items-center gap-1.5 
-                   transition-all duration-200 hover:bg-primary-50 dark:hover:bg-primary-500/10 px-3 py-1.5 rounded-lg"
-      >
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-        </svg>
-        Edit
-      </button>
-    </div>
-  );
+const ReviewGroup = ({ title, children }) => (
+  <div className="medical-review-group">
+    <h5>{title}</h5>
+    <dl className="space-y-1">{children}</dl>
+  </div>
+);
+const reviewListTones = {
+  medical: 'border-error-200 bg-error-100 text-error-800 dark:border-error-900 dark:bg-error-900/30 dark:text-error-200',
+  vaccine: 'border-success-200 bg-success-100 text-success-800 dark:border-success-900 dark:bg-success-900/30 dark:text-success-200',
+  allergy: 'border-error-200 bg-error-100 text-error-800 dark:border-error-900 dark:bg-error-900/30 dark:text-error-200',
+  hospital: 'border-error-200 bg-error-100 text-error-800 dark:border-error-900 dark:bg-error-900/50 dark:text-error-200',
+  operation: 'border-warning-200 bg-warning-100 text-warning-800 dark:border-warning-900 dark:bg-warning-900/50 dark:text-warning-200',
+  medication: 'border-teal-200 bg-teal-100 text-teal-800 dark:border-teal-900 dark:bg-teal-900/30 dark:text-teal-200',
+  dental: 'border-amber-200 bg-amber-100 text-amber-800 dark:border-amber-900 dark:bg-amber-900/30 dark:text-amber-200',
+  appliance: 'border-blue-200 bg-blue-100 text-blue-800 dark:border-blue-900 dark:bg-blue-900/30 dark:text-blue-200',
+};
 
-  const DataRow = ({ label, value }) => {
-    if (!value || value === '' || value === 'Not provided') return null;
-    return (
-      <div className="grid grid-cols-3 gap-4 py-2.5 border-b border-neutral-100 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors duration-150 px-2 -mx-2 rounded">
-        <dt className="font-medium text-secondary-700 dark:text-primary-500">{label}</dt>
-        <dd className="col-span-2 text-secondary-800 dark:text-neutral-200">{value}</dd>
-      </div>
-    );
-  };
+const ReviewList = ({ items, tone = 'medical' }) => items.length ? (
+  <div className="flex flex-wrap gap-1.5">
+    {items.map((item, index) => <span key={index} className={`inline-flex max-w-full flex-wrap items-center rounded-full border px-2.5 py-0.5 text-xs font-medium leading-snug ${reviewListTones[tone] || reviewListTones.medical}`}>{item}</span>)}
+  </div>
+) : <span className="text-secondary-500 dark:text-neutral-400">None reported</span>;
 
-  const personalInfo = {
-    'First Name': formData.firstName,
-    'Last Name': formData.lastName,
-    'Middle Initial': formData.middleInitial,
-    'Student ID': formData.studentId,
+const ReviewStep = ({ formData, onEdit, steps = [], recordType, revisionNotes = null, isRevision = false, isReviewConfirmed = false, reviewConfirmationError = false, onReviewConfirmedChange = () => {}, onValidationStateChange = () => {} }) => {
+  const vision = getUpdateVisionFields(formData);
+  const legacyVision = formData.vision?.legacy ?? (!formData.vision && formData.visualAcuity === 'yes'
+    ? { os: formData.leftEye, od: formData.rightEye, acuityId: formData.acuityId } : null);
+  const registry = formData.catalogRegistry || {};
+  const getCatalogName = (domain, id) => resolveCatalogLabel(null, id, registry?.[domain] || {}) || `Unresolved choice (${id})`;
+  const selectedMap = (selection, domain) => Object.entries(selection || {}).filter(([, selected]) => selected).map(([id]) => getCatalogName(domain, id));
+  const selectedArray = (selection, domain) => (Array.isArray(selection) ? selection : []).map((id) => getCatalogName(domain, id));
+  const isEmployee = formData.profileType === 'Employee';
+  const profileRows = {
     'Program': formData.program,
-    'Age': formData.age,
-    'School Year': formData.schoolYear,
-    'Sex': formData.sex,
-    'Home Address': formData.homeAddress,
-    'Boarding Address': formData.boardingAddress,
-    'Contact Number': formData.contactNumber,
-    'Email': formData.email,
-    'Civil Status': formData.civilStatus,
-    'Emergency Contact 1': formData.emergencyContact1Name 
-      ? `${formData.emergencyContact1Name} (${formData.emergencyContact1Relationship}) - ${formData.emergencyContact1Number}`
-      : null,
-    'Emergency Contact 2': formData.emergencyContact2Name
-      ? `${formData.emergencyContact2Name} (${formData.emergencyContact2Relationship}) - ${formData.emergencyContact2Number}`
-      : null
+    'Student Category': formData.schoolYear,
+    'Department': formData.employeeDepartment,
+    'Employment Category': formData.employeeRole === 'Other' ? formData.employeeCategoryOther : formData.employeeRole,
+    'Position': formData.employeePosition,
   };
-
-  const selfConditionsList = formData.selfConditions
-    ? Object.entries(formData.selfConditions).filter(([_, v]) => v).map(([k]) => k).join(', ')
-    : null;
-  const familyConditionsList = formData.familyConditions
-    ? Object.entries(formData.familyConditions)
-        .filter(([_, v]) => v?.checked)
-        .map(([k, v]) => v.relationship ? `${k} (${v.relationship})` : k)
-        .join(', ')
-    : null;
-
-  const medicalHistory = {
-    'Self Conditions': selfConditionsList,
-    'Family Conditions': familyConditionsList,
+  const selfConditions = selectedMap(formData.selfConditions, 'medicalConditions');
+  const familyConditions = Object.entries(formData.familyConditions || {}).filter(([, value]) => value?.checked).map(([id, value]) => `${getCatalogName('medicalConditions', id)} — ${value.relationship || 'Relationship not provided'}`);
+  const allergies = selectedArray(formData.selectedAllergies, 'allergens').map((name, index) => {
+    const id = formData.selectedAllergies[index];
+    const detail = formData.allergyDetails?.[id] || {};
+    return `${name} (type: ${detail.type || registry.allergens?.[id]?.type || 'Not provided'}; severity: ${detail.severity || 'Unknown'}; status: ${detail.status || 'Active'})`;
+  });
+  const vaccines = selectedArray(formData.immunizations, 'immunizations').map((name, index) => {
+    const id = formData.immunizations[index];
+    const detail = formData.immunizationDetails?.[id] || {};
+    return `${name} (Dose: ${detail.doseNumber ?? 'Not provided'}; date: ${formatReviewDate(detail.date) || 'Not provided'})`;
+  });
+  const hospitals = Object.entries(formData.hospitalizationConditions || {}).filter(([, selected]) => selected).map(([id]) => {
+    const dates = formData.hospitalizationDates?.[id] || {};
+    return `${getCatalogName('hospitalizations', id)} (admitted: ${formatReviewDate(dates.admissionDate) || 'Not provided'}; discharged: ${formatReviewDate(dates.dischargeDate) || 'Not provided'})`;
+  });
+  const operations = Object.entries(formData.operationConditions || {}).filter(([, selected]) => selected).map(([id]) => `${getCatalogName('operations', id)} (${formatReviewDate(formData.operationDates?.[id]) || 'Date not provided'})`);
+  const medications = Object.entries(formData.selectedMedications || {}).filter(([, selected]) => selected).map(([id]) => [getCatalogName('medications', id), formData.medicationDescriptions?.[id] || formData.medicationReason].filter(Boolean).join(' - '));
+  const smokingDetails = formData.smoker === 'yes'
+    ? `Yes (${formData.smokerSticksPerDay ?? 'Not provided'} ${Number(formData.smokerSticksPerDay) === 1 ? 'stick' : 'sticks'}/day, ${formData.smokerYears ?? 'Not provided'} ${Number(formData.smokerYears) === 1 ? 'year' : 'years'})`
+    : formData.smoker === 'no' ? 'No' : undefined;
+  const alcoholDetails = formData.alcoholDrinker === 'yes'
+    ? `Yes${formData.alcoholFrequency ? ` (${formData.alcoholFrequency})` : ''}`
+    : formData.alcoholDrinker === 'no' ? 'No' : undefined;
+  const vapingDetails = formData.vaper === 'yes'
+    ? `Yes${[formData.vapeType, formData.vapeFrequency, formData.yearsVaping != null && formData.yearsVaping !== '' ? `${formData.yearsVaping} ${Number(formData.yearsVaping) === 1 ? 'year' : 'years'}` : null].filter(Boolean).length ? ` (${[formData.vapeType, formData.vapeFrequency, formData.yearsVaping != null && formData.yearsVaping !== '' ? `${formData.yearsVaping} ${Number(formData.yearsVaping) === 1 ? 'year' : 'years'}` : null].filter(Boolean).join(', ')})` : ''}`
+    : formData.vaper === 'no' ? 'No' : undefined;
+  const medicalRows = {
+    'Your medical conditions': <ReviewList items={selfConditions} tone="medical" />,
+    'Family medical conditions': <ReviewList items={familyConditions} tone="medical" />,
     'Allergies': formData.hasAllergies,
-    'Allergy Notes': formData.allergiesNotes,
-    'Smoker': formData.smoker,
-    'Alcohol Drinker': formData.alcoholDrinker,
-    'Alcohol Frequency': formData.alcoholDrinker === 'yes' ? (formData.alcoholFrequency || null) : null,
-    'Vaper': formData.vaper,
-    'Visual Acuity': formData.visualAcuity,
-    ...(formData.sex === 'Female' && {
-      'Last Menstrual Period': formData.lastMenstrualPeriod,
-      'Dysmenorrhea': formData.dysmenorrhea
-    }),
-    'Immunizations': Array.isArray(formData.immunizations) && formData.immunizations.length > 0
-      ? formData.immunizations.join(', ') : null,
+    'Selected allergies': <ReviewList items={allergies} tone="allergy" />,
+    'Allergy details': formData.allergiesDetail,
+    'Allergy notes': formData.allergiesNotes,
+    'Immunizations': <ReviewList items={vaccines} tone="vaccine" />,
     'Hospitalizations': formData.hasHospitalizations,
-    'Hospitalization Notes': formData.hospitalizationNotes,
+    'Hospitalization history': <ReviewList items={hospitals} tone="hospital" />,
+    'Hospitalization notes': formData.hospitalizationNotes,
     'Surgeries': formData.hasSurgeries,
-    'Surgery Notes': formData.surgeryNotes,
-    'Current Medications': formData.hasMedications,
-    'Medication Notes': formData.medicationNotes
+    'Operations': <ReviewList items={operations} tone="operation" />,
+    'Surgery notes': formData.surgeryNotes,
+    'Medications': formData.hasMedications,
+    'Selected medications': <ReviewList items={medications} tone="medication" />,
+    'Medication notes': formData.medicationNotes,
+    'Smoker': smokingDetails,
+    'Alcohol Drinker': alcoholDetails,
+    'Vaper': vapingDetails,
+    'Eyeglasses': vision.eyeglasses,
+    'Contact Lenses': vision.contactLenses,
+    'Visual acuity type': legacyVision && (formData.visualAcuityCatalog?.find(item => String(item.id) === String(legacyVision.acuityId))?.name || 'Previously recorded'),
+    'Menstruation duration': formData.menstruationDuration != null && formData.menstruationDuration !== '' ? formData.menstruationDuration + ' days' : undefined,
+    'Visual acuity notes': formData.visualAcuityNotes,
+    'Last menstrual period': formData.sex === 'Female' ? formatReviewDate(formData.lastMenstrualPeriod) : undefined,
+    'Dysmenorrhea': formData.sex === 'Female' ? formData.dysmenorrhea : undefined,
   };
-
-  const dentalHistory = {
-    'Visited Dentist': formData.seenByDentist === true ? 'Yes' : formData.seenByDentist === false ? 'No' : null,
-    'Purpose of Last Visit': formData.purpose,
-    'Last Cleaning': formData.lastDentalCleaning,
-    'Intraoral Appliances': formData.hasOralAppliances === true ? 'Yes' : formData.hasOralAppliances === false ? 'No' : null,
-    'Appliance Count': formData.oralAppliances?.length > 0 ? `${formData.oralAppliances.length} appliance(s) added` : null,
-    'Dental Procedures': formData.dentalProcedures?.length > 0
-      ? `${formData.dentalProcedures.length} procedure(s) selected`
-      : null
+  const appliances = (formData.oralAppliances || []).map((item, index) => `Appliance ${index + 1}: ${getCatalogName('oralAppliances', item.tagId)}; location: ${item.arch || 'Not provided'}; status: ${item.status || 'Not provided'}; issued: ${formatReviewDate(item.dateIssued) || 'Not provided'}`);
+  const procedures = (formData.dentalProcedures || []).map((item) => `${getCatalogName('dentalProcedures', item.procedureTypeId)}${item.procedureDate ? ' (' + formatReviewDate(item.procedureDate) + ')' : ''}`);
+  const activeSelections = [
+    ...Object.entries(formData.selfConditions || {}).filter(([, selected]) => selected).map(([id]) => ['medicalConditions', id]),
+    ...Object.entries(formData.familyConditions || {}).filter(([, value]) => value?.checked).map(([id]) => ['medicalConditions', id]),
+    ...(formData.selectedAllergies || []).map((id) => ['allergens', id]),
+    ...(formData.immunizations || []).map((id) => ['immunizations', id]),
+    ...Object.entries(formData.hospitalizationConditions || {}).filter(([, selected]) => selected).map(([id]) => ['hospitalizations', id]),
+    ...Object.entries(formData.operationConditions || {}).filter(([, selected]) => selected).map(([id]) => ['operations', id]),
+    ...Object.entries(formData.selectedMedications || {}).filter(([, selected]) => selected).map(([id]) => ['medications', id]),
+    ...(formData.dentalProcedures || []).map((item) => ['dentalProcedures', item.procedureTypeId]),
+    ...(formData.oralAppliances || []).filter((item) => item.tagId).map((item) => ['oralAppliances', item.tagId]),
+  ];
+  const unresolvedSelections = activeSelections.filter(([domain]) => ['oralAppliances', 'dentalProcedures'].includes(domain) ? recordType !== 'medical' : recordType !== 'dental').filter(([domain, id]) => !/^[1-9]\d*$/.test(String(id ?? '')) || !resolveCatalogLabel(null, id, registry?.[domain] || {}));
+  useEffect(() => onValidationStateChange(unresolvedSelections.length > 0), [unresolvedSelections.length, onValidationStateChange]);
+  const dentalRows = {
+    'Visited a dentist': formData.seenByDentist,
+    'Last dental cleaning': formData.lastDentalCleaning,
+    'Last visit date': formatReviewDate(formData.lastVisitDate),
+    'Purpose of last visit': formData.purpose,
+    'Intraoral appliances': formData.hasOralAppliances,
+    'Appliances': <ReviewList items={appliances} tone="appliance" />,
+    'Dental procedures': <ReviewList items={procedures} tone="dental" />,
+    'Upper teeth photo': formData.upperTeethPhoto?.name || (formData.upperTeethPhoto ? 'Uploaded' : 'Not uploaded'),
+    'Lower teeth photo': formData.lowerTeethPhoto?.name || (formData.lowerTeethPhoto ? 'Uploaded' : 'Not uploaded'),
   };
-
-  // Calculate correct step indices based on recordType
-  const getStepIndex = (section) => {
-    if (section === 'personal') return 0;
-    if (section === 'medical') {
-      // Medical is always at index 1 if it exists
-      return 1;
-    }
-    if (section === 'dental') {
-      // Dental is at index 1 if recordType is 'dental', otherwise index 2
-      return recordType === 'dental' ? 1 : 2;
-    }
-    return 0;
-  };
+  const stepIndex = (name) => steps.indexOf(name);
+  const renderRows = (rows, labels, fullWidth = false) => labels.map(label => fullWidth ? (
+    <div key={label} className="grid grid-cols-1 gap-1 border-b border-neutral-100 py-2 dark:border-neutral-700">
+      <dt className="font-medium text-secondary-600 dark:text-neutral-300">{label}</dt>
+      <dd className="min-w-0 break-words whitespace-pre-wrap text-secondary-900 dark:text-neutral-100">{rows[label] ?? <span className="text-secondary-400">Not provided</span>}</dd>
+    </div>
+  ) : <ReviewDataRow key={label} label={label} value={rows[label]} />);
+  const medicalEdit = () => onEdit(stepIndex('Medical History'));
+  const dentalEdit = () => onEdit(stepIndex('Dental History'));
 
   return (
     <div className="space-y-6">
-      {/* Revision Notes Banner - Show if this is a revision resubmission */}
-      {isRevision && revisionNotes && (
-        <div className="bg-accent-50 dark:bg-accent-900/20 border-l-4 border-accent-500 rounded-xl p-4 flex gap-4">
-          <div className="flex-shrink-0">
-            <svg className="w-5 h-5 text-accent-600 dark:text-accent-400 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
+      {steps.includes('Personal Info') && <>
+        <section className="form-section">
+          <ReviewSectionHeader title={isEmployee ? 'Employment Information' : 'School Information'} onEditClick={() => onEdit(stepIndex('Personal Info'))} />
+          <dl className="space-y-1">{renderRows(profileRows, isEmployee ? ['Department', 'Employment Category', 'Position'] : ['Program', 'Student Category'])}</dl>
+        </section>
+        <section className="form-section">
+          <ReviewSectionHeader title="Emergency Contact Information" onEditClick={() => onEdit(stepIndex('Personal Info'))} />
+          <div className="medical-review-groups">{[1, 2].map(index => <ReviewGroup key={index} title={index === 1 ? 'Primary Emergency Contact' : 'Secondary Emergency Contact'}>
+            <ReviewDataRow label="Name" value={formData['emergencyContact' + index + 'Name']} />
+            <ReviewDataRow label="Relationship" value={formData['emergencyContact' + index + 'Relationship']} />
+            <ReviewDataRow label="Contact Number" value={formData['emergencyContact' + index + 'Number']} />
+            <ReviewDataRow label="Address" value={formData['emergencyContact' + index + 'Address']} />
+          </ReviewGroup>)}</div>
+        </section>
+      </>}
+      {unresolvedSelections.length > 0 && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-red-800">Some selected catalog choices cannot be identified. Edit the affected section before submitting.<div className="mt-2 flex gap-3">{unresolvedSelections.some(([domain]) => domain === 'medicalConditions' || domain === 'allergens' || domain === 'immunizations' || domain === 'hospitalizations' || domain === 'operations' || domain === 'medications') && <button type="button" className="underline font-semibold" onClick={() => onEdit(stepIndex('Medical History'))}>Edit Medical History</button>}{unresolvedSelections.some(([domain]) => domain === 'dentalProcedures' || domain === 'oralAppliances') && <button type="button" className="underline font-semibold" onClick={() => onEdit(stepIndex('Dental History'))}>Edit Dental History</button>}</div></div>}
+      {(recordType === 'medical' || recordType === 'both') && <>
+        <section className="form-section">
+          <ReviewSectionHeader title="Medical History" onEditClick={medicalEdit} />
+          <div className="medical-review-groups">
+            <ReviewGroup title="Yourself">{renderRows(medicalRows, ['Your medical conditions'], true)}</ReviewGroup>
+            <ReviewGroup title="Family">{renderRows(medicalRows, ['Family medical conditions'], true)}</ReviewGroup>
           </div>
-          <div className="flex-1">
-            <p className="text-sm font-semibold text-accent-900 dark:text-accent-200 mb-2">
-              Staff Feedback on Your Revision:
-            </p>
-            <p className="text-sm text-accent-800 dark:text-accent-300 whitespace-pre-wrap mb-0">
-              {revisionNotes}
-            </p>
+        </section>
+        <section className="form-section">
+          <ReviewSectionHeader title="Medical Background" onEditClick={medicalEdit} />
+          <div className="medical-review-groups">
+            <ReviewGroup title="Immunization & Vaccines">{renderRows(medicalRows, ['Immunizations'], true)}</ReviewGroup>
+            <ReviewGroup title="History of Allergies">{renderRows(medicalRows, ['Allergies'])}{formData.hasAllergies === 'yes' && renderRows(medicalRows, ['Selected allergies'], true)}<ReviewNote label="Allergy details" value={formData.allergiesDetail} /><ReviewNote label="Allergy notes" value={formData.allergiesNotes} /></ReviewGroup>
+            <ReviewGroup title="History of Hospitalizations">{renderRows(medicalRows, ['Hospitalizations'])}{formData.hasHospitalizations === 'yes' && renderRows(medicalRows, ['Hospitalization history'], true)}<ReviewNote label="Hospitalization notes" value={formData.hospitalizationNotes} /></ReviewGroup>
+            <ReviewGroup title="History of Operation">{renderRows(medicalRows, ['Surgeries'])}{formData.hasSurgeries === 'yes' && renderRows(medicalRows, ['Operations'], true)}<ReviewNote label="Surgery notes" value={formData.surgeryNotes} /></ReviewGroup>
+            <ReviewGroup title="Medications">{renderRows(medicalRows, ['Medications'])}{formData.hasMedications === 'yes' && renderRows(medicalRows, ['Selected medications'], true)}<ReviewNote label="Medication notes" value={formData.medicationNotes} /></ReviewGroup>
+            <ReviewGroup title="Daily habits and vision">
+              {renderRows(medicalRows, ['Smoker', 'Alcohol Drinker', 'Vaper', 'Eyeglasses', 'Contact Lenses'])}
+              <InitialReviewVisionGrades data={vision} />
+              {legacyVision && <>
+                {renderRows(medicalRows, ['Visual acuity type'])}
+                <ReviewVisionGrades labels={['Grade']} eyes={{ os: { Grade: legacyVision.os }, od: { Grade: legacyVision.od } }} />
+              </>}
+              <ReviewNote label="Visual acuity notes" value={formData.visualAcuityNotes} />
+            </ReviewGroup>
           </div>
+        </section>
+        {formData.sex === 'Female' && <section className="form-section">
+          <ReviewSectionHeader title="OB-GYNE History" onEditClick={medicalEdit} />
+          <ReviewGroup title="Menstrual health">{renderRows(medicalRows, ['Last menstrual period', 'Menstruation duration', 'Dysmenorrhea'])}</ReviewGroup>
+        </section>}
+      </>}
+      {(recordType === 'dental' || recordType === 'both') && <section className="form-section">
+        <ReviewSectionHeader title="Dental History" onEditClick={dentalEdit} />
+        <div className="medical-review-groups">
+          <ReviewGroup title="Dental visits">{renderRows(dentalRows, ['Visited a dentist', 'Last dental cleaning', 'Last visit date', 'Purpose of last visit'])}</ReviewGroup>
+          <ReviewGroup title="Intra-Oral Appliances">{renderRows(dentalRows, ['Intraoral appliances'])}{renderRows(dentalRows, ['Appliances'], true)}<ReviewNote label="Other appliance" value={formData.oralApplianceOtherDescription} />{formData.oralApplianceOtherDescription && <ReviewDataRow label="Other appliance location" value={formData.oralApplianceOtherArch} />}<ReviewNote label="Appliance notes" value={formData.oralApplianceNotes} /></ReviewGroup>
+          <ReviewGroup title="Dental Procedures">{renderRows(dentalRows, ['Dental procedures'], true)}<ReviewNote label="Procedure notes" value={formData.dentalProcedureNotes} /></ReviewGroup>
+          <ReviewGroup title="Dental Photos">{renderRows(dentalRows, ['Upper teeth photo', 'Lower teeth photo'])}
+            {formData.upperTeethPhoto?.preview && <img className="mt-3 max-w-full sm:max-w-xs rounded border" src={formData.upperTeethPhoto.preview} alt="Upper teeth preview" />}
+            {formData.lowerTeethPhoto?.preview && <img className="mt-3 max-w-full sm:max-w-xs rounded border" src={formData.lowerTeethPhoto.preview} alt="Lower teeth preview" />}
+          </ReviewGroup>
         </div>
-      )}
-
-      {/* Personal Information */}
-      <div className="bg-white dark:bg-neutral-900 rounded-xl p-6 shadow-lg border border-neutral-200 dark:border-neutral-700">
-        <SectionHeader title="Personal Information" onEditClick={() => onEdit(getStepIndex('personal'))} />
-        <dl className="space-y-1">
-          {Object.entries(personalInfo).map(([label, value]) => (
-            <DataRow key={label} label={label} value={value} />
-          ))}
-        </dl>
-      </div>
-
-      {/* Medical History - Only show if recordType is 'medical' or 'both' */}
-      {(recordType === 'medical' || recordType === 'both') && (
-        <div className="bg-white dark:bg-neutral-900 rounded-xl p-6 shadow-lg border border-neutral-200 dark:border-neutral-700">
-          <SectionHeader title="Medical History" onEditClick={() => onEdit(getStepIndex('medical'))} />
-          <dl className="space-y-1">
-            {Object.entries(medicalHistory).map(([label, value]) => (
-              <DataRow key={label} label={label} value={value} />
-            ))}
-          </dl>
-        </div>
-      )}
-
-      {/* Dental History - Only show if recordType is 'dental' or 'both' */}
-      {(recordType === 'dental' || recordType === 'both') && (
-        <div className="bg-white dark:bg-neutral-900 rounded-xl p-6 shadow-lg border border-neutral-200 dark:border-neutral-700">
-          <SectionHeader title="Dental History" onEditClick={() => onEdit(getStepIndex('dental'))} />
-          <dl className="space-y-1">
-            {Object.entries(dentalHistory).map(([label, value]) => (
-              <DataRow key={label} label={label} value={value} />
-            ))}
-          </dl>
-        </div>
-      )}
-
-      <div className="p-4 bg-primary-50 dark:bg-primary-500/10 border border-primary-200 dark:border-primary-500/30 rounded-xl">
-        <div className="flex items-start gap-3">
-          <div className="w-8 h-8 rounded-lg bg-primary-100 dark:bg-primary-500/20 flex items-center justify-center flex-shrink-0">
-            <svg className="w-4 h-4 text-primary-600 dark:text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-secondary-800 dark:text-white">
-              Important Information
-            </p>
-            <p className="text-sm text-secondary-600 dark:text-neutral-400 mt-1">
-              By submitting this form, you confirm that all the information provided is accurate and up-to-date. 
-              This information will be used for medical purposes and kept confidential according to our privacy policy.
-            </p>
-          </div>
-        </div>
-      </div>
+      </section>}
+      <div className="form-section"><p>Review each section and edit any details that need correction before submitting.</p></div>
+      {formData.profileType === 'Student' && !isRevision && <div>
+        <label className={`flex items-start gap-3 rounded-lg border p-4 text-sm text-secondary-800 dark:text-neutral-100 ${reviewConfirmationError ? 'border-red-500 bg-red-50 dark:bg-red-500/10' : 'border-primary-300 bg-primary-50 dark:border-primary-500/50 dark:bg-primary-500/10'}`}>
+          <input
+            type="checkbox"
+            required
+            aria-required="true"
+            aria-invalid={reviewConfirmationError}
+            aria-describedby={reviewConfirmationError ? 'update-review-confirmation-error' : undefined}
+            className="mt-0.5 h-4 w-4 accent-primary-500"
+            checked={isReviewConfirmed}
+            onChange={(event) => onReviewConfirmedChange(event.target.checked)}
+          />
+          <span><strong>Review required:</strong> I have reviewed my complete update and confirm the information is accurate before submitting.</span>
+        </label>
+        {reviewConfirmationError && <p id="update-review-confirmation-error" role="alert" className="mt-2 text-sm font-medium text-red-700 dark:text-red-300">Check this box to confirm you reviewed the update before submitting.</p>}
+      </div>}
     </div>
   );
 };

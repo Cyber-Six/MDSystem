@@ -1,5 +1,5 @@
 const db  = require("../../../../../config/query.js");
-const { getLatestOutcome, getOutcomeData, groupByOutcome } = require("./helper.js");
+const { getLatestOutcome, getOutcomeData, groupByOutcome, getPatientIdFromOutcomeId } = require("./helper.js");
 const { GetIcd, GetTitle, getIcdDetails } = require("../../../../../config/icdapi/icdmain.js");
 const { throwGraphQLError, GraphQLError } = require("../../../../../utils/graphql-helper.js");
 const logger = require("../../../../../utils/logger.js");
@@ -77,22 +77,22 @@ const Query = {
 
   _getComplaints: (_, { outcomeId, offset, limit }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    return getOutcomeData("ConsultationComplaints", outcomeId, offset, limit);
+    return getOutcomeData("ConsultationComplaints", outcomeId, offset, limit, res);
   },
 
   _getPEFindings: (_, { outcomeId, offset, limit }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    return getOutcomeData("ConsultationPEFindings", outcomeId, offset, limit);
+    return getOutcomeData("ConsultationPEFindings", outcomeId, offset, limit, res);
   },
 
   _getTreatments: (_, { outcomeId, offset, limit }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    return getOutcomeData("ConsultationTreatment", outcomeId, offset, limit);
+    return getOutcomeData("ConsultationTreatment", outcomeId, offset, limit, res);
   },
 
   _getDiagnoses: (_, { outcomeId, offset, limit }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    return getOutcomeData("ConsultationDiagnosis", outcomeId, offset, limit);
+    return getOutcomeData("ConsultationDiagnosis", outcomeId, offset, limit, res);
   },
 
   _getIcdViaCode: async (_, { code }, { user, res }) => {
@@ -133,8 +133,10 @@ const Mutation = {
       RETURNING *;
     `;
 
-      try {
-      const result = await db.query(query, [
+    const client = await db.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(query, [
         input.followUpId || null,
         input.patientId,
         input.mode,
@@ -143,10 +145,32 @@ const Mutation = {
         input.notes || null
       ]);
 
+      await db.setSystemAuditLog({
+        client,
+        eventType: "CONSULTATION_MANAGEMENT",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: input.patientId != null && Number.isInteger(Number(input.patientId)) ? Number(input.patientId) : null,
+        action: "CREATE_CONSULTATION",
+        details: JSON.stringify({
+          consultationId: result.rows[0].id,
+          patientId: Number(input.patientId),
+          followUpId: input.followUpId || null,
+          mode: input.mode,
+          type: input.type,
+          status: "Created",
+        }),
+        changedBy: "Medical",
+      });
+
+      await client.query("COMMIT");
       return result.rows[0];
     } catch (error) {
+      await client.query("ROLLBACK");
       logger.error(`Error creating consultation: ${error.message}`);
       throwGraphQLError(res).message("Failed to create consultation").status(500).throw();
+    } finally {
+      client.release();
     }
   },
 
@@ -206,7 +230,6 @@ const Mutation = {
       if (drResult.rows.length === 0) {
         throwGraphQLError(res).message("DentalRecord not found").status(404).throw();
       }
-
       if (drResult.rows[0].patientId !== patientId) {
         throwGraphQLError(res).message("DentalRecord does not belong to this patient").status(403).throw();
       }
@@ -265,6 +288,23 @@ const Mutation = {
         JSON.stringify(input.diagnoses)
       ]);
 
+      await db.setSystemAuditLog({
+        client,
+        eventType: "CONSULTATION_MANAGEMENT",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: patientId != null && Number.isInteger(Number(patientId)) ? Number(patientId) : null,
+        action: "OPEN_CONSULTATION",
+        details: JSON.stringify({
+          consultationId: Number(input.consultationId),
+          outcomeId,
+          patientId: Number(patientId),
+          status: _status,
+          recordedBy: user.id,
+        }),
+        changedBy: "Medical",
+      });
+
       await client.query("COMMIT");
       return {
         ...outcomeResult.rows[0],
@@ -292,31 +332,36 @@ const Mutation = {
     try {
       await client.query('BEGIN');
 
-      // Lock the consultation and outcome rows
-      const queryResult = await client.query(
-        `SELECT c.status, co."recordedBy"
-         FROM "Consultation" c
-         INNER JOIN "ConsultationOutcome" co ON co."consultationId" = c.id
-         WHERE c.id = $1
-         ORDER BY co."recordedAt" DESC
-         LIMIT 1
-         FOR UPDATE OF c, co;`,
+      const { rows: [consultation] } = await client.query(
+        `SELECT status, "patientId"
+         FROM "Consultation"
+         WHERE id = $1
+         FOR UPDATE;`,
         [consultationId]
       );
 
-      if (queryResult.rows.length === 0) {
-        await client.query('ROLLBACK');
+      if (!consultation) {
         throwGraphQLError(res).message("Consultation not found").status(404).throw();
       }
 
-      const currentStatus = queryResult.rows[0].status;
-      const recordedBy = queryResult.rows[0].recordedBy;
-
-      // Protect against submitting consultation without an outcome or invalid status
-      if (["Created", "Completed", "Referred", "Monitored"].includes(currentStatus)) {
-        await client.query('ROLLBACK');
+      const { status: currentStatus, patientId } = consultation;
+      if (!["Open", "ReOpen"].includes(currentStatus)) {
         throwGraphQLError(res).message("Consultation cannot be submitted in its current status").status(400).throw();
       }
+
+      const { rows: [outcome] } = await client.query(
+        `SELECT "recordedBy"
+         FROM "ConsultationOutcome"
+         WHERE "consultationId" = $1
+         ORDER BY "recordedAt" DESC, id DESC
+         LIMIT 1
+         FOR UPDATE;`,
+        [consultationId]
+      );
+      if (!outcome) {
+        throwGraphQLError(res).message("Consultation cannot be submitted without an outcome").status(400).throw();
+      }
+      const { recordedBy } = outcome;
 
       // Protect against other medical personnel submitting the consultation outcome created by another personnel
       if (recordedBy !== Number(user.id)) {
@@ -336,6 +381,23 @@ const Mutation = {
         await client.query('ROLLBACK');
         throwGraphQLError(res).message("Consultation not found").status(404).throw();
       }
+
+      await db.setSystemAuditLog({
+        client,
+        eventType: "CONSULTATION_MANAGEMENT",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: patientId != null && Number.isInteger(Number(patientId)) ? Number(patientId) : null,
+        action: "SUBMIT_CONSULTATION",
+        details: JSON.stringify({
+          consultationId,
+          patientId: Number(patientId),
+          previousStatus: currentStatus,
+          newStatus: status,
+          recordedBy,
+        }),
+        changedBy: "Medical",
+      });
 
       await client.query('COMMIT');
       return true;
@@ -362,7 +424,7 @@ const Mutation = {
 
       // Lock the consultation row
       const queryResult = await client.query(
-        `SELECT status FROM "Consultation" WHERE id = $1 FOR UPDATE;`,
+        `SELECT status, "patientId" FROM "Consultation" WHERE id = $1 FOR UPDATE;`,
         [consultationId]
       );
 
@@ -389,6 +451,21 @@ const Mutation = {
         throwGraphQLError(res).message("Consultation not found").status(404).throw();
       }
 
+      await db.setSystemAuditLog({
+        client,
+        eventType: "CONSULTATION_MANAGEMENT",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: queryResult.rows[0].patientId != null && Number.isInteger(Number(queryResult.rows[0].patientId)) ? Number(queryResult.rows[0].patientId) : null,
+        action: "UPDATE_CONSULTATION_NOTES",
+        details: JSON.stringify({
+          consultationId,
+          patientId: Number(queryResult.rows[0].patientId),
+          notes,
+        }),
+        changedBy: "Medical",
+      });
+
       await client.query('COMMIT');
       return true;
     } catch (error) {
@@ -411,7 +488,7 @@ const Mutation = {
 
       // Lock the consultation row
       const queryResult = await client.query(
-        `SELECT status FROM "Consultation" WHERE id = $1 FOR UPDATE;`,
+        `SELECT status, "patientId" FROM "Consultation" WHERE id = $1 FOR UPDATE;`,
         [consultationId]
       );
 
@@ -437,6 +514,21 @@ const Mutation = {
         await client.query('ROLLBACK');
         throwGraphQLError(res).message("Consultation not found").status(404).throw();
       }
+
+      await db.setSystemAuditLog({
+        client,
+        eventType: "CONSULTATION_MANAGEMENT",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: queryResult.rows[0].patientId != null && Number.isInteger(Number(queryResult.rows[0].patientId)) ? Number(queryResult.rows[0].patientId) : null,
+        action: "UPDATE_CONSULTATION_FOLLOW_UP",
+        details: JSON.stringify({
+          consultationId,
+          patientId: Number(queryResult.rows[0].patientId),
+          followUpId: followUpId || null,
+        }),
+        changedBy: "Medical",
+      });
 
       await client.query('COMMIT');
       return true;
@@ -464,8 +556,11 @@ const Mutation = {
       throwGraphQLError(res).message("Only the medical personnel who created the outcome can update the remarks").status(403).throw();
     } // protect against other medical personnel updating the consultation outcome created by another personnel
 
+    const client = await db.connect();
     try {
-      const result = await db.query(`
+      await client.query("BEGIN");
+      const patientId = await getPatientIdFromOutcomeId(outcome.id);
+      const result = await client.query(`
         UPDATE "ConsultationOutcome"
         SET remarks = $1
         WHERE id = $2
@@ -475,10 +570,30 @@ const Mutation = {
       if (result.rows.length === 0) {
         throwGraphQLError(res).message("Consultation outcome not found").status(404).throw();
       }
+
+      await db.setSystemAuditLog({
+        client,
+        eventType: "CONSULTATION_MANAGEMENT",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: patientId != null && Number.isInteger(Number(patientId)) ? Number(patientId) : null,
+        action: "UPDATE_OUTCOME_REMARKS",
+        details: JSON.stringify({
+          consultationId,
+          outcomeId: outcome.id,
+          patientId: Number(patientId),
+          remarks,
+        }),
+        changedBy: "Medical",
+      });
+      await client.query("COMMIT");
       return true;
     } catch (error) {
+      await client.query("ROLLBACK");
       logger.error(`Error updating consultation outcome remarks: ${error.message}`);
       throwGraphQLError(res).message("Failed to update consultation outcome remarks").status(500).throw();
+    } finally {
+      client.release();
     }
   },
 
@@ -497,6 +612,7 @@ const Mutation = {
     } // protect against other medical personnel updating the consultation outcome created by another personnel
 
     const outcomeId = outcome.id;
+    const patientId = await getPatientIdFromOutcomeId(outcomeId);
     const client = await db.connect();
     try {
       await client.query("BEGIN");
@@ -511,6 +627,22 @@ const Mutation = {
         SELECT $1, unnest($2::text[])
         RETURNING *;
       `, [ outcomeId, complaints || [] ]);
+
+      await db.setSystemAuditLog({
+        client,
+        eventType: "CONSULTATION_MANAGEMENT",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: patientId != null && Number.isInteger(Number(patientId)) ? Number(patientId) : null,
+        action: "UPDATE_COMPLAINTS",
+        details: JSON.stringify({
+          consultationId,
+          outcomeId,
+          patientId: Number(patientId),
+          complaints: complaints || [],
+        }),
+        changedBy: "Medical",
+      });
 
       await client.query("COMMIT");
 
@@ -538,6 +670,7 @@ const Mutation = {
     } // protect against other medical personnel updating the consultation outcome created by another personnel
 
     const outcomeId = outcome.id;
+    const patientId = await getPatientIdFromOutcomeId(outcomeId);
     const client = await db.connect();
     try {
       await client.query("BEGIN");
@@ -552,6 +685,22 @@ const Mutation = {
         SELECT $1, unnest($2::text[])
         RETURNING *;
       `, [ outcomeId, findings || [] ]);
+
+      await db.setSystemAuditLog({
+        client,
+        eventType: "CONSULTATION_MANAGEMENT",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: patientId != null && Number.isInteger(Number(patientId)) ? Number(patientId) : null,
+        action: "UPDATE_PE_FINDINGS",
+        details: JSON.stringify({
+          consultationId,
+          outcomeId,
+          patientId: Number(patientId),
+          findings: findings || [],
+        }),
+        changedBy: "Medical",
+      });
 
       await client.query("COMMIT");
 
@@ -579,6 +728,7 @@ const Mutation = {
     } // protect against other medical personnel updating the consultation outcome created by another personnel
 
     const outcomeId = outcome.id;
+    const patientId = await getPatientIdFromOutcomeId(outcomeId);
     const client = await db.connect();
     try {
       await client.query("BEGIN");
@@ -593,6 +743,22 @@ const Mutation = {
         SELECT $1, unnest($2::text[])
         RETURNING *;
       `, [ outcomeId, treatments || [] ]);
+
+      await db.setSystemAuditLog({
+        client,
+        eventType: "CONSULTATION_MANAGEMENT",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: patientId != null && Number.isInteger(Number(patientId)) ? Number(patientId) : null,
+        action: "UPDATE_TREATMENTS",
+        details: JSON.stringify({
+          consultationId,
+          outcomeId,
+          patientId: Number(patientId),
+          treatments: treatments || [],
+        }),
+        changedBy: "Medical",
+      });
 
       await client.query("COMMIT");
 
@@ -620,6 +786,7 @@ const Mutation = {
     } // protect against other medical personnel updating the consultation outcome created by another personnel
 
     const outcomeId = outcome.id;
+    const patientId = await getPatientIdFromOutcomeId(outcomeId);
     const client = await db.connect();
     try {
       await client.query("BEGIN");
@@ -639,6 +806,22 @@ const Mutation = {
         outcomeId,
         JSON.stringify(diagnoses)
       ]);
+
+      await db.setSystemAuditLog({
+        client,
+        eventType: "CONSULTATION_MANAGEMENT",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: patientId != null && Number.isInteger(Number(patientId)) ? Number(patientId) : null,
+        action: "UPDATE_DIAGNOSES",
+        details: JSON.stringify({
+          consultationId,
+          outcomeId,
+          patientId: Number(patientId),
+          diagnoses: diagnoses || [],
+        }),
+        changedBy: "Medical",
+      });
 
       await client.query("COMMIT");
 

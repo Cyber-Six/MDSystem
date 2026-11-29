@@ -2,7 +2,7 @@ const path = require("path");
 const dotenv = require("dotenv");
 const Wrapper = require("../wrapper/wrapper.js");
 const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
-const permit = require("../../../../services/permit.js");
+const permit = require("../../../../services/authorization/permit.js");
 const { notifyUser } = require('../../../../config/sockets/socket-emitter');
 const { getBranchFromShedulerId, getPatientIdFromSlotId, getUserIDViaIdentifier } = require("../wrapper/helper.js");
 const db = require("../../../../config/query.js");
@@ -219,13 +219,6 @@ const Mutation = {
 
     if (!targetSlotId) {
       // Fall back to finding the latest slot by userId when slotId is not provided
-      if (!resolvedUserId) {
-        throwGraphQLError(res)
-          .message("Either userId or patientIdentifier is required when slotId is not provided")
-          .status(400)
-          .throw();
-      }
-
       const record = await Wrapper.Query._getUserAppointmentRecords(_, { userId: resolvedUserId, offset: 0, limit: 1 }, { user, res });
       if (!record || record.length === 0) {
         throwGraphQLError(res).message("No appointment record found for the user").status(404).throw();

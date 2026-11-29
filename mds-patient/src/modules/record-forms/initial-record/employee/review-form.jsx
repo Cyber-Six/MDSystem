@@ -1,5 +1,6 @@
 import React from 'react';
 import { Checkbox, Input } from '../medical/form-elements';
+import { InitialReviewVisionGrades, ReviewSectionHeader, ReviewDataRow, ReviewNote, resolveCatalogLabel, formatReviewDate, collectUnresolvedCatalogSelections } from '../review-components';
 
 const EmployeeReviewForm = ({ formData, onEdit, certification, onCertificationChange, catalogs = {}, fieldErrors = {}, onClearFieldError = () => {} }) => {
   const handleCertificationChange = (field, value) => {
@@ -7,49 +8,22 @@ const EmployeeReviewForm = ({ formData, onEdit, certification, onCertificationCh
     onCertificationChange({ ...certification, [field]: value });
   };
 
-  const formatDate = (dateString) => {
-    if (!dateString) return 'Not provided';
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
-  };
+  const formatDate = formatReviewDate;
 
   const getCatalogName = (catalog, id) => {
-    if (!catalog || id === undefined || id === null) return String(id ?? '');
-    const item = catalog.find((c) => String(c.id) === String(id));
-    return item?.name || String(id);
+    return resolveCatalogLabel(catalog, id, catalogs?.registry) || `Unresolved choice (${id})`;
   };
+  const validId = (id) => /^[1-9]\d*$/.test(String(id ?? ''));
+  const unresolvedSelections = collectUnresolvedCatalogSelections(formData, catalogs);
+  const unresolvedStep = unresolvedSelections.some(([key]) => key === 'medicalConditionCatalog') ? 1
+    : unresolvedSelections.some(([key]) => key === 'oralApplianceCatalog' || key === 'dentalProcedureCatalog') ? 3 : 2;
 
-  const SectionHeader = ({ title, onEditClick }) => (
-    <div className="flex items-center justify-between mb-4 pb-2 border-b-2 border-primary-400">
-      <h4 className="text-lg font-heading font-semibold text-secondary-900">{title}</h4>
-      <button
-        type="button"
-        onClick={onEditClick}
-        className="text-sm text-primary-700 hover:text-primary-800 font-semibold flex items-center transition-colors"
-      >
-        <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-        </svg>
-        Edit
-      </button>
-    </div>
-  );
-
-  const DataRow = ({ label, value }) => {
-    if (!value || value === '' || value === 'Not provided') return null;
-    return (
-      <div className="grid grid-cols-3 gap-4 py-2 border-b border-neutral-100">
-        <dt className="font-medium text-secondary-600">{label}</dt>
-        <dd className="col-span-2 text-secondary-900">{value}</dd>
-      </div>
-    );
-  };
+  const SectionHeader = ReviewSectionHeader;
+  const DataRow = ReviewDataRow;
 
   return (
     <div className="space-y-6">
+      {unresolvedSelections.length > 0 && <div role="alert" className="rounded-lg border border-error-400 bg-error-50 p-4 text-error-800">Some selected choices cannot be identified. Edit the affected section before certifying.<button type="button" className="ml-3 underline font-semibold" onClick={() => onEdit(unresolvedStep)}>Edit affected section</button></div>}
       {/* Error Banner */}
       {Object.keys(fieldErrors).length > 0 && (
         <div className="bg-orange-50 border-l-4 border-orange-500 p-3 rounded-lg">
@@ -87,6 +61,7 @@ const EmployeeReviewForm = ({ formData, onEdit, certification, onCertificationCh
           <DataRow label="Address" value={formData.personalInfo?.address} />
           <DataRow label="Contact Number" value={formData.personalInfo?.contactNumber} />
           <DataRow label="Email" value={formData.personalInfo?.activeEmail} />
+          <DataRow label="Suffix" value={formData.personalInfo?.suffix} />
         </dl>
       </div>
 
@@ -98,11 +73,10 @@ const EmployeeReviewForm = ({ formData, onEdit, certification, onCertificationCh
           <DataRow 
             label="Employment Category" 
             value={formData.personalInfo?.employmentCategory === 'Other' 
-              ? formData.personalInfo?.employmentCategoryOther 
+              ? `Other: ${formData.personalInfo?.employmentCategoryOther || 'Not specified'}`
               : formData.personalInfo?.employmentCategory
             } 
           />
-          <DataRow label="Employment Status" value={formData.personalInfo?.employmentStatus} />
           <DataRow label="Position" value={formData.personalInfo?.position} />
           <DataRow label="Campus Branch" value={formData.personalInfo?.branch === 'QuezonCity' ? 'Quezon City' : formData.personalInfo?.branch} />
         </dl>
@@ -114,10 +88,8 @@ const EmployeeReviewForm = ({ formData, onEdit, certification, onCertificationCh
         {formData.personalInfo?.emergencyContacts?.map((contact, index) => {
           if (!contact?.name?.trim()) return null; // skip empty optional contacts
           return (
-            <div key={index} className="mb-4 pb-4 border-b last:border-b-0">
-              {index === 1 && (
-                <p className="text-xs font-semibold text-secondary-500 mb-2">Additional Contact</p>
-              )}
+          <div key={index} className="medical-review-group mb-3">
+              <h5 className="mb-2">Contact {index + 1}</h5>
               <dl className="space-y-1">
                 <DataRow label="Person/s to be Contacted" value={contact.name} />
                 <DataRow label="Relationship" value={contact.relationship} />
@@ -129,40 +101,45 @@ const EmployeeReviewForm = ({ formData, onEdit, certification, onCertificationCh
         })}
       </div>
 
-      {/* Medical History - Self */}
+      {/* Medical History */}
       <div className="form-section">
-        <SectionHeader title="Medical History (Yourself)" onEditClick={() => onEdit(1)} />
+        <SectionHeader title="Medical History" onEditClick={() => onEdit(1)} />
+        <div className="medical-review-groups">
+        <div className="medical-review-group">
+        <h5>Yourself</h5>
         <div className="flex flex-wrap gap-2">
           {formData.medicalHistory?.self && Object.entries(formData.medicalHistory.self).filter(([_, value]) => value).length > 0 ? (
             Object.entries(formData.medicalHistory.self)
-              .filter(([_, value]) => value)
+              .filter(([, value]) => value)
               .map(([key, _]) => (
                 <span key={key} className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-error-100 text-error-800 font-medium">
-                  {key.replace(/([A-Z])/g, ' $1').trim()}
+                  {getCatalogName(catalogs?.medicalConditionCatalog, key)}
                 </span>
               ))
           ) : (
             <p className="text-secondary-500 text-sm">No conditions reported</p>
           )}
         </div>
-      </div>
-
-      {/* Medical History - Family */}
-      <div className="form-section">
-        <SectionHeader title="Medical History (Family)" onEditClick={() => onEdit(1)} />
-        {formData.medicalHistory?.family && Object.keys(formData.medicalHistory.family).length > 0 ? (
-          <dl className="space-y-2">
-            {Object.entries(formData.medicalHistory.family).map(([condition, data]) => (
-              <DataRow
+        </div>
+        <div className="medical-review-group">
+        <h5>Family</h5>
+        {formData.medicalHistory?.family && Object.entries(formData.medicalHistory.family).some(([, value]) => value) ? (
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(formData.medicalHistory.family).filter(([, value]) => value).map(([condition]) => (
+              <div
                 key={condition}
-                label={condition.replace(/([A-Z])/g, ' $1').trim()}
-                value={data.relationship}
-              />
+                className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-error-200 bg-error-50 px-3 py-1 text-sm text-error-800 dark:border-error-900 dark:bg-error-900/30 dark:text-error-200"
+              >
+                <span className="font-medium">{getCatalogName(catalogs?.medicalConditionCatalog, condition)}</span>
+                <span className="text-xs opacity-80">{formData.medicalHistory?.familyWhoHasIt?.[condition] || 'Relative not specified'}</span>
+              </div>
             ))}
-          </dl>
+          </div>
         ) : (
           <p className="text-secondary-500 text-sm">No family conditions reported</p>
         )}
+        </div>
+        </div>
       </div>
 
       {/* Medical Background */}
@@ -170,7 +147,7 @@ const EmployeeReviewForm = ({ formData, onEdit, certification, onCertificationCh
         <SectionHeader title="Medical Background" onEditClick={() => onEdit(2)} />
         
         {/* Immunizations */}
-        <div className="mb-4">
+        <div className="medical-review-group mb-3">
           <h5 className="text-sm font-semibold text-secondary-700 mb-2">Immunizations</h5>
           <div className="flex flex-wrap gap-2">
             {formData.medicalBackground?.immunizations && Object.entries(formData.medicalBackground.immunizations).filter(([_, value]) => value).length > 0 ? (
@@ -179,9 +156,7 @@ const EmployeeReviewForm = ({ formData, onEdit, certification, onCertificationCh
                 .map(([key, _]) => (
                   <span key={key} className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm bg-success-100 text-success-800 font-medium">
                     {getCatalogName(catalogs?.immunizationCatalog, key)}
-                    {formData.medicalBackground?.immunizationDates?.[key] && (
-                      <span className="text-xs opacity-70">({formatDate(formData.medicalBackground.immunizationDates[key])})</span>
-                    )}
+                    <span className="text-xs opacity-70">({formData.medicalBackground?.immunizationDates?.[key] ? formatDate(formData.medicalBackground.immunizationDates[key]) : 'Date not provided'}; {formData.medicalBackground?.immunizationDoses?.[key] ?? 1} dose(s))</span>
                   </span>
                 ))
             ) : (
@@ -190,61 +165,70 @@ const EmployeeReviewForm = ({ formData, onEdit, certification, onCertificationCh
           </div>
         </div>
 
-        <dl className="space-y-1">
+        <dl className="medical-review-groups">
+          <div className="medical-review-group"><h5>Allergies</h5>
           <DataRow label="Allergies" value={formData.medicalBackground?.hasAllergies} />
+          {formData.medicalBackground?.hasAllergies === 'Yes' && Object.entries(formData.medicalBackground?.allergies || {}).filter(([, entry]) => typeof entry === 'object' ? entry?.checked : entry).map(([id, entry]) => (
+            <span key={`allergy-${id}`} className="mr-2 mt-2 inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 rounded-full bg-error-100 px-3 py-1 text-sm font-semibold text-error-800 dark:bg-error-900/50 dark:text-error-200">
+              {getCatalogName(catalogs?.allergenCatalog, id)}
+              <span className="font-normal">({catalogs?.allergenCatalog?.find((item) => String(item.id) === String(id))?.type || 'Type not provided'}; {entry?.severity || 'Unknown'}; {entry?.status || 'Active'})</span>
+            </span>
+          ))}
+          <ReviewNote label="Allergy Notes" value={formData.medicalBackground?.allergyOther} />
+          </div>
+          <div className="medical-review-group"><h5>Hospitalizations</h5>
           <DataRow label="Hospitalizations" value={formData.medicalBackground?.hasHospitalization} />
           {formData.medicalBackground?.hasHospitalization === 'Yes' &&
             Object.entries(formData.medicalBackground?.hospitalizationConditions || {})
               .filter(([, v]) => v)
               .map(([id]) => (
-                <DataRow
-                  key={id}
-                  label={getCatalogName(catalogs?.hospitalizationCatalog, id)}
-                  value={[
+                <span key={id} className="mr-2 mt-2 inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 rounded-full px-3 py-1 text-sm font-semibold bg-error-100 text-error-800 dark:bg-error-900/50 dark:text-error-200">
+                  {getCatalogName(catalogs?.hospitalizationCatalog, id)}
+                  <span className="font-normal">({[
                     formData.medicalBackground?.hospitalizationDates?.[id]?.admissionDate
                       ? `Admitted: ${formatDate(formData.medicalBackground.hospitalizationDates[id].admissionDate)}`
                       : 'Admitted: Not specified',
                     formData.medicalBackground?.hospitalizationDates?.[id]?.dischargeDate
                       ? `Discharged: ${formatDate(formData.medicalBackground.hospitalizationDates[id].dischargeDate)}`
                       : 'Discharged: Not specified',
-                  ].join(' | ')}
-                />
+                  ].join(' | ')})</span>
+                </span>
               ))
           }
+          <ReviewNote label="Hospitalization Notes" value={formData.medicalBackground?.hospitalizationNotes} />
+          </div>
+          <div className="medical-review-group"><h5>Operations</h5>
           <DataRow label="Operations" value={formData.medicalBackground?.hasOperation} />
           {formData.medicalBackground?.hasOperation === 'Yes' &&
             Object.entries(formData.medicalBackground?.operationConditions || {})
               .filter(([, v]) => v)
               .map(([id]) => (
-                <DataRow
-                  key={id}
-                  label={getCatalogName(catalogs?.operationCatalog, id)}
-                  value={formData.medicalBackground?.operationDates?.[id]
+                <span key={id} className="mr-2 mt-2 inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 rounded-full px-3 py-1 text-sm font-semibold bg-warning-100 text-warning-800 dark:bg-warning-900/50 dark:text-warning-200">
+                  {getCatalogName(catalogs?.operationCatalog, id)}
+                  <span className="font-normal">({formData.medicalBackground?.operationDates?.[id]
                     ? formatDate(formData.medicalBackground.operationDates[id])
-                    : 'Date not specified'}
-                />
+                    : 'Date not specified'})</span>
+                </span>
               ))
           }
+          <ReviewNote label="Operation Notes" value={formData.medicalBackground?.operationNotes} />
+          </div>
+          <div className="medical-review-group"><h5>Medications</h5>
           <DataRow label="Medications" value={formData.medicalBackground?.hasMedications} />
-          <DataRow label="Smoker" value={formData.medicalBackground?.smoker === 'yes' ? `Yes (${formData.medicalBackground?.smokerSticksPerDay || 0} sticks/day, ${formData.medicalBackground?.smokerYears || 0} years)` : 'No'} />
-          <DataRow label="Alcohol Drinker" value={formData.medicalBackground?.alcoholDrinker === 'yes' ? `Yes (${formData.medicalBackground?.alcoholFrequency || 'Not specified'})` : 'No'} />
-          <DataRow label="Vaper" value={formData.medicalBackground?.vaper === 'yes' ? `Yes (${formData.medicalBackground?.vapeType || 'Not specified'}, ${formData.medicalBackground?.vapeFrequency || 'Not specified'})` : 'No'} />
-          <DataRow label="Eyeglasses" value={formData.medicalBackground?.eyeglasses ? 'Yes' : 'No'} />
-          <DataRow label="Contact Lenses" value={formData.medicalBackground?.contactLenses ? 'Yes' : 'No'} />
-          {(formData.medicalBackground?.eyeglasses || formData.medicalBackground?.contactLenses) && !(formData.medicalBackground?.eyeglasses && formData.medicalBackground?.contactLenses) && (
-            <>
-              <DataRow label="Grade OD" value={formData.medicalBackground?.gradeOD} />
-              <DataRow label="Grade OS" value={formData.medicalBackground?.gradeOS} />
-            </>
-          )}
-          {formData.medicalBackground?.eyeglasses && formData.medicalBackground?.contactLenses && (
-            <>
-              <DataRow label="Eyeglasses Grade OD" value={formData.medicalBackground?.gradeODEyeglasses || formData.medicalBackground?.gradeOD} />
-              <DataRow label="Eyeglasses Grade OS" value={formData.medicalBackground?.gradeOSEyeglasses || formData.medicalBackground?.gradeOS} />
-              <DataRow label="Contact Lenses Grade OD" value={formData.medicalBackground?.gradeODContactLenses || formData.medicalBackground?.gradeOD} />
-              <DataRow label="Contact Lenses Grade OS" value={formData.medicalBackground?.gradeOSContactLenses || formData.medicalBackground?.gradeOS} />
-            </>
-          )}
+          <DataRow label="Medication Reason" value={formData.medicalBackground?.medicationReason} />
+          {formData.medicalBackground?.hasMedications === 'Yes' && <div className="flex flex-wrap gap-2 py-2">{Object.entries(formData.medicalBackground?.selectedMedications || {}).filter(([, selected]) => selected).map(([id]) => (
+            <span key={`medication-${id}`} className="inline-flex rounded-full bg-teal-100 px-3 py-1 text-xs font-semibold text-teal-800 dark:bg-teal-900/30 dark:text-teal-200">{getCatalogName(catalogs?.medicationCatalog, id)}</span>
+          ))}</div>}
+          <ReviewNote label="Medication Notes" value={formData.medicalBackground?.medicationNotes} />
+          </div>
+          <div className="medical-review-group"><h5>Daily habits and vision</h5>
+          <DataRow label="Smoker" value={formData.medicalBackground?.smoker === 'yes' ? `Yes (${formData.medicalBackground?.smokerSticksPerDay ?? 'Not provided'} sticks/day, ${formData.medicalBackground?.smokerYears ?? 'Not provided'} years)` : formData.medicalBackground?.smoker === 'no' ? 'No' : undefined} />
+          <DataRow label="Alcohol Drinker" value={formData.medicalBackground?.alcoholDrinker === 'yes' ? `Yes (${formData.medicalBackground?.alcoholFrequency || 'Not specified'})` : formData.medicalBackground?.alcoholDrinker === 'no' ? 'No' : undefined} />
+          <DataRow label="Vaper" value={formData.medicalBackground?.vaper === 'yes' ? `Yes (${formData.medicalBackground?.vapeType || 'Not specified'}, ${formData.medicalBackground?.vapeFrequency || 'Not specified'})` : formData.medicalBackground?.vaper === 'no' ? 'No' : undefined} />
+          <DataRow label="Eyeglasses" value={formData.medicalBackground?.eyeglasses === true ? 'Yes' : formData.medicalBackground?.eyeglasses === false ? 'No' : undefined} />
+          <DataRow label="Contact Lenses" value={formData.medicalBackground?.contactLenses === true ? 'Yes' : formData.medicalBackground?.contactLenses === false ? 'No' : undefined} />
+          <InitialReviewVisionGrades data={formData.medicalBackground} />
+          </div>
         </dl>
       </div>
 
@@ -255,11 +239,35 @@ const EmployeeReviewForm = ({ formData, onEdit, certification, onCertificationCh
           <DataRow label="First Time Dentist" value={formData.dentalHistory?.firstTimeDentist === 'yes' ? 'Yes' : formData.dentalHistory?.firstTimeDentist === 'no' ? 'No' : ''} />
           <DataRow label="Last Dental Cleaning" value={formData.dentalHistory?.lastDentalCleaning} />
           <DataRow label="Intra-Oral Appliance" value={formData.dentalHistory?.hasIntraOralAppliance === 'yes' ? 'Yes' : formData.dentalHistory?.hasIntraOralAppliance === 'no' ? 'No' : ''} />
-          <DataRow label="Tooth Extraction (past 24 months)" value={formData.dentalHistory?.toothExtraction === 'yes' ? 'Yes' : formData.dentalHistory?.toothExtraction === 'no' ? 'No' : ''} />
-          <DataRow label="Dental Filling (past 24 months)" value={formData.dentalHistory?.dentalFilling === 'yes' ? 'Yes' : formData.dentalHistory?.dentalFilling === 'no' ? 'No' : ''} />
-          <DataRow label="Upper Teeth Photo" value={formData.dentalHistory?.upperTeethPhoto ? 'Uploaded' : 'Not uploaded'} />
-          <DataRow label="Lower Teeth Photo" value={formData.dentalHistory?.lowerTeethPhoto ? 'Uploaded' : 'Not uploaded'} />
+          <DataRow label="Upper Teeth Photo" value={formData.dentalHistory?.upperTeethPhoto?.name || (formData.dentalHistory?.upperTeethPhoto ? 'Uploaded' : 'Not uploaded')} />
+          <DataRow label="Lower Teeth Photo" value={formData.dentalHistory?.lowerTeethPhoto?.name || (formData.dentalHistory?.lowerTeethPhoto ? 'Uploaded' : 'Not uploaded')} />
+          <DataRow label="Last Dental Consultation" value={formData.dentalHistory?.lastDentalConsultation ? formatDate(`${formData.dentalHistory.lastDentalConsultation}-01`) : undefined} />
         </dl>
+        {Object.entries(formData.dentalHistory?.intraOralAppliances || {}).some(([id, entry]) => id !== 'other' && (typeof entry === 'object' ? entry?.checked : entry)) && (
+          <div className="mt-4">
+            <h5 className="text-sm font-semibold text-secondary-700 mb-2">Intra-Oral Appliances</h5>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(formData.dentalHistory.intraOralAppliances).filter(([id, entry]) => id !== 'other' && (typeof entry === 'object' ? entry?.checked : entry)).map(([id, entry]) => (
+                <span key={id} className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm bg-blue-100 text-blue-800 font-medium">
+                  {getCatalogName(catalogs?.oralApplianceCatalog, id)}{typeof entry === 'object' && entry?.arch && <span> · Location: {entry.arch}</span>}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+        {Object.values(formData.dentalHistory?.selectedDentalProcedures || {}).some(Boolean) && (
+          <div className="mt-4">
+            <h5 className="text-sm font-semibold text-secondary-700 mb-2">Dental Procedures</h5>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(formData.dentalHistory.selectedDentalProcedures).filter(([, selected]) => selected).map(([id]) => (
+                <span key={id} className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-amber-100 text-amber-800 font-medium">{getCatalogName(catalogs?.dentalProcedureCatalog, id)}</span>
+              ))}
+            </div>
+          </div>
+        )}
+        <ReviewNote label="Appliance Notes" value={formData.dentalHistory?.applianceNotes} />
+        {formData.dentalHistory?.upperTeethPhoto?.preview && <img className="mt-3 max-w-xs rounded border" src={formData.dentalHistory.upperTeethPhoto.preview} alt="Upper teeth preview" />}
+        {formData.dentalHistory?.lowerTeethPhoto?.preview && <img className="mt-3 max-w-xs rounded border" src={formData.dentalHistory.lowerTeethPhoto.preview} alt="Lower teeth preview" />}
       </div>
 
       {/* OB-GYNE History (if female) */}
@@ -268,9 +276,7 @@ const EmployeeReviewForm = ({ formData, onEdit, certification, onCertificationCh
           <SectionHeader title="OB-GYNE History" onEditClick={() => onEdit(4)} />
           <dl className="space-y-1">
             <DataRow label="Last Menstrual Period" value={formatDate(formData.obgyne?.lastMenstrualPeriod)} />
-            <DataRow label="Menarche Year/Age" value={formData.obgyne?.menarcheYearAge} />
-            <DataRow label="Menstruation Duration" value={formData.obgyne?.menstruationDuration ? `${formData.obgyne.menstruationDuration} days` : ''} />
-            <DataRow label="Pads Per Day" value={formData.obgyne?.padsPerDay} />
+            <DataRow label="Menstruation Duration" value={formData.obgyne?.menstruationDuration === undefined || formData.obgyne?.menstruationDuration === null || formData.obgyne?.menstruationDuration === '' ? undefined : `${formData.obgyne.menstruationDuration} days`} />
             <DataRow label="Dysmenorrhea" value={formData.obgyne?.dysmenorrhea} />
           </dl>
         </div>
@@ -300,6 +306,7 @@ const EmployeeReviewForm = ({ formData, onEdit, certification, onCertificationCh
             }
             checked={certification.verified || false}
             onChange={(e) => handleCertificationChange('verified', e.target.checked)}
+            disabled={unresolvedSelections.length > 0}
           />
         </div>
       </div>

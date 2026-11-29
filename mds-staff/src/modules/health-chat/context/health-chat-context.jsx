@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   getPendingTickets,
   getActiveTickets,
@@ -16,8 +16,9 @@ import {
 } from '../health-chat-service';
 import { usePermissions } from '../../../context/permissions-context';
 import { useStaffProfile } from '../../../hooks/use-staff-profile';
+import { mergeMessages } from '../message-history';
 
-const HealthChatContext = createContext(null);
+import HealthChatContext from './health-chat-store';
 const CONVERSATIONS_PAGE_SIZE = 30;
 const SEARCH_DEBOUNCE_MS = 400;
 
@@ -65,6 +66,12 @@ export function HealthChatProvider({ children }) {
   const [activeTicketId, setActiveTicketId] = useState(null); // Actual ticket ID for sending messages
   const [messages, setMessages] = useState([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
+  const selectedPatientRef = useRef(null);
+  const selectionGenerationRef = useRef(0);
+  const mergePatientMessages = useCallback((patientId, incoming, generation = selectionGenerationRef.current) => {
+    if (String(selectedPatientRef.current) !== String(patientId) || selectionGenerationRef.current !== generation) return;
+    setMessages(previous => mergeMessages(previous, incoming));
+  }, []);
 
   // Read timestamps tracking (patientId -> timestamp when staff last viewed)
   const [readTimestamps, setReadTimestamps] = useState(() => {
@@ -143,19 +150,20 @@ export function HealthChatProvider({ children }) {
    */
   const refreshMessages = useCallback(async () => {
     if (!selectedPatientId) return;
+    const generation = selectionGenerationRef.current;
 
     try {
       setMessagesLoading(true);
       setError(null);
       const fetchedMessages = await getPatientMessages(Number(selectedPatientId), { limit: 50 });
-      setMessages(fetchedMessages || []);
+      mergePatientMessages(selectedPatientId, fetchedMessages, generation);
     } catch (err) {
       console.error('[HealthChatContext] Failed to refresh messages:', err);
-      setError(err.message || 'Failed to refresh messages');
+      if (selectionGenerationRef.current === generation) setError(err.message || 'Failed to refresh messages');
     } finally {
-      setMessagesLoading(false);
+      if (selectionGenerationRef.current === generation) setMessagesLoading(false);
     }
-  }, [selectedPatientId]);
+  }, [selectedPatientId, mergePatientMessages]);
 
   /**
    * Load tickets based on current filter
@@ -395,7 +403,7 @@ export function HealthChatProvider({ children }) {
 
   // Keep selectedTicket/selectedConversation in sync with data (e.g., after refresh)
   useEffect(() => {
-    if (selectedPatientId && tickets.length > 0) {
+    if (selectedPatientId && !ticketsLoading) {
       const updatedTicket = tickets.find(t =>
         String(t.patientId) === String(selectedPatientId) ||
         String(t.id) === String(selectedPatientId)
@@ -418,6 +426,8 @@ export function HealthChatProvider({ children }) {
         // Ticket not found in the current filter set (e.g., archive unchecked while viewing
         // a closed ticket) — clear the selection so the panel doesn't show stale data.
         // Guard with !ticketsLoading to avoid clearing during a mid-refresh render cycle.
+        selectionGenerationRef.current += 1;
+        selectedPatientRef.current = null;
         setSelectedPatientId(null);
         setSelectedChatId(null);
         setSelectedTicket(null);
@@ -434,7 +444,7 @@ export function HealthChatProvider({ children }) {
         setSelectedConversation(updatedConv);
       }
     }
-  }, [tickets, conversations, selectedPatientId]);
+  }, [tickets, conversations, selectedPatientId, ticketsLoading]);
 
   /**
    * Mark a patient conversation as read
@@ -520,6 +530,8 @@ export function HealthChatProvider({ children }) {
       markConversationAsRead(selectedPatientId);
     }
 
+    const generation = ++selectionGenerationRef.current;
+    selectedPatientRef.current = patientId;
     setSelectedPatientId(patientId);
     setSelectedChatId(patientId); // Legacy compatibility
     setMessages([]);
@@ -561,14 +573,14 @@ export function HealthChatProvider({ children }) {
     try {
       setMessagesLoading(true);
       const fetchedMessages = await getPatientMessages(Number(patientId), { limit: 50 });
-      setMessages(fetchedMessages || []);
+      mergePatientMessages(patientId, fetchedMessages, generation);
     } catch (err) {
       console.error('[HealthChatContext] Failed to load patient messages:', err);
-      setError(err.message || 'Failed to load messages');
+      if (selectionGenerationRef.current === generation) setError(err.message || 'Failed to load messages');
     } finally {
-      setMessagesLoading(false);
+      if (selectionGenerationRef.current === generation) setMessagesLoading(false);
     }
-  }, [selectedPatientId, tickets, conversations, markConversationAsRead]);
+  }, [selectedPatientId, tickets, conversations, markConversationAsRead, mergePatientMessages]);
 
   /**
    * Add a new message to the current conversation
@@ -587,15 +599,9 @@ export function HealthChatProvider({ children }) {
        String(chatIdOrPatientId) === String(selectedPatientId));
 
     if (isCurrentPatient) {
-      setMessages(prev => {
-        // Check if message already exists in array
-        if (prev.some(m => String(m.id) === String(message.id))) {
-          return prev;
-        }
-        return [...prev, message];
-      });
+      mergePatientMessages(ticket.patientId, [message]);
     }
-  }, [selectedPatientId, tickets]);
+  }, [selectedPatientId, tickets, mergePatientMessages]);
 
   /**
    * Update conversation list when a new message arrives (for unread indicator + reordering)
@@ -1077,31 +1083,36 @@ export function HealthChatProvider({ children }) {
    * Approve a ticket
    */
   const approveTicket = useCallback(async (chatId, notes = null) => {
+    const originatingPatientId = selectedPatientRef.current;
+    const generation = selectionGenerationRef.current;
     try {
       const result = await approveTicketService(chatId, notes);
       if (result.success && result.chat) {
         const approvedChat = result.chat;
 
         // Set the active ticket ID to the approved chat
-        setActiveTicketId(approvedChat.id);
+        const stillSelected = selectionGenerationRef.current === generation && String(selectedPatientRef.current) === String(originatingPatientId)
+          && String(approvedChat.patientId) === String(originatingPatientId);
+        if (stillSelected) setActiveTicketId(approvedChat.id);
 
         // Set selected patient based on the full chat data
         const patientId = approvedChat.patientId;
-        if (patientId) {
+        if (patientId && stillSelected) {
+          selectedPatientRef.current = patientId;
           setSelectedPatientId(patientId);
           setSelectedChatId(patientId); // Legacy
         }
 
-        setSelectedTicket(approvedChat);
+        if (stillSelected) setSelectedTicket(approvedChat);
 
         // Fetch latest messages using patient messages endpoint (paginated, latest 50)
         // This ensures we show the most recent messages and scroll to bottom
-        if (patientId) {
+        if (patientId && stillSelected) {
           const fetchedMessages = await getPatientMessages(Number(patientId), { limit: 50 });
-          setMessages(fetchedMessages || []);
-        } else {
+          mergePatientMessages(patientId, fetchedMessages, generation);
+        } else if (!patientId && stillSelected) {
           const fetchedMessages = await getMessages(chatId);
-          setMessages(fetchedMessages || []);
+          mergePatientMessages(patientId, fetchedMessages, generation);
         }
 
         // Update the ticket in-place: change its status from Open to Ongoing
@@ -1160,7 +1171,7 @@ export function HealthChatProvider({ children }) {
       console.error('[HealthChatContext] Failed to approve ticket:', err);
       throw err;
     }
-  }, [selectedFilters, refreshMultipleFilters]);
+  }, [selectedFilters, refreshMultipleFilters, mergePatientMessages]);
 
   /**
    * Reject a ticket
@@ -1197,9 +1208,9 @@ export function HealthChatProvider({ children }) {
   /**
    * Send a message
    */
-  const sendMessage = useCallback(async (chatId, text, filename = null, promptType = 'text') => {
+  const sendMessage = useCallback(async (chatId, text, filename = null, promptType = 'text', clientRequestId) => {
     try {
-      const result = await sendMessageService(chatId, text, filename, promptType);
+      const result = await sendMessageService(chatId, text, filename, promptType, clientRequestId);
       if (result.success && result.message) {
         addMessage(chatId, result.message);
         // Clear needs-reply when staff sends a message
@@ -1223,6 +1234,7 @@ export function HealthChatProvider({ children }) {
    * Close a ticket
    */
   const closeTicket = useCallback(async (chatId, notes = null) => {
+    const generation = selectionGenerationRef.current;
     try {
       const result = await closeTicketService(chatId, notes);
       if (result.success) {
@@ -1243,10 +1255,10 @@ export function HealthChatProvider({ children }) {
         // Reload messages to show system message
         if (selectedPatientId) {
           const fetchedMessages = await getPatientMessages(Number(selectedPatientId), { limit: 50 });
-          setMessages(fetchedMessages || []);
+          mergePatientMessages(selectedPatientId, fetchedMessages, generation);
         } else if (String(chatId) === String(selectedChatId)) {
           const fetchedMessages = await getMessages(chatId);
-          setMessages(fetchedMessages || []);
+          mergePatientMessages(patientId, fetchedMessages, generation);
         }
       }
       return result;
@@ -1254,13 +1266,14 @@ export function HealthChatProvider({ children }) {
       console.error('[HealthChatContext] Failed to close ticket:', err);
       throw err;
     }
-  }, [updateTicketStatus, tickets, selectedPatientId, selectedChatId, markTicketClosed]);
+  }, [updateTicketStatus, tickets, selectedPatientId, selectedChatId, markTicketClosed, mergePatientMessages]);
 
   /**
    * Extend session for a ticket (+1 day)
    */
   const extendSessionChat = useCallback(async (chatId) => {
     if (!chatId || isExtendingSession) return;
+    const generation = selectionGenerationRef.current;
     try {
       setIsExtendingSession(true);
       setError(null);
@@ -1270,10 +1283,10 @@ export function HealthChatProvider({ children }) {
         // Reload messages to show the system message
         if (selectedPatientId) {
           const fetched = await getPatientMessages(Number(selectedPatientId), { limit: 50 });
-          setMessages(fetched || []);
+          mergePatientMessages(selectedPatientId, fetched, generation);
         } else if (String(chatId) === String(selectedChatId)) {
           const fetched = await getMessages(chatId);
-          setMessages(fetched || []);
+          mergePatientMessages(selectedPatientId, fetched, generation);
         }
       } else {
         setError(result.message || 'Failed to extend session.');
@@ -1286,7 +1299,7 @@ export function HealthChatProvider({ children }) {
     } finally {
       setIsExtendingSession(false);
     }
-  }, [isExtendingSession, updateTicketExpiresAt, selectedPatientId, selectedChatId]);
+  }, [isExtendingSession, updateTicketExpiresAt, selectedPatientId, selectedChatId, mergePatientMessages]);
 
   /**
    * Remove a conversation from the list (e.g., after transfer/takeover removes it from this staff)
@@ -1310,6 +1323,8 @@ export function HealthChatProvider({ children }) {
 
       // If the removed conversation is currently selected, deselect
       if (String(selectedPatientId) === String(patientId)) {
+        selectionGenerationRef.current += 1;
+        selectedPatientRef.current = null;
         setSelectedPatientId(null);
         setSelectedChatId(null);
         setSelectedTicket(null);
@@ -1341,18 +1356,21 @@ export function HealthChatProvider({ children }) {
    * Admin takeover: assume control of an ongoing ticket
    */
   const takeoverTicket = useCallback(async (chatId) => {
+    const generation = selectionGenerationRef.current;
     try {
       const result = await takeoverOngoingTicketService(chatId);
       if (result.success && result.chat) {
         // Update the ticket locally to reflect new ownership
         const updatedChat = result.chat;
-        setSelectedTicket(prev => prev ? { ...prev, medicalId: updatedChat.medicalId, medical: updatedChat.medical } : prev);
+        if (selectionGenerationRef.current === generation && String(selectedPatientRef.current) === String(selectedPatientId)) {
+          setSelectedTicket(prev => prev ? { ...prev, medicalId: updatedChat.medicalId, medical: updatedChat.medical } : prev);
+        }
 
         // Refresh conversations and messages
         await refreshMultipleFilters(selectedFilters);
         if (selectedPatientId) {
           const fetchedMessages = await getPatientMessages(Number(selectedPatientId), { limit: 50 });
-          setMessages(fetchedMessages || []);
+          mergePatientMessages(selectedPatientId, fetchedMessages, generation);
         }
       }
       return result;
@@ -1360,7 +1378,7 @@ export function HealthChatProvider({ children }) {
       console.error('[HealthChatContext] Failed to takeover ticket:', err);
       throw err;
     }
-  }, [selectedFilters, refreshMultipleFilters, selectedPatientId]);
+  }, [selectedFilters, refreshMultipleFilters, selectedPatientId, mergePatientMessages]);
 
   const value = {
     // Patient Conversations (new patient-grouped approach)
@@ -1442,16 +1460,3 @@ export function HealthChatProvider({ children }) {
     </HealthChatContext.Provider>
   );
 }
-
-/**
- * Hook to use health chat context
- */
-export function useHealthChat() {
-  const context = useContext(HealthChatContext);
-  if (!context) {
-    throw new Error('useHealthChat must be used within a HealthChatProvider');
-  }
-  return context;
-}
-
-export default HealthChatContext;

@@ -236,7 +236,7 @@ All granular permission keys (mapped to modules):
 
 **Patient Search:** `profile_allow_view`, `emr_allow_view`
 
-**Pending Requests:** `emr_allow_approval`, `profile_allow_approval`, `appointment_allow_approval`, `medicine_request_allow_approve`
+**Record Requests:** `emr_allow_approval`, `profile_allow_approval`, `appointment_allow_approval`, `medicine_request_allow_approve`
 
 **Medical Records:** `emr_allow_view`, `emr_allow_edit`, `emr_allow_edit_catalogs`, `consultation_allow_view`, `consultation_allow_edit`, `profile_allow_view`, `profile_allow_edit`
 
@@ -350,7 +350,7 @@ Secure handoff of admin privileges with multi-factor verification and audit logg
 - **Schema:** `Backend/routes/role-management/schema.graphql`
 - **Authorization:** `Backend/routes/role-management/resolvers/admin/admin-resolver.js`
 - **Business Logic:** `Backend/routes/role-management/resolvers/wrapper/wrapper.js`
-- **Permission Service:** `Backend/services/permit.js`
+- **Permission Service:** `Backend/services/authorization/permit.js`
 - **Redis Functions:** `Backend/config/redis.js` (session & admin transfer management)
 - **Frontend Page:** `mds-staff/src/modules/role-management/role-management-page.jsx`
 - **Frontend Service:** `mds-staff/src/modules/role-management/staff-service.js`

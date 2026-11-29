@@ -438,15 +438,18 @@ const MedicalInventory = () => {
     showSuccess('Inventory Updated', 'Inventory updated successfully.', `Batch ${created.batchNumber} received (${batch.quantity} units).`);
   };
 
-  const handleSplit = async ({ sourceBatchId, quantity, toClinic, notes }) => {
+  const handleSplit = async ({ sourceBatchId, medicalItemId, quantity, toClinic, notes }) => {
     try {
-      const source = batches.find((b) => b.id === sourceBatchId);
+      const source = batches.find((b) =>
+        String(b.id) === String(sourceBatchId) && String(b.medicalItemId) === String(medicalItemId)
+      );
       if (!source) {
         setError('Source batch not found.');
         return;
       }
 
-      const isMedicine = source.dosageUnit !== undefined;
+      const sourceItem = items.find((i) => String(i.id) === String(source.medicalItemId));
+      const isMedicine = sourceItem?.category?.toLowerCase() === 'medicine';
 
       // Collect all raw batch records sharing the same batchNumber+location+item.
       // computeItemStats merges these into one UI row, but each DB record has its
@@ -715,10 +718,18 @@ const MedicalInventory = () => {
     }
   };
 
-  const handleAdjust = async ({ batchId, type, quantity, reason }) => {
+  const handleAdjust = async ({ batchId, medicalItemId, type, quantity, reason }) => {
     try {
-      const source = batches.find((b) => b.id === batchId);
-      const isMedicine = source?.dosageUnit !== undefined;
+      const source = batches.find((b) =>
+        String(b.id) === String(batchId) && String(b.medicalItemId) === String(medicalItemId)
+      );
+      if (!source) {
+        setError('Source batch not found.');
+        return;
+      }
+
+      const sourceItem = items.find((i) => String(i.id) === String(source.medicalItemId));
+      const isMedicine = sourceItem?.category?.toLowerCase() === 'medicine';
 
       if (type === 'add') {
         // ADD: apply the full increase to the source record directly.
@@ -1203,6 +1214,7 @@ const MedicalInventory = () => {
                 </div>
 
                 <DirectRelease
+                  key={directReleaseLocation}
                   location={directReleaseLocation}
                   allRequests={requests}
                   onRelease={async (result) => {

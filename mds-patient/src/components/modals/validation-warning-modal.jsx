@@ -18,6 +18,7 @@ const ValidationWarningModal = ({
   onClose,
   errors = [],
   onGoToSection,
+  currentStep,
   variant = 'warning',
   title,
   subtitle,
@@ -105,6 +106,45 @@ const ValidationWarningModal = ({
     }
   };
 
+  const handleFixFirstIssue = () => {
+    const first = errors.find(error => error.sectionIndex !== null && error.sectionIndex !== undefined);
+    if (!first || !onGoToSection) {
+      onClose();
+      return;
+    }
+    handleGoToSection(first.sectionIndex);
+    const message = String(first.message || '').toLowerCase();
+    const target = message.includes('allerg') ? ['allergies']
+      : message.includes('hospital') || message.includes('admission') ? ['hospitalizations']
+      : message.includes('surger') || message.includes('operation') ? ['operations', 'surgeries']
+      : message.includes('medication') ? ['medications']
+      : message.includes('eye grade') ? ['visual']
+      : message.includes('lifestyle') ? ['lifestyle']
+      : message.includes('upper teeth') || message.includes('lower teeth') || message.includes('dental photo') ? ['photos'] : [];
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const button = target.map(id => document.querySelector(`[data-record-accordion="${id}"]`)).find(Boolean);
+      if (!button) return;
+      if (button.getAttribute('aria-expanded') !== 'true') button.click();
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      window.setTimeout(() => {
+        document.querySelectorAll('[data-invalid-allergy-severity="true"], [data-missing-record-detail]').forEach(field => {
+          if (!field.closest('[inert]')) field.classList.add('validation-attempted');
+        });
+        const section = button.parentElement;
+        const invalidSeverity = target[0] === 'allergies' ? section?.querySelector('[data-invalid-allergy-severity="true"]') : null;
+        const missingDetails = [...(section?.querySelectorAll('[data-missing-record-detail]') || [])].filter(field => !field.closest('[inert]'));
+        const photoTarget = target[0] === 'photos'
+          ? missingDetails.find(field => field.dataset.missingRecordDetail === 'upper-teeth-photo' && message.includes('upper'))
+            || missingDetails.find(field => field.dataset.missingRecordDetail === 'lower-teeth-photo' && message.includes('lower'))
+          : null;
+        const missingDate = missingDetails[0];
+        const destination = invalidSeverity || photoTarget || missingDate || button;
+        destination.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+        destination.focus({ preventScroll: true });
+      }, reducedMotion ? 0 : 240);
+    }));
+  };
+
   return createPortal(
     <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4">
       {/* Backdrop */}
@@ -161,7 +201,7 @@ const ValidationWarningModal = ({
                   </span>
                   <h4 style={{ margin: 0, lineHeight: 1.2 }} className="font-semibold text-sm truncate">{section}</h4>
                 </div>
-                {sectionIndex !== undefined && sectionIndex !== null && onGoToSection && (
+                {sectionIndex !== undefined && sectionIndex !== null && sectionIndex !== currentStep && onGoToSection && (
                   <button
                     onClick={() => handleGoToSection(sectionIndex)}
                     className={`text-xs ${colorScheme.sectionLink} font-semibold flex items-center gap-1 transition-colors whitespace-nowrap`}
@@ -190,7 +230,7 @@ const ValidationWarningModal = ({
         {/* Footer */}
         <div className="px-5 py-3 border-t border-gray-200 bg-gray-50 rounded-b-2xl">
           <button
-            onClick={onClose}
+            onClick={handleFixFirstIssue}
             className={`w-full py-2 px-4 ${colorScheme.btnBg} text-white font-semibold rounded-xl transition-colors text-sm`}
           >
             {isError ? 'OK, I will fix it' : 'I understand, let me fix it'}

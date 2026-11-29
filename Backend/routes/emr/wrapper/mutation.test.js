@@ -1,0 +1,195 @@
+jest.mock('../../../config/query.js', () => ({ query: jest.fn(), connect: jest.fn(), getUserIdentity: jest.fn() }));
+jest.mock('../../../config/multer.js', () => ({ promoteFile: jest.fn(), deleteFile: jest.fn() }));
+jest.mock('../query/upsert.js', () => ({ upsertEmergencyNumber: jest.fn() }));
+jest.mock('../query/anchor.js', () => ({}));
+jest.mock('../query/delete.js', () => ({}));
+jest.mock('../../../utils/graphql-helper.js', () => ({ throwGraphQLError: jest.fn(() => { const c = { message: jest.fn(), status: jest.fn(), throw: jest.fn() }; c.message.mockReturnValue(c); c.status.mockReturnValue(c); c.throw.mockImplementation(() => { throw new Error(`${c.status.mock.lastCall[0]}:${c.message.mock.lastCall[0]}`); }); return c; }) }));
+jest.mock('../../../utils/logger.js', () => ({ debug: jest.fn(), info: jest.fn(), error: jest.fn() }));
+jest.mock('../../../utils/validator.js', () => ({ generateDomainCodes: jest.fn(), normalizeName: jest.fn() }));
+jest.mock('../../profile/resolvers/wrapper/wrapper.js', () => ({ Mutation: { _reloadCredentialStatus: jest.fn() } }));
+jest.mock('../resolvers/record-validator.js', () => ({ validateUpdateTicket: jest.fn() }));
+
+const Mutation = require('./mutation.js');
+const db = require('../../../config/query.js');
+const anchor = require('../query/anchor.js');
+const remove = require('../query/delete.js');
+const { promoteFile, deleteFile } = require('../../../config/multer.js');
+const { normalizeName } = require('../../../utils/validator.js');
+
+beforeEach(() => jest.clearAllMocks());
+
+test.each([
+  ['_AllergyProfile', 'Allergy', 'AllergyRecord', { allergies: [{ status: 'Active', severity: ' ' }] }, 'Select Mild, Moderate, or Severe'],
+  ['_AllergyProfile', 'Allergy', 'AllergyRecord', { allergies: [{ status: 'Active', severity: 'Unknown' }] }, 'Select Mild, Moderate, or Severe'],
+  ['_AllergyProfile', 'Allergy', 'AllergyRecord', { allergies: [{ status: '', severity: 'Mild' }] }, 'Select Mild, Moderate, or Severe'],
+  ['_HospitalizationProfile', 'Hospitalization', 'HospitalizationRecord', { hospitalizations: [{ conditionId: 1 }] }, 'Admission date'],
+  ['_OperationProfile', 'Operation', 'OperationRecord', { operations: [{ procedureId: 1 }] }, 'Operation date'],
+])('%s rejects missing details before changing records', async (method, anchorName, removeName, input, message) => {
+  anchor[anchorName] = jest.fn();
+  remove[removeName] = jest.fn();
+  await expect(Mutation[method](null, { args: { input }, recordId: 12 }, { user: { id: 7 }, res: {} })).rejects.toThrow(message);
+  expect(anchor[anchorName]).not.toHaveBeenCalled();
+  expect(remove[removeName]).not.toHaveBeenCalled();
+});
+
+test.each([
+  { left_eye: '20/15660', right_eye: '350' },
+  { left_eye: '150', right_eye: '-3213122120' },
+  { left_eye: '150', right_eye: '350', notes: 'VA_META::{"grades":{"contactLenses":{"od":"3009991231231221"}}}' },
+])('rejects invalid eye grades before modifying records', async (acuity) => {
+  anchor.VisualAcuity = jest.fn();
+  remove.VisualAcuityRecord = jest.fn();
+  await expect(Mutation._VisualAcuityProfile(null, { args: { input: { acuity } }, recordId: 12 }, { user: { id: 7 }, res: {} })).rejects.toThrow('Invalid visual acuity grade');
+  expect(anchor.VisualAcuity).not.toHaveBeenCalled();
+  expect(remove.VisualAcuityRecord).not.toHaveBeenCalled();
+});
+
+test('validates visual acuity metadata in profile notes', async () => {
+  anchor.VisualAcuity = jest.fn();
+  await expect(Mutation._VisualAcuityProfile(null, { args: { input: { acuity: { left_eye: '150', right_eye: '350' }, notes: 'VA_META::{"grades":{"eyeglasses":{"os":"20/15660"}}}' } }, recordId: 12 }, { user: { id: 7 }, res: {} })).rejects.toThrow('Invalid visual acuity grade');
+  expect(anchor.VisualAcuity).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['_MedicalHistory', 'MedicalHistory', 'MedicalCondition', 'conditions', { conditionId: 3 }],
+  ['_ImmunizationProfile', 'Immunization', 'ImmunizationRecord', 'immunizations', { vaccineTypeId: 8 }],
+])('%s ignores legacy notes with or without child entries', async (method, table, child, field, entry) => {
+  anchor[table] = jest.fn().mockResolvedValue({ id: 12 });
+  remove[child] = jest.fn();
+  db.queryControlled = jest.fn().mockResolvedValue({ rows: [entry] });
+  for (const entries of [[entry], []]) {
+    const input = { notes: 'follow-up', [field]: entries };
+    const result = await Mutation[method](null, { args: { input }, recordId: 12 }, { user: { id: 7 }, res: {} });
+    expect(anchor[table]).toHaveBeenCalledWith(12);
+    expect(result).toMatchObject({ id: 12, [field]: entries });
+    expect(result).not.toHaveProperty('notes');
+  }
+});
+
+test('retains unchanged photos on a ticket and still requires both on a new record', async () => {
+  const photos = { id: 13, upperTeeth: 'upper', lowerTeeth: 'lower' };
+  const context = { user: { id: 4 }, res: {} };
+  const request = { args: { input: { upperTeeth: null, lowerTeeth: null } }, recordId: 13 };
+  db.query.mockResolvedValueOnce({ rows: [photos] }).mockResolvedValueOnce({ rows: [photos] });
+  await expect(Mutation._DentalPhotoRecord(null, request, context)).resolves.toMatchObject(photos);
+  expect(db.query.mock.calls[1][1]).toEqual([13, null, null]);
+  expect(promoteFile).not.toHaveBeenCalled();
+  expect(deleteFile).not.toHaveBeenCalled();
+  db.query.mockResolvedValueOnce({ rows: [] });
+  await expect(Mutation._DentalPhotoRecord(null, request, context)).rejects.toThrow('400:Both upper and lower teeth photos are required.');
+});
+
+test('rejects invalid staff ticket statuses before opening a database transaction', async () => {
+  await expect(Mutation._StaffUpdateTicket(null, { args: { status: 'Pending' }, recordId: 1, scope: 'Both' }, { user: { id: 3 }, res: {} })).rejects.toThrow("400:Invalid status. Must be 'Approved', 'Revision', or 'Rejected'.");
+});
+
+test('stores a valid employee role enum and custom category in its text column', async () => {
+  db.getUserIdentity.mockResolvedValue('Employee');
+  db.query.mockResolvedValue({ rows: [{ profileId: 12, role: 'Other', employmentCategoryOther: 'Research officer' }] });
+
+  const result = await Mutation._EmployeeProfile(null, {
+    args: { input: { department: 'Science', role: 'Other', position: 'Analyst', employmentCategoryOther: 'Research officer' } },
+    recordId: 12,
+  }, { user: { id: 4 }, res: {} });
+
+  expect(db.query).toHaveBeenCalledWith(expect.stringContaining('"employmentCategoryOther"'), [12, 'Science', 'Other', 'Analyst', 'Research officer']);
+  expect(result.employmentCategoryOther).toBe('Research officer');
+});
+
+test('stores notes and custom appliance details when no catalog appliances are selected', async () => {
+  anchor.OralAppliance = jest.fn().mockResolvedValue({ notes: 'ORAL_APPLIANCE_META::{"notes":null,"otherDescription":"Custom guard","otherArch":"Upper"}' });
+  remove.OralApplianceRecord = jest.fn();
+  const input = { appliances: [], notes: null, otherDescription: 'Custom guard', otherArch: 'Upper' };
+
+  const result = await Mutation._OralApplianceProfile(null, { args: { input }, recordId: 13 }, { user: { id: 4 }, res: {} });
+
+  expect(anchor.OralAppliance).toHaveBeenCalledWith(13, null, { otherDescription: 'Custom guard', otherArch: 'Upper' });
+  expect(remove.OralApplianceRecord).toHaveBeenCalledWith(13);
+  expect(result).toMatchObject({ id: 13, notes: null, otherDescription: 'Custom guard', otherArch: 'Upper', appliances: [] });
+});
+
+test('stores allergy profile notes in the existing allergy record notes field', async () => {
+  anchor.Allergy = jest.fn();
+  remove.AllergyRecord = jest.fn();
+  db.queryControlled = jest.fn().mockResolvedValue({ rows: [{ allergenCatalogId: 8, notes: 'Other: seasonal reactions' }] });
+  const result = await Mutation._AllergyProfile(null, {
+    args: { input: { notes: 'Other: seasonal reactions', allergies: [{ allergenCatalogId: 8, status: 'Active', severity: 'Mild' }] } },
+    recordId: 14,
+  }, { user: { id: 4 }, res: {} });
+
+  expect(anchor.Allergy).toHaveBeenCalledWith(14);
+  expect(db.queryControlled.mock.calls[0][1]).toEqual([14, 8, 'Active', 'Mild', 'Other: seasonal reactions', null]);
+  expect(result.allergies[0].notes).toBe('Other: seasonal reactions');
+});
+
+test('domain catalog creation deduplicates case and whitespace variants in a batch', async () => {
+  normalizeName.mockImplementation(value => String(value).trim().replace(/\s+/g, ' '));
+  const existing = { id: 31, domain: 'Medication', name: 'Vitamin C', isValid: true };
+  const client = {
+    query: jest.fn(async sql => {
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK' || sql.includes('pg_advisory_xact_lock')) return { rows: [] };
+      if (sql.includes('SELECT * FROM "DomainTypeCatalog"')) return { rows: [existing] };
+      if (sql.includes('UPDATE "DomainTypeCatalog"')) return { rows: [existing] };
+      if (sql.includes('INSERT INTO "DomainTypeCatalog"')) throw new Error('duplicate insert attempted');
+      throw new Error(`Unexpected SQL: ${sql}`);
+    }),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValue(client);
+  const result = await Mutation._DomainCatalog(null, {
+    domain: 'Medication', names: ['Vitamin C', ' vitamin   c '],
+  }, { user: { id: 8 }, res: {} });
+
+  expect(client.query.mock.calls.filter(([sql]) => sql.includes('SELECT * FROM "DomainTypeCatalog"'))).toHaveLength(1);
+  expect(client.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO "DomainTypeCatalog"'))).toBe(false);
+  expect(result).toEqual([existing]);
+  expect(client.release).toHaveBeenCalled();
+});
+
+test('allergen catalog returns an existing normalized name instead of inserting a duplicate', async () => {
+  normalizeName.mockImplementation(value => String(value).trim().replace(/\s+/g, ' '));
+  const existing = { id: 44, allergen: 'Bleach', type: 'Chemical', isValid: true };
+  const client = {
+    query: jest.fn(async (sql, params) => {
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK' || sql.includes('pg_advisory_xact_lock')) return { rows: [] };
+      if (sql.includes('SELECT * FROM "AllergenCatalog"')) return { rows: [existing] };
+      if (sql.includes('UPDATE "AllergenCatalog"')) return { rows: [existing] };
+      if (sql.includes('INSERT INTO "AllergenCatalog"')) throw new Error('duplicate insert attempted');
+      throw new Error(`Unexpected SQL: ${sql}`);
+    }),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValue(client);
+
+  const result = await Mutation._AllergenCatalogs(null, {
+    allergens: [{ allergen: ' bleach  ', type: 'Other' }],
+  }, { user: { id: 8 }, res: {} });
+
+  expect(result).toEqual([existing]);
+  expect(client.query).toHaveBeenCalledWith('SELECT pg_advisory_xact_lock(hashtext($1))', ['allergen:bleach']);
+  expect(client.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO "AllergenCatalog"'))).toBe(false);
+  expect(client.query).toHaveBeenCalledWith('COMMIT');
+  expect(client.release).toHaveBeenCalled();
+});
+
+test('allergen catalog deduplicates repeated names within one request before writing', async () => {
+  normalizeName.mockImplementation(value => String(value).trim().replace(/\s+/g, ' '));
+  const client = {
+    query: jest.fn(async sql => {
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK' || sql.includes('pg_advisory_xact_lock')) return { rows: [] };
+      if (sql.includes('SELECT * FROM "AllergenCatalog"')) return { rows: [] };
+      if (sql.includes('INSERT INTO "AllergenCatalog"')) return { rows: [{ id: 49, allergen: 'Dust', type: 'Other' }] };
+      throw new Error(`Unexpected SQL: ${sql}`);
+    }),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValue(client);
+
+  const result = await Mutation._AllergenCatalogs(null, {
+    allergens: [{ allergen: 'Dust', type: 'Other' }, { allergen: ' dust ', type: 'Food' }],
+  }, { user: { id: 8 }, res: {} });
+
+  expect(result).toHaveLength(1);
+  expect(client.query.mock.calls.filter(([sql]) => sql.includes('INSERT INTO "AllergenCatalog"'))).toHaveLength(1);
+  expect(client.release).toHaveBeenCalled();
+});

@@ -90,7 +90,7 @@ Primary table for chat tickets/sessions.
 | status         | ENUM               | Open, Ongoing, Closed, Expired        |
 | session_start  | TIMESTAMP          | When session was approved             |
 | session_end    | TIMESTAMP          | When session was closed               |
-| consent_logged | BOOLEAN            | Whether consent was logged            |
+| consent_logged | BOOLEAN            | Legacy marker; approval does not set it because this flow does not collect explicit consent. Historical values alone are not proof of consent. |
 | closed_by_type | ENUM               | Patient, Staff, System                |
 | archived_at    | TIMESTAMP          | When archived                         |
 
@@ -104,12 +104,16 @@ Messages within tickets.
 | consultationVirtualId | INT NOT NULL       | Foreign key to HealthChat   |
 | text                  | TEXT               | Message text                |
 | filename              | UUID               | Uploaded file reference     |
+| documentId            | INT NULL           | Generated PatientDocuments reference, added by migration |
+| clientRequestId       | UUID NULL          | Per-sender request key for safe message retries, added by migration |
 | promptType            | ENUM               | text, file, system          |
 | userId                | INT                | Sender ID (NULL for system) |
 | userType              | ENUM               | Patient, Medical            |
 | stamp                 | TIMESTAMP          | Message timestamp           |
 
 ### Ticket Lifecycle
+
+The application serializes ticket creation, and the database enforces at most one `Open` or `Ongoing` ticket per patient after `schemas/migrations/20261129_healthchat_active_ticket_unique.psql` has been applied. The migration aborts without changing data if duplicate active tickets exist; resolve those records before retrying it.
 
 ```
 [Patient Creates] → status=Open
@@ -220,17 +224,19 @@ Get messages for a specific ticket.
 getTicketMessages(
   chatId: ID!,
   offset: Int,
-  limit: Int
+  limit: Int,
+  before: String
 ): [HealthChatPrompt!]!
 ```
 
 **Parameters**:
 
 - `chatId`: Ticket ID
-- `offset`: Message offset (default: 0)
+- `before`: Opaque `UTC-timestamp|message-id` cursor from the oldest returned message. It preserves PostgreSQL timestamp microseconds and is the preferred history pagination input.
+- `offset`: Retained temporarily for older clients; new clients use `before`.
 - `limit`: Messages per page (default: 50)
 
-**Returns**: Messages ordered by timestamp ASC
+**Returns**: The latest page ordered by `(stamp, id)` ascending, or messages older than `before` in the same deterministic order. Each message includes a cursor for the next older page.
 
 **Security**: Verifies patient owns the ticket
 
@@ -357,7 +363,8 @@ Get messages for a specific ticket (medical view).
 getMessages(
   chatId: ID!,
   offset: Int,
-  limit: Int
+  limit: Int,
+  before: String
 ): [HealthChatPrompt!]!
 ```
 
@@ -397,7 +404,7 @@ input CreateTicketInput {
 **Behavior**:
 
 - Creates ticket with status=Open
-- Emits `healthchat:ticket-created` to all medical staff
+- Emits `healthchat:ticket-created` only to connected staff whose current Health Chat permission covers the patient
 
 **Returns**: `{ success: true, chat, message }`
 
@@ -417,6 +424,7 @@ input SendMessageInput {
   text: String
   filename: UUID
   promptType: PromptType!
+  clientRequestId: String
 }
 ```
 
@@ -424,6 +432,7 @@ input SendMessageInput {
 
 - Must provide either text or file
 - Verifies patient owns the ticket
+- Supports an optional client request ID so network retries return the original message instead of inserting a duplicate
 - Auto-expires tickets before checking status
 - Chat must be active (Open or Ongoing)
 
@@ -487,20 +496,9 @@ input ApproveTicketInput {
 - Ticket must be status=Open
 - Patient-based permission check
 
-**Atomic Transaction**:
+Approval starts the session and records a system message. The current flow does not collect explicit patient consent, so approval leaves `consent_logged` unchanged; do not treat this field as evidence of consent.
 
-```sql
-BEGIN;
-UPDATE HealthChat SET
-  status='Ongoing',
-  medicalId=?,
-  session_start=NOW(),
-  notes=COALESCE(?, notes),
-  consent_logged=true
-WHERE id=?;
-INSERT INTO HealthChatPrompt VALUES (?, 'Staff has approved...', 'system', 'Medical');
-COMMIT;
-```
+Historical `consent_logged` values are not automatically repaired or inferred. If an operational decision depends on past consent, staff must verify a valid patient consent record and handle unsupported legacy values through an administrative review; no bulk backfill is performed by these migrations.
 
 **Real-time**:
 
@@ -809,8 +807,8 @@ try {
    - Mutation operations expire before status checks
 3. **Real-time Emissions**:
 
-   - `emitToRoom('healthchat:${chatId}', event, data)`: Notify room participants
-   - `emitToRole('medical', event, data)`: Notify all medical staff
+   - `emitToAuthorizedHealthChatRoom(chatId, event, data)`: Re-check each connected socket's current patient ownership or staff assignment and permission before delivery; adapter lookup or authorization failures fail closed.
+   - `emitToAuthorizedHealthChatStaffByPatient(patientId, event, data)`: Deliver staff ticket-list events only to currently permitted medical sockets.
    - `notifyUser(userId, event, data)`: Direct user notification
 
 ---
@@ -907,7 +905,7 @@ if (medicalId && medicalId !== user.id) {
 **healthchat:ticket-created**
 
 ```javascript
-emitToRole('medical', 'healthchat:ticket-created', {
+emitToAuthorizedHealthChatStaffByPatient(patientId, 'healthchat:ticket-created', {
   chat: HealthChat
 });
 ```
@@ -915,19 +913,21 @@ emitToRole('medical', 'healthchat:ticket-created', {
 **healthchat:new-message**
 
 ```javascript
-emitToRoom('healthchat:${chatId}', 'healthchat:new-message', {
+emitToAuthorizedHealthChatRoom(chatId, 'healthchat:new-message', {
   chatId: number,
   message: HealthChatPrompt,
   senderType: 'Patient' | 'Medical'
 });
 
-notifyUser(userId, 'healthchat:new-message', { ... });
+// Patient messages are sent to currently authorized staff sockets only;
+// offline staff have no queued message notification. Their conversation list
+// and selected patient's recent history are refreshed when the socket reconnects.
 ```
 
 **healthchat:ticket-closed**
 
 ```javascript
-emitToRoom('healthchat:${chatId}', 'healthchat:ticket-closed', {
+emitToAuthorizedHealthChatRoom(chatId, 'healthchat:ticket-closed', {
   chatId: number,
   closedBy: 'Patient' | 'Medical' | 'System',
   chat: HealthChat
@@ -972,7 +972,8 @@ notifyUser(patientId, 'healthchat:ticket-transferred', {
   chat: HealthChat
 });
 
-notifyUser(newMedicalId, 'healthchat:ticket-transferred', { ... });
+// Previous assignee gets a payload-free assignment-change signal; the new
+// assignee receives the chat event only after current access is checked.
 ```
 
 **healthchat:ticket-taken-over**
@@ -988,7 +989,7 @@ notifyUser(patientId, 'healthchat:ticket-taken-over', {
 **healthchat:session-extended**
 
 ```javascript
-emitToRoom('healthchat:${chatId}', 'healthchat:session-extended', {
+emitToAuthorizedHealthChatRoom(chatId, 'healthchat:session-extended', {
   chatId: number,
   expiresAt: Date,
   extendedBy: 'Patient' | 'Medical',
@@ -1005,6 +1006,116 @@ emitToRoom('healthchat:${chatId}', 'healthchat:session-extended', {
 - Patient
 - Assigned medical staff
 - Other medical staff can listen for global events via role emission
+
+Room membership is only a routing hint. Every sensitive room event, including typing, messages, attachments, and ticket updates, rechecks each recipient. Failed room eviction therefore does not grant ongoing access.
+
+### Generated document attachments
+
+`HealthChatPrompt.filename` remains a UUID for uploaded media. Generated documents use the nullable integer `documentId` foreign key to `PatientDocuments.id`; `20261129_healthchat_document_reference` adds that relation, and `20261129_healthchat_document_unique_index` adds a partial unique index to make retries idempotent. Apply the document unique index outside a transaction because it uses `CREATE INDEX CONCURRENTLY`. The patient web and mobile clients retrieve generated documents through patient-authenticated document endpoints. If generation succeeds but chat attachment fails, the staff response marks that partial failure and provides a retry action; the retry checks patient ownership, current ticket assignment, and document permission.
+
+Patient and staff send clients include an optional `clientRequestId` UUID with each logical submission. The backend serializes matching requests with a transaction-scoped advisory lock and the `healthchat_prompt_client_request_unique_idx` unique index. Repeating a request returns the original message without promoting an upload again or emitting another event. The field remains optional during rollout so older clients continue to work; those clients do not receive retry deduplication until upgraded. Apply the column migration before the concurrent unique-index migration.
+
+For keyed file sends, the server copies the staged source before the message transaction and records its staged UUID internally. A confirmed commit permits staged-source cleanup; a retry may clean only the staged UUID recorded for that request. A failure before commit attempts to delete the copy. If commit outcome is uncertain, both files are retained until a retry establishes whether the message committed. An uncommitted copy may require operational cleanup; do not delete a copied file without checking for a message reference. These recovery paths and the migration still require validation against an isolated PostgreSQL instance.
+
+### Message pagination
+
+Per-ticket patient and staff history uses `(stamp, id)` ordering and a cursor containing the complete timestamp precision in UTC (`Z`). The API accepts valid `Z` and `±HH:MM` cursor offsets. A cursor generated by an earlier version with a bare hour offset such as `+00` is invalid; reload the latest page after upgrading to obtain a new cursor. The `HealthChatPrompt_chat_stamp_id_idx` migration supports both latest-page and older-page queries. Offset remains accepted for compatibility during rollout. Create the cursor index concurrently outside a transaction.
+
+### Migration checks and recovery
+
+Apply the Health Chat database changes before deploying the backend or client build that uses them. Use this order:
+
+1. `20261129_healthchat_active_ticket_unique.psql` — transactional preflight and partial unique index.
+2. `20261129_healthchat_document_reference.psql` — nullable `documentId` column and foreign key.
+3. `20261129_healthchat_document_unique_index.psql` — run as a standalone `psql -f` command; it uses `CREATE UNIQUE INDEX CONCURRENTLY`.
+4. `20261129_healthchat_message_cursor_index.psql` — run as a standalone `psql -f` command; it uses `CREATE INDEX CONCURRENTLY`.
+5. `20261129_healthchat_message_request_id.psql` — `clientRequestId` and internal staged-file reference columns.
+6. `20261129_healthchat_message_request_id_index.psql` — run as a standalone `psql -f` command; it uses `CREATE UNIQUE INDEX CONCURRENTLY`.
+
+Do not wrap steps 3, 4, or 6 in a transaction (`psql -1`); PostgreSQL rejects concurrent index creation inside a transaction block. Stop on the first error, inspect the target database, and repair only the failed migration state before proceeding. Once the backend is deployed, keep the additive columns, foreign key, and indexes during an application rollback: older code can run with these schema additions, while new code requires the columns. Do not drop any of them after messages or documents may reference them; repair forward instead.
+
+For a disposable PostgreSQL 17 database, set `HEALTHCHAT_TEST_DATABASE_URL` to that database's connection URL and apply each file separately. Do not point this variable at production or another persistent database:
+
+```powershell
+if ([string]::IsNullOrWhiteSpace($env:HEALTHCHAT_TEST_DATABASE_URL)) {
+  throw 'Set HEALTHCHAT_TEST_DATABASE_URL to a disposable PostgreSQL 17 database first.'
+}
+$migrationFiles = @(
+  'schemas/migrations/20261129_healthchat_active_ticket_unique.psql',
+  'schemas/migrations/20261129_healthchat_document_reference.psql',
+  'schemas/migrations/20261129_healthchat_document_unique_index.psql',
+  'schemas/migrations/20261129_healthchat_message_cursor_index.psql',
+  'schemas/migrations/20261129_healthchat_message_request_id.psql',
+  'schemas/migrations/20261129_healthchat_message_request_id_index.psql'
+)
+foreach ($migrationFile in $migrationFiles) {
+  psql "$env:HEALTHCHAT_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f $migrationFile
+  if ($LASTEXITCODE -ne 0) { throw "Migration failed: $migrationFile" }
+}
+```
+
+Before adding the active-ticket unique index, check for conflicts and resolve them through the normal ticket workflow; the migration intentionally aborts without deleting or changing tickets:
+
+```sql
+SELECT "patientId", array_agg(id ORDER BY id) AS ticket_ids
+FROM "HealthChat"
+WHERE "patientId" IS NOT NULL AND status IN ('Open', 'Ongoing')
+GROUP BY "patientId"
+HAVING COUNT(*) > 1;
+```
+
+Before building the document unique index (for a partial rollout where the nullable column may already contain values), confirm no document was linked more than once:
+
+```sql
+SELECT "documentId", COUNT(*) AS references
+FROM "HealthChatPrompt"
+WHERE "documentId" IS NOT NULL
+GROUP BY "documentId"
+HAVING COUNT(*) > 1;
+```
+
+Before building the message request-ID index, confirm no request keys were backfilled more than once:
+
+```sql
+SELECT "consultationVirtualId", "userType", "userId", "clientRequestId", COUNT(*) AS messages
+FROM "HealthChatPrompt"
+WHERE "clientRequestId" IS NOT NULL
+GROUP BY "consultationVirtualId", "userType", "userId", "clientRequestId"
+HAVING COUNT(*) > 1;
+```
+
+After migrations, verify the active-ticket, document, cursor, and request-id indexes in `pg_indexes`, their validity in `pg_index`, the `HealthChatPrompt.documentId` foreign key in `pg_constraint`, and that all non-null document references resolve to `PatientDocuments`. `IF NOT EXISTS` checks a name; it does not repair an invalid index or prove its definition matches the migration. If a concurrent index build fails, inspect for an invalid index with the target name, drop only that invalid index with `DROP INDEX CONCURRENTLY` outside a transaction, then rerun the migration. Keep `documentId` and its foreign key during an application rollback once any chat messages reference it; roll forward to repair attachment failures rather than dropping linked medical records.
+
+```sql
+SELECT indexname, indexdef
+FROM pg_indexes
+WHERE indexname IN (
+  'HealthChat_one_active_ticket_per_patient',
+  'HealthChatPrompt_documentId_unique_idx',
+  'HealthChatPrompt_chat_stamp_id_idx',
+  'healthchat_prompt_client_request_unique_idx'
+);
+
+SELECT c.relname AS index_name, i.indisvalid, i.indisready, pg_get_indexdef(i.indexrelid) AS definition
+FROM pg_index i
+JOIN pg_class c ON c.oid = i.indexrelid
+WHERE c.relname IN (
+  'HealthChat_one_active_ticket_per_patient',
+  'HealthChatPrompt_documentId_unique_idx',
+  'HealthChatPrompt_chat_stamp_id_idx',
+  'healthchat_prompt_client_request_unique_idx'
+);
+
+SELECT conname, convalidated
+FROM pg_constraint
+WHERE conrelid = '"HealthChatPrompt"'::regclass
+  AND conname = 'HealthChatPrompt_documentId_fkey';
+
+SELECT COUNT(*) AS orphan_document_references
+FROM "HealthChatPrompt" hp
+LEFT JOIN "PatientDocuments" pd ON pd.id = hp."documentId"
+WHERE hp."documentId" IS NOT NULL AND pd.id IS NULL;
+```
 
 ---
 
@@ -1907,7 +2018,7 @@ All list queries support:
 ### Optimization Opportunities
 
 1. **Redis Caching**: Cache active tickets to reduce DB queries
-2. **Message Pagination**: Infinite scroll instead of offset-based
+2. **Message Pagination**: Keep patient web, mobile, and staff history on stable timestamp/id cursors
 3. **Connection Pooling**: Tune PostgreSQL pool size for concurrency
 4. **Archive Old Chats**: Move closed tickets older than 6 months to archive table
 5. **Search**: Full-text search across messages
@@ -1967,7 +2078,7 @@ All list queries support:
 
 ## Related Documentation
 
-- [NOTIFICATIONS_SYSTEM.md](./NOTIFICATIONS_SYSTEM.md) - Socket notification architecture
+- [Notifications](./notifications.md) - Socket notification architecture
 - [sockets.md](./sockets.md) - WebSocket implementation details
 - [SECURITY.md](./SECURITY.md) - Security best practices
 - [role-management.md](./role-management.md) - Permission system
@@ -2002,6 +2113,8 @@ All list queries support:
 
 ---
 
-**Last Updated**: April 4, 2026
+**Last Updated**: November 29, 2026
 **Maintained by**: Development Team
-**Status**: ✅ Production Ready
+**Status**: Release verification incomplete. Database-backed migrations, concurrency,
+Redis adapter behavior, document retrieval, and the complete patient-to-staff workflow
+must pass in an isolated environment before staging readiness can be confirmed.

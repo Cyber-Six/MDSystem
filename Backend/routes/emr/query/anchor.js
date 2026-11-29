@@ -1,13 +1,14 @@
 const logger = require("../../../utils/logger.js");
 
 const { query } = require("../../../config/query.js");
+const { encodeOralApplianceNotes } = require("../custom-choice-storage.js");
 
 // ✅ Generic query wrapper
 // Generic helper
 async function queryAnchor(tableName, id, notes) {
   let queryText, values;
 
-  if (notes) {
+  if (notes !== undefined) {
     queryText = `
       INSERT INTO "${tableName}" ("id", "notes")
       VALUES ($1, $2)
@@ -21,7 +22,7 @@ async function queryAnchor(tableName, id, notes) {
       INSERT INTO "${tableName}" ("id")
       VALUES ($1)
       ON CONFLICT (id) DO NOTHING
-      RETURNING *;
+      RETURNING "id";
     `;
     values = [id];
   }
@@ -31,38 +32,40 @@ async function queryAnchor(tableName, id, notes) {
 }
 
 async function VisualAcuity(id, notes) {
-  return queryAnchor("VisualAcuity", id, notes);
+  return queryAnchor("VisualAcuity", id);
 }
 
 async function MaintenanceMedication(id, notes) {
   return queryAnchor("MaintenanceMedication", id, notes);
 }
 
-async function MedicalHistory (id, notes) {
-  return queryAnchor("MedicalHistory", id, notes);}
+async function MedicalHistory(id) {
+  return queryAnchor("MedicalHistory", id);
+}
 
 async function Hospitalization(id, notes) {
-  return queryAnchor("Hospitalization", id, notes);
+  return queryAnchor("Hospitalization", id);
 }
 
 async function Operation(id, notes) {
-  return queryAnchor("Operation", id, notes);
+  return queryAnchor("Operation", id);
 }
 
-async function Immunization(id, notes) {
-  return queryAnchor("Immunization", id, notes);
+async function Immunization(id) {
+  return queryAnchor("Immunization", id);
 }
 
 async function DentalProcedure(id, notes) {
-  return queryAnchor("DentalProcedure", id, notes);
+  return queryAnchor("DentalProcedure", id);
 }
 
 async function Allergy(id, notes) {
-  return queryAnchor("Allergy", id, notes);
+  return queryAnchor("Allergy", id);
 }
 
-async function OralAppliance(id, notes) {
-  return queryAnchor("OralAppliance", id, notes);
+async function OralAppliance(id, notes, customFields = {}) {
+  const storedNotes = encodeOralApplianceNotes(notes, customFields);
+  return queryAnchor("OralAppliance", id, storedNotes);
 }
 
 async function DentalRecord(id, notes) {

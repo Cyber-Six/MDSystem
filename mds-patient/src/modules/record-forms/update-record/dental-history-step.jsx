@@ -3,7 +3,7 @@ import { Input, Select, Textarea, AccordionSection } from './form-elements';
 import { fetchAllDentalCatalogs } from './dental-history-service';
 import { useBanner } from '../../../context/use-banner.js';
 
-const DentalHistoryStep = ({ formData, onChange }) => {
+const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {} }) => {
   const { clearAllBanners } = useBanner();
   const [activeAccordion, setActiveAccordion] = useState('visits');
   const [catalogs, setCatalogs] = useState({
@@ -12,15 +12,7 @@ const DentalHistoryStep = ({ formData, onChange }) => {
     isLoading: true,
     error: null
   });
-  const [hasDentalProcedures, setHasDentalProcedures] = useState(() => (formData.dentalProcedures?.length > 0 ? true : null));
-
-  // Sync local state with formData when pre-fill data arrives (e.g., during revision)
-  useEffect(() => {
-    // Update hasDentalProcedures when formData changes
-    if (formData.dentalProcedures?.length > 0) {
-      setHasDentalProcedures(true);
-    }
-  }, [formData.dentalProcedures]);
+  const hasDentalProcedures = formData.hasDentalProcedures ?? (formData.dentalProcedures?.length > 0 ? true : null);
 
   // Fetch catalogs on mount
   useEffect(() => {
@@ -56,6 +48,11 @@ const DentalHistoryStep = ({ formData, onChange }) => {
     
     return () => { isMounted = false; };
   }, []);
+
+  useEffect(() => {
+    (catalogs.oralAppliances || []).forEach((item) => onCatalogItemSelected('oralAppliances', item));
+    (catalogs.dentalProcedures || []).forEach((item) => onCatalogItemSelected('dentalProcedures', item));
+  }, [catalogs.oralAppliances, catalogs.dentalProcedures, onCatalogItemSelected]);
 
   const handleInputChange = (field, value) => {
     onChange({ ...formData, [field]: value });
@@ -131,7 +128,7 @@ const DentalHistoryStep = ({ formData, onChange }) => {
               onChange={(e) => handleInputChange('lastDentalCleaning', e.target.value)}
             />
 
-            {formData.seenByDentist === false && (
+            {formData.seenByDentist === true && (
               <Input
                 label="When was your last dental consultation?"
                 type="month"
@@ -273,99 +270,31 @@ const DentalHistoryStep = ({ formData, onChange }) => {
               <p className="text-sm text-secondary-500 dark:text-neutral-400 italic">Loading procedure catalog...</p>
             ) : (
               <>
-            <div className="flex items-center gap-6">
-              <p className="text-sm text-secondary-700 dark:text-neutral-300 mr-4">Have you had any of the following dental procedures within the past 24 months (2 years)?</p>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="hasDentalProcedures"
-                  checked={hasDentalProcedures === true}
-                  onChange={() => setHasDentalProcedures(true)}
-                  className="w-4 h-4 text-primary-500 focus:ring-primary-500"
-                />
-                <span className="text-sm text-secondary-700 dark:text-neutral-300">Yes</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="hasDentalProcedures"
-                  checked={hasDentalProcedures === false}
-                  onChange={() => {
-                    setHasDentalProcedures(false);
-                    handleInputChange('dentalProcedures', []);
-                  }}
-                  className="w-4 h-4 text-primary-500 focus:ring-primary-500"
-                />
-                <span className="text-sm text-secondary-700 dark:text-neutral-300">No</span>
-              </label>
-            </div>
-
-            {hasDentalProcedures === true && (
-              <div className="space-y-3">
+            <div>
+              <p className="text-sm font-semibold text-secondary-700 dark:text-neutral-300 mb-3">Which of the following dental procedures have you had for the past 24 months (2 years) or more? <span className="text-xs font-normal">(Select all that apply)</span></p>
                 {catalogs.dentalProcedures.length === 0 ? (
                   <p className="text-sm text-amber-600 p-3 bg-amber-50 rounded-lg border border-amber-200">
                     Dental procedure catalog unavailable. Please try again later.
                   </p>
                 ) : (
-                  catalogs.dentalProcedures.map((procedure) => {
+                  <div className="dental-option-grid">{catalogs.dentalProcedures.map((procedure) => {
                     const isSelected = (formData.dentalProcedures || []).some(p => p.procedureTypeId === procedure.id);
                     return (
-                      <div key={procedure.id} className="bg-neutral-50 dark:bg-neutral-800 p-4 rounded-lg border border-neutral-200 dark:border-neutral-700">
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm font-medium text-secondary-700 dark:text-neutral-300">{procedure.name}</span>
-                          <div className="flex items-center gap-4">
-                            <label className="flex items-center gap-1.5 cursor-pointer">
-                              <input
-                                type="radio"
-                                name={`procedure-${procedure.id}`}
-                                checked={isSelected}
-                                onChange={() => {
-                                  const procedures = formData.dentalProcedures || [];
-                                  if (!isSelected) {
-                                    handleInputChange('dentalProcedures', [...procedures, { procedureTypeId: procedure.id, procedureDate: '' }]);
-                                  }
-                                }}
-                                className="w-4 h-4 text-primary-500 focus:ring-primary-500"
-                              />
-                              <span className="text-sm text-secondary-600 dark:text-neutral-400">Yes</span>
-                            </label>
-                            <label className="flex items-center gap-1.5 cursor-pointer">
-                              <input
-                                type="radio"
-                                name={`procedure-${procedure.id}`}
-                                checked={!isSelected}
-                                onChange={() => {
-                                  const procedures = (formData.dentalProcedures || []).filter(p => p.procedureTypeId !== procedure.id);
-                                  handleInputChange('dentalProcedures', procedures);
-                                }}
-                                className="w-4 h-4 text-primary-500 focus:ring-primary-500"
-                              />
-                              <span className="text-sm text-secondary-600 dark:text-neutral-400">No</span>
-                            </label>
-                          </div>
-                        </div>
-                        {isSelected && (
-                          <div className="mt-3 pt-3 border-t border-neutral-200 dark:border-neutral-600">
-                            <Input
-                              label="Date of Procedure *"
-                              type="date"
-                              required
-                              value={(formData.dentalProcedures || []).find(p => p.procedureTypeId === procedure.id)?.procedureDate || ''}
-                              onChange={(e) => {
-                                const procedures = (formData.dentalProcedures || []).map(p =>
-                                  p.procedureTypeId === procedure.id ? { ...p, procedureDate: e.target.value } : p
-                                );
-                                handleInputChange('dentalProcedures', procedures);
-                              }}
-                            />
-                          </div>
-                        )}
+                      <div key={procedure.id} className={`dental-option-card${isSelected ? ' is-selected' : ''}`}>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" checked={isSelected} onChange={(event) => {
+                            const procedures = formData.dentalProcedures || [];
+                            handleInputChange('dentalProcedures', event.target.checked
+                              ? [...procedures, { procedureTypeId: procedure.id, procedureDate: '' }]
+                              : procedures.filter(item => item.procedureTypeId !== procedure.id));
+                          }} />
+                          <span className="text-sm">{procedure.name}</span>
+                        </label>
                       </div>
                     );
-                  })
+                  })}</div>
                 )}
-              </div>
-            )}
+            </div>
               </>
             )}
           </div>
@@ -383,7 +312,7 @@ const DentalHistoryStep = ({ formData, onChange }) => {
             <p className="text-sm text-secondary-600 dark:text-neutral-400">Upload photos of your upper and lower teeth.</p>
 
             {/* Upper Teeth Photo */}
-            <div className="border-2 border-dashed border-neutral-300 dark:border-neutral-600 rounded-lg p-5">
+            <div data-missing-record-detail="upper-teeth-photo" className="border-2 border-dashed border-neutral-300 dark:border-neutral-600 rounded-lg p-5">
               <label className="block text-sm font-medium text-secondary-700 dark:text-primary-500 mb-2">
                 Upload Photo of Upper Teeth *
               </label>
@@ -410,7 +339,7 @@ const DentalHistoryStep = ({ formData, onChange }) => {
             </div>
 
             {/* Lower Teeth Photo */}
-            <div className="border-2 border-dashed border-neutral-300 dark:border-neutral-600 rounded-lg p-5">
+            <div data-missing-record-detail="lower-teeth-photo" className="border-2 border-dashed border-neutral-300 dark:border-neutral-600 rounded-lg p-5">
               <label className="block text-sm font-medium text-secondary-700 dark:text-primary-500 mb-2">
                 Upload Photo of Lower Teeth *
               </label>

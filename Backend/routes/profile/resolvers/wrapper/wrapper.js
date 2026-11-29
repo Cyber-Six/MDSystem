@@ -1,4 +1,6 @@
 const db  = require("../../../../config/query.js");
+const { validatePersonalInput } = require('../../personal-input');
+const { validateIdentifier } = require('../../identifier');
 
 const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
 const logger = require("../../../../utils/logger.js");
@@ -10,21 +12,6 @@ const UPDATE_TICKET_EXPIRY_SEC = parseInt(process.env.UPDATE_TICKET_EXPIRY_SEC, 
 const DEFAULT_DATE_STRING = '1970-01-01T00:00:00Z';
 
 const Query = {
-  _getUserCredentialStatus: async (_, { userId }, { user, res }) => {
-    if (!userId) {
-      throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    }
-    const sql = `
-      SELECT credentials_status AS status
-      FROM "UserCredentials"
-      WHERE id = $1
-      LIMIT 1;
-    `;
-    const status = await db.query(sql, [userId]);
-    return status.rows[0]?.status || null;
-  },
-
-
   _getUserPersonalRecord: async (_, { userId }, { user, res }) => {
     if (!userId) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -42,7 +29,10 @@ const Query = {
       [userId]
       );
 
-    return result.rows[0] || null;
+    // Initial registration creates an identity-only row. Personal details stay
+    // in the Pending log until approval; that placeholder is not a profile.
+    const record = result.rows[0];
+    return record?.first_name == null ? null : record;
     },
 
   _getUserPersonalRecordLogStatus: async (_, { userId }, { user, res }) => {
@@ -59,7 +49,7 @@ const Query = {
         `,
       [userId]
       );
-     
+
     const ticket = result.rows[0];
     logger.debug("Fetched Update Personal Ticket:", ticket);
     if (ticket && ticket.status === "Pending") {
@@ -83,8 +73,9 @@ const Query = {
     }
 
     const query = `
-      SELECT upl.*
+      SELECT upl.*, up.branch, up.identifier
       FROM "UsersPersonalLog" AS upl
+      JOIN "UsersPersonal" AS up ON up.id = upl.user_id
       WHERE upl."user_id" = $1
         AND upl.created_at >= $2
       ORDER BY upl.created_at DESC
@@ -157,6 +148,7 @@ const Query = {
 const Mutation = {
   //continuation
   _PersonalRecordLog: async (_, { client = db.db(), userId, input }, { user, res }) => {
+    validatePersonalInput(input, res);
     const query = `
       INSERT INTO "UsersPersonalLog" (
         user_id,
@@ -190,7 +182,7 @@ const Mutation = {
     try {
       const { rows } = await db.queryClient(client, query, values);
 
-      console.log("Created personal record log with ID:", rows[0]);
+
       return rows[0];
     } catch (err) {
       logger.error("Error in _PersonalRecordLog:", err);
@@ -199,6 +191,7 @@ const Mutation = {
   },
 
   _UpdatePersonalRecordLog: async (_, { client = db.db(), userId, ticketId, input }, { user, res }) => {
+    validatePersonalInput(input, res);
     const fields = [];
     const values = [];
     let idx = 1;
@@ -215,9 +208,9 @@ const Mutation = {
       throwGraphQLError(res).message("No fields to update.").status(400).throw();
     }
 
-    // Always set status to RevisionSubmitted on update
+    // The initial approval flow applies a Pending personal log after EMR approval.
     fields.push(`"status" = $${idx}`);
-    values.push("RevisionSubmitted");
+    values.push("Pending");
     idx++;
 
     values.push(userId);
@@ -237,7 +230,7 @@ const Mutation = {
         throwGraphQLError(res).message("No record found to update").status(404).throw();
       }
 
-      console.log("Updated personal record log with ID:", rows[0]);
+
       return rows[0];
     } catch (err) {
       logger.error("Error in _UpdatePersonalRecordLog:", err);
@@ -250,6 +243,11 @@ const Mutation = {
       throwGraphQLError(res).message("Both identifier and branch are required.").status(400).throw();
     }
 
+    const identifier = validateIdentifier(input.identifier, res);
+    if (!['Manila', 'QuezonCity', 'Both'].includes(input.branch)) {
+      throwGraphQLError(res).message('Invalid branch.').status(400).throw();
+    }
+
     const query = `
       INSERT INTO "UsersPersonal" (id, identifier, branch)
       VALUES ($1, $2, $3)
@@ -259,10 +257,12 @@ const Mutation = {
       RETURNING *;
     `;
 
+    // Both values are validated as required above; the former `|| null`
+    // fallbacks were unreachable and obscured that contract.
     const values = [
       userId,
-      input.identifier || null,
-      input.branch || null
+      identifier,
+      input.branch
     ];
 
     try {
@@ -300,7 +300,7 @@ const Mutation = {
         await Mutation._reloadCredentialStatus(_, { userId, client }, { user, res }); // reload credential status after approval
         await applyUpdatePersonalRecord(_, { userId, input: rows[0], client }, { res, db });
         }
-        
+
       return rows[0].status;
     } catch (err) {
       await client.query('ROLLBACK');
@@ -323,7 +323,7 @@ const Mutation = {
           AND pul.status = 'Approved'
       );
     `;
-    
+
     const result = await client.query(checkQuery, [userId]);
     if (result.rows[0].exists) {
       const updateQuery = `
@@ -430,7 +430,7 @@ const Mutation = {
       params = [status, userId];
     }
 
-    
+
     try {
       const { rows } = await db.query(query, params);
       if (rows.length === 0) {
@@ -445,7 +445,7 @@ const Mutation = {
 
 };
 
-const applyUpdatePersonalRecord = async (_, { userId, input, client=db }, { user, res }) => {
+const applyUpdatePersonalRecord = async (_, { userId, input, client }, { user, res }) => {
 
   // Whitelist of allowed fields
   const allowedFields = [

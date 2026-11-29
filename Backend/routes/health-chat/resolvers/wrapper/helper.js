@@ -190,21 +190,26 @@ async function getLastMessageInfo(chatId) {
        SELECT *
        FROM "HealthChatPrompt"
        WHERE "consultationVirtualId" = $1
-       ORDER BY stamp DESC
+       ORDER BY stamp DESC, id DESC
        LIMIT 1
      ),
      last_medical AS (
-       SELECT MAX(stamp) AS stamp
+       SELECT id, stamp
        FROM "HealthChatPrompt"
        WHERE "consultationVirtualId" = $1 AND "userType" = 'Medical'
+       ORDER BY stamp DESC, id DESC
+       LIMIT 1
      ),
      unread AS (
        SELECT COUNT(*)::int AS cnt
        FROM "HealthChatPrompt" p
-       CROSS JOIN last_medical lm
+       LEFT JOIN last_medical lm ON true
        WHERE p."consultationVirtualId" = $1
          AND p."userType" = 'Patient'
-         AND p.stamp > COALESCE(lm.stamp, '1970-01-01')
+         AND (p.stamp, p.id) > (
+           COALESCE(lm.stamp, '1970-01-01'::timestamp),
+           COALESCE(lm.id, 0)
+         )
      )
      SELECT lm.*, u.cnt AS unread_count
      FROM last_msg lm
@@ -234,8 +239,9 @@ async function getLastMessageInfo(chatId) {
  */
 async function formatMessage(message) {
   const sender = await getParticipantInfo(message.userId);
+  const { stagedFilename, clientRequestId, ...publicMessage } = message;
   return {
-    ...message,
+    ...publicMessage,
     sender
   };
 }
@@ -303,26 +309,24 @@ async function getParticipantInfoBatch(userIds) {
  * @returns {Promise<Map<number, Object>>}
  */
 async function getLastMessageInfoBatch(chatIds) {
-  if (chatIds.length === 0) return new Map();
-
   // Get last message per chat using DISTINCT ON
   const lastMsgResult = await db.query(
     `SELECT DISTINCT ON ("consultationVirtualId") *
      FROM "HealthChatPrompt"
      WHERE "consultationVirtualId" = ANY($1)
-     ORDER BY "consultationVirtualId", stamp DESC`,
+     ORDER BY "consultationVirtualId", stamp DESC, id DESC`,
     [chatIds]
   );
 
   // Get unread counts per chat in a single query.
-  // Pre-compute the last Medical message timestamp per chat using a CTE so the
-  // comparison is a plain JOIN instead of a correlated subquery (faster under load).
+  // Pre-compute the last Medical message per chat using a CTE. Including the ID
+  // keeps unread counts deterministic when messages share a timestamp.
   const unreadResult = await db.query(
     `WITH LastMedicalMsg AS (
-       SELECT "consultationVirtualId", MAX(stamp) AS last_stamp
+       SELECT DISTINCT ON ("consultationVirtualId") "consultationVirtualId", id, stamp
        FROM "HealthChatPrompt"
        WHERE "consultationVirtualId" = ANY($1) AND "userType" = 'Medical'
-       GROUP BY "consultationVirtualId"
+       ORDER BY "consultationVirtualId", stamp DESC, id DESC
      )
      SELECT
        p."consultationVirtualId" AS chat_id,
@@ -331,7 +335,10 @@ async function getLastMessageInfoBatch(chatIds) {
      LEFT JOIN LastMedicalMsg lm ON lm."consultationVirtualId" = p."consultationVirtualId"
      WHERE p."consultationVirtualId" = ANY($1)
        AND p."userType" = 'Patient'
-       AND p.stamp > COALESCE(lm.last_stamp, '1970-01-01')
+       AND (p.stamp, p.id) > (
+         COALESCE(lm.stamp, '1970-01-01'::timestamp),
+         COALESCE(lm.id, 0)
+       )
      GROUP BY p."consultationVirtualId"`,
     [chatIds]
   );
@@ -385,7 +392,7 @@ async function formatChatRecordsBatch(chats) {
   ]);
 
   return chats.map(chat => {
-    const lastMessageData = lastMessageMap.get(chat.id) || {};
+    const lastMessageData = lastMessageMap.get(chat.id);
     // Compute expiry based on last message activity (only for Ongoing tickets)
     const lastActivityAt = lastMessageData.lastMessageAt || chat.session_start;
     const expiresAt = chat.status === 'Ongoing' ? calculateExpiryDate(lastActivityAt) : null;

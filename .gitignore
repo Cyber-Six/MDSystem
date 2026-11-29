@@ -6,7 +6,7 @@
 Database/setup.psql
 .MDSystem-Drive/
 *.service
-
+*.sql
 
 # ============================================
 # BACKUP GITIGNORE PATTERNS
@@ -15,6 +15,10 @@ Database/setup.psql
 
 ### Backend specific ###
 Backend/node_modules/
+Backend/coverage/
+coverage/
+playwright-report/
+test-results/
 Backend/Patients/node_modules/
 Backend/.env
 Backend/commands/
@@ -115,6 +119,11 @@ mds-mobile/.dev/
 .env
 .env.local
 .env.*.local
+e2e.private.env
+.env.e2e
+/e2e/.run-*
+/e2e-results/
+e2e-state/
 
 # Logs
 logs/
@@ -132,6 +141,7 @@ node_modules/
 dist/
 dist-ssr/
 *.local
+coverage/
 
 # Editor directories and files
 .vscode/*
@@ -151,3 +161,4 @@ use_case.md
 
 *temp/
 *.db-temp/
+.e2e-private/

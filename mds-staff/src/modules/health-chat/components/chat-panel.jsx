@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useMemo, useState, useCallback } from 'react';
 import { Loader2, RefreshCw, Lock, ShieldAlert } from 'lucide-react';
-import { useHealthChat } from '../context/health-chat-context';
+import { useHealthChat } from '../context/health-chat-store';
 import { getPatientMessages } from '../health-chat-service';
+import { compareMessages, mergeMessages } from '../message-history';
 import { useStaffProfile } from '../../../hooks/use-staff-profile';
 import { ChatHeader } from './chat-header';
 import MessageBubble from './message-bubble';
@@ -21,12 +22,11 @@ const ChatPanel = ({ emitTyping }) => {
     selectedPatientId,
     selectedTicket,
     selectedConversation,
+    selectChat,
     messages,
     messagesLoading,
     setMessages,
     typingUsers,
-    refreshMessages,
-    socketError,
     activeTicketId,
     isExtendingSession,
     extendSessionChat,
@@ -49,6 +49,12 @@ const ChatPanel = ({ emitTyping }) => {
   const [hasMoreMessages, setHasMoreMessages] = useState(true);
   const prevScrollHeightRef = useRef(0);
   const isLoadingOlderRef = useRef(false);
+  const currentPatientRef = useRef(selectedPatientId);
+  const patientGenerationRef = useRef(0);
+  if (String(currentPatientRef.current) !== String(selectedPatientId)) {
+    currentPatientRef.current = selectedPatientId;
+    patientGenerationRef.current += 1;
+  }
 
   const scrollToBottom = useCallback((behavior = 'auto') => {
     const container = scrollContainerRef.current;
@@ -69,6 +75,7 @@ const ChatPanel = ({ emitTyping }) => {
 
     // Trigger load when scrolled near the top (within 80px)
     if (container.scrollTop < 80) {
+      const generation = patientGenerationRef.current;
       let shouldRestoreScrollPosition = false;
       try {
         setLoadingOlder(true);
@@ -77,8 +84,10 @@ const ChatPanel = ({ emitTyping }) => {
 
         const olderMessages = await getPatientMessages(
           Number(selectedPatientId),
-          { before: messages[0]?.stamp, limit: 50 }
+          { before: messages[0]?.cursor || undefined, limit: 50 }
         );
+
+        if (patientGenerationRef.current !== generation) return;
 
         if (!olderMessages || olderMessages.length === 0) {
           setHasMoreMessages(false);
@@ -86,15 +95,12 @@ const ChatPanel = ({ emitTyping }) => {
         } else {
           shouldRestoreScrollPosition = true;
           // Prepend older messages (they come in ASC order)
-          setMessages(prev => {
-            const existingIds = new Set(prev.map(m => String(m.id)));
-            const newMsgs = olderMessages.filter(m => !existingIds.has(String(m.id)));
-            return [...newMsgs, ...prev];
-          });
+          setMessages(prev => mergeMessages(prev, olderMessages));
 
           // Maintain scroll position after prepending
           requestAnimationFrame(() => {
             requestAnimationFrame(() => {
+              if (patientGenerationRef.current !== generation) return;
               if (scrollContainerRef.current) {
                 const newScrollHeight = scrollContainerRef.current.scrollHeight;
                 scrollContainerRef.current.scrollTop = newScrollHeight - prevScrollHeightRef.current;
@@ -107,14 +113,16 @@ const ChatPanel = ({ emitTyping }) => {
         console.error('[ChatPanel] Failed to load older messages:', err);
         isLoadingOlderRef.current = false;
       } finally {
-        // Keep the guard active only while we are preserving scroll after prepending.
-        if (!shouldRestoreScrollPosition) {
-          isLoadingOlderRef.current = false;
+        if (patientGenerationRef.current === generation) {
+          // Keep the guard active only while we are preserving scroll after prepending.
+          if (!shouldRestoreScrollPosition) {
+            isLoadingOlderRef.current = false;
+          }
+          setLoadingOlder(false);
         }
-        setLoadingOlder(false);
       }
     }
-  }, [loadingOlder, hasMoreMessages, selectedPatientId, messages]);
+  }, [loadingOlder, hasMoreMessages, selectedPatientId, messages, setMessages]);
 
   // Reset pagination state when patient changes
   useEffect(() => {
@@ -143,12 +151,9 @@ const ChatPanel = ({ emitTyping }) => {
 
     const result = [];
     let currentTicketId = null;
-    let lastClosedTicket = null;
 
     // Sort messages by stamp to ensure chronological order
-    const sortedMessages = [...messages].sort((a, b) =>
-      new Date(a.stamp) - new Date(b.stamp)
-    );
+    const sortedMessages = [...messages].sort(compareMessages);
 
     for (let i = 0; i < sortedMessages.length; i++) {
       const message = sortedMessages[i];
@@ -262,7 +267,7 @@ const ChatPanel = ({ emitTyping }) => {
       className="flex-1 flex flex-col h-full min-h-0 min-w-0 overflow-hidden bg-white dark:bg-neutral-900"
     >
       {/* Header */}
-      <ChatHeader />
+      <ChatHeader onBack={() => selectChat(null)} />
 
       {/* Messages - only this div scrolls */}
       <div

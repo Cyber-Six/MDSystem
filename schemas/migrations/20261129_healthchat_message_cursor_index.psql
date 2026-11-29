@@ -1,0 +1,4 @@
+-- Supports stable per-ticket message pagination and deterministic newest-page reads.
+-- Created concurrently to avoid blocking chat message writes during index build.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "HealthChatPrompt_chat_stamp_id_idx"
+  ON "HealthChatPrompt" ("consultationVirtualId", stamp DESC, id DESC);

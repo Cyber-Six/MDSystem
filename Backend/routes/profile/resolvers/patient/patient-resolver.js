@@ -1,4 +1,7 @@
 const Wrapper = require("../wrapper/wrapper.js");
+const { validatePersonalInput } = require('../../personal-input');
+const { validateIdentifier } = require('../../identifier');
+const { _getUserUpdateTicket } = require("../../../emr/wrapper/query.js");
 const path = require("path");
 const dotenv = require("dotenv");
 const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
@@ -11,7 +14,7 @@ const { get } = require("http");
 // In-progress do expire after nth time
 // Unless if the user is unverified where the first ticket never expires
 
-Query = {
+const Query = {
 
   getCredentialStatus: async (_, __, { user, res }) => { // getting the credential status of the logged in user
     if (!user) {
@@ -54,7 +57,7 @@ Query = {
   },
 };
 
-Mutation = {
+const Mutation = {
   createInitialPersonalRecord: async (_, { input }, { user, res }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -65,10 +68,13 @@ Mutation = {
       }
 
     const latest = await Wrapper.Query._getUserPersonalRecordLogStatus(_, { userId: user.id }, { user, res });
-    if (latest?.status === "Pending" || latest?.status === "InProgress") {
+    const canReviseLog = ["Pending", "Revision", "RevisionSubmitted"].includes(latest?.status);
+    const isRevision = canReviseLog &&
+      (await _getUserUpdateTicket(_, { userId: user.id }, { user, res }))?.status === "Revision";
+    if (!isRevision && (latest?.status === "Pending" || latest?.status === "InProgress")) {
       throwGraphQLError(res).message("An update is already in progress. Please wait for it to complete before creating a new one.").status(400).throw();
       }
-    if (latest?.status === "RevisionSubmitted"){
+    if (!isRevision && (latest?.status === "Revision" || latest?.status === "RevisionSubmitted")) {
       throwGraphQLError(res).message("Revision still pending. Please complete the revision before creating a new update.").status(400).throw();
     }
 
@@ -88,14 +94,18 @@ Mutation = {
       if (!input.branch) input.branch = 'Both';
     }
 
+    validatePersonalInput(input, res);
+      input.identifier = validateIdentifier(input.identifier, res);
     const client = await db.connect();
 
     try {
       await client.query("BEGIN");
       let updateResult;
-      if (latest?.status === "Revision") {
-        // If there's a pending revision, we want to update that record instead of creating a new one
-        updateResult = await Wrapper.Mutation._UpdatePersonalRecordLog(_, { client, userId: user.id, input }, { user, res });
+      if (isRevision) {
+        const { identifier, branch, ...personalInput } = input;
+        updateResult = await Wrapper.Mutation._UpdatePersonalRecordLog(_, {
+          client, userId: user.id, ticketId: latest.id, input: personalInput,
+        }, { user, res });
         if (!updateResult) {
           throwGraphQLError(res).message("Failed to update existing revision. Please try again later.").status(500).throw();
         }

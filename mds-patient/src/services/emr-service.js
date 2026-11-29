@@ -2,6 +2,7 @@
  * EMR Service - Handles all GraphQL mutations and queries for EMR data
  */
 
+import { completeCatalogPages } from './catalog-pages';
 import { axiosRequest } from '../packages-core-adapter';
 import { sendGraphQLRequest } from '../utils/graphql-client';
 import { shouldRequireInitialRecordFromTicketStatus } from './record-status-utils';
@@ -104,30 +105,6 @@ const submitUpdateTicket = async () => {
 };
 
 /**
- * Ensure an update ticket exists for the current user.
- * If one already exists (InProgress or Revision), returns its ID.
- * Otherwise creates a new ticket with the given scope.
- * Silently returns null on failure so callers can treat it as non-blocking.
- * @param {string} scope - 'Medical', 'Dental', or 'Both'
- * @returns {Promise<string|null>} ticket ID or null
- */
-export const ensureUpdateTicket = async (scope = 'Both') => {
-  try {
-    const existing = await fetchCurrentUpdateTicket();
-    if (existing?.id && (existing.status === 'InProgress' || existing.status === 'Revision')) {
-      console.log('[EMR Service] Update ticket already exists:', existing.id, existing.status);
-      return existing.id;
-    }
-    const ticketId = await createUpdateTicket(scope);
-    console.log('[EMR Service] Early update ticket created:', ticketId);
-    return ticketId;
-  } catch (error) {
-    console.warn('[EMR Service] ensureUpdateTicket failed (non-blocking):', error.message);
-    return null;
-  }
-};
-
-/**
  * Cancel the update ticket (in case of errors)
  */
 const cancelUpdateTicket = async () => {
@@ -151,7 +128,7 @@ const cancelUpdateTicket = async () => {
 
 /**
  * Cancel the personal record log (in case of errors during initial submission)
- * This must be called when registerProfileSetup succeeds but a later step fails,
+ * This must be called when initial profile creation succeeds but a later step fails,
  * to prevent the "An update is already in progress" error on retry.
  */
 const cancelPersonalRecordLog = async () => {
@@ -246,147 +223,12 @@ const registerBranchIdentifier = async (identifier) => {
 };
 
 /**
- * Batch both profile setup mutations (branch identifier + personal info)
- * into a single POST /profile/patient request.
- *
- * @param {string} identifier - Student/employee number
- * @param {object} personalInfo - formData.personalInfo
- * @param {boolean} isRevision - When true, pre-cancels the existing InProgress log before creating a new one
- */
-const registerProfileSetup = async (identifier, personalInfo, isRevision = false, { branch } = {}) => {
-  const pi = personalInfo || {};
-  const hasIdentifier = !!identifier?.trim();
-
-  const personalInput = {
-    first_name:       pi.firstName?.trim()        || '',
-    middle_name:      pi.middleName?.trim()       || '',
-    last_name:        pi.surname?.trim()          || '',
-    suffix:           pi.suffix?.trim()           || null,
-    date_of_birth:    pi.birthday                || null,
-    sex:              pi.gender                  || null,
-    civil_status:     pi.civilStatus             || null,
-    nationality:      pi.nationality?.trim()     || '',
-    religion:         pi.religion?.trim()        || '',
-    contactNumber:    pi.contactNumber?.trim()   || '',
-    present_address:  pi.address?.trim()         || '',
-    province_address: pi.provinceAddress?.trim() || pi.address?.trim() || '',
-  };
-
-  // For revisions: cancel the existing Revision log so createInitialPersonalRecord
-  // won't be blocked by the "revision still pending" guard.
-  if (isRevision) {
-    await cancelPersonalRecordLog();
-    console.log('[EMR Service] Revision: pre-cancelled existing personal record log');
-  }
-
-  // For revisions, use createInitialPersonalRecord (works for Unverified users and
-  // atomically handles the branch identifier via UPSERT — safe to re-send existing values).
-  if (isRevision) {
-    const initialInput = {
-      ...personalInput,
-      identifier: identifier?.trim() || '',
-      branch: branch || 'Manila', // backend overrides for students based on email prefix
-    };
-
-    const revisionMutation = `mutation ProfileSetup($input: userProfileInitialInput!) {
-      createInitialPersonalRecord(input: $input) { first_name last_name branch identifier }
-    }`;
-
-    try {
-      const result = await sendGraphQLRequest(revisionMutation, { input: initialInput }, { endpoint: '/profile/patient' });
-      console.log('[EMR Service] Revision profile setup complete:', {
-        branch: result?.createInitialPersonalRecord?.branch,
-        identifier: result?.createInitialPersonalRecord?.identifier,
-      });
-    } catch (error) {
-      const msg = error.message?.toLowerCase() || '';
-      if (msg.includes('already in progress') || msg.includes('revision still pending')) {
-        console.warn('[EMR Service] Stale log on revision — cancelling and retrying...', error.message);
-        try { await cancelPersonalRecordLog(); } catch (_) { /* ignore */ }
-        const result = await sendGraphQLRequest(revisionMutation, { input: initialInput }, { endpoint: '/profile/patient' });
-        console.log('[EMR Service] Revision profile setup complete (after stale-log recovery):', {
-          branch: result?.createInitialPersonalRecord?.branch,
-          identifier: result?.createInitialPersonalRecord?.identifier,
-        });
-        return;
-      }
-      console.error('[EMR Service] Failed to register revision profile setup:', error);
-      throw error;
-    }
-    return;
-  }
-
-  // --- Non-revision path (legacy): batch createBranchIdentifier + createPersonalRecordLog ---
-  // createBranchIdentifier is conditional — skip it if no identifier is available.
-  const mutation = hasIdentifier
-    ? `mutation ProfileSetup($branchInput: BranchIdentifierInput!, $input: userProfileInput!) {
-        createBranchIdentifier(input: $branchInput) { branch identifier }
-        createPersonalRecordLog(input: $input) { first_name last_name }
-      }`
-    : `mutation ProfileSetup($input: userProfileInput!) {
-        createPersonalRecordLog(input: $input) { first_name last_name }
-      }`;
-
-  const branchInput = { identifier: identifier.trim() };
-  if (branch) branchInput.branch = branch;
-
-  const variables = hasIdentifier
-    ? { branchInput, input: personalInput }
-    : { input: personalInput };
-
-  try {
-    const result = await sendGraphQLRequest(mutation, variables, { endpoint: '/profile/patient' });
-    console.log('[EMR Service] Profile setup complete:', {
-      branch: result?.createBranchIdentifier?.branch,
-      identifier: result?.createBranchIdentifier?.identifier,
-    });
-  } catch (error) {
-    // If a stale record log is blocking the submission, auto-cancel it and retry.
-    const msg = error.message?.toLowerCase() || '';
-    const isStaleLog = msg.includes('already in progress');
-    const isPartialFailure = msg.includes('identifier') && msg.includes('branch');
-
-    if (isStaleLog || isPartialFailure) {
-      console.warn('[EMR Service] Stale/partial state detected — cleaning up and retrying...', error.message);
-      try { await cancelPersonalRecordLog(); } catch (_) { /* ignore */ }
-
-      if (hasIdentifier) {
-        try {
-          const retryBranchInput = { identifier: identifier.trim() };
-          if (branch) retryBranchInput.branch = branch;
-          const branchMutation = `mutation RetryBranch($branchInput: BranchIdentifierInput!) {
-            createBranchIdentifier(input: $branchInput) { branch identifier }
-          }`;
-          await sendGraphQLRequest(branchMutation, { branchInput: retryBranchInput }, { endpoint: '/profile/patient' });
-        } catch (branchErr) {
-          console.warn('[EMR Service] Branch retry warning (may already exist):', branchErr.message);
-        }
-      }
-
-      const retryMutation = `mutation ProfileSetupRetry($input: userProfileInput!) {
-        createPersonalRecordLog(input: $input) { first_name last_name }
-      }`;
-      await sendGraphQLRequest(retryMutation, { input: personalInput }, { endpoint: '/profile/patient' });
-      console.log('[EMR Service] Profile setup complete (after stale-log recovery):', {
-        branch: null,
-        identifier: identifier?.trim() || null,
-      });
-      return;
-    }
-
-    console.error('[EMR Service] Failed to register profile setup:', error);
-    throw error;
-  }
-};
-
-/**
  * Register initial profile using the reworked createInitialPersonalRecord mutation.
  * This single mutation atomically creates the personal record log AND sets the
  * branch identifier, replacing the old compound approach that called
  * createBranchIdentifier + createPersonalRecordLog separately.
  *
- * Only works for unverified users. Used for both initial submissions and (via
- * registerProfileSetup) revision resubmissions.
+ * Used by unverified patients for both initial submissions and requested revisions.
  *
  * @param {string} identifier - Student/employee number (e.g. "2022-12345")
  * @param {object} personalInfo - formData.personalInfo
@@ -438,9 +280,8 @@ const registerInitialProfile = async (identifier, personalInfo, { branch } = {})
   }
 };
 
-export const createInitialMedicalRecord = async (formData, { isRevision = false } = {}) => {
+export const createInitialMedicalRecord = async (formData, { isRevision = false, catalogs = null } = {}) => {
   console.log('[EMR Service] Starting initial medical record creation (batched)', isRevision ? '(revision)' : '(new)');
-  console.log('[EMR Service] Form data received:', formData);
 
   let ticketCreated = false;
   // profileLogCreated tracks whether a NEW log was created (not an update).
@@ -454,17 +295,9 @@ export const createInitialMedicalRecord = async (formData, { isRevision = false 
     const results = {};
 
     // ======== REQUEST 1: Profile setup (branch identifier + personal info) ========
-    // For new submissions: uses createInitialPersonalRecord which atomically
-    // creates both the personal record log and branch identifier in a single mutation.
-    // For revisions: registerProfileSetup cancels the existing Revision log then
-    // also calls createInitialPersonalRecord (Unverified users only).
-    console.log('[EMR Service] [1/3] Registering profile + branch identifier...');
-    if (isRevision) {
-      await registerProfileSetup(formData.personalInfo?.studentNumber, formData.personalInfo, isRevision);
-    } else {
-      await registerInitialProfile(formData.personalInfo?.studentNumber, formData.personalInfo);
-    }
-    profileLogCreated = !isRevision; // only mark for cleanup if a new log was created
+    // The profile endpoint updates the existing personal log during a revision.
+    await registerInitialProfile(formData.personalInfo?.studentNumber, formData.personalInfo);
+    profileLogCreated = !isRevision;
 
     // ======== REQUEST 2 (parallel): Resolve ticket + upload dental photos ========
     // For revisions: pre-fetch the existing Revision ticket to avoid a 400 from
@@ -475,16 +308,10 @@ export const createInitialMedicalRecord = async (formData, { isRevision = false 
     let ticketPromise;
     if (isRevision) {
       const existing = await fetchCurrentUpdateTicket();
-      if (existing?.status === 'Revision') {
-        console.log('[EMR Service] Revision: reusing existing ticket:', existing.id);
-        ticketPromise = Promise.resolve(existing.id);
-        // ticket already exists — no new ticket to cancel on error
-      } else {
-        // Unexpected state (e.g. ticket was already submitted) — fall through to create
-        ticketPromise = createUpdateTicket('Both');
-      }
+      if (existing?.status !== 'Revision') throw new Error('This ticket is no longer open for revision.');
+      ticketPromise = Promise.resolve(existing.id);
     } else {
-      // Check if a ticket was already created early (e.g. by ensureUpdateTicket on form mount)
+      // Resume an existing draft when the patient submits.
       const existing = await fetchCurrentUpdateTicket();
       if (existing?.id && existing.status === 'InProgress') {
         console.log('[EMR Service] Reusing early-created ticket:', existing.id);
@@ -514,13 +341,12 @@ export const createInitialMedicalRecord = async (formData, { isRevision = false 
     const parallelError = [ticketResult, upperResult, lowerResult].find(r => r.status === 'rejected');
     if (parallelError) throw parallelError.reason;
 
-    console.log('[EMR Service] Ticket + photos ready:', { ticketId: results.ticketId, upperTeethFileId, lowerTeethFileId });
 
     // ======== REQUEST 3: Batch all create mutations + submit in one request ========
     // submitUpdateTicket is appended as the last field in the same mutation document
     // so the server processes it after all creates complete (GraphQL serial execution).
     console.log('[EMR Service] [3/3] Fetching all catalogs & sending batched mutations...');
-    const allCatalogs = await fetchAllCatalogs();
+    const allCatalogs = catalogs || await fetchAllCatalogs();
     const inputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs);
     const batchResult = await sendBatchedCreateMutations(inputs, formData);
     Object.assign(results, batchResult);
@@ -563,8 +389,8 @@ export const createInitialMedicalRecord = async (formData, { isRevision = false 
  * Create a complete initial medical record for an employee
  * Same 3-phase flow as createInitialMedicalRecord but uses employeeId as identifier
  */
-export const createInitialEmployeeRecord = async (formData) => {
-  console.log('[EMR Service] Starting initial EMPLOYEE medical record creation (batched)');
+export const createInitialEmployeeRecord = async (formData, { isRevision = false, catalogs = null } = {}) => {
+  console.log('[EMR Service] Starting initial EMPLOYEE medical record creation (batched)', isRevision ? '(revision)' : '(new)');
 
   let ticketCreated = false;
   let profileLogCreated = false;
@@ -575,32 +401,50 @@ export const createInitialEmployeeRecord = async (formData) => {
     const results = {};
 
     // ======== REQUEST 1: Profile setup (branch identifier + personal info) ========
-    // Uses the reworked createInitialPersonalRecord which atomically creates both
-    // the personal record log and branch identifier in a single mutation.
-    console.log('[EMR Service] [1/3] Registering profile + branch identifier...');
+    // The profile endpoint updates the existing personal log during a revision.
     await registerInitialProfile(formData.personalInfo?.employeeId, formData.personalInfo, { branch: formData.personalInfo?.branch });
-    profileLogCreated = true;
+    profileLogCreated = !isRevision;
 
     // ======== REQUEST 2 (parallel): Create ticket + upload dental photos ========
+    // For revisions: pre-fetch and reuse the existing Revision ticket when present.
+    // For new submissions: create/reuse the active InProgress ticket.
     console.log('[EMR Service] [2/3] Creating ticket & uploading photos (parallel)...');
+
+    let ticketPromise;
+    if (isRevision) {
+      const existing = await fetchCurrentUpdateTicket();
+      if (existing?.status !== 'Revision') throw new Error('This ticket is no longer open for revision.');
+      ticketPromise = Promise.resolve(existing.id);
+    } else {
+      const existing = await fetchCurrentUpdateTicket();
+      if (existing?.id && existing.status === 'InProgress') {
+        console.log('[EMR Service] Employee flow reusing early-created ticket:', existing.id);
+        ticketPromise = Promise.resolve(existing.id);
+      } else {
+        ticketPromise = createUpdateTicket('Both');
+      }
+    }
+
     const [ticketResult, upperResult, lowerResult] = await Promise.allSettled([
-      createUpdateTicket('Both'),
+      ticketPromise,
       uploadMediaFile(formData.dentalHistory?.upperTeethPhoto?.file ?? null),
       uploadMediaFile(formData.dentalHistory?.lowerTeethPhoto?.file ?? null),
     ]);
 
-    if (ticketResult.status === 'fulfilled') { ticketCreated = true; results.ticketId = ticketResult.value; }
+    if (ticketResult.status === 'fulfilled') {
+      if (!isRevision) ticketCreated = true;
+      results.ticketId = ticketResult.value;
+    }
     upperTeethFileId = upperResult.status === 'fulfilled' ? upperResult.value : null;
     lowerTeethFileId = lowerResult.status === 'fulfilled' ? lowerResult.value : null;
 
     const parallelError = [ticketResult, upperResult, lowerResult].find(r => r.status === 'rejected');
     if (parallelError) throw parallelError.reason;
 
-    console.log('[EMR Service] Ticket + photos ready:', { ticketId: results.ticketId, upperTeethFileId, lowerTeethFileId });
 
     // ======== REQUEST 3: Batch all create mutations + submit in one request ========
     console.log('[EMR Service] [3/3] Fetching all catalogs & sending batched mutations...');
-    const allCatalogs = await fetchAllCatalogs();
+    const allCatalogs = catalogs || await fetchAllCatalogs();
     const inputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs);
     const batchResult = await sendBatchedCreateMutations(inputs, formData);
     Object.assign(results, batchResult);
@@ -643,47 +487,47 @@ export const createInitialEmployeeRecord = async (formData) => {
 export const fetchAllCatalogs = async () => {
   const query = `
     query FetchAllCatalogs {
-      medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, filterIsValid: true, limit: 200) {
+      medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, limit: 200) {
         id
         code
         name
       }
-      hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, filterIsValid: true, limit: 200) {
+      hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, limit: 200) {
         id
         code
         name
       }
-      operationCatalog: getDomainCatalogs(domain: Operation, filterIsValid: true, limit: 200) {
+      operationCatalog: getDomainCatalogs(domain: Operation, limit: 200) {
         id
         code
         name
       }
-      medicationCatalog: getDomainCatalogs(domain: Medication, filterIsValid: true, limit: 200) {
+      medicationCatalog: getDomainCatalogs(domain: Medication, limit: 200) {
         id
         code
         name
       }
-      immunizationCatalog: getDomainCatalogs(domain: Immunization, filterIsValid: true, limit: 200) {
+      immunizationCatalog: getDomainCatalogs(domain: Immunization, limit: 200) {
         id
         code
         name
       }
-      allergenCatalog: getAllergenCatalogs(filterIsValid: true, limit: 200) {
+      allergenCatalog: getAllergenCatalogs(limit: 200) {
         id
         allergen
         type
       }
-      oralApplianceCatalog: getOralApplianceCatalogs(filterIsValid: true, limit: 200) {
+      oralApplianceCatalog: getOralApplianceCatalogs(limit: 200) {
         id
         name
         description
       }
-      visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, filterIsValid: true, limit: 200) {
+      visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, limit: 200) {
         id
         code
         name
       }
-      dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, filterIsValid: true, limit: 200) {
+      dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, limit: 200) {
         id
         code
         name
@@ -692,6 +536,7 @@ export const fetchAllCatalogs = async () => {
   `;
   try {
     const data = await sendGraphQLRequest(query, {});
+    await completeCatalogPages(data, { medicalConditionCatalog: 'getDomainCatalogs(domain: MedicalCondition,', hospitalizationCatalog: 'getDomainCatalogs(domain: Hospitalization,', operationCatalog: 'getDomainCatalogs(domain: Operation,', medicationCatalog: 'getDomainCatalogs(domain: Medication,', immunizationCatalog: 'getDomainCatalogs(domain: Immunization,', visualAcuityCatalog: 'getDomainCatalogs(domain: VisualAcuity,', dentalProcedureCatalog: 'getDomainCatalogs(domain: DentalProcedure,', allergenCatalog: 'getAllergenCatalogs(', oralApplianceCatalog: 'getOralApplianceCatalogs(' }, sendGraphQLRequest);
     console.log('[EMR Service] All catalogs loaded in 1 request:', {
       medicalConditions: data.medicalConditionCatalog?.length,
       hospitalizations: data.hospitalizationCatalog?.length,
@@ -758,6 +603,16 @@ export const searchStudentProgram = async (query) => {
  * @param {string} query - The text the patient typed
  * @returns {Promise<Array<{id, name, code, domain, isValid}>>}
  */
+export const searchOralApplianceCatalog = async (name) => {
+  const data = await sendGraphQLRequest(`query SearchAppliances($names: [String!]!) { searchOralApplianceCatalogs(names: $names, filterIsValid: true) { id name archable isActive } }`, { names: [name] });
+  return data.searchOralApplianceCatalogs || [];
+};
+
+export const createOralApplianceCatalog = async (name) => {
+  const data = await sendGraphQLRequest(`mutation CreateAppliances($appliances: [OralApplianceTagInput!]!) { createOralApplianceCatalogs(appliances: $appliances) { id name archable isActive } }`, { appliances: [{ name, archable: true }] });
+  return data.createOralApplianceCatalogs || [];
+};
+
 export const searchImmunizationCatalog = async (query) => {
   const gql = `
     query SearchImmunizations($names: [String!]!) {
@@ -883,29 +738,20 @@ export const createAllergenCatalogEntry = async (allergen, type = 'Other') => {
  * formData.medicalHistory.familyWhoHasIt = { [conditionCatalogId]: "Mother / Father / ..." }
  */
 const buildMedicalConditionRecords = (medicalHistory) => {
-  const notes = [];
   const conditions = [
     // Self conditions
     ...Object.entries(medicalHistory?.self || {})
-      .filter(([, checked]) => checked)
+      .filter(([id, checked]) => checked && /^[1-9]\d*$/.test(id))
       .map(([id]) => ({ conditionId: id, diagnosedDate: null, relationship: null, description: null })),
     // Family conditions — relationship field carries the family member name
     ...Object.entries(medicalHistory?.family || {})
-      .filter(([, checked]) => checked)
+      .filter(([id, checked]) => checked && /^[1-9]\d*$/.test(id))
       .map(([id]) => {
         const who = medicalHistory.familyWhoHasIt?.[id] || 'Family';
         return { conditionId: id, diagnosedDate: null, relationship: who, description: null };
       }),
   ];
-  // Free-text "other" entries (no catalog ID) → append to notes
-  if (medicalHistory?.selfOther) notes.push(`Self: ${medicalHistory.selfOther}`);
-  if (medicalHistory?.familyOther) {
-    const who = medicalHistory.familyOtherWhoHasIt;
-    notes.push(who
-      ? `Family other: ${medicalHistory.familyOther} (${who})`
-      : `Family other: ${medicalHistory.familyOther}`);
-  }
-  return { conditions, notes: notes.length ? notes.join('; ') : null };
+  return { conditions };
 };
 
 /**
@@ -920,12 +766,14 @@ const buildAllergyRecords = (medicalBackground) => {
     .map(([id, val]) => ({
       allergenCatalogId: id,
       status: (typeof val === 'object' && val?.status) ? val.status : 'Active',
-      severity: (typeof val === 'object' && val?.severity) ? val.severity : 'Unknown',
+      severity: (typeof val === 'object' && val?.severity) ? val.severity : '',
       notes: null,
       date_identified: null,
     }));
   if (medicalBackground.allergyOther) notes.push(`Other: ${medicalBackground.allergyOther}`);
-  return { allergies, notes: notes.length ? notes.join('; ') : null };
+  const sectionNotes = notes.length ? notes.join('; ') : null;
+  if (sectionNotes && allergies.length) allergies[0].notes = sectionNotes;
+  return { allergies, notes: null };
 };
 
 /**
@@ -934,12 +782,11 @@ const buildAllergyRecords = (medicalBackground) => {
  */
 const buildHospitalizationRecords = (medicalBackground) => {
   if (medicalBackground?.hasHospitalization !== 'Yes') return { hospitalizations: [], notes: null };
-  const today = new Date().toISOString().split('T')[0];
   const hospitalizations = Object.entries(medicalBackground.hospitalizationConditions || {})
     .filter(([, checked]) => checked)
     .map(([id]) => ({
       conditionId: id,
-      admissionDate: medicalBackground.hospitalizationDates?.[id]?.admissionDate || today,
+      admissionDate: medicalBackground.hospitalizationDates?.[id]?.admissionDate || null,
       dischargeDate: medicalBackground.hospitalizationDates?.[id]?.dischargeDate || null,
       notes: medicalBackground.hospitalizationNotes || null
     }));
@@ -952,12 +799,11 @@ const buildHospitalizationRecords = (medicalBackground) => {
  */
 const buildOperationRecords = (medicalBackground) => {
   if (medicalBackground?.hasOperation !== 'Yes') return { operations: [], notes: null };
-  const today = new Date().toISOString().split('T')[0];
   const operations = Object.entries(medicalBackground.operationConditions || {})
     .filter(([, checked]) => checked)
     .map(([id]) => ({
       procedureId: id,
-      operationDate: medicalBackground.operationDates?.[id] || today,
+      operationDate: medicalBackground.operationDates?.[id] || null,
       notes: medicalBackground.operationNotes || null
     }));
   return { operations, notes: medicalBackground.operationNotes || null };
@@ -983,19 +829,15 @@ const buildMedicationRecords = (medicalBackground) => {
 const buildImmunizationRecords = (medicalBackground, catalog) => {
   const today = new Date().toISOString().split('T')[0];
   const validIds = new Set(catalog.map(c => c.id));
-  const noteParts = [];
   const immunizationRecords = Object.entries(medicalBackground?.immunizations || {})
     .filter(([, checked]) => checked)
     .flatMap(([id]) => {
-      if (!validIds.has(id)) { noteParts.push(id); return []; }
+      if (!validIds.has(id)) return [];
       const date = medicalBackground?.immunizationDates?.[id] || today;
       const dose = medicalBackground?.immunizationDoses?.[id];
       return [{ vaccineTypeId: id, immunizationDate: date, doseNumber: dose ? parseInt(dose, 10) : 1 }];
     });
-  if (medicalBackground?.immunizationOther?.trim()) {
-    noteParts.push(`Other: ${medicalBackground.immunizationOther.trim()}`);
-  }
-  return { immunizationRecords, immunizationNotes: noteParts.length ? noteParts.join('; ') : null };
+  return { immunizationRecords };
 };
 
 /**
@@ -1013,7 +855,14 @@ const buildOralApplianceRecords = (dentalHistory, catalog) => {
       const itemArch = (typeof val === 'object' && val?.arch) ? val.arch : 'None';
       return [{ tagId: id, status: 'Active', dateIssued: today, arch: itemArch }];
     });
-  return { appliances, notes: dentalHistory?.applianceOther || null };
+  const other = dentalHistory?.intraOralAppliances?.other;
+  const otherChecked = typeof other === 'object' ? Boolean(other?.checked) : Boolean(other);
+  return {
+    appliances,
+    notes: dentalHistory?.applianceNotes?.trim() || null,
+    otherDescription: otherChecked ? dentalHistory?.applianceOther?.trim() || null : null,
+    otherArch: otherChecked && typeof other === 'object' ? other.arch || null : null,
+  };
 };
 
 const VISUAL_ACUITY_META_PREFIX = 'VA_META::';
@@ -1116,20 +965,20 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
   // Employee Profile (conditional)
   if (formData.personalInfo.department) {
     const ROLE_MAP = {
-      'Teaching':              'Faculty',
-      'Teaching (Officer)':    'AcademicHead',
+      'Teaching':              'NonStaff',
+      'Teaching (Officer)':    'NonStaffOfficer',
       'Non-Teaching':          'Staff',
-      'Non-Teaching (Officer)':'AcademicHead',
+      'Non-Teaching (Officer)':'StaffOfficer',
       'Other':                 'Other',
     };
-    const rawCategory = formData.personalInfo.employmentCategory === 'Other'
-      ? formData.personalInfo.employmentCategoryOther
-      : formData.personalInfo.employmentCategory;
-    const mappedRole = ROLE_MAP[rawCategory] || 'Employee';
+    const mappedRole = ROLE_MAP[formData.personalInfo.employmentCategory] || 'Other';
     inputs.employeeProfile = {
       department: formData.personalInfo.department,
       role: mappedRole,
-      position: formData.personalInfo.position || ''
+      position: formData.personalInfo.position || '',
+      employmentCategoryOther: formData.personalInfo.employmentCategory === 'Other'
+        ? formData.personalInfo.employmentCategoryOther?.trim() || null
+        : null,
     };
   }
 
@@ -1152,8 +1001,8 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
   }
 
   // Medical History — self + family conditions via catalog IDs
-  const { conditions: medConditions, notes: medNotes } = buildMedicalConditionRecords(formData.medicalHistory);
-  inputs.medicalHistory = { conditions: medConditions, notes: medNotes };
+  const { conditions: medConditions } = buildMedicalConditionRecords(formData.medicalHistory);
+  inputs.medicalHistory = { conditions: medConditions };
 
   // Allergy Profile — allergen catalog IDs
   const { allergies, notes: allergyNotes } = buildAllergyRecords(formData.medicalBackground);
@@ -1172,22 +1021,16 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
   inputs.medicationProfile = { medications, notes: medicalNotes };
 
   // Immunization Profile — vaccine catalog IDs (direct)
-  const { immunizationRecords, immunizationNotes } = buildImmunizationRecords(
+  const { immunizationRecords } = buildImmunizationRecords(
     formData.medicalBackground,
     immunizationCatalog
   );
-  inputs.immunizationProfile = { immunizations: immunizationRecords, notes: immunizationNotes };
+  inputs.immunizationProfile = { immunizations: immunizationRecords };
 
   // Lifestyle
+  const yearsVaping = parseInt(formData.medicalBackground.yearsVaping, 10);
   inputs.lifestyle = {
     smoker: formData.medicalBackground.smoker === 'yes',
-    vapeUser: formData.medicalBackground.smoker === 'vape',
-    vapeType: formData.medicalBackground.smoker === 'vape' 
-      ? formData.medicalBackground.vapeType || null : null,
-    vapeFrequency: formData.medicalBackground.smoker === 'vape'
-      ? formData.medicalBackground.vapeFrequency || null : null,
-    yearsVaping: formData.medicalBackground.smoker === 'vape'
-      ? (formData.medicalBackground.yearsVaping ? parseInt(formData.medicalBackground.yearsVaping) : null) : null,
     numberOfCigarettesPerDay: formData.medicalBackground.smoker === 'yes'
       ? parseInt(formData.medicalBackground.smokerSticksPerDay) || null : null,
     yearsSmoked: formData.medicalBackground.smoker === 'yes'
@@ -1200,6 +1043,7 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
       ? formData.medicalBackground.vapeType || null : null,
     vapeFrequency: formData.medicalBackground.vaper === 'yes'
       ? formData.medicalBackground.vapeFrequency || null : null,
+    yearsVaping: formData.medicalBackground.vaper === 'yes' && !Number.isNaN(yearsVaping) ? yearsVaping : null,
     notes: null
   };
 
@@ -1247,8 +1091,8 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
   inputs.dentalProcedureProfile = { procedures: dentalProcedures, notes: null };
 
   // Oral Appliance Profile — oral appliance catalog IDs
-  const { appliances, notes: oralNotes } = buildOralApplianceRecords(formData.dentalHistory, oralApplianceCatalog);
-  inputs.oralApplianceProfile = { appliances, notes: oralNotes };
+  const { appliances, notes: oralNotes, otherDescription, otherArch } = buildOralApplianceRecords(formData.dentalHistory, oralApplianceCatalog);
+  inputs.oralApplianceProfile = { appliances, notes: oralNotes, otherDescription, otherArch };
 
   // Dental Photo Record – use real staged fileIds from the media REST API
   inputs.dentalPhotoRecord = {
@@ -1265,10 +1109,6 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
       const noteParts = [];
       if (formData.obgyne.menstruationDuration)
         noteParts.push(`Duration: ${formData.obgyne.menstruationDuration} days`);
-      if (formData.obgyne.menarcheYearAge)
-        noteParts.push(`Menarche: ${formData.obgyne.menarcheYearAge}`);
-      if (formData.obgyne.padsPerDay)
-        noteParts.push(`Pads/day: ${formData.obgyne.padsPerDay}`);
       inputs.obgynHistory = {
         lastMenstrualPeriod: lmpDate,
         hasDysmenorrhea: formData.obgyne.dysmenorrhea === 'Yes',
@@ -1296,9 +1136,9 @@ const sendBatchedCreateMutations = async (inputs, formData) => {
   const variables = {};
 
   // Helper to add a mutation to the batch
-  const addMutation = (alias, mutationName, inputType, inputKey, varName) => {
+  const addMutation = (alias, mutationName, inputType, inputKey, varName, fields = 'id') => {
     variableDefs.push(`$${varName}: ${inputType}!`);
-    mutationParts.push(`${alias}: ${mutationName}(input: $${varName}) { id }`);
+    mutationParts.push(`${alias}: ${mutationName}(input: $${varName}) { ${fields} }`);
     variables[varName] = inputs[inputKey];
   };
 
@@ -1329,7 +1169,7 @@ const sendBatchedCreateMutations = async (inputs, formData) => {
   addMutation('dentalHistory', 'createDentalHistory', 'DentalHistoryInput', 'dentalHistory', 'dentalHistInput');
   addMutation('dentalProcedureProfile', 'createDentalProcedureProfile', 'DentalProcedureProfileInput', 'dentalProcedureProfile', 'dentalProcInput');
   addMutation('oralApplianceProfile', 'createOralApplianceProfile', 'OralApplianceProfileInput', 'oralApplianceProfile', 'oralAppInput');
-  addMutation('dentalPhotoRecord', 'createDentalPhotoRecord', 'DentalPhotoRecordInput', 'dentalPhotoRecord', 'dentalPhotoInput');
+  addMutation('dentalPhotoRecord', 'createDentalPhotoRecord', 'DentalPhotoRecordInput', 'dentalPhotoRecord', 'dentalPhotoInput', 'id upperTeeth lowerTeeth');
 
   // OB-GYNE (female only)
   if (inputs.obgynHistory) {
@@ -1674,6 +1514,38 @@ const reverseMapYearLevel = (backendYear) => {
   return '';
 };
 
+/** Reverse mapping: backend employee role → form employment category */
+const reverseMapEmploymentCategory = (backendRole = '') => {
+  const role = String(backendRole || '').trim();
+  if (!role) {
+    return { employmentCategory: '', employmentCategoryOther: '' };
+  }
+
+  const roleMap = {
+    Faculty: 'Teaching',
+    Staff: 'Non-Teaching',
+    AcademicHead: 'Teaching (Officer)',
+    NonStaff: 'Teaching',
+    NonStaffOfficer: 'Teaching (Officer)',
+    StaffOfficer: 'Non-Teaching (Officer)',
+    Teaching: 'Teaching',
+    'Teaching (Officer)': 'Teaching (Officer)',
+    'Non-Teaching': 'Non-Teaching',
+    'Non-Teaching (Officer)': 'Non-Teaching (Officer)',
+  };
+
+  if (roleMap[role]) {
+    return { employmentCategory: roleMap[role], employmentCategoryOther: '' };
+  }
+
+  if (role === 'Other') {
+    return { employmentCategory: 'Other', employmentCategoryOther: '' };
+  }
+
+  // Preserve unknown role strings in the free-text field.
+  return { employmentCategory: 'Other', employmentCategoryOther: role };
+};
+
 /** Known program values (matches the form's programOptions list) */
 const KNOWN_PROGRAMS = new Set([
   'BS Architecture',
@@ -1708,15 +1580,28 @@ const KNOWN_PROGRAMS = new Set([
 /**
  * Map fetched backend data back to the InitialMedicalRecordForm's formData shape.
  */
-const mapRevisionDataToFormData = (profileData, emrData) => {
+export const mapRevisionDataToFormData = (profileData, emrData) => {
   // personalLog = candidate data from UsersPersonalLog (the patient's submitted form)
   const pr  = profileData?.personalLog || {};
   const bid = profileData?.branchId;
   const emr = emrData || {};
 
   // ── Personal Info ──────────────────────────────────────────
-  const rawProgram       = emr?.emrProfile?.program || '';
+  const emrProfile       = emr?.emrProfile || {};
+  const patientBasicInfo = emr?.patientBasicInfo || {};
+  const rawProgram       = emrProfile?.program || patientBasicInfo?.program || '';
+  const rawYear          = emrProfile?.year || patientBasicInfo?.year || '';
+  const rawDepartment    = emrProfile?.department || patientBasicInfo?.department || '';
+  const rawRole          = emrProfile?.role || patientBasicInfo?.role || '';
+  const rawPosition      = emrProfile?.position || patientBasicInfo?.position || '';
+  const identifier       = bid?.identifier || patientBasicInfo?.identifier || '';
+  const branch           = bid?.branch || patientBasicInfo?.branch || '';
   const ec               = emr?.emergencyContact || {};
+  const contactPhone = (number) => number === '+' ? '' : number || '';
+  const { employmentCategory, employmentCategoryOther: mappedEmploymentCategoryOther } = reverseMapEmploymentCategory(rawRole);
+  const employmentCategoryOther = emrProfile?.employmentCategoryOther
+    ?? patientBasicInfo?.employmentCategoryOther
+    ?? mappedEmploymentCategoryOther;
 
   const personalInfo = {
     firstName:          pr.first_name     || '',
@@ -1734,23 +1619,28 @@ const mapRevisionDataToFormData = (profileData, emrData) => {
     address:            pr.present_address   || '',
     provinceAddress:    pr.province_address  || '',
     contactNumber:      pr.contactNumber     || '',
-    studentNumber:      bid?.identifier   || '',
+    studentNumber:      identifier,
     program:            rawProgram,
     programId:          '',   // resolved asynchronously in fetchRevisionPrefill
-    studentCategory:    reverseMapYearLevel(emr?.emrProfile?.year || ''),
-    drugTestDone:       '',   // not persisted
-    lastSchoolAttended: '',   // not persisted
+    studentCategory:    reverseMapYearLevel(rawYear),
+    employeeId:         identifier,
+    department:         rawDepartment,
+    employmentCategory,
+    employmentCategoryOther,
+    employmentStatus:   '',   // not persisted in backend
+    position:           rawPosition,
+    branch,
     emergencyContacts: [
       {
         name:          ec.firstContact?.contactName   || '',
         relationship:  ec.firstContact?.relationship  || '',
-        contactNumber: ec.firstContact?.contactNumber || '',
+        contactNumber: contactPhone(ec.firstContact?.contactNumber),
         address:       ec.firstContact?.address       || '',
       },
       {
         name:          ec.secondContact?.contactName   || '',
         relationship:  ec.secondContact?.relationship  || '',
-        contactNumber: ec.secondContact?.contactNumber || '',
+        contactNumber: contactPhone(ec.secondContact?.contactNumber),
         address:       ec.secondContact?.address       || '',
       },
     ],
@@ -1820,18 +1710,17 @@ const mapRevisionDataToFormData = (profileData, emrData) => {
     immunizations:             immunMap,
     immunizationDates:         immunDatesMap,
     immunizationDoses:         immunDosesMap,
-    immunizationOther:         '',
     hasAllergies:              allergies.length > 0    ? 'Yes' : 'No',
     allergies:                 allergyMap,
-    allergyOther:              '',
+    allergyOther:              (emr?.allergyProfile?.notes || allergies[0]?.notes || '').replace(/^Other: /, ''),
     hasHospitalization:        hosps.length > 0        ? 'Yes' : 'No',
     hospitalizationConditions: hospMap,
     hospitalizationDates:      hospDatesMap,
-    hospitalizationNotes:      emr?.hospitalizationProfile?.notes || '',
+    hospitalizationNotes:      emr?.hospitalizationProfile?.notes || hosps.find(h => h.notes)?.notes || '',
     hasOperation:              ops.length > 0          ? 'Yes' : 'No',
     operationConditions:       opsMap,
     operationDates:            opsDatesMap,
-    operationNotes:            emr?.operationProfile?.notes || '',
+    operationNotes:            emr?.operationProfile?.notes || ops.find(o => o.notes)?.notes || '',
     hasMedications:            meds.length > 0         ? 'Yes' : 'No',
     selectedMedications:       medsMap,
     medicationReason:          meds[0]?.description    || '',
@@ -1846,6 +1735,7 @@ const mapRevisionDataToFormData = (profileData, emrData) => {
     vaper:                     ls.vapeUser ? 'yes' : 'no',
     vapeType:                  ls.vapeType || '',
     vapeFrequency:             ls.vapeFrequency || '',
+    yearsVaping:               ls.yearsVaping ?? '',
     eyeglasses:                resolvedEyeglasses,
     contactLenses:             resolvedContactLenses,
     gradeOD:                   vaFallbackOD,
@@ -1877,12 +1767,15 @@ const mapRevisionDataToFormData = (profileData, emrData) => {
                               ? String(dh.lastVisitDate).slice(0, 7)  // YYYY-MM-DD → YYYY-MM
                               : '',
     lastDentalCleaning:   reverseMapDentalCleaningRange(dh.lastDentalCleaning || ''),
-    hasIntraOralAppliance: appliances.length > 0 ? 'yes' : 'no',
-    intraOralAppliances:   applianceMap,
-    applianceLocation:     appliances[0]?.arch || '',
+    hasIntraOralAppliance: appliances.length > 0 || Boolean(oaProfile.otherDescription || oaProfile.notes) ? 'yes' : 'no',
+    intraOralAppliances: {
+      ...applianceMap,
+      ...(oaProfile.otherDescription ? { other: { checked: true, arch: oaProfile.otherArch || '' } } : {}),
+    },
+    applianceOther:       oaProfile.otherDescription || '',
+    applianceNotes:       oaProfile.notes || '',
+    applianceLocation:     oaProfile.otherArch || appliances[0]?.arch || '',
     selectedDentalProcedures,
-    toothExtraction:       '',   // never persisted to backend
-    dentalFilling:         '',   // never persisted to backend
     upperTeethPhoto:       null, // files must be re-uploaded
     lowerTeethPhoto:       null,
   };
@@ -1917,7 +1810,17 @@ const buildRevisionPrefillEMRQuery = (scope = 'Both') => {
   let query = `query GetRevisionEMRData {
     emrProfile: getProfile {
       ... on StudentProfile { program year }
-      ... on EmployeeProfile { department role }
+      ... on EmployeeProfile { department role position employmentCategoryOther }
+    }
+    patientBasicInfo: getPatientBasicInfo(userId: "self") {
+      identifier
+      branch
+      profile_type
+      program
+      year
+      department
+      role
+      employmentCategoryOther
     }
     emergencyContact: getEmergencyContact {
       firstContact  { contactName relationship contactNumber address }
@@ -1928,10 +1831,9 @@ const buildRevisionPrefillEMRQuery = (scope = 'Both') => {
     query += `
     medicalHistory: getMedicalHistory {
       conditions { conditionId relationship }
-      notes
     }
     allergyProfile: getAllergyProfile {
-      allergies { allergenCatalogId status severity }
+      allergies { allergenCatalogId status severity notes dateIdentified }
       notes
     }
     hospitalizationProfile: getHospitalizationProfile {
@@ -1948,12 +1850,11 @@ const buildRevisionPrefillEMRQuery = (scope = 'Both') => {
     }
     immunizationProfile: getImmunizationProfile {
       immunizations { vaccineTypeId immunizationDate doseNumber }
-      notes
     }
     lifestyle: getLifestyle {
       smoker numberOfCigarettesPerDay yearsSmoked
       alcoholConsumer frequencyOfAlcoholConsumption
-      vapeUser vapeType vapeFrequency
+      vapeUser vapeType vapeFrequency yearsVaping notes
     }
     visualAcuity: getVisualAcuityProfile {
       notes
@@ -1977,6 +1878,9 @@ const buildRevisionPrefillEMRQuery = (scope = 'Both') => {
     }
     oralAppliance: getOralApplianceProfile {
       appliances { tagId arch }
+      notes
+      otherDescription
+      otherArch
     }`;
   }
 
@@ -1984,6 +1888,14 @@ const buildRevisionPrefillEMRQuery = (scope = 'Both') => {
   }`;
 
   return query;
+};
+
+const fetchRevisionPrefillEMRData = async (scope = 'Both') => {
+  return sendGraphQLRequest(
+    buildRevisionPrefillEMRQuery(scope),
+    {},
+    { allowPartialData: true }
+  );
 };
 
 /**
@@ -2019,11 +1931,11 @@ export const fetchRevisionPrefill = async (scope = 'Both') => {
         }
       }`,
       {},
-      { endpoint: '/profile/patient' }
+      { endpoint: '/profile/patient', allowPartialData: true }
     ),
 
-    // ── Request 2: scope-aware EMR data (batched) ─────────
-    sendGraphQLRequest(buildRevisionPrefillEMRQuery(normalizedScope), {}),
+    // ── Request 2: scope-aware EMR data (batched) ───────────────────────────────────
+    fetchRevisionPrefillEMRData(normalizedScope),
   ]);
 
   if (profileResult.status === 'rejected') {
@@ -2051,7 +1963,7 @@ export const fetchRevisionPrefill = async (scope = 'Both') => {
 
   // Resolve the student programId from the label returned by the backend.
   // StudentProfile.program is a label string; StudentProfileInput requires programId: ID!
-  const rawProgramLabel = emrData?.emrProfile?.program;
+  const rawProgramLabel = emrData?.emrProfile?.program || emrData?.patientBasicInfo?.program;
   if (rawProgramLabel) {
     try {
       const programs = await searchStudentProgram(rawProgramLabel);
@@ -2065,18 +1977,15 @@ export const fetchRevisionPrefill = async (scope = 'Both') => {
     }
   }
 
-  // Fetch previously submitted dental photos.
-  // Store them as { file, preview } so uploadMediaFile() can re-stage the photo
-  // via the normal flow — passing a permanent UUID directly to createDentalPhotoRecord
-  // would fail because the backend expects a staged file UUID.
+  // Preview saved photos without staging them again. A null upload ID keeps
+  // the existing picture on this ticket unless the patient picks a new file.
   const dentalPhotoRecord = emrData?.dentalPhotoRecord;
   if (dentalPhotoRecord?.upperTeeth) {
     try {
-      const result = await fetchDentalPhotoAsBlob(dentalPhotoRecord.upperTeeth, 'upper-teeth');
-      if (result) {
+      const preview = await fetchDentalPhotoPreview(dentalPhotoRecord.upperTeeth);
+      if (preview) {
         mapped.dentalHistory.upperTeethPhoto = {
-          file: result.file,
-          preview: result.preview,
+          preview,
           name: 'Upper Teeth (previous submission)',
         };
       }
@@ -2086,11 +1995,10 @@ export const fetchRevisionPrefill = async (scope = 'Both') => {
   }
   if (dentalPhotoRecord?.lowerTeeth) {
     try {
-      const result = await fetchDentalPhotoAsBlob(dentalPhotoRecord.lowerTeeth, 'lower-teeth');
-      if (result) {
+      const preview = await fetchDentalPhotoPreview(dentalPhotoRecord.lowerTeeth);
+      if (preview) {
         mapped.dentalHistory.lowerTeethPhoto = {
-          file: result.file,
-          preview: result.preview,
+          preview,
           name: 'Lower Teeth (previous submission)',
         };
       }
@@ -2104,15 +2012,12 @@ export const fetchRevisionPrefill = async (scope = 'Both') => {
 };
 
 /**
- * Fetch a dental photo from the backend and return a File + preview URL.
- * The File is used by uploadMediaFile() to re-stage the photo so the normal
- * stage → createDentalPhotoRecord flow works correctly on revision submission.
+ * Fetch an existing dental photo for preview in the initial revision form.
  *
  * @param {string} fileId - UUID from DentalPhotoRecord.upperTeeth / lowerTeeth
- * @param {string} label  - Human-readable label used as the file name
- * @returns {Promise<{file: File, preview: string}|null>}
+ * @returns {Promise<string|null>}
  */
-const fetchDentalPhotoAsBlob = async (fileId, label = 'teeth') => {
+const fetchDentalPhotoPreview = async (fileId) => {
   if (!fileId) return null;
   try {
     const response = await axiosRequest({
@@ -2120,13 +2025,9 @@ const fetchDentalPhotoAsBlob = async (fileId, label = 'teeth') => {
       url: `/media/record/dentalPhoto/${fileId}`,
       responseType: 'blob',
     });
-    const blob = response.data;
-    const ext = blob.type?.split('/')[1] || 'jpg';
-    const file = new File([blob], `${label}.${ext}`, { type: blob.type || 'image/jpeg' });
-    const preview = URL.createObjectURL(blob);
-    return { file, preview };
+    return URL.createObjectURL(response.data);
   } catch (err) {
-    console.warn('[EMR Service] fetchDentalPhotoAsBlob failed:', err.message);
+    console.warn('[EMR Service] Could not load prior dental photo:', err.message);
     return null;
   }
 };

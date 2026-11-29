@@ -1,9 +1,15 @@
 const logger = require('../../utils/logger');
 const { registerHandlers } = require('./socket-events');
-const { isMedicalAdmin } = require('../../services/permit');
+const { emitToAuthorizedHealthChatRoom } = require('./socket-emitter');
+const {
+  isMedicalAdmin,
+  isMedicalPermittedPatientBased,
+  permissions,
+} = require('../../services/authorization/permit');
 const {
   verifyPatientOwnsChat,
   verifyMedicalAssignedToChat,
+  getPatientIdFromChatId,
 } = require('../../routes/health-chat/resolvers/wrapper/helper.js');
 
 function parseChatId(rawChatId) {
@@ -15,13 +21,16 @@ function parseChatId(rawChatId) {
 }
 
 function getAuthorizedChats(socket) {
-  if (!socket.data) {
-    socket.data = {};
-  }
+  if (!socket.data) socket.data = {};
   if (!(socket.data.authorizedHealthChats instanceof Set)) {
     socket.data.authorizedHealthChats = new Set();
   }
   return socket.data.authorizedHealthChats;
+}
+
+function acknowledge(ack, payload) {
+  if (typeof ack !== 'function') return;
+  ack(payload);
 }
 
 async function canAccessChat(socket, chatId) {
@@ -33,8 +42,16 @@ async function canAccessChat(socket, chatId) {
   }
 
   if (socket.userRole === 'medical') {
+    const patientId = await getPatientIdFromChatId(chatId);
+    if (!patientId) return false;
     const admin = await isMedicalAdmin(userId);
     if (admin) return true;
+    const permitted = await isMedicalPermittedPatientBased(
+      userId,
+      permissions.health_chat_allow_access,
+      patientId
+    );
+    if (!permitted) return false;
     return verifyMedicalAssignedToChat(chatId, userId);
   }
 
@@ -67,18 +84,14 @@ const healthChatHandlers = {
     const parsedChatId = parseChatId(chatId);
     if (!parsedChatId) {
       logger.warn(`[HEALTHCHAT] Invalid join-room: no chatId from user:${socket.userId}`);
-      if (typeof ack === 'function') {
-        ack({ error: 'INVALID_PARAMS', message: 'chatId is required' });
-      }
+      acknowledge(ack, { error: 'INVALID_PARAMS', message: 'chatId is required' });
       return;
     }
 
     const canAccess = await canAccessChat(socket, parsedChatId);
     if (!canAccess) {
       logger.warn(`[HEALTHCHAT] Access denied join-room chatId=${parsedChatId} user:${socket.userId} role:${socket.userRole}`);
-      if (typeof ack === 'function') {
-        ack({ error: 'ACCESS_DENIED', message: 'You are not authorized to access this chat.' });
-      }
+      acknowledge(ack, { error: 'ACCESS_DENIED', message: 'You are not authorized to access this chat.' });
       return;
     }
 
@@ -87,9 +100,7 @@ const healthChatHandlers = {
     getAuthorizedChats(socket).add(parsedChatId);
     logger.debug(`[HEALTHCHAT] user:${socket.userId} joined room ${room}`);
 
-    if (typeof ack === 'function') {
-      ack({ success: true, room });
-    }
+    acknowledge(ack, { success: true, room });
   },
 
   /**
@@ -100,9 +111,7 @@ const healthChatHandlers = {
     const parsedChatId = parseChatId(chatId);
     if (!parsedChatId) {
       logger.warn(`[HEALTHCHAT] Invalid leave-room: no chatId from user:${socket.userId}`);
-      if (typeof ack === 'function') {
-        ack({ error: 'INVALID_PARAMS', message: 'chatId is required' });
-      }
+      acknowledge(ack, { error: 'INVALID_PARAMS', message: 'chatId is required' });
       return;
     }
 
@@ -111,9 +120,7 @@ const healthChatHandlers = {
     getAuthorizedChats(socket).delete(parsedChatId);
     logger.debug(`[HEALTHCHAT] user:${socket.userId} left room ${room}`);
 
-    if (typeof ack === 'function') {
-      ack({ success: true });
-    }
+    acknowledge(ack, { success: true });
   },
 
   /**
@@ -123,45 +130,38 @@ const healthChatHandlers = {
     const parsedChatId = parseChatId(chatId);
     if (!parsedChatId) {
       logger.warn(`[HEALTHCHAT] Invalid typing: no chatId from user:${socket.userId}`);
-      if (typeof ack === 'function') {
-        ack({ error: 'INVALID_PARAMS', message: 'chatId is required' });
-      }
+      acknowledge(ack, { error: 'INVALID_PARAMS', message: 'chatId is required' });
       return;
     }
 
-    const authorizedChats = getAuthorizedChats(socket);
-    let canAccess = authorizedChats.has(parsedChatId);
-    if (!canAccess) {
-      canAccess = await canAccessChat(socket, parsedChatId);
-      if (canAccess) {
-        authorizedChats.add(parsedChatId);
-      }
-    }
+    // Assignment and branch permissions can change while a socket stays
+    // connected. Re-check before every privileged room event.
+    const canAccess = await canAccessChat(socket, parsedChatId);
 
     if (!canAccess) {
+      socket.leave(`healthchat:${parsedChatId}`);
+      getAuthorizedChats(socket).delete(parsedChatId);
       logger.warn(`[HEALTHCHAT] Access denied typing chatId=${parsedChatId} user:${socket.userId} role:${socket.userRole}`);
-      if (typeof ack === 'function') {
-        ack({ error: 'ACCESS_DENIED', message: 'You are not authorized to access this chat.' });
-      }
+      acknowledge(ack, { error: 'ACCESS_DENIED', message: 'You are not authorized to access this chat.' });
       return;
     }
+
+    getAuthorizedChats(socket).add(parsedChatId);
 
     const room = `healthchat:${parsedChatId}`;
     const userType = socket.userRole === 'patient' ? 'Patient' : 'Medical';
 
     // Emit to all other users in the room (exclude sender)
-    socket.to(room).emit('healthchat:user-typing', {
+    await emitToAuthorizedHealthChatRoom(parsedChatId, 'healthchat:user-typing', {
       chatId: parsedChatId,
       userId: socket.userId,
       userType,
       isTyping: Boolean(isTyping)
-    });
+    }, { excludeSocketId: socket.id });
 
     logger.debug(`[HEALTHCHAT] user:${socket.userId} typing=${isTyping} in room ${room}`);
 
-    if (typeof ack === 'function') {
-      ack({ success: true });
-    }
+    acknowledge(ack, { success: true });
   }
 };
 

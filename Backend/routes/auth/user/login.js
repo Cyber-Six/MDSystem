@@ -8,7 +8,7 @@ const {createVerificationSession, getVerificationSession, deleteVerificationSess
 
 const query = require("../../../config/query.js");
 const { verifyPassword, generateRandomKey } = require("../../../utils/security.js");
-const { verifyRecaptcha } = require('../../../services/recaptcha.js');
+const { verifyRecaptcha } = require('../../../services/auth/recaptcha.js');
 
 const { detectPortalFromSubdomain } = require("../../../utils/portal.js");
 const AuthSession = require("../../../utils/authSession.js");
@@ -201,7 +201,7 @@ router.post("/complete", portalBasedIpRateLimiter(), async (req, res) => {
   const { LoginKey: verificationKey } = req.body;
   const portal = detectPortalFromSubdomain(req);
   const auditMetadata = getRequestAuditMetadata(req);
-  const recordAttempt = async (wasSuccessful, targetEmail = null, userId = null) => {
+  const recordAttempt = async (wasSuccessful, targetEmail, userId) => {
     try {
       await query.recordLoginAttempt({
         email: targetEmail,

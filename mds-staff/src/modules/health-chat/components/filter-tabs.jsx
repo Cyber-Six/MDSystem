@@ -1,32 +1,28 @@
 import React from 'react';
 import { Search, X } from 'lucide-react';
-import { useHealthChat } from '../context/health-chat-context';
+import { useHealthChat } from '../context/health-chat-store';
 
 const FilterTabs = () => {
   const { selectedFilters, updateSelectedFilters, searchTerm, setSearchTerm } = useHealthChat();
 
-  const filters = [
-    { id: 'active',  label: 'Active Ticket' },
-    { id: 'pending', label: 'Pending' },
-    { id: 'archive', label: 'Archive' },
+  const statusKey = [...selectedFilters].sort().join(',');
+  const options = [
+    { value: 'active,pending', label: 'Active and pending' },
+    { value: 'active,archive,pending', label: 'All conversations' },
+    { value: 'active', label: 'Active' },
+    { value: 'pending', label: 'Pending' },
+    { value: 'archive', label: 'Archive' },
   ];
-
-  const handleFilterToggle = (filterId) => {
-    const newFilters = selectedFilters.includes(filterId)
-      ? selectedFilters.filter(f => f !== filterId)
-      : [...selectedFilters, filterId];
-
-    updateSelectedFilters(newFilters);
-  };
 
   return (
     <div className="flex-shrink-0 border-b border-neutral-200 dark:border-neutral-700">
       {/* Search */}
-      <div className="px-3 pt-3 pb-2">
+      <div className="px-4 pt-4 pb-3">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-neutral-400 dark:text-neutral-500" />
           <input
             type="text"
+            aria-label="Search conversations"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search by name, email, or student/employee ID…"
@@ -37,6 +33,8 @@ const FilterTabs = () => {
           />
           {searchTerm && (
             <button
+              type="button"
+              aria-label="Clear search"
               onClick={() => setSearchTerm('')}
               className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded transition-colors text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300"
             >
@@ -46,35 +44,17 @@ const FilterTabs = () => {
         </div>
       </div>
 
-      {/* Filter Checkboxes */}
-      <div className="px-3 py-1.5 flex gap-0 justify-between">
-        {filters.map((filter) => {
-          const isChecked = selectedFilters.includes(filter.id);
-          return (
-            <label
-              key={filter.id}
-              className="flex items-center gap-1 cursor-pointer px-1.5 py-0.5 rounded-md transition-all duration-200 flex-1 justify-center"
-              style={{
-                backgroundColor: isChecked ? 'rgba(var(--color-primary-500), 0.1)' : 'transparent',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={isChecked}
-                onChange={() => handleFilterToggle(filter.id)}
-                className="w-3.5 h-3.5 rounded accent-primary-500 cursor-pointer"
-              />
-              <span className={`text-xs font-medium transition-colors whitespace-nowrap ${
-                isChecked
-                  ? 'text-primary-600 dark:text-primary-400'
-                  : 'text-neutral-600 dark:text-neutral-400'
-              }`}
-              >
-                {filter.label}
-              </span>
-            </label>
-          );
-        })}
+      <div className="px-4 pb-4 min-w-0">
+        <label htmlFor="conversation-status" className="block text-xs font-semibold text-neutral-600 dark:text-neutral-300 mb-2">Conversation status</label>
+        <select
+          id="conversation-status"
+          value={statusKey}
+          onChange={(event) => updateSelectedFilters(event.target.value.split(','))}
+          className="w-full min-h-10 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 px-3 text-sm text-neutral-800 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+        >
+          {!options.some(option => option.value === statusKey) && <option value={statusKey}>Custom selection</option>}
+          {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
       </div>
     </div>
   );

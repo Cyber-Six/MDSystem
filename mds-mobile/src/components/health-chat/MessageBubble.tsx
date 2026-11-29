@@ -21,11 +21,13 @@ import {
   StyleSheet,
   useWindowDimensions,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme, colors } from '../../context/ThemeContext';
 import { axiosRequest, getApiBaseUrl } from '../../core';
+import { downloadAndOpenDocument } from '../../services/documents-service';
 
 interface Message {
   id: string;
@@ -34,6 +36,7 @@ interface Message {
   promptType?: string;
   stamp?: string;
   filename?: string;
+  documentId?: number;
 }
 
 interface MessageBubbleProps {
@@ -206,7 +209,19 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   const { isDark } = useTheme();
   const isPatient = message.userType === 'Patient';
   const isSystem = message.promptType === 'system';
-  const hasAttachment = Boolean(message.filename);
+  const hasAttachment = Boolean(message.filename || message.documentId);
+  const openGeneratedDocument = async () => {
+    if (!message.documentId) return;
+    try {
+      await downloadAndOpenDocument({
+        id: message.documentId,
+        templateType: 'Health_Chat_Document',
+        createdAt: message.stamp || new Date().toISOString(),
+      });
+    } catch {
+      Alert.alert('Document unavailable', 'The document could not be opened. Please try again later.');
+    }
+  };
 
   // System event pill
   if (isSystem) {
@@ -296,11 +311,17 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
           {isPatient ? (
             <View style={[styles.patientBubble, getPatientRadius(), hasAttachment && styles.imageBubble]}>
               {hasAttachment && (
+                message.documentId ? (
+                  <TouchableOpacity onPress={openGeneratedDocument} style={{ padding: 10 }}>
+                    <Text style={[styles.patientText, { textDecorationLine: 'underline' }]}>Open generated document</Text>
+                  </TouchableOpacity>
+                ) : (
                 <AuthImage
                   filename={message.filename!}
                   isPatient={isPatient}
                   isDark={isDark}
                 />
+                )
               )}
               {message.text ? (
                 <Text style={[styles.patientText, hasAttachment && styles.imageCaption]}>
@@ -321,11 +342,17 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
               ]}
             >
               {hasAttachment && (
+                message.documentId ? (
+                  <TouchableOpacity onPress={openGeneratedDocument} style={{ padding: 10 }}>
+                    <Text style={[styles.staffText, { textDecorationLine: 'underline' }]}>Open generated document</Text>
+                  </TouchableOpacity>
+                ) : (
                 <AuthImage
                   filename={message.filename!}
                   isPatient={isPatient}
                   isDark={isDark}
                 />
+                )
               )}
               {message.text ? (
                 <Text

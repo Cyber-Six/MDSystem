@@ -1,7 +1,7 @@
 const db = require("../../../config/query.js");
 const { throwGraphQLError } = require("../../../utils/graphql-helper.js");
 const logger = require("../../../utils/logger.js");
-const { permissions, isMedicalPermittedPatientBased, isMedicalPermittedPatientBasedMulti } = require("../../../services/permit.js");
+const { permissions, isMedicalPermittedPatientBased, isMedicalPermittedPatientBasedMulti } = require("../../../services/authorization/permit.js");
 const { getPatientIdFromvitalSignsId, getPatientIdFromDentalRecordId } = require("./helper.js");
 
 const Query = {
@@ -117,7 +117,7 @@ const Query = {
       throwGraphQLError(res).status(401).message("Unauthorized").throw();
     }
 
-    const patientId = getPatientIdFromDentalRecordId(id);
+    const patientId = await getPatientIdFromDentalRecordId(id);
     const isPermitted = await isMedicalPermittedPatientBasedMulti(user.id, 
       [permissions.emr_allow_set_dental_record, permissions.emr_allow_view], 
       patientId
