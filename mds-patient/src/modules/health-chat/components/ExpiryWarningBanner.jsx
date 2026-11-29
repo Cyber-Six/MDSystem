@@ -12,20 +12,17 @@ import { Clock, RefreshCw, X } from 'lucide-react';
  * @param {Function}    onExtend      - Called when user confirms extension
  */
 const ExpiryWarningBanner = ({ expiresAt, isExtending, onExtend }) => {
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissedExpiry, setDismissedExpiry] = useState(null);
   const [timeLeft, setTimeLeft] = useState('');
+  const [msLeft, setMsLeft] = useState(null);
   const [showModal, setShowModal] = useState(false);
-
-  // Reset dismiss state when expiresAt changes (i.e. after an extension)
-  useEffect(() => {
-    setDismissed(false);
-  }, [expiresAt]);
 
   // Countdown ticker
   useEffect(() => {
     function update() {
       if (!expiresAt) return;
       const ms = new Date(expiresAt).getTime() - Date.now();
+      setMsLeft(ms);
       if (ms <= 0) { setTimeLeft('expired'); return; }
       const h = Math.floor(ms / 3_600_000);
       const m = Math.floor((ms % 3_600_000) / 60_000);
@@ -36,9 +33,8 @@ const ExpiryWarningBanner = ({ expiresAt, isExtending, onExtend }) => {
     return () => clearInterval(id);
   }, [expiresAt]);
 
-  if (!expiresAt || dismissed) return null;
-  const msLeft = new Date(expiresAt).getTime() - Date.now();
-  if (msLeft <= 0 || msLeft > 24 * 3_600_000) return null;
+  if (!expiresAt || dismissedExpiry === expiresAt) return null;
+  if (msLeft === null || msLeft <= 0 || msLeft > 24 * 3_600_000) return null;
 
   const handleConfirm = () => {
     setShowModal(false);
@@ -70,7 +66,7 @@ const ExpiryWarningBanner = ({ expiresAt, isExtending, onExtend }) => {
           {isExtending ? 'Extending…' : 'Extend'}
         </button>
         <button
-          onClick={() => setDismissed(true)}
+          onClick={() => setDismissedExpiry(expiresAt)}
           className="p-1 rounded text-amber-500 dark:text-amber-400
                      hover:text-amber-700 dark:hover:text-amber-200 transition-colors"
           title="Dismiss"

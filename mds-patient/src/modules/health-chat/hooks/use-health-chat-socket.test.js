@@ -9,7 +9,11 @@ jest.mock('../../../packages-core-adapter', () => ({ apiBaseUrlProvider: {}, tok
 
 let root, result;
 let options;
-function Probe() { result = useHealthChatSocket(options); return null; }
+function Probe() {
+  const value = useHealthChatSocket(options);
+  React.useEffect(() => { result = value; });
+  return null;
+}
 const render = async () => { await act(async () => { root.render(React.createElement(Probe)); }); };
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;

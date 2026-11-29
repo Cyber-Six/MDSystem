@@ -3,6 +3,7 @@ import { Info, File, Image, Film, Loader2 } from 'lucide-react';
 import { getFileUrl } from '../health-chat-service';
 import { useAuthFile } from '../hooks/use-auth-file';
 import MediaLightbox from '../../../components/modals/MediaLightbox';
+import { downloadDocumentBlob } from '../prescription-document-service';
 
 /**
  * Staff-side MessageBubble
@@ -33,6 +34,10 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
         </div>
       </div>
     );
+  }
+
+  if (isFile && message.documentId) {
+    return <GeneratedDocumentMessage message={message} formatTime={formatTime} />;
   }
 
   // ── File message ──
@@ -124,6 +129,37 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
     </div>
   );
 };
+
+function GeneratedDocumentMessage({ message, formatTime }) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const openDocument = async () => {
+    setLoading(true);
+    setError(false);
+    try {
+      const blob = await downloadDocumentBlob(message.documentId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noreferrer';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+  return (
+    <div className="flex flex-col items-start mb-2">
+      <button type="button" onClick={openDocument} disabled={loading} className="rounded-xl border px-4 py-3 text-sm text-primary-700 dark:text-primary-300 disabled:opacity-60">
+        {loading ? 'Loading document…' : error ? 'Document unavailable — retry' : 'Open generated document'}
+      </button>
+      <span className="text-[10px] mt-1 px-1 text-neutral-400">{formatTime(message.stamp)}</span>
+    </div>
+  );
+}
 
 // ── File sub-component ──
 const FileMessage = ({ message, isPatient, getSenderName, formatTime, isFirstInGroup, isLastInGroup }) => {

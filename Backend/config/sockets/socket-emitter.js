@@ -5,7 +5,17 @@ const { enqueueNotificationEmail } = require('../../services/email/emailservice'
 const { sendExpoPushNotification, eventToPushContent } = require('./push-notification');
 const { resolveChannelsForEvent } = require('./notification-preferences');
 const query = require('../query');
-const { getInventoryViewersForLocations } = require('../../services/authorization/permit');
+const {
+  getInventoryViewersForLocations,
+  isMedicalAdmin,
+  isMedicalPermittedPatientBased,
+  permissions,
+} = require('../../services/authorization/permit');
+const {
+  verifyPatientOwnsChat,
+  verifyMedicalAssignedToChat,
+  getPatientIdFromChatId,
+} = require('../../routes/health-chat/resolvers/wrapper/helper');
 
 const BROADCAST_NOTIFICATION_EVENTS = new Set(['admin:notification', 'staff:notification']);
 
@@ -190,6 +200,126 @@ function emitToRoom(room, eventName, data) {
   }
   io.to(room).emit(eventName, data);
   logger.debug(`[SOCKET_EMIT] ${eventName} -> room:${room}`);
+  return true;
+}
+
+async function removeUserFromRoom(room, userId) {
+  const io = getIO();
+  if (!io) return 0;
+  try {
+    const sockets = await io.in(room).fetchSockets();
+    let removed = 0;
+    for (const socket of sockets) {
+      if (String(socket.userId ?? socket.data?.userId) === String(userId)) {
+        await socket.leave(room);
+        removed += 1;
+      }
+    }
+    return removed;
+  } catch (error) {
+    logger.error(`[SOCKET_EMIT] Failed to remove user:${userId} from room:${room}: ${error.message}`);
+    return 0;
+  }
+}
+
+async function canReceiveHealthChat(socket, chatId) {
+  const userId = Number(socket.userId ?? socket.data?.userId);
+  if (!Number.isSafeInteger(userId) || userId <= 0) return false;
+  if (socket.userRole === 'patient' || socket.data?.userRole === 'patient') {
+    return verifyPatientOwnsChat(chatId, userId);
+  }
+  if (socket.userRole !== 'medical' && socket.data?.userRole !== 'medical') return false;
+  const patientId = await getPatientIdFromChatId(chatId);
+  if (!patientId) return false;
+  if (await isMedicalAdmin(userId)) return true;
+  if (!await isMedicalPermittedPatientBased(userId, permissions.health_chat_allow_access, patientId)) return false;
+  return verifyMedicalAssignedToChat(chatId, userId);
+}
+
+/**
+ * Deliver sensitive Health Chat payloads only after checking each connected
+ * socket against current patient ownership, staff permission, and assignment.
+ * Room eviction is best-effort, so a room's membership is never authorization.
+ */
+async function emitToAuthorizedHealthChatRoom(chatId, eventName, data, { excludeSocketId } = {}) {
+  const io = getIO();
+  if (!io) return false;
+  const room = `healthchat:${chatId}`;
+  let sockets;
+  try {
+    sockets = await io.in(room).fetchSockets();
+  } catch (error) {
+    logger.error(`[HEALTHCHAT_SOCKET] Could not verify room recipients for chat:${chatId}; event dropped: ${error.message}`);
+    return false;
+  }
+  const authorizationCache = new Map();
+  await Promise.all(sockets.map(async (socket) => {
+    if (excludeSocketId && socket.id === excludeSocketId) return;
+    try {
+      const userId = socket.userId ?? socket.data?.userId;
+      const role = socket.userRole ?? socket.data?.userRole;
+      const principalKey = `${role}:${userId}`;
+      if (!authorizationCache.has(principalKey)) {
+        authorizationCache.set(principalKey, canReceiveHealthChat(socket, chatId));
+      }
+      if (await authorizationCache.get(principalKey)) socket.emit(eventName, data);
+      else await socket.leave(room);
+    } catch (error) {
+      // Fail closed for this recipient if authorization lookup fails.
+      logger.warn(`[HEALTHCHAT_SOCKET] Authorization unavailable for recipient in chat:${chatId}; delivery denied: ${error.message}`);
+    }
+  }));
+  return true;
+}
+
+async function emitToAuthorizedHealthChatStaffByPatient(patientId, eventName, data) {
+  const io = getIO();
+  if (!io) return false;
+  let sockets;
+  try {
+    sockets = await io.in(['notif:healthchat:Manila', 'notif:healthchat:QuezonCity', 'notif:healthchat:Both']).fetchSockets();
+  } catch (error) {
+    logger.error(`[HEALTHCHAT_SOCKET] Could not verify staff recipients for patient:${patientId}; event dropped: ${error.message}`);
+    return false;
+  }
+  const authorizationCache = new Map();
+  await Promise.all(sockets.map(async (socket) => {
+    if (socket.userRole !== 'medical' && socket.data?.userRole !== 'medical') return;
+    const userId = Number(socket.userId ?? socket.data?.userId);
+    if (!Number.isSafeInteger(userId) || userId <= 0) return;
+    try {
+      if (!authorizationCache.has(userId)) {
+        authorizationCache.set(userId, (async () => await isMedicalAdmin(userId) || await isMedicalPermittedPatientBased(
+          userId, permissions.health_chat_allow_access, patientId
+        ))());
+      }
+      if (await authorizationCache.get(userId)) socket.emit(eventName, data);
+    } catch (error) {
+      logger.warn(`[HEALTHCHAT_SOCKET] Staff authorization unavailable for patient:${patientId}; delivery denied: ${error.message}`);
+    }
+  }));
+  return true;
+}
+
+async function emitToAuthorizedHealthChatUser(chatId, userId, eventName, data) {
+  const io = getIO();
+  if (!io) return false;
+  let sockets;
+  try {
+    sockets = await io.in(`user:${userId}`).fetchSockets();
+  } catch (error) {
+    logger.error(`[HEALTHCHAT_SOCKET] Could not verify user recipient for chat:${chatId}; event dropped: ${error.message}`);
+    return false;
+  }
+  await Promise.all(sockets.map(async (socket) => {
+    try {
+      if (Number(socket.userId ?? socket.data?.userId) === Number(userId) && await canReceiveHealthChat(socket, chatId)) {
+        socket.emit(eventName, data);
+      }
+    } catch (error) {
+      logger.warn(`[HEALTHCHAT_SOCKET] User authorization unavailable for chat:${chatId}; delivery denied: ${error.message}`);
+    }
+  }));
   return true;
 }
 
@@ -399,6 +529,10 @@ module.exports = {
   emitToUsers,
   emitToAll,
   emitToRoom,
+  removeUserFromRoom,
+  emitToAuthorizedHealthChatRoom,
+  emitToAuthorizedHealthChatStaffByPatient,
+  emitToAuthorizedHealthChatUser,
   emitToRole,
   emitToUserWithAck,
   notifyUser,

@@ -1,6 +1,6 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Plus, Trash2, Loader2, CheckCircle, AlertCircle, FileText, PenLine } from 'lucide-react';
-import { useHealthChat } from '../context/health-chat-context';
+import { useHealthChat } from '../context/health-chat-store';
 
 const EMPTY_RX = () => ({ medicine: '', dosage: '', frequency: '', duration: '', instructions: '' });
 
@@ -43,11 +43,16 @@ const PrescriptionModal = ({ isOpen, onClose }) => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError]           = useState(null);
   const [success, setSuccess]       = useState(false);
+  const wasOpenRef = useRef(false);
+  const pendingSendRef = useRef(null);
 
   useEffect(() => {
-    if (!isOpen) return;
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = isOpen;
+    if (!isOpen || wasOpen) return;
     setSuccess(false);
     setError(null);
+    pendingSendRef.current = null;
     setForm({
       date: new Date().toISOString().slice(0, 10),
       patientName,
@@ -59,7 +64,7 @@ const PrescriptionModal = ({ isOpen, onClose }) => {
       signature: '',
       renewal: '',
     });
-  }, [isOpen]);
+  }, [isOpen, patientName, patient?.branch]);
 
   const setField = (key, val) => setForm(prev => ({ ...prev, [key]: val }));
 
@@ -113,7 +118,13 @@ const PrescriptionModal = ({ isOpen, onClose }) => {
     try {
       setSubmitting(true);
       setError(null);
-      await sendMessage(activeTicketId, buildMessage(), null, 'text');
+      const message = buildMessage();
+      const signature = `${activeTicketId}\u0000${message}`;
+      if (pendingSendRef.current?.signature !== signature) {
+        pendingSendRef.current = { signature, id: globalThis.crypto.randomUUID() };
+      }
+      await sendMessage(activeTicketId, message, null, 'text', pendingSendRef.current.id);
+      pendingSendRef.current = null;
       setSuccess(true);
     } catch (err) {
       setError(err.message || 'Failed to send prescription.');

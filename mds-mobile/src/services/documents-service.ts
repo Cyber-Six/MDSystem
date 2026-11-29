@@ -39,6 +39,7 @@ export interface RequestedDocument {
   label: string;
   isActive: boolean;
   submission: RequestedDocumentSubmission | null;
+  rejectedSubmissions?: RequestedDocumentSubmission[];
 }
 
 /**
@@ -87,6 +88,10 @@ export const stageRequestedDocumentFile = async (file: {
   }
 
   return response.data.fileId;
+};
+
+export const unstageRequestedDocumentFile = async (fileId: string): Promise<void> => {
+  await axiosRequest.delete(`/media/unstage/${fileId}`);
 };
 
 /**

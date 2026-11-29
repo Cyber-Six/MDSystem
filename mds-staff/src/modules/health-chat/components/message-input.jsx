@@ -1,7 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Send, Paperclip, X, Loader2, File, Image, Film, CheckCircle, XCircle, Pill, Plus, Stethoscope, AlertCircle, FileBadge } from 'lucide-react';
-import { useHealthChat } from '../context/health-chat-context';
-import { uploadFile, unstageFile } from '../health-chat-service';
+import { useHealthChat } from '../context/health-chat-store';
+import { createMessageRequestId, uploadFile, unstageFile } from '../health-chat-service';
 
 
 const ACCEPTED_TYPES = 'image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/quicktime';
@@ -45,7 +45,7 @@ const resolveClipboardImageFile = (item) => {
 };
 
 const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate, onOpenConsultation }) => {
-  const { selectedChatId, activeTicketId, selectedTicket, sendMessage, approveTicket, rejectTicket } = useHealthChat();
+  const { activeTicketId, selectedTicket, sendMessage, approveTicket, rejectTicket } = useHealthChat();
 
   const [inputValue, setInputValue]   = useState('');
   const [attachedFile, setAttachedFile] = useState(null);
@@ -59,6 +59,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
   const fileInputRef  = useRef(null);
   const textareaRef   = useRef(null);
   const plusMenuRef   = useRef(null);
+  const pendingMessageRequestsRef = useRef({});
 
   useEffect(() => {
     if (!showPlusMenu) return;
@@ -165,7 +166,9 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
 
   const handleRemoveFile = async () => {
     if (attachedFile?.fileId) {
-      try { await unstageFile(attachedFile.fileId); } catch {}
+      try { await unstageFile(attachedFile.fileId); } catch (error) {
+        console.error('[MessageInput] Failed to remove staged attachment:', error);
+      }
     }
     setAttachedFile(null);
   };
@@ -187,12 +190,23 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
       emitTyping(activeTicketId, false);
       if (attachedFile) {
         console.log('[MessageInput] Sending file message');
-        await sendMessage(activeTicketId, null, attachedFile.fileId, 'file');
+        const signature = JSON.stringify([activeTicketId, 'file', attachedFile.fileId]);
+        const pending = pendingMessageRequestsRef.current.file;
+        const requestId = pending?.signature === signature ? pending.id : createMessageRequestId();
+        pendingMessageRequestsRef.current.file = { signature, id: requestId };
+        await sendMessage(activeTicketId, null, attachedFile.fileId, 'file', requestId);
+        delete pendingMessageRequestsRef.current.file;
         setAttachedFile(null);
       }
       if (inputValue.trim()) {
         console.log('[MessageInput] Sending text message');
-        await sendMessage(activeTicketId, inputValue.trim(), null, 'text');
+        const messageText = inputValue.trim();
+        const signature = JSON.stringify([activeTicketId, 'text', messageText]);
+        const pending = pendingMessageRequestsRef.current.text;
+        const requestId = pending?.signature === signature ? pending.id : createMessageRequestId();
+        pendingMessageRequestsRef.current.text = { signature, id: requestId };
+        await sendMessage(activeTicketId, messageText, null, 'text', requestId);
+        delete pendingMessageRequestsRef.current.text;
         setInputValue('');
       }
     } catch (err) {

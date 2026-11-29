@@ -276,18 +276,20 @@ export const getTicket = async (chatId) => {
 /**
  * Get messages for a ticket
  */
-export const getMessages = async (chatId, offset = 0, limit = 100) => {
+export const getMessages = async (chatId, offset = 0, limit = 100, before = null) => {
   const query = `
-    query GetMessages($chatId: ID!, $offset: Int, $limit: Int) {
-      getMessages(chatId: $chatId, offset: $offset, limit: $limit) {
+    query GetMessages($chatId: ID!, $offset: Int, $limit: Int, $before: String) {
+      getMessages(chatId: $chatId, offset: $offset, limit: $limit, before: $before) {
         id
         consultationVirtualId
         text
         filename
+        documentId
         promptType
         userId
         userType
         stamp
+        cursor
         sender {
           id
           firstName
@@ -298,7 +300,7 @@ export const getMessages = async (chatId, offset = 0, limit = 100) => {
     }
   `;
 
-  const data = await sendGraphQL(query, { chatId, offset, limit });
+  const data = await sendGraphQL(query, { chatId, offset, limit, before });
   return data.getMessages;
 };
 
@@ -383,7 +385,15 @@ export const rejectTicket = async (chatId, reason = null) => {
 /**
  * Send a message as staff
  */
-export const sendMessage = async (chatId, text = null, filename = null, promptType = 'text') => {
+export const createMessageRequestId = () => globalThis.crypto.randomUUID();
+
+export const sendMessage = async (
+  chatId,
+  text = null,
+  filename = null,
+  promptType = 'text',
+  clientRequestId = createMessageRequestId(),
+) => {
   const mutation = `
     mutation SendMedicalMessage($input: SendMessageInput!) {
       sendMedicalMessage(input: $input) {
@@ -397,6 +407,7 @@ export const sendMessage = async (chatId, text = null, filename = null, promptTy
           userId
           userType
           stamp
+          cursor
           sender {
             id
             firstName
@@ -409,7 +420,7 @@ export const sendMessage = async (chatId, text = null, filename = null, promptTy
   `;
 
   const data = await sendGraphQL(mutation, {
-    input: { chatId, text, filename, promptType }
+    input: { chatId, text, filename, promptType, clientRequestId }
   });
   return data.sendMedicalMessage;
 };
@@ -659,10 +670,12 @@ export const getPatientMessages = async (patientId, { before, limit = 50 } = {})
         consultationVirtualId
         text
         filename
+        documentId
         promptType
         userId
         userType
         stamp
+        cursor
         sender {
           id
           firstName

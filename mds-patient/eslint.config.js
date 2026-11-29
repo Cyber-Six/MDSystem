@@ -26,4 +26,8 @@ export default defineConfig([
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },
+  {
+    files: ['src/modules/health-chat/**/*.test.{js,jsx}'],
+    languageOptions: { globals: { ...globals.jest } },
+  },
 ])

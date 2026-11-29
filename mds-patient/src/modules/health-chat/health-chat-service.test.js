@@ -32,7 +32,12 @@ describe('patient health-chat service', () => {
     await expect(getMyTicket('ticket-1')).resolves.toEqual({ id: 'ticket-1' });
     await expect(getTicketMessages('ticket-1', 1, 2)).resolves.toEqual([{ id: 'message-1' }]);
     await expect(createTicket('Consultation', 'notes')).resolves.toEqual({ success: true });
-    await expect(sendMessage('ticket-1', 'hello', 'file-1', 'file')).resolves.toEqual({ success: true });
+    await expect(sendMessage('ticket-1', 'hello', 'file-1', 'file', 'request-1')).resolves.toEqual({ success: true });
+    expect(sendGraphQLRequest).toHaveBeenLastCalledWith(
+      expect.stringContaining('SendPatientMessage'),
+      { input: { chatId: 'ticket-1', text: 'hello', filename: 'file-1', promptType: 'file', clientRequestId: 'request-1' } },
+      { endpoint: '/healthchat/patient' },
+    );
     await expect(closeTicket('ticket-1')).resolves.toEqual({ success: true });
     await expect(extendSession('ticket-1')).resolves.toEqual({ success: true });
     expect(sendGraphQLRequest).toHaveBeenCalledWith(expect.stringContaining('GetMyTickets'), { status: 'Open', offset: 2, limit: 3 }, { endpoint: '/healthchat/patient' });
@@ -49,6 +54,17 @@ describe('patient health-chat service', () => {
     expect(getFileUrl('document:prescription:rx-1')).toBe('/documents/prescription/view/rx-1');
     expect(getFileUrl('document:medical certificate:mc-1')).toBe('/documents/medical-certificate/view/mc-1');
     expect(getFileUrl('document:document-1')).toBe('/documents/my/download/document-1');
+  });
+
+  test('loads older ticket history with its stable before cursor', async () => {
+    sendGraphQLRequest.mockResolvedValueOnce({ getTicketMessages: [{ id: 'message-older' }] });
+    await expect(getTicketMessages('ticket-1', '2026-04-05T08:09:10.123456+00:00|41', 25))
+      .resolves.toEqual([{ id: 'message-older' }]);
+    expect(sendGraphQLRequest).toHaveBeenCalledWith(
+      expect.stringContaining('getTicketMessages(chatId: $chatId, offset: $offset, limit: $limit, before: $before)'),
+      { chatId: 'ticket-1', offset: 0, limit: 25, before: '2026-04-05T08:09:10.123456+00:00|41' },
+      { endpoint: '/healthchat/patient' },
+    );
   });
 
   test('finds active/recent tickets and returns null after empty or failed queries', async () => {

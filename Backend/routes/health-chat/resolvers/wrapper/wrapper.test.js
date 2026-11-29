@@ -6,8 +6,8 @@ const mockError = jest.fn((message, status) => Object.assign(new Error(message),
 
 jest.mock('../../../../config/query', () => ({ query: (...args) => mockQuery(...args), connect: jest.fn(), setSystemAuditLog: jest.fn() }));
 jest.mock('../../../../utils/graphql-helper', () => ({ throwGraphQLError: jest.fn(() => ({ message(value) { this.errorMessage = value; return this; }, status(value) { this.statusCode = value; return this; }, throw() { throw mockError(this.errorMessage, this.statusCode); } })) }));
-jest.mock('../../../../config/multer', () => ({ promoteFile: jest.fn() }));
-jest.mock('../../../../config/sockets', () => ({ emitToRoom: jest.fn(), notifyUser: jest.fn() }));
+jest.mock('../../../../config/multer', () => ({ promoteFile: jest.fn(), copyStagedFile: jest.fn(), unstageFile: jest.fn(), deleteFile: jest.fn() }));
+jest.mock('../../../../config/sockets', () => ({ emitToRoom: jest.fn(), emitToUser: jest.fn(), emitToAuthorizedHealthChatRoom: jest.fn(), emitToAuthorizedHealthChatStaffByPatient: jest.fn(), emitToAuthorizedHealthChatUser: jest.fn(), removeUserFromRoom: jest.fn(), notifyUser: jest.fn() }));
 jest.mock('../../../../services/authorization/permit', () => ({ isMedicalAdmin: jest.fn(), isMedicalPermittedPatientBased: jest.fn(), permissions: {} }));
 jest.mock('../../../../utils/logger', () => ({ error: jest.fn(), info: jest.fn() }));
 jest.mock('./helper', () => ({
@@ -25,6 +25,192 @@ beforeEach(() => {
   mockAutoExpireTickets.mockResolvedValue(0);
   mockFormatChatRecordsBatch.mockResolvedValue([]);
   mockFormatChatRecord.mockResolvedValue({ id: 7, status: 'ongoing' });
+  require('./helper').verifyPatientOwnsChat.mockResolvedValue(true);
+  require('./helper').getParticipantInfoBatch.mockResolvedValue(new Map());
+});
+
+test('patient message pages use a validated timestamp/id cursor and preserve database precision', async () => {
+  const helper = require('./helper');
+  const cursor = '2026-04-05T08:09:10.123456+00:00|41';
+  mockQuery.mockResolvedValueOnce({ rows: [] });
+
+  await expect(Query._getTicketMessages(null, { chatId: 7, before: cursor, limit: 25 }, { user: { id: 8 }, res: {} })).resolves.toEqual([]);
+
+  expect(mockQuery.mock.calls[0][0]).toContain('(stamp, id) < ($2::timestamptz, $3::int)');
+  expect(mockQuery.mock.calls[0][0]).toContain('ORDER BY stamp DESC, id DESC');
+  expect(mockQuery.mock.calls[0][0]).toContain('HH24:MI:SS.US');
+  expect(mockQuery.mock.calls[0][1]).toEqual([7, '2026-04-05T08:09:10.123456+00:00', 41, 25]);
+
+  await expect(Query._getTicketMessages(null, { chatId: 7, before: 'not-a-cursor' }, { user: { id: 8 }, res: {} })).rejects.toMatchObject({ status: 400 });
+  expect(helper.verifyPatientOwnsChat).toHaveBeenCalled();
+});
+
+test('staff initial message history uses the same deterministic timestamp/id order', async () => {
+  const { isMedicalAdmin } = require('../../../../services/authorization/permit');
+  isMedicalAdmin.mockResolvedValueOnce(false);
+  mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [{ status: 'Ongoing', medicalId: 3 }] })
+    .mockResolvedValueOnce({ rows: [] });
+
+  await expect(Query._getMessages(null, { chatId: 7, limit: 50 }, { user: { id: 3 }, res: {} })).resolves.toEqual([]);
+  expect(mockQuery.mock.calls[1][0]).toContain('ORDER BY stamp DESC, id DESC');
+  expect(mockQuery.mock.calls[1][0]).toContain('ORDER BY stamp ASC, id ASC');
+});
+
+test('staff patient-history first page orders by the full cursor tuple', async () => {
+  const { isMedicalAdmin } = require('../../../../services/authorization/permit');
+  isMedicalAdmin.mockResolvedValueOnce(false);
+  mockQuery.mockResolvedValueOnce({ rows: [] });
+
+  await expect(Query._getPatientMessages(null, { patientId: 8, limit: 40 }, { user: { id: 3 }, res: {} })).resolves.toEqual([]);
+  expect(mockQuery.mock.calls[0][0]).toContain('ORDER BY p.stamp DESC, p.id DESC');
+  expect(mockQuery.mock.calls[0][0]).toContain('ORDER BY stamp ASC, id ASC');
+  expect(mockQuery.mock.calls[0][0]).toContain(`AT TIME ZONE 'UTC'`);
+  expect(mockQuery.mock.calls[0][0]).toContain('HH24:MI:SS.US"Z"');
+  expect(mockQuery.mock.calls[0][1]).toEqual([8, 40, 3]);
+});
+
+test.each([
+  ['patient', () => Mutation._sendPatientMessage(null, { input: { chatId: 7, text: 'forged', promptType: 'system' } }, { user: { id: 8 }, res: {} })],
+  ['medical', () => Mutation._sendMedicalMessage(null, { input: { chatId: 7, text: 'forged', promptType: 'system' } }, { user: { id: 3 }, res: {} })],
+])('%s cannot create privileged system messages', async (_role, send) => {
+  require('../../../../services/authorization/permit').isMedicalAdmin.mockResolvedValue(false);
+  await expect(send()).rejects.toMatchObject({ status: 400 });
+  expect(mockQuery).not.toHaveBeenCalled();
+});
+
+test('message inserts lock and recheck the active ticket state at write time', async () => {
+  const helper = require('./helper');
+  helper.verifyPatientOwnsChat.mockResolvedValueOnce(true);
+  helper.checkChatStatus.mockResolvedValueOnce({ isActive: true, status: 'Ongoing' });
+  helper.formatMessage.mockResolvedValueOnce({ id: 88, stamp: '2026-04-05T08:09:10.123456Z' });
+  mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 88, userId: 8 }] })
+    .mockResolvedValueOnce({ rows: [{ medicalId: null }] });
+
+  await expect(Mutation._sendPatientMessage(null, { input: { chatId: 7, text: 'hello', promptType: 'text' } }, { user: { id: 8 }, res: {} }))
+    .resolves.toMatchObject({ success: true, message: { id: 88 } });
+  expect(mockQuery.mock.calls[0][0]).toContain('FOR UPDATE');
+  expect(mockQuery.mock.calls[0][0]).toContain("status IN ('Open', 'Ongoing')");
+});
+
+test('patient retries with the same request ID return the original message without a second insert or event', async () => {
+  const requestId = '986fda4b-994a-4e5d-95de-d227833f482b';
+  const messageRow = { id: 88, consultationVirtualId: 7, userId: 8, userType: 'Patient', clientRequestId: requestId };
+  const formattedMessage = { id: 88, text: 'hello' };
+  require('./helper').checkChatStatus.mockResolvedValue({ isActive: true, status: 'Ongoing' });
+  require('./helper').formatMessage.mockResolvedValue(formattedMessage);
+  const client = {
+    query: jest.fn(async (sql) => {
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK' || String(sql).includes('pg_advisory_xact_lock')) return { rows: [] };
+      if (String(sql).includes('FROM "HealthChatPrompt"')) return { rows: [] };
+      if (String(sql).includes('FROM "HealthChat"')) return { rows: [{ id: 7 }] };
+      if (String(sql).includes('INSERT INTO "HealthChatPrompt"')) return { rowCount: 1, rows: [messageRow] };
+      throw new Error(`Unexpected query: ${sql}`);
+    }),
+    release: jest.fn(),
+  };
+  require('../../../../config/query').connect.mockResolvedValueOnce(client);
+  mockQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ medicalId: null }] });
+
+  const args = { input: { chatId: 7, text: 'hello', promptType: 'text', clientRequestId: requestId } };
+  const context = { user: { id: 8 }, res: {} };
+  await expect(Mutation._sendPatientMessage(null, args, context)).resolves.toEqual({ success: true, message: formattedMessage });
+  expect(client.query).toHaveBeenCalledWith('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', ['7:Patient:8:986fda4b-994a-4e5d-95de-d227833f482b']);
+
+  mockQuery.mockResolvedValueOnce({ rows: [messageRow] });
+  await expect(Mutation._sendPatientMessage(null, args, context)).resolves.toEqual({ success: true, message: formattedMessage });
+  expect(client.query.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO "HealthChatPrompt"'))).toHaveLength(1);
+  expect(require('../../../../config/sockets').emitToAuthorizedHealthChatRoom).toHaveBeenCalledTimes(1);
+});
+
+test('assigned staff retries return the original message without rechecking send state or emitting again', async () => {
+  const requestId = 'a998fdb2-9a58-4f85-b377-06ce6f13cc76';
+  const messageRow = { id: 91, consultationVirtualId: 7, userId: 3, userType: 'Medical', clientRequestId: requestId };
+  const formattedMessage = { id: 91, text: 'follow-up' };
+  require('../../../../services/authorization/permit').isMedicalAdmin.mockResolvedValueOnce(false);
+  require('./helper').formatMessage.mockResolvedValueOnce(formattedMessage);
+  mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [{ medicalId: 3, patientId: 8, status: 'Closed' }] })
+    .mockResolvedValueOnce({ rows: [messageRow] });
+
+  await expect(Mutation._sendMedicalMessage(null, {
+    input: { chatId: 7, text: 'follow-up', promptType: 'text', clientRequestId: requestId },
+  }, { user: { id: 3 }, res: {} })).resolves.toEqual({ success: true, message: formattedMessage });
+
+  expect(mockQuery).toHaveBeenCalledTimes(2);
+  expect(require('../../../../config/sockets').emitToAuthorizedHealthChatRoom).not.toHaveBeenCalled();
+});
+
+test('a committed attachment retry only cleans the staged file recorded for that request', async () => {
+  const media = require('../../../../config/multer');
+  media.unstageFile.mockResolvedValue();
+  const requestId = '986fda4b-994a-4e5d-95de-d227833f482b';
+  const stagedFilename = '01234567-89ab-4cde-8f01-23456789abcd';
+  require('./helper').formatMessage.mockResolvedValue({ id: 90 });
+  mockQuery.mockResolvedValueOnce({ rows: [{ id: 90, stagedFilename }] })
+    .mockResolvedValueOnce({ rows: [{ id: 90, stagedFilename }] });
+  const send = filename => Mutation._sendPatientMessage(null, { input: {
+    chatId: 7, filename, promptType: 'file', clientRequestId: requestId,
+  } }, { user: { id: 8 }, res: {} });
+  await send('23456789-abcd-4012-8e34-56789abcdef0');
+  expect(media.unstageFile).not.toHaveBeenCalled();
+  await send(stagedFilename);
+  expect(media.unstageFile).toHaveBeenCalledWith(8, stagedFilename);
+});
+
+test.each(['success', 'insert failure', 'uncertain commit'])('keyed attachment handles %s without consuming an uncommitted staged source', async outcome => {
+  const media = require('../../../../config/multer');
+  media.copyStagedFile.mockResolvedValueOnce('promoted-id');
+  media.unstageFile.mockResolvedValue();
+  media.deleteFile.mockResolvedValue();
+  require('./helper').checkChatStatus.mockResolvedValueOnce({ isActive: true });
+  require('./helper').formatMessage.mockResolvedValueOnce({ id: 90 });
+  const client = { release: jest.fn(), query: jest.fn(async sql => {
+    if (String(sql).includes('FROM "HealthChatPrompt"')) return { rows: [] };
+    if (String(sql).includes('FROM "HealthChat"')) return { rows: [{ id: 7 }] };
+    if (String(sql).includes('INSERT INTO "HealthChatPrompt"')) {
+      if (outcome === 'insert failure') throw Error('insert failed');
+      return { rows: [{ id: 90 }] };
+    }
+    if (sql === 'COMMIT' && outcome === 'uncertain commit') throw Error('connection lost');
+    return { rows: [] };
+  }) };
+  require('../../../../config/query').connect.mockResolvedValueOnce(client);
+  mockQuery.mockResolvedValueOnce({ rows: [] });
+  if (outcome === 'success') mockQuery.mockResolvedValueOnce({ rows: [{ medicalId: null }] });
+  const send = Mutation._sendPatientMessage(null, { input: {
+    chatId: 7, filename: 'staged-id', promptType: 'file', clientRequestId: '986fda4b-994a-4e5d-95de-d227833f482b',
+  } }, { user: { id: 8 }, res: {} });
+  if (outcome === 'success') await expect(send).resolves.toMatchObject({ success: true });
+  else await expect(send).rejects.toThrow();
+  expect(media.unstageFile).toHaveBeenCalledTimes(outcome === 'success' ? 1 : 0);
+  expect(media.deleteFile).toHaveBeenCalledTimes(outcome === 'insert failure' ? 1 : 0);
+});
+
+test('ticket creation serializes by patient and rejects an existing active ticket', async () => {
+  const client = { query: jest.fn(async sql => sql.includes('SELECT 1 FROM "HealthChat"')
+    ? { rowCount: 1, rows: [{ id: 6 }] } : { rowCount: 0, rows: [] }), release: jest.fn() };
+  require('../../../../config/query').connect.mockResolvedValueOnce(client);
+
+  await expect(Mutation._createTicket(null, { input: { purpose: 'Consultation' } }, { user: { id: 8 }, res: {} }))
+    .rejects.toMatchObject({ status: 400 });
+
+  expect(client.query).toHaveBeenCalledWith('SELECT pg_advisory_xact_lock(41027, $1::int)', [8]);
+  expect(client.query.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO "HealthChat"'))).toBe(false);
+  expect(client.release).toHaveBeenCalled();
+});
+
+test('staff approval leaves the legacy consent marker untouched', async () => {
+  const client = { query: jest.fn(async sql => /^\s*UPDATE/.test(sql)
+    ? { rowCount: 1, rows: [{ id: 7, patientId: 8, medicalId: 3, status: 'Ongoing' }] } : { rows: [] }), release: jest.fn() };
+  const db = require('../../../../config/query');
+  db.connect.mockResolvedValueOnce(client);
+  db.setSystemAuditLog.mockResolvedValueOnce();
+  mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 7, status: 'Open' }] });
+  require('../../../../config/sockets').notifyUser.mockResolvedValueOnce('delivered');
+
+  await expect(Mutation._approveTicket(null, { input: { chatId: 7 } }, { user: { id: 3 }, res: {} }))
+    .resolves.toMatchObject({ success: true });
+  const approvalUpdate = client.query.mock.calls.find(([sql]) => /^\s*UPDATE/.test(sql))[0];
+  expect(approvalUpdate).not.toContain('consent_logged');
 });
 
 test('patient ticket list requires identity, expires stale tickets, filters and counts results', async () => {

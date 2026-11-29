@@ -29,10 +29,6 @@ const NewChatCTA: React.FC<NewChatCTAProps> = ({
   const hasPreviousConvo = hasPreviousTicket && messages.length > 0;
   const closedAt = ticket?.session_end ?? ticket?.archived_at ?? ticket?.expiresAt;
   const previewScrollRef = useRef<ScrollView>(null);
-  const now = new Date();
-  const day = now.getDay();
-  const hour = now.getHours();
-  const isClinicOpen = day >= 1 && day <= 5 && hour >= 8 && hour < 17;
 
   useEffect(() => {
     if (!hasPreviousConvo || isHistoryLoading) return;
@@ -235,19 +231,9 @@ const NewChatCTA: React.FC<NewChatCTAProps> = ({
           Ask questions and share your health concerns with the clinic nurses.
         </Text>
 
-        <View style={styles.availabilityRow}>
-          <View
-            style={[
-              styles.availabilityDot,
-              { backgroundColor: isClinicOpen ? colors.success[500] : (isDark ? colors.secondary[500] : colors.neutral[300]) },
-            ]}
-          />
-          <Text style={[styles.availabilityText, { color: isDark ? colors.neutral[500] : colors.neutral[500] }]}>
-            {isClinicOpen
-              ? 'Clinic is open - replies within 2-4 hours'
-              : 'Clinic closed - open Mon-Fri 8am-5pm'}
-          </Text>
-        </View>
+        <Text style={[styles.availabilityText, { color: isDark ? colors.neutral[500] : colors.neutral[500] }]}>
+          Send a message and clinic staff will reply when available. For urgent symptoms, seek immediate care.
+        </Text>
 
         <TouchableOpacity
           style={styles.ctaButton}
