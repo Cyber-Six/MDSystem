@@ -790,6 +790,62 @@ function toMedicalCertificateViewPayload(documentMeta, normalizedCertificate, re
 // ============================================================
 
 /**
+ * Create a shared document label and request it for one patient atomically.
+ */
+router.post('/required/custom', jwtProtect('medical'), async (req, res) => {
+  const { patientId, label, notes } = req.body || {};
+  const cleanLabel = typeof label === 'string' ? label.trim().replace(/\s+/g, ' ') : '';
+  if (!patientId || !cleanLabel || Array.from(cleanLabel).length > 250 || /[\u0000-\u001f\u007f]/.test(cleanLabel)) {
+    return res.status(400).json({ error: 'INVALID_REQUEST', message: 'Enter a document label of 1 to 250 characters and select a patient.' });
+  }
+  if (notes != null && (typeof notes !== 'string' || notes.length > 2000)) {
+    return res.status(400).json({ error: 'INVALID_NOTES', message: 'Instructions must be 2,000 characters or fewer.' });
+  }
+
+  let client;
+  try {
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_manage, patientId);
+    if (!isPermitted) {
+      return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
+    }
+    client = await connect();
+    await client.query('BEGIN');
+    // Serialize creation attempts even though legacy databases have no unique label constraint.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('rawDocumentTag'), hashtext(lower($1)))", [cleanLabel]);
+    const duplicate = await client.query("SELECT id, \"isActive\" FROM \"rawDocumentTag\" WHERE lower(regexp_replace(trim(label), '\\s+', ' ', 'g')) = lower($1) LIMIT 1", [cleanLabel]);
+    if (duplicate.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'LABEL_EXISTS', message: duplicate.rows[0].isActive ? 'This document label already exists. Request it from the existing list.' : 'This document label already exists but is inactive.' });
+    }
+    const tag = await client.query('INSERT INTO "rawDocumentTag" (label, "isActive") VALUES ($1, true) RETURNING id, label', [cleanLabel]);
+    const documentId = tag.rows[0].id;
+    const submission = await client.query(
+      `INSERT INTO "patientRawDocument" ("documentTagId", "patientId", status, "recordedBy", notes)
+       VALUES ($1, $2, 'Requested', $3, $4) RETURNING id`,
+      [documentId, patientId, req.user.id, notes?.trim() || null]
+    );
+    const submissionId = submission.rows[0].id;
+    await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff',
+      targetId: Number.isInteger(Number(patientId)) ? Number(patientId) : null, action: 'REQUEST_REQUIRED_DOCUMENT',
+      details: JSON.stringify({ documentTagId: documentId, patientId: Number(patientId), submissionId, newLabel: cleanLabel, newStatus: 'Requested', notes: notes?.trim() || null }), changedBy: 'Medical' });
+    await client.query('COMMIT');
+    try {
+      await notifyUser(String(patientId), 'document:requested', { documentId, label: cleanLabel,
+        message: `Your healthcare provider has requested you to submit: ${cleanLabel}`, notes: notes?.trim() || null });
+    } catch (err) {
+      logger.warn('Document request notification failed', { error: err.message, documentId });
+    }
+    return res.status(201).json({ success: true, documentId, submissionId, label: cleanLabel });
+  } catch (err) {
+    if (client) await client.query('ROLLBACK');
+    logger.error('Error creating document request', { error: err.message });
+    return res.status(500).json({ error: 'REQUEST_FAILED', message: 'Could not create the document request.' });
+  } finally {
+    if (client) client.release();
+  }
+});
+
+/**
  * GET /documents/required/
  * List all required document tags with patient's submission status
  * Query: patientId (required)
@@ -826,7 +882,7 @@ router.get('/required', jwtProtect('medical'), async (req, res) => {
        FROM "patientRawDocument" prd
        LEFT JOIN "UsersPersonal" up ON prd."recordedBy" = up.id
        WHERE prd."patientId" = $1
-       ORDER BY prd."created_at" DESC`,
+       ORDER BY prd.id DESC`,
       [patientId]
     );
 
@@ -866,6 +922,7 @@ router.get('/required', jwtProtect('medical'), async (req, res) => {
         isActive: tag.isActive,
         submission: currentSubmission,
         archivedSubmissions: archivedSubmissions,
+        rejectedSubmissions: allSubmissions.filter(s => s.status === 'Rejected'),
       };
     });
 
@@ -966,6 +1023,8 @@ router.post('/required/:documentId', jwtProtect('medical'), async (req, res) => 
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
     }
 
+    await client.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [patientId, documentId]);
+
     // Check if the document tag exists
     const tagResult = await client.query(
       `SELECT id, label FROM "rawDocumentTag" WHERE id = $1`,
@@ -980,11 +1039,13 @@ router.post('/required/:documentId', jwtProtect('medical'), async (req, res) => 
     // Check if submission exists
     const existingResult = await client.query(
       `SELECT id, status, file FROM "patientRawDocument"
-       WHERE "documentTagId" = $1 AND "patientId" = $2`,
+       WHERE "documentTagId" = $1 AND "patientId" = $2 AND status <> 'Archived'
+       ORDER BY id DESC LIMIT 1`,
       [documentId, patientId]
     );
 
-    const oldFile = existingResult.rows[0]?.file;
+    const currentSubmission = existingResult.rows[0]?.status === 'Rejected' ? null : existingResult.rows[0];
+    const oldFile = currentSubmission?.file;
 
     // Promote file if provided
     if (file) {
@@ -999,14 +1060,14 @@ router.post('/required/:documentId', jwtProtect('medical'), async (req, res) => 
 
     let submissionId;
 
-    if (existingResult.rows.length > 0) {
+    if (currentSubmission) {
       // Update existing submission
       const updateResult = await client.query(
         `UPDATE "patientRawDocument"
          SET status = 'Recorded', "recordedBy" = $1, file = COALESCE($2, file)
-         WHERE "documentTagId" = $3 AND "patientId" = $4
+         WHERE id = $3
          RETURNING id`,
-        [req.user.id, promotedFile || null, documentId, patientId]
+        [req.user.id, promotedFile || null, currentSubmission.id]
       );
       submissionId = updateResult.rows[0].id;
     } else {
@@ -1036,22 +1097,16 @@ router.post('/required/:documentId', jwtProtect('medical'), async (req, res) => 
       changedBy: 'Medical',
     });
 
-    // Delete old file only after SQL succeeds
+    await client.query('COMMIT');
+
+    // Cleanup after commit, without invalidating the new record on failure.
     if (oldFile && promotedFile && promotedFile !== oldFile) {
       try {
         await deleteFile('documents', oldFile);
       } catch (err) {
-        await client.query('ROLLBACK');
-        logger.error('Failed to delete old document file', { error: err.message });
-        // Cleanup new promoted file
-        if (promotedFile) {
-          await deleteFile('documents', promotedFile);
-        }
-        return res.status(500).json({ error: 'FILE_DELETE_ERROR', message: 'Failed to delete old document file' });
+        logger.warn('Failed to delete old document file', { error: err.message });
       }
     }
-
-    await client.query('COMMIT');
 
     logger.info('Required document recorded', {
       documentId,
@@ -1103,13 +1158,15 @@ router.post('/required/:documentId/approve', jwtProtect('medical'), async (req, 
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
     }    
 
+    await client.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [patientId, documentId]);
+
     // Find the CURRENT (non-archived) submission
     const existingResult = await client.query(
-      `SELECT prd.id, prd.status, rdt.label
+      `SELECT prd.id, prd.status, prd.file, rdt.label
        FROM "patientRawDocument" prd
        JOIN "rawDocumentTag" rdt ON rdt.id = prd."documentTagId"
        WHERE prd."documentTagId" = $1 AND prd."patientId" = $2 AND prd.status != 'Archived'
-       ORDER BY prd."created_at" DESC
+       ORDER BY prd.id DESC
        LIMIT 1`,
       [documentId, patientId]
     );
@@ -1121,6 +1178,11 @@ router.post('/required/:documentId/approve', jwtProtect('medical'), async (req, 
 
     const existing = existingResult.rows[0];
     const tagLabel = existing.label;
+
+    if (existing.status !== 'Pending' || !existing.file) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'INVALID_STATUS', message: 'Only a pending submission with a file can be approved.' });
+    }
 
     // Update ONLY this specific submission to Recorded status
     const updateResult = await client.query(
@@ -1192,8 +1254,7 @@ router.post('/required/:documentId/approve', jwtProtect('medical'), async (req, 
  * Body: patientId (required), notes (optional)
  * 
  * BEHAVIOR:
- * - Deletes the current submission
- * - Document type becomes available for re-request (Missing state)
+ * - Preserves the rejected submission, file, and feedback
  * - Staff can request a new version
  */
 router.post('/required/:documentId/reject', jwtProtect('medical'), async (req, res) => {
@@ -1215,14 +1276,16 @@ router.post('/required/:documentId/reject', jwtProtect('medical'), async (req, r
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
     }
 
-    // Find the CURRENT (non-archived) submission - only Pending can be rejected
+    await client.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [patientId, documentId]);
+
+    // Find the current submission.
     const existingResult = await client.query(
       `SELECT prd.id, prd.status, rdt.label
        FROM "patientRawDocument" prd
        JOIN "rawDocumentTag" rdt ON rdt.id = prd."documentTagId"
        WHERE prd."documentTagId" = $1 AND prd."patientId" = $2 
-         AND prd.status NOT IN ('Archived', 'Recorded')
-       ORDER BY prd."created_at" DESC
+         AND prd.status <> 'Archived'
+       ORDER BY prd.id DESC
        LIMIT 1`,
       [documentId, patientId]
     );
@@ -1235,10 +1298,15 @@ router.post('/required/:documentId/reject', jwtProtect('medical'), async (req, r
     const existing = existingResult.rows[0];
     const tagLabel = existing.label;
 
-    // Delete the submission so staff can request again
+    if (existing.status !== 'Pending') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'INVALID_STATUS', message: 'Only a pending submission can be rejected.' });
+    }
+
+    // Keep the file and reason linked to the patient as rejection history.
     await client.query(
-      `DELETE FROM "patientRawDocument" WHERE id = $1`,
-      [existing.id]
+      `UPDATE "patientRawDocument" SET status = 'Rejected', "recordedBy" = $1, "notes" = $2 WHERE id = $3`,
+      [req.user.id, notes || null, existing.id]
     );
 
     await setSystemAuditLog({
@@ -1251,7 +1319,7 @@ router.post('/required/:documentId/reject', jwtProtect('medical'), async (req, r
       details: JSON.stringify({
         documentTagId: Number(documentId),
         patientId: Number(patientId),
-        deletedSubmissionId: existing.id,
+        submissionId: existing.id,
         previousStatus: existing.status,
         notes: notes || null,
       }),
@@ -1276,7 +1344,7 @@ router.post('/required/:documentId/reject', jwtProtect('medical'), async (req, r
       logger.warn('Document rejection notification failed', { error: notifErr.message });
     }
 
-    logger.info('Document rejected and removed', {
+    logger.info('Document rejected', {
       documentId,
       patientId,
       rejectedBy: req.user.id,
@@ -1322,14 +1390,16 @@ router.delete('/required/:documentId/cancel', jwtProtect('medical'), async (req,
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
     }
 
+    await client.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [patientId, documentId]);
+
     // Find the current submission
     const existingResult = await client.query(
-      `SELECT prd.id, prd.status, rdt.label
+      `SELECT prd.id, prd.status, prd.file, rdt.label
        FROM "patientRawDocument" prd
        JOIN "rawDocumentTag" rdt ON rdt.id = prd."documentTagId"
        WHERE prd."documentTagId" = $1 AND prd."patientId" = $2 
-         AND prd.status NOT IN ('Archived', 'Recorded')
-       ORDER BY prd."created_at" DESC
+         AND prd.status <> 'Archived'
+       ORDER BY prd.id DESC
        LIMIT 1`,
       [documentId, patientId]
     );
@@ -1375,6 +1445,11 @@ router.delete('/required/:documentId/cancel', jwtProtect('medical'), async (req,
 
     await client.query('COMMIT');
 
+    if (existing.file) {
+      try { await deleteFile('documents', existing.file); }
+      catch (err) { logger.warn('Failed to delete cancelled document file', { error: err.message }); }
+    }
+
     // Notify patient
     try {
       await notifyUser(
@@ -1414,7 +1489,8 @@ router.delete('/required/:documentId/cancel', jwtProtect('medical'), async (req,
  * BEHAVIOR:
  * - If no active submission exists (Missing or all Archived): Creates new 'Requested' submission
  * - If Recorded submission exists: Must archive first before requesting new
- * - If Requested/Pending submission exists: Updates existing with new notes
+ * - If Requested exists: Updates its notes; Pending must be reviewed first
+ * - If Rejected exists: Creates a new request and retains the rejected record
  */
 router.post('/required/:documentId/request', jwtProtect('medical'), async (req, res) => {
   const client = await connect();
@@ -1435,6 +1511,8 @@ router.post('/required/:documentId/request', jwtProtect('medical'), async (req, 
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
     }
 
+    await client.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [patientId, documentId]);
+
     // Check if the document tag exists
     const tagResult = await client.query(
       `SELECT id, label FROM "rawDocumentTag" WHERE id = $1 AND "isActive" = true`,
@@ -1451,7 +1529,7 @@ router.post('/required/:documentId/request', jwtProtect('medical'), async (req, 
       `SELECT id, status FROM "patientRawDocument"
        WHERE "documentTagId" = $1 AND "patientId" = $2 
          AND status != 'Archived'
-       ORDER BY "created_at" DESC
+       ORDER BY id DESC
        LIMIT 1`,
       [documentId, patientId]
     );
@@ -1467,10 +1545,15 @@ router.post('/required/:documentId/request', jwtProtect('medical'), async (req, 
       });
     }
 
+    if (existing?.status === 'Pending') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'SUBMISSION_PENDING', message: 'Review the pending submission before requesting another.' });
+    }
+
     let submissionId;
 
-    if (existing) {
-      // Update existing active submission (Requested or Pending) to 'Requested' status
+    if (existing && existing.status !== 'Rejected') {
+      // Update the existing request.
       const updateResult = await client.query(
         `UPDATE "patientRawDocument"
          SET status = 'Requested', "recordedBy" = $1, "notes" = $2, file = NULL
@@ -1570,13 +1653,15 @@ router.post('/required/:documentId/archive', jwtProtect('medical'), async (req, 
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
     }
 
+    await client.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [patientId, documentId]);
+
     // Find the current non-archived submission
     const existingResult = await client.query(
       `SELECT prd.id, prd.status, rdt.label
        FROM "patientRawDocument" prd
        JOIN "rawDocumentTag" rdt ON rdt.id = prd."documentTagId"
        WHERE prd."documentTagId" = $1 AND prd."patientId" = $2 AND prd.status != 'Archived'
-       ORDER BY prd."created_at" DESC
+       ORDER BY prd.id DESC
        LIMIT 1`,
       [documentId, patientId]
     );

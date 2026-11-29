@@ -66,7 +66,20 @@ export default function MyDocumentsPage() {
   const [filter, setFilter] = useState('requested');
   // Staged files: { documentId: { file: File, fileId: string (staged UUID) } }
   const [stagedFiles, setStagedFiles] = useState({});
+  const stagedFilesRef = useRef({});
+  const mountedRef = useRef(true);
   const actionLocksRef = useRef(new Set());
+
+  const unstage = (fileId) => axiosRequest.delete(`/media/unstage/${fileId}`).catch(() => {});
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      Object.values(stagedFilesRef.current).forEach(({ fileId }) => { void unstage(fileId); });
+      stagedFilesRef.current = {};
+    };
+  }, []);
 
   const { subscribe } = usePatientNotifications();
 
@@ -163,6 +176,14 @@ export default function MyDocumentsPage() {
       setUploadProgress(prev => ({ ...prev, [documentId]: 50 }));
       const fileUUID = await uploadFileToStaging(file);
 
+      if (!mountedRef.current) {
+        await unstage(fileUUID);
+        return;
+      }
+      const previous = stagedFilesRef.current[documentId];
+      if (previous) void unstage(previous.fileId);
+      stagedFilesRef.current = { ...stagedFilesRef.current, [documentId]: { file, fileId: fileUUID } };
+
       setUploadProgress(prev => ({ ...prev, [documentId]: 100 }));
 
       // Store staged file info - do NOT submit yet
@@ -201,9 +222,12 @@ export default function MyDocumentsPage() {
 
     setSubmitting(documentId);
     setError('');
+    delete stagedFilesRef.current[documentId];
 
     try {
       await uploadRequestedDocument(documentId, staged.fileId);
+
+      delete stagedFilesRef.current[documentId];
 
       // Clear staged file
       setStagedFiles(prev => {
@@ -215,6 +239,8 @@ export default function MyDocumentsPage() {
       // Reload both lists
       await Promise.all([loadDocuments(), loadRequestedDocuments()]);
     } catch (err) {
+      if (mountedRef.current) stagedFilesRef.current[documentId] = staged;
+      else void unstage(staged.fileId);
       setError(err.message || 'Failed to submit document.');
     } finally {
       setSubmitting(null);
@@ -223,6 +249,9 @@ export default function MyDocumentsPage() {
 
   // Cancel staged file
   const handleCancelStaged = (documentId) => {
+    const staged = stagedFilesRef.current[documentId];
+    if (staged) void unstage(staged.fileId);
+    delete stagedFilesRef.current[documentId];
     setStagedFiles(prev => {
       const next = { ...prev };
       delete next[documentId];
@@ -284,8 +313,7 @@ export default function MyDocumentsPage() {
       return requestedDocs.filter(d => d.submission?.status === 'Pending');
     }
     if (filter === 'recorded') {
-      // Only approved documents
-      return requestedDocs.filter(d => d.submission?.status === 'Recorded');
+      return requestedDocs.filter(d => ['Recorded', 'Rejected'].includes(d.submission?.status));
     }
     return requestedDocs;
   };
@@ -293,7 +321,7 @@ export default function MyDocumentsPage() {
   const filteredRequested = getFilteredRequestedDocs();
   const requestedCount = requestedDocs.filter(d => d.submission?.status === 'Requested').length;
   const pendingCount = requestedDocs.filter(d => d.submission?.status === 'Pending').length;
-  const recordedCount = requestedDocs.filter(d => d.submission?.status === 'Recorded').length;
+  const recordedCount = requestedDocs.filter(d => ['Recorded', 'Rejected'].includes(d.submission?.status)).length;
 
   // For the "My Documents" section, show all documents (issued documents)
   const filtered = documents;
@@ -373,7 +401,7 @@ export default function MyDocumentsPage() {
               >
                 <span className="flex items-center gap-2.5">
                   <span className={`w-1 h-1 rounded-full transition-all ${filter === 'recorded' ? 'bg-primary-600 dark:bg-primary-400 w-2' : 'bg-neutral-300 dark:bg-neutral-600'}`}></span>
-                  Recorded
+                  Reviewed
                   <span className="inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-md bg-neutral-100 dark:bg-neutral-700 text-secondary-700 dark:text-neutral-300">
                     {recordedCount}
                   </span>
@@ -403,7 +431,7 @@ export default function MyDocumentsPage() {
                 <p className="text-sm font-medium text-secondary-700 dark:text-neutral-300">
                   {filter === 'requested' && 'No requested documents'}
                   {filter === 'pending' && 'No pending documents'}
-                  {filter === 'recorded' && 'No recorded documents'}
+                  {filter === 'recorded' && 'No reviewed documents'}
                 </p>
               </div>
             ) : (
@@ -452,7 +480,7 @@ export default function MyDocumentsPage() {
                         </h3>
                         {doc.submission?.recordedBy && (
                           <p className="text-xs text-secondary-600 dark:text-neutral-400 font-medium">
-                            Requested by {doc.submission.recordedBy.name}
+                            {status === 'Requested' || status === 'Pending' ? 'Requested' : 'Reviewed'} by {doc.submission.recordedBy.name}
                           </p>
                         )}
                         {doc.submission?.submittedAt && needsReview && (
@@ -466,6 +494,11 @@ export default function MyDocumentsPage() {
                   </div>
 
                   {/* Notes - show when staff added notes (for any status) */}
+                  {status === 'Requested' && doc.rejectedSubmissions?.[0]?.notes && (
+                    <div className="mt-4 p-4 rounded-md bg-error-50 dark:bg-error-900/20 text-sm text-error-800 dark:text-error-200">
+                      Previous rejection: {doc.rejectedSubmissions[0].notes}
+                    </div>
+                  )}
                   {doc.submission?.notes && (
                     <div className={`mt-4 p-4 rounded-md border-l-4 text-sm ${
                       status === 'Requested' ? 'bg-primary-50 dark:bg-primary-900/20 border-l-primary-400 dark:border-l-primary-500' :

@@ -27,9 +27,40 @@ test('lists patient document requests and groups the latest non-archived submiss
   await handler({ user: { id: 7 } }, res);
   expect(db.query).toHaveBeenCalledWith(expect.stringContaining('FROM "rawDocumentTag"'), [7]);
   expect(res.json).toHaveBeenCalledWith({ success: true, documents: [
-    { id: 1, label: 'ID', isActive: true, submission: { id: 9, status: 'Pending', file: 'file.pdf', notes: undefined, recordedBy: { id: 2, name: 'Ada Lovelace' }, submittedAt: undefined } },
-    { id: 2, label: 'Photo', isActive: true, submission: null },
+    { id: 1, label: 'ID', isActive: true, rejectedSubmissions: [], submission: { id: 9, status: 'Pending', file: 'file.pdf', notes: undefined, recordedBy: { id: 2, name: 'Ada Lovelace' }, submittedAt: undefined } },
+    { id: 2, label: 'Photo', isActive: true, rejectedSubmissions: [], submission: null },
   ] });
+});
+
+test('submission locks the workflow and rejects a previously submitted file', async () => {
+  const client = { query: jest.fn().mockResolvedValue({ rows: [] }), release: jest.fn() };
+  require('../../../config/query.js').connect.mockResolvedValue(client);
+  client.query.mockImplementation(async sql => sql.includes('FROM "rawDocumentTag"')
+    ? { rows: [{ id: 9, status: 'Pending' }] } : { rows: [] });
+  const submit = router.stack.find(layer => layer.route?.path === '/requests/:documentId').route.stack.at(-1).handle;
+  const res = response();
+  await submit({ user: { id: 7 }, params: { documentId: '1' }, body: { file: 'staged' } }, res);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('pg_advisory_xact_lock'), [7, '1']);
+  expect(res.status).toHaveBeenCalledWith(400);
+  expect(require('../../../config/multer.js').promoteFile).not.toHaveBeenCalled();
+});
+
+test('submits a staged file for a request and commits before notifying staff', async () => {
+  const client = { query: jest.fn(async sql => {
+    if (sql.includes('FROM "rawDocumentTag"')) return { rows: [{ id: 9, status: 'Requested', recordedBy: 3, label: 'ID' }] };
+    if (sql.includes('UPDATE "patientRawDocument"')) return { rows: [{ id: 9 }] };
+    return { rows: [] };
+  }), release: jest.fn() };
+  require('../../../config/query.js').connect.mockResolvedValue(client);
+  require('../../../config/multer.js').promoteFile.mockResolvedValue('promoted');
+  db.query.mockResolvedValue({ rows: [{ first_name: 'Test', last_name: 'Patient' }] });
+  const notify = require('../../../config/sockets/socket-emitter.js').notifyUser;
+  notify.mockImplementation(async () => expect(client.query).toHaveBeenCalledWith('COMMIT'));
+  const submit = router.stack.find(layer => layer.route?.path === '/requests/:documentId').route.stack.at(-1).handle;
+  const res = response();
+  await submit({ user: { id: 7 }, params: { documentId: '1' }, body: { file: 'staged' } }, res);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining("SET file = $1, status = 'Pending'"), ['promoted', 9]);
+  expect(res.json).toHaveBeenCalledWith({ success: true, submissionId: 9 });
 });
 
 test('reports database errors with a stable response', async () => {

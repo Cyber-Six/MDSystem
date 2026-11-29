@@ -7,7 +7,7 @@
  * - Issued documents list with open action
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -26,6 +26,7 @@ import {
   downloadAndOpenDocument,
   getRequestedDocuments,
   stageRequestedDocumentFile,
+  unstageRequestedDocumentFile,
   uploadRequestedDocument,
   type PatientDocument,
   type RequestedDocument,
@@ -252,6 +253,19 @@ export const MyDocumentsScreen: React.FC<MyDocumentsScreenProps> = () => {
   const [uploadingId, setUploadingId] = useState<number | null>(null);
   const [submittingId, setSubmittingId] = useState<number | null>(null);
   const [stagedFiles, setStagedFiles] = useState<Record<number, StagedFile>>({});
+  const stagedFilesRef = useRef<Record<number, StagedFile>>({});
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      Object.values(stagedFilesRef.current).forEach(({ fileId }) => {
+        void unstageRequestedDocumentFile(fileId).catch(() => {});
+      });
+      stagedFilesRef.current = {};
+    };
+  }, []);
 
   const loadDocuments = useCallback(async () => {
     setLoadingDocs(true);
@@ -314,6 +328,19 @@ export const MyDocumentsScreen: React.FC<MyDocumentsScreenProps> = () => {
         type: asset.mimeType || 'application/octet-stream',
       });
 
+      if (!mountedRef.current) {
+        await unstageRequestedDocumentFile(fileId).catch(() => {});
+        return;
+      }
+      const previous = stagedFilesRef.current[documentId];
+      if (previous) void unstageRequestedDocumentFile(previous.fileId).catch(() => {});
+      stagedFilesRef.current[documentId] = {
+        fileId,
+        name: asset.name || 'Selected file',
+        size: asset.size || 0,
+        mimeType: asset.mimeType || 'application/octet-stream',
+      };
+
       setStagedFiles((prev) => ({
         ...prev,
         [documentId]: {
@@ -339,6 +366,7 @@ export const MyDocumentsScreen: React.FC<MyDocumentsScreenProps> = () => {
 
     setSubmittingId(documentId);
     setError(null);
+    delete stagedFilesRef.current[documentId];
 
     try {
       await uploadRequestedDocument(documentId, staged.fileId);
@@ -350,6 +378,8 @@ export const MyDocumentsScreen: React.FC<MyDocumentsScreenProps> = () => {
       await Promise.all([loadDocuments(), loadRequested()]);
       Alert.alert('Submitted', 'Your document has been submitted for review.');
     } catch (err: any) {
+      if (mountedRef.current) stagedFilesRef.current[documentId] = staged;
+      else void unstageRequestedDocumentFile(staged.fileId).catch(() => {});
       setError(err.message || 'Failed to submit document.');
     } finally {
       setSubmittingId(null);
@@ -357,6 +387,9 @@ export const MyDocumentsScreen: React.FC<MyDocumentsScreenProps> = () => {
   };
 
   const cancelStagedFile = (documentId: number) => {
+    const staged = stagedFilesRef.current[documentId];
+    if (staged) void unstageRequestedDocumentFile(staged.fileId).catch(() => {});
+    delete stagedFilesRef.current[documentId];
     setStagedFiles((prev) => {
       const next = { ...prev };
       delete next[documentId];
@@ -540,7 +573,7 @@ export const MyDocumentsScreen: React.FC<MyDocumentsScreenProps> = () => {
                         <View style={{ flex: 1 }}>
                           <Text style={[styles.requestTitle, { color: textPrimary }]}>{doc.label}</Text>
                           {doc.submission?.recordedBy?.name ? (
-                            <Text style={[styles.requestMeta, { color: textMuted }]}>Requested by: {doc.submission.recordedBy.name}</Text>
+                            <Text style={[styles.requestMeta, { color: textMuted }]}>{isRecordedStatus || isRejectedStatus ? 'Reviewed' : 'Requested'} by: {doc.submission.recordedBy.name}</Text>
                           ) : null}
                           {doc.submission?.submittedAt ? (
                             <Text style={[styles.requestMeta, { color: textMuted }]}>Submitted: {formatDate(doc.submission.submittedAt)}</Text>
@@ -553,6 +586,13 @@ export const MyDocumentsScreen: React.FC<MyDocumentsScreenProps> = () => {
                           </Text>
                         </View>
                       </View>
+
+                      {status === 'Requested' && doc.rejectedSubmissions?.[0]?.notes ? (
+                        <View style={[styles.noteBox, { borderColor: colors.neutral[200] }]}>
+                          <Text style={[styles.noteLabel, { color: textMuted }]}>Previous rejection</Text>
+                          <Text style={[styles.noteText, { color: textPrimary }]}>{doc.rejectedSubmissions[0].notes}</Text>
+                        </View>
+                      ) : null}
 
                       {doc.submission?.notes ? (
                         <View

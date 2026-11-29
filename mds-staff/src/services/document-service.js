@@ -41,6 +41,12 @@ export const getRequiredDocuments = async (patientId) => {
   return response.data.documents;
 };
 
+export const createCustomDocumentRequest = async (patientId, label, notes = null) => {
+  const response = await axiosRequest.post('/documents/required/custom', { patientId, label, notes });
+  if (!response.data?.success) throw new Error(response.data?.message || 'Failed to create document request');
+  return response.data;
+};
+
 /**
  * Request a document from a patient (sets status to 'Requested').
  * @param {string|number} documentId - The document tag ID
