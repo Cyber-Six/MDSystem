@@ -27,9 +27,54 @@ const {
 } = require('../../../services/doc-generate-module/medical-certificate-normalized.js');
 const { formatMessage } = require('../../health-chat/resolvers/wrapper/helper.js');
 const { emitToRoom, notifyUser } = require('../../../config/sockets');
-const { permissions, isMedicalPermittedPatientBased, isMedicalPermitted } = require('../../../services/authorization/permit.js');
+const { permissions, isMedicalPermittedPatientBased, isMedicalPermitted, isMedicalAdmin } = require('../../../services/authorization/permit.js');
 
 const router = express.Router();
+
+router.get('/service-labels', jwtProtect('medical'), async (req, res) => {
+  try {
+    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ error: 'FORBIDDEN' });
+    const result = await db.query('SELECT id, label FROM "rawDocumentTag" WHERE "isActive" = true ORDER BY lower(label), id');
+    return res.json({ success: true, labels: result.rows });
+  } catch (err) { logger.error('Failed to list document labels', { error: err.message }); return res.status(500).json({ error: 'FETCH_FAILED' }); }
+});
+
+router.post('/service-labels', jwtProtect('medical'), async (req, res) => {
+  const label = typeof req.body?.label === 'string' ? req.body.label.trim().replace(/\s+/g, ' ') : '';
+  if (!label || Array.from(label).length > 250 || /[\u0000-\u001f\u007f]/.test(label)) return res.status(400).json({ message: 'Enter a label of 1 to 250 characters.' });
+  let client;
+  try {
+    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ error: 'FORBIDDEN' });
+    client = await connect();
+    await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('rawDocumentTag'), hashtext(lower($1)))", [label]);
+    const duplicate = await client.query("SELECT id FROM \"rawDocumentTag\" WHERE lower(regexp_replace(trim(label), '\\s+', ' ', 'g')) = lower($1) LIMIT 1", [label]);
+    if (duplicate.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'This label already exists.' }); }
+    const result = await client.query('INSERT INTO "rawDocumentTag" (label, "isActive") VALUES ($1, true) RETURNING id, label', [label]);
+    await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'CREATE_DOCUMENT_LABEL', details: JSON.stringify(result.rows[0]), changedBy: 'Medical' });
+    await client.query('COMMIT');
+    return res.status(201).json({ success: true, label: result.rows[0] });
+  } catch (err) { if (client) await client.query('ROLLBACK'); logger.error('Failed to create document label', { error: err.message }); return res.status(500).json({ error: 'CREATE_FAILED' }); }
+  finally { if (client) client.release(); }
+});
+
+router.delete('/service-labels/:id', jwtProtect('medical'), async (req, res) => {
+  let client;
+  try {
+    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ error: 'FORBIDDEN' });
+    client = await connect();
+    await client.query('BEGIN');
+    const tag = await client.query('SELECT id, label FROM "rawDocumentTag" WHERE id = $1 AND "isActive" = true FOR UPDATE', [req.params.id]);
+    if (!tag.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Label not found.' }); }
+    const used = await client.query('SELECT 1 FROM "patientRawDocument" WHERE "documentTagId" = $1 LIMIT 1', [req.params.id]);
+    if (used.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'This label is used by patient documents and cannot be deleted.' }); }
+    await client.query('DELETE FROM "rawDocumentTag" WHERE id = $1', [req.params.id]);
+    await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'DELETE_DOCUMENT_LABEL', details: JSON.stringify(tag.rows[0]), changedBy: 'Medical' });
+    await client.query('COMMIT');
+    return res.json({ success: true });
+  } catch (err) { if (client) await client.query('ROLLBACK'); logger.error('Failed to delete document label', { error: err.message }); return res.status(500).json({ error: 'DELETE_FAILED' }); }
+  finally { if (client) client.release(); }
+});
 
 function pickFirstNonEmpty(...values) {
   for (const value of values) {
