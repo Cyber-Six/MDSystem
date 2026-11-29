@@ -98,7 +98,7 @@ const TicketStatusBanner = ({ status, onCancel, isLoading }) => {
               </button>
             )}
           </div>
-          <p className={`text-xs ${config.textColor} opacity-90`}>
+          <p className={`text-sm leading-relaxed ${config.textColor} opacity-90`}>
             {config.description}
           </p>
         </div>

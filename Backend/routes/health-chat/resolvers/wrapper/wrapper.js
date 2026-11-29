@@ -53,6 +53,25 @@ function branchAllowsPatient(staffBranch, patientBranch) {
   return staffBranch === 'Both' || patientBranch === 'Both' || staffBranch === patientBranch;
 }
 
+async function recordHandoff(client, chatId, actorId, fromId, toId, action) {
+  const names = await client.query(
+    'SELECT id, first_name, last_name FROM "UsersPersonal" WHERE id = ANY($1::int[])',
+    [[...new Set([actorId, fromId, toId].filter(Boolean).map(Number))]]
+  );
+  const label = (id) => {
+    const person = names.rows.find(row => Number(row.id) === Number(id));
+    return [person?.first_name, person?.last_name].filter(Boolean).join(' ') || (id ? `Staff #${id}` : 'Unassigned');
+  };
+  const text = action === 'takeover'
+    ? `${label(actorId)} took over this conversation from ${label(fromId)}.`
+    : `${label(actorId)} transferred this conversation from ${label(fromId)} to ${label(toId)}.`;
+  const result = await client.query(
+    `INSERT INTO "HealthChatPrompt" ("consultationVirtualId", "text", "promptType", "userId", "userType") VALUES ($1, $2, 'system', $3, 'Medical') RETURNING *`,
+    [chatId, text, actorId]
+  );
+  return result.rows[0];
+}
+
 async function emitHealthChatStaffEventByPatient(patientId, eventName, payload) {
   let rooms;
 
@@ -1539,15 +1558,16 @@ const Mutation = {
     // Update the medicalId to the new medical staff
     const client = await db.connect();
     let result;
+    let handoffMessage;
     try {
       await client.query('BEGIN');
 
       result = await client.query(
         `UPDATE "HealthChat"
          SET "medicalId" = $1
-         WHERE id = $2 AND status = 'Ongoing'
+         WHERE id = $2 AND status = 'Ongoing' AND "medicalId" IS NOT DISTINCT FROM $3
          RETURNING *`,
-        [toMedicalId, chatId]
+        [toMedicalId, chatId, fromMedicalId]
       );
 
       if (result.rowCount === 0) {
@@ -1555,6 +1575,7 @@ const Mutation = {
         throwGraphQLError(res).message("Failed to transfer ticket").status(500).throw();
       }
 
+      handoffMessage = await recordHandoff(client, chatId, user.id, fromMedicalId, toMedicalId, 'transfer');
       const patientId = result.rows[0].patientId || null;
       await db.setSystemAuditLog({
         client,
@@ -1578,6 +1599,7 @@ const Mutation = {
 
     const updatedChat = await formatChatRecord(result.rows[0]);
 
+    emitToRoom(`healthchat:${chatId}`, 'healthchat:new-message', { chatId, message: await formatMessage(handoffMessage), senderType: 'Medical' });
     // Notify the entire chat room about the transfer
     emitToRoom(`healthchat:${chatId}`, 'healthchat:ticket-transferred', {
       chatId,
@@ -1646,15 +1668,16 @@ const Mutation = {
     // Update the medicalId to the current user
     const client = await db.connect();
     let result;
+    let handoffMessage;
     try {
       await client.query('BEGIN');
 
       result = await client.query(
         `UPDATE "HealthChat"
          SET "medicalId" = $1
-         WHERE id = $2 AND status = 'Ongoing'
+         WHERE id = $2 AND status = 'Ongoing' AND "medicalId" IS NOT DISTINCT FROM $3
          RETURNING *`,
-        [user.id, chatId]
+        [user.id, chatId, previousMedicalId]
       );
 
       if (result.rowCount === 0) {
@@ -1662,6 +1685,7 @@ const Mutation = {
         throwGraphQLError(res).message("Failed to take over ticket").status(500).throw();
       }
 
+      handoffMessage = await recordHandoff(client, chatId, user.id, previousMedicalId, user.id, 'takeover');
       const patientId = result.rows[0].patientId || null;
       await db.setSystemAuditLog({
         client,
@@ -1685,6 +1709,7 @@ const Mutation = {
 
     const updatedChat = await formatChatRecord(result.rows[0]);
 
+    emitToRoom(`healthchat:${chatId}`, 'healthchat:new-message', { chatId, message: await formatMessage(handoffMessage), senderType: 'Medical' });
     // Notify the entire chat room about the takeover
     emitToRoom(`healthchat:${chatId}`, 'healthchat:ticket-taken-over', {
       chatId,

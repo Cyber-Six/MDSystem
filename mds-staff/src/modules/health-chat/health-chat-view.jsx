@@ -16,7 +16,7 @@ const LIST_WIDTH_STORAGE_KEY = 'mds-staff-health-chat-list-width';
 
 const HealthChatContent = () => {
   const { isConnected, emitTyping } = useHealthChatSocket();
-  const { socketError, refreshMessages, selectChat, conversations } = useHealthChat();
+  const { socketError, refreshMessages, selectChat, conversations, selectedPatientId } = useHealthChat();
   const { state } = useLocation();
   const layoutRef = useRef(null);
   const [isResizing, setIsResizing] = useState(false);
@@ -165,11 +165,11 @@ const HealthChatContent = () => {
       </div>
 
       {/* ── Messenger layout ── */}
-      <div ref={layoutRef} style={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0 }}>
+      <div ref={layoutRef} className={`health-chat-workspace${selectedPatientId ? ' has-selection' : ''}`} style={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0 }}>
 
         {/* Left panel */}
         <div
-          className="bg-white dark:bg-neutral-900 border-r border-neutral-200 dark:border-neutral-700"
+          className="health-chat-list bg-white dark:bg-neutral-900 border-r border-neutral-200 dark:border-neutral-700"
           style={{
             width: `${listWidth}px`,
             minWidth: `${MIN_LIST_WIDTH}px`,
@@ -195,7 +195,7 @@ const HealthChatContent = () => {
           tabIndex={0}
           onPointerDown={handleResizeStart}
           onKeyDown={handleResizeWithKeyboard}
-          className="group flex-shrink-0 bg-white dark:bg-neutral-900 focus:outline-none"
+          className="health-chat-resizer group flex-shrink-0 bg-white dark:bg-neutral-900 focus:outline-none"
           style={{
             width: '12px',
             cursor: 'col-resize',
@@ -217,7 +217,7 @@ const HealthChatContent = () => {
         </div>
 
         {/* Right panel */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: `${MIN_CHAT_WIDTH}px` }}>
+        <div className="health-chat-conversation" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: `${MIN_CHAT_WIDTH}px` }}>
           <ChatPanel emitTyping={emitTyping} />
         </div>
 
@@ -234,19 +234,22 @@ const HealthChatView = () => {
 
   return (
     <HealthChatProvider>
+      <style>{`
+        .health-chat-shell { position: fixed; top: 3.5rem; left: ${leftPosition}; right: 0; bottom: 0; display: flex; flex-direction: column; overflow: hidden; z-index: 5; transition: left 300ms ease-in-out; }
+        @media (max-width: 767px) {
+          .health-chat-shell { left: 0 !important; }
+          .health-chat-list { width: 100% !important; max-width: none !important; min-width: 0 !important; border-right: 0 !important; }
+          .health-chat-conversation { min-width: 0 !important; width: 100%; }
+          .health-chat-resizer { display: none !important; }
+          .health-chat-mobile-back { display: flex !important; }
+          .health-chat-header-actions { gap: 0.375rem !important; }
+          .health-chat-header-actions button { padding-left: 0.625rem !important; padding-right: 0.625rem !important; }
+          .health-chat-workspace.has-selection .health-chat-list { display: none !important; }
+          .health-chat-workspace:not(.has-selection) .health-chat-conversation { display: none !important; }
+        }
+      `}</style>
       <div
-        style={{
-          position: 'fixed',
-          top: '3.5rem',     /* matches StaffLayout top navbar height — adjust if needed */
-          left: leftPosition,
-          right: 0,
-          bottom: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          zIndex: 5,
-          transition: 'left 300ms ease-in-out',
-        }}
+        className="health-chat-shell"
       >
         <HealthChatContent />
       </div>

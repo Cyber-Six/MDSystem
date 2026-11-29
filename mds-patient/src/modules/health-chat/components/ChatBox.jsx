@@ -46,6 +46,10 @@ const ChatBox = ({
   const isPending = ticketStatus === 'Open';
   const isActive = ticketStatus === 'Ongoing';
   const canSendMessage = isActive && connectionStatus === 'connected' && !isInitializing;
+  const normalizedStaffName = staffName?.trim();
+  const displayStaffName = normalizedStaffName && !/^unknown(?:\s+user)?$/i.test(normalizedStaffName)
+    ? normalizedStaffName
+    : 'Medical Staff';
 
   // Plus action menu
   const [showPlusMenu, setShowPlusMenu] = useState(false);
@@ -163,7 +167,7 @@ const ChatBox = ({
             <p
               className="font-heading font-semibold text-sm text-secondary-800 dark:text-white leading-tight m-0"
             >
-              {staffName || 'Medical Staff'}
+              {displayStaffName}
             </p>
             <p
               className="text-xs leading-tight m-0 mt-0.5 flex items-center gap-1.5 text-neutral-500 dark:text-neutral-400"
@@ -267,16 +271,6 @@ const ChatBox = ({
             </div>
           )}
 
-          {/* Pending badge */}
-          {isPending && (
-            <div className="flex justify-center py-3">
-              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium bg-primary-500/10 dark:bg-primary-500/20 border border-primary-500/30 dark:border-primary-500/40 text-primary-700 dark:text-primary-400">
-                <span className="w-1.5 h-1.5 rounded-full animate-pulse bg-primary-500" />
-                Waiting for a staff member to accept
-              </div>
-            </div>
-          )}
-
           {/* Frozen empty */}
           {isFrozen && messages.length === 0 && !ticketPurpose && (
             <div className="flex flex-col items-center justify-center py-16 text-neutral-400">
@@ -289,8 +283,8 @@ const ChatBox = ({
           {messages.map((message, i) => {
             const prev = messages[i - 1];
             const next = messages[i + 1];
-            const isFirstInGroup = !prev || prev.userType !== message.userType || prev.promptType === 'system';
-            const isLastInGroup  = !next || next.userType !== message.userType || next.promptType === 'system';
+            const isFirstInGroup = !prev || prev.userType !== message.userType || String(prev.userId) !== String(message.userId) || prev.promptType === 'system';
+            const isLastInGroup  = !next || next.userType !== message.userType || String(next.userId) !== String(message.userId) || next.promptType === 'system';
             return (
               <MessageBubble
                 key={message.id}
@@ -303,7 +297,7 @@ const ChatBox = ({
           })}
 
           {/* Typing indicator */}
-          <TypingIndicator isTyping={isStaffTyping} label={staffName || 'Medical Staff'} />
+          <TypingIndicator isTyping={isStaffTyping} label={displayStaffName} />
 
           {/* Error inline */}
           {error && (
@@ -359,13 +353,10 @@ const ChatBox = ({
         {/* Pending */}
         {isPending && (
           <div
-            className="flex items-center justify-center gap-2 py-2 rounded-xl text-xs text-yellow-700 dark:text-yellow-400 bg-yellow-50/70 dark:bg-yellow-900/20"
+            className="flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20"
           >
-            <div
-              className="w-3.5 h-3.5 border-2 rounded-full animate-spin"
-              style={{ borderColor: '#f4c430', borderTopColor: 'transparent' }}
-            />
-            Waiting for staff approval…
+            <Clock className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+            Messages unlock after staff approval
           </div>
         )}
 
@@ -444,7 +435,8 @@ const ChatBox = ({
                 type="button"
                 onClick={() => setShowPlusMenu(v => !v)}
                 disabled={!canSendMessage || isLoading}
-                className={`p-2 rounded-full transition-all duration-200 disabled:opacity-40
+                aria-label={showPlusMenu ? 'Close chat actions' : 'Open chat actions'}
+                className={`w-11 h-11 flex-shrink-0 rounded-full flex items-center justify-center transition-all duration-200 disabled:opacity-40
                             ${showPlusMenu
                               ? 'bg-neutral-200 dark:bg-neutral-700 text-secondary-900 dark:text-white'
                               : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800'
@@ -461,6 +453,7 @@ const ChatBox = ({
             <div className="flex-1 relative">
               <textarea
                 ref={inputRef}
+                aria-label="Message to medical staff"
                 value={inputValue}
                 onChange={onInputChange}
                 onKeyDown={onKeyDown}
@@ -487,7 +480,7 @@ const ChatBox = ({
               type="button"
               onClick={onSubmit}
               disabled={!canSendMessage || isLoading || (!inputValue.trim() && !attachedFile)}
-              className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center
+              className="flex-shrink-0 w-11 h-11 rounded-full flex items-center justify-center
                          transition-all duration-200 active:scale-95 disabled:cursor-not-allowed
                          text-secondary-900 dark:text-secondary-900
                          hover:shadow-lg dark:hover:shadow-dark-md
@@ -502,7 +495,7 @@ const ChatBox = ({
                     ? '#1c1a17'
                     : '#a19b93'
               }}
-              title="Send message"
+              aria-label="Send message"
             >
               <Send className="w-3.5 h-3.5" />
             </button>

@@ -40,7 +40,7 @@ const PatientList = () => {
       ticket.status === 'Ongoing' && ticket.expiresAt && new Date(ticket.expiresAt).getTime() < now
         ? 'Expired'
         : ticket.status;
-    return allowedStatuses.size === 0 || allowedStatuses.has(effectiveStatus);
+    return allowedStatuses.has(effectiveStatus);
   });
 
   // Track known ticket IDs to detect genuinely new entries for enter animation
@@ -111,7 +111,7 @@ const PatientList = () => {
           <Loader2 className="w-5 h-5 animate-spin" style={{ color: '#f4c430' }} />
         ) : (
           <p className="text-xs" style={{ color: '#a19b93' }}>
-            No conversations found
+            {selectedFilters.length === 0 ? 'Select a status to show conversations.' : 'No conversations found.'}
           </p>
         )}
       </div>
