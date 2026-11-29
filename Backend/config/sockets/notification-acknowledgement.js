@@ -141,7 +141,7 @@ async function getSentNotifications(senderId, limit = 100) {
 
     do {
       // Use SCAN instead of blocking KEYS
-      const [newCursor, keys] = await redis.getClient().scan(cursor, {
+      const { cursor: newCursor, keys } = await redis.getClient().scan(cursor, {
         MATCH: pattern,
         COUNT: 100
       });
@@ -198,7 +198,7 @@ async function getReceivedNotifications(userId, limit = 100) {
 
     do {
       // Use SCAN instead of blocking KEYS
-      const [newCursor, keys] = await redis.getClient().scan(cursor, {
+      const { cursor: newCursor, keys } = await redis.getClient().scan(cursor, {
         MATCH: pattern,
         COUNT: 100
       });

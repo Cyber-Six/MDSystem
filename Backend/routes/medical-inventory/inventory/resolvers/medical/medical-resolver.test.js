@@ -2,7 +2,7 @@ const mockQueryDelegates = {};
 const mockMutationDelegates = {};
 const proxy = delegates => new Proxy({}, { get(_target, name) { return delegates[name] ||= jest.fn(); } });
 jest.mock('../wrapper/wrapper.js', () => ({ Query: proxy(mockQueryDelegates), Mutation: proxy(mockMutationDelegates) }));
-jest.mock('../../../../../services/authorization/permit.js', () => ({ permissions: { inventory_allow_view: 'VIEW', inventory_allow_configure: 'CONFIGURE', inventory_allow_edit: 'EDIT' }, isMedicalPermitted: jest.fn(), isMedicalPermittedBranchBased: jest.fn(), getStaffBranch: jest.fn() }));
+jest.mock('../../../../../services/authorization/permit.js', () => ({ permissions: { inventory_allow_view: 'VIEW', inventory_allow_configure: 'CONFIGURE', inventory_allow_edit: 'EDIT' }, isMedicalPermitted: jest.fn(), isMedicalPermittedBranchBased: jest.fn(), getStaffBranch: jest.fn(), getAuthorizedInventoryLocations: jest.fn() }));
 jest.mock('../../../../../utils/logger.js', () => ({ warn: jest.fn(), error: jest.fn() }));
 jest.mock('../wrapper/helper.js', () => ({ batchIdToBranch: jest.fn() }));
 
@@ -72,7 +72,7 @@ test('supply additions use the input branch, edit permission and staff recipient
 
 test('batch mutations resolve the correct branch and reject absent, failed, or unauthorized lookups', async () => {
   const context = ctx(); const args = { batchId: 9, input: { quantity: 3 } };
-  for (const [name, table] of [['splitMedicalSupply', 'SupplyBatch'], ['splitMedicineSupply', 'MedicineBatch'], ['updateMedicalSupply', 'MedicineBatch'], ['updateSupplyBatch', 'SupplyBatch']]) {
+  for (const [name, table] of [['updateMedicalSupply', 'MedicineBatch'], ['updateSupplyBatch', 'SupplyBatch']]) {
     helper.batchIdToBranch.mockResolvedValueOnce(null);
     await expect(Mutation[name](null, args, context)).rejects.toThrow('Internal error retrieving batch information');
     helper.batchIdToBranch.mockRejectedValueOnce(Error('database offline'));
@@ -86,4 +86,16 @@ test('batch mutations resolve the correct branch and reject absent, failed, or u
     expect(Wrapper.Mutation[`_${name}`]).toHaveBeenLastCalledWith(null, args, context);
   }
   expect(logger.error).toHaveBeenCalled();
+});
+
+test.each(['splitMedicalSupply', 'splitMedicineSupply'])('%s requires a permitted destination and passes trusted clinic scope to the locked source lookup', async name => {
+  const context = ctx();
+  permit.getAuthorizedInventoryLocations.mockResolvedValue(['Casal', 'Arlegui']);
+  const args = { batchId: 9, input: { quantity: 2, targetLocation: 'QuezonCity' } };
+  await expect(Mutation[name](null, args, context)).rejects.toThrow('Unauthorized');
+  expect(Wrapper.Mutation[`_${name}`]).not.toHaveBeenCalled();
+  args.input.targetLocation = 'Casal';
+  await Mutation[name](null, args, context);
+  expect(permit.getAuthorizedInventoryLocations).toHaveBeenCalledWith(5, 'EDIT');
+  expect(Wrapper.Mutation[`_${name}`]).toHaveBeenCalledWith(null, { ...args, locations: ['Casal', 'Arlegui'] }, context);
 });

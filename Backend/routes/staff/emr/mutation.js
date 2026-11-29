@@ -85,8 +85,7 @@ async function notifyDentalGradingCompletion({ patientId, staffUserId, dentalRec
   if (!patientId || !staffUserId) return;
 
   try {
-    const { isConnectedAnywhere, emitToUser } = require("../../../config/sockets");
-    const { enqueueNotificationEmail } = require("../../../services/email/emailservice");
+    const { notifyUser } = require("../../../config/sockets");
 
     const recommendationDetails = buildRecommendationDetails(toothPlacements);
     const recommendationSummary = summarizeRecommendations(recommendationDetails);
@@ -111,25 +110,7 @@ async function notifyDentalGradingCompletion({ patientId, staffUserId, dentalRec
     };
 
     const targetPatientId = String(patientId);
-    const isOnline = await isConnectedAnywhere(targetPatientId);
-    let deliveryState = "none";
-
-    if (isOnline) {
-      const emitted = emitToUser(targetPatientId, "staff:notification", notificationData);
-      deliveryState = emitted ? "in_system" : "emit_failed";
-    }
-
-    if (!isOnline || deliveryState === "emit_failed") {
-      const patientEmail = await db.findEmailByUserId(targetPatientId);
-      if (patientEmail) {
-        await enqueueNotificationEmail(patientEmail, title, message);
-        deliveryState = "email";
-      } else {
-        logger.warn(
-          `[DENTAL_NOTIFY] No email found for patient ${patientId}; unable to send offline dental grading email.`
-        );
-      }
-    }
+    const deliveryState = await notifyUser(targetPatientId, "staff:notification", notificationData, { title, message }, { moduleKey: "emr" });
 
     logger.info(
       `[DENTAL_NOTIFY] Sent dental grading completion notification ${notificationId} to patient ${patientId} (record ${dentalRecordId}) via ${deliveryState}`

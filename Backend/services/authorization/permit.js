@@ -222,12 +222,41 @@ async function getMedicalpermits(personnelId) {
  * @param {string|number} userId
  * @returns {Promise<string>}
  */
-async function getStaffBranch(userId) {
+async function getStaffBranch(userId, fallback = 'Both') {
   const result = await db.query(
     `SELECT designation FROM "MedicalPersonnel" WHERE id = $1 LIMIT 1`,
     [userId]
   );
-  return result.rows[0]?.designation || 'Both';
+  return result.rows[0]?.designation || fallback;
+}
+
+// Resolve the same clinic boundary for inventory reads, writes and live updates.
+// Admins bypass the role's branch restriction within their assigned designation.
+const inventoryClinicGrants = `
+  FROM "MedicalPersonnel" staff
+  JOIN "rolesMap" rm ON rm."personnelId" = staff.id
+  JOIN "rolesTable" rt ON rt.id = rm."rolesId"
+  CROSS JOIN (VALUES ('Arlegui', 'Manila'), ('Casal', 'Manila'),
+                     ('QuezonCity', 'QuezonCity')) AS clinic(location, branch)
+  WHERE staff.is_active = TRUE
+    AND (staff.designation = 'Both' OR staff.designation::text = clinic.branch)
+    AND (rt.label = $1 OR
+         (rt.label = $2 AND (rm.branch = 'Both' OR rm.branch::text = clinic.branch)))`;
+
+async function getAuthorizedInventoryLocations(userId, permissionLabel) {
+  const { rows } = await db.query(
+    `SELECT DISTINCT clinic.location ${inventoryClinicGrants} AND staff.id = $3`,
+    [permissions.is_admin, permissionLabel, userId]
+  );
+  return rows.map(row => row.location);
+}
+
+async function getInventoryViewersForLocations(locations) {
+  const { rows } = await db.query(
+    `SELECT DISTINCT staff.id ${inventoryClinicGrants} AND clinic.location = ANY($3::text[])`,
+    [permissions.is_admin, permissions.inventory_allow_view, locations]
+  );
+  return rows.map(row => row.id);
 }
 
 async function findMedicalPermit(personnelId, label) {
@@ -1338,6 +1367,8 @@ module.exports = {
   clearMedicalPermits,
   getMedicalpermits,
   getStaffBranch,
+  getAuthorizedInventoryLocations,
+  getInventoryViewersForLocations,
   permissions,
   getStaffPermissions,
   setStaffPermissionsExtended,

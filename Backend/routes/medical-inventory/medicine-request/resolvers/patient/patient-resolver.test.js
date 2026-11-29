@@ -25,6 +25,7 @@ test('patient queries delegate permitted reads and reject cross-patient or staff
   expect(Wrapper.Query._getMedicineStatus.mock.calls[0][1]).toEqual({ patientId: 6 });
   Wrapper.Query._getMedicineRequestById.mockResolvedValueOnce({ id: 4 });
   expect(await Query.getMedicineRequestById(null, { requestId: 4 }, context)).toEqual({ id: 4 });
+  expect(Wrapper.Query._getMedicineRequestById.mock.lastCall[1]).toEqual({ requestId: 4, patientId: context.user.id });
   Wrapper.Query._getMedicineRequests.mockResolvedValueOnce([{ id: 4 }]);
   expect(await Query.getMedicineRequests(null, { patientId: '6', offset: 1, limit: 2 }, context)).toEqual([{ id: 4 }]);
   await expect(Query.getMedicineRequests(null, { patientId: '8' }, context)).rejects.toThrow('Unauthorized');
@@ -57,35 +58,24 @@ test('creation rejects active requests and invalid or absent item quantities', a
   expect(Wrapper.Mutation._createMedicineRequest).not.toHaveBeenCalled();
 });
 
-test('creation merges duplicate batches, validates quantities and broadcasts to assigned branch locations', async () => {
+test('creation merges duplicate batches and notifies only the clinic where the request was filed', async () => {
   const context = ctx();
-  Wrapper.Mutation._createMedicineRequest.mockResolvedValue({ id: 21 });
-  const input = { location: 'Manila', items: [{ batchId: 2, quantity: 1 }, { batchId: 2, quantity: 3 }, { medicineId: 4, quantity: 2 }] };
-  expect(await Mutation.createMedicineRequest(null, { input }, context)).toEqual({ id: 21 });
-  expect(helper.validateBatchesWithQuantity).toHaveBeenCalledWith([{ batchId: 2, quantity: 4 }, { batchId: 4, quantity: 2 }], 'Manila', context.res);
+  const request = { id: 21, location: 'Casal' };
+  Wrapper.Mutation._createMedicineRequest.mockResolvedValue(request);
+  const input = { location: 'Casal', items: [{ batchId: 2, quantity: 1 }, { batchId: 2, quantity: 3 }, { medicineId: 4, quantity: 2 }] };
+  expect(await Mutation.createMedicineRequest(null, { input }, context)).toEqual(request);
+  expect(helper.validateBatchesWithQuantity).toHaveBeenCalledWith([{ batchId: 2, quantity: 4 }, { batchId: 4, quantity: 2 }], 'Casal', context.res);
   expect(Wrapper.Mutation._createMedicineRequest.mock.calls[0][1]).toEqual({ patientId: 6, input });
-  expect(sockets.emitToRoom).toHaveBeenCalledWith('branch:Arlegui:inventory', 'medicine:request:new', { requestId: 21, patientId: 6, location: 'Arlegui' });
-  expect(sockets.emitToRoom).toHaveBeenCalledWith('branch:Casal:inventory', 'medicine:request:new', { requestId: 21, patientId: 6, location: 'Casal' });
-  db.getUserBranch.mockResolvedValueOnce('QuezonCity');
-  await Mutation.createMedicineRequest(null, { input }, context);
-  expect(sockets.emitToRoom).toHaveBeenCalledWith('branch:QuezonCity:inventory', 'medicine:request:new', expect.any(Object));
-  db.getUserBranch.mockResolvedValueOnce('Both');
-  await Mutation.createMedicineRequest(null, { input }, context);
-  expect(sockets.emitToRoom).toHaveBeenCalledTimes(6);
-  db.getUserBranch.mockResolvedValueOnce('Remote');
-  await Mutation.createMedicineRequest(null, { input }, context);
-  expect(sockets.emitToRoom).toHaveBeenCalledWith('branch:Remote:inventory', 'medicine:request:new', expect.any(Object));
+  expect(sockets.emitToRoom.mock.calls).toEqual([['branch:Casal:inventory', 'medicine:request:new', { requestId: 21, location: 'Casal' }]]);
 });
 
-test('notification absence or failure does not undo a created request', async () => {
-  const context = ctx(); const input = { items: [{ batchId: 1, quantity: 1 }] };
-  Wrapper.Mutation._createMedicineRequest.mockResolvedValue({ id: 22 });
-  db.getUserBranch.mockResolvedValueOnce(null);
-  expect(await Mutation.createMedicineRequest(null, { input }, context)).toEqual({ id: 22 });
-  expect(sockets.emitToRoom).not.toHaveBeenCalled();
-  db.getUserBranch.mockRejectedValueOnce(Error('offline'));
-  expect(await Mutation.createMedicineRequest(null, { input }, context)).toEqual({ id: 22 });
-  expect(console.error).toHaveBeenCalled();
+test('notification failure does not undo a created request', async () => {
+  const context = ctx(); const input = { location: 'Casal', items: [{ batchId: 1, quantity: 1 }] };
+  const request = { id: 22, location: 'Casal' };
+  Wrapper.Mutation._createMedicineRequest.mockResolvedValue(request);
+  sockets.emitToRoom.mockImplementationOnce(() => { throw new Error('offline'); });
+  expect(await Mutation.createMedicineRequest(null, { input }, context)).toEqual(request);
+  expect(logger.error).toHaveBeenCalled();
 });
 
 test('cancel selects only the latest pending request and reports absence', async () => {
@@ -96,7 +86,7 @@ test('cancel selects only the latest pending request and reports absence', async
   Wrapper.Mutation._setStatusMedicineRequest.mockResolvedValueOnce({ success: true });
   expect(await Mutation.cancelMedicineRequest(null, {}, context)).toEqual({ success: true });
   expect(db.query.mock.calls[1][1]).toEqual([6]);
-  expect(Wrapper.Mutation._setStatusMedicineRequest.mock.calls[0][1]).toEqual({ requestId: 33, status: 'Cancelled', approvedBy: null, notes: null });
+  expect(Wrapper.Mutation._setStatusMedicineRequest.mock.calls[0][1]).toEqual({ requestId: 33, patientId: 6, status: 'Cancelled', approvedBy: null, notes: null });
 });
 
 test('module startup rejects absent or incomplete medicine wrappers', () => {

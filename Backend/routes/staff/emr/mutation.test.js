@@ -2,8 +2,7 @@ jest.mock('../../../config/query.js', () => ({ query: jest.fn(), queryClient: je
 jest.mock('../../../utils/graphql-helper.js', () => ({ throwGraphQLError: jest.fn(() => { const c = { message: jest.fn(), status: jest.fn(), throw: jest.fn() }; c.message.mockReturnValue(c); c.status.mockReturnValue(c); c.throw.mockImplementation(() => { throw new Error(`${c.status.mock.lastCall[0]}:${c.message.mock.lastCall[0]}`); }); return c; }) }));
 jest.mock('../../../utils/logger.js', () => ({ warn: jest.fn(), info: jest.fn(), debug: jest.fn(), error: jest.fn() }));
 jest.mock('../../../services/authorization/permit.js', () => ({ permissions: { emr_allow_set_vital_sign: 'vital', emr_allow_set_dental_record: 'dental', emr_allow_edit_catalogs: 'catalog' }, isMedicalPermittedPatientBased: jest.fn(), isMedicalPermitted: jest.fn() }));
-jest.mock('../../../config/sockets', () => ({ isConnectedAnywhere: jest.fn(), emitToUser: jest.fn() }));
-jest.mock('../../../services/email/emailservice', () => ({ enqueueNotificationEmail: jest.fn() }));
+jest.mock('../../../config/sockets', () => ({ notifyUser: jest.fn() }));
 jest.mock('uuid', () => ({ v4: jest.fn(() => 'uuid') }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 
@@ -11,7 +10,6 @@ const db = require('../../../config/query.js');
 const permit = require('../../../services/authorization/permit.js');
 const logger = require('../../../utils/logger.js');
 const sockets = require('../../../config/sockets');
-const { enqueueNotificationEmail } = require('../../../services/email/emailservice');
 const Mutation = require('./mutation.js');
 const ctx = { user: { id: 4 }, res: {} };
 const rows = (...values) => ({ rows: values });
@@ -28,10 +26,7 @@ beforeEach(() => {
   db.queryClient.mockResolvedValue(rows({ id: 10 }));
   db.queryControlledClient.mockResolvedValue(rows({ id: 20 }));
   db.connect.mockResolvedValue(transaction());
-  db.findEmailByUserId.mockResolvedValue(null);
-  sockets.isConnectedAnywhere.mockResolvedValue(true);
-  sockets.emitToUser.mockReturnValue(true);
-  enqueueNotificationEmail.mockResolvedValue(undefined);
+  sockets.notifyUser.mockResolvedValue('delivered');
 });
 
 test('creates vital signs only for permitted staff and maps insert errors', async () => {
@@ -54,43 +49,36 @@ test('creates dental records with optional tooth and oral finding rows and notif
   const result = await Mutation.createDentalRecord(null, { patientId: 7, input: { notes: 'checked', ToothPlacements: placements, oralFindings: [{ oralFindingId: 2, status: 'Present' }] } }, ctx);
   expect(result).toMatchObject({ id: 11, ToothPlacements: [{ id: 1, toothIndex: 1, legend: 'MISSING' }], oralFindings: [{ id: 2 }] });
   expect(client.query).toHaveBeenCalledWith('COMMIT'); expect(client.release).toHaveBeenCalled();
-  expect(sockets.emitToUser).toHaveBeenCalledWith('7', 'staff:notification', expect.objectContaining({ fromName: 'Ada Lovelace', recommendations: ['Missing tooth management - Tooth 1'] }));
-  expect(enqueueNotificationEmail).not.toHaveBeenCalled();
+  expect(sockets.notifyUser).toHaveBeenCalledWith('7', 'staff:notification', expect.objectContaining({ fromName: 'Ada Lovelace', recommendations: ['Missing tooth management - Tooth 1'] }), expect.objectContaining({ title: 'Dental Grading Completed' }), { moduleKey: 'emr' });
 });
 
-test('dental grading notifications fall back to email, tolerate emit failure, missing identity, and notification errors', async () => {
-  sockets.isConnectedAnywhere.mockResolvedValueOnce(false);
-  db.findEmailByUserId.mockResolvedValueOnce('patient@example.test');
+test('dental grading uses shared EMR notification settings and tolerates delivery errors', async () => {
   db.query.mockResolvedValueOnce(rows());
   const c1 = transaction(); db.connect.mockResolvedValueOnce(c1); db.queryClient.mockResolvedValueOnce(rows({ id: 2 }));
   const nineRecommendations = Array.from({ length: 9 }, (_, index) => ({ toothIndex: index + 1, legend: index ? 'CUSTOM_MARK' : 'MISSING' }));
   nineRecommendations.push({ toothIndex: 12, legend: 'PRESENT' }, {});
   db.queryControlledClient.mockResolvedValueOnce(rows(...nineRecommendations.slice(0, 9)));
   await Mutation.createDentalRecord(null, { patientId: 8, input: { ToothPlacements: nineRecommendations, oralFindings: [] } }, ctx);
-  expect(enqueueNotificationEmail).toHaveBeenCalledWith('patient@example.test', 'Dental Grading Completed', expect.stringContaining('and 1 more recommendation.'));
-  sockets.isConnectedAnywhere.mockResolvedValueOnce(true); sockets.emitToUser.mockReturnValueOnce(false);
-  db.findEmailByUserId.mockResolvedValueOnce(null); db.query.mockResolvedValueOnce(rows({ first_name: '', last_name: '' }));
+  expect(sockets.notifyUser).toHaveBeenCalledWith('8', 'staff:notification', expect.any(Object), expect.objectContaining({ message: expect.stringContaining('and 1 more recommendation.') }), { moduleKey: 'emr' });
+  db.query.mockResolvedValueOnce(rows({ first_name: '', last_name: '' }));
   const c2 = transaction(); db.connect.mockResolvedValueOnce(c2); db.queryClient.mockResolvedValueOnce(rows({ id: 3 }));
   await Mutation.createDentalRecord(null, { patientId: 9, input: {} }, ctx);
-  expect(logger.warn).toHaveBeenCalled();
-  sockets.isConnectedAnywhere.mockRejectedValueOnce(new Error('socket unavailable'));
+  sockets.notifyUser.mockRejectedValueOnce(new Error('socket unavailable'));
   const c3 = transaction(); db.connect.mockResolvedValueOnce(c3); db.queryClient.mockResolvedValueOnce(rows({ id: 4 }));
-  db.query.mockResolvedValueOnce(rows()); db.findEmailByUserId.mockResolvedValueOnce('p@test'); enqueueNotificationEmail.mockRejectedValueOnce(new Error('mail unavailable'));
+  db.query.mockResolvedValueOnce(rows());
   await expect(Mutation.createDentalRecord(null, { patientId: 10, input: {} }, ctx)).resolves.toMatchObject({ id: 4 });
   expect(logger.error).toHaveBeenCalled();
   const c4 = transaction(); db.connect.mockResolvedValueOnce(c4); db.queryClient.mockRejectedValueOnce(new Error('write failed'));
   await expect(Mutation.createDentalRecord(null, { patientId: 11, input: {} }, ctx)).rejects.toThrow('400:Failed to create DentalRecord: write failed');
   const c5 = transaction(); db.connect.mockResolvedValueOnce(c5); db.queryClient.mockResolvedValueOnce(rows({ id: 5 }));
   db.queryControlledClient.mockResolvedValueOnce(rows(...Array.from({ length: 10 }, (_, index) => ({ toothIndex: index + 1, legend: 'CUSTOM_MARK' }))));
-  sockets.isConnectedAnywhere.mockResolvedValueOnce(true); sockets.emitToUser.mockReturnValueOnce(true);
   await Mutation.createDentalRecord(null, { patientId: 12, input: { ToothPlacements: Array.from({ length: 10 }, (_, index) => ({ toothIndex: index + 1, legend: 'CUSTOM_MARK' })) } }, ctx);
-  expect(sockets.emitToUser).toHaveBeenCalled();
+  expect(sockets.notifyUser).toHaveBeenCalled();
   const c6 = transaction(); db.connect.mockResolvedValueOnce(c6); db.queryClient.mockResolvedValueOnce(rows({ id: 6 }));
   await Mutation.createDentalRecord(null, { patientId: null, input: {} }, ctx);
   const c7 = transaction(); db.connect.mockResolvedValueOnce(c7); db.queryClient.mockResolvedValueOnce(rows({ id: 0 }));
-  sockets.isConnectedAnywhere.mockResolvedValueOnce(true); sockets.emitToUser.mockReturnValueOnce(true);
   await Mutation.createDentalRecord(null, { patientId: 13, input: {} }, ctx);
-  expect(sockets.emitToUser.mock.calls.at(-1)[2].recordId).toBeNull();
+  expect(sockets.notifyUser.mock.calls.at(-1)[2].recordId).toBeNull();
 });
 
 test('dental record creation rolls back failures and always releases the transaction', async () => {

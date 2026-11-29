@@ -64,11 +64,11 @@ describe('notification acknowledgement store', () => {
   test('scans, filters, sorts, and limits sent and received notifications', async () => {
     const newest = { senderId: '1', userId: '2', timestamp: 20 };
     const oldest = { senderId: '1', userId: '3', timestamp: 10 };
-    mockClient.scan.mockResolvedValueOnce(['0', ['notif:ack:a:2', 'notif:ack:b:3']]);
+    mockClient.scan.mockResolvedValueOnce({ cursor: '0', keys: ['notif:ack:a:2', 'notif:ack:b:3'] });
     mockClient.get.mockResolvedValueOnce(JSON.stringify(oldest)).mockResolvedValueOnce(JSON.stringify(newest));
     await expect(getSentNotifications(1, 2)).resolves.toEqual([newest, oldest]);
 
-    mockClient.scan.mockResolvedValueOnce(['0', ['notif:ack:a:2', 'notif:ack:b:3']]);
+    mockClient.scan.mockResolvedValueOnce({ cursor: '0', keys: ['notif:ack:a:2', 'notif:ack:b:3'] });
     mockClient.get.mockResolvedValueOnce(JSON.stringify(newest)).mockResolvedValueOnce(JSON.stringify(oldest));
     await expect(getReceivedNotifications(2)).resolves.toEqual([newest]);
   });
@@ -79,44 +79,44 @@ describe('notification acknowledgement store', () => {
     mockClient.scan.mockRejectedValueOnce(new Error('offline'));
     await expect(getReceivedNotifications(2)).resolves.toEqual([]);
 
-    mockClient.scan.mockResolvedValue(['1', []]);
+    mockClient.scan.mockResolvedValue({ cursor: '1', keys: [] });
     await expect(getSentNotifications(1)).resolves.toEqual([]);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('getSentNotifications hit iteration limit'));
-    mockClient.scan.mockResolvedValue(['1', []]);
+    mockClient.scan.mockResolvedValue({ cursor: '1', keys: [] });
     await expect(getReceivedNotifications(2)).resolves.toEqual([]);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('getReceivedNotifications hit iteration limit'));
   });
 
   test('skips missing records while scanning and respects a zero limit', async () => {
-    mockClient.scan.mockResolvedValueOnce(['0', ['a', 'b']]);
+    mockClient.scan.mockResolvedValueOnce({ cursor: '0', keys: ['a', 'b'] });
     mockClient.get.mockResolvedValueOnce(null).mockResolvedValueOnce(JSON.stringify({ senderId: '1', timestamp: 1 }));
     await expect(getSentNotifications(1)).resolves.toEqual([{ senderId: '1', timestamp: 1 }]);
-    mockClient.scan.mockResolvedValueOnce(['0', ['a']]);
+    mockClient.scan.mockResolvedValueOnce({ cursor: '0', keys: ['a'] });
     await expect(getReceivedNotifications(2, 0)).resolves.toEqual([]);
   });
 
   test('filters mismatched sender and recipient records', async () => {
-    mockClient.scan.mockResolvedValueOnce(['0', ['sent', 'other']]);
+    mockClient.scan.mockResolvedValueOnce({ cursor: '0', keys: ['sent', 'other'] });
     mockClient.get.mockResolvedValueOnce(JSON.stringify({ senderId: '9', timestamp: 1 }))
       .mockResolvedValueOnce(JSON.stringify({ senderId: '1', timestamp: 2 }));
     await expect(getSentNotifications(1)).resolves.toEqual([{ senderId: '1', timestamp: 2 }]);
-    mockClient.scan.mockResolvedValueOnce(['0', ['received', 'other']]);
+    mockClient.scan.mockResolvedValueOnce({ cursor: '0', keys: ['received', 'other'] });
     mockClient.get.mockResolvedValueOnce(JSON.stringify({ userId: '9', timestamp: 1 }))
       .mockResolvedValueOnce(JSON.stringify({ userId: '2', timestamp: 2 }));
     await expect(getReceivedNotifications(2)).resolves.toEqual([{ userId: '2', timestamp: 2 }]);
   });
 
   test('stops scanning once the requested limit is reached', async () => {
-    mockClient.scan.mockResolvedValueOnce(['0', ['first', 'second']]);
+    mockClient.scan.mockResolvedValueOnce({ cursor: '0', keys: ['first', 'second'] });
     mockClient.get.mockResolvedValueOnce(JSON.stringify({ senderId: '1', timestamp: 3 }));
     await expect(getSentNotifications(1, 1)).resolves.toHaveLength(1);
-    mockClient.scan.mockResolvedValueOnce(['0', ['first', 'second']]);
+    mockClient.scan.mockResolvedValueOnce({ cursor: '0', keys: ['first', 'second'] });
     mockClient.get.mockResolvedValueOnce(null);
     await expect(getReceivedNotifications(2)).resolves.toEqual([]);
   });
 
   test('sorts multiple received records by newest timestamp', async () => {
-    mockClient.scan.mockResolvedValueOnce(['0', ['a', 'b']]);
+    mockClient.scan.mockResolvedValueOnce({ cursor: '0', keys: ['a', 'b'] });
     mockClient.get.mockResolvedValueOnce(JSON.stringify({ userId: '2', timestamp: 1 }))
       .mockResolvedValueOnce(JSON.stringify({ userId: '2', timestamp: 9 }));
     await expect(getReceivedNotifications(2)).resolves.toEqual([

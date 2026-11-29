@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { usePatientNotifications } from '../notification/notification-context';
+import { getPatientSettings } from '../../context/settings-context';
 import {
   STATUS,
   getAppointmentStatus,
@@ -117,21 +118,29 @@ const PatientAppointment = () => {
 
   // Reload appointment status and show toast when staff responds or records attendance
   useEffect(() => {
+    const showAppointmentNotice = () => {
+      const settings = getPatientSettings();
+      return (settings.moduleChannels?.appointments?.web ?? settings.channels?.web) !== false;
+    };
     const unsub1 = subscribe('appointment:responded', (data) => {
       loadStatus();
+      if (!showAppointmentNotice()) return;
       const status = data?.status ?? 'Updated';
       const isApproved = status === 'Approved' || status === 'Scheduled';
-      const isRejected = status === 'Rejected' || status === 'Cancelled';
+      const isCancelled = status === 'Cancelled' || status === STATUS.CANCELLED_MEDICAL;
+      const isRejected = status === 'Rejected';
+      const description = isCancelled ? 'cancelled by staff' : isApproved ? 'confirmed' : status.toLowerCase();
       showToast({
-        type: isApproved ? 'success' : isRejected ? 'error' : 'info',
-        title: `Appointment ${isApproved ? 'Confirmed' : isRejected ? 'Declined' : status}`,
+        type: isApproved ? 'success' : isRejected || isCancelled ? 'error' : 'info',
+        title: isCancelled ? 'Appointment cancelled by staff' : `Appointment ${isApproved ? 'Confirmed' : status === 'Rejected' ? 'Declined' : status}`,
         message: data?.notes
-          ? `Your appointment has been ${status.toLowerCase()}. Note: ${data.notes}`
-          : `Your appointment has been ${status.toLowerCase()}.`,
+          ? `Your appointment has been ${description}. Note: ${data.notes}`
+          : `Your appointment has been ${description}.`,
       });
     });
     const unsub2 = subscribe('appointment:attendance-recorded', () => {
       loadStatus();
+      if (!showAppointmentNotice()) return;
       showToast({
         type: 'success',
         title: 'Attendance Recorded',

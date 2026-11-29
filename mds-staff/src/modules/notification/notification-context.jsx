@@ -54,9 +54,11 @@ const EVENT_MAP = {
     route: '/health-chat',
     routeState: { chatId: data?.chatId ?? data?.chat?.id ?? null },
     title: 'New Chat Message',
-    message: data?.message?.content
-      ? `Patient: ${String(data.message.content).slice(0, 80)}`
-      : 'A patient sent a new message.',
+    message: data?.message?.promptType === 'file'
+      ? 'A patient sent an attachment.'
+      : (data?.message?.text || data?.message?.content)
+        ? `Patient: ${String(data.message.text || data.message.content).slice(0, 80)}`
+        : 'A patient sent a new message.',
     refId: data?.chatId ?? data?.chat?.id ?? null,
   }),
   'healthchat:ticket-closed': (data) => ({
@@ -87,21 +89,20 @@ const EVENT_MAP = {
     route: '/inventory',
     routeState: { section: 'dispense' },
     title: 'New Medicine Request',
-    message: [
-      data?.patientId ? `Patient #${data.patientId}` : null,
-      data?.location ? `at ${data.location}` : null,
-      'submitted a new medicine request.',
-    ].filter(Boolean).join(' '),
+    message: `A patient submitted a new medicine request${data?.location ? ` at ${data.location}` : ''}.`,
     refId: data?.requestId ?? null,
-    patientId: data?.patientId ?? null,
     location: data?.location ?? null,
   }),
   'updateTicket': (data) => ({
     type: 'record',
     route: '/pending',
     title: 'Record Update Request',
-    message: 'A patient submitted a record update request.',
-    refId: data?.recordId ?? null,
+    message: data?.status === 'Cancelled'
+      ? 'A patient cancelled a record update request.'
+      : data?.status === 'RevisionSubmitted'
+        ? 'A patient submitted a revised record update request.'
+        : 'A patient submitted a record update request.',
+    refId: data?.ticketId ?? data?.recordId ?? null,
   }),
   'accountUpdated': (data) => ({
     type: 'general',
@@ -349,30 +350,47 @@ export function StaffNotificationProvider({ children }) {
   // without closing over stale values from the initial mount.
   const hasPermissionRef = useRef(hasPermission);
   const permissionsLoadingRef = useRef(permissionsLoading);
+  const deferredNotices = useRef([]);
   const profileRef = useRef(profile);
   const refetchPermissionsRef = useRef(refetchPermissions);
   const permissionBranchRef = useRef(permissionBranch);
   useEffect(() => { hasPermissionRef.current = hasPermission; }, [hasPermission]);
-  useEffect(() => { permissionsLoadingRef.current = permissionsLoading; }, [permissionsLoading]);
+  useEffect(() => {
+    permissionsLoadingRef.current = permissionsLoading;
+    if (!permissionsLoading) {
+      const pending = deferredNotices.current.splice(0);
+      for (const replay of pending) replay();
+    }
+  }, [permissionsLoading]);
   useEffect(() => { profileRef.current = profile; }, [profile]);
   useEffect(() => { refetchPermissionsRef.current = refetchPermissions; }, [refetchPermissions]);
   useEffect(() => { permissionBranchRef.current = permissionBranch; }, [permissionBranch]);
   const fetchInventoryRef = useRef(null);
   const accountReloadScheduledRef = useRef(false);
 
-  const addNotification = useCallback((event, data) => {
+  const addNotification = useCallback((event, data, receipt) => {
     const factory = EVENT_MAP[event];
     if (!factory) return;
 
+    const settings = getStaffSettings();
+    const moduleKey = ({
+      'appointment:submitted': 'appointments',
+      'medicine:request:new': 'inventory',
+      'updateTicket': 'emr',
+      'document:submitted': 'documents',
+      accountUpdated: 'roleManagement',
+    })[event] ?? (event.startsWith('healthchat:') ? 'healthChat' : 'general');
+    if ((settings.moduleChannels?.[moduleKey]?.web ?? settings.channels?.web) === false) return;
     const notif = factory(data);
     const entry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      id: receipt?.notificationId ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       ...notif,
       time: new Date().toISOString(),
       unread: true,
     };
 
     setNotifications((prev) => {
+      if (prev.some(item => item.id === entry.id)) return prev;
       const next = [entry, ...prev].slice(0, MAX_NOTIFICATIONS);
       persistNotifications(next);
       return next;
@@ -463,12 +481,20 @@ export function StaffNotificationProvider({ children }) {
 
       // Join the staff member's branch room so they receive branch-scoped events
       // (appointment:submitted, medicine:request:new, updateTicket)
-      service.emit('notification:join-branch', {});
+      const joinBranch = () => service.emit('notification:join-branch', {});
+      service.on('socket:connected', joinBranch);
+      joinBranch();
 
       // Subscribe to all staff notification events
       Object.keys(EVENT_MAP).forEach((event) => {
-        service.on(event, (data) => {
+        const handleEvent = (data, receipt) => {
           if (!isMounted) return;
+          if (EVENT_PERMISSION_MAP[event] && permissionsLoadingRef.current) {
+            return new Promise(resolve => {
+              if (deferredNotices.current.length >= 100) deferredNotices.current.shift()();
+              deferredNotices.current.push(() => resolve(!isMounted || permissionsLoadingRef.current ? false : handleEvent(data, receipt)));
+            });
+          }
 
           // Extra safety: enforce user-targeted scoping for account updates.
           if (event === 'accountUpdated') {
@@ -487,14 +513,12 @@ export function StaffNotificationProvider({ children }) {
           // avoid silently dropping valid notifications during the loading window.
           const requiredModule = EVENT_PERMISSION_MAP[event];
           if (requiredModule) {
-            if (permissionsLoadingRef.current) return; // defer until loaded
             if (!hasPermissionRef.current(requiredModule)) {
               console.log(`[NOTIFICATION] Dropping event "${event}" — no "${requiredModule}" permission`);
               return;
             }
           }
 
-          console.log(`[NOTIFICATION] Received event: ${event}`, data);
           let accountUpdateMessage = null;
           if (event === 'accountUpdated') {
             const currentRole = profileRef.current?.role ?? null;
@@ -527,7 +551,7 @@ export function StaffNotificationProvider({ children }) {
             }
           }
 
-          addNotification(event, accountUpdateMessage ? { ...data, _accountUpdateMessage: accountUpdateMessage } : data);
+          addNotification(event, accountUpdateMessage ? { ...data, _accountUpdateMessage: accountUpdateMessage } : data, receipt);
 
           if (event === 'accountUpdated') {
             showBanner({
@@ -553,14 +577,14 @@ export function StaffNotificationProvider({ children }) {
 
           const subs = subscribersRef.current[event];
           if (subs) subs.forEach((cb) => cb(data));
-        });
+        };
+        service.on(event, handleEvent);
       });
 
       // Auto-remove medicine request notifications when requests are completed
       ['medicine:request:dispensed', 'medicine:request:approved', 'medicine:request:rejected'].forEach((event) => {
         service.on(event, (data) => {
-          if (!isMounted) return;
-          console.log(`[NOTIFICATION] Medicine request completed: ${event}`, data);
+          if (!isMounted) return false;
           if (data?.requestId) {
             removeNotificationByRefId('medicine', data.requestId);
           }
@@ -568,8 +592,7 @@ export function StaffNotificationProvider({ children }) {
       });
 
       // Re-fetch inventory alerts immediately when any stock change occurs
-      service.on('inventory:stock-changed', (data) => {
-        console.log('[NOTIFICATION] Received inventory:stock-changed event:', data);
+      service.on('inventory:stock-changed', () => {
         if (!isMounted) {
           console.warn('[NOTIFICATION] Not mounted, ignoring event');
           return;
@@ -581,12 +604,14 @@ export function StaffNotificationProvider({ children }) {
           console.warn('[NOTIFICATION] fetchInventoryRef is null!');
         }
       });
+      service.receivePendingNotifications();
     };
 
     connect();
 
     return () => {
       isMounted = false;
+      for (const replay of deferredNotices.current.splice(0)) replay();
       if (socketRef.current) {
         socketRef.current.disconnect();
         socketRef.current = null;
@@ -647,8 +672,8 @@ export function StaffNotificationProvider({ children }) {
           persistSeenInventoryIds(pruned);
           return pruned;
         });
-      } catch (err) {
-        console.warn('[Inventory notifications] Failed to fetch:', err);
+      } catch {
+        console.warn('[Inventory notifications] Failed to fetch');
       }
     };
 

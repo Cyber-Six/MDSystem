@@ -40,42 +40,10 @@ async function pushPending(userId, event, data) {
       .exec();
 
     logger.debug(`[NOTIF] Queued "${event}" for offline user:${userId}`);
+    return true;
   } catch (err) {
     logger.error(`[NOTIF] Failed to queue "${event}" for user:${userId}:`, err.message);
-  }
-}
-
-/**
- * Atomically retrieve and delete all pending notifications for a user.
- * Uses MULTI/EXEC so concurrent flushes (e.g. user opens two tabs simultaneously)
- * cannot result in double-delivery — only the first caller gets the list.
- *
- * @param {string} userId
- * @returns {Promise<Array<{ id: string, event: string, data: *, ts: number }>>}
- */
-async function flushPending(userId) {
-  const key = `notif:pending:${userId}`;
-
-  try {
-    const raw = await redis.lRangeDelKey(key);
-    if (!raw || raw.length === 0) return [];
-
-    const notifications = raw.map((item) => {
-      try {
-        return JSON.parse(item);
-      } catch {
-        return null;
-      }
-    }).filter(Boolean);
-
-    if (notifications.length > 0) {
-      logger.debug(`[NOTIF] Flushed ${notifications.length} pending notification(s) for user:${userId}`);
-    }
-
-    return notifications;
-  } catch (err) {
-    logger.error(`[NOTIF] Failed to flush pending notifications for user:${userId}:`, err.message);
-    return [];
+    return false;
   }
 }
 
@@ -95,7 +63,23 @@ async function getPendingCount(userId) {
   }
 }
 
-module.exports = { pushPending, flushPending, getPendingCount, savePushToken, getPushToken, deletePushToken };
+async function readPending(userId) {
+  const raw = await redis.lRangeKey(`notif:pending:${userId}`, 0, -1);
+  return raw.flatMap(entry => {
+    try {
+      const { id, event, data } = JSON.parse(entry);
+      return typeof id === 'string' && typeof event === 'string' ? [{ id, event, data, entry }] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+async function removePending(userId, entry) {
+  await redis.getClient().lRem(`notif:pending:${userId}`, 1, entry);
+}
+
+module.exports = { pushPending, readPending, removePending, getPendingCount, savePushToken, getPushToken, deletePushToken };
 
 // ── Expo Push Token Store ─────────────────────────────────────────────────────
 // Tokens are stored in Redis with a 30-day TTL.

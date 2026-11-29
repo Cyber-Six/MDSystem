@@ -23,13 +23,14 @@ test.each([null, [], [12, 13]])('delivers to valid recipients and tracks channel
   db.query.mockResolvedValueOnce({ rows: [{"id":1}] })
     .mockResolvedValueOnce({ rows: [{ userId: 12, branch: 'Manila' }, { userId: 13, branch: 'Manila' }] })
     .mockResolvedValueOnce({ rows: recipients ? [{ first_name: 'Test', last_name: 'Staff' }] : [] });
-  notifyUsers.mockResolvedValue({ delivered: ['12'], queued: ['13'] });
+  notifyUsers.mockResolvedValue({ delivered: ['12'], queued: ['13'], suppressed: [], unconfirmed: [], methodsByUser: { 12: ['socket'], 13: ['pending'] } });
   const result = await notifyStaffs(1, ' message ', recipients);
   expect(notifyUsers).toHaveBeenCalledWith(['12', '13'], 'admin:notification', expect.objectContaining({ id: 'notif_admin_notification-id', message: 'message', from: 1 }));
-  expect(trackNotification.mock.calls).toEqual([['notif_admin_notification-id', '12', 1, 'socket'], ['notif_admin_notification-id', '13', 1, 'email']]);
+  expect(trackNotification.mock.calls).toEqual([['notif_admin_notification-id', '12', 1, 'socket'], ['notif_admin_notification-id', '13', 1, 'pending']]);
   expect(result).toEqual({ notificationId: 'notif_admin_notification-id', totalRecipients: 2, delivery: {
-    delivered: [{ userId: '12', deliveryMethod: 'socket', status: 'delivered' }],
-    queued: [{ userId: '13', deliveryMethod: 'email', status: 'queued' }],
+    delivered: [{ userId: '12', deliveryMethod: 'socket', deliveryMethods: ['socket'], status: 'delivered' }],
+    suppressed: [], unconfirmed: [],
+    queued: [{ userId: '13', deliveryMethod: 'pending', deliveryMethods: ['pending'], status: 'queued' }],
   } });
   if (recipients?.length) expect(db.query.mock.calls[1][1]).toEqual([['12', '13']]);
 });

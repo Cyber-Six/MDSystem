@@ -97,10 +97,10 @@ async function validateBatchesWithQuantity(items, location, res) {
   }
 }
 
-async function getPatientIdByRequestId(requestId) {
+async function getPatientIdByRequestId(requestId, allowedLocations) {
   const result = await db.query(
-    'SELECT "patientId" FROM "MedicineRequestLog" WHERE id = $1',
-    [requestId]
+    'SELECT "patientId" FROM "MedicineRequestLog" WHERE id = $1 AND location::text = ANY($2::text[])',
+    [requestId, allowedLocations]
   );
   return result.rows[0]?.patientId ?? null;
 }

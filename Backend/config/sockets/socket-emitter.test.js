@@ -6,8 +6,9 @@ jest.mock('./push-notification', () => ({ sendExpoPushNotification: jest.fn(), e
 jest.mock('./notification-preferences', () => ({ resolveChannelsForEvent: jest.fn() }));
 jest.mock('../query', () => ({ findEmailByUserId: jest.fn() }));
 jest.mock('./socket-server', () => ({ getIO: jest.fn() }));
-jest.mock('../../services/authorization/permit', () => ({ isMedicalAdmin: jest.fn(), isMedicalPermittedPatientBased: jest.fn(), permissions: {} }));
+jest.mock('../../services/authorization/permit', () => ({ getInventoryViewersForLocations: jest.fn(), isMedicalAdmin: jest.fn(), isMedicalPermittedPatientBased: jest.fn(), permissions: {} }));
 jest.mock('../../routes/health-chat/resolvers/wrapper/helper', () => ({ verifyPatientOwnsChat: jest.fn(), verifyMedicalAssignedToChat: jest.fn(), getPatientIdFromChatId: jest.fn() }));
+const { getInventoryViewersForLocations } = require('../../services/authorization/permit');
 const emitter = require('./socket-emitter');
 const { getIO } = require('./socket-server');
 const { isConnectedAnywhere } = require('./socket-store');
@@ -25,6 +26,7 @@ beforeEach(() => {
   getIO.mockReturnValue(io);
   resolveChannelsForEvent.mockResolvedValue({ web: true, email: false, emailFallback: true });
   isConnectedAnywhere.mockResolvedValue(true);
+  pushPending.mockResolvedValue(true);
   findEmailByUserId.mockResolvedValue('user@test.invalid');
 });
 test('targets users, rooms, roles, and broadcasts', () => {
@@ -48,6 +50,14 @@ test('returns false if socket IO is unavailable', async () => {
   expect(emitter.emitToRoom('room', 'event', {})).toBe(false);
   expect(emitter.emitToAll('event', {})).toBe(false);
   await expect(emitter.emitToUserWithAck(12, 'event', {})).resolves.toBe(false);
+});
+test('stock refresh reaches only current authorized viewers and contains no clinical data', async () => {
+  getInventoryViewersForLocations.mockResolvedValueOnce([12, 14]).mockResolvedValueOnce([]);
+  await emitter.emitInventoryStockChanged(['Casal']);
+  await emitter.emitInventoryStockChanged(['Casal']);
+  expect(getInventoryViewersForLocations).toHaveBeenCalledWith(['Casal']);
+  expect(io.to.mock.calls).toEqual([[['user:12', 'user:14']]]);
+  expect(io.emit.mock.calls).toEqual([['inventory:stock-changed', {}]]);
 });
 test.each([[[], false], [[{}], true]])('reports acknowledgements %j', async (responses, expected) => {
   io.emitWithAck.mockResolvedValue(responses);
@@ -135,5 +145,5 @@ test('handles missing recipient email and queue errors without losing socket del
 test('groups multi-user delivery results by outcome', async () => {
   resolveChannelsForEvent.mockImplementation(async id => id === 3 ? { web: false, email: false, emailFallback: false } : { web: true, email: false, emailFallback: false });
   isConnectedAnywhere.mockImplementation(async id => id === 1);
-  await expect(emitter.notifyUsers([1, 2, 3], 'event', {})).resolves.toEqual({ delivered: [1], queued: [2], suppressed: [3] });
+  await expect(emitter.notifyUsers([1, 2, 3], 'event', {})).resolves.toEqual({ delivered: [1], queued: [2], suppressed: [3], unconfirmed: [], methodsByUser: { 1: ['socket'], 2: ['pending'], 3: [] } });
 });

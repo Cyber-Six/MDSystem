@@ -1,0 +1,64 @@
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createSocketService } from '@mdsystem/core/services/socket-service';
+import { PatientNotificationProvider, usePatientNotifications } from './notification-context';
+
+jest.mock('@mdsystem/core/services/socket-service', () => ({ createSocketService: jest.fn() }));
+jest.mock('../../packages-core-adapter', () => ({
+  apiBaseUrlProvider: {},
+  tokenService: { TokenStorage: { getRefreshToken: () => localStorage.getItem('patient_refreshToken') } },
+}));
+jest.mock('../../context/settings-context.jsx', () => ({
+  __esModule: true,
+  default: require('react').createContext({
+    settings: { soundEnabled: false, channels: { web: false }, moduleChannels: { medicineRequests: { web: true } } },
+  }),
+  DEFAULT_SETTINGS: {},
+}));
+
+test('renders allowed notices and refreshes subscribers without sharing history across patient sessions', async () => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  const rootElement = document.createElement('div');
+  const root = createRoot(rootElement);
+  const listeners = new Map();
+  const noticeConsumer = jest.fn();
+  createSocketService.mockImplementation(() => ({
+    connect: async () => {},
+    disconnect: () => listeners.clear(),
+    on: (event, handler) => listeners.set(event, handler),
+    receivePendingNotifications: jest.fn(),
+  }));
+
+  function Consumer() {
+    const { notifications, subscribe } = usePatientNotifications();
+    React.useEffect(() => subscribe('document:archived', noticeConsumer), [subscribe]);
+    return notifications.map(notice => notice.title).join(', ');
+  }
+
+  const signIn = id => {
+    localStorage.setItem('patient_refreshToken', `${id}:device:token`);
+    window.dispatchEvent(new Event('mds:auth-changed'));
+  };
+
+  try {
+    sessionStorage.setItem('patient_notifications', JSON.stringify([{ title: 'Legacy notice' }]));
+    signIn('synthetic-first');
+    await act(async () => root.render(<PatientNotificationProvider><Consumer /></PatientNotificationProvider>));
+    expect(sessionStorage.getItem('patient_notifications')).toBeNull();
+
+    act(() => listeners.get('medicine:request:cancelled')({ requestId: 5 }, { notificationId: 'queued-5' }));
+    expect(rootElement.textContent).toBe('Medicine Request Cancelled');
+    act(() => listeners.get('document:archived')({ documentId: 6 }));
+    expect(noticeConsumer).toHaveBeenCalledWith({ documentId: 6 });
+    expect(rootElement.textContent).toBe('Medicine Request Cancelled');
+
+    await act(async () => signIn('synthetic-second'));
+    expect(rootElement.textContent).toBe('');
+    expect(sessionStorage.getItem('patient_notifications:synthetic-first')).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    sessionStorage.clear();
+    localStorage.clear();
+    delete global.IS_REACT_ACT_ENVIRONMENT;
+  }
+});

@@ -6,6 +6,7 @@ const { sendExpoPushNotification, eventToPushContent } = require('./push-notific
 const { resolveChannelsForEvent } = require('./notification-preferences');
 const query = require('../query');
 const {
+  getInventoryViewersForLocations,
   isMedicalAdmin,
   isMedicalPermittedPatientBased,
   permissions,
@@ -122,6 +123,15 @@ function emitToUser(userId, eventName, data) {
     logger.warn(`[SOCKET_EMIT] Not initialized, dropping: ${eventName} -> user:${userId}`);
     return false;
   }
+  if (eventName === 'accountUpdated') {
+    const obsoleteRooms = ['Arlegui', 'Casal', 'QuezonCity'].flatMap(location =>
+      ['appointments', 'records', 'inventory'].map(module => `branch:${location}:${module}`)
+    );
+    for (const branch of ['Manila', 'QuezonCity', 'Both']) {
+      obsoleteRooms.push(`role:${branch}::staff`, `notif:healthchat:${branch}`);
+    }
+    io.in(`user:${userId}`).socketsLeave(obsoleteRooms);
+  }
   io.to(`user:${userId}`).emit(eventName, data);
   logger.debug(`[SOCKET_EMIT] ${eventName} -> user:${userId}`);
   return true;
@@ -141,10 +151,18 @@ function emitToUsers(userIds, eventName, data) {
     logger.warn(`[SOCKET_EMIT] Not initialized, dropping: ${eventName} -> ${userIds.length} users`);
     return false;
   }
-  for (const userId of userIds) {
-    io.to(`user:${userId}`).emit(eventName, data);
-  }
+  for (const userId of userIds) emitToUser(userId, eventName, data);
   logger.debug(`[SOCKET_EMIT] ${eventName} -> ${userIds.length} users`);
+  return true;
+}
+
+async function emitInventoryStockChanged(locations) {
+  const io = getIO();
+  if (!io || !locations.length) return false;
+  // Recheck current grants even for sockets connected before a staff reassignment.
+  const viewers = await getInventoryViewersForLocations(locations);
+  if (!viewers.length) return false;
+  io.to(viewers.map(id => `user:${id}`)).emit('inventory:stock-changed', {});
   return true;
 }
 
@@ -339,37 +357,39 @@ function emitToRole(role, eventName, data) {
  * @param {*}      data
  * @param {{ email: string, title: string, message: string, notes?: string, ctaText?: string, ctaLink?: string } | null} [emailNotif]
  * @param {{ forceEmail?: boolean, skipEmail?: boolean }} [options]
- * @returns {Promise<'delivered'|'queued'|'suppressed'>}
+ * @returns {Promise<string|{status: string, deliveryMethods: string[]}>}
  */
 async function notifyUser(userId, eventName, data, emailNotif = null, options = {}) {
   const forceEmail = options?.forceEmail === true;
   const skipEmail = options?.skipEmail === true;
+  const deliveryMethods = [];
+  const outcome = status => options?.detailed ? { status, deliveryMethods } : status;
 
   // ── Resolve channel preferences for this event ────────────────────────────
   let channelPrefs;
   try {
-    channelPrefs = await resolveChannelsForEvent(userId, eventName);
+    channelPrefs = await resolveChannelsForEvent(userId, eventName, options?.moduleKey);
   } catch (err) {
     logger.warn(`[NOTIF] Failed to resolve channel prefs for user:${userId}, using defaults: ${err.message}`);
     channelPrefs = { web: true, email: false, emailFallback: true };
   }
 
   // If both web and all email channels are off, suppress entirely
-  if (!channelPrefs.web && !channelPrefs.email && !channelPrefs.emailFallback) {
+  if (!forceEmail && !channelPrefs.web && !channelPrefs.email && !channelPrefs.emailFallback) {
     logger.debug(`[NOTIF] Suppressed "${eventName}" for user:${userId} — all channels disabled`);
-    return 'suppressed';
+    return outcome('suppressed');
   }
 
   const online = await isConnectedAnywhere(userId);
 
   // ── Web delivery (socket) ─────────────────────────────────────────────────
   if (channelPrefs.web) {
-    if (online) {
-      emitToUser(userId, eventName, data);
+    if (online && emitToUser(userId, eventName, data)) {
+      deliveryMethods.push('socket');
       logger.debug(`[NOTIF] Delivered "${eventName}" to active user:${userId}`);
     } else {
       // Queue for delivery when user reconnects
-      await pushPending(userId, eventName, data);
+      if (await pushPending(userId, eventName, data)) deliveryMethods.push('pending');
       logger.debug(`[NOTIF] Queued "${eventName}" for offline user:${userId}`);
 
       // Send Expo remote push notification so the device receives it even when app is killed
@@ -377,7 +397,7 @@ async function notifyUser(userId, eventName, data, emailNotif = null, options = 
       if (pushContent) {
         const pushToken = await getPushToken(String(userId));
         if (pushToken) {
-          await sendExpoPushNotification(
+          const pushAccepted = await sendExpoPushNotification(
             pushToken,
             pushContent.title,
             pushContent.body,
@@ -385,6 +405,7 @@ async function notifyUser(userId, eventName, data, emailNotif = null, options = 
             String(userId),
             pushContent.channelId,
           );
+          if (pushAccepted) deliveryMethods.push('push');
         }
       }
     }
@@ -419,6 +440,7 @@ async function notifyUser(userId, eventName, data, emailNotif = null, options = 
         } = resolveEmailContent(eventName, data, emailNotif, userId);
 
         await enqueueNotificationEmail(email, title, message, notes, ctaText, ctaLink);
+        deliveryMethods.push('email');
         logger.debug(`[NOTIF] Enqueued email for user:${userId} (${channelPrefs.email ? 'always' : 'fallback'}) with subject:"${title}"`);
       } else {
         logger.warn(`[NOTIF] No email found for user:${userId}, skipping email delivery`);
@@ -428,7 +450,8 @@ async function notifyUser(userId, eventName, data, emailNotif = null, options = 
     }
   }
 
-  return online && channelPrefs.web ? 'delivered' : 'queued';
+  if (deliveryMethods.includes('socket')) return outcome('delivered');
+  return outcome(deliveryMethods.length ? 'queued' : 'unconfirmed');
 }
 
 /**
@@ -439,18 +462,25 @@ async function notifyUser(userId, eventName, data, emailNotif = null, options = 
  * @param {*}        data
  * @param {{ email: string, title: string, message: string, notes?: string, ctaText?: string, ctaLink?: string } | null} [emailNotif]
  * @param {{ forceEmail?: boolean, skipEmail?: boolean }} [options]
- * @returns {Promise<{ delivered: string[], queued: string[], suppressed: string[] }>}
+ * @returns {Promise<{delivered: string[], queued: string[], suppressed: string[], unconfirmed: string[], methodsByUser: object}>}
  */
 async function notifyUsers(userIds, eventName, data, emailNotif = null, options = {}) {
   const results = await Promise.all(
-    userIds.map(async (userId) => ({ userId, result: await notifyUser(userId, eventName, data, emailNotif, options) }))
+    userIds.map(async userId => {
+      try {
+        return { userId, ...await notifyUser(userId, eventName, data, emailNotif, { ...options, detailed: true }) };
+      } catch {
+        return { userId, status: 'unconfirmed', deliveryMethods: [] };
+      }
+    })
   );
   return results.reduce(
-    (acc, { userId, result }) => {
-      acc[result].push(userId);
+    (acc, { userId, status, deliveryMethods }) => {
+      acc[status].push(userId);
+      acc.methodsByUser[userId] = deliveryMethods;
       return acc;
     },
-    { delivered: [], queued: [], suppressed: [] }
+    { delivered: [], queued: [], suppressed: [], unconfirmed: [], methodsByUser: {} }
   );
 }
 
@@ -494,6 +524,7 @@ async function emitToUserWithAck(userId, eventName, data, timeoutMs = Number(pro
 }
 
 module.exports = {
+  emitInventoryStockChanged,
   emitToUser,
   emitToUsers,
   emitToAll,

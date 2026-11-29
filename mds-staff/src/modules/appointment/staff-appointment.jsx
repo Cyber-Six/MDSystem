@@ -4,6 +4,7 @@ import AvailabilityManager from './components/availability-manager';
 import AppointmentDetailModal from './components/appointment-detail-modal';
 import PatientLookup from './components/patient-lookup';
 import { useStaffNotifications } from '../notification/notification-context';
+import { getStaffSettings } from '../../context/settings-context';
 import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
 import {
   STATUS,
@@ -80,6 +81,8 @@ const StaffAppointment = () => {
   useEffect(() => {
     const unsub = subscribe('appointment:submitted', (data) => {
       queueRef.current?.refresh();
+      const settings = getStaffSettings();
+      if ((settings.moduleChannels?.appointments?.web ?? settings.channels?.web) === false) return;
       showToast({
         type: 'info',
         title: 'New Appointment Request',
