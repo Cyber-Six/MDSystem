@@ -60,7 +60,6 @@ const Mutation = {
       await client.query('COMMIT');
       logger.info(`User ID ${user.id} updated ticket ID ${recordId} to status ${newStatus}`);
 
-<<<<<<< HEAD
       await db.setSystemAuditLog({
         eventType: "TICKET_STATUS_UPDATE",
         actorId: user.id,
@@ -71,8 +70,6 @@ const Mutation = {
         changedBy: "Medical"
       });
 
-=======
->>>>>>> origin/development
       return newStatus;
     } catch (error) {
       await client.query('ROLLBACK');
@@ -112,9 +109,8 @@ const Mutation = {
         args.input.year
       ]
     );
-<<<<<<< HEAD
     logger.debug("Upserted Student Profile:", result.rows[0]);
-    
+
     await db.setSystemAuditLog({
       eventType: "PROFILE_UPDATE",
       actorId: user.id,
@@ -124,8 +120,6 @@ const Mutation = {
       details: JSON.stringify({ programId: args.input.programId, year: args.input.year }),
       changedBy: "Medical"
     });
-=======
->>>>>>> origin/development
 
     return {...result.rows[0], id: recordId, archived_at: null};
   },
@@ -166,7 +160,6 @@ const Mutation = {
       ]
     );
 
-<<<<<<< HEAD
     await db.setSystemAuditLog({
       eventType: "PROFILE_UPDATE",
       actorId: user.id,
@@ -178,8 +171,6 @@ const Mutation = {
     });
 
     logger.debug("Upserted Employee Profile:", result.rows[0]);
-=======
->>>>>>> origin/development
     //return result.rows[0];
     return {...(args.input), id: recordId, archived_at: null};
   },
@@ -365,21 +356,17 @@ const Mutation = {
       ]
     );  
 
-<<<<<<< HEAD
     await db.setSystemAuditLog({
       eventType: "DENTAL_HISTORY_UPDATE",
       actorId: user.id,
       actorType: "Staff",
       targetId: recordId,
       action: "UPSERT_DENTAL_HISTORY",
-
       details: JSON.stringify({ seenByDentist: args.input.seenByDentist, lastDentalCleaning: args.input.lastDentalCleaning, purpose: args.input.purpose, lastVisitDate: args.input.lastVisitDate }),
       changedBy: "Medical"
     });
 
     logger.debug("Upserted Dental History:", result.rows[0]);
-=======
->>>>>>> origin/development
     return {...(args.input), id: recordId, archived_at: null};
   },
 
@@ -401,7 +388,6 @@ const Mutation = {
         ]
       );
 
-<<<<<<< HEAD
     await db.setSystemAuditLog({
       eventType: "OBGYN_HISTORY_UPDATE",
       actorId: user.id,
@@ -413,8 +399,6 @@ const Mutation = {
     });
 
     logger.debug("Upserted ObGynHistory:", result.rows[0]);
-=======
->>>>>>> origin/development
     return {...(args.input), id: recordId, archived_at: null};
   },
 
@@ -553,12 +537,10 @@ const Mutation = {
         else throw err;
       }
     }
-<<<<<<< HEAD
 
     await db.setSystemAuditLog({
       eventType: "ORAL_APPLIANCE_UPDATE",
       actorId: user.id,
-
       actorType: "Staff",
       targetId: recordId,
       action: "UPSERT_ORAL_APPLIANCE",
@@ -567,8 +549,6 @@ const Mutation = {
     });
 
     logger.warn("Inserted Oral Appliances:", inserted);
-=======
->>>>>>> origin/development
     return {
       id: recordId,
       appliances: inserted,
@@ -592,9 +572,8 @@ const Mutation = {
        RETURNING *;`,
       [recordId, firstNumber.id, secondNumber.id]
     );
-<<<<<<< HEAD
     logger.debug("Upserted Emergency Contact:", result.rows[0]);
-    
+
     await db.setSystemAuditLog({
       eventType: "EMERGENCY_CONTACT_UPDATE",
       actorId: user.id,
@@ -604,8 +583,6 @@ const Mutation = {
       details: JSON.stringify({ firstContact: firstNumber, secondContact: secondNumber }),
       changedBy: "Medical"
     });
-=======
->>>>>>> origin/development
 
     return {
       id: recordId,
