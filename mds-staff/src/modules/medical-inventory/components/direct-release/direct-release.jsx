@@ -16,6 +16,7 @@ import BatchSelectionModal from './batch-selection-modal';
  */
 const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allRequests = [] }) => {
   const { profile, isLoading: isProfileLoading } = useStaffProfile();
+  const patientSearchBranch = location === 'Arlegui' || location === 'Casal' ? 'Manila' : location === 'QuezonCity' ? 'QuezonCity' : null;
   const searchCacheRef = useRef(new Map());
   const latestSearchTokenRef = useRef(0);
   const isMountedRef = useRef(true);
@@ -84,16 +85,13 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
       return;
     }
 
-    // Profile must be loaded to know which branch the staff belongs to.
-    // Without it we cannot pass the correct branch param and the backend
-    // will return 403 regardless of what we send.
-    if (!profile?.branch) {
+    if (!profile?.branch || !patientSearchBranch) {
       setSearchResults([]);
       setIsSearching(false);
       return;
     }
 
-    const cacheKey = `${profile.branch}:${normalizedQuery}`;
+    const cacheKey = `${patientSearchBranch}:${normalizedQuery}`;
     const cached = searchCacheRef.current.get(cacheKey);
     if (cached) {
       setSearchResults(cached);
@@ -105,7 +103,7 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
 
     setIsSearching(true);
     try {
-      const patients = await searchPatientsForInventory(normalizedQuery, profile.branch);
+      const patients = await searchPatientsForInventory(normalizedQuery, patientSearchBranch);
       const formatted = patients.map((p) => ({
         id: p.id,
         name: p.name,
@@ -134,7 +132,7 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
         setIsSearching(false);
       }
     }
-  }, [profile?.branch]);
+  }, [profile?.branch, patientSearchBranch]);
 
   // Debounce search input to avoid one HTTP call per keystroke.
   useEffect(() => {
@@ -556,7 +554,7 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
                 <input
                   type="text"
                   placeholder={isProfileLoading ? 'Loading profile...' : 'Search patient by name, email, or ID...'}
-                  disabled={isProfileLoading || !profile?.branch}
+                  disabled={isProfileLoading || !profile?.branch || !patientSearchBranch}
                   value={searchInput}
                   onChange={(e) => {
                     setSearchInput(e.target.value);
