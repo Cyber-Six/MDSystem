@@ -1,5 +1,5 @@
 import { axiosRequest } from '../../../../packages-core-adapter';
-import { createImmunizationProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
+import { createImmunizationProfile, createOralApplianceProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
 import { changeUpdateVisionField, getUpdateVisionFields, updateVisionGradesValid } from '../update-vision';
 
 test.each(['StudentProfile', 'EmployeeProfile'])('preserves both sets of visual acuity grades for %s', async (__typename) => {
@@ -246,4 +246,22 @@ it('stops before record writes when a saved photo is unavailable', async () => {
   await expect(submitDentalUpdate({ upperTeethPhoto: { id: 'missing-photo' } })).rejects.toThrow('Please upload both teeth photos again');
   expect(axiosRequest.post).not.toHaveBeenCalled();
   expect(axiosRequest.mock.calls.every(([config]) => config.method === 'GET')).toBe(true);
+});
+
+
+test('round-trips multiple appliances and notes through a revision', async () => {
+  const appliances = [
+    { tagId: '6', status: 'Active', dateIssued: '2026-01-02', arch: 'Upper' },
+    { tagId: '7', status: 'Active', dateIssued: '2026-02-03', arch: 'Lower' },
+  ];
+  const request = jest.fn().mockResolvedValue({ createOralApplianceProfile: {} });
+  await createOralApplianceProfile({ oralAppliances: appliances, oralApplianceNotes: 'Synthetic note' }, request);
+  const { input } = request.mock.calls[0][1];
+  expect(input.appliances).toEqual(appliances);
+  const restored = await mapRevisionDataToFormData({ oralApplianceProfile: input });
+  expect(restored.oralAppliances).toEqual(appliances);
+  expect(restored.hasOralAppliances).toBe(true);
+  expect(restored.oralApplianceNotes).toBe('Synthetic note');
+  const legacy = await mapRevisionDataToFormData({ oralApplianceProfile: { appliances: [], otherDescription: 'Older custom appliance' } });
+  expect(legacy.hasOralAppliances).toBe(true);
 });

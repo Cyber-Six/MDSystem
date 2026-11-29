@@ -570,7 +570,7 @@ export async function mapRevisionDataToFormData(backendData, { stageExistingPhot
     formData.oralAppliances = [];
   }
   if (backendData.oralApplianceProfile) {
-    formData.hasOralAppliances = formData.oralAppliances.length > 0;
+    formData.hasOralAppliances = formData.oralAppliances.length > 0 || !!backendData.oralApplianceProfile.otherDescription;
   }
 
   formData.oralApplianceNotes = backendData.oralApplianceProfile?.notes || '';
