@@ -1008,14 +1008,14 @@ const Mutation = {
 
     // Build VALUES placeholders dynamically
     const values = appliances
-      .map((_, i) => `($${i * 4 + 1}, $${i * 4 + 2}, $${i * 4 + 3}, $${i * 4 + 4})`)
+      .map((_, i) => `($${i * 3 + 1}, $${i * 3 + 2}, $${i * 3 + 3})`)
       .join(", ");
 
-    // Flatten params [name, archable, description, created_by, ...]
-    const params = appliances.flatMap(a => [a.name, a.archable, a.description, user.id]);
+    // Flatten params [name, archable, description, ...]
+    const params = appliances.flatMap(a => [a.name, a.archable, a.description]);
 
     const query = `
-      INSERT INTO "oralApplianceCatalog" (name, archable, description, created_by)
+      INSERT INTO "oralApplianceCatalog" (name, archable, description)
       VALUES ${values}
       ON CONFLICT (name) DO NOTHING
       RETURNING *;
