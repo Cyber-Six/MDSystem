@@ -11,6 +11,22 @@ const helper = require('./helper.js');
 
 beforeEach(() => jest.clearAllMocks());
 
+test('bulk date cancellation uses the existing staff cancellation status', async () => {
+  const appointments = [{ id: 42, patientId: 9 }];
+  const client = {
+    query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: appointments, rowCount: 1 }),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValueOnce(client);
+  await expect(Mutation._cancelDateAppointments(null, {
+    schedulerId: 2, date: '2099-01-01', reason: 'Clinic closed',
+  }, { user: { id: 3 }, res: {} })).resolves.toEqual({ appointments, reason: 'Clinic closed' });
+  expect(client.query).toHaveBeenNthCalledWith(2, expect.stringContaining("SET status = 'CancelledByMedical'"),
+    ['Clinic closed', 3, 2, '2099-01-01']);
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+  expect(client.release).toHaveBeenCalledTimes(1);
+});
+
 test('lists open patient appointments with branch, patient type, paging, and decoded days', async () => {
   db.getUserBranch.mockResolvedValue('Manila'); db.getUserPatientType.mockResolvedValue('Student');
   db.query.mockResolvedValue({ rows: [{ id: 4, scheduleFlags: 1 }, { id: 5, scheduleFlags: 0 }] });

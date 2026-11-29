@@ -46,6 +46,53 @@ test('acknowledges queued notifications after processing and deduplicates a retr
   expect(ack.mock.calls).toEqual([[{ received: true }], [{ received: true }]]);
 });
 
+test.each([
+  ['declines delivery', () => false],
+  ['fails to process the notification', async () => { throw new Error('Storage unavailable'); }],
+])('retries a queued notification when its listener %s', async (_description, failDelivery) => {
+  const { service, socket, fire } = setup();
+  const ready = service.connect();
+  socket.connected = true;
+  fire('connect');
+  await ready;
+
+  const notice = { id: 'notice-2', event: 'appointment:responded', data: { status: 'Scheduled' } };
+  const handler = jest.fn().mockImplementationOnce(failDelivery);
+  const ack = jest.fn();
+  service.on(notice.event, handler);
+  service.receivePendingNotifications();
+
+  await fire('notification:pending', notice, ack);
+  expect(ack).not.toHaveBeenCalled();
+  fire('socket:connected');
+  expect(socket.emit.mock.calls).toEqual([
+    ['notification:pull-pending', {}],
+    ['notification:pull-pending', {}],
+  ]);
+  await fire('notification:pending', notice, ack);
+  expect(handler).toHaveBeenCalledTimes(2);
+  expect(ack).toHaveBeenCalledWith({ received: true });
+});
+
+test('ignores queued notifications with no listener or acknowledgement callback', async () => {
+  const { service, socket, fire } = setup();
+  const ready = service.connect();
+  socket.connected = true;
+  fire('connect');
+  await ready;
+  service.receivePendingNotifications();
+
+  const notice = { id: 'notice-3', event: 'appointment:responded', data: { status: 'Scheduled' } };
+  const ack = jest.fn();
+  await fire('notification:pending', notice, ack);
+  expect(ack).not.toHaveBeenCalled();
+
+  const handler = jest.fn();
+  service.on(notice.event, handler);
+  await fire('notification:pending', notice);
+  expect(handler).not.toHaveBeenCalled();
+});
+
 test('explicitly reconnects after middleware auth rejection and bounds failed recovery', async () => {
   const { service, socket, onAuthError, fire } = setup();
   const pending = service.connect();

@@ -2011,10 +2011,10 @@ const Mutation = {
     try {
       await client.query('BEGIN');
 
-      // Reject all Pending/Scheduled/InProgress slots for this date
+      // Keep staff cancellations distinct from rejected requests.
       const result = await client.query(
         `UPDATE "patientSlot" ps
-         SET status = 'Rejected', notes = $1, "approvedBy" = $2
+         SET status = 'CancelledByMedical', notes = $1, "approvedBy" = $2
          FROM "ScheduleDateEntity" sde
          WHERE sde.id = ps."slotEntityId"
            AND sde."slotId" = $3

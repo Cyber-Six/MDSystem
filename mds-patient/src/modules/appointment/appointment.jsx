@@ -127,13 +127,15 @@ const PatientAppointment = () => {
       if (!showAppointmentNotice()) return;
       const status = data?.status ?? 'Updated';
       const isApproved = status === 'Approved' || status === 'Scheduled';
-      const isRejected = status === 'Rejected' || status === 'Cancelled';
+      const isCancelled = status === 'Cancelled' || status === STATUS.CANCELLED_MEDICAL;
+      const isRejected = status === 'Rejected';
+      const description = isCancelled ? 'cancelled by staff' : isApproved ? 'confirmed' : status.toLowerCase();
       showToast({
-        type: isApproved ? 'success' : isRejected ? 'error' : 'info',
-        title: `Appointment ${isApproved ? 'Confirmed' : status === 'Rejected' ? 'Declined' : status}`,
+        type: isApproved ? 'success' : isRejected || isCancelled ? 'error' : 'info',
+        title: isCancelled ? 'Appointment cancelled by staff' : `Appointment ${isApproved ? 'Confirmed' : status === 'Rejected' ? 'Declined' : status}`,
         message: data?.notes
-          ? `Your appointment has been ${status.toLowerCase()}. Note: ${data.notes}`
-          : `Your appointment has been ${status.toLowerCase()}.`,
+          ? `Your appointment has been ${description}. Note: ${data.notes}`
+          : `Your appointment has been ${description}.`,
       });
     });
     const unsub2 = subscribe('appointment:attendance-recorded', () => {

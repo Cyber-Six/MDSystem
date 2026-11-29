@@ -8,6 +8,8 @@ import { ThemeProvider } from '../context/ThemeContext';
 import { AppointmentScreen } from '../screens/appointment/AppointmentScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 
+const mockReceivePendingNotifications = jest.fn();
+
 jest.mock('../core', () => ({
   axiosRequest: { post: jest.fn() },
   TokenStorage: {
@@ -22,7 +24,9 @@ jest.mock('@mdsystem/core/services/socket-service', () => ({
   createSocketService: () => ({
     connect: jest.fn().mockResolvedValue(undefined),
     disconnect: jest.fn(),
+    isConnected: jest.fn().mockReturnValue(true),
     on: jest.fn(),
+    receivePendingNotifications: mockReceivePendingNotifications,
   }),
 }));
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({}) }));
@@ -159,6 +163,7 @@ test('a patient signs in, books an appointment, and opens its push notification'
   });
   await waitFor(() => {
     expect(post).toHaveBeenCalledWith('/auth/push-token', { token: pushToken });
+    expect(mockReceivePendingNotifications).toHaveBeenCalled();
   });
   const [onResponse] = listener.mock.calls[0];
   act(() => {
