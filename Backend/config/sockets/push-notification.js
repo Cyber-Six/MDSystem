@@ -285,10 +285,12 @@ async function sendExpoPushNotification(pushToken, title, body, data = {}, userI
   };
 
   try {
+    let accepted = false;
     const chunks = expo.chunkPushNotifications([message]);
     for (const chunk of chunks) {
       const tickets = await expo.sendPushNotificationsAsync(chunk);
       for (const ticket of tickets) {
+        if (ticket.status === 'ok') accepted = true;
         if (ticket.status === 'error') {
           logger.warn(`[PUSH] Push ticket error: ${ticket.message}`);
           if (ticket.details?.error === 'DeviceNotRegistered') {
@@ -301,8 +303,10 @@ async function sendExpoPushNotification(pushToken, title, body, data = {}, userI
       }
     }
     logger.debug(`[PUSH] Sent push: "${title}" → ${pushToken.slice(0, 30)}...`);
+    return accepted;
   } catch (err) {
     logger.error(`[PUSH] Failed to send push notification: ${err.message}`);
+    return false;
   }
 }
 

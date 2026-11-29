@@ -137,7 +137,7 @@ const sendGraphQLPartial = async (query, variables = {}) => {
     variables,
   });
   if (response.data.errors) {
-    console.warn('[Inventory] Partial GraphQL errors in batched batch fetch:', response.data.errors.map((e) => e.message));
+    console.warn('[Inventory] Partial GraphQL errors in batched batch fetch');
   }
   return response.data.data ?? {};
 };

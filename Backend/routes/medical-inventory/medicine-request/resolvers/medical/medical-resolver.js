@@ -8,41 +8,32 @@ const { enqueueNotificationEmail } = require("../../../../../services/email/emai
 const { findEmailByUserId } = require("../../../../../config/query.js");
 const { getPatientIdByRequestId } = require("../wrapper/helper.js");
 
-// Returns allowed location strings for a given branch designation
-function getAllowedLocationsForBranch(branch) {
-  if (branch === 'Manila') return ['Arlegui', 'Casal'];
-  if (branch === 'QuezonCity') return ['QuezonCity'];
-  return ['Arlegui', 'Casal', 'QuezonCity'];
+async function getRequestLocations(user, res, location) {
+  const allowed = await permit.getAuthorizedInventoryLocations(user.id, permit.permissions.inventory_allow_manage_requests);
+  if (!allowed.length || (location && !allowed.includes(location))) {
+    throwGraphQLError(res).message("Unauthorized").status(401).throw();
+  }
+  return location ? [location] : allowed;
 }
 
 const Query = {
   getAvailableMedicine: async (_, args, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const staffBranch = await permit.getStaffBranch(user.id);
-    const allowedLocations = getAllowedLocationsForBranch(staffBranch);
-    if (args.location && !allowedLocations.includes(args.location)) {
-      logger.warn(`Staff ${user.id} attempted to access medicine at location ${args.location} outside their branch ${staffBranch}`);
-      throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    }
-    // Permission check: use the first allowed location as branch context if no specific location provided
-    const checkLocation = args.location || allowedLocations[0];
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.inventory_allow_manage_requests, checkLocation);
-    if (!isPermitted) {
-      logger.warn("Unauthorized medicine request view attempt by staff " + user.id);
-      throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    }
-    return await Wrapper.Query._getAvailableMedicine(_, args, { user, res });
+    const allowedLocations = await getRequestLocations(user, res, args.location);
+    return await Wrapper.Query._getAvailableMedicine(_, { ...args, allowedLocations }, { user, res });
   },
 
   getMedicineRequestById: async (_, args, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const patientId = await getPatientIdByRequestId(args.requestId);
+    const allowedLocations = await getRequestLocations(user, res);
+    const patientId = await getPatientIdByRequestId(args.requestId, allowedLocations);
+    if (patientId == null) return null;
     const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.inventory_allow_manage_requests, patientId, false);
     if (!isPermitted) {
       logger.warn("Unauthorized medicine request view attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
-    return await Wrapper.Query._getMedicineRequestById(_, args, { res });
+    return await Wrapper.Query._getMedicineRequestById(_, { ...args, patientId, allowedLocations }, { res });
   },
 
   getMedicineRequests: async (_, args, { user, res }) => {
@@ -52,31 +43,23 @@ const Query = {
       logger.warn("Unauthorized medicine request view attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
-    return await Wrapper.Query._getMedicineRequests(_, args, { res });
+    const allowedLocations = await getRequestLocations(user, res);
+    return await Wrapper.Query._getMedicineRequests(_, { ...args, allowedLocations }, { res });
   },
 
   getAllMedicineRequests: async (_, args, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const staffBranch = await permit.getStaffBranch(user.id);
-    const allowedLocations = getAllowedLocationsForBranch(staffBranch);
-    if (args.location && !allowedLocations.includes(args.location)) {
-      logger.warn(`Staff ${user.id} attempted to list medicine requests at location ${args.location} outside their branch ${staffBranch}`);
-      throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    }
-    const checkLocation = args.location || allowedLocations[0];
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.inventory_allow_manage_requests, checkLocation);
-    if (!isPermitted) {
-      logger.warn("Unauthorized medicine request list attempt by staff " + user.id);
-      throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    }
-    return await Wrapper.Query._getAllMedicineRequests(_, args, { res });
+    const allowedLocations = await getRequestLocations(user, res, args.location);
+    return await Wrapper.Query._getAllMedicineRequests(_, { ...args, allowedLocations }, { res });
   },
 };
 
 const Mutation = {
   setStatusMedicineRequest: async (_, { requestId, status, notes }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const patientId = await getPatientIdByRequestId(requestId);
+    const allowedLocations = await getRequestLocations(user, res);
+    const patientId = await getPatientIdByRequestId(requestId, allowedLocations);
+    if (patientId == null) throwGraphQLError(res).message("Medicine request not found").status(404).throw();
     const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.inventory_allow_manage_requests, patientId, false);
     if (!isPermitted) {
       logger.warn("Unauthorized medicine request status change attempt by staff " + user.id);
@@ -87,7 +70,7 @@ const Mutation = {
       throwGraphQLError(res).message("Invalid status. Must be Approved, Rejected, or Cancelled").status(400).throw();
     }
 
-    const result = await Wrapper.Mutation._setStatusMedicineRequest(_, { requestId, status, approvedBy: user.id, notes }, { user, res });
+    const result = await Wrapper.Mutation._setStatusMedicineRequest(_, { requestId, patientId, allowedLocations, status, approvedBy: user.id, notes }, { user, res });
     
     // Notify patient: uses notifyUser which respects channel preferences
     // and handles email fallback automatically based on user settings

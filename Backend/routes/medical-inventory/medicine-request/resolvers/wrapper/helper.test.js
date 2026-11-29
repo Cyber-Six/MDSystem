@@ -55,13 +55,13 @@ test('checks multiple medicine quantities only against the requested branch', as
 });
 test.each([[[], null], [[{ patientId: 7 }], 7], [[{ patientId: null }], null]])('looks up request ownership %j', async (rows, expected) => {
   db.query.mockResolvedValue({ rows });
-  await expect(helper.getPatientIdByRequestId(12)).resolves.toBe(expected);
-  expect(db.query).toHaveBeenCalledWith(expect.stringContaining('MedicineRequestLog'), [12]);
+  await expect(helper.getPatientIdByRequestId(12, ['Casal'])).resolves.toBe(expected);
+  expect(db.query).toHaveBeenCalledWith(expect.stringContaining('location::text = ANY($2::text[])'), [12, ['Casal']]);
 });
 test.each([
   ['hasActiveRequest', [8]], ['validateBatchAvailable', [2, 1]],
   ['validateBatchesAvailable', [[2]]], ['validateBatchesWithQuantity', [[{ batchId: 2, quantity: 1 }], 'Main']],
-  ['getPatientIdByRequestId', [12]],
+  ['getPatientIdByRequestId', [12, ['Casal']]],
 ])('%s propagates database errors', async (name, args) => {
   db.query.mockRejectedValue(new Error('database offline'));
   await expect(helper[name](...args, res)).rejects.toThrow('database offline');

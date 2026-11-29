@@ -94,8 +94,14 @@ function CharacterCount({ id, value, limit }) {
 
 function SendResult({ result }) {
   const isError = result?.type === 'error';
-  const counts = result?.details?.deliveryCounts;
-  const hasUnconfirmed = counts?.unconfirmed > 0;
+  const delivery = result?.details?.delivery;
+  const counts = result?.details?.deliveryCounts ?? {
+    delivered: delivery?.delivered?.length ?? 0,
+    queued: delivery?.queued?.length ?? 0,
+    suppressed: delivery?.suppressed?.length ?? 0,
+    unconfirmed: delivery?.unconfirmed?.length ?? 0,
+  };
+  const hasUnconfirmed = counts.unconfirmed > 0;
   return (
     <div aria-live="polite" aria-atomic="true">
       {result && (
@@ -111,7 +117,7 @@ function SendResult({ result }) {
             <p className="mb-0 font-semibold">{result.text}</p>
             {!isError && (
               <p className="mb-0 mt-1">
-                {counts?.delivered ?? result.details.delivery?.delivered?.length ?? 0} delivered immediately · {counts?.queued ?? result.details.delivery?.queued?.length ?? 0} queued
+                {counts.delivered} sent in app · {counts.queued} queued
                 {counts?.suppressed > 0 && ` · ${counts.suppressed} opted out`}
                 {hasUnconfirmed && ` · ${counts.unconfirmed} unconfirmed`}
               </p>
@@ -235,7 +241,7 @@ export default function SendNotificationView() {
         type: 'success',
         text: isGroup
           ? `Group notification processed for ${data.totalRecipients.toLocaleString()} ${group.profile.toLowerCase()}${plural}.`
-          : `Notification sent to ${data.totalRecipients} ${label}${plural}.`,
+          : `Notification processed for ${data.totalRecipients} ${label}${plural}.`,
         details: data,
       });
       setTitle('');

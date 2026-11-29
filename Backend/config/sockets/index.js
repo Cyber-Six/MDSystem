@@ -28,7 +28,7 @@
  */
 
 const { initSocket, getIO } = require('./socket-server');
-const { emitToUser, emitToUsers, emitToAll, emitToRoom, emitToRole, emitToUserWithAck, notifyUser, notifyUsers } = require('./socket-emitter');
+const { emitToUser, emitToUsers, emitInventoryStockChanged, emitToAll, emitToRoom, emitToRole, emitToUserWithAck, notifyUser, notifyUsers } = require('./socket-emitter');
 const { isConnected, getSocketIds, getConnectedCount, isConnectedAnywhere } = require('./socket-store');
 const { registerHandler, registerHandlers, getRegisteredEvents } = require('./socket-events');
 const { getPendingCount } = require('./notification-store');
@@ -41,6 +41,7 @@ module.exports = {
   // Emission (primary API for backend modules)
   emitToUser,
   emitToUsers,
+  emitInventoryStockChanged,
   emitToAll,
   emitToRoom,
   emitToRole,

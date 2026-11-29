@@ -36,7 +36,7 @@ const Query = {
 
   getMedicineRequestById: async (_, { requestId }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    return await Wrapper.Query._getMedicineRequestById(_, { requestId }, { user, res });
+    return await Wrapper.Query._getMedicineRequestById(_, { requestId, patientId: user.id }, { user, res });
   },
 
   getMedicineRequests: async (_, { patientId, offset, limit }, { user, res }) => {
@@ -56,7 +56,6 @@ const Query = {
 
 const Mutation = {
   createMedicineRequest: async (_, { input }, { user, res }) => {
-    console.log('[MEDICINE_REQUEST] 🔥 createMedicineRequest called by user:', user?.id);
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
 
     const hasPending = await hasActiveRequest(user.id, res);
@@ -97,40 +96,14 @@ const Mutation = {
 
     const result = await Wrapper.Mutation._createMedicineRequest(_, { patientId: user.id, input }, { user, res });
 
-    console.log('[MEDICINE_REQUEST] ✅ Request created, ID:', result.id);
-
-    // Notify medical staff at the patient's assigned branch only
     try {
-      const patientBranch = await db.getUserBranch(user.id);
-      
-      if (!patientBranch) {
-        console.warn('[MEDICINE_REQUEST] ⚠️  No branch assigned to patient:', user.id);
-        return result;
-      }
-
-      // Map branch to its locations
-      const BRANCH_TO_LOCATIONS = {
-        Manila: ['Arlegui', 'Casal'],
-        QuezonCity: ['QuezonCity'],
-        Both: ['Arlegui', 'Casal', 'QuezonCity'],
-      };
-
-      const locations = BRANCH_TO_LOCATIONS[patientBranch] || [patientBranch];
-      
-      console.log(`[MEDICINE_REQUEST] 🔍 Broadcasting to patient's branch (${patientBranch}): ${locations.join(', ')}`);
-      
-      locations.forEach(location => {
-        console.log(`[MEDICINE_REQUEST] Emitting to branch:${location}`);
-        emitToRoom(`branch:${location}:inventory`, 'medicine:request:new', {
-          requestId: result.id,
-          patientId: user.id,
-          location,
-        });
+      const location = result.location;
+      emitToRoom(`branch:${location}:inventory`, 'medicine:request:new', {
+        requestId: result.id,
+        location,
       });
-      
-      console.log('[MEDICINE_REQUEST] ✅ Broadcast complete');
-    } catch (notifErr) {
-      console.error('[MEDICINE_REQUEST] ❌ Broadcast failed:', notifErr);
+    } catch (error) {
+      logger.error('Failed to broadcast new medicine request');
     }
 
     return result;
@@ -155,7 +128,7 @@ const Mutation = {
 
     return await Wrapper.Mutation._setStatusMedicineRequest(
       _,
-      { requestId: pendingResult.rows[0].id, status: 'Cancelled', approvedBy: null, notes: null },
+      { requestId: pendingResult.rows[0].id, patientId: user.id, status: 'Cancelled', approvedBy: null, notes: null },
       { user, res },
     );
   },

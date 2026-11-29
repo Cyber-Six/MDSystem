@@ -15,9 +15,9 @@ beforeEach(() => { jest.clearAllMocks(); db.getUserBranch.mockResolvedValue('Man
 
 test('available medicine scopes staff and patient projections and respects pagination', async () => {
   db.query.mockResolvedValueOnce({ rows: [{ batchId: 1 }] }).mockResolvedValueOnce({ rows: [{ id: 2 }] });
-  expect(await Query._getAvailableMedicine(null, { location: 'Manila' }, ctx({ role: 'medical' }))).toEqual([{ batchId: 1 }]);
+  expect(await Query._getAvailableMedicine(null, { allowedLocations: ['Casal'] }, ctx({ role: 'medical' }))).toEqual([{ batchId: 1 }]);
   expect(db.query.mock.calls[0][0]).toContain('mb.id AS "batchId"');
-  expect(db.query.mock.calls[0][1]).toEqual(['Manila', 0, 20]);
+  expect(db.query.mock.calls[0][1]).toEqual([['Casal'], 0, 20]);
   expect(await Query._getAvailableMedicine(null, { location: null, offset: 3, limit: 4 }, ctx({ role: 'patient' }))).toEqual([{ id: 2 }]);
   expect(db.query.mock.calls[1][0]).toContain('SELECT DISTINCT ON (mi.id)');
   expect(db.query.mock.calls[1][1]).toEqual([null, 3, 4]);
@@ -31,7 +31,7 @@ test('request status and patient lists load named items, including empty lists a
   expect(db.query.mock.calls[0][1]).toEqual([6, 0, 20]);
   db.query.mockResolvedValueOnce({ rows: [] });
   expect(await Query._getMedicineRequests(null, { patientId: 6, offset: 1, limit: 2 }, ctx())).toEqual([]);
-  expect(db.query.mock.calls[3][1]).toEqual([6, 1, 2]);
+  expect(db.query.mock.calls[3][1]).toEqual([6, 1, 2, null]);
   db.query.mockResolvedValueOnce({ rows: [{ id: 3 }] }).mockResolvedValueOnce({ rows: [{ itemName: 'C' }] });
   expect(await Query._getMedicineRequests(null, { patientId: 6 }, ctx())).toEqual([{ id: 3, items: [{ itemName: 'C' }] }]);
   db.query.mockRejectedValueOnce(Error('offline'));
@@ -43,17 +43,21 @@ test('request status and patient lists load named items, including empty lists a
 
 test('ID and staff lists return named items, null or empty results, and propagate query failures', async () => {
   db.query.mockResolvedValueOnce({ rows: [] });
-  expect(await Query._getMedicineRequestById(null, { requestId: 8 }, ctx())).toBeNull();
+  expect(await Query._getMedicineRequestById(null, { requestId: 8, patientId: 6 }, ctx())).toBeNull();
+  expect(db.query.mock.calls[0][0]).toContain('AND mrl."patientId" = $2');
+  expect(db.query.mock.calls[0][1]).toEqual([8, 6, null]);
+  expect(db.query).toHaveBeenCalledTimes(1);
   db.query.mockResolvedValueOnce({ rows: [{ id: 8 }] }).mockResolvedValueOnce({ rows: [{ itemName: 'B' }] });
-  expect(await Query._getMedicineRequestById(null, { requestId: 8 }, ctx())).toEqual({ id: 8, items: [{ itemName: 'B' }] });
+  expect(await Query._getMedicineRequestById(null, { requestId: 8, patientId: 6 }, ctx())).toEqual({ id: 8, items: [{ itemName: 'B' }] });
   db.query.mockResolvedValueOnce({ rows: [{ id: 9 }] }).mockResolvedValueOnce({ rows: [] });
-  expect(await Query._getAllMedicineRequests(null, { location: 'Manila', status: 'Pending', offset: 2, limit: 3 }, ctx())).toEqual([{ id: 9, items: [] }]);
-  expect(db.query.mock.calls[3][1]).toEqual(['Manila', 'Pending', 2, 3]);
+  expect(await Query._getAllMedicineRequests(null, { allowedLocations: ['Arlegui', 'Casal'], status: 'Pending', offset: 2, limit: 3 }, ctx())).toEqual([{ id: 9, items: [] }]);
+  expect(db.query.mock.calls[3][1]).toEqual([['Arlegui', 'Casal'], 'Pending', 2, 3]);
+  expect(db.query.mock.calls[3][0]).toContain('mrl.location::text = ANY($1::text[])');
   db.query.mockResolvedValueOnce({ rows: [] });
   expect(await Query._getAllMedicineRequests(null, {}, ctx())).toEqual([]);
   expect(db.query.mock.calls[5][1]).toEqual([undefined, undefined, 0, 50]);
   db.query.mockRejectedValueOnce(Error('offline'));
-  await expect(Query._getMedicineRequestById(null, { requestId: 8 }, ctx())).rejects.toThrow('offline');
+  await expect(Query._getMedicineRequestById(null, { requestId: 8, patientId: 6 }, ctx())).rejects.toThrow('offline');
   db.query.mockRejectedValueOnce(Error('offline'));
   await expect(Query._getAllMedicineRequests(null, {}, ctx())).rejects.toThrow('offline');
 });
@@ -84,25 +88,27 @@ test('status transitions validate caller and allowed target statuses', async () 
   await expect(Mutation._setStatusMedicineRequest(null, { status: 'Approved' }, ctx(null))).rejects.toThrow('Unauthorized');
   await expect(Mutation._setStatusMedicineRequest(null, { status: 'Pending' }, ctx())).rejects.toThrow('Invalid status');
   const missing = makeClient([{ rows: [] }]); db.connect.mockResolvedValueOnce(missing);
-  await expect(Mutation._setStatusMedicineRequest(null, { requestId: 4, status: 'Approved' }, ctx())).rejects.toThrow('Medicine request not found');
+  await expect(Mutation._setStatusMedicineRequest(null, { requestId: 4, patientId: 6, status: 'Approved' }, ctx())).rejects.toThrow('Medicine request not found');
   expect(missing.release).toHaveBeenCalled();
   const denied = makeClient([{ rows: [{ status: 'Completed' }] }]); db.connect.mockResolvedValueOnce(denied);
-  await expect(Mutation._setStatusMedicineRequest(null, { requestId: 4, status: 'Approved' }, ctx())).rejects.toThrow('Cannot transition');
+  await expect(Mutation._setStatusMedicineRequest(null, { requestId: 4, patientId: 6, status: 'Approved' }, ctx())).rejects.toThrow('Cannot transition');
   expect(denied.release).toHaveBeenCalled();
 });
 
 test('status changes handle approval and patient cancellation with transaction cleanup', async () => {
   const approved = makeClient([{ rows: [{ status: 'Pending' }] }, { rows: [{ id: 4, status: 'Approved' }] }]); db.connect.mockResolvedValueOnce(approved);
   db.query.mockResolvedValueOnce({ rows: [{ itemName: 'A' }] });
-  expect(await Mutation._setStatusMedicineRequest(null, { requestId: 4, status: 'Approved', approvedBy: 5, notes: 'ready' }, ctx())).toEqual({ id: 4, status: 'Approved', items: [{ itemName: 'A' }] });
+  expect(await Mutation._setStatusMedicineRequest(null, { requestId: 4, patientId: 6, allowedLocations: ['Casal'], status: 'Approved', approvedBy: 5, notes: 'ready' }, ctx())).toEqual({ id: 4, status: 'Approved', items: [{ itemName: 'A' }] });
+  expect(approved.query.mock.calls[1][0]).toContain('location::text = ANY($3::text[])');
+  expect(approved.query.mock.calls[1][1]).toEqual([4, 6, ['Casal']]);
   expect(approved.query.mock.calls[2][1]).toEqual(['Approved', 5, 'ready', 4]);
   expect(approved.query).toHaveBeenCalledWith('COMMIT'); expect(approved.release).toHaveBeenCalled();
   const cancelled = makeClient([{ rows: [{ status: 'Approved' }] }, { rows: [{ id: 4, status: 'Cancelled' }] }]); db.connect.mockResolvedValueOnce(cancelled);
   db.query.mockResolvedValueOnce({ rows: [] });
-  expect(await Mutation._setStatusMedicineRequest(null, { requestId: 4, status: 'Cancelled', approvedBy: null, notes: null }, ctx())).toMatchObject({ status: 'Cancelled' });
+  expect(await Mutation._setStatusMedicineRequest(null, { requestId: 4, patientId: 6, status: 'Cancelled', approvedBy: null, notes: null }, ctx())).toMatchObject({ status: 'Cancelled' });
   expect(cancelled.query.mock.calls[2][1]).toEqual(['Cancelled', null, 4]);
   const failed = makeClient([{ rows: [{ status: 'Pending' }] }]); failed.query.mockRejectedValueOnce(Error('database down')); db.connect.mockResolvedValueOnce(failed);
-  await expect(Mutation._setStatusMedicineRequest(null, { requestId: 4, status: 'Rejected' }, ctx())).rejects.toThrow('Database error');
+  await expect(Mutation._setStatusMedicineRequest(null, { requestId: 4, patientId: 6, status: 'Rejected' }, ctx())).rejects.toThrow('Database error');
   expect(failed.query).toHaveBeenCalledWith('ROLLBACK'); expect(failed.release).toHaveBeenCalled();
 });
 
@@ -125,4 +131,19 @@ test('adding medicine requires a pending request, inserts each item and rolls ba
   const failed = makeClient([]); failed.query.mockRejectedValueOnce(Error('write failed')); db.connect.mockResolvedValueOnce(failed);
   await expect(Mutation._addMedicineToRequest(null, { requestId: 4, items: [{ medicineId: 2 }] }, ctx())).rejects.toThrow('Failed to add medicine to request');
   expect(failed.query).toHaveBeenCalledWith('ROLLBACK'); expect(failed.release).toHaveBeenCalled();
+});
+test('request detail uses the signed-in owner and returns the same absence for foreign and missing records', async () => {
+  const records = [{ id: 1, patientId: 6 }, { id: 2, patientId: 7 }];
+  db.query.mockImplementation(async (sql, [requestId, patientId]) => {
+    if (sql.includes('FROM "MedicineRequestEntity"')) return { rows: [] };
+    expect(sql).toMatch(/WHERE mrl\.id = \$1\s+AND mrl\."patientId" = \$2/);
+    return { rows: records.filter(row => row.id === requestId && row.patientId === patientId) };
+  });
+  for (const record of records) {
+    await expect(Query._getMedicineRequestById(null, { requestId: record.id, patientId: record.patientId }, ctx())).resolves.toMatchObject(record);
+  }
+  for (const requestId of [2, 3]) {
+    await expect(Query._getMedicineRequestById(null, { requestId, patientId: 6 }, ctx())).resolves.toBeNull();
+  }
+  db.query.mockReset();
 });

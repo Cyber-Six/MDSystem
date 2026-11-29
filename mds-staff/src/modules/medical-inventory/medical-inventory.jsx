@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import { readStockTransactions, saveStockTransactions } from './inventory-history-context.jsx';
 import InventoryDashboard from './components/inventory-dashboard/inventory-dashboard';
 import MedicalItemList from './components/medical-item/medical-item-list';
 import MedicalItemDetail from './components/medical-item/medical-item-detail';
@@ -91,20 +92,13 @@ const MedicalInventory = () => {
   const [batches, setBatches] = useState([]);
   const [requests, setRequests] = useState([]);
   const [isLoadingRequests, setIsLoadingRequests] = useState(false);
-  const [transactions, setTransactions] = useState(() => {
-    try {
-      const saved = localStorage.getItem('mds_inventory_transactions');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [transactions, setTransactions] = useState(readStockTransactions);
 
   const recordTransaction = useCallback((tx) => {
     setTransactions((prev) => {
       const txId = Math.max(...prev.map((t) => t.id), 0) + 1;
       const next = [{ ...tx, id: txId, issuedAt: new Date().toISOString() }, ...prev].slice(0, 200);
-      try { localStorage.setItem('mds_inventory_transactions', JSON.stringify(next)); } catch { /* ignore */ }
+      saveStockTransactions(next);
       return next;
     });
   }, []);
@@ -197,8 +191,8 @@ const MedicalInventory = () => {
             patientNameCacheRef.current[id] = name;
             patientNameMap[id] = name;
           }
-        } catch (err) {
-          console.warn('Failed to batch-fetch patient names:', err.message);
+        } catch {
+          console.warn('Failed to batch-fetch patient names');
           for (const id of uncachedIds) {
             patientNameMap[id] = patientNameMap[id] ?? `Patient #${id}`;
           }
@@ -598,7 +592,7 @@ const MedicalInventory = () => {
       // Auto-cancel stale requests on the backend (fire-and-forget)
       staleRequestIds.forEach(id => {
         setMedicineRequestStatus(id, 'Cancelled', 'Auto-cancelled: not picked up within 7 days')
-          .catch(err => console.warn('Auto-cancel backend call failed for request', id, err));
+          .catch(() => console.warn('Auto-cancel backend call failed'));
       });
       } catch (err) {
         setError(err.message || 'Failed to load medicine requests.');
@@ -626,7 +620,6 @@ const MedicalInventory = () => {
 
   // Handle new medicine request from patient (real-time via socket)
   const handleNewMedicineRequest = useCallback(async (data) => {
-    console.log('🔔 New medicine request received:', data);
     
     try {
       // Fetch the full request details
@@ -651,8 +644,8 @@ const MedicalInventory = () => {
         // Notification will be handled by the notification context which listens
         // to the 'medicine:request:new' event socket directly, so no need for modal here
       }
-    } catch (err) {
-      console.error('Failed to load new request details:', err);
+    } catch {
+      console.error('Failed to load new request details');
       // Still reload all requests as fallback
       loadAllMedicineRequests({ force: true });
     }
@@ -661,7 +654,6 @@ const MedicalInventory = () => {
   // Handle real-time status changes (e.g., patient cancels a request)
   // Updates local state immediately so reservation calculations stay accurate
   const handleRequestStatusChange = useCallback(async (data) => {
-    console.log('🔔 Request status changed:', data);
     const { requestId, status } = data || {};
     if (!requestId) return;
 
@@ -802,7 +794,6 @@ const MedicalInventory = () => {
 
   const handleDispense = async ({ request, quantity, allocation, notes }) => {
     const requestId = request?.id;
-    console.log('🔵 handleDispense called:', { requestId, quantity, allocation });
     
     if (!requestId) {
       console.error('❌ Missing requestId in dispense request');
@@ -896,7 +887,7 @@ const MedicalInventory = () => {
       setDispenseContext(null);
       showSuccess('Inventory Updated', 'Inventory updated successfully.', `Dispensed ${totalQty} units to ${req?.patientName || 'patient'} (Transaction #${txId}).`);
     } catch (err) {
-      console.error('❌ Dispense mutation failed:', err);
+      console.error('❌ Dispense mutation failed');
       setError(err.message || 'Failed to dispense medicine. Please try again.');
     }
   };
@@ -934,8 +925,8 @@ const MedicalInventory = () => {
 
     try {
       await setMedicineRequestStatus(requestId, 'Cancelled', 'Cancelled by staff');
-    } catch (err) {
-      console.warn('Failed to cancel request on backend:', err);
+    } catch {
+      console.warn('Failed to cancel request on backend');
       // Revert optimistic update if backend call fails
       if (prevApprovalData?.quantities) {
         saveApprovalToStorage(requestId, prevApprovalData.quantities);
@@ -1002,7 +993,7 @@ const MedicalInventory = () => {
       setActionType(null);
     } catch (err) {
       setError(err.message || `Failed to ${actionType} medicine request.`);
-      console.error(`Error ${actionType}ing medicine request:`, err);
+      console.error(`Error ${actionType}ing medicine request`);
     }
   };
 

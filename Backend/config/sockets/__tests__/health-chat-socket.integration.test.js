@@ -12,7 +12,7 @@ jest.mock('../../redis', () => ({
   setSessionRevocationHandler: jest.fn(),
 }));
 jest.mock('../socket-store', () => ({ trackConnection: jest.fn(), untrackConnection: jest.fn() }));
-jest.mock('../notification-store', () => ({ flushPending: jest.fn(async () => []) }));
+jest.mock('../notification-store', () => ({ readPending: jest.fn(async () => []), removePending: jest.fn() }));
 jest.mock('../notification-preferences', () => ({ resolveChannelsForEvent: jest.fn() }));
 jest.mock('../../../services/email/emailservice', () => ({ enqueueNotificationEmail: jest.fn() }));
 jest.mock('../push-notification', () => ({}));

@@ -20,22 +20,21 @@ async function validateBatchAvailable(batchId, res) {
   return batch;
 }
 
-async function validateBatchesWithQuantity(items, res) {
+async function validateBatchesWithQuantity(items, res, client, locations) {
   if (!Array.isArray(items) || items.length === 0) {
     throwGraphQLError(res).message("At least one medicine item is required").status(400).throw();
   }
 
   const batchIds = items.map(i => i.batchId);
-  const placeholders = batchIds.map((_, i) => `$${i + 1}`).join(', ');
-  const result = await db.query(
-    `SELECT mb.id, mb."expiryDate", mi.active,
-            COUNT(me.id) FILTER (WHERE me."transactionId" IS NULL) AS available
+  const result = await client.query(
+    `SELECT mb.id, mb."medicalItemId", mb.location, mb."expiryDate", mi.active,
+            (SELECT COUNT(*) FROM "MedicineEntity" me
+             WHERE me."batchId" = mb.id AND me."transactionId" IS NULL) AS available
      FROM "MedicineBatch" mb
      JOIN "MedicalItems" mi ON mi.id = mb."medicalItemId"
-     LEFT JOIN "MedicineEntity" me ON me."batchId" = mb.id
-     WHERE mb.id IN (${placeholders})
-     GROUP BY mb.id, mb."expiryDate", mi.active`,
-    batchIds,
+     WHERE mb.id = ANY($1::int[]) AND mb.location = ANY($2::"LocationDesignation"[])
+     ORDER BY mb.id FOR SHARE OF mb`,
+    [batchIds, locations],
   );
 
   const found = new Map(result.rows.map(r => [r.id, r]));
@@ -46,9 +45,10 @@ async function validateBatchesWithQuantity(items, res) {
     if (new Date(batch.expiryDate) <= new Date()) throwGraphQLError(res).message("Medicine batch has expired").status(400).throw();
     const available = parseInt(batch.available, 10);
     if (available < quantity) {
-      throwGraphQLError(res).message(`Only ${available} units available, requested ${quantity}`).status(400).throw();
+      throwGraphQLError(res).message(`Only ${available} unit${available === 1 ? '' : 's'} available, requested ${quantity}`).status(400).throw();
     }
   }
+  return found;
 }
 
 module.exports = { validateBatchAvailable, validateBatchesWithQuantity };

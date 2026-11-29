@@ -2042,7 +2042,7 @@ const Mutation = {
 
       await client.query('COMMIT');
 
-      return result.rowCount;
+      return { appointments: result.rows, reason: cancelReason };
     } catch (err) {
       await client.query('ROLLBACK');
       logger.error("Error in _cancelDateAppointments:", err);

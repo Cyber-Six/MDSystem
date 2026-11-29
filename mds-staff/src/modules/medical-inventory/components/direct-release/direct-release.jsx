@@ -4,6 +4,7 @@ import { issuePrescription } from '../../prescription-service';
 import { searchPatientsForInventory } from '../../services/inventory-patient-search';
 import { useStaffProfile } from '../../../../hooks/use-staff-profile';
 import { formatBatchDisplay } from '../../medical-inventory-service';
+import { useReleaseHistory } from '../../inventory-history-context.jsx';
 import BatchSelectionModal from './batch-selection-modal';
 
 /**
@@ -42,15 +43,8 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
   // Notes
   const [notes, setNotes] = useState('');
 
-  // History state - persisted to localStorage
-  const [history, setHistory] = useState(() => {
-    try {
-      const saved = localStorage.getItem('mds_direct_release_history');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [sessionHistory, setHistory] = useReleaseHistory();
+  const history = useMemo(() => sessionHistory.filter(record => record.branch === location), [sessionHistory, location]);
 
   // History pagination
   const [historyPage, setHistoryPage] = useState(1);
@@ -176,8 +170,8 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
           setMedicines(Array.isArray(availableMedicines) ? availableMedicines : []);
         }
         return availableMedicines;
-      } catch (err) {
-        console.error('Failed to load medicines:', err);
+      } catch {
+        console.error('Failed to load medicines');
         if (isMountedRef.current && requestToken === medicinesLoadTokenRef.current) {
           setMedicines([]);
           if (typeof onShowErrorRef.current === 'function') {
@@ -394,15 +388,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
         notes: notes || 'Direct release by staff (FEFO)',
       }));
 
-      setHistory((prev) => {
-        const updated = [...historyRecords, ...prev].slice(0, 100); // Keep last 100 records
-        try {
-          localStorage.setItem('mds_direct_release_history', JSON.stringify(updated));
-        } catch {
-          /* ignore */
-        }
-        return updated;
-      });
+      setHistory(prev => [...historyRecords, ...prev].slice(0, 100));
 
       // Reload available batches/quantities immediately after backend success.
       await loadMedicines();
@@ -418,7 +404,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
         await Promise.resolve(onRelease(result));
       }
     } catch (err) {
-      console.error('Release error:', err);
+      console.error('Direct release failed');
       onShowError(err.message || 'Failed to release medicine');
     } finally {
       releaseInFlightRef.current = false;
@@ -860,7 +846,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
         {/* Card Header */}
         <div className="bg-gradient-to-r from-neutral-50 to-neutral-100 dark:from-neutral-700 dark:to-neutral-700 px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
           <h3 className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Release History</h3>
-          <p className="text-[10px] text-secondary-500 dark:text-neutral-400 mt-0.5">{history.length} total releases</p>
+          <p className="text-[10px] text-secondary-500 dark:text-neutral-400 mt-0.5">{history.length} releases this session at this clinic</p>
         </div>
 
         {/* Card Body */}
