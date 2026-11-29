@@ -33,7 +33,7 @@ test('CORE-AUTH-01,02 rejects invalid credentials and OTP, then authenticates th
 test('CORE-AUTH-03 startup administrator can authenticate and open role management', async ({ page }) => {
   await signIn(page, staffUrl, process.env.E2E_ADMIN_EMAIL);
   await page.goto(`${staffUrl}/settings/roles`);
-  await expect(page.getByRole('main').getByRole('heading', { name: 'Administration', exact: true }))
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Management', exact: true }))
     .toBeVisible({ timeout: 20_000 });
 });
 
@@ -41,7 +41,7 @@ test('CORE-AUTH-04 branch staff authenticate but cannot access administrator rol
   await signIn(page, staffUrl, process.env.E2E_RESTRICTED_STAFF_EMAIL);
   await page.goto(`${staffUrl}/settings/roles`);
   await expect(page).toHaveURL(`${staffUrl}/`, { timeout: 20_000 });
-  await expect(page.getByRole('heading', { name: 'Administration' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Management' })).toHaveCount(0);
 });
 
 test('CORE-AUTH-05 unauthenticated staff deep links redirect to login', async ({ page }) => {
