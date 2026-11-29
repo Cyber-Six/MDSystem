@@ -4,6 +4,11 @@ import { getFileUrl } from '../health-chat-service';
 import { useAuthFile } from '../hooks/use-auth-file';
 import MediaLightbox from '../../../components/modals/MediaLightbox';
 
+const getStaffDisplayName = (sender) => {
+  const name = [sender?.firstName, sender?.lastName].filter(Boolean).join(' ').trim();
+  return name && !/^unknown(?:\s+user)?$/i.test(name) ? name : 'Medical Staff';
+};
+
 /**
  * MessageBubble — patient side
  * Warm & casual: amber sent bubbles, white received, friendly avatars
@@ -14,6 +19,10 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
   const isPatient = message.userType === 'Patient';
   const isSystem = message.promptType === 'system';
   const isFile = message.promptType === 'file';
+
+  if (isFile && message.documentId) {
+    return <GeneratedDocumentMessage message={message} formatTime={formatTime} />;
+  }
 
   // System event pill
   if (isSystem) {
@@ -37,9 +46,7 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
         formatTime={formatTime}
         isFirstInGroup={isFirstInGroup}
         isLastInGroup={isLastInGroup}
-        senderName={message.sender?.firstName
-          ? `${message.sender.firstName}${message.sender.lastName ? ' ' + message.sender.lastName : ''}`
-          : null}
+        senderName={getStaffDisplayName(message.sender)}
       />
     );
   }
@@ -66,9 +73,7 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
         {/* Sender label — only on first bubble of a staff group */}
         {!isPatient && isFirstInGroup && (
           <span className="text-[10px] font-medium mb-1 px-1 text-neutral-400 dark:text-neutral-500">
-            {message.sender?.firstName
-              ? `${message.sender.firstName}${message.sender.lastName ? ' ' + message.sender.lastName : ''}`
-              : 'Medical Staff'}
+            {getStaffDisplayName(message.sender)}
           </span>
         )}
 
@@ -243,5 +248,16 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
     </>
   );
 };
+
+function GeneratedDocumentMessage({ message, formatTime }) {
+  const { blobUrl, loading, error } = useAuthFile(getFileUrl(`document:${message.documentId}`));
+  return (
+    <div className="flex flex-col items-start mb-2">
+      {blobUrl ? <a href={blobUrl} target="_blank" rel="noreferrer" className="rounded-xl border px-4 py-3 text-sm text-primary-700 dark:text-primary-300">Open generated document</a>
+        : <span className="rounded-xl border px-4 py-3 text-sm text-neutral-500">{loading ? 'Loading document…' : error ? 'Document unavailable' : 'Document unavailable'}</span>}
+      <span className="text-[10px] mt-1 px-1 text-neutral-400">{formatTime(message.stamp)}</span>
+    </div>
+  );
+}
 
 export default React.memo(MessageBubble);

@@ -107,18 +107,22 @@ export const getMyTicket = async (chatId) => {
  * @param {number} offset - Pagination offset
  * @param {number} limit - Pagination limit
  */
-export const getTicketMessages = async (chatId, offset = 0, limit = 50) => {
+export const getTicketMessages = async (chatId, offsetOrBefore = 0, limit = 50) => {
+  const before = typeof offsetOrBefore === 'string' ? offsetOrBefore : null;
+  const offset = typeof offsetOrBefore === 'number' ? offsetOrBefore : 0;
   const query = `
-    query GetTicketMessages($chatId: ID!, $offset: Int, $limit: Int) {
-      getTicketMessages(chatId: $chatId, offset: $offset, limit: $limit) {
+    query GetTicketMessages($chatId: ID!, $offset: Int, $limit: Int, $before: String) {
+      getTicketMessages(chatId: $chatId, offset: $offset, limit: $limit, before: $before) {
         id
         consultationVirtualId
         text
         filename
+        documentId
         promptType
         userId
         userType
         stamp
+        cursor
         sender {
           id
           firstName
@@ -130,7 +134,7 @@ export const getTicketMessages = async (chatId, offset = 0, limit = 50) => {
     }
   `;
 
-  const data = await sendHealthChatRequest(query, { chatId, offset, limit });
+  const data = await sendHealthChatRequest(query, { chatId, offset, limit, before });
   return data.getTicketMessages;
 };
 
@@ -173,7 +177,15 @@ export const createTicket = async (purpose, notes = null) => {
  * @param {string|null} filename - File UUID (for file messages)
  * @param {string} promptType - Message type: 'text' or 'file'
  */
-export const sendMessage = async (chatId, text = null, filename = null, promptType = 'text') => {
+export const createMessageRequestId = () => globalThis.crypto.randomUUID();
+
+export const sendMessage = async (
+  chatId,
+  text = null,
+  filename = null,
+  promptType = 'text',
+  clientRequestId = createMessageRequestId(),
+) => {
   const mutation = `
     mutation SendPatientMessage($input: SendMessageInput!) {
       sendPatientMessage(input: $input) {
@@ -187,6 +199,7 @@ export const sendMessage = async (chatId, text = null, filename = null, promptTy
           userId
           userType
           stamp
+          cursor
           sender {
             id
             firstName
@@ -200,7 +213,7 @@ export const sendMessage = async (chatId, text = null, filename = null, promptTy
   `;
 
   const data = await sendHealthChatRequest(mutation, {
-    input: { chatId, text, filename, promptType }
+    input: { chatId, text, filename, promptType, clientRequestId }
   });
   return data.sendPatientMessage;
 };

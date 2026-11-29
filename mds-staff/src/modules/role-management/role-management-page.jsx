@@ -3,12 +3,13 @@ import RoleTemplates from './components/role-templates';
 import StaffAccounts from './components/staff-accounts';
 import AdminTransfer from './components/admin-transfer';
 import UserManagement from './components/user-management';
+import ServiceManagement from './components/service-management';
 import { usePermissions } from '../../context/permissions-context';
 import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
 
 const ROLE_MANAGEMENT_MODULE_STORAGE_KEY = 'mds_staff_role_management_active_module';
 const ROLE_MANAGEMENT_SECTION_STORAGE_KEY = 'mds_staff_role_management_active_section';
-const ROLE_MANAGEMENT_MODULE_KEYS = ['roles', 'users'];
+const ROLE_MANAGEMENT_MODULE_KEYS = ['roles', 'users', 'services'];
 const ROLE_MANAGEMENT_SECTION_KEYS = ['staff', 'roles', 'transfer'];
 const isRoleManagementModule = (value) => ROLE_MANAGEMENT_MODULE_KEYS.includes(value);
 const isRoleManagementSection = (value) => ROLE_MANAGEMENT_SECTION_KEYS.includes(value);
@@ -42,6 +43,7 @@ const RoleManagementPage = () => {
   const modules = [
     { id: 'roles', label: 'Role Management', icon: 'shield' },
     { id: 'users', label: 'User Management', icon: 'users' },
+    { id: 'services', label: 'Service Management', icon: 'patients' },
   ];
 
   const sections = [
@@ -77,7 +79,7 @@ const RoleManagementPage = () => {
     <div className="space-y-3">
       <div>
         <div>
-          <h2 className="text-lg font-bold text-secondary-900 dark:text-white leading-none m-0">Administration</h2>
+          <h2 className="text-lg font-bold text-secondary-900 dark:text-white leading-none m-0">Management</h2>
           <p className="text-[11px] text-secondary-500 dark:text-neutral-400">Manage staff access, permissions, and patient account sessions</p>
         </div>
       </div>
@@ -136,6 +138,7 @@ const RoleManagementPage = () => {
           <UserManagement />
         </div>
       )}
+      {activeModule === 'services' && <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700 p-5"><ServiceManagement /></div>}
     </div>
   );
 };

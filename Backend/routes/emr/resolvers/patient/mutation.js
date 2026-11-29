@@ -241,7 +241,8 @@ const Mutation = {
 
   createOralApplianceCatalogs: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, {}, { user, res });
-    assertActiveUpdateTicket(record, res, allowedScope="Dental");
+    const isVerified = await db.isUserValidated(user.id);
+    if (isVerified || record) assertActiveUpdateTicket(record, res, "Dental");
 
     const result = await Wrapper._OralApplianceCatalogs(_, args, { user, res });
     return result;

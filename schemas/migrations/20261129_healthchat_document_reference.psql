@@ -1,0 +1,20 @@
+BEGIN;
+
+ALTER TABLE "HealthChatPrompt"
+  ADD COLUMN IF NOT EXISTS "documentId" integer;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'HealthChatPrompt_documentId_fkey'
+      AND conrelid = '"HealthChatPrompt"'::regclass
+  ) THEN
+    ALTER TABLE "HealthChatPrompt"
+      ADD CONSTRAINT "HealthChatPrompt_documentId_fkey"
+      FOREIGN KEY ("documentId") REFERENCES "PatientDocuments" (id)
+      ON DELETE SET NULL;
+  END IF;
+END $$;
+
+COMMIT;

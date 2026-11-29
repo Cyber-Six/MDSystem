@@ -2,7 +2,7 @@ jest.mock('multer', () => Object.assign(jest.fn(() => 'upload-middleware'), { me
 // file-type exposes ESM-only conditions; isolate the detector at the boundary.
 jest.mock('file-type', () => ({ fileTypeFromBuffer: jest.fn() }), { virtual: true });
 jest.mock('uuid', () => ({ v4: jest.fn(() => mockNewId) }));
-jest.mock('fs', () => ({ promises: Object.fromEntries(['mkdir', 'writeFile', 'readdir', 'unlink', 'rename'].map(key => [key, jest.fn()])) }));
+jest.mock('fs', () => ({ promises: Object.fromEntries(['mkdir', 'writeFile', 'readdir', 'unlink', 'rename', 'copyFile'].map(key => [key, jest.fn()])) }));
 jest.mock('./redis', () => ({ incrementMediaStagingCount: jest.fn(), decrementMediaStagingCount: jest.fn() }));
 jest.mock('../utils/logger', () => require('../test-support/fixtures.cjs').loggerMock());
 const path = require('path');
@@ -81,6 +81,16 @@ test('promotes a staged file preserving its extension', async () => {
   expect(redis.decrementMediaStagingCount).toHaveBeenCalledWith(12);
   await expect(media.promoteFile(12, missingId, 'documents')).rejects.toThrow('FILE_NOT_FOUND');
   await expect(media.promoteFile(12, stagedId, 'invalid')).rejects.toThrow('INVALID_TYPE');
+});
+test('copies a staged chat file without consuming it or changing staging quota', async () => {
+  fs.readdir.mockResolvedValue([`${stagedId}.pdf`]);
+  await expect(media.copyStagedFile(12, stagedId, 'eConsultation')).resolves.toBe(mockNewId);
+  expect(fs.copyFile).toHaveBeenCalledWith(
+    path.join(media.MEDIA_PATH.staging, '12', `${stagedId}.pdf`),
+    path.join(media.MEDIA_PATH.eConsultation, `${mockNewId}.pdf`),
+  );
+  expect(fs.unlink).not.toHaveBeenCalled();
+  expect(redis.decrementMediaStagingCount).not.toHaveBeenCalled();
 });
 test('treats a missing owner directory as a missing staged file', async () => {
   fs.readdir.mockRejectedValue(Object.assign(new Error('missing directory'), { code: 'ENOENT' }));

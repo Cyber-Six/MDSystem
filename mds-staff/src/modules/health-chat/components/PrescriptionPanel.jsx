@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { X, Plus, Trash2, Loader2, CheckCircle, AlertCircle, FileText, Download } from 'lucide-react';
-import { generatePrescription, downloadDocumentBlob } from '../prescription-document-service';
+import { generatePrescription, downloadDocumentBlob, attachGeneratedDocumentToChat } from '../prescription-document-service';
 
 const FREQUENCY_OPTIONS = [
   'OD (Once daily)',
@@ -59,6 +59,8 @@ const PrescriptionPanel = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
+  const [attachmentWarning, setAttachmentWarning] = useState(false);
+  const [attachmentRetrying, setAttachmentRetrying] = useState(false);
   const [pdfUrl, setPdfUrl] = useState(null);
   const [documentId, setDocumentId] = useState(null);
 
@@ -151,6 +153,7 @@ const PrescriptionPanel = ({
         chatId: activeTicketId || undefined,
       });
       setDocumentId(result.documentId);
+      setAttachmentWarning(Boolean(activeTicketId && result.healthChatAttachment && !result.healthChatAttachment.attached && !result.healthChatAttachment.alreadyAttached));
 
       // 2. Download the PDF as blob
       const pdfBlob = await downloadDocumentBlob(result.documentId);
@@ -214,10 +217,31 @@ const PrescriptionPanel = ({
             Prescription Generated
           </p>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 text-center max-w-[220px]">
-            {activeTicketId
-              ? 'The prescription PDF has been sent in the chat and saved to patient documents.'
-              : 'The prescription PDF has been saved to patient documents.'}
+            {attachmentWarning
+              ? 'The prescription was saved to patient documents, but it was not attached to this chat. Share the document from the patient record or retry the chat attachment.'
+              : activeTicketId
+                ? 'The prescription PDF has been sent in the chat and saved to patient documents.'
+                : 'The prescription PDF has been saved to patient documents.'}
           </p>
+          {attachmentWarning && activeTicketId && documentId && (
+            <button
+              disabled={attachmentRetrying}
+              onClick={async () => {
+                setAttachmentRetrying(true);
+                try {
+                  await attachGeneratedDocumentToChat(activeTicketId, documentId);
+                  setAttachmentWarning(false);
+                } catch {
+                  // Keep the retry action visible; the document remains in patient records.
+                } finally {
+                  setAttachmentRetrying(false);
+                }
+              }}
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-900 disabled:opacity-60"
+            >
+              {attachmentRetrying ? 'Retrying…' : 'Retry chat attachment'}
+            </button>
+          )}
           {pdfUrl && (
             <a
               href={pdfUrl}
@@ -241,6 +265,7 @@ const PrescriptionPanel = ({
                 setSpecialInstructions('');
                 setFollowUpDate('');
                 setError(null);
+                setAttachmentWarning(false);
               }}
               className="px-4 py-1.5 rounded-lg text-xs font-medium
                          text-neutral-600 dark:text-neutral-300

@@ -114,7 +114,7 @@ test('an admin role change grants the signed-in staff account announcement acces
     expect(result.createPermissionTemplate).toMatchObject({ ok: true, template: { label: role } });
 
     await admin.goto(`${staffUrl}/settings/roles`);
-    await expect(admin.getByRole('heading', { name: 'Administration' })).toBeVisible();
+    await expect(admin.getByRole('heading', { name: 'Management' })).toBeVisible();
     const account = admin.getByRole('row').filter({ hasText: email });
     await account.getByRole('button', { name: 'Nurse', exact: true }).click();
     await admin.getByRole('button', { name: role, exact: true }).click();

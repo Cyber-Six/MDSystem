@@ -1,0 +1,135 @@
+.record-review-sections {
+  @apply grid gap-4 sm:gap-5;
+}
+
+.record-review-empty {
+  @apply hidden rounded-xl border border-neutral-200 bg-white p-4 text-sm text-secondary-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300;
+}
+
+.record-review-sections:empty + .record-review-empty {
+  display: block;
+}
+
+.record-review-card {
+  @apply min-w-0 rounded-2xl border border-t-[3px] border-neutral-200 border-t-primary-500 bg-white px-4 py-3 dark:border-neutral-700 dark:border-t-primary-600 dark:bg-neutral-800 sm:px-6 sm:py-4;
+}
+
+.record-review-card-header {
+  @apply flex min-h-12 flex-wrap items-center justify-between gap-x-4 border-b-2 border-primary-400 pb-1 dark:border-primary-500;
+}
+
+.record-review-card-header h3 {
+  @apply m-0 py-2 text-lg font-semibold text-secondary-900 dark:text-neutral-100;
+}
+
+.record-review-card-body {
+  @apply flex min-w-0 flex-col gap-3 pt-3;
+}
+
+.record-review-edit {
+  @apply inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-primary-950 hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600 dark:text-primary-300 dark:hover:bg-primary-900/25 dark:focus-visible:outline-primary-300;
+}
+
+.record-review-group {
+  @apply min-w-0 rounded-lg border border-neutral-200 p-3 dark:border-neutral-700;
+}
+
+.record-review-group h4 {
+  @apply mb-2 mt-0 text-sm font-semibold text-primary-900 dark:text-primary-300;
+}
+
+.record-review-row {
+  @apply grid min-w-0 gap-x-4 gap-y-1 border-b border-neutral-200 py-2 text-sm leading-6 dark:border-neutral-600 sm:grid-cols-3;
+}
+
+.record-review-row dt {
+  @apply m-0 font-medium text-secondary-800 dark:text-neutral-100;
+}
+
+.record-review-row dd {
+  @apply m-0 min-w-0 whitespace-pre-wrap text-secondary-900 dark:text-neutral-100 sm:col-span-2;
+  overflow-wrap: anywhere;
+}
+
+.record-review-note {
+  @apply mb-0 mt-2 border-b border-neutral-200 pb-2 dark:border-neutral-600;
+}
+
+.record-review-note dt {
+  @apply text-xs font-semibold text-secondary-600 dark:text-neutral-300;
+}
+
+.record-review-note dd {
+  @apply m-0 mt-1 whitespace-pre-wrap text-sm leading-6 text-secondary-900 dark:text-neutral-100;
+  overflow-wrap: anywhere;
+}
+
+.record-review-chip {
+  @apply inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 rounded-full px-3 py-1.5 text-xs font-semibold;
+  overflow-wrap: anywhere;
+}
+
+.record-review-chip[data-tone='condition'] {
+  @apply bg-error-100 text-error-800 dark:bg-error-900/50 dark:text-error-200;
+}
+
+.record-review-allergies .record-review-chip[data-tone^='allergy-'] { border: 1px solid transparent; }
+.record-review-allergies .record-review-chip[data-tone='allergy-food'] { background: #fff1c2; color: #713f12; }
+.record-review-allergies .record-review-chip[data-tone='allergy-drug'] { background: #ffe1e2; color: #991b1b; }
+.record-review-allergies .record-review-chip[data-tone='allergy-environmental'] { background: #d9f4e5; color: #166534; }
+.record-review-allergies .record-review-chip[data-tone='allergy-other'],
+.record-review-allergies .record-review-chip[data-tone='allergy-unknown'] { background: #e8e4ff; color: #4c1d95; }
+.record-review-allergies .record-review-chip-detail { @apply font-normal; color: inherit; opacity: .82; }
+.record-review-allergies .record-review-chip[data-severity='mild'] { border-color: color-mix(in srgb, currentColor 25%, transparent); }
+.record-review-allergies .record-review-chip[data-severity='moderate'] { border-color: color-mix(in srgb, currentColor 55%, transparent); }
+.record-review-allergies .record-review-chip[data-severity='severe'] { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
+.record-review-allergies .record-review-chip[data-severity='unknown'] { border-style: dashed; border-color: color-mix(in srgb, currentColor 45%, transparent); }
+
+.record-review-allergies .record-review-note {
+  @apply mt-4;
+}
+
+.record-review-allergies .record-review-note dt {
+  @apply uppercase;
+}
+
+.record-review-chip[data-tone='vaccine'] {
+  @apply bg-success-100 text-success-800 dark:bg-success-900/50 dark:text-success-200;
+}
+
+.record-review-chip[data-tone='appliance'] {
+  @apply bg-accent-100 text-accent-800 dark:bg-accent-900/50 dark:text-accent-200;
+}
+
+.record-review-chip[data-tone='procedure'] {
+  @apply bg-warning-100 text-warning-800 dark:bg-warning-900/50 dark:text-warning-200;
+}
+
+.record-review-chip[data-tone='hospitalization'] {
+  background: #7f2929;
+  color: #fff1f1;
+}
+.record-review-chip[data-tone='hospitalization'] .record-review-chip-detail { color: inherit; opacity: .86; }
+
+.record-review-expandable-chip { @apply inline-flex max-w-full flex-wrap items-center gap-x-2 rounded-full px-3 py-1.5 text-left text-xs font-semibold; overflow-wrap: anywhere; transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 180ms ease; }
+.record-review-expandable-chip:focus-visible { @apply outline-none ring-2 ring-accent-400 ring-offset-2 ring-offset-secondary-900; }
+.record-review-expandable-chip:hover { transform: translateY(-1px); box-shadow: 0 3px 10px rgb(0 0 0 / 18%); }
+.record-review-expandable-chevron { @apply text-[10px] opacity-70; transition: transform 180ms ease; }
+.record-review-expandable-chip[aria-expanded='true'] .record-review-expandable-chevron { transform: rotate(45deg); }
+.record-review-expandable-detail { @apply basis-full pt-1 font-normal; animation: record-review-reveal 180ms ease both; }
+.record-review-expandable-chip--hospitalization { background: #7f2929; color: #fff1f1; }
+.record-review-expandable-chip--hospitalization:hover { background: #963737; }
+.record-review-expandable-chip--vaccine { background: #175c3b; color: #eafff2; }
+.record-review-expandable-chip--vaccine:hover { background: #20774c; }
+.record-review-expandable-chip--procedure { background: #793b1e; color: #fff2e8; }
+.record-review-expandable-chip--procedure:hover { background: #934c29; }
+@keyframes record-review-reveal { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .record-review-expandable-chip, .record-review-expandable-chevron, .record-review-expandable-detail { transition: none; animation: none; } }
+
+.record-review-chip[data-tone='medication'] {
+  @apply bg-accent-100 text-accent-800 dark:bg-accent-900/50 dark:text-accent-200;
+}
+
+.record-review-input {
+  @apply min-h-10 w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-base text-secondary-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-100 dark:focus-visible:outline-primary-300 sm:text-sm;
+}

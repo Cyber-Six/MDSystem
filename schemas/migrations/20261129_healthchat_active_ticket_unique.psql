@@ -1,0 +1,20 @@
+BEGIN;
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM "HealthChat"
+    WHERE "patientId" IS NOT NULL AND status IN ('Open', 'Ongoing')
+    GROUP BY "patientId"
+    HAVING COUNT(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Cannot enforce one active health chat per patient: duplicate active tickets exist. Resolve them before applying this migration.';
+  END IF;
+END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS "HealthChat_one_active_ticket_per_patient"
+  ON "HealthChat" ("patientId")
+  WHERE "patientId" IS NOT NULL AND status IN ('Open', 'Ongoing');
+
+COMMIT;
