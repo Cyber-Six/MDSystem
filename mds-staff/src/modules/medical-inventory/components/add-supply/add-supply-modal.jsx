@@ -1,9 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import { ITEM_CATEGORY, getDisplayLocation } from '../../medical-inventory-service';
 import ConfirmationModal from '../../../../components/modals/ConfirmationModal';
 
 const DOSAGE_UNITS = ['mg', 'g', 'mcg', 'ml', 'L', 'IU'];
 const SUPPLY_UNITS = ['pcs', 'box', 'pack', 'set', 'kit'];
+const MAX_GRAPHQL_INT = 2_147_483_647;
+
+const isPositiveInteger = (value) => {
+  const number = Number(value);
+  return Number.isInteger(number) && number > 0 && number <= MAX_GRAPHQL_INT;
+};
 
 // Helper to format date for display (remove time portion)
 const formatDateDisplay = (dateValue) => {
@@ -74,6 +80,8 @@ const isExpiryDateToday = (expiryDate) => {
  * @param {Function} onSave - Save handler
  */
 const AddSupplyModal = ({ itemId, items, allowedLocations = [], onClose, onSave }) => {
+  const formId = useId();
+  const submitInFlightRef = useRef(false);
   const [selectedItemId, setSelectedItemId] = useState(itemId || '');
   const [form, setForm] = useState({
     batchNumber: '',
@@ -96,6 +104,7 @@ const AddSupplyModal = ({ itemId, items, allowedLocations = [], onClose, onSave 
   const [saveAnother, setSaveAnother] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [submitSuccess, setSubmitSuccess] = useState('');
   const [showExpiryTodayModal, setShowExpiryTodayModal] = useState(false);
   const [touched, setTouched] = useState({});
 
@@ -105,11 +114,11 @@ const AddSupplyModal = ({ itemId, items, allowedLocations = [], onClose, onSave 
   // Validation helper: check required fields
   const validateForm = () => {
     const errors = [];
-    if (!selectedItemId) errors.push('Medical Item is required');
+    if (!selectedItem) errors.push('Medical Item is required');
     if (!form.batchNumber.trim()) errors.push('Batch / Lot Number is required');
-    if (!form.quantity) errors.push('Number of Units is required');
-    if (isMedicine && !form.dosageValue) errors.push('Dosage Value is required');
-    if (!form.location) errors.push('Clinic Location is required');
+    if (!isPositiveInteger(form.quantity)) errors.push('Quantity must be a positive whole number within the supported range');
+    if (isMedicine && !isPositiveInteger(form.dosageValue)) errors.push('Dosage must be a positive whole number within the supported range');
+    if (!allowedLocations.includes(form.location)) errors.push('Select an available clinic location');
     if (isMedicine && !form.expiryDate) errors.push('Expiry Date is required for medicine');
     // New validation: check if expiry date is in the past
     if (form.expiryDate && isExpiryDateInPast(form.expiryDate)) {
@@ -122,8 +131,8 @@ const AddSupplyModal = ({ itemId, items, allowedLocations = [], onClose, onSave 
   const hasFieldError = (field) => {
     if (!touched[field]) return false;
     if (field === 'batchNumber') return !form.batchNumber.trim();
-    if (field === 'quantity') return !form.quantity;
-    if (field === 'dosageValue') return !form.dosageValue;
+    if (field === 'quantity') return !isPositiveInteger(form.quantity);
+    if (field === 'dosageValue') return !isPositiveInteger(form.dosageValue);
     if (field === 'expiryDate') return isMedicine && !form.expiryDate;
     return false;
   };
@@ -131,12 +140,14 @@ const AddSupplyModal = ({ itemId, items, allowedLocations = [], onClose, onSave 
   const isMedicine = selectedItem?.category?.toLowerCase() === ITEM_CATEGORY.MEDICINE.toLowerCase();
 
   const resetForm = () => {
-    setForm({ batchNumber: '', expiryDate: '', quantity: '', dosageValue: '', dosageUnit: 'mg', unit: 'pcs', location: allowedLocations[0] || '', supplierName: '', notes: '' });
+    setForm({ batchNumber: '', expiryDate: '', quantity: '', dosageValue: '', dosageUnit: 'mg', unit: 'pcs', location: form.location, supplierName: '', notes: '' });
     setTouched({});
   };
 
   const handleSubmit = async (e) => {
-    if (e?.preventDefault) e.preventDefault();
+    e.preventDefault();
+    if (submitInFlightRef.current) return;
+    setSubmitSuccess('');
     
     // Mark all fields as touched to show validation errors
     setTouched({
@@ -163,8 +174,8 @@ const AddSupplyModal = ({ itemId, items, allowedLocations = [], onClose, onSave 
       medicalItemId: Number(selectedItemId),
       batchNumber: form.batchNumber.trim(),
       expiryDate: form.expiryDate || null,
-      quantity: parseInt(form.quantity),
-      dosageValue: isMedicine ? parseInt(form.dosageValue) : null,
+      quantity: Number(form.quantity),
+      dosageValue: isMedicine ? Number(form.dosageValue) : null,
       dosageUnit: form.dosageUnit,
       unit: form.unit,
       location: form.location,
@@ -173,14 +184,19 @@ const AddSupplyModal = ({ itemId, items, allowedLocations = [], onClose, onSave 
       receivedAt: new Date().toISOString().split('T')[0],
       isMedicine,
     };
+    submitInFlightRef.current = true;
     setSubmitting(true);
     setSubmitError('');
     try {
-      await onSave(batch);
-      if (saveAnother) resetForm();
+      await onSave(batch, { saveAnother });
+      if (saveAnother) {
+        resetForm();
+        setSubmitSuccess(`Batch ${batch.batchNumber} received (${batch.quantity} units).`);
+      }
     } catch (err) {
       setSubmitError(err.message || 'Failed to save. Please try again.');
     } finally {
+      submitInFlightRef.current = false;
       setSubmitting(false);
     }
   };
@@ -198,13 +214,13 @@ const AddSupplyModal = ({ itemId, items, allowedLocations = [], onClose, onSave 
               {selectedItem ? `Receiving batch for ${selectedItem.item_name} (${selectedItem.category})` : 'Record a new supply batch'}
             </p>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-lg transition-colors">
+          <button onClick={onClose} disabled={submitting} aria-label="Close receive supply" className="p-2 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-lg transition-colors">
             <svg className="w-4 h-4 text-secondary-500 dark:text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
 
         {/* Body */}
-        <form onSubmit={handleSubmit} className="p-4 space-y-3">
+        <form id={formId} onSubmit={handleSubmit} noValidate className="p-4 space-y-3">
           {/* Item selector (if not pre-set) */}
           {!itemId && (
             <div>
@@ -260,7 +276,7 @@ const AddSupplyModal = ({ itemId, items, allowedLocations = [], onClose, onSave 
               {hasFieldError('quantity') && (
                 <p className="mt-1 text-[10px] text-error-500 font-medium flex items-center gap-1">
                   <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1" clipRule="evenodd" /></svg>
-                  Quantity is required
+                  Enter a positive whole number
                 </p>
               )}
               {isMedicine && form.quantity && !hasFieldError('quantity') && (
@@ -292,7 +308,7 @@ const AddSupplyModal = ({ itemId, items, allowedLocations = [], onClose, onSave 
                 {hasFieldError('dosageValue') && (
                   <p className="mt-1 text-[10px] text-error-500 font-medium flex items-center gap-1">
                     <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1" clipRule="evenodd" /></svg>
-                    Dosage value is required
+                    Enter a positive whole number
                   </p>
                 )}
               </div>
@@ -376,21 +392,24 @@ const AddSupplyModal = ({ itemId, items, allowedLocations = [], onClose, onSave 
           </div>
 
           {submitError && (
-            <div className="px-3 py-2 bg-error-50 dark:bg-error-900/30 border border-error-200 dark:border-error-800 text-error-700 dark:text-error-400 text-xs rounded-lg">
+            <div role="alert" className="px-3 py-2 bg-error-50 dark:bg-error-900/30 border border-error-200 dark:border-error-800 text-error-700 dark:text-error-400 text-xs rounded-lg">
               {submitError}
             </div>
+          )}
+          {submitSuccess && (
+            <p role="status" className="text-xs text-success-700 dark:text-success-400">{submitSuccess}</p>
           )}
         </form>
 
         {/* Footer */}
         <div className="sticky bottom-0 bg-neutral-50 dark:bg-neutral-800/50 px-4 py-3 border-t border-neutral-200 dark:border-neutral-700 flex items-center justify-between gap-2">
           <label className="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" checked={saveAnother} onChange={(e) => setSaveAnother(e.target.checked)} className="rounded border-neutral-300 dark:border-neutral-600 text-primary-500 focus:ring-primary-500" />
+            <input type="checkbox" checked={saveAnother} disabled={submitting} onChange={(e) => setSaveAnother(e.target.checked)} className="rounded border-neutral-300 dark:border-neutral-600 text-primary-500 focus:ring-primary-500" />
             <span className="text-xs text-secondary-500 dark:text-neutral-400">Save & Add Another</span>
           </label>
           <div className="flex gap-2">
             <button onClick={onClose} disabled={submitting} className="px-4 py-2 text-sm font-medium text-secondary-700 dark:text-neutral-300 bg-white dark:bg-neutral-700 border border-neutral-300 dark:border-neutral-600 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-600 transition-colors disabled:opacity-50">Cancel</button>
-            <button onClick={handleSubmit} disabled={submitting} className="px-4 py-2 text-sm font-medium text-white bg-success-500 hover:bg-success-600 rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50">
+            <button type="submit" form={formId} disabled={submitting} className="px-4 py-2 text-sm font-medium text-white bg-success-500 hover:bg-success-600 rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50">
               {submitting
                 ? <><svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg> Saving...</>
                 : <><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg> Receive Supply</>
