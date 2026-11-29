@@ -395,7 +395,7 @@ export function HealthChatProvider({ children }) {
 
   // Keep selectedTicket/selectedConversation in sync with data (e.g., after refresh)
   useEffect(() => {
-    if (selectedPatientId && tickets.length > 0) {
+    if (selectedPatientId && !ticketsLoading) {
       const updatedTicket = tickets.find(t =>
         String(t.patientId) === String(selectedPatientId) ||
         String(t.id) === String(selectedPatientId)
@@ -434,7 +434,7 @@ export function HealthChatProvider({ children }) {
         setSelectedConversation(updatedConv);
       }
     }
-  }, [tickets, conversations, selectedPatientId]);
+  }, [tickets, conversations, selectedPatientId, ticketsLoading]);
 
   /**
    * Mark a patient conversation as read

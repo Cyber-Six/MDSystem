@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Check, Clock, User, AlertCircle, ArrowRightLeft } from 'lucide-react';
+import { X, Check, Clock, User, AlertCircle, ArrowRightLeft, ChevronLeft } from 'lucide-react';
 import { useHealthChat } from '../context/health-chat-context';
 import { useStaffProfile } from '../../../hooks/use-staff-profile';
 import { formatPatientName, getPatientInitials } from '../health-chat-service';
@@ -8,7 +8,7 @@ import TicketStatusBadge from './ticket-status-badge';
 import ConfirmModal from './confirm-modal';
 import TransferModal from './transfer-modal';
 
-export const ChatHeader = () => {
+export const ChatHeader = ({ onBack }) => {
   const { selectedTicket, activeTicketId, approveTicket, rejectTicket, closeTicket, transferTicket } = useHealthChat();
   const { profile } = useStaffProfile();
 
@@ -83,9 +83,17 @@ export const ChatHeader = () => {
       )}
 
       {/* Main header bar */}
-      <div className="flex items-center justify-between px-5 py-3 flex-shrink-0 bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-700">
+      <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 flex-shrink-0 bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-700">
         {/* Left — patient identity block */}
         <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back to conversations"
+            className="health-chat-mobile-back hidden flex-shrink-0 items-center justify-center w-10 h-10 rounded-xl text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
+          >
+            <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+          </button>
           {/* Initials avatar — centered against the two-line text block */}
           <div className="flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold self-center bg-primary-500 text-secondary-900">
             {getPatientInitials(patient)}
@@ -122,7 +130,7 @@ export const ChatHeader = () => {
         </div>
 
         {/* Right — action buttons */}
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="health-chat-header-actions flex items-center gap-2 flex-shrink-0">
           {isPending && (
             <>
               <button

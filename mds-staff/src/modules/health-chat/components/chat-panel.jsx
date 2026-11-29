@@ -21,6 +21,7 @@ const ChatPanel = ({ emitTyping }) => {
     selectedPatientId,
     selectedTicket,
     selectedConversation,
+    selectChat,
     messages,
     messagesLoading,
     setMessages,
@@ -262,7 +263,7 @@ const ChatPanel = ({ emitTyping }) => {
       className="flex-1 flex flex-col h-full min-h-0 min-w-0 overflow-hidden bg-white dark:bg-neutral-900"
     >
       {/* Header */}
-      <ChatHeader />
+      <ChatHeader onBack={() => selectChat(null)} />
 
       {/* Messages - only this div scrolls */}
       <div

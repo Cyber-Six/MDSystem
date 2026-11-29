@@ -474,7 +474,7 @@ const HealthChat = () => {
   const shouldShowCreateForm = !isInitializing && (!ticket || ['Closed', 'Expired'].includes(ticket?.status));
 
   return (
-    <div className="max-w-2xl mx-auto px-4 font-sans">
+    <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 font-sans">
 
       {/* ── Page Header ── */}
       <div className="relative rounded-2xl overflow-hidden mb-6 bg-primary-500">
@@ -715,7 +715,7 @@ const HealthChat = () => {
             />
 
             {/* Chat Interface */}
-            <div className="h-[600px] rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-700 shadow-lg bg-white dark:bg-neutral-900">
+            <div className="h-[68vh] max-h-[760px] min-h-[420px] rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-700 shadow-lg bg-white dark:bg-neutral-900">
               <ChatBox
                 messages={messages}
                 isLoading={isLoading}

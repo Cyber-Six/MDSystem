@@ -4,6 +4,11 @@ import { getFileUrl } from '../health-chat-service';
 import { useAuthFile } from '../hooks/use-auth-file';
 import MediaLightbox from '../../../components/modals/MediaLightbox';
 
+const getStaffDisplayName = (sender) => {
+  const name = [sender?.firstName, sender?.lastName].filter(Boolean).join(' ').trim();
+  return name && !/^unknown(?:\s+user)?$/i.test(name) ? name : 'Medical Staff';
+};
+
 /**
  * MessageBubble — patient side
  * Warm & casual: amber sent bubbles, white received, friendly avatars
@@ -37,9 +42,7 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
         formatTime={formatTime}
         isFirstInGroup={isFirstInGroup}
         isLastInGroup={isLastInGroup}
-        senderName={message.sender?.firstName
-          ? `${message.sender.firstName}${message.sender.lastName ? ' ' + message.sender.lastName : ''}`
-          : null}
+        senderName={getStaffDisplayName(message.sender)}
       />
     );
   }
@@ -66,9 +69,7 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
         {/* Sender label — only on first bubble of a staff group */}
         {!isPatient && isFirstInGroup && (
           <span className="text-[10px] font-medium mb-1 px-1 text-neutral-400 dark:text-neutral-500">
-            {message.sender?.firstName
-              ? `${message.sender.firstName}${message.sender.lastName ? ' ' + message.sender.lastName : ''}`
-              : 'Medical Staff'}
+            {getStaffDisplayName(message.sender)}
           </span>
         )}
 
