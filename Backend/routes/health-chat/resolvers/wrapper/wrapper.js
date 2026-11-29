@@ -174,6 +174,17 @@ async function recordHandoff(client, chatId, actorId, fromId, toId, action) {
 }
 
 async function emitHealthChatStaffEventByPatient(patientId, eventName, payload) {
+  let rooms;
+
+  try {
+    const patientBranch = await getPatientBranch(patientId);
+    rooms = getHealthChatRoomsByPatientBranch(patientBranch);
+  } catch (error) {
+    logger.error(`[HEALTHCHAT] Failed to resolve patient branch for socket routing: ${error.message}`);
+    rooms = HEALTH_CHAT_ROOMS_BY_PATIENT_BRANCH.Both;
+  }
+
+async function emitHealthChatStaffEventByPatient(patientId, eventName, payload) {
   await emitToAuthorizedHealthChatStaffByPatient(patientId, eventName, payload);
 }
 
