@@ -1214,6 +1214,7 @@ const MedicalInventory = () => {
                 </div>
 
                 <DirectRelease
+                  key={directReleaseLocation}
                   location={directReleaseLocation}
                   allRequests={requests}
                   onRelease={async (result) => {
