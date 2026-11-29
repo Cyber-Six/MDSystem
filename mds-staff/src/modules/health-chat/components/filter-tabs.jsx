@@ -1,6 +1,6 @@
 import React from 'react';
 import { Search, X } from 'lucide-react';
-import { useHealthChat } from '../context/health-chat-context';
+import { useHealthChat } from '../context/health-chat-store';
 
 const FilterTabs = () => {
   const { selectedFilters, updateSelectedFilters, searchTerm, setSearchTerm } = useHealthChat();

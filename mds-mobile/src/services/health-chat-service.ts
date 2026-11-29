@@ -8,6 +8,7 @@
 
 import { sendGraphQLRequest } from './graphql-client';
 import { axiosRequest } from '../core';
+import * as Crypto from 'expo-crypto';
 
 const ENDPOINT = '/healthchat/patient';
 
@@ -23,6 +24,8 @@ const isCredentialsIncompleteError = (error: any): boolean => {
 // ==================== TYPES ====================
 
 export type ChatStatus = 'Open' | 'Ongoing' | 'Closed' | 'Expired';
+
+export const createMessageRequestId = (): string => Crypto.randomUUID();
 
 export interface TicketUser {
   id: string;
@@ -52,10 +55,12 @@ export interface TicketMessage {
   consultationVirtualId: string;
   text?: string;
   filename?: string;
+  documentId?: number;
   promptType: string;
   userId: string;
   userType: string;
   stamp: string;
+  cursor?: string;
   sender?: TicketUser;
 }
 
@@ -149,20 +154,24 @@ export const getMyTicket = async (chatId: string): Promise<Ticket> => {
  */
 export const getTicketMessages = async (
   chatId: string,
-  offset = 0,
+  offsetOrBefore: number | string = 0,
   limit = 50
 ): Promise<TicketMessage[]> => {
+  const before = typeof offsetOrBefore === 'string' ? offsetOrBefore : null;
+  const offset = typeof offsetOrBefore === 'number' ? offsetOrBefore : 0;
   const query = `
-    query GetTicketMessages($chatId: ID!, $offset: Int, $limit: Int) {
-      getTicketMessages(chatId: $chatId, offset: $offset, limit: $limit) {
+    query GetTicketMessages($chatId: ID!, $offset: Int, $limit: Int, $before: String) {
+      getTicketMessages(chatId: $chatId, offset: $offset, limit: $limit, before: $before) {
         id
         consultationVirtualId
         text
         filename
+        documentId
         promptType
         userId
         userType
         stamp
+        cursor
         sender {
           id
           firstName
@@ -173,7 +182,7 @@ export const getTicketMessages = async (
     }
   `;
 
-  const data = await sendHealthChatRequest(query, { chatId, offset, limit });
+  const data = await sendHealthChatRequest(query, { chatId, offset, limit, before });
   return data.getTicketMessages;
 };
 
@@ -217,7 +226,8 @@ export const sendMessage = async (
   chatId: string,
   text: string | null = null,
   filename: string | null = null,
-  promptType: string = 'text'
+  promptType: string = 'text',
+  clientRequestId: string = createMessageRequestId(),
 ): Promise<{ success: boolean; message?: TicketMessage }> => {
   const mutation = `
     mutation SendPatientMessage($input: SendMessageInput!) {
@@ -232,6 +242,7 @@ export const sendMessage = async (
           userId
           userType
           stamp
+          cursor
           sender {
             id
             firstName
@@ -244,7 +255,7 @@ export const sendMessage = async (
   `;
 
   const data = await sendHealthChatRequest(mutation, {
-    input: { chatId, text, filename, promptType },
+    input: { chatId, text, filename, promptType, clientRequestId },
   });
   return data.sendPatientMessage;
 };

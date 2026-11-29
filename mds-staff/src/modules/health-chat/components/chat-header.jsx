@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, Check, Clock, User, AlertCircle, ArrowRightLeft, ChevronLeft } from 'lucide-react';
-import { useHealthChat } from '../context/health-chat-context';
+import { useHealthChat } from '../context/health-chat-store';
 import { useStaffProfile } from '../../../hooks/use-staff-profile';
 import { formatPatientName, getPatientInitials } from '../health-chat-service';
 import { formatBranchLabel } from '../../../utils/branch-utils';

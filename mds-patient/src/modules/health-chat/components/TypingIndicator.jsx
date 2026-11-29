@@ -9,7 +9,7 @@ const TypingIndicator = ({ isTyping, label = 'Medical Staff' }) => {
   if (!isTyping) return null;
 
   return (
-    <div className="flex gap-2.5 items-end mb-1">
+    <div className="flex gap-2.5 items-end mb-1" role="status" aria-label={`${label} is typing`}>
       {/* Staff avatar */}
       <div className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center bg-primary-500/15 border-[1.5px] border-primary-500/30">
         <Stethoscope className="w-3.5 h-3.5 text-primary-500" />

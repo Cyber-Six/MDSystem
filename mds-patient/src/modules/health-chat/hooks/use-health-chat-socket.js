@@ -87,6 +87,7 @@ export function useHealthChatSocket({
 
   // Connect socket once when shouldConnect becomes true, disconnect when false
   useEffect(() => {
+    const processedIds = processedMessageIds.current;
     if (!shouldConnect) {
       if (socketRef.current) {
         socketRef.current.disconnect();
@@ -223,7 +224,7 @@ export function useHealthChatSocket({
       if (socketRef.current === socketService) {
         socketRef.current = null;
       }
-      processedMessageIds.current.clear();
+      processedIds.clear();
     };
   }, [shouldConnect, joinCurrentRoom]);
 

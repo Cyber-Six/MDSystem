@@ -2,18 +2,28 @@ const mockRegisterHandlers = jest.fn();
 const mockVerifyPatientOwnsChat = jest.fn();
 const mockVerifyMedicalAssignedToChat = jest.fn();
 const mockIsMedicalAdmin = jest.fn();
+const mockIsMedicalPermittedPatientBased = jest.fn();
+const mockGetPatientIdFromChatId = jest.fn();
+const mockEmitToAuthorizedHealthChatRoom = jest.fn();
 
 jest.mock('../socket-events.js', () => ({
   registerHandlers: (...args) => mockRegisterHandlers(...args),
 }));
 
+jest.mock('../socket-emitter.js', () => ({
+  emitToAuthorizedHealthChatRoom: (...args) => mockEmitToAuthorizedHealthChatRoom(...args),
+}));
+
 jest.mock('../../../routes/health-chat/resolvers/wrapper/helper.js', () => ({
   verifyPatientOwnsChat: (...args) => mockVerifyPatientOwnsChat(...args),
   verifyMedicalAssignedToChat: (...args) => mockVerifyMedicalAssignedToChat(...args),
+  getPatientIdFromChatId: (...args) => mockGetPatientIdFromChatId(...args),
 }));
 
 jest.mock('../../../services/authorization/permit.js', () => ({
   isMedicalAdmin: (...args) => mockIsMedicalAdmin(...args),
+  isMedicalPermittedPatientBased: (...args) => mockIsMedicalPermittedPatientBased(...args),
+  permissions: { health_chat_allow_access: 'ALLOW_TO_ACCESS_HEALTH_CHAT' },
 }));
 
 jest.mock('../../../utils/logger', () => ({
@@ -47,6 +57,9 @@ describe('health-chat socket security', () => {
     mockVerifyPatientOwnsChat.mockReset();
     mockVerifyMedicalAssignedToChat.mockReset();
     mockIsMedicalAdmin.mockReset();
+    mockIsMedicalPermittedPatientBased.mockReset();
+    mockGetPatientIdFromChatId.mockReset();
+    mockEmitToAuthorizedHealthChatRoom.mockReset().mockResolvedValue(true);
   });
 
   test('denies join-room when patient does not own chat', async () => {
@@ -69,6 +82,8 @@ describe('health-chat socket security', () => {
     const ack = jest.fn();
 
     mockIsMedicalAdmin.mockResolvedValueOnce(false);
+    mockGetPatientIdFromChatId.mockResolvedValueOnce(321);
+    mockIsMedicalPermittedPatientBased.mockResolvedValueOnce(true);
     mockVerifyMedicalAssignedToChat.mockResolvedValueOnce(true);
 
     await handlers['healthchat:join-room'](socket, { chatId: 88 }, ack);
@@ -94,6 +109,7 @@ describe('health-chat socket security', () => {
     expect(patient.join).toHaveBeenCalledWith('healthchat:12');
 
     const admin = createSocket({ userId: '88', userRole: 'medical' });
+    mockGetPatientIdFromChatId.mockResolvedValueOnce(1);
     mockIsMedicalAdmin.mockResolvedValueOnce(true);
     await join(admin, { chatId: 13 }, jest.fn());
     expect(mockVerifyMedicalAssignedToChat).not.toHaveBeenCalled();
@@ -130,20 +146,20 @@ describe('health-chat socket security', () => {
     expect(socket.to).not.toHaveBeenCalled();
   });
 
-  test('allows typing when chat is already authorized on socket', async () => {
+  test('rechecks ownership before typing in a previously joined room', async () => {
     const socket = createSocket({ userId: '777', userRole: 'patient' });
     const ack = jest.fn();
     socket.data.authorizedHealthChats = new Set([42]);
+    mockVerifyPatientOwnsChat.mockResolvedValueOnce(true);
 
     await handlers['healthchat:typing'](socket, { chatId: '42', isTyping: true }, ack);
 
-    expect(socket.to).toHaveBeenCalledWith('healthchat:42');
-    expect(socket._toEmit).toHaveBeenCalledWith('healthchat:user-typing', {
+    expect(mockEmitToAuthorizedHealthChatRoom).toHaveBeenCalledWith(42, 'healthchat:user-typing', {
       chatId: 42,
       userId: '777',
       userType: 'Patient',
       isTyping: true,
-    });
+    }, { excludeSocketId: socket.id });
     expect(ack).toHaveBeenCalledWith({ success: true });
   });
 
@@ -153,12 +169,13 @@ describe('health-chat socket security', () => {
     mockVerifyPatientOwnsChat.mockResolvedValueOnce(true);
     await typing(patient, { chatId: '42' }, jest.fn());
     expect(patient.data.authorizedHealthChats.has(42)).toBe(true);
-    expect(patient._toEmit).toHaveBeenCalledWith('healthchat:user-typing', expect.objectContaining({ userType: 'Patient', isTyping: false }));
+    expect(mockEmitToAuthorizedHealthChatRoom).toHaveBeenCalledWith(42, 'healthchat:user-typing', expect.objectContaining({ userType: 'Patient', isTyping: false }), { excludeSocketId: patient.id });
 
     const medical = createSocket({ userId: '900', userRole: 'medical' });
+    mockGetPatientIdFromChatId.mockResolvedValueOnce(1);
     mockIsMedicalAdmin.mockResolvedValueOnce(true);
     await typing(medical, { chatId: 43, isTyping: 1 }, jest.fn());
-    expect(medical._toEmit).toHaveBeenCalledWith('healthchat:user-typing', expect.objectContaining({ userType: 'Medical', isTyping: true }));
+    expect(mockEmitToAuthorizedHealthChatRoom).toHaveBeenCalledWith(43, 'healthchat:user-typing', expect.objectContaining({ userType: 'Medical', isTyping: true }), { excludeSocketId: medical.id });
 
     const invalidUser = createSocket({ userId: '0', userRole: 'patient' });
     const denied = jest.fn();

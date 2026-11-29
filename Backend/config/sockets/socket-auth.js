@@ -39,6 +39,8 @@ function createAuthMiddleware() {
       const decoded = await authorizeSocket(socket);
       socket.userId = String(decoded.id);
       socket.userRole = decoded.role;
+      socket.data.userId = String(decoded.id);
+      socket.data.userRole = decoded.role;
       socket.sessionId = decoded.sid || null;
       socket.authTokenId = decoded.jti || null;
       socket.authExpiresAt = Number.isFinite(decoded.exp) ? decoded.exp * 1000 : null;

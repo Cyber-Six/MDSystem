@@ -11,7 +11,7 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { createSocketService } from '@mdsystem/core/services/socket-service';
 import { apiBaseUrlProvider, tokenService } from '../../../packages-core-adapter';
-import { useHealthChat } from '../context/health-chat-context';
+import { useHealthChat } from '../context/health-chat-store';
 import { useStaffNotifications } from '../../notification/notification-context';
 
 /**
@@ -26,6 +26,7 @@ export function useHealthChatSocket() {
   const branchJoinRetryTimeoutRef = useRef(null);
   const connectRetryTimeoutRef = useRef(null);
   const connectRetryAttemptRef = useRef(0);
+  const lastSynchronizedSocketIdRef = useRef(null);
   const lastTypingEmitRef = useRef(0);
   const joinedRoomsRef = useRef(new Set());
   const processedMessageIds = useRef(new Set());
@@ -40,6 +41,7 @@ export function useHealthChatSocket() {
     updateConversationForNewMessage,
     setUserTyping,
     refreshConversationList,
+    refreshMessages,
     setSocketError,
     markTicketClosed,
     tickets,
@@ -54,6 +56,7 @@ export function useHealthChatSocket() {
   const setUserTypingRef = useRef(setUserTyping);
   const setSocketErrorRef = useRef(setSocketError);
   const refreshConversationListRef = useRef(refreshConversationList);
+  const refreshMessagesRef = useRef(refreshMessages);
   const markTicketClosedRef = useRef(markTicketClosed);
   const ticketsRef = useRef(tickets);
   const updateTicketExpiresAtRef = useRef(updateTicketExpiresAt);
@@ -66,10 +69,11 @@ export function useHealthChatSocket() {
     setUserTypingRef.current = setUserTyping;
     setSocketErrorRef.current = setSocketError;
     refreshConversationListRef.current = refreshConversationList;
+    refreshMessagesRef.current = refreshMessages;
     markTicketClosedRef.current = markTicketClosed;
     ticketsRef.current = tickets;
     updateTicketExpiresAtRef.current = updateTicketExpiresAt;
-  }, [addMessage, addTicket, updateConversationForNewMessage, setUserTyping, setSocketError, refreshConversationList, markTicketClosed, tickets, updateTicketExpiresAt]);
+  }, [addMessage, addTicket, updateConversationForNewMessage, setUserTyping, setSocketError, refreshConversationList, refreshMessages, markTicketClosed, tickets, updateTicketExpiresAt]);
 
   // Check if selected chat is archived (should not receive typing events)
   const isArchived = selectedTicket && ['Closed', 'Expired'].includes(selectedTicket.status);
@@ -106,6 +110,9 @@ export function useHealthChatSocket() {
   useEffect(() => {
     let isMounted = true;
     let subscribedSocket = null;
+    const joinedRooms = joinedRoomsRef.current;
+    const processedIds = processedMessageIds.current;
+    const closedIds = closedChatIds.current;
 
     const socketService = createSocketService({
       getApiBaseUrl: apiBaseUrlProvider.getApiBaseUrl,
@@ -200,6 +207,15 @@ export function useHealthChatSocket() {
           setIsConnected(true);
           setSocketErrorRef.current(false);
           joinBranchRoom();
+          const socketId = socketService.getSocket()?.id;
+          if (socketId && lastSynchronizedSocketIdRef.current !== socketId) {
+            lastSynchronizedSocketIdRef.current = socketId;
+            // Events sent while this client was disconnected were not queued
+            // for staff accounts. Reload the current source of truth on each
+            // new Socket.IO session so an open chat catches up after reconnect.
+            refreshConversationListRef.current();
+            refreshMessagesRef.current();
+          }
           // A new connection has no room membership. Restore the currently active
           // ticket only; selection may have changed while the network was down.
           joinedRoomsRef.current.clear();
@@ -315,17 +331,13 @@ export function useHealthChatSocket() {
         });
 
         // Listen for ticket transferred away from current staff
-        socketService.on('healthchat:ticket-transferred', (data) => {
-          if (data?.chatId) {
-            refreshConversationListRef.current();
-          }
+        socketService.on('healthchat:ticket-transferred', () => {
+          refreshConversationListRef.current();
         });
 
         // Listen for ticket taken over by admin
-        socketService.on('healthchat:ticket-taken-over', (data) => {
-          if (data?.chatId) {
-            refreshConversationListRef.current();
-          }
+        socketService.on('healthchat:ticket-taken-over', () => {
+          refreshConversationListRef.current();
         });
       }).catch((err) => {
         if (!isMounted) return;
@@ -347,18 +359,18 @@ export function useHealthChatSocket() {
       clearConnectRetry();
       if (socketRef.current) {
         // Leave all joined rooms
-        joinedRoomsRef.current.forEach(roomId => {
+        joinedRooms.forEach(roomId => {
           socketRef.current.emit('healthchat:leave-room', { chatId: roomId });
         });
-        joinedRoomsRef.current.clear();
+        joinedRooms.clear();
         socketRef.current.disconnect();
         socketRef.current = null;
         setIsConnected(false);
       } else {
         socketService.disconnect();
       }
-      processedMessageIds.current.clear();
-      closedChatIds.current.clear();
+      processedIds.clear();
+      closedIds.clear();
     };
   }, []); // Empty dependency array - connect only once on mount
 
