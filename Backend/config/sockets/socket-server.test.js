@@ -4,7 +4,7 @@ jest.mock('../../utils/logger', () => require('../../test-support/fixtures.cjs')
 jest.mock('./socket-auth', () => ({ createAuthMiddleware: jest.fn(() => 'auth'), authorizeSocket: jest.fn(), protectSocketSession: jest.fn() }));
 jest.mock('./socket-store', () => ({ trackConnection: jest.fn(), untrackConnection: jest.fn() }));
 jest.mock('./socket-events', () => ({ bindHandlersToSocket: jest.fn() }));
-jest.mock('./notification-store', () => ({ flushPending: jest.fn() }));
+jest.mock('./notification-store', () => ({ readPending: jest.fn(), removePending: jest.fn() }));
 jest.mock('../redis', () => ({ getClient: jest.fn(), setSessionRevocationHandler: jest.fn() }));
 const { socketMock, withEnvironment } = require('../../test-support/fixtures.cjs');
 let restore;
@@ -17,13 +17,13 @@ test.each([false, true])('initializes socket lifecycle and offline delivery (pro
   const { Server } = require('socket.io');
   const redis = require('../redis');
   const store = require('./socket-store');
-  const { flushPending } = require('./notification-store');
+  const { readPending, removePending } = require('./notification-store');
   const server = require('./socket-server');
   const io = socketMock(); io.use = jest.fn(); io.adapter = jest.fn();
   Server.mockReturnValue(io);
   const pub = { connect: jest.fn() }, sub = { connect: jest.fn() };
   redis.getClient.mockReturnValue({ duplicate: jest.fn().mockReturnValueOnce(pub).mockReturnValueOnce(sub) });
-  flushPending.mockResolvedValue(production ? [] : [{ event: 'queued', data: { id: 2 } }]);
+  readPending.mockResolvedValue(production ? [] : [{ id: 'notice-2', event: 'queued', data: { id: 2 }, entry: 'entry' }]);
   if (production) {
     Object.assign(process.env, { NODE_ENV: 'production', SOCKET_CORS_ORIGIN: 'https://test.invalid', SOCKET_CORS_METHODS: 'GET,POST', SOCKET_PATH: '/ws' });
     pub.connect.mockRejectedValue(new Error('adapter unavailable'));
@@ -40,7 +40,16 @@ test.each([false, true])('initializes socket lifecycle and offline delivery (pro
   expect(store.trackConnection).toHaveBeenCalledWith('12', 'socket-test');
   expect(socket.join.mock.calls).toEqual([['user:12'], ['role:patient']]);
   expect(socket.emit).toHaveBeenCalledWith('socket:connected', { socketId: 'socket-test' });
-  if (!production) expect(socket.emit).toHaveBeenCalledWith('queued', { id: 2 });
+  expect(readPending).not.toHaveBeenCalled();
+  const emitWithAck = jest.fn().mockRejectedValueOnce(new Error('disconnected')).mockResolvedValueOnce({ received: true });
+  socket.timeout = jest.fn(() => ({ emitWithAck }));
+  await socket.handlers['notification:pull-pending']();
+  expect(removePending).not.toHaveBeenCalled();
+  if (!production) {
+    await socket.handlers['notification:pull-pending']();
+    expect(emitWithAck).toHaveBeenCalledWith('notification:pending', { id: 'notice-2', event: 'queued', data: { id: 2 } });
+    expect(removePending).toHaveBeenCalledWith('12', 'entry');
+  }
   await socket.handlers.disconnect('closed');
   expect(store.untrackConnection).toHaveBeenCalledWith('12', 'socket-test');
   socket.handlers.error(new Error('socket error'));
@@ -54,7 +63,7 @@ test('disconnects revoked JWT rooms across the Socket.IO adapter and guards the 
   const disconnectSockets = jest.fn(); io.in = jest.fn(() => ({ disconnectSockets }));
   Server.mockReturnValue(io);
   redis.getClient.mockReturnValue({ duplicate: () => ({ connect: jest.fn() }) });
-  require('./notification-store').flushPending.mockResolvedValue([]);
+  require('./notification-store').readPending.mockResolvedValue([]);
   await require('./socket-server').initSocket('server');
   const revoke = redis.setSessionRevocationHandler.mock.calls[0][0];
   revoke(['older-jwt', 'newer-jwt']);

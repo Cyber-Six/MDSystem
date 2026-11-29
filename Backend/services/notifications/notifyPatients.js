@@ -77,11 +77,9 @@ async function notifyPatientGroup(staffUserId, message, { profile, branch, expec
     const batch = rows.slice(start, start + GROUP_BATCH_SIZE);
     const results = await Promise.allSettled(batch.map(async ({ userId }) => {
       const id = String(userId);
-      const outcome = await notifyUser(id, 'staff:notification', data);
-      if (outcome === 'delivered' || outcome === 'queued') {
-        await trackNotification(notificationId, id, staffUserId, outcome === 'delivered' ? 'socket' : 'email');
-      }
-      return outcome;
+      const { status, deliveryMethods } = await notifyUser(id, 'staff:notification', data, null, { detailed: true });
+      if (deliveryMethods.length) await trackNotification(notificationId, id, staffUserId, deliveryMethods[0]);
+      return status;
     }));
     for (const result of results) {
       if (result.status === 'fulfilled') deliveryCounts[result.value]++;
@@ -203,15 +201,18 @@ async function notifyPatients(staffUserId, message, recipientIds = null, permiss
       deliveryDetails.delivered.push({
         userId,
         deliveryMethod: 'socket',
+        deliveryMethods: results.methodsByUser[userId],
         status: 'delivered'
       });
     }
 
     for (const userId of results.queued) {
-      await trackNotification(notificationId, userId, staffUserId, 'email');
+      const deliveryMethods = results.methodsByUser[userId];
+      await trackNotification(notificationId, userId, staffUserId, deliveryMethods[0]);
       deliveryDetails.queued.push({
         userId,
-        deliveryMethod: 'email',
+        deliveryMethod: deliveryMethods[0],
+        deliveryMethods,
         status: 'queued'
       });
     }
@@ -221,7 +222,7 @@ async function notifyPatients(staffUserId, message, recipientIds = null, permiss
     return {
       notificationId,
       totalRecipients: patientIds.length,
-      delivery: deliveryDetails
+      delivery: { ...deliveryDetails, suppressed: results.suppressed, unconfirmed: results.unconfirmed }
     };
   } catch (err) {
     logger.error(`[NOTIFY_PATIENTS] Error notifying patients: ${err.message}`);

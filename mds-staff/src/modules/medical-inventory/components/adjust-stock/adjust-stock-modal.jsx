@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 
 /**
  * Adjust Stock Modal — manual stock correction (add / subtract) with mandatory reason.
@@ -8,6 +8,8 @@ const AdjustStockModal = ({ batch, onClose, onAdjust }) => {
   const [quantity, setQuantity] = useState('');
   const [reason, setReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const submitInFlightRef = useRef(false);
 
   const qty = parseInt(quantity) || 0;
   const maxSubtract = batch.currentQuantity;
@@ -16,11 +18,16 @@ const AdjustStockModal = ({ batch, onClose, onAdjust }) => {
 
   const handleSubmit = async (e) => {
     e?.preventDefault();
-    if (!isValid || isSubmitting) return;
+    if (!isValid || submitInFlightRef.current) return;
+    submitInFlightRef.current = true;
     setIsSubmitting(true);
+    setSubmitError('');
     try {
       await onAdjust({ batchId: batch.id, medicalItemId: batch.medicalItemId, type, quantity: qty, reason });
+    } catch (error) {
+      setSubmitError(error.message || 'Failed to adjust stock.');
     } finally {
+      submitInFlightRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -34,7 +41,7 @@ const AdjustStockModal = ({ batch, onClose, onAdjust }) => {
             <h2 className="text-sm font-bold text-secondary-900 dark:text-white">Adjust Stock</h2>
             <p className="text-[11px] text-secondary-500 dark:text-neutral-400 leading-none mt-0.5">Manual stock correction for batch {batch.batchNumber}</p>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-lg transition-colors">
+          <button onClick={onClose} disabled={isSubmitting} aria-label="Close stock adjustment" className="p-2 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-lg transition-colors">
             <svg className="w-4 h-4 text-secondary-500 dark:text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
@@ -93,7 +100,7 @@ const AdjustStockModal = ({ batch, onClose, onAdjust }) => {
           </div>
 
           {/* Preview */}
-          {qty > 0 && reason.trim() && (
+          {isValid && (
             <div className={`p-3 rounded-lg border ${type === 'add' ? 'bg-success-50 dark:bg-success-900/20 border-success-200 dark:border-success-800' : 'bg-error-50 dark:bg-error-900/20 border-error-200 dark:border-error-800'}`}>
               <p className={`text-xs font-medium ${type === 'add' ? 'text-success-700 dark:text-success-400' : 'text-error-700 dark:text-error-400'}`}>Adjustment Preview</p>
               <div className="mt-1 flex items-center gap-2 text-xs text-secondary-600 dark:text-neutral-300">
@@ -105,11 +112,12 @@ const AdjustStockModal = ({ batch, onClose, onAdjust }) => {
               </div>
             </div>
           )}
+          {submitError && <p role="alert" className="text-xs text-error-600 dark:text-error-400">{submitError}</p>}
         </form>
 
         {/* Footer */}
         <div className="px-4 py-3 border-t border-neutral-200 dark:border-neutral-700 flex items-center justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-secondary-700 dark:text-neutral-300 bg-white dark:bg-neutral-700 border border-neutral-300 dark:border-neutral-600 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-600 transition-colors">Cancel</button>
+          <button onClick={onClose} disabled={isSubmitting} className="px-4 py-2 text-sm font-medium text-secondary-700 dark:text-neutral-300 bg-white dark:bg-neutral-700 border border-neutral-300 dark:border-neutral-600 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-600 transition-colors">Cancel</button>
           <button onClick={handleSubmit} disabled={!isValid || isSubmitting} className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors flex items-center gap-1.5 ${!isValid || isSubmitting ? 'bg-neutral-300 dark:bg-neutral-600 cursor-not-allowed' : (type === 'add' ? 'bg-success-500 hover:bg-success-600' : 'bg-error-500 hover:bg-error-600')}`}>
             {isSubmitting ? (
               <>

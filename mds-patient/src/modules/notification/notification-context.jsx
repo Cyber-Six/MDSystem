@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback, useSyncExternalStore } from 'react';
 import { createSocketService } from '@mdsystem/core/services/socket-service';
 import { apiBaseUrlProvider, tokenService } from '../../packages-core-adapter';
 import SettingsContext, { DEFAULT_SETTINGS as DEFAULT_PATIENT_SETTINGS } from '../../context/settings-context.jsx';
@@ -27,9 +27,11 @@ const EVENT_MAP = {
     type: 'chat',
     route: '/health-chat',
     title: 'New Message',
-    message: data?.message?.content
-      ? `Doctor: ${String(data.message.content).slice(0, 80)}`
-      : 'You have a new message from your doctor.',
+    message: data?.message?.promptType === 'file'
+      ? 'Your doctor sent an attachment.'
+      : (data?.message?.text || data?.message?.content)
+        ? `Doctor: ${String(data.message.text || data.message.content).slice(0, 80)}`
+        : 'You have a new message from your doctor.',
   }),
   'healthchat:ticket-approved': () => ({
     type: 'chat',
@@ -60,6 +62,13 @@ const EVENT_MAP = {
     route: '/medicine-request',
     title: 'Medicine Request Declined',
     message: 'Your medicine request was declined.',
+  }),
+  'medicine:request:cancelled': (data) => ({
+    type: 'medicine',
+    route: '/medicine-request',
+    title: 'Medicine Request Cancelled',
+    message: 'Your medicine request was cancelled.',
+    refId: data?.requestId ?? null,
   }),
   'medicine:request:pending': () => ({
     type: 'medicine',
@@ -104,6 +113,13 @@ const EVENT_MAP = {
     message: data?.message || (data?.notes
       ? `Your document "${data?.label}" was rejected. Reason: ${data.notes}`
       : `Your document "${data?.label}" was rejected. Please resubmit.`),
+    refId: data?.documentId ?? null,
+  }),
+  'document:archived': (data) => ({
+    type: 'document',
+    route: '/my-documents',
+    title: 'Document Archived',
+    message: data?.message || 'Your document was archived.',
     refId: data?.documentId ?? null,
   }),
   'document:cancelled': (data) => ({
@@ -201,32 +217,39 @@ const EVENT_MODULE_MAP = {
   'healthchat:ticket-closed': 'healthChat',
   'medicine:request:approved': 'medicineRequests',
   'medicine:request:rejected': 'medicineRequests',
+  'medicine:request:cancelled': 'medicineRequests',
   'medicine:request:pending': 'medicineRequests',
   'medicine:prescription:issued': 'medicineRequests',
   'document:new': 'documents',
   'document:requested': 'documents',
   'document:approved': 'documents',
   'document:rejected': 'documents',
+  'document:archived': 'documents',
   'document:cancelled': 'documents',
   'updateTicket:statusChanged': 'emr',
   'staff:notification': 'general',
 };
 
-const STORAGE_KEY = 'patient_notifications';
+function getStorageKey() {
+  const patientId = tokenService.TokenStorage.getRefreshToken()?.split(':')[0];
+  return patientId ? `patient_notifications:${patientId}` : null;
+}
 const MAX_NOTIFICATIONS = 50;
 
-function loadPersistedNotifications() {
+function loadPersistedNotifications(storageKey) {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const raw = storageKey && sessionStorage.getItem(storageKey);
+    const records = raw ? JSON.parse(raw) : [];
+    return Array.isArray(records) ? records : [];
   } catch {
     return [];
   }
 }
 
-function persistNotifications(notifications) {
+function persistNotifications(storageKey, notifications) {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(notifications.slice(0, MAX_NOTIFICATIONS)));
+    if (!storageKey) return;
+    sessionStorage.setItem(storageKey, JSON.stringify(notifications.slice(0, MAX_NOTIFICATIONS)));
   } catch {
     // sessionStorage full — silently skip
   }
@@ -235,9 +258,35 @@ function persistNotifications(notifications) {
 /** @type {React.Context} */
 const NotificationContext = createContext(null);
 
+function subscribeToSession(change) {
+  window.addEventListener('storage', change);
+  window.addEventListener('mds:auth-changed', change);
+  return () => {
+    window.removeEventListener('storage', change);
+    window.removeEventListener('mds:auth-changed', change);
+  };
+}
+
 export function PatientNotificationProvider({ children }) {
+  const storageKey = useSyncExternalStore(subscribeToSession, getStorageKey);
+  const previousKey = useRef(storageKey);
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem('patient_notifications');
+      if (previousKey.current && previousKey.current !== storageKey) {
+        sessionStorage.removeItem(previousKey.current);
+      }
+    } catch {
+      // Storage may be unavailable.
+    }
+    previousKey.current = storageKey;
+  }, [storageKey]);
+  return <PatientSessionNotifications key={storageKey ?? 'signed-out'} storageKey={storageKey}>{children}</PatientSessionNotifications>;
+}
+
+function PatientSessionNotifications({ children, storageKey }) {
   const settingsContext = useContext(SettingsContext);
-  const [notifications, setNotifications] = useState(() => loadPersistedNotifications());
+  const [notifications, setNotifications] = useState(() => loadPersistedNotifications(storageKey));
   const socketRef = useRef(null);
   const subscribersRef = useRef({});
   const settingsRef = useRef(settingsContext?.settings ?? DEFAULT_PATIENT_SETTINGS);
@@ -246,30 +295,29 @@ export function PatientNotificationProvider({ children }) {
     settingsRef.current = settingsContext?.settings ?? DEFAULT_PATIENT_SETTINGS;
   }, [settingsContext]);
 
-  const isWebNotificationEnabled = useCallback((event) => {
+  const isWebNotificationEnabled = useCallback((event, data) => {
     const activeSettings = settingsRef.current ?? DEFAULT_PATIENT_SETTINGS;
-    if (activeSettings.channels?.web === false) return false;
-
-    const moduleKey = EVENT_MODULE_MAP[event] || 'general';
-    return activeSettings.moduleChannels?.[moduleKey]?.web !== false;
+    const moduleKey = data?.type === 'dental_grading_completed' ? 'emr' : (EVENT_MODULE_MAP[event] || 'general');
+    return (activeSettings.moduleChannels?.[moduleKey]?.web ?? activeSettings.channels?.web) !== false;
   }, []);
 
-  const addNotification = useCallback((event, data) => {
+  const addNotification = useCallback((event, data, receipt) => {
     const factory = EVENT_MAP[event];
     if (!factory) return;
-    if (!isWebNotificationEnabled(event)) return;
+    if (!isWebNotificationEnabled(event, data)) return;
 
     const notif = factory(data);
     const entry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      id: receipt?.notificationId ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       ...notif,
       time: new Date().toISOString(),
       unread: true,
     };
 
     setNotifications((prev) => {
+      if (prev.some(item => item.id === entry.id)) return prev;
       const next = [entry, ...prev].slice(0, MAX_NOTIFICATIONS);
-      persistNotifications(next);
+      persistNotifications(storageKey, next);
       return next;
     });
 
@@ -278,12 +326,12 @@ export function PatientNotificationProvider({ children }) {
     if (s.soundEnabled) {
       playNotificationSound(s.soundVolume, s.notificationSound || 'synthesis');
     }
-  }, [isWebNotificationEnabled]);
+  }, [isWebNotificationEnabled, storageKey]);
 
   const markAsRead = useCallback((id) => {
     setNotifications((prev) => {
       const next = prev.map((n) => (n.id === id ? { ...n, unread: false } : n));
-      persistNotifications(next);
+      persistNotifications(storageKey, next);
       return next;
     });
   }, []);
@@ -291,14 +339,14 @@ export function PatientNotificationProvider({ children }) {
   const markAllAsRead = useCallback(() => {
     setNotifications((prev) => {
       const next = prev.map((n) => ({ ...n, unread: false }));
-      persistNotifications(next);
+      persistNotifications(storageKey, next);
       return next;
     });
   }, []);
 
   const clearAll = useCallback(() => {
     setNotifications([]);
-    sessionStorage.removeItem(STORAGE_KEY);
+    if (storageKey) sessionStorage.removeItem(storageKey);
   }, []);
 
   // Connect socket and subscribe to all patient notification events
@@ -333,21 +381,19 @@ export function PatientNotificationProvider({ children }) {
 
       socketRef.current = service;
 
-      // Join the user's branch room to receive branch-scoped events
-      service.emit('notification:join-branch', {});
-
       // Subscribe to all patient notification events
       Object.keys(EVENT_MAP).forEach((event) => {
-        service.on(event, (data) => {
-          if (!isMounted) return;
-          addNotification(event, data);
+        service.on(event, (data, receipt) => {
+          if (!isMounted || storageKey !== getStorageKey()) return false;
+          addNotification(event, data, receipt);
           const subs = subscribersRef.current[event];
           if (subs) subs.forEach((cb) => cb(data));
         });
       });
+      service.receivePendingNotifications();
     };
 
-    connect();
+    if (storageKey) connect();
 
     return () => {
       isMounted = false;

@@ -88,7 +88,7 @@ async function getNotificationPreferences(userId) {
   }
 
   let channels = { ...DEFAULT_CHANNELS };
-  let moduleChannels = getDefaultModuleChannels();
+  const moduleChannels = {};
 
   try {
     // 2. Try DB
@@ -121,6 +121,7 @@ async function getNotificationPreferences(userId) {
     logger.warn(`[NOTIF_PREF] DB read failed for userId=${userId}, using defaults: ${err.message}`);
   }
 
+  for (const key of MODULE_KEYS) moduleChannels[key] ??= { ...channels };
   const result = { channels, moduleChannels };
 
   // 3. Cache
@@ -154,8 +155,7 @@ async function invalidateNotifPrefCache(userId) {
  * @param {string}        eventName
  * @returns {Promise<{ web: boolean, email: boolean, emailFallback: boolean }>}
  */
-async function resolveChannelsForEvent(userId, eventName) {
-  const moduleKey = resolveModuleFromEvent(eventName);
+async function resolveChannelsForEvent(userId, eventName, moduleKey = resolveModuleFromEvent(eventName)) {
   const { channels, moduleChannels } = await getNotificationPreferences(userId);
 
   // Per-module settings override the global channels.

@@ -24,12 +24,6 @@ const {
   CHAT_EXPIRY_DAYS
 } = require("./helper.js");
 
-const HEALTH_CHAT_ROOMS_BY_PATIENT_BRANCH = Object.freeze({
-  Manila: ['notif:healthchat:Manila', 'notif:healthchat:Both'],
-  QuezonCity: ['notif:healthchat:QuezonCity', 'notif:healthchat:Both'],
-  Both: ['notif:healthchat:Manila', 'notif:healthchat:QuezonCity', 'notif:healthchat:Both'],
-});
-
 const CLIENT_REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function validateClientRequestId(clientRequestId, res) {
@@ -146,10 +140,6 @@ async function getPatientBranch(patientId) {
   return result.rows[0]?.branch || 'Both';
 }
 
-function getHealthChatRoomsByPatientBranch(patientBranch) {
-  return HEALTH_CHAT_ROOMS_BY_PATIENT_BRANCH[patientBranch] || HEALTH_CHAT_ROOMS_BY_PATIENT_BRANCH.Both;
-}
-
 function branchAllowsPatient(staffBranch, patientBranch) {
   return staffBranch === 'Both' || patientBranch === 'Both' || staffBranch === patientBranch;
 }
@@ -172,17 +162,6 @@ async function recordHandoff(client, chatId, actorId, fromId, toId, action) {
   );
   return result.rows[0];
 }
-
-async function emitHealthChatStaffEventByPatient(patientId, eventName, payload) {
-  let rooms;
-
-  try {
-    const patientBranch = await getPatientBranch(patientId);
-    rooms = getHealthChatRoomsByPatientBranch(patientBranch);
-  } catch (error) {
-    logger.error(`[HEALTHCHAT] Failed to resolve patient branch for socket routing: ${error.message}`);
-    rooms = HEALTH_CHAT_ROOMS_BY_PATIENT_BRANCH.Both;
-  }
 
 async function emitHealthChatStaffEventByPatient(patientId, eventName, payload) {
   await emitToAuthorizedHealthChatStaffByPatient(patientId, eventName, payload);

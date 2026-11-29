@@ -1,8 +1,8 @@
 jest.mock('../../../../../config/query.js', () => ({ query: jest.fn(), connect: jest.fn(), setSystemAuditLog: jest.fn() }));
-jest.mock('../../../../../utils/graphql-helper.js', () => ({ throwGraphQLError: jest.fn(() => { const c = { message: jest.fn(), status: jest.fn(), throw: jest.fn() }; c.message.mockReturnValue(c); c.status.mockReturnValue(c); c.throw.mockImplementation(() => { throw new Error(`${c.status.mock.lastCall[0]}:${c.message.mock.lastCall[0]}`); }); return c; }) }));
+jest.mock('../../../../../utils/graphql-helper.js', () => ({ GraphQLError: Error, throwGraphQLError: jest.fn(() => { const c = { message: jest.fn(), status: jest.fn(), throw: jest.fn() }; c.message.mockReturnValue(c); c.status.mockReturnValue(c); c.throw.mockImplementation(() => { throw new Error(`${c.status.mock.lastCall[0]}:${c.message.mock.lastCall[0]}`); }); return c; }) }));
 jest.mock('./helper.js', () => ({ validateItemActive: jest.fn() }));
 jest.mock('../../../../../utils/logger.js', () => ({ error: jest.fn(), info: jest.fn(), warn: jest.fn() }));
-jest.mock('../../../../../config/sockets', () => ({ emitToRole: jest.fn() }));
+jest.mock('../../../../../config/sockets', () => ({ emitInventoryStockChanged: jest.fn() }));
 
 const db = require('../../../../../config/query.js');
 const { Query, Mutation } = require('./wrapper.js');
@@ -36,4 +36,15 @@ test.each([false, true])('inventory creation audits before commit and rolls back
   expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({ client, actorId: 3, targetId: null, action: 'CREATE_MEDICAL_ITEM' }));
   expect(client.query).toHaveBeenLastCalledWith(failure ? 'ROLLBACK' : 'COMMIT');
   expect(client.release).toHaveBeenCalledTimes(1);
+});
+
+test.each(['_splitMedicalSupply', '_splitMedicineSupply'])('%s fails closed when the source batch is outside the authorized clinics', async name => {
+  const client = { query: jest.fn().mockResolvedValue({ rows: [] }), release: jest.fn() };
+  db.connect.mockResolvedValueOnce(client);
+  await expect(Mutation[name](null, {
+    batchId: 10, input: { targetLocation: 'Arlegui', quantity: 1 }, locations: ['Arlegui', 'Casal'],
+  }, { user: { id: 3 }, res: {} })).rejects.toThrow('batch not found');
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('location = ANY($2::"LocationDesignation"[])'), [10, ['Arlegui', 'Casal']]);
+  expect(client.query.mock.calls.some(([sql]) => /INSERT|UPDATE "/.test(sql))).toBe(false);
+  expect(db.setSystemAuditLog).not.toHaveBeenCalled();
 });

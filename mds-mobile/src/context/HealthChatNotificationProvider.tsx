@@ -27,6 +27,7 @@ import {
 } from '../services/notification-service';
 
 interface SocketService {
+  receivePendingNotifications: () => void;
   connect(): Promise<void>;
   disconnect(): void;
   on(event: string, handler: (...args: any[]) => void): void;
@@ -339,6 +340,24 @@ export const HealthChatNotificationProvider: React.FC<{ children: React.ReactNod
           );
         });
 
+        socketService.on('medicine:request:cancelled', async () => {
+          await handleEvent('medicineRequests', 'Medicine Request Cancelled', 'Your medicine request was cancelled.', { type: 'medicine' });
+        });
+
+        const documentTitles = {
+          'document:new': 'New Document Available',
+          'document:requested': 'Document Requested',
+          'document:approved': 'Document Approved',
+          'document:rejected': 'Document Rejected',
+          'document:cancelled': 'Document Request Cancelled',
+          'document:archived': 'Document Archived',
+        };
+        for (const [event, title] of Object.entries(documentTitles)) {
+          socketService.on(event, async (data: any) => {
+            await handleEvent('documents', title, data?.message || title, { type: 'document', event, documentId: data?.documentId });
+          });
+        }
+
         socketService.on('medicine:request:pending', async () => {
           await handleEvent(
             'medicineRequests',
@@ -386,10 +405,11 @@ export const HealthChatNotificationProvider: React.FC<{ children: React.ReactNod
           }
 
           if (body) {
-            await handleEvent('general', title, body, { type: 'staff' });
+            await handleEvent(data?.type === 'dental_grading_completed' ? 'emr' : 'general', title, body, { type: 'staff' });
           }
         });
 
+        socketService.receivePendingNotifications();
       } catch (err: any) {
         console.error('[NotificationSocket] Connection failed:', err.message);
       }

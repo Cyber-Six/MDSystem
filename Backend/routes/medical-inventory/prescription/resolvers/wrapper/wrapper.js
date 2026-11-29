@@ -1,9 +1,8 @@
 const db = require("../../../../../config/query.js");
 const { throwGraphQLError, GraphQLError } = require("../../../../../utils/graphql-helper.js");
 const logger = require("../../../../../utils/logger.js");
-const { isConnectedAnywhere, emitToUserWithAck, emitToRole, notifyUser } = require("../../../../../config/sockets");
-const { enqueueNotificationEmail } = require("../../../../../services/email/emailservice.js");
-const { findEmailByUserId } = require("../../../../../config/query.js");
+const { emitInventoryStockChanged, notifyUser } = require("../../../../../config/sockets");
+const { validateBatchesWithQuantity } = require("./helper.js");
 
 const Query = {
   _getAvailableMedicine: async (_, { location, offset = 0, limit = 20 }, { res }) => {
@@ -59,7 +58,7 @@ const Query = {
 };
 
 const Mutation = {
-  _issuePrescription: async (_, { input, issuedBy }, { res }) => {
+  _issuePrescription: async (_, { input, issuedBy, locations }, { res }) => {
     const mergedItems = Array.from(
       input.items.reduce((acc, item) => {
         acc.set(item.batchId, (acc.get(item.batchId) || 0) + item.quantity);
@@ -77,31 +76,12 @@ const Mutation = {
 
     const client = await db.connect();
     let transaction;
+    let affectedClinics;
 
     try {
       await client.query('BEGIN');
 
-      // ✅ PART 1: Stock validation - prevent dispense if quantity exceeds available stock
-      for (const item of mergedItems) {
-        const batchCheckSql = `
-          SELECT COUNT(*) as available_count
-          FROM "MedicineEntity"
-          WHERE "batchId" = $1 AND "transactionId" IS NULL
-        `;
-        const batchCheckResult = await client.query(batchCheckSql, [item.batchId]);
-        const availableCount = parseInt(batchCheckResult.rows[0].available_count, 10);
-
-        // If trying to dispense more than available, reject
-        if (item.quantity > availableCount) {
-          throwGraphQLError(res)
-            .message(
-              `Cannot dispense. Medicine batch ${item.batchId} has only ${availableCount} unit${availableCount !== 1 ? 's' : ''} available. ` +
-              `Requested: ${item.quantity} units.`
-            )
-            .status(400)
-            .throw();
-        }
-      }
+      const batchInfo = await validateBatchesWithQuantity(mergedItems, res, client, locations);
 
       let linkedRequest = null;
       if (input.requestId !== undefined && input.requestId !== null) {
@@ -109,8 +89,9 @@ const Mutation = {
           `SELECT *
            FROM "MedicineRequestLog"
            WHERE id = $1
+             AND location = ANY($2::"LocationDesignation"[])
            LIMIT 1 FOR UPDATE`,
-          [input.requestId],
+          [input.requestId, locations],
         );
 
         if (requestResult.rows.length === 0) {
@@ -167,13 +148,7 @@ const Mutation = {
 
       if (!linkedRequest) {
         // Health-chat direct prescription — mirror into MedicineRequestLog so it appears in the dispense queue
-        const batchIds = mergedItems.map(i => i.batchId);
-        const batchInfoResult = await client.query(
-          `SELECT id, "medicalItemId", location FROM "MedicineBatch" WHERE id = ANY($1::int[])`,
-          [batchIds],
-        );
-        const batchInfo = new Map(batchInfoResult.rows.map(r => [r.id, r]));
-        const prescLocation = batchInfo.get(mergedItems[0].batchId)?.location ?? null;
+        const prescLocation = batchInfo.get(mergedItems[0].batchId).location;
 
         const reqInsertResult = await client.query(
           `INSERT INTO "MedicineRequestLog" ("patientId", status, location, purpose, notes, approved_by)
@@ -220,38 +195,8 @@ const Mutation = {
         changedBy: "Medical"
       });
 
+      affectedClinics = [...new Set([...batchInfo.values()].map(batch => batch.location))];
       await client.query('COMMIT');
-
-      // Notify all medical staff that stock changed (units were dispensed)
-      try {
-        emitToRole('medical', 'inventory:stock-changed', {
-          action: 'dispense',
-          patientId: input.patientId,
-          totalQuantity,
-          summary: `${totalQuantity} unit${totalQuantity !== 1 ? 's' : ''} dispensed to patient #${input.patientId}`,
-        });
-      } catch (emitErr) {
-        logger.warn('[INVENTORY] Failed to emit inventory:stock-changed after dispense:', emitErr.message);
-      }
-
-      // Notify patient: uses notifyUser which respects channel preferences
-      try {
-        await notifyUser(
-          input.patientId,
-          'medicine:prescription:issued',
-          { transactionId: transaction.id },
-          {
-            email: null,
-            title: 'Prescription Issued',
-            message: `A prescription <strong>#${transaction.id}</strong> has been <span style="color:green;font-weight:bold;">issued</span> for you by the medical staff. Please visit the clinic to collect your prescribed medicine.`,
-            notes: input.notes ?? null,
-          },
-        );
-      } catch (notifErr) {
-        logger.error("Failed to send prescription notification:", notifErr);
-      }
-
-      return transaction;
     } catch (err) {
       await client.query('ROLLBACK');
       logger.error("Error in _issuePrescription:", err);
@@ -262,6 +207,31 @@ const Mutation = {
     } finally {
       client.release();
     }
+
+    try {
+      await emitInventoryStockChanged(affectedClinics);
+    } catch (emitErr) {
+      logger.warn('[INVENTORY] Failed to emit inventory:stock-changed after dispense:', emitErr.message);
+    }
+
+    // Notify patient: uses notifyUser which respects channel preferences
+    try {
+      await notifyUser(
+        input.patientId,
+        'medicine:prescription:issued',
+        { transactionId: transaction.id },
+        {
+          email: null,
+          title: 'Prescription Issued',
+          message: `A prescription <strong>#${transaction.id}</strong> has been <span style="color:green;font-weight:bold;">issued</span> for you by the medical staff. Please visit the clinic to collect your prescribed medicine.`,
+          notes: input.notes ?? null,
+        },
+      );
+    } catch (notifErr) {
+      logger.error("Failed to send prescription notification:", notifErr);
+    }
+
+    return transaction;
   },
 };
 

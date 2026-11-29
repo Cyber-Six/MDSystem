@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
+import { InventoryHistoryProvider, clearLegacyPatientHistory } from './modules/medical-inventory/inventory-history-context.jsx';
 import PrivateRoute from './routes/private-route';
 import { BannerProvider } from './context/banner-context';
 import Banner from './components/banner/banner';
@@ -18,6 +19,7 @@ const PageLoader = () => (
 );
 
 function App() {
+  useEffect(clearLegacyPatientHistory, []);
   return (
     <ErrorBoundary>
       <SettingsProvider>
@@ -38,7 +40,9 @@ function App() {
                   path="/*"
                   element={
                     <PrivateRoute>
-                      <Dashboard />
+                      <InventoryHistoryProvider>
+                        <Dashboard />
+                      </InventoryHistoryProvider>
                     </PrivateRoute>
                   }
                 />

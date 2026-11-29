@@ -23,13 +23,14 @@ test.each([null, [], [12, 13]])('delivers to valid recipients and tracks channel
   db.query.mockResolvedValueOnce({ rows: [{"id":1,"branch":"Manila"}] })
     .mockResolvedValueOnce({ rows: [{ userId: 12, branch: 'Manila' }, { userId: 13, branch: 'Manila' }, { userId: 14, branch: 'QuezonCity' }] })
     .mockResolvedValueOnce({ rows: recipients ? [{ first_name: 'Test', last_name: 'Staff' }] : [] });
-  notifyUsers.mockResolvedValue({ delivered: ['12'], queued: ['13'] });
+  notifyUsers.mockResolvedValue({ delivered: ['12'], queued: ['13'], suppressed: [], unconfirmed: [], methodsByUser: { 12: ['socket'], 13: ['pending'] } });
   const result = await notifyPatients(1, ' message ', recipients);
   expect(notifyUsers).toHaveBeenCalledWith(['12', '13'], 'staff:notification', expect.objectContaining({ id: 'notif_staff_notification-id', message: 'message', from: 1, staffBranch: 'Manila', fromName: recipients ? 'Test Staff' : 'Staff Member' }));
-  expect(trackNotification.mock.calls).toEqual([['notif_staff_notification-id', '12', 1, 'socket'], ['notif_staff_notification-id', '13', 1, 'email']]);
+  expect(trackNotification.mock.calls).toEqual([['notif_staff_notification-id', '12', 1, 'socket'], ['notif_staff_notification-id', '13', 1, 'pending']]);
   expect(result).toEqual({ notificationId: 'notif_staff_notification-id', totalRecipients: 2, delivery: {
-    delivered: [{ userId: '12', deliveryMethod: 'socket', status: 'delivered' }],
-    queued: [{ userId: '13', deliveryMethod: 'email', status: 'queued' }],
+    delivered: [{ userId: '12', deliveryMethod: 'socket', deliveryMethods: ['socket'], status: 'delivered' }],
+    suppressed: [], unconfirmed: [],
+    queued: [{ userId: '13', deliveryMethod: 'pending', deliveryMethods: ['pending'], status: 'queued' }],
   } });
   if (recipients?.length) expect(db.query.mock.calls[1][1]).toEqual([['12', '13']]);
 });
@@ -50,7 +51,7 @@ test('an omitted legacy recipient list remains limited to the explicit permissio
       { userId: 14, branch: 'Both' }, { userId: 15, branch: null },
     ] })
     .mockResolvedValueOnce({ rows: [] });
-  notifyUsers.mockResolvedValueOnce({ delivered: ['12', '14'], queued: [] });
+  notifyUsers.mockResolvedValueOnce({ delivered: ['12', '14'], queued: [], suppressed: [], unconfirmed: [], methodsByUser: { 12: ['socket'], 14: ['socket'] } });
   const result = await notifyPatients(1, 'message', null, 'Manila');
   expect(notifyUsers).toHaveBeenCalledWith(['12', '14'], 'staff:notification', expect.any(Object));
   expect(result.totalRecipients).toBe(2);
@@ -91,8 +92,8 @@ test('group membership is resolved again and a changed count does not send', asy
 test('group delivery uses the existing patient event and reports aggregate outcomes even after an individual failure', async () => {
   db.query.mockResolvedValueOnce({ rows: [12, 13, 14, 15].map(userId => ({ userId })) })
     .mockResolvedValueOnce({ rows: [{ first_name: 'Test', last_name: 'Staff' }] });
-  notifyUser.mockResolvedValueOnce('delivered').mockRejectedValueOnce(new Error('unavailable'))
-    .mockResolvedValueOnce('queued').mockResolvedValueOnce('suppressed');
+  notifyUser.mockResolvedValueOnce({ status: 'delivered', deliveryMethods: ['socket'] }).mockRejectedValueOnce(new Error('unavailable'))
+    .mockResolvedValueOnce({ status: 'queued', deliveryMethods: ['pending'] }).mockResolvedValueOnce({ status: 'suppressed', deliveryMethods: [] });
   await expect(notifyPatientGroup(1, ' message ', { profile: 'Employee', branch: 'Both', expectedCount: 4 }))
     .resolves.toEqual({
       notificationId: 'notif_staff_notification-id', totalRecipients: 4,
@@ -101,9 +102,9 @@ test('group delivery uses the existing patient event and reports aggregate outco
   expect(notifyUser.mock.calls.map(([id]) => id)).toEqual(['12', '13', '14', '15']);
   expect(notifyUser).toHaveBeenCalledWith('12', 'staff:notification', expect.objectContaining({
     id: 'notif_staff_notification-id', message: 'message', from: 1, fromName: 'Test Staff',
-  }));
+  }), null, { detailed: true });
   expect(trackNotification.mock.calls).toEqual([
     ['notif_staff_notification-id', '12', 1, 'socket'],
-    ['notif_staff_notification-id', '14', 1, 'email'],
+    ['notif_staff_notification-id', '14', 1, 'pending'],
   ]);
 });

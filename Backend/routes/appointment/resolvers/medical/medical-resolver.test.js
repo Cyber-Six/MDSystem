@@ -92,7 +92,7 @@ test('appointment response uses explicit or latest slot and sends patient notifi
   const context = ctx();
   Wrapper.Mutation._respondAppointment.mockResolvedValueOnce({ id: 4, patientId: 9 });
   expect(await Mutation.respondAppointment(null, { slotId: 4, status: 'Approved' }, context)).toEqual({ id: 4, patientId: 9 });
-  expect(sockets.notifyUser).toHaveBeenCalledWith(9, 'appointment:responded', { status: 'Approved', notes: undefined, slotId: 4 }, expect.objectContaining({ email: 'p@example.com', notes: null }));
+  expect(sockets.notifyUser).toHaveBeenCalledWith(9, 'appointment:responded', { status: 'Approved', notes: undefined, slotId: 4 }, expect.objectContaining({ notes: null }));
   Wrapper.Query._getUserAppointmentRecords.mockResolvedValueOnce([{ id: 5 }]);
   Wrapper.Mutation._respondAppointment.mockResolvedValueOnce({ id: 5, patientId: 9 });
   expect(await Mutation.respondAppointment(null, { userId: 9, status: 'Rejected', notes: 'full' }, context)).toEqual({ id: 5, patientId: 9 });
@@ -108,7 +108,7 @@ test('attendance resolves the patient, enforces approval permission and notifies
   await expect(Mutation.recordAppointmentAttendance(null, { slotId: 4 }, context)).rejects.toThrow('Unauthorized');
   Wrapper.Mutation._recordAppointmentAttendance.mockResolvedValueOnce({ patientId: 9 });
   expect(await Mutation.recordAppointmentAttendance(null, { slotId: 4, arrived_at: 'today' }, context)).toEqual({ patientId: 9 });
-  expect(sockets.notifyUser).toHaveBeenCalledWith(9, 'appointment:attendance-recorded', { slotId: 4, arrived_at: 'today' }, expect.objectContaining({ email: 'p@example.com' }));
+  expect(sockets.notifyUser).toHaveBeenCalledWith(9, 'appointment:attendance-recorded', { slotId: 4, arrived_at: 'today' }, expect.objectContaining({ title: 'Attendance Recorded' }));
 });
 
 test('scheduler mutations use edit permission for input or resolved schedule branch', async () => {
@@ -116,8 +116,15 @@ test('scheduler mutations use edit permission for input or resolved schedule bra
   for (const [name, operation] of Object.entries(Mutation).filter(([name]) => !['respondAppointment', 'recordAppointmentAttendance'].includes(name))) {
     permit.isMedicalPermittedBranchBased.mockResolvedValueOnce(false);
     await expect(operation(null, args, context)).rejects.toThrow('Unauthorized');
-    const result = { name }; Wrapper.Mutation[`_${name}`].mockResolvedValueOnce(result);
-    expect(await operation(null, args, context)).toBe(result);
+    const result = name === 'cancelDateAppointments'
+      ? { appointments: [{ id: 42, patientId: 9 }], reason: 'Clinic closed' }
+      : { name };
+    Wrapper.Mutation[`_${name}`].mockResolvedValueOnce(result);
+    expect(await operation(null, args, context)).toBe(name === 'cancelDateAppointments' ? 1 : result);
+    if (name === 'cancelDateAppointments') {
+      expect(sockets.notifyUser).toHaveBeenCalledWith(9, 'appointment:responded',
+        { slotId: 42, status: 'Cancelled', notes: 'Clinic closed' }, expect.any(Object));
+    }
     expect(Wrapper.Mutation[`_${name}`]).toHaveBeenCalled();
     expect(permit.isMedicalPermittedBranchBased).toHaveBeenCalledWith(5, 'EDIT_CONFIG', 'Arlegui');
   }

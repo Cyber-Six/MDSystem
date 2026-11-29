@@ -107,15 +107,18 @@ async function notifyStaffs(adminUserId, message, recipientIds = null) {
       deliveryDetails.delivered.push({
         userId,
         deliveryMethod: 'socket',
+        deliveryMethods: deliveryResults.methodsByUser[userId],
         status: 'delivered'
       });
     }
 
     for (const userId of deliveryResults.queued) {
-      await trackNotification(notificationId, userId, adminUserId, 'email');
+      const deliveryMethods = deliveryResults.methodsByUser[userId];
+      await trackNotification(notificationId, userId, adminUserId, deliveryMethods[0]);
       deliveryDetails.queued.push({
         userId,
-        deliveryMethod: 'email',
+        deliveryMethod: deliveryMethods[0],
+        deliveryMethods,
         status: 'queued'
       });
     }
@@ -125,7 +128,7 @@ async function notifyStaffs(adminUserId, message, recipientIds = null) {
     return {
       notificationId,
       totalRecipients: staffIds.length,
-      delivery: deliveryDetails
+      delivery: { ...deliveryDetails, suppressed: deliveryResults.suppressed, unconfirmed: deliveryResults.unconfirmed }
     };
   } catch (err) {
     logger.error(`[NOTIFY_STAFFS] Error notifying staff: ${err.message}`);
