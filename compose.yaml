@@ -56,6 +56,8 @@ services:
       - ${SCHEMA_SQL_PATH:?Set SCHEMA_SQL_PATH to your schema.psql path in .env}:/schema/schema.psql:ro
       - ${POST_BUILD_SETUP_SQL_PATH:-./schemas/post_build_setup.sql}:/schema/post_build_setup.sql:ro
       - ${STARTUP_SQL_PATH:-./schemas/startup.sql}:/schema/startup.sql:ro
+      - ./schemas/migrations/20261129_healthchat_document_reference.psql:/schema/healthchat_document_reference.psql:ro
+      - ./schemas/migrations/20261129_healthchat_document_unique_index.psql:/schema/healthchat_document_unique_index.psql:ro
       - schema-state:/state
     entrypoint: ["sh", "-ec"]
     command:
@@ -74,6 +76,8 @@ services:
         else
           echo 'ADMIN_EMAIL or ADMIN_PASSWORD_HASH is empty; skipping first admin bootstrap'
         fi
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/healthchat_document_reference.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/healthchat_document_unique_index.psql
         touch /state/initialized
     networks: [backend]
 

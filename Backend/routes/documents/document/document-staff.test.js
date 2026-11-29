@@ -59,6 +59,31 @@ test('retries do not emit duplicate document messages and cross-patient document
   expect(wrongOwner.query).toHaveBeenLastCalledWith('ROLLBACK');
 });
 
+test.each(['42703', '42P10'])('reports missing chat document database setup (%s)', async code => {
+  const client = { query: jest.fn(), release: jest.fn() };
+  db.connect.mockResolvedValue(client);
+  client.query.mockResolvedValueOnce({})
+    .mockResolvedValueOnce({ rows: [{ patientId: 5, medicalId: 3, documentPatientId: 5 }] })
+    .mockRejectedValueOnce(Object.assign(new Error('column "documentId" does not exist'), { code }))
+    .mockResolvedValueOnce({});
+  await expect(router.attachGeneratedDocumentToHealthChat({ chatId: 7, documentId: 99, patientId: 5, medicalId: 3 }))
+    .rejects.toMatchObject({ errorCode: 'HEALTH_CHAT_DOCUMENT_SETUP_REQUIRED', statusCode: 503 });
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+});
+
+test('keeps a committed attachment successful if live notification fails', async () => {
+  const client = { query: jest.fn(), release: jest.fn() };
+  db.connect.mockResolvedValue(client);
+  client.query.mockResolvedValueOnce({})
+    .mockResolvedValueOnce({ rows: [{ patientId: 5, medicalId: 3, documentPatientId: 5 }] })
+    .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 12, documentId: 99 }] })
+    .mockResolvedValueOnce({});
+  require('../../../config/sockets').notifyUser.mockRejectedValueOnce(new Error('notification unavailable'));
+  await expect(router.attachGeneratedDocumentToHealthChat({ chatId: 7, documentId: 99, patientId: 5, medicalId: 3 }))
+    .resolves.toEqual({ attached: true, alreadyAttached: false });
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+});
+
 test('requires a patient ID and document view permission', async () => {
   const res = response();
   await handler({ query: {}, user: { id: 3 } }, res);

@@ -824,14 +824,22 @@ async function attachGeneratedDocumentToHealthChat({
       throw createRouteError(403, 'HEALTH_CHAT_FORBIDDEN', 'The chat is no longer assigned to this staff member.');
     }
 
-    insertResult = await client.query(
-      `INSERT INTO "HealthChatPrompt"
-         ("consultationVirtualId", "text", "documentId", "promptType", "userId", "userType")
-       VALUES ($1, $2, $4, 'file', $3, 'Medical')
-       ON CONFLICT ("documentId") WHERE "documentId" IS NOT NULL DO NOTHING
-       RETURNING *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
-      [chatId, logText, medicalId, documentId]
-    );
+    try {
+      insertResult = await client.query(
+        `INSERT INTO "HealthChatPrompt"
+           ("consultationVirtualId", "text", "documentId", "promptType", "userId", "userType")
+         VALUES ($1, $2, $4, 'file', $3, 'Medical')
+         ON CONFLICT ("documentId") WHERE "documentId" IS NOT NULL DO NOTHING
+         RETURNING *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
+        [chatId, logText, medicalId, documentId]
+      );
+    } catch (error) {
+      if ((error.code === '42703' && error.message?.includes('documentId')) || error.code === '42P10') {
+        throw createRouteError(503, 'HEALTH_CHAT_DOCUMENT_SETUP_REQUIRED',
+          'Health chat document setup is missing. Apply the document reference and unique index migrations.');
+      }
+      throw error;
+    }
     if (insertResult.rowCount === 0) {
       const existing = await client.query(
         `SELECT * FROM "HealthChatPrompt" WHERE "documentId" = $1`,
@@ -850,8 +858,12 @@ async function attachGeneratedDocumentToHealthChat({
   }
 
   for (const row of insertResult.rows) {
-    const formatted = await formatMessage(row);
-    await emitHealthChatMessage(chatId, formatted, patientId);
+    try {
+      const formatted = await formatMessage(row);
+      await emitHealthChatMessage(chatId, formatted, patientId);
+    } catch (error) {
+      logger.warn('Document was attached but chat notification failed', { chatId, documentId, error: error.message });
+    }
   }
 
   logger.info(`${documentLabel} attached to health chat ticket`, {
@@ -901,7 +913,7 @@ router.post('/healthchat/:chatId/attach/:documentId', jwtProtect('medical'), asy
     return res.json({ success: true, healthChatAttachment: result });
   } catch (error) {
     logger.warn('Health chat document attachment retry failed', { chatId, documentId, error: error.message });
-    return res.status(error.statusCode || 500).json({ error: error.errorCode || 'CHAT_ATTACHMENT_FAILED' });
+    return res.status(error.statusCode || 500).json({ error: error.errorCode || 'CHAT_ATTACHMENT_FAILED', ...(error.statusCode ? { message: error.message } : {}) });
   }
 });
 
