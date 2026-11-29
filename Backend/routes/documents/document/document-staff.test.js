@@ -8,7 +8,7 @@ jest.mock('../../../services/doc-generate-module/prescription-normalized.js', ()
 jest.mock('../../../services/doc-generate-module/medical-certificate-normalized.js', () => ({}));
 jest.mock('../../health-chat/resolvers/wrapper/helper.js', () => ({ formatMessage: jest.fn(async row => row) }));
 jest.mock('../../../config/sockets', () => ({ emitToRoom: jest.fn(), emitToAuthorizedHealthChatRoom: jest.fn(), notifyUser: jest.fn() }));
-jest.mock('../../../services/authorization/permit.js', () => ({ permissions: { document_allow_view: 'document_allow_view', document_allow_manage: 'document_allow_manage' }, isMedicalPermittedPatientBased: jest.fn(), isMedicalPermitted: jest.fn() }));
+jest.mock('../../../services/authorization/permit.js', () => ({ permissions: { document_allow_view: 'document_allow_view', document_allow_manage: 'document_allow_manage' }, isMedicalPermittedPatientBased: jest.fn(), isMedicalPermitted: jest.fn(), isMedicalAdmin: jest.fn() }));
 
 const db = require('../../../config/db.js');
 const permit = require('../../../services/authorization/permit.js');
@@ -80,8 +80,8 @@ test('returns current and archived submissions grouped under required document t
   await handler({ query: { patientId: '7' }, user: { id: 3 } }, res);
   expect(db.query).toHaveBeenCalledTimes(2);
   expect(res.json).toHaveBeenCalledWith({ success: true, documents: [
-    { id: 1, label: 'ID', isActive: true, submission: expect.objectContaining({ id: 6, status: 'Pending', recordedBy: { id: 4, name: 'Ada Lovelace' } }), archivedSubmissions: [expect.objectContaining({ id: 5, status: 'Archived' })], rejectedSubmissions: [] },
-    { id: 2, label: 'Photo', isActive: true, submission: null, archivedSubmissions: [], rejectedSubmissions: [] },
+    { id: 1, label: 'ID', description: undefined, isActive: true, submission: expect.objectContaining({ id: 6, status: 'Pending', recordedBy: { id: 4, name: 'Ada Lovelace' } }), archivedSubmissions: [expect.objectContaining({ id: 5, status: 'Archived' })], rejectedSubmissions: [] },
+    { id: 2, label: 'Photo', description: undefined, isActive: true, submission: null, archivedSubmissions: [], rejectedSubmissions: [] },
   ] });
 });
 
@@ -128,6 +128,7 @@ test('a new request after rejection creates a separate submission', async () => 
 });
 
 test('creates a shared label and request atomically, then notifies the selected patient', async () => {
+  permit.isMedicalAdmin.mockResolvedValue(true);
   permit.isMedicalPermittedPatientBased.mockResolvedValue(true);
   const client = { query: jest.fn(async sql => {
     if (sql.includes('SELECT id, "isActive"')) return { rows: [] };
@@ -140,7 +141,8 @@ test('creates a shared label and request atomically, then notifies the selected 
   notify.mockImplementation(async () => expect(client.query).toHaveBeenCalledWith('COMMIT'));
   const create = router.stack.find(layer => layer.route?.path === '/required/custom').route.stack.at(-1).handle;
   const res = response();
-  await create({ user: { id: 3 }, body: { patientId: 7, label: '  Lab   report  ', notes: ' Recent results ' } }, res);
+  await create({ user: { id: 3 }, body: { patientId: 7, label: '  Lab   report  ', description: 'Lab results', notes: ' Recent results ' } }, res);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "rawDocumentTag"'), ['Lab report', 'Lab results']);
   expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(3, 'document_allow_manage', 7);
   expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "patientRawDocument"'), [12, 7, 3, 'Recent results']);
   expect(res.status).toHaveBeenCalledWith(201);
@@ -153,19 +155,26 @@ test('rejects invalid, unauthorized, and duplicate custom labels without creatin
   const res = response();
   await create({ user: { id: 3 }, body: { patientId: 7, label: '   ' } }, res);
   expect(res.status).toHaveBeenLastCalledWith(400);
+  await create({ user: { id: 3 }, body: { patientId: 7, label: 'Lab report', description: '  ' } }, res);
+  expect(res.status).toHaveBeenLastCalledWith(400);
+  permit.isMedicalAdmin.mockResolvedValueOnce(false);
+  await create({ user: { id: 3 }, body: { patientId: 7, label: 'Lab report', description: 'Lab results' } }, res);
+  expect(res.status).toHaveBeenLastCalledWith(403);
+  permit.isMedicalAdmin.mockResolvedValue(true);
   permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(false);
-  await create({ user: { id: 3 }, body: { patientId: 7, label: 'Lab report' } }, res);
+  await create({ user: { id: 3 }, body: { patientId: 7, label: 'Lab report', description: 'Lab results' } }, res);
   expect(res.status).toHaveBeenLastCalledWith(403);
   permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(true);
   const client = { query: jest.fn(async sql => sql.includes('SELECT id, "isActive"') ? { rows: [{ id: 12, isActive: true }] } : { rows: [] }), release: jest.fn() };
   require('../../../config/query.js').connect.mockResolvedValue(client);
-  await create({ user: { id: 3 }, body: { patientId: 7, label: 'LAB REPORT' } }, res);
+  await create({ user: { id: 3 }, body: { patientId: 7, label: 'LAB REPORT', description: 'Lab results' } }, res);
   expect(res.status).toHaveBeenLastCalledWith(409);
   expect(client.query).toHaveBeenCalledWith('ROLLBACK');
   expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('INSERT INTO'), expect.anything());
 });
 
 test('rolls back the new label when creating its patient request fails', async () => {
+  permit.isMedicalAdmin.mockResolvedValue(true);
   permit.isMedicalPermittedPatientBased.mockResolvedValue(true);
   const client = { query: jest.fn(async sql => {
     if (sql.includes('SELECT id, "isActive"')) return { rows: [] };
@@ -176,7 +185,7 @@ test('rolls back the new label when creating its patient request fails', async (
   require('../../../config/query.js').connect.mockResolvedValue(client);
   const create = router.stack.find(layer => layer.route?.path === '/required/custom').route.stack.at(-1).handle;
   const res = response();
-  await create({ user: { id: 3 }, body: { patientId: 7, label: 'Lab report' } }, res);
+  await create({ user: { id: 3 }, body: { patientId: 7, label: 'Lab report', description: 'Lab results' } }, res);
   expect(client.query).toHaveBeenCalledWith('ROLLBACK');
   expect(client.query).not.toHaveBeenCalledWith('COMMIT');
   expect(res.status).toHaveBeenCalledWith(500);

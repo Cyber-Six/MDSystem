@@ -4,6 +4,7 @@ import StaffAccounts from './components/staff-accounts';
 import AdminTransfer from './components/admin-transfer';
 import UserManagement from './components/user-management';
 import ServiceManagement from './components/service-management';
+import RecordCatalogManagement from './components/record-catalog-management';
 import { usePermissions } from '../../context/permissions-context';
 import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
 
@@ -142,7 +143,7 @@ const RoleManagementPage = () => {
           <UserManagement />
         </div>
       )}
-      {activeModule === 'services' && isAdmin && !isLoading && <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700 p-5"><ServiceManagement /></div>}
+      {activeModule === 'services' && isAdmin && !isLoading && <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700 p-5"><ServiceManagement /><RecordCatalogManagement /></div>}
     </div>
   );
 };

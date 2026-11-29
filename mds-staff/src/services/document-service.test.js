@@ -12,8 +12,8 @@ describe('staff document service', () => {
 
   test('creates a custom label and request for the selected patient', async () => {
     axiosRequest.post.mockResolvedValueOnce({ data: { success: true, documentId: 12, submissionId: 21 } });
-    await expect(createCustomDocumentRequest(7, 'Lab report', 'Recent results')).resolves.toMatchObject({ documentId: 12, submissionId: 21 });
-    expect(axiosRequest.post).toHaveBeenCalledWith('/documents/required/custom', { patientId: 7, label: 'Lab report', notes: 'Recent results' });
+    await expect(createCustomDocumentRequest(7, 'Lab report', 'Recent results', 'Lab results')).resolves.toMatchObject({ documentId: 12, submissionId: 21 });
+    expect(axiosRequest.post).toHaveBeenCalledWith('/documents/required/custom', { patientId: 7, label: 'Lab report', notes: 'Recent results', description: 'Lab results' });
   });
 
   test('gets required/generated documents and surfaces failed responses', async () => {

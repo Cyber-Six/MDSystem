@@ -31,6 +31,65 @@ const { permissions, isMedicalPermittedPatientBased, isMedicalPermitted, isMedic
 
 const router = express.Router();
 
+const managedCatalogs = {
+  programs: { table: 'student_programs', name: 'label', max: 100 },
+  allergens: { table: 'AllergenCatalog', name: 'allergen', max: 100, extra: 'allergen' },
+  vaccines: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Immunization' },
+  hospitalizations: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Hospitalization' },
+  operations: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Operation' },
+  medications: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Medication' },
+  appliances: { table: 'oralApplianceCatalog', name: 'name', max: 50, extra: 'appliance' },
+};
+
+router.get('/service-catalogs/:kind', jwtProtect('medical'), async (req, res) => {
+  try {
+    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
+    const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
+    if (!c) return res.status(404).json({ message: 'Catalog not found.' });
+    const extra = c.extra === 'allergen' ? ', type::text AS type, "isValid" AS active' : c.extra === 'appliance' ? ', archable, description, "isActive" AS active' : c.domain ? ', description, "isValid" AS active' : '';
+    const result = await db.query(`SELECT id, "${c.name}" AS name${extra} FROM "${c.table}" ${c.domain ? 'WHERE domain = $1' : ''} ORDER BY lower("${c.name}"), id`, c.domain ? [c.domain] : []);
+    return res.json({ success: true, items: result.rows });
+  } catch (err) { logger.error('Failed to list service catalog', { error: err.message }); return res.status(500).json({ message: 'Unable to load the catalog.' }); }
+});
+
+router.post('/service-catalogs/:kind', jwtProtect('medical'), async (req, res) => {
+  try {
+    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
+    const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
+    if (!c) return res.status(404).json({ message: 'Catalog not found.' });
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
+    if (!name || name.length > c.max || /[\u0000-\u001f\u007f]/.test(name)) return res.status(400).json({ message: `Enter a name of 1 to ${c.max} characters.` });
+    const query = c.domain ? 'INSERT INTO "DomainTypeCatalog" (domain, name, "isValid", created_by) VALUES ($1, $2, true, $3) RETURNING id' : c.extra === 'allergen' ? 'INSERT INTO "AllergenCatalog" (allergen, type, "isValid", created_by) VALUES ($1, $2, true, $3) RETURNING id' : c.extra === 'appliance' ? 'INSERT INTO "oralApplianceCatalog" (name, archable, "isActive") VALUES ($1, $2, true) RETURNING id' : 'INSERT INTO "student_programs" (label) VALUES ($1) RETURNING id';
+    const values = c.domain ? [c.domain, name, req.user.id] : c.extra === 'allergen' ? [name, 'Other', req.user.id] : c.extra === 'appliance' ? [name, !!req.body.archable] : [name];
+    const result = await db.query(query, values);
+    return res.status(201).json({ success: true, id: result.rows[0].id });
+  } catch (err) { if (err.code === '23505') return res.status(409).json({ message: 'This entry already exists.' }); logger.error('Failed to create service catalog entry', { error: err.message }); return res.status(500).json({ message: 'Unable to add the entry.' }); }
+});
+
+router.put('/service-catalogs/:kind/:id', jwtProtect('medical'), async (req, res) => {
+  try {
+    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
+    const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
+    if (!c) return res.status(404).json({ message: 'Catalog not found.' });
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
+    if (!name || name.length > c.max || /[\u0000-\u001f\u007f]/.test(name)) return res.status(400).json({ message: `Enter a name of 1 to ${c.max} characters.` });
+    const result = await db.query(`UPDATE "${c.table}" SET "${c.name}" = $1 WHERE id = $2 ${c.domain ? 'AND domain = $3' : ''} RETURNING id`, c.domain ? [name, req.params.id, c.domain] : [name, req.params.id]);
+    if (!result.rows.length) return res.status(404).json({ message: 'Entry not found.' });
+    return res.json({ success: true });
+  } catch (err) { if (err.code === '23505') return res.status(409).json({ message: 'This entry already exists.' }); logger.error('Failed to update service catalog entry', { error: err.message }); return res.status(500).json({ message: 'Unable to update the entry.' }); }
+});
+
+router.delete('/service-catalogs/:kind/:id', jwtProtect('medical'), async (req, res) => {
+  try {
+    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
+    const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
+    if (!c) return res.status(404).json({ message: 'Catalog not found.' });
+    const result = await db.query(`DELETE FROM "${c.table}" WHERE id = $1 ${c.domain ? 'AND domain = $2' : ''} RETURNING id`, c.domain ? [req.params.id, c.domain] : [req.params.id]);
+    if (!result.rows.length) return res.status(404).json({ message: 'Entry not found.' });
+    return res.json({ success: true });
+  } catch (err) { if (err.code === '23503') return res.status(409).json({ message: 'This entry is linked to records and cannot be deleted.' }); logger.error('Failed to delete service catalog entry', { error: err.message }); return res.status(500).json({ message: 'Unable to delete the entry.' }); }
+});
+
 router.get('/service-labels', jwtProtect('medical'), async (req, res) => {
   try {
     if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ error: 'FORBIDDEN' });
