@@ -72,3 +72,21 @@ test('supplies empty data and default arguments to convenience chart methods', a
   await charts.generateDoughnutChart(['C'], [1]);
   expect(seen.data.datasets[0].backgroundColor).toHaveLength(1);
 });
+
+test('pie palettes cycle beyond ten slices and single-series axis charts hide the redundant legend', async () => {
+  const rendered = [];
+  ChartJSNodeCanvas.mockImplementation(() => ({ renderToBuffer: jest.fn(async config => { rendered.push(config); return Buffer.alloc(101); }) }));
+  const labels = Array.from({ length: 12 }, (_, i) => `S${i}`);
+  await charts.generatePieChart(labels, labels.map(() => 1));
+  const colors = rendered[0].data.datasets[0].backgroundColor;
+  expect(colors).toHaveLength(12);
+  expect(colors.every(Boolean)).toBe(true);
+  expect(colors[10]).toBe(colors[0]);
+
+  await charts.generateBarChart(['A'], [{ label: 'Only', data: [1] }]);
+  expect(rendered[1].options.plugins.legend.display).toBe(false);
+  await charts.generateBarChart(['A'], [{ label: 'Male', data: [1] }, { label: 'Female', data: [2] }]);
+  expect(rendered[2].options.plugins.legend.display).toBe(true);
+  await charts.generatePieChart(['A'], [1]);
+  expect(rendered[3].options.plugins.legend.display).toBe(true);
+});

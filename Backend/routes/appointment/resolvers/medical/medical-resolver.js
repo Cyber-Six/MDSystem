@@ -6,6 +6,15 @@ const permit = require("../../../../services/authorization/permit.js");
 const { notifyUser } = require('../../../../config/sockets/socket-emitter');
 const { getBranchFromShedulerId, getPatientIdFromSlotId, getUserIDViaIdentifier } = require("../wrapper/helper.js");
 const db = require("../../../../config/query.js");
+const logger = require("../../../../utils/logger.js");
+
+async function notifyAppointment(patientId, event, data, email) {
+  try {
+    await notifyUser(patientId, event, data, email);
+  } catch (error) {
+    logger.warn('Appointment notification failed', { event, error: error.message });
+  }
+}
 
 /** Returns true when the given LOCATION_DESIGNATION is accessible from the given staff branch. */
 function isLocationInBranch(staffBranch, location) {
@@ -230,12 +239,11 @@ const Mutation = {
 
     // Notify the patient of the appointment response
     const notifyUserId = resolvedUserId || result.patientId;
-    await notifyUser(
+    await notifyAppointment(
       notifyUserId,
       'appointment:responded',
       { status, notes, slotId: targetSlotId },
       {
-        email: await db.findEmailByUserId(result.patientId),
         title: 'Appointment Response',
         message: `Your appointment request has been ${status}.`,
         notes: notes || null,
@@ -255,12 +263,11 @@ const Mutation = {
     const result = await Wrapper.Mutation._recordAppointmentAttendance(_, { slotId, arrived_at }, { user, res });
     
     // Notify user of attendance record
-    await notifyUser(
+    await notifyAppointment(
       result.patientId,
       'appointment:attendance-recorded',
       { slotId, arrived_at },
       {
-        email: await db.findEmailByUserId(result.patientId),
         title: 'Attendance Recorded',
         message: 'Your appointment attendance has been recorded.',
       }
@@ -374,7 +381,16 @@ const Mutation = {
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
-    return await Wrapper.Mutation._cancelDateAppointments(_, { schedulerId, date, reason }, { user, res });
+    const { appointments, reason: cancellationReason } = await Wrapper.Mutation._cancelDateAppointments(
+      _, { schedulerId, date, reason }, { user, res }
+    );
+    for (const { id, patientId } of appointments) {
+      await notifyAppointment(patientId, 'appointment:responded',
+        { status: 'Cancelled', notes: cancellationReason, slotId: id },
+        { title: 'Appointment Cancelled', message: 'Your appointment was cancelled.', notes: cancellationReason }
+      );
+    }
+    return appointments.length;
   }
 };
 

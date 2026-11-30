@@ -41,8 +41,9 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
 
   // Set default filter location when allowedLocations changes
   useEffect(() => {
-    if (allowedLocations.length > 0 && !filterLocation) {
-      setFilterLocation(allowedLocations[0]);
+    if (!allowedLocations.includes(filterLocation) && (allowedLocations.length > 0 || filterLocation)) {
+      setFilterLocation(allowedLocations[0] || '');
+      setCurrentPage(1);
     }
   }, [allowedLocations, filterLocation]);
 
@@ -84,6 +85,7 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
   }, [batches]);
 
   const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return (requests || []).filter((r) => {
       // When a specific patient is focused, show all their requests across all locations/statuses
       if (focusPatientId) {
@@ -100,27 +102,30 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
       if (reqLocation !== filterLocation) return false;
       
       // Search
-      if (search) {
-        const q = search.toLowerCase();
-        const itemId = r.items?.[0]?.itemId;
-        const medItemId = r.items?.[0]?.medicineId;
-        
-        let item = itemMap[itemId];
-        if (!item && medItemId) {
-          // For patient requests, look up by medicineId
-          item = itemMap[medItemId];
-        }
-        
-        const name = item ? item.item_name.toLowerCase() : (r.items?.[0]?.itemName || '').toLowerCase();
+      if (q) {
         return (
-          r.patientName.toLowerCase().includes(q) ||
+          (r.patientName || '').toLowerCase().includes(q) ||
           String(r.id).toLowerCase().includes(q) ||
-          name.includes(q)
+          (r.items || []).some((line) => {
+            const item = itemMap[line.itemId] || itemMap[line.medicineId];
+            return (item?.item_name || line.itemName || '').toLowerCase().includes(q);
+          })
         );
       }
       return true;
     });
   }, [requests, search, filterLocation, filterStatus, itemMap, focusPatientId]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const page = Math.min(currentPage, pageCount);
+
+  useEffect(() => {
+    setCurrentPage((previousPage) => Math.min(previousPage, pageCount));
+  }, [pageCount]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [focusPatientId]);
+
   const statusOptions = ['All', 'Pending', 'Approved', 'Completed', 'Rejected', 'Cancelled'];
   const locations = allowedLocations;
 
@@ -152,7 +157,10 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
         {locations.map((loc) => (
           <button
             key={loc}
-            onClick={() => setFilterLocation(loc)}
+            onClick={() => {
+              setFilterLocation(loc);
+              setCurrentPage(1);
+            }}
             className={`px-3 py-2 text-xs font-medium transition-colors border-b-2 ${
               filterLocation === loc
                 ? 'border-primary-500 text-primary-600 dark:text-primary-400'
@@ -170,11 +178,11 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
           {/* Search */}
           <div className="relative flex-1 min-w-[180px]">
             <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-secondary-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search patient or item…" className="w-full pl-8 pr-3 py-1.5 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white placeholder-secondary-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500" />
+            <input value={search} onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }} placeholder="Search patient or item…" className="w-full pl-8 pr-3 py-1.5 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white placeholder-secondary-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500" />
           </div>
 
           {/* Status filter */}
-          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="px-2 py-1.5 text-xs border border-neutral-300 dark:border-neutral-600 rounded-md bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500">
+          <select value={filterStatus} onChange={(e) => { setFilterStatus(e.target.value); setCurrentPage(1); }} className="px-2 py-1.5 text-xs border border-neutral-300 dark:border-neutral-600 rounded-md bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500">
             {statusOptions.map((s) => (
               <option key={s} value={s}>{s === 'All' ? 'All Status' : s.charAt(0).toUpperCase() + s.slice(1)}</option>
             ))}
@@ -212,7 +220,7 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
                   </td>
                 </tr>
               ) : (
-                filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((req) => {
+                filtered.slice((page - 1) * itemsPerPage, page * itemsPerPage).map((req) => {
                   // Handle both staff requests (itemId) and patient requests (medicineId)
                   let item = itemMap[req.items?.[0]?.itemId];
                   if (!item && req.items?.[0]?.medicineId) {
@@ -340,21 +348,21 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
         </div>
 
         {/* Pagination */}
-        {Math.ceil(filtered.length / itemsPerPage) > 1 && (
+        {pageCount > 1 && (
           <div className="mt-4 px-4 py-3 flex items-center justify-center gap-2 border-t border-neutral-200 dark:border-neutral-700">
             <button
-              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-              disabled={currentPage === 1}
+              onClick={() => setCurrentPage(page - 1)}
+              disabled={page === 1}
               className="px-3 py-1.5 text-xs font-medium text-white bg-neutral-600 dark:bg-neutral-700 rounded-md disabled:opacity-50 disabled:cursor-not-allowed hover:bg-neutral-700 dark:hover:bg-neutral-600 transition-colors"
             >
               Previous
             </button>
-            {Array.from({ length: Math.ceil(filtered.length / itemsPerPage) }, (_, i) => (
+            {Array.from({ length: pageCount }, (_, i) => (
               <button
                 key={i + 1}
                 onClick={() => setCurrentPage(i + 1)}
                 className={`px-2 py-1 text-xs font-medium transition-colors ${
-                  currentPage === i + 1
+                  page === i + 1
                     ? 'bg-yellow-500 text-white font-semibold px-3 py-1.5 rounded-md'
                     : 'text-secondary-600 dark:text-neutral-400 hover:text-secondary-800 dark:hover:text-neutral-200'
                 }`}
@@ -363,8 +371,8 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
               </button>
             ))}
             <button
-              onClick={() => setCurrentPage(prev => Math.min(Math.ceil(filtered.length / itemsPerPage), prev + 1))}
-              disabled={currentPage === Math.ceil(filtered.length / itemsPerPage)}
+              onClick={() => setCurrentPage(page + 1)}
+              disabled={page === pageCount}
               className="px-3 py-1.5 text-xs font-medium text-white bg-yellow-500 hover:bg-yellow-600 rounded-md disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               Next

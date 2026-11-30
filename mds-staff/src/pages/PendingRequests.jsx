@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ClipboardList, FilePlus2, Files, FilePenLine, Search, X } from 'lucide-react';
+import { FilePlus2, Files, FilePenLine, Search, X } from 'lucide-react';
 import InitialRecordList from '../modules/pending-requests/components/initial-record-list';
 import RecordUpdateList from '../modules/pending-requests/components/review-sections/record-update/record-update-list';
 import CombinedRequestList from '../modules/pending-requests/components/combined-request-list';
@@ -22,37 +22,36 @@ const PendingRequests = () => {
   return (
     <div className="request-workspace">
       <header className="request-page-heading">
-        <span className="request-page-icon"><ClipboardList size={24} aria-hidden="true" /></span>
         <div>
-          <p className="request-eyebrow">Patient records</p>
-          <h1>Record requests</h1>
-          <p className="request-description">Review initial submissions and patient record updates.</p>
+          <h1>Record Requests</h1>
+          <p className="request-description">Review initial submissions and patient record updates</p>
         </div>
-      </header>
-      <div className="request-toolbar">
         <div className="request-type-switch" role="group" aria-label="Request type">
           {REQUEST_TYPES.map(({ value, label, icon }) => {
             const Icon = icon;
             return (
               <button key={value} type="button" aria-pressed={filterType === value} onClick={() => setFilterType(value)}>
-                <Icon size={17} aria-hidden="true" />{label}
+                <Icon size={16} aria-hidden="true" />{label}
               </button>
             );
           })}
         </div>
+      </header>
+      <div className="request-card">
+      <div className="request-toolbar">
         <div className="request-global-filters">
           <label className="request-field request-search-field">
-            <span>Search loaded requests</span>
+            <span className="sr-only">Search loaded requests</span>
             <span className="request-search-input">
-              <Search size={18} aria-hidden="true" />
-              <input type="search" aria-label="Search loaded requests" placeholder="Name, email, or identifier" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
+              <Search size={14} aria-hidden="true" />
+              <input type="search" aria-label="Search loaded requests" placeholder="Search by name, ID, or email…" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
             </span>
           </label>
           <StatusFilter value={filterStatus} onChange={setFilterStatus} />
           {(searchQuery || filterStatus.length !== DEFAULT_REQUEST_STATUSES.length
             || !DEFAULT_REQUEST_STATUSES.every((status) => filterStatus.includes(status))) && (
             <button type="button" className="request-reset" onClick={() => { setSearchQuery(''); setFilterStatus(DEFAULT_REQUEST_STATUSES); }}>
-              <X size={16} aria-hidden="true" />Clear filters
+              <X size={14} aria-hidden="true" />Clear filters
             </button>
           )}
         </div>
@@ -60,6 +59,7 @@ const PendingRequests = () => {
       {filterType === 'all' && <CombinedRequestList statusFilter={filterStatus} searchQuery={searchQuery} />}
       {filterType === 'Initial Record' && <InitialRecordList {...listProps} />}
       {filterType === 'Record Update' && <RecordUpdateList {...listProps} />}
+      </div>
     </div>
   );
 };

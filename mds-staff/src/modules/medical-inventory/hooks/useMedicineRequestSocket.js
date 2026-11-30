@@ -68,15 +68,14 @@ export function useMedicineRequestSocket(onNewRequest, onRequestUpdate, onReques
       setIsConnected(true);
 
       // Join the staff member's branch room to receive branch-scoped events
-      console.log('[MedicineRequestSocket] Emitting notification:join-branch...');
-      socketService.emit('notification:join-branch', {});
-      console.log('[MedicineRequestSocket] Join branch request sent');
+      const joinBranch = () => socketService.emit('notification:join-branch', {});
+      socketService.on('socket:connected', joinBranch);
+      joinBranch();
 
       // Listen for new medicine requests (from patients)
       socketService.on('medicine:request:new', (data) => {
-        console.log('[MedicineRequestSocket] 🎯 Received medicine:request:new event!', data);
         if (!data || !data.requestId) {
-          console.warn('[MedicineRequestSocket] Invalid data received:', data);
+          console.warn('[MedicineRequestSocket] Invalid event data');
           return;
         }
         
@@ -84,7 +83,6 @@ export function useMedicineRequestSocket(onNewRequest, onRequestUpdate, onReques
         
         // Prevent duplicate processing
         if (processedRequestIds.current.has(requestId)) {
-          console.log('[MedicineRequestSocket] Duplicate request ignored:', requestId);
           return;
         }
         processedRequestIds.current.add(requestId);
@@ -117,9 +115,9 @@ export function useMedicineRequestSocket(onNewRequest, onRequestUpdate, onReques
       });
 
       console.log('[MedicineRequestSocket] Connected and listening for events');
-    }).catch((err) => {
+    }).catch(() => {
       if (!isMounted) return;
-      console.error('[MedicineRequestSocket] Connection failed:', err);
+      console.error('[MedicineRequestSocket] Connection failed');
       setIsConnected(false);
     });
 

@@ -2,7 +2,6 @@ const express = require('express');
 const logger = require('../../utils/logger.js');
 const archiver = require('archiver');
 const { jwtProtect } = require('../../config/middleware/jwtProtect.js');
-const query = require('../../config/query.js');
 const analytics = require('../../services/analytics/analytics-query.js');
 const analyticsExport = require('../../services/analytics/analytics-export.js');
 const analyticsMatrixExport = require('../../services/analytics/analytics-matrix-export.js');
@@ -23,6 +22,23 @@ async function requireAnalyticsAccess(req, res, next) {
   } catch (err) {
     return next(err);
   }
+}
+
+async function loadReportPhysician(staffId) {
+  const physicianResult = await require('../../config/db.js').query(
+    `SELECT up.first_name, up.last_name, mp.title
+     FROM "UsersPersonal" up
+     LEFT JOIN "MedicalPersonnel" mp ON up.id = mp.id
+     WHERE up.id = $1`,
+    [staffId]
+  );
+  const physician = physicianResult.rows[0] || {};
+  return {
+    id: staffId,
+    firstName: physician.first_name,
+    lastName: physician.last_name,
+    title: physician.title || '',
+  };
 }
 
 async function canAccessBranch(staffId, branch) {
@@ -462,7 +478,11 @@ router.post('/export', jwtProtect('medical'), requireAnalyticsAccess, async (req
       );
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      return workbook.xlsx.write(res).then(() => res.end());
+      // Awaited so a stream/write failure is caught below instead of becoming an
+      // unhandled rejection that leaves the download hanging.
+      await workbook.xlsx.write(res);
+      res.end();
+      return;
     }
 
     // Fetch analytics data for PDF export.
@@ -474,22 +494,8 @@ router.post('/export', jwtProtect('medical'), requireAnalyticsAccess, async (req
 
     // ── PDF ──────────────────────────────────────────────────
     {
-      // Fetch physician info for PDF signature
-      const physicianResult = await require('../../config/db.js').query(
-        `SELECT up.first_name, up.last_name, mp.title
-         FROM "UsersPersonal" up
-         LEFT JOIN "MedicalPersonnel" mp ON up.id = mp.id
-         WHERE up.id = $1`,
-        [req.user.id]
-      );
-      const physician = physicianResult.rows[0] || {};
-
-      meta.physician = {
-        id: req.user.id,
-        firstName: physician.first_name,
-        lastName: physician.last_name,
-        title: physician.title || '',
-      };
+      // Physician info for PDF signature
+      meta.physician = await loadReportPhysician(req.user.id);
       meta.title = preset
         ? (analyticsExport.EXPORT_PRESETS[preset]?.label || 'Analytics Report')
         : 'Analytics Report';
@@ -564,16 +570,6 @@ router.post('/export/single', jwtProtect('medical'), requireAnalyticsAccess, asy
       return res.status(404).json({ error: 'NO_DATA' });
     }
 
-    // Fetch physician info
-    const physicianResult = await require('../../config/db.js').query(
-      `SELECT up.first_name, up.last_name, mp.title
-       FROM "UsersPersonal" up
-       LEFT JOIN "MedicalPersonnel" mp ON up.id = mp.id
-       WHERE up.id = $1`,
-      [req.user.id]
-    );
-    const physician = physicianResult.rows[0] || {};
-
     const meta = {
       branch,
       startDate,
@@ -582,12 +578,7 @@ router.post('/export/single', jwtProtect('medical'), requireAnalyticsAccess, asy
       department,
       sex,
       ageGroup,
-      physician: {
-        id: req.user.id,
-        firstName: physician.first_name,
-        lastName: physician.last_name,
-        title: physician.title || '',
-      },
+      physician: await loadReportPhysician(req.user.id),
     };
 
     const { buffer, filename } = await analyticsExport.generateSingleMetricPDF(normalizedDataType, result, meta);

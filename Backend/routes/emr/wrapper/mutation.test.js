@@ -1,4 +1,4 @@
-jest.mock('../../../config/query.js', () => ({ query: jest.fn(), connect: jest.fn(), getUserIdentity: jest.fn() }));
+jest.mock('../../../config/query.js', () => ({ query: jest.fn(), connect: jest.fn(), getUserIdentity: jest.fn(), setSystemAuditLog: jest.fn() }));
 jest.mock('../../../config/multer.js', () => ({ promoteFile: jest.fn(), deleteFile: jest.fn() }));
 jest.mock('../query/upsert.js', () => ({ upsertEmergencyNumber: jest.fn() }));
 jest.mock('../query/anchor.js', () => ({}));

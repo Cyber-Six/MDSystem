@@ -135,6 +135,10 @@ export default function MyDocumentsPage() {
       loadRequestedDocuments();
     });
 
+    const unsubscribeArchived = subscribe('document:archived', () => {
+      loadDocuments();
+      loadRequestedDocuments();
+    });
     const unsubscribeNew = subscribe('document:new', () => {
       console.log('New document available - refreshing my documents');
       loadDocuments();
@@ -146,6 +150,7 @@ export default function MyDocumentsPage() {
       unsubscribeRejected();
       unsubscribeCancelled();
       unsubscribeNew();
+      unsubscribeArchived();
     };
   }, [subscribe, loadRequestedDocuments, loadDocuments]);
 

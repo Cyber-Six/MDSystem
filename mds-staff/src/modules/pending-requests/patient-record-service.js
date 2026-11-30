@@ -111,15 +111,15 @@ export const getPatientBasicInfoBatch = async (userIds) => {
       query: `{ ${aliasParts.join('\n')} }`,
     });
     if (response.data?.errors) {
-      console.warn('[PatientRecordService] Partial errors in batched getPatientBasicInfo:', response.data.errors.map((e) => e.message));
+      console.warn('[PatientRecordService] Partial errors in batched getPatientBasicInfo');
     }
     const data = response.data?.data ?? {};
     for (const id of userIds) {
       const alias = `u_${String(id).replace(/[^a-zA-Z0-9]/g, '_')}`;
       result.set(String(id), data[alias] ?? null);
     }
-  } catch (err) {
-    console.warn('[PatientRecordService] getPatientBasicInfoBatch error:', err.message);
+  } catch {
+    console.warn('[PatientRecordService] getPatientBasicInfoBatch failed');
   }
   return result;
 };

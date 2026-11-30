@@ -15,6 +15,10 @@ const BAR_PAGINATION_TYPES = new Set([
   'consultations-by-program',
 ]);
 
+// Box plots whose rows use different units (BP vs °C vs BMI) need a per-row scale;
+// on one shared axis the temperature and BMI boxes collapsed into slivers.
+const MIXED_UNIT_BOX_PLOTS = new Set(['vital-signs-box-plot']);
+
 /**
  * Analytics Chart Card
  * Consistent card wrapper for each analytics chart with title, total, and loading states.
@@ -24,27 +28,41 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
   const isOralFindingsPrevalence = dataType === 'oral-findings-percentages';
   const isPercentageMetric = String(data?.data?.unit || '').toLowerCase() === 'percentage';
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
   const [barPage, setBarPage] = useState(0);
 
   const handleExport = useCallback(async () => {
     if (!branch || !startDate || !endDate) return;
     setExporting(true);
+    setExportError('');
     try {
       await exportSingleMetric(dataType, { branch, startDate, endDate, groupBy, department, sex });
     } catch {
-      // silent — user will see no file downloaded
+      // Previously swallowed silently: the user clicked and nothing happened.
+      setExportError('PDF export failed. Please try again.');
     } finally {
       setExporting(false);
     }
   }, [dataType, branch, startDate, endDate, groupBy, department, sex]);
 
+  useEffect(() => {
+    if (!exportError) return undefined;
+    const timer = setTimeout(() => setExportError(''), 5000);
+    return () => clearTimeout(timer);
+  }, [exportError]);
+
   // Transform {labels, values} -> [{name, value}]
-  const fullChartData = data?.data
-    ? data.data.labels.map((label, i) => ({
-        name: label,
-        value: data.data.values[i] || 0,
-      }))
-    : [];
+  // Guarded: some payloads (e.g. failed/legacy shapes) have no labels array.
+  const rawLabels = data?.data?.labels;
+  const rawValues = data?.data?.values;
+  const fullChartData = useMemo(() => {
+    if (!Array.isArray(rawLabels)) return [];
+    const values = Array.isArray(rawValues) ? rawValues : [];
+    return rawLabels.map((label, i) => ({
+      name: label,
+      value: Number(values[i]) || 0,
+    }));
+  }, [rawLabels, rawValues]);
 
   const shouldPaginateBars = chartType === 'bar' && BAR_PAGINATION_TYPES.has(dataType);
   const totalBarPages = shouldPaginateBars
@@ -98,7 +116,7 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
     return [`${percentage}%`, `Percentage of patients with ${finding}`];
   }, []);
 
-  const total = data?.data?.total ?? 0;
+  const total = Number(data?.data?.total ?? 0) || 0;
 
   return (
     <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
@@ -133,6 +151,12 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
         )}
       </div>
 
+      {exportError && (
+        <div role="alert" className="px-3 py-1 text-[11px] text-error-600 dark:text-error-400 bg-error-50 dark:bg-error-900/20 border-b border-error-100 dark:border-error-800/40">
+          {exportError}
+        </div>
+      )}
+
       {/* Card Body */}
       <div className="p-3" role="img" aria-label={chartAriaLabel}>
         {loading ? (
@@ -159,11 +183,16 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
         ) : chartType === 'stacked-area' ? (
           <AnalyticsStackedAreaChart data={stackedAreaData} series={stackedAreaSeries} dark={dark} />
         ) : chartType === 'box-plot' ? (
-          <AnalyticsBoxPlotChart data={boxPlotData} />
+          <AnalyticsBoxPlotChart data={boxPlotData} perRowScale={MIXED_UNIT_BOX_PLOTS.has(dataType)} />
         ) : chartType === 'heatmap' || chartType === 'grouped-bar' ? (
-          <AnalyticsHeatmap data={data?.data} dark={dark} />
+          <AnalyticsHeatmap data={data?.data} dark={dark} variant={chartType} />
         ) : (
-          <AnalyticsPieChart data={fullChartData} isDoughnut={chartType === 'doughnut'} dark={dark} />
+          <AnalyticsPieChart
+            data={fullChartData}
+            isDoughnut={chartType === 'doughnut'}
+            dark={dark}
+            isPercentage={isPercentageMetric}
+          />
         )}
 
         {showBarPaginationControls && (

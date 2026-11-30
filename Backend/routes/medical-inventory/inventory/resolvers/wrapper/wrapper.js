@@ -1,9 +1,17 @@
 const db = require("../../../../../config/query.js");
-const { throwGraphQLError } = require("../../../../../utils/graphql-helper.js");
+const { throwGraphQLError, GraphQLError } = require("../../../../../utils/graphql-helper.js");
 const { validateItemActive } = require("./helper.js");
 const logger = require("../../../../../utils/logger.js");
 const { bool } = require("joi");
-const { emitToRole } = require("../../../../../config/sockets");
+const { emitInventoryStockChanged } = require("../../../../../config/sockets");
+
+async function notifyStockChanged(location) {
+  try {
+    await emitInventoryStockChanged([location]);
+  } catch (err) {
+    logger.warn('[INVENTORY] Failed to emit inventory:stock-changed:', err.message);
+  }
+}
 
 const Query = {
   _getMedicalItems: async (_, { category, active, offset = 0, limit = 20 }, { res }) => {
@@ -239,6 +247,7 @@ const Mutation = {
       RETURNING *
     `;
 
+    let batch;
     const client = await db.connect();
     try {
       await client.query('BEGIN');
@@ -248,7 +257,7 @@ const Mutation = {
         input.location, receivedBy, input.notes || null,
       ]);
 
-      const batch = result.rows[0];
+      batch = result.rows[0];
       const quantity = input.quantity || 1;
 
       // Bulk insert individual MedicineEntity records for each unit
@@ -272,24 +281,6 @@ const Mutation = {
       });
 
       await client.query('COMMIT');
-
-      try {
-        const itemRow = await db.query(`SELECT item_name FROM "MedicalItems" WHERE id = $1`, [input.medicalItemId]);
-        const itemName = itemRow.rows[0]?.item_name ?? 'Unknown';
-        emitToRole('medical', 'inventory:stock-changed', {
-          action: 'restock',
-          itemId: input.medicalItemId,
-          itemName,
-          batchId: batch.id,
-          location: batch.location,
-          quantityAdded: quantity,
-          summary: `${itemName} restocked: +${quantity} unit${quantity !== 1 ? 's' : ''} at ${batch.location}`,
-        });
-      } catch (emitErr) {
-        logger.warn('[INVENTORY] Failed to emit inventory:stock-changed:', emitErr.message);
-      }
-
-      return batch;
     } catch (err) {
       await client.query('ROLLBACK');
       logger.error("Error in _addMedicalSupply:", err);
@@ -297,6 +288,9 @@ const Mutation = {
     } finally {
       client.release();
     }
+
+    await notifyStockChanged(batch.location);
+    return batch;
   },
 
   _addSupplyBatch: async (_, { input, receivedBy }, { res, user }) => {
@@ -313,6 +307,7 @@ const Mutation = {
       RETURNING *
     `;
 
+    let batch;
     const client = await db.connect();
     try {
       await client.query('BEGIN');
@@ -322,7 +317,7 @@ const Mutation = {
         receivedBy, input.supplierName || null, input.notes || null,
       ]);
 
-      const batch = result.rows[0];
+      batch = result.rows[0];
       const quantity = input.initialQuantity || 1;
 
       // Bulk insert individual SupplyEntity records for each unit
@@ -346,24 +341,6 @@ const Mutation = {
       });
 
       await client.query('COMMIT');
-
-      try {
-        const itemRow = await db.query(`SELECT item_name FROM "MedicalItems" WHERE id = $1`, [input.supplyItemId]);
-        const itemName = itemRow.rows[0]?.item_name ?? 'Unknown';
-        emitToRole('medical', 'inventory:stock-changed', {
-          action: 'restock',
-          itemId: input.supplyItemId,
-          itemName,
-          batchId: batch.id,
-          location: batch.location,
-          quantityAdded: quantity,
-          summary: `${itemName} restocked: +${quantity} unit${quantity !== 1 ? 's' : ''} at ${batch.location}`,
-        });
-      } catch (emitErr) {
-        logger.warn('[INVENTORY] Failed to emit inventory:stock-changed:', emitErr.message);
-      }
-
-      return batch;
     } catch (err) {
       await client.query('ROLLBACK');
       logger.error("Error in _addSupplyBatch:", err);
@@ -371,9 +348,12 @@ const Mutation = {
     } finally {
       client.release();
     }
+
+    await notifyStockChanged(batch.location);
+    return batch;
   },
 
-  _splitMedicalSupply: async (_, { batchId, input }, { res, user }) => {
+  _splitMedicalSupply: async (_, { batchId, input, locations }, { res, user }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -387,19 +367,17 @@ const Mutation = {
       await client.query('BEGIN');
 
       const source = await client.query(
-        `SELECT * FROM "SupplyBatch" WHERE id = $1 LIMIT 1 FOR UPDATE`,
-        [batchId],
+        `SELECT * FROM "SupplyBatch" WHERE id = $1 AND location = ANY($2::"LocationDesignation"[]) LIMIT 1 FOR UPDATE`,
+        [batchId, locations],
       );
 
       if (source.rows.length === 0) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res).message("Supply batch not found").status(404).throw();
       }
 
       const batch = source.rows[0];
 
       if (batch.location === input.targetLocation) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res).message("Target location must differ from source").status(400).throw();
       }
 
@@ -412,7 +390,6 @@ const Mutation = {
       const availableCount = availableResult.rows[0].available_count;
 
       if (availableCount < input.quantity) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res).message("Insufficient available quantity to split").status(400).throw();
       }
 
@@ -439,7 +416,6 @@ const Mutation = {
 
       // Verify actual moved count matches requested
       if (updateResult.rowCount !== input.quantity) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res)
           .message(`Failed to move exact quantity. Expected ${input.quantity}, moved ${updateResult.rowCount}`)
           .status(409)
@@ -467,6 +443,7 @@ const Mutation = {
       return newBatch;
     } catch (err) {
       await client.query('ROLLBACK');
+      if (err instanceof GraphQLError) throw err;
       logger.error("Error in _splitMedicalSupply:", err);
       throwGraphQLError(res).message("Database error").status(500).throw();
     } finally {
@@ -474,7 +451,7 @@ const Mutation = {
     }
   },
 
-  _splitMedicineSupply: async (_, { batchId, input }, { res, user }) => {
+  _splitMedicineSupply: async (_, { batchId, input, locations }, { res, user }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -488,19 +465,17 @@ const Mutation = {
       await client.query('BEGIN');
 
       const source = await client.query(
-        `SELECT * FROM "MedicineBatch" WHERE id = $1 LIMIT 1 FOR UPDATE`,
-        [batchId],
+        `SELECT * FROM "MedicineBatch" WHERE id = $1 AND location = ANY($2::"LocationDesignation"[]) LIMIT 1 FOR UPDATE`,
+        [batchId, locations],
       );
 
       if (source.rows.length === 0) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res).message("Medicine batch not found").status(404).throw();
       }
 
       const batch = source.rows[0];
 
       if (batch.location === input.targetLocation) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res).message("Target location must differ from source").status(400).throw();
       }
 
@@ -513,7 +488,6 @@ const Mutation = {
       const availableCount = availableResult.rows[0].available_count;
 
       if (availableCount < input.quantity) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res).message("Insufficient available quantity to split").status(400).throw();
       }
       // Create new batch at target location
@@ -542,7 +516,6 @@ const Mutation = {
 
       // Verify actual moved count matches requested
       if (updateResult.rowCount !== input.quantity) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res)
           .message(`Failed to move exact quantity. Expected ${input.quantity}, moved ${updateResult.rowCount}`)
           .status(409)
@@ -570,6 +543,7 @@ const Mutation = {
       return newBatch;
     } catch (err) {
       await client.query('ROLLBACK');
+      if (err instanceof GraphQLError) throw err;
       logger.error("Error in _splitMedicineSupply:", err);
       throwGraphQLError(res).message("Database error").status(500).throw();
     } finally {
@@ -578,6 +552,7 @@ const Mutation = {
   },
 
   _updateMedicalSupply: async (_, { batchId, input }, { res, user }) => {
+    let newValues;
     const client = await db.connect();
     try {
       await client.query('BEGIN');
@@ -636,7 +611,7 @@ const Mutation = {
         throwGraphQLError(res).message("Medicine batch not found").status(404).throw();
       }
 
-      const newValues = result.rows[0];
+      newValues = result.rows[0];
       let newQuantity = oldQuantity;
 
       // Handle quantity changes (add or remove MedicineEntity records) - atomic within transaction
@@ -689,22 +664,6 @@ const Mutation = {
       }
 
       await client.query('COMMIT');
-
-      if (input.currentQuantity !== undefined) {
-        try {
-          emitToRole('medical', 'inventory:stock-changed', {
-            action: 'adjust',
-            batchId: parseInt(batchId),
-            quantityBefore: oldQuantity,
-            quantityAfter: newQuantity,
-            summary: `Stock adjusted: ${oldQuantity} → ${newQuantity} unit${newQuantity !== 1 ? 's' : ''} (batch #${batchId})`,
-          });
-        } catch (emitErr) {
-          logger.warn('[INVENTORY] Failed to emit inventory:stock-changed:', emitErr.message);
-        }
-      }
-
-      return newValues;
     } catch (err) {
       await client.query('ROLLBACK');
       logger.error("Error in _updateMedicalSupply:", err);
@@ -712,9 +671,14 @@ const Mutation = {
     } finally {
       client.release();
     }
+
+    if (input.currentQuantity !== undefined) await notifyStockChanged(newValues.location);
+    return newValues;
   },
 
   _updateSupplyBatch: async (_, { batchId, input }, { res, user }) => {
+    let newValues;
+    let newQuantity;
     const client = await db.connect();
     try {
       await client.query('BEGIN');
@@ -773,8 +737,8 @@ const Mutation = {
         throwGraphQLError(res).message("Supply batch not found").status(404).throw();
       }
 
-      const newValues = result.rows[0];
-      let newQuantity = oldQuantity;
+      newValues = result.rows[0];
+      newQuantity = oldQuantity;
 
       // Adjust quantity by inserting or deleting SupplyEntity rows (atomic within transaction)
       if (input.currentQuantity !== undefined) {
@@ -823,22 +787,6 @@ const Mutation = {
       }
 
       await client.query('COMMIT');
-
-      if (input.currentQuantity !== undefined) {
-        try {
-          emitToRole('medical', 'inventory:stock-changed', {
-            action: 'adjust',
-            batchId: parseInt(batchId),
-            quantityBefore: oldQuantity,
-            quantityAfter: newQuantity,
-            summary: `Stock adjusted: ${oldQuantity} → ${newQuantity} unit${newQuantity !== 1 ? 's' : ''} (batch #${batchId})`,
-          });
-        } catch (emitErr) {
-          logger.warn('[INVENTORY] Failed to emit inventory:stock-changed:', emitErr.message);
-        }
-      }
-
-      return { ...newValues, currentQuantity: newQuantity };
     } catch (err) {
       await client.query('ROLLBACK');
       logger.error("Error in _updateSupplyBatch:", err);
@@ -846,6 +794,9 @@ const Mutation = {
     } finally {
       client.release();
     }
+
+    if (input.currentQuantity !== undefined) await notifyStockChanged(newValues.location);
+    return { ...newValues, currentQuantity: newQuantity };
   },
 };
 

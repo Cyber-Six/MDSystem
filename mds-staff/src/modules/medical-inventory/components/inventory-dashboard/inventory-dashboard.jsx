@@ -205,7 +205,7 @@ const InventoryDashboard = ({ items, batches, requests, transactions, allowedLoc
             <div className="w-7 h-7 rounded-md bg-accent-100 dark:bg-accent-900/30 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-300">
               <svg className="w-3.5 h-3.5 text-accent-600 dark:text-accent-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
             </div>
-            <div>
+            <div className="text-stack">
               <p className="text-lg font-bold text-secondary-800 dark:text-white leading-none">{totalItems}</p>
               <p className="text-[9px] text-secondary-400 dark:text-neutral-500">Total</p>
             </div>
@@ -231,7 +231,7 @@ const InventoryDashboard = ({ items, batches, requests, transactions, allowedLoc
             <div className="w-7 h-7 rounded-md bg-success-100 dark:bg-success-900/30 flex items-center justify-center shrink-0">
               <svg className="w-3.5 h-3.5 text-success-600 dark:text-success-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8" /></svg>
             </div>
-            <p className="text-lg font-bold text-secondary-800 dark:text-white leading-none">{totalStock.toLocaleString()}</p>
+            <p className="text-lg font-bold text-secondary-800 dark:text-white leading-none m-0">{totalStock.toLocaleString()}</p>
           </div>
           <div className="border-t border-neutral-100 dark:border-neutral-700 pt-1.5">
             <p className="text-[10px] text-secondary-500 dark:text-neutral-400 uppercase tracking-wider m-0 mb-1.5">On Hand</p>
@@ -258,7 +258,7 @@ const InventoryDashboard = ({ items, batches, requests, transactions, allowedLoc
             }`}>
               <svg className="w-3.5 h-3.5 text-warning-600 dark:text-warning-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
             </div>
-            <p className="text-lg font-bold text-secondary-800 dark:text-white leading-none">{expiringSoon.length + expiredBatches.length}</p>
+            <p className="text-lg font-bold text-secondary-800 dark:text-white leading-none m-0">{expiringSoon.length + expiredBatches.length}</p>
           </div>
           <div className="border-t border-neutral-100 dark:border-neutral-700 pt-1.5">
             <p className="text-[10px] text-secondary-500 dark:text-neutral-400 uppercase tracking-wider m-0 mb-1.5">Expiring</p>
@@ -281,7 +281,7 @@ const InventoryDashboard = ({ items, batches, requests, transactions, allowedLoc
             <div className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 group-hover:scale-110 transition-all duration-300 ${pendingCount > 0 ? 'bg-warning-100 dark:bg-warning-900/30 animate-pulse' : 'bg-warning-100 dark:bg-warning-900/30'}`}>
               <svg className="w-3.5 h-3.5 text-warning-600 dark:text-warning-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
             </div>
-            <p className="text-xl font-bold text-secondary-800 dark:text-white leading-none">{pendingCount}</p>
+            <p className="text-xl font-bold text-secondary-800 dark:text-white leading-none m-0">{pendingCount}</p>
           </div>
           <div className="flex items-center justify-between">
             <p className="text-[10px] text-secondary-500 dark:text-neutral-400 uppercase tracking-wider m-0">Pending Dispense</p>
@@ -297,7 +297,7 @@ const InventoryDashboard = ({ items, batches, requests, transactions, allowedLoc
         {/* Low Stock Items */}
         <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700">
           <div className="px-3 py-2 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-secondary-800 dark:text-white">
+            <h3 className="text-xs font-semibold text-secondary-800 dark:text-white m-0 leading-tight">
               Low Stock Items <span className="text-secondary-400 dark:text-neutral-500">({lowStockItems.length})</span>
             </h3>
             <button onClick={() => onNavigate('items')} className="text-[10px] text-primary-600 dark:text-primary-400 hover:underline font-medium">View All</button>

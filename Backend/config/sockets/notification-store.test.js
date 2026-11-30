@@ -1,5 +1,5 @@
 jest.mock('../../utils/logger', () => require('../../test-support/fixtures.cjs').loggerMock());
-jest.mock('../redis', () => ({ getClient: jest.fn(), lRangeDelKey: jest.fn(), lLenKey: jest.fn() }));
+jest.mock('../redis', () => ({ getClient: jest.fn(), lRangeKey: jest.fn(), lLenKey: jest.fn() }));
 const redis = require('../redis');
 const store = require('./notification-store');
 const { withEnvironment } = require('../../test-support/fixtures.cjs');
@@ -7,7 +7,7 @@ let client, restore;
 beforeEach(() => {
   jest.resetAllMocks();
   restore = withEnvironment({ NOTIF_PENDING_TTL: undefined, NOTIF_MAX_PENDING: undefined });
-  client = { set: jest.fn(), get: jest.fn(), del: jest.fn(), exec: jest.fn() };
+  client = { set: jest.fn(), get: jest.fn(), del: jest.fn(), lRem: jest.fn(), exec: jest.fn() };
   for (const method of ['multi', 'rPush', 'expire', 'lTrim']) client[method] = jest.fn(() => client);
   redis.getClient.mockReturnValue(client);
 });
@@ -23,16 +23,16 @@ test.each([false, true])('queues an expiring bounded notification list (configur
 });
 test('handles a queue write failure', async () => {
   client.exec.mockRejectedValue(new Error('offline'));
-  await expect(store.pushPending(12, 'event', {})).resolves.toBeUndefined();
+  await expect(store.pushPending(12, 'event', {})).resolves.toBe(false);
 });
-test.each([[null, []], [[], []], [['invalid'], []], [['invalid', '{"id":"n1"}'], [{ id: 'n1' }]]])('flushes and filters pending data %j', async (raw, expected) => {
-  redis.lRangeDelKey.mockResolvedValue(raw);
-  await expect(store.flushPending(12)).resolves.toEqual(expected);
-  expect(redis.lRangeDelKey).toHaveBeenCalledWith('notif:pending:12');
-});
-test('defaults to an empty queue when Redis fails', async () => {
-  redis.lRangeDelKey.mockRejectedValue(new Error('offline'));
-  await expect(store.flushPending(12)).resolves.toEqual([]);
+test('reads valid legacy queue records without deleting them and removes only the acknowledged entry', async () => {
+  const entry = '{"id":"n1","event":"event","data":{"value":4},"ts":200}';
+  redis.lRangeKey.mockResolvedValue(['invalid', entry]);
+  await expect(store.readPending(12)).resolves.toEqual([{ id: 'n1', event: 'event', data: { value: 4 }, entry }]);
+  expect(redis.lRangeKey).toHaveBeenCalledWith('notif:pending:12', 0, -1);
+  expect(client.lRem).not.toHaveBeenCalled();
+  await store.removePending(12, entry);
+  expect(client.lRem).toHaveBeenCalledWith('notif:pending:12', 1, entry);
 });
 test('reads a badge count and defaults to zero on failure', async () => {
   redis.lLenKey.mockResolvedValueOnce(3).mockRejectedValueOnce(new Error('offline'));

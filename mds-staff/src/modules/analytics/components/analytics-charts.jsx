@@ -29,13 +29,22 @@ const truncateText = (text, maxWords = 2, maxChars = 20) => {
 
 // ── Shared tooltip style ─────────────────────────────────────────────────────
 
-const tooltipStyle = {
-  backgroundColor: 'var(--tooltip-bg, #fff)',
-  border: '1px solid var(--tooltip-border, #e5e7eb)',
+// The --tooltip-bg/--tooltip-border CSS variables were never defined anywhere, so
+// tooltips stayed white with light text in dark mode. Resolve colours explicitly.
+const getTooltipStyle = (dark = false) => ({
+  backgroundColor: dark ? '#171717' : '#ffffff',
+  border: `1px solid ${dark ? '#404040' : '#e5e7eb'}`,
   borderRadius: '8px',
   fontSize: '12px',
   padding: '8px 12px',
-};
+  color: dark ? '#e5e5e5' : '#1f2937',
+});
+
+const getTooltipLabelStyle = (dark = false) => ({ color: dark ? '#e5e5e5' : '#1f2937' });
+
+// Pie slices below this share get no outside label (labels overlapped badly);
+// their values remain available in the tooltip and legend.
+const PIE_LABEL_MIN_PERCENT = 0.05;
 
 // ── Bar Chart ────────────────────────────────────────────────────────────────
 
@@ -87,7 +96,8 @@ const AnalyticsBarChart = memo(({
           domain={isPercentage ? [0, 100] : undefined}
         />
         <Tooltip
-          contentStyle={tooltipStyle}
+          contentStyle={getTooltipStyle(dark)}
+          labelStyle={getTooltipLabelStyle(dark)}
           cursor={{ fill: dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)' }}
           formatter={tooltipFormatter || defaultTooltipFormatter}
           labelFormatter={tooltipLabelFormatter}
@@ -123,7 +133,7 @@ const AnalyticsLineChart = memo(({ data, dark = false }) => {
           tickLine={false}
           allowDecimals={false}
         />
-        <Tooltip contentStyle={tooltipStyle} />
+        <Tooltip contentStyle={getTooltipStyle(dark)} labelStyle={getTooltipLabelStyle(dark)} />
         <Line
           type="monotone"
           dataKey="value"
@@ -158,7 +168,7 @@ const AnalyticsStackedAreaChart = memo(({ data, series = [], dark = false }) => 
           tickLine={false}
           allowDecimals={false}
         />
-        <Tooltip contentStyle={tooltipStyle} />
+        <Tooltip contentStyle={getTooltipStyle(dark)} labelStyle={getTooltipLabelStyle(dark)} />
         <Legend iconSize={10} wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
         {series.map((entry, index) => (
           <Area
@@ -178,7 +188,7 @@ const AnalyticsStackedAreaChart = memo(({ data, series = [], dark = false }) => 
 
 // ── Box Plot (custom renderer) ──────────────────────────────────────────────
 
-const AnalyticsBoxPlotChart = memo(({ data }) => {
+const AnalyticsBoxPlotChart = memo(({ data, perRowScale = false }) => {
   if (!data?.length) return <EmptyState />;
 
   const allMins = data.map((item) => Number(item.min)).filter(Number.isFinite);
@@ -188,20 +198,34 @@ const AnalyticsBoxPlotChart = memo(({ data }) => {
 
   const globalMin = Math.min(...allMins);
   const globalMax = Math.max(...allMaxs);
-  const range = globalMax - globalMin || 1;
 
-  const toPercent = (value) => ((Number(value) - globalMin) / range) * 100;
+  // perRowScale: each row spans its own min..max (rows in different units).
+  const scaleFor = (item) => {
+    const min = perRowScale ? Number(item.min) : globalMin;
+    const max = perRowScale ? Number(item.max) : globalMax;
+    const safeMin = Number.isFinite(min) ? min : globalMin;
+    const range = (Number.isFinite(max) ? max : globalMax) - safeMin || 1;
+    return (value) => Math.min(100, Math.max(0, ((Number(value) - safeMin) / range) * 100));
+  };
   const formatValue = (value) => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
   return (
     <div className="h-[280px] overflow-y-auto pr-1">
-      <div className="flex justify-between text-[10px] text-secondary-400 dark:text-neutral-500 mb-2">
-        <span>{formatValue(globalMin)}</span>
-        <span>{formatValue(globalMax)}</span>
-      </div>
+      {perRowScale ? (
+        <p className="text-[10px] text-secondary-400 dark:text-neutral-500 mb-2">
+          Each row is scaled to its own range (different units).
+        </p>
+      ) : (
+        <div className="flex justify-between text-[10px] text-secondary-400 dark:text-neutral-500 mb-2">
+          <span>{formatValue(globalMin)}</span>
+          <span>{formatValue(globalMax)}</span>
+        </div>
+      )}
 
       <div className="space-y-4">
-        {data.map((item) => (
+        {data.map((item) => {
+          const toPercent = scaleFor(item);
+          return (
           <div key={item.name} className="space-y-1.5">
             <div className="flex items-center justify-between text-[11px] text-secondary-500 dark:text-neutral-400">
               <span className="font-medium truncate pr-2">{item.name}</span>
@@ -254,7 +278,8 @@ const AnalyticsBoxPlotChart = memo(({ data }) => {
               <span>Max {formatValue(item.max)}</span>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -262,10 +287,12 @@ const AnalyticsBoxPlotChart = memo(({ data }) => {
 
 // ── Pie / Doughnut Chart ─────────────────────────────────────────────────────
 
-const AnalyticsPieChart = memo(({ data, isDoughnut = false, dark = false }) => {
+const AnalyticsPieChart = memo(({ data, isDoughnut = false, dark = false, isPercentage = false }) => {
   if (!data?.length) return <EmptyState />;
 
-  const total = data.reduce((s, d) => s + d.value, 0);
+  // Number() guards against string counts concatenating ("0" + "12" + …).
+  const total = data.reduce((s, d) => s + (Number(d.value) || 0), 0);
+  if (total <= 0) return <EmptyState />;
 
   return (
     <ResponsiveContainer width="100%" height={280}>
@@ -279,8 +306,8 @@ const AnalyticsPieChart = memo(({ data, isDoughnut = false, dark = false }) => {
           paddingAngle={isDoughnut ? 3 : 1}
           dataKey="value"
           nameKey="name"
-          label={({ name, percent }) => `${name} (${(percent * 100).toFixed(0)}%)`}
-          labelLine={{ strokeWidth: 1 }}
+          label={({ name, percent }) => (percent >= PIE_LABEL_MIN_PERCENT ? `${name} (${(percent * 100).toFixed(0)}%)` : '')}
+          labelLine={false}
           style={{ fontSize: 11 }}
         >
           {data.map((_, i) => (
@@ -288,8 +315,12 @@ const AnalyticsPieChart = memo(({ data, isDoughnut = false, dark = false }) => {
           ))}
         </Pie>
         <Tooltip
-          contentStyle={tooltipStyle}
-          formatter={(value) => [`${value} (${total ? ((value / total) * 100).toFixed(1) : 0}%)`, 'Count']}
+          contentStyle={getTooltipStyle(dark)}
+          itemStyle={getTooltipLabelStyle(dark)}
+          formatter={(value, name) => (isPercentage
+            // Values are already percentages (e.g. population split) – don't call them counts.
+            ? [`${Number(value).toFixed(2)}%`, name]
+            : [`${Number(value).toLocaleString()} (${((Number(value) / total) * 100).toFixed(1)}%)`, name])}
         />
         <Legend
           iconSize={10}

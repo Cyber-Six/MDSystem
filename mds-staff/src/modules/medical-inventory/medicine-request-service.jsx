@@ -11,26 +11,11 @@
 import { axiosRequest } from '../../packages-core-adapter';
 
 const sendGraphQL = async (query, variables = {}) => {
-  try {
-    const response = await axiosRequest.post('/medical-inventory/medicine-request/medical', {
-      query,
-      variables,
-    });
-
-    if (response.data.errors) {
-      console.error('❌ GraphQL Error:', response.data.errors);
-      throw new Error(response.data.errors[0]?.message || 'GraphQL error occurred');
-    }
-
-    return response.data.data;
-  } catch (err) {
-    console.error('❌ sendGraphQL error:', {
-      message: err.message,
-      response: err.response?.data,
-      status: err.response?.status,
-    });
-    throw err;
+  const response = await axiosRequest.post('/medical-inventory/medicine-request/medical', { query, variables });
+  if (response.data.errors) {
+    throw new Error(response.data.errors[0]?.message || 'GraphQL error occurred');
   }
+  return response.data.data;
 };
 
 /**
@@ -131,11 +116,11 @@ export const fetchAllMedicineRequestsByLocations = async (locations) => {
       query: `{ ${aliasParts.join('\n')} }`,
     });
     if (response.data.errors) {
-      console.warn('⚠️ Partial errors in batched medicine requests:', response.data.errors.map((e) => e.message));
+      console.warn('Partial errors in batched medicine requests');
     }
     data = response.data.data ?? {};
-  } catch (err) {
-    console.error('❌ fetchAllMedicineRequestsByLocations error:', err.message);
+  } catch {
+    console.error('Failed to fetch medicine requests by location');
     return [];
   }
 
@@ -185,7 +170,6 @@ export const fetchMedicineRequestById = async (requestId) => {
  * @returns {Promise<Object>} Updated MedicineRequest
  */
 export const setMedicineRequestStatus = async (requestId, status, notes = null) => {
-  console.log('📤 setMedicineRequestStatus called:', { requestId, status, notes });
   const data = await sendGraphQL(
     `mutation SetStatusMedicineRequest($requestId: ID!, $status: RequestStatus!, $notes: String) {
       setStatusMedicineRequest(requestId: $requestId, status: $status, notes: $notes) {
@@ -207,6 +191,5 @@ export const setMedicineRequestStatus = async (requestId, status, notes = null) 
     }`,
     { requestId, status, notes },
   );
-  console.log('✅ setMedicineRequestStatus response:', data.setStatusMedicineRequest);
   return data.setStatusMedicineRequest;
 };

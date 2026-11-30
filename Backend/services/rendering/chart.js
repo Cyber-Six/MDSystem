@@ -57,7 +57,8 @@ async function generateChart(type, data, options = {}) {
           font: { size: 14, weight: 'bold' },
         },
         legend: {
-          display: true,
+          // A single bar/line dataset's legend just repeats the chart title.
+          display: !((type === 'bar' || type === 'line') && (chartData.datasets || []).length <= 1),
           position: 'bottom',
           labels: { font: { size: 10 }, padding: 8 },
         },
@@ -127,7 +128,8 @@ async function generatePieChart(labels, data, options = {}) {
     labels,
     datasets: [{
       data,
-      backgroundColor: colors.slice(0, data.length),
+      // Cycle the palette: slices beyond the 10th previously rendered uncoloured.
+      backgroundColor: colors.length ? data.map((_, i) => colors[i % colors.length]) : [],
     }],
   }, options);
 }
@@ -149,7 +151,8 @@ async function generateDoughnutChart(labels, data, options = {}) {
     labels,
     datasets: [{
       data,
-      backgroundColor: colors.slice(0, data.length),
+      // Cycle the palette: slices beyond the 10th previously rendered uncoloured.
+      backgroundColor: colors.length ? data.map((_, i) => colors[i % colors.length]) : [],
     }],
   }, options);
 }

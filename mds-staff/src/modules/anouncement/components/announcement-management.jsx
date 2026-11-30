@@ -705,8 +705,8 @@ const AnnouncementManagement = () => {
 
         {/* ── Page Header ── */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-lg font-bold text-secondary-800 dark:text-white leading-none m-0">
+          <div className="text-stack text-stack--heading">
+            <h1 className="text-lg font-bold text-secondary-800 dark:text-white leading-none">
               Announcements
             </h1>
             <p className="text-xs text-secondary-500 dark:text-neutral-400">
@@ -815,10 +815,10 @@ const AnnouncementManagement = () => {
                       </div>
 
                       {/* Main info */}
-                      <div className="flex-1 min-w-0">
+                      <div className="flex-1 text-stack gap-1.5">
                         {/* Title + Pills row */}
-                        <div className="flex flex-wrap items-center" style={{ gap: '6px', marginBottom: '9px' }}>
-                          <h3 className="text-sm font-semibold text-secondary-800 dark:text-white truncate" style={{ lineHeight: 1.2, margin: 0 }}>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h3 className="text-sm font-semibold text-secondary-800 dark:text-white truncate leading-tight">
                             {announcementDetails.label}
                           </h3>
                           <span className={`announcement-pill px-2.5 py-0.5 text-[11px] ${announcementDetails.isActive ? 'announcement-pill--active' : 'announcement-pill--inactive'}`}>
@@ -835,7 +835,7 @@ const AnnouncementManagement = () => {
                         </div>
 
                         {/* Preview description */}
-                        <p className="text-xs text-secondary-500 dark:text-neutral-400 line-clamp-1" style={{ lineHeight: 1.3 }}>
+                        <p className="text-xs text-secondary-500 dark:text-neutral-400 line-clamp-1">
                           {announcementDetails.description || 'No description provided.'}
                         </p>
                       </div>

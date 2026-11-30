@@ -1,5 +1,51 @@
 # Health Chat Compactness Scan
 
+## Update — Root cause of the "huge gap next to an icon" bug, and the shared fix
+
+**Symptom:** in a row with an icon, the two stacked texts (title + subtitle, value + label) are
+far apart, the text looks vertically off-center against the icon, and cards have extra empty space
+at the bottom. Seen on Medical Inventory stat cards, Announcement cards and Staff Settings.
+
+**Root cause:** `mds-staff/src/styles/index.css` `@layer base` gives every bare `<p>`
+`margin-bottom: 1rem; line-height: 1.75` and every `<h1>`–`<h6>` a `margin-bottom`. If an element
+has no explicit `m-0` / `leading-*`, that invisible 16px + tall line box is added to the layout.
+Inside `flex items-center` it also shifts the text off-center against the icon. HealthChat looked
+good only because its elements set `margin: 0` / `lineHeight` by hand (Techniques 1, 2 and 5 below).
+
+**Fix (use this, do not hand-patch with inline `marginBottom: 9px` etc.):** wrap the stacked text in
+the shared class from `index.css` (`@layer components`):
+
+```jsx
+<div className="text-stack">                          {/* gap 2px — rows / stat cards */}
+  <p className="text-lg font-bold leading-none">{value}</p>
+  <p className="text-[9px]">Total</p>
+</div>
+
+<div className="text-stack text-stack--heading">      {/* gap 3px — page / section headings */}
+  <h1 className="text-lg font-bold leading-none">Title</h1>
+  <p className="text-xs">Subtitle</p>
+</div>
+```
+
+`.text-stack` makes the wrapper a flex column and sets `margin:0; line-height:1.25` on its
+children. Tailwind utilities on the children (`text-xs`, `leading-none`) still win. Override the gap
+with a Tailwind `gap-*` class. Other rules:
+
+- A lone `<p>`/heading in a flex row (e.g. a big number beside an icon) needs `m-0`.
+- Use `<span>` instead of `<p>` for labels inside buttons (see `ModuleToggleButton` in `staff-settings.jsx`).
+- Give icons a fixed box (`w-N h-N flex items-center justify-center shrink-0`) so an inline `<svg>` doesn't add baseline whitespace.
+- Use one gap value per page: don't mix 2px / 4px / 6px for the same title+description pair.
+
+**Applied to:** `medical-inventory.jsx` (header), `inventory-dashboard.jsx` (stat cards),
+`announcement-management.jsx` (header + card), `staff-settings.jsx` (page header, section headers,
+rows, both "By Module" toggles).
+
+**Still to audit:** other screens with bare `<p>`/headings next to icons (patient-search tabs,
+appointment queue, role management, pending requests). Search for `<p className="text-` without
+`m-0` inside `flex` rows.
+
+---
+
 ## Overview
 
 This document captures the design techniques used in the health-chat module that make it visually compact while still displaying profile icons, timestamps, and status lines without feeling cramped.

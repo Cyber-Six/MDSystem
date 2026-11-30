@@ -127,6 +127,7 @@ function sanitizeSettings(parsed: any): MobileSettings {
   }
 
   // Per-module channels
+  for (const key of NOTIFICATION_MODULE_KEYS) safe.moduleChannels[key] = { ...safe.channels };
   if (parsed.moduleChannels && typeof parsed.moduleChannels === 'object') {
     for (const key of NOTIFICATION_MODULE_KEYS) {
       if (parsed.moduleChannels[key] && typeof parsed.moduleChannels[key] === 'object') {
@@ -162,14 +163,6 @@ function mergeFromBackendPrefs(prefs: any): MobileSettings {
 
   if (prefs.notification?.channels && typeof prefs.notification.channels === 'object') {
     merged.channels = { ...DEFAULT_SETTINGS.channels, ...merged.channels };
-  }
-  if (prefs.notification?.moduleChannels && typeof prefs.notification.moduleChannels === 'object') {
-    merged.moduleChannels = { ...buildDefaultModuleChannels() };
-    for (const key of NOTIFICATION_MODULE_KEYS) {
-      if (prefs.notification.moduleChannels[key] && typeof prefs.notification.moduleChannels[key] === 'object') {
-        merged.moduleChannels[key] = { ...DEFAULT_SETTINGS.channels, ...prefs.notification.moduleChannels[key] };
-      }
-    }
   }
   return merged;
 }

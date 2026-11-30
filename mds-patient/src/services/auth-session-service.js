@@ -6,6 +6,7 @@ const INACTIVE_REACTIVATION_LOCK_LEGACY_KEY = 'patient_inactive_reactivation_loc
 export const clearPatientSessionArtifacts = () => {
   localStorage.removeItem('econsultation_session_id');
   sessionStorage.removeItem('econsultation_initialized');
+  sessionStorage.removeItem('patient_notifications');
   localStorage.removeItem('patient_role');
   localStorage.removeItem('patient_email');
   localStorage.removeItem(INACTIVE_REACTIVATION_LOCK_LEGACY_KEY);
@@ -15,6 +16,7 @@ export const clearPatientSessionArtifacts = () => {
     const refreshToken = localStorage.getItem('patient_refreshToken') || '';
     const [userId] = refreshToken.split(':');
     if (userId) {
+      sessionStorage.removeItem(`patient_notifications:${userId}`);
       localStorage.removeItem(`${INACTIVE_REACTIVATION_LOCK_LEGACY_KEY}:${userId}`);
     }
   } catch {

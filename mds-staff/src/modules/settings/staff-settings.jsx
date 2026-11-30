@@ -67,24 +67,24 @@ const Toggle = ({ checked, onChange, disabled }) => (
   </button>
 );
 
-// Separate style tokens so section header and setting rows can be tuned independently.
+// Every title/description pair on this page (page header, section header, rows) uses the
+// shared `.text-stack` wrapper from index.css, so margins, line-height and gap come from
+// ONE place. Do not re-add per-element margin/lineHeight inline styles here.
+// `.text-stack--heading` (3px) is for headings; plain `.text-stack` (2px) is for rows.
 const SECTION_HEADER_STYLES = {
-  container: 'px-5 py-2 border-b border-neutral-100 dark:border-neutral-700/50',
-  icon: 'text-secondary-500 dark:text-neutral-400 flex-shrink-0',
-  textWrap: { display: 'flex', flexDirection: 'column', gap: '6px' },
-  title: 'text-sm font-semibold text-secondary-800 dark:text-white',
+  container: 'px-5 py-2.5 border-b border-neutral-100 dark:border-neutral-700/50',
+  icon: 'flex items-center justify-center w-5 h-5 text-secondary-500 dark:text-neutral-400 flex-shrink-0',
+  textWrap: 'text-stack text-stack--heading',
+  title: 'text-sm font-semibold text-secondary-800 dark:text-white leading-tight',
   description: 'text-xs text-secondary-500 dark:text-neutral-400',
-  titleStyle: { lineHeight: 1.25, margin: 0 },
-  descriptionStyle: { lineHeight: 1.35, margin: 0 },
 };
 
 const SETTING_ROW_STYLES = {
-  rowBase: 'flex items-center justify-between gap-4 py-1',
-  labelBase: 'text-sm font-medium text-secondary-700 dark:text-neutral-200',
+  rowBase: 'flex items-center justify-between gap-4 py-2',
+  textWrap: 'flex-1 text-stack',
+  labelBase: 'text-sm font-medium text-secondary-700 dark:text-neutral-200 leading-tight',
   labelIndented: 'text-xs',
   description: 'text-xs text-secondary-400 dark:text-neutral-500',
-  labelStyle: { lineHeight: 1.2, margin: 0 },
-  descriptionStyle: { marginTop: '2px', lineHeight: 1.25, marginBottom: 0 },
 };
 
 /**
@@ -95,10 +95,10 @@ const Section = ({ icon, title, description, children }) => (
     <div className={SECTION_HEADER_STYLES.container}>
       <div className="flex items-center gap-2.5">
         <span className={SECTION_HEADER_STYLES.icon}>{icon}</span>
-        <div style={SECTION_HEADER_STYLES.textWrap}>
-          <h3 style={SECTION_HEADER_STYLES.titleStyle} className={SECTION_HEADER_STYLES.title}>{title}</h3>
+        <div className={SECTION_HEADER_STYLES.textWrap}>
+          <h3 className={SECTION_HEADER_STYLES.title}>{title}</h3>
           {description && (
-            <p style={SECTION_HEADER_STYLES.descriptionStyle} className={SECTION_HEADER_STYLES.description}>{description}</p>
+            <p className={SECTION_HEADER_STYLES.description}>{description}</p>
           )}
         </div>
       </div>
@@ -114,14 +114,42 @@ const Section = ({ icon, title, description, children }) => (
  */
 const SettingRow = ({ label, description, children, indent }) => (
   <div className={`${SETTING_ROW_STYLES.rowBase} ${indent ? 'pl-6' : ''}`}>
-    <div className="flex-1 min-w-0">
-      <p style={SETTING_ROW_STYLES.labelStyle} className={`${SETTING_ROW_STYLES.labelBase} ${indent ? SETTING_ROW_STYLES.labelIndented : ''}`}>{label}</p>
+    <div className={SETTING_ROW_STYLES.textWrap}>
+      <p className={`${SETTING_ROW_STYLES.labelBase} ${indent ? SETTING_ROW_STYLES.labelIndented : ''}`}>{label}</p>
       {description && (
-        <p className={SETTING_ROW_STYLES.description} style={SETTING_ROW_STYLES.descriptionStyle}>{description}</p>
+        <p className={SETTING_ROW_STYLES.description}>{description}</p>
       )}
     </div>
     <div className="flex-shrink-0">{children}</div>
   </div>
+);
+
+/**
+ * Collapsible "By Module" header button.
+ * Uses <span> (not <p>) so the global `p { margin-bottom: 1rem; line-height: 1.75 }`
+ * can't push the label up and misalign it with the chevron.
+ */
+const ModuleToggleButton = ({ expanded, onToggle }) => (
+  <button
+    type="button"
+    onClick={onToggle}
+    aria-expanded={expanded}
+    className="w-full flex items-center justify-between py-2.5 px-0 hover:bg-neutral-50 dark:hover:bg-neutral-700/30 rounded transition-colors"
+  >
+    <span className="text-xs font-medium leading-none text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">
+      By Module
+    </span>
+    <svg
+      className={`w-4 h-4 flex-shrink-0 text-secondary-500 dark:text-neutral-400 transition-transform ${
+        expanded ? 'rotate-180' : ''
+      }`}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+    </svg>
+  </button>
 );
 
 const MODULE_LABELS = {
@@ -407,9 +435,9 @@ const StaffSettings = () => {
     <div className={`max-w-2xl mx-auto space-y-3 transition-all duration-200 ${hasChanges ? 'pb-24' : 'pb-4'}`}>
       {/* Header */}
       <div className="flex items-center justify-between px-0.5">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <h2 style={{ lineHeight: 1.2, margin: 0 }} className="text-lg font-bold text-secondary-800 dark:text-white">Settings</h2>
-          <p style={{ margin: 0 }} className="text-xs text-secondary-500 dark:text-neutral-400">
+        <div className="text-stack text-stack--heading">
+          <h2 className="text-lg font-bold text-secondary-800 dark:text-white leading-tight">Settings</h2>
+          <p className="text-xs text-secondary-500 dark:text-neutral-400">
             Customize your staff portal experience. Saved to your account.
           </p>
         </div>
@@ -499,25 +527,10 @@ const StaffSettings = () => {
         </SettingRow>
 
         {/* Per-module toggles + sound pickers — collapsible dropdown */}
-        <button
-          type="button"
-          onClick={() => setExpandedSoundModules(!expandedSoundModules)}
-          className="w-full flex items-center justify-between py-3 px-0 hover:bg-neutral-50 dark:hover:bg-neutral-700/30 rounded transition-colors"
-        >
-          <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">
-            By Module
-          </p>
-          <svg
-            className={`w-4 h-4 text-secondary-500 dark:text-neutral-400 transition-transform ${
-              expandedSoundModules ? 'rotate-180' : ''
-            }`}
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-          </svg>
-        </button>
+        <ModuleToggleButton
+          expanded={expandedSoundModules}
+          onToggle={() => setExpandedSoundModules(!expandedSoundModules)}
+        />
 
         {/* Sound module toggles — hidden by default */}
         {expandedSoundModules && (
@@ -619,39 +632,24 @@ const StaffSettings = () => {
 
         {(!draft.channels.web && !draft.channels.email && !draft.channels.emailFallback) && (
           <div className="py-2 px-3 rounded-lg bg-warning-50 dark:bg-warning-900/20 border border-warning-200 dark:border-warning-800 my-1">
-            <p className="text-xs text-warning-700 dark:text-warning-300 font-medium">
+            <p className="text-xs text-warning-700 dark:text-warning-300 font-medium m-0 leading-snug">
               All notification channels are disabled. You will not receive any notifications. Enable at least one channel to stay informed.
             </p>
           </div>
         )}
 
         {/* Per-module channel overrides — collapsible dropdown */}
-        <button
-          type="button"
-          onClick={() => setExpandedModuleChannels(!expandedModuleChannels)}
-          className="w-full flex items-center justify-between py-3 px-0 hover:bg-neutral-50 dark:hover:bg-neutral-700/30 rounded transition-colors"
-        >
-          <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">
-            By Module
-          </p>
-          <svg
-            className={`w-4 h-4 text-secondary-500 dark:text-neutral-400 transition-transform ${
-              expandedModuleChannels ? 'rotate-180' : ''
-            }`}
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-          </svg>
-        </button>
+        <ModuleToggleButton
+          expanded={expandedModuleChannels}
+          onToggle={() => setExpandedModuleChannels(!expandedModuleChannels)}
+        />
 
         {/* Module settings — hidden by default */}
         {expandedModuleChannels && (
           <div className="pt-2 pb-1 border-t border-neutral-100 dark:border-neutral-700/50">
             {Object.entries(CHANNEL_MODULE_LABELS).map(([key, label]) => (
-              <div key={key} className="py-3 pl-0">
-                <p className="text-xs font-medium text-secondary-700 dark:text-neutral-200 mb-2">{label}</p>
+              <div key={key} className="py-2 pl-0">
+                <p className="text-xs font-medium text-secondary-700 dark:text-neutral-200 leading-tight mb-1.5">{label}</p>
                 <div className="flex items-center gap-4 flex-wrap">
                   <label className="flex items-center gap-1.5 text-xs text-secondary-500 dark:text-neutral-400 cursor-pointer">
                     <input
@@ -786,7 +784,7 @@ const StaffSettings = () => {
         <div className="flex items-center justify-between gap-4 px-5 py-2.5">
           <div className="flex min-h-10 items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-warning-500 animate-pulse" />
-            <p style={{ margin: 0, lineHeight: 1.2 }} className="text-xs font-medium text-warning-600 dark:text-warning-400">You have unsaved changes</p>
+            <p className="text-xs font-medium text-warning-600 dark:text-warning-400 m-0 leading-tight">You have unsaved changes</p>
           </div>
           <div className="ml-auto flex items-center gap-2 self-center">
             <button

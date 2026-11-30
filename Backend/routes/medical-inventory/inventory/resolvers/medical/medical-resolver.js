@@ -120,47 +120,20 @@ const Mutation = {
   splitMedicalSupply: async (_, { batchId, input }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
     
-    let branch;
-    try { // fetch branch for permission check
-      branch = await batchIdToBranch("SupplyBatch", batchId);
-      if (!branch) {
-        logger.warn("Batch ID not found for supply batch", { batchId });
-        throwGraphQLError(res).message("Invalid batch ID").status(400).throw();
-      }
-    } catch (err) {
-      logger.error("Failed to retrieve branch for supply batch", { batchId, error: err.message });
-      throwGraphQLError(res).message("Internal error retrieving batch information").status(500).throw();
-    }
-    
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.inventory_allow_edit, branch);
-    if (!isPermitted) {
-      logger.warn("Unauthorized supply split attempt by staff " + user.id);
+    const locations = await permit.getAuthorizedInventoryLocations(user.id, permit.permissions.inventory_allow_edit);
+    if (!locations.includes(input.targetLocation)) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
-    return await Wrapper.Mutation._splitMedicalSupply(_, { batchId, input }, { user, res });
+    return Wrapper.Mutation._splitMedicalSupply(_, { batchId, input, locations }, { user, res });
   },
 
   splitMedicineSupply: async (_, { batchId, input }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-
-    let branch;
-    try { // fetch branch for permission check
-      branch = await batchIdToBranch("MedicineBatch", batchId);
-      if (!branch) {
-        logger.warn("Batch ID not found for medicine batch", { batchId });
-        throwGraphQLError(res).message("Invalid batch ID").status(400).throw();
-      }
-    } catch (err) {
-      logger.error("Failed to retrieve branch for medicine batch", { batchId, error: err.message });
-      throwGraphQLError(res).message("Internal error retrieving batch information").status(500).throw();
-    }
-
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.inventory_allow_edit, branch);
-    if (!isPermitted) {
-      logger.warn("Unauthorized medicine split attempt by staff " + user.id);
+    const locations = await permit.getAuthorizedInventoryLocations(user.id, permit.permissions.inventory_allow_edit);
+    if (!locations.includes(input.targetLocation)) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
-    return await Wrapper.Mutation._splitMedicineSupply(_, { batchId, input }, { user, res });
+    return Wrapper.Mutation._splitMedicineSupply(_, { batchId, input, locations }, { user, res });
   },
 
   updateMedicalSupply: async (_, { batchId, input }, { user, res }) => {

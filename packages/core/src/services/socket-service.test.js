@@ -9,15 +9,89 @@ const setup = (onAuthError = jest.fn(async () => {})) => {
     connected: false,
     on: jest.fn((event, callback) => { listeners.set(event, callback); }),
     removeAllListeners: jest.fn(() => listeners.clear()),
+    listeners: event => listeners.has(event) ? [listeners.get(event)] : [],
     disconnect: jest.fn(), connect: jest.fn(),
     off: jest.fn(), emit: jest.fn(),
   };
   io.mockReturnValue(socket);
   const service = createSocketService({ getApiBaseUrl: () => '', getToken: () => 'jwt', onAuthError });
-  return { service, socket, onAuthError, fire: (event, value) => listeners.get(event)?.(value) };
+  return { service, socket, onAuthError, fire: (event, ...args) => listeners.get(event)?.(...args) };
 };
 
 beforeEach(() => jest.clearAllMocks());
+
+test('acknowledges queued notifications after processing and deduplicates a retry', async () => {
+  const { service, socket, fire } = setup();
+  const ready = service.connect();
+  socket.connected = true;
+  fire('connect');
+  await ready;
+
+  let finish;
+  const handler = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+  service.on('medicine:request:cancelled', handler);
+  service.receivePendingNotifications();
+  expect(socket.emit).toHaveBeenCalledWith('notification:pull-pending', {});
+
+  const notice = { id: 'notice-1', event: 'medicine:request:cancelled', data: { requestId: 7 } };
+  const ack = jest.fn();
+  const delivery = fire('notification:pending', notice, ack);
+  await Promise.resolve();
+  expect(handler).toHaveBeenCalledWith({ requestId: 7 }, { notificationId: 'notice-1' });
+  expect(ack).not.toHaveBeenCalled();
+  finish();
+  await delivery;
+  await fire('notification:pending', notice, ack);
+  expect(handler).toHaveBeenCalledTimes(1);
+  expect(ack.mock.calls).toEqual([[{ received: true }], [{ received: true }]]);
+});
+
+test.each([
+  ['declines delivery', () => false],
+  ['fails to process the notification', async () => { throw new Error('Storage unavailable'); }],
+])('retries a queued notification when its listener %s', async (_description, failDelivery) => {
+  const { service, socket, fire } = setup();
+  const ready = service.connect();
+  socket.connected = true;
+  fire('connect');
+  await ready;
+
+  const notice = { id: 'notice-2', event: 'appointment:responded', data: { status: 'Scheduled' } };
+  const handler = jest.fn().mockImplementationOnce(failDelivery);
+  const ack = jest.fn();
+  service.on(notice.event, handler);
+  service.receivePendingNotifications();
+
+  await fire('notification:pending', notice, ack);
+  expect(ack).not.toHaveBeenCalled();
+  fire('socket:connected');
+  expect(socket.emit.mock.calls).toEqual([
+    ['notification:pull-pending', {}],
+    ['notification:pull-pending', {}],
+  ]);
+  await fire('notification:pending', notice, ack);
+  expect(handler).toHaveBeenCalledTimes(2);
+  expect(ack).toHaveBeenCalledWith({ received: true });
+});
+
+test('ignores queued notifications with no listener or acknowledgement callback', async () => {
+  const { service, socket, fire } = setup();
+  const ready = service.connect();
+  socket.connected = true;
+  fire('connect');
+  await ready;
+  service.receivePendingNotifications();
+
+  const notice = { id: 'notice-3', event: 'appointment:responded', data: { status: 'Scheduled' } };
+  const ack = jest.fn();
+  await fire('notification:pending', notice, ack);
+  expect(ack).not.toHaveBeenCalled();
+
+  const handler = jest.fn();
+  service.on(notice.event, handler);
+  await fire('notification:pending', notice);
+  expect(handler).not.toHaveBeenCalled();
+});
 
 test('explicitly reconnects after middleware auth rejection and bounds failed recovery', async () => {
   const { service, socket, onAuthError, fire } = setup();

@@ -104,5 +104,5 @@ test.each([null, 12])('removes unregistered device tokens when userId=%j', async
 });
 test('handles provider failure without rejecting the caller', async () => {
   api.sendPushNotificationsAsync.mockRejectedValue(new Error('offline'));
-  await expect(send('push-token', 'Title', 'Body')).resolves.toBeUndefined();
+  await expect(send('push-token', 'Title', 'Body')).resolves.toBe(false);
 });
