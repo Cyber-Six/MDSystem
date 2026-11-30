@@ -17,7 +17,47 @@ const route = router.stack.find(layer => layer.route?.path === '/required').rout
 const handler = route.stack.at(-1).handle;
 const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn() });
 
+const catalogRoute = path => router.stack.find(layer => layer.route?.path === path).route.stack.at(-1).handle;
+
 beforeEach(() => jest.clearAllMocks());
+
+test('transfers allergen references transactionally and records an audit', async () => {
+  const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 1, compatibility: 'Food' }, { id: 2, compatibility: 'Food' }] }).mockResolvedValueOnce({ rowCount: 3 }).mockResolvedValueOnce({}), release: jest.fn() };
+  permit.isMedicalAdmin.mockResolvedValueOnce(true);
+  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
+  const res = response();
+  await catalogRoute('/service-catalogs/:kind/:id/transfer', 'post')({ user: { id: 7 }, params: { kind: 'allergens', id: '1' }, body: { targetId: '2' } }, res);
+  expect(client.query.mock.calls[2][0]).toContain('UPDATE "AllergyRecord"');
+  expect(client.query.mock.calls[2][1]).toEqual(['2', '1']);
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+  expect(res.json).toHaveBeenCalledWith({ success: true, transferred: 3 });
+});
+
+test('rejects incompatible allergen transfer and rolls back', async () => {
+  const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 1, compatibility: 'Food' }, { id: 2, compatibility: 'Drug' }] }).mockResolvedValueOnce({}), release: jest.fn() };
+  permit.isMedicalAdmin.mockResolvedValueOnce(true);
+  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
+  const res = response();
+  await catalogRoute('/service-catalogs/:kind/:id/transfer', 'post')({ user: { id: 7 }, params: { kind: 'allergens', id: '1' }, body: { targetId: '2' } }, res);
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(res.status).toHaveBeenCalledWith(409);
+});
+
+test('rejects unauthorized transfers and rolls back a failed write', async () => {
+  const transfer = catalogRoute('/service-catalogs/:kind/:id/transfer');
+  const req = { user: { id: 7 }, params: { kind: 'vaccines', id: '1' }, body: { targetId: '2' } };
+  const denied = response();
+  permit.isMedicalAdmin.mockResolvedValueOnce(false);
+  await transfer(req, denied);
+  expect(denied.status).toHaveBeenCalledWith(403);
+  const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 1 }, { id: 2 }] }).mockRejectedValueOnce(Object.assign(new Error('conflict'), { code: '23505' })).mockResolvedValueOnce({}), release: jest.fn() };
+  permit.isMedicalAdmin.mockResolvedValueOnce(true);
+  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
+  const res = response();
+  await transfer(req, res);
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(res.status).toHaveBeenCalledWith(409);
+});
 
 test('generated chat document linkage checks document ownership and attaches idempotently in one transaction', async () => {
   const client = { query: jest.fn(), release: jest.fn() };

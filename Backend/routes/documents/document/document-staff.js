@@ -33,12 +33,12 @@ const router = express.Router();
 
 const managedCatalogs = {
   programs: { table: 'student_programs', name: 'label', max: 100 },
-  allergens: { table: 'AllergenCatalog', name: 'allergen', max: 100, extra: 'allergen' },
-  vaccines: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Immunization' },
-  hospitalizations: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Hospitalization' },
-  operations: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Operation' },
-  medications: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Medication' },
-  appliances: { table: 'oralApplianceCatalog', name: 'name', max: 50, extra: 'appliance' },
+  allergens: { table: 'AllergenCatalog', name: 'allergen', max: 100, extra: 'allergen', reference: ['AllergyRecord', 'allergenCatalogId'] },
+  vaccines: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Immunization', reference: ['ImmunizationRecord', 'vaccineTypeId'] },
+  hospitalizations: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Hospitalization', reference: ['HospitalizationRecord', 'conditionId'] },
+  operations: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Operation', reference: ['OperationRecord', 'procedureId'] },
+  medications: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Medication', reference: ['MedicationRecord', 'medicineId'] },
+  appliances: { table: 'oralApplianceCatalog', name: 'name', max: 50, extra: 'appliance', reference: ['OralApplianceRecord', 'tagId'] },
 };
 
 router.get('/service-catalogs/:kind', jwtProtect('medical'), async (req, res) => {
@@ -88,6 +88,45 @@ router.delete('/service-catalogs/:kind/:id', jwtProtect('medical'), async (req, 
     if (!result.rows.length) return res.status(404).json({ message: 'Entry not found.' });
     return res.json({ success: true });
   } catch (err) { if (err.code === '23503') return res.status(409).json({ message: 'This entry is linked to records and cannot be deleted.' }); logger.error('Failed to delete service catalog entry', { error: err.message }); return res.status(500).json({ message: 'Unable to delete the entry.' }); }
+});
+
+router.patch('/service-catalogs/:kind/:id/status', jwtProtect('medical'), async (req, res) => {
+  try {
+    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
+    const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
+    if (!c || (!c.domain && !c.extra)) return res.status(404).json({ message: 'Catalog not found.' });
+    if (typeof req.body?.active !== 'boolean') return res.status(400).json({ message: 'A status is required.' });
+    const column = c.extra === 'appliance' ? 'isActive' : 'isValid';
+    const result = await db.query(`UPDATE "${c.table}" SET "${column}" = $1 WHERE id = $2 ${c.domain ? 'AND domain = $3' : ''} RETURNING id`, c.domain ? [req.body.active, req.params.id, c.domain] : [req.body.active, req.params.id]);
+    if (!result.rows.length) return res.status(404).json({ message: 'Entry not found.' });
+    return res.json({ success: true });
+  } catch (err) { logger.error('Failed to change catalog status', { error: err.message }); return res.status(500).json({ message: 'Unable to change the status.' }); }
+});
+
+router.post('/service-catalogs/:kind/:id/transfer', jwtProtect('medical'), async (req, res) => {
+  let client;
+  try {
+    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
+    const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
+    if (!c?.reference) return res.status(404).json({ message: 'Catalog not found.' });
+    const source = String(req.params.id), target = String(req.body?.targetId || '');
+    if (!/^[1-9]\d*$/.test(source) || !/^[1-9]\d*$/.test(target) || source === target) return res.status(400).json({ message: 'Choose two different catalog entries.' });
+    client = await connect();
+    await client.query('BEGIN');
+    const extra = c.extra === 'allergen' ? ', type::text AS compatibility' : c.extra === 'appliance' ? ', archable AS compatibility' : '';
+    const rows = await client.query(`SELECT id${extra} FROM "${c.table}" WHERE id = ANY($1::int[]) ${c.domain ? 'AND domain = $2' : ''} ORDER BY id FOR UPDATE`, c.domain ? [[source, target], c.domain] : [[source, target]]);
+    if (rows.rows.length !== 2) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Both entries must exist in the same catalog.' }); }
+    if (c.extra && rows.rows[0].compatibility !== rows.rows[1].compatibility) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'Choose an entry with the same type or arch setting.' }); }
+    const [table, column] = c.reference;
+    const result = await client.query(`UPDATE "${table}" SET "${column}" = $1 WHERE "${column}" = $2`, [target, source]);
+    await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'TRANSFER_CATALOG_REFERENCES', details: JSON.stringify({ kind: req.params.kind, sourceId: source, targetId: target, count: result.rowCount }), changedBy: 'Medical' });
+    await client.query('COMMIT');
+    return res.json({ success: true, transferred: result.rowCount });
+  } catch (err) {
+    if (client) await client.query('ROLLBACK');
+    logger.error('Failed to transfer catalog references', { error: err.message });
+    return res.status(err.code === '23505' ? 409 : 500).json({ message: err.code === '23505' ? 'These entries have conflicting records; no records were transferred.' : 'Unable to transfer records.' });
+  } finally { if (client) client.release(); }
 });
 
 router.get('/service-labels', jwtProtect('medical'), async (req, res) => {

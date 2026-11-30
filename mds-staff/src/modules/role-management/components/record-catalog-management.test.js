@@ -21,3 +21,21 @@ test('detects an HTML fallback and loads programs after retry', async () => {
   act(() => root.unmount());
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
+
+test('defaults to unvalidated entries and allows searching all entries', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  axiosRequest.get.mockResolvedValue({ data: { success: true, items: [
+    { id: 1, name: 'Pending allergen', active: false },
+    { id: 2, name: 'Validated allergen', active: true },
+  ] } });
+  await act(async () => root.render(<RecordCatalogManagement />));
+  expect(container.textContent).toContain('Pending allergen');
+  expect(container.textContent).not.toContain('Validated allergen');
+  const filter = container.querySelector('#catalog-validity');
+  await act(async () => { filter.value = 'all'; filter.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(container.textContent).toContain('Validated allergen');
+  act(() => root.unmount());
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+});
