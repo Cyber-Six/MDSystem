@@ -6,7 +6,7 @@ The document module handles external, non-generated files and documents generate
 
 An active `rawDocumentTag` describes the type of document. `patientRawDocument` stores each patient's request, status, file reference, staff member, notes, and timestamps. Patients can submit only when staff have requested that type for them.
 
-1. A permitted staff member requests a document for a patient. The request may include instructions.
+1. An administrator manages reusable document labels and descriptions in **Management → Service Management**. A permitted staff member requests an existing label for a patient. The request may include patient-specific instructions.
 2. The patient selects a file on web or mobile. The client sends it to `POST /media/stage` and explicitly submits the returned file ID to `POST /documents/requests/:documentId`. Here `documentId` is the tag ID, not the submission ID. The server checks ownership of the staged file and changes the request from `Requested` to `Pending`.
 3. Staff review the pending file and approve or reject it. Approval sets `Recorded`. Rejection sets `Rejected`, preserves the file and feedback, and notifies the patient. A new request after rejection creates a separate submission; patients cannot upload again until staff request it.
 4. Staff can archive a recorded document. They can also directly record a document, including a physical document without a file, or cancel a requested or pending submission.
@@ -24,7 +24,6 @@ Patient endpoints require patient authentication and an active credential:
 Staff endpoints require medical authentication and patient-scoped document view or management permission:
 
 - `GET /documents/required?patientId=...` lists document types, current submissions, archived submissions, and rejection history.
-- `POST /documents/required/custom` accepts `{ patientId, label, notes }` and atomically creates a shared label and requests it from the selected patient. Labels are trimmed, whitespace-normalized, limited to 250 characters, and checked case-insensitively against existing active and inactive labels. An existing label returns 409; request an active one from the existing list instead.
 - `POST /documents/required/:documentId/request` accepts `{ patientId, notes }`. Pending submissions must be reviewed before another request can be made.
 - `POST /documents/required/:documentId/approve` and `/reject` accept `{ patientId, notes }`; approval requires a pending submission with a file, and rejection requires a pending submission.
 - `DELETE /documents/required/:documentId/cancel?patientId=...` cancels a requested or pending submission.
@@ -32,6 +31,10 @@ Staff endpoints require medical authentication and patient-scoped document view 
 - `POST /documents/required/:documentId` directly records a document, optionally with a staged file ID.
 
 The staff router also exposes generated-document template, preview, generation, listing, and download routes. See [analytics and documents](analytics.md) and the router for their current contracts.
+
+Prescription generation requires its template and requirement mappings in the database. Fresh Compose setup seeds them after the first medical personnel account is created. The Pi CI deploy and reset operations also run the idempotent prescription seed from the selected revision. The seed fails if the template is absent and there is no medical personnel account to own it. Other installations can run `node /path/to/checkout/scripts/apply-prescription-template.js` from the intended Compose directory after backing up the database.
+
+Document labels are managed through admin-only `GET`, `POST`, `PUT /service-labels/:id`, and `DELETE /service-labels/:id` endpoints on the staff router. New labels require a name (up to 250 characters) and description (up to 2,000 characters); older labels may have no description. The list reports `recordCount`, the number of linked `patientRawDocument` rows across all statuses. Delete returns 409 if any such row references the label. Fresh Compose initialization applies `schemas/migrations/20261129_document_label_description.psql`. The Pi CI deploy and reset operations also apply it from the selected revision before starting the app, including when the deployment directory has an older Compose file. The migration is safe to repeat. Other deployment workflows do not apply this migration automatically; to repair an existing database there, back up the intended database, then run `node /path/to/checkout/scripts/apply-document-label-migration.js` from its Compose directory.
 
 ## Storage, concurrency, and notifications
 

@@ -428,13 +428,8 @@ const RecordUpdateForm = ({
       if (!formData.lastDentalCleaning) {
         errors.push({ section: 'Dental History', sectionIndex: stepIndexForDental, message: 'Please select when your last dental cleaning was.' });
       }
-      // Validate oral appliance entries if any were added
-      const appliances = formData.oralAppliances || [];
-      for (const appliance of appliances) {
-        if (!appliance.tagId || !appliance.status || !appliance.dateIssued) {
-          errors.push({ section: 'Dental History', sectionIndex: stepIndexForDental, message: 'Please fill in all required fields (Type, Status, Date Issued) for each oral appliance.' });
-          break;
-        }
+      if (formData.hasOralAppliances == null) {
+        errors.push({ section: 'Dental History', sectionIndex: stepIndexForDental, message: 'Please indicate whether you wear an intra-oral appliance.' });
       }
       // Validate dental procedure dates if any were selected
       const procedures = formData.dentalProcedures || [];

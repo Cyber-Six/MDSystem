@@ -55,6 +55,13 @@ const Query = {
     const email = await db.findEmailByUserId(user.id);
     return email || null;
   },
+
+  getMyPatientType: async (_, __, { user, res }) => {
+    if (!user) {
+      throwGraphQLError(res).message("Unauthorized").status(401).throw();
+    }
+    return await db.getUserPatientType(user.id);
+  },
 };
 
 const Mutation = {

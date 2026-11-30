@@ -64,3 +64,15 @@ test('Compose applies the employee column through post-build setup on fresh init
   const sql = fs.readFileSync(path.resolve(__dirname, '../schemas/post_build_setup.sql'), 'utf8');
   assert.match(sql, /ALTER TABLE "employee_profile"\s+ADD COLUMN IF NOT EXISTS "employmentCategoryOther" text;/);
 });
+
+test('fresh initialization applies document link migrations before marking the schema ready', () => {
+  const compose = require('js-yaml').load(fs.readFileSync(path.resolve(__dirname, '../compose.yaml'), 'utf8'));
+  const setup = compose.services['schema-init'];
+  const command = setup.command[0];
+  const reference = command.indexOf('-f /schema/healthchat_document_reference.psql');
+  const index = command.indexOf('-f /schema/healthchat_document_unique_index.psql');
+  assert.ok(reference > command.indexOf('-f /schema/startup.sql'));
+  assert.ok(index > reference && index < command.indexOf('touch /state/initialized'));
+  assert.ok(setup.volumes.some(volume => volume.includes('20261129_healthchat_document_reference.psql:')));
+  assert.ok(setup.volumes.some(volume => volume.includes('20261129_healthchat_document_unique_index.psql:')));
+});

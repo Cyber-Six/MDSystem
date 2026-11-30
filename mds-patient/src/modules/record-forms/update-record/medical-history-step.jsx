@@ -12,8 +12,6 @@ import { additionalCatalogItems } from '../initial-record/review-components';
 import ExpandableOptionList from '../expandable-option-list';
 import CatalogActivityOverlay from '../catalog-activity-overlay';
 import {
-  searchImmunizationCatalog,
-  createImmunizationCatalog,
   searchDomainCatalog,
   createDomainCatalog,
   searchAllergenCatalogByName,
@@ -185,12 +183,6 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
   ];
 
   // ── Catalog search hooks ──
-  const immunizationOthers = useCatalogSearch({
-    catalog: catalogs.immunizations,
-    searchFn: searchImmunizationCatalog,
-    createFn: (name) => createImmunizationCatalog(name),
-  });
-
   const allergenOthers = useCatalogSearch({
     catalog: catalogs.allergens,
     searchFn: searchAllergenCatalogByName,
@@ -226,7 +218,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
   useEffect(() => {
     const catalogsByDomain = {
       medicalConditions: [...catalogs.medicalConditions, ...medicalConditionOthers.dynamicItems],
-      immunizations: [...catalogs.immunizations, ...immunizationOthers.dynamicItems],
+      immunizations: catalogs.immunizations,
       allergens: [...catalogs.allergens, ...allergenOthers.dynamicItems],
       hospitalizations: [...catalogs.hospitalizations, ...hospitalizationOthers.dynamicItems],
       operations: [...catalogs.operations, ...operationOthers.dynamicItems],
@@ -234,7 +226,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
       visualAcuity: catalogs.visualAcuity,
     };
     Object.entries(catalogsByDomain).forEach(([domain, items]) => items.forEach((item) => onCatalogItemSelected(domain, item)));
-  }, [catalogs, medicalConditionOthers.dynamicItems, immunizationOthers.dynamicItems, allergenOthers.dynamicItems, hospitalizationOthers.dynamicItems, operationOthers.dynamicItems, medicationOthers.dynamicItems, onCatalogItemSelected]);
+  }, [catalogs, medicalConditionOthers.dynamicItems, allergenOthers.dynamicItems, hospitalizationOthers.dynamicItems, operationOthers.dynamicItems, medicationOthers.dynamicItems, onCatalogItemSelected]);
 
   // Merge dynamic items with catalogs for lookups
   const allAllergens = [...catalogs.allergens, ...additionalCatalogItems(catalogs.allergens, allergenOthers.dynamicItems)];
@@ -732,106 +724,6 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                   </div>
                 );
               }} />
-            </div>
-            {/* Dynamically added vaccines from search */}
-            {immunizationOthers.dynamicItems.length > 0 && (
-              <div className="space-y-2 mt-3">
-                {additionalCatalogItems(catalogs.immunizations, immunizationOthers.dynamicItems).map((vaccine) => {
-                  const isChecked = (formData.immunizations || []).includes(vaccine.id);
-                  return (
-                    <div key={vaccine.id}>
-                      <Checkbox
-                        label={vaccine.name}
-                        checked={isChecked}
-                        onChange={(e) => handleCheckboxChange('immunizations', vaccine.id, e.target.checked)}
-                      />
-                      <RecordDisclosure open={isChecked}>
-                        <div className="ml-6 mt-1 grid grid-cols-1 md:grid-cols-2 gap-2">
-                          <Input
-                            label="Date Received"
-                            type="date"
-                            value={formData.immunizationDetails?.[vaccine.id]?.date || ''}
-                            onChange={(e) => {
-                              const details = { ...(formData.immunizationDetails || {}) };
-                              details[vaccine.id] = { ...details[vaccine.id], date: e.target.value };
-                              handleInputChange('immunizationDetails', details);
-                            }}
-                          />
-                          <Input
-                            label="Dose Number"
-                            type="number"
-                            min="1"
-                            placeholder="1, 2, 3..."
-                            value={formData.immunizationDetails?.[vaccine.id]?.doseNumber || ''}
-                            onChange={(e) => {
-                              const details = { ...(formData.immunizationDetails || {}) };
-                              details[vaccine.id] = { ...details[vaccine.id], doseNumber: parseInt(e.target.value) || 1 };
-                              handleInputChange('immunizationDetails', details);
-                            }}
-                          />
-                        </div>
-                      </RecordDisclosure>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            {/* Search or add vaccines */}
-            <div className="mt-4">
-              <label className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-1">Other Vaccines (search or add):</label>
-              <div ref={immunizationOthers.wrapperRef} className="relative">
-                <CatalogActivityOverlay action={immunizationOthers.creating ? 'adding' : immunizationOthers.searching ? 'searching' : null} />
-                <input
-                  type="text"
-                  className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg text-sm bg-white dark:bg-neutral-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400"
-                  placeholder="Type at least 3 characters to search..."
-                  value={immunizationOthers.input}
-                  autoComplete="off"
-                  onFocus={() => immunizationOthers.setFocused(true)}
-                  onChange={(e) => immunizationOthers.handleInputChange(e.target.value)}
-                />
-                {immunizationOthers.focused && immunizationOthers.input.trim().length >= 3 && (
-                  <div className="mt-1 border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 shadow-sm max-h-60 overflow-y-auto">
-                    {immunizationOthers.searching && (
-                      <div className="px-4 py-2 text-xs text-secondary-400 dark:text-neutral-500 italic">Searching...</div>
-                    )}
-                    {immunizationOthers.suggestions.length > 0 ? (
-                      <>
-                        {immunizationOthers.suggestions.slice(0, 5).map(result => (
-                          <button
-                            key={result.id}
-                            type="button"
-                            className="w-full text-left px-4 py-2 text-sm text-secondary-800 dark:text-neutral-200 hover:bg-primary-50 dark:hover:bg-primary-500/10 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 dark:border-neutral-700 last:border-0"
-                            onClick={(e) => { e.preventDefault(); const item = immunizationOthers.selectItem(result); handleCheckboxChange('immunizations', item.id, true); }}
-                          >
-                            {result.name}
-                            {(formData.immunizations || []).includes(result.id) && (
-                              <span className="ml-2 text-xs text-primary-500 font-medium">✓ Already selected</span>
-                            )}
-                          </button>
-                        ))}
-                        <button
-                          type="button"
-                          className="w-full text-left px-4 py-2 text-sm text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-500/10 focus:outline-none rounded-b-lg border-t border-neutral-200 dark:border-neutral-700 disabled:opacity-50"
-                          disabled={immunizationOthers.creating || immunizationOthers.searching || immunizationOthers.hasExactMatch}
-                          onClick={async (e) => { e.preventDefault(); const item = await immunizationOthers.createItem(immunizationOthers.input.trim()); if (item) handleCheckboxChange('immunizations', item.id, true); }}
-                        >
-                          {immunizationOthers.creating ? 'Adding...' : immunizationOthers.hasExactMatch ? 'Already in the list. Select the matching option.' : immunizationOthers.searching ? 'Checking for existing options...' : `+ Add "${immunizationOthers.input.trim()}" as a new vaccine`}
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="w-full text-left px-4 py-2 text-sm text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-500/10 focus:outline-none rounded-lg disabled:opacity-50"
-                        disabled={immunizationOthers.creating || immunizationOthers.searching || immunizationOthers.hasExactMatch}
-                        onClick={async (e) => { e.preventDefault(); const item = await immunizationOthers.createItem(immunizationOthers.input.trim()); if (item) handleCheckboxChange('immunizations', item.id, true); }}
-                      >
-                        {immunizationOthers.creating ? 'Adding...' : immunizationOthers.hasExactMatch ? 'Already in the list. Select the matching option.' : immunizationOthers.searching ? 'Checking for existing options...' : `+ Add "${immunizationOthers.input.trim()}" as a new vaccine`}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
             </div>
           </div>
         </AccordionSection>

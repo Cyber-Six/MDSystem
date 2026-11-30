@@ -129,3 +129,28 @@ test('routes oral-appliance catalog through a dental ticket', async () => {
   expect(assertActiveUpdateTicket).toHaveBeenCalledWith(record, context.res, 'Dental');
   expect(Wrapper._OralApplianceCatalogs).toHaveBeenCalledWith(null, args, context);
 });
+
+test.each([null, 'Cancelled', 'Expired', 'Rejected', 'Approved', 'Completed'])('allows an unverified initial form to add an appliance after ticket %s', async status => {
+  const record = status ? { id: 3, status } : null;
+  const context = { user: { id: 6 }, res: {} };
+  Query.getUpdateTicket = jest.fn().mockResolvedValue(record);
+  db.isUserValidated.mockResolvedValue(false);
+  Wrapper._OralApplianceCatalogs = jest.fn().mockResolvedValue([{ id: 8 }]);
+  await expect(Mutation.createOralApplianceCatalogs(null, {}, context)).resolves.toEqual([{ id: 8 }]);
+  expect(assertActiveUpdateTicket).not.toHaveBeenCalled();
+});
+
+test.each([
+  [false, 'Pending'], [false, 'RevisionSubmitted'], [false, 'InProgress'],
+  [false, 'Revision'], [true, 'Cancelled'], [true, null],
+])('requires dental ticket validation for verified=%s and ticket=%s', async (verified, status) => {
+  const record = status ? { id: 3, status, scope: 'Medical' } : null;
+  const context = { user: { id: 6 }, res: {} };
+  Query.getUpdateTicket = jest.fn().mockResolvedValue(record);
+  db.isUserValidated.mockResolvedValue(verified);
+  assertActiveUpdateTicket.mockImplementationOnce(() => { throw new Error('ticket rejected'); });
+  Wrapper._OralApplianceCatalogs = jest.fn();
+  await expect(Mutation.createOralApplianceCatalogs(null, {}, context)).rejects.toThrow('ticket rejected');
+  expect(assertActiveUpdateTicket).toHaveBeenCalledWith(record, context.res, 'Dental');
+  expect(Wrapper._OralApplianceCatalogs).not.toHaveBeenCalled();
+});

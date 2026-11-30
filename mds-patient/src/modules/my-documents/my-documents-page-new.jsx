@@ -458,6 +458,7 @@ export default function MyDocumentsPage() {
                           <h3 className="text-sm font-semibold text-secondary-900 dark:text-white mb-1">
                             {doc.label}
                           </h3>
+                          {doc.description && <p className="mb-1 text-xs text-secondary-500 dark:text-neutral-400">{doc.description}</p>}
                           <div className="flex items-center gap-2 flex-wrap">
                             {doc.submission?.recordedBy && (
                               <span className="text-xs text-secondary-500 dark:text-neutral-400">
