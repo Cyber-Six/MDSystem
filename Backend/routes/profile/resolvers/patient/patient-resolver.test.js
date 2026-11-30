@@ -3,7 +3,7 @@ jest.mock('../wrapper/wrapper.js', () => ({
   Mutation: { _UpdatePersonalRecordLog: jest.fn(), _PersonalRecordLog: jest.fn(), _UserBranchIdentifier: jest.fn(), _cancelPersonalRecordLog: jest.fn(), _reloadCredentialStatus: jest.fn() }
 }));
 jest.mock('../../../../utils/validator.js', () => ({ getStudentBranchFromEmail: jest.fn(), isStudentEmail: jest.fn(), isEmployeeEmail: jest.fn(), isMedicalEmail: jest.fn() }));
-jest.mock('../../../../config/query.js', () => ({ findEmailByUserId: jest.fn(), connect: jest.fn() }));
+jest.mock('../../../../config/query.js', () => ({ findEmailByUserId: jest.fn(), getUserPatientType: jest.fn(), connect: jest.fn() }));
 jest.mock('../../../emr/wrapper/query.js', () => ({ _getUserUpdateTicket: jest.fn() }));
 jest.mock('../../../../utils/logger.js', () => ({ error: jest.fn() }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));
@@ -42,6 +42,9 @@ test('self-service queries use the caller ID and normalize missing data', async 
   expect(await Query.getLoginEmail(null, {}, context)).toBe('student@example.com');
   db.findEmailByUserId.mockResolvedValueOnce(null);
   expect(await Query.getLoginEmail(null, {}, context)).toBeNull();
+  db.getUserPatientType.mockResolvedValueOnce('Employee');
+  expect(await Query.getMyPatientType(null, {}, context)).toBe('Employee');
+  expect(db.getUserPatientType).toHaveBeenCalledWith(7);
 });
 
 test('initial profile creation rejects ineligible credentials, concurrent updates and missing email', async () => {

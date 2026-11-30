@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Layout from '../components/layout/layout.jsx';
 import ErrorBoundary from '../components/error-boundary.jsx';
-import { checkInitialRecordStatus, getMyBranchIdentifier, fetchRevisionPrefill, getMyPersonalEmail, getPatientProfile } from '../services/emr-service.js';
+import { checkInitialRecordStatus, getMyBranchIdentifier, fetchRevisionPrefill, getMyPatientType, getPatientProfile } from '../services/emr-service.js';
 import { logoutPatientSession } from '../services/auth-session-service.js';
 import {
   getUnverifiedWaitingScreen,
@@ -13,38 +13,8 @@ import {
   shouldRestrictInactiveFlow as computeShouldRestrictInactiveFlow,
 } from '../services/record-status-utils.js';
 import InitialRecordModal from '../modules/record-forms/initial-record/initial-record-modal.jsx';
-import InitialMedicalRecordForm from '../modules/record-forms/initial-record/medical/initial-medical-record-form.jsx';
-import InitialEmployeeRecordForm from '../modules/record-forms/initial-record/employee/initial-employee-record-form.jsx';
+import InitialRecordFormSelector from '../modules/record-forms/initial-record/initial-record-form-selector.jsx';
 import { usePatientNotifications } from '../modules/notification/notification-context';
-import { detectRoleFromEmail } from '@mdsystem/core/validation/email-validation';
-
-// Derive the patient role from stored value, with fallback for sessions
-// created before the patient_role key was introduced.
-const resolveStoredRole = async () => {
-  const stored = localStorage.getItem('patient_role');
-  if (stored) return stored;
-
-  // Backward-compat: old sessions stored the email instead
-  const legacyEmail = (localStorage.getItem('patient_email') || '').toLowerCase().trim();
-  if (legacyEmail) {
-    const role = detectRoleFromEmail(legacyEmail) || 'Student';
-    localStorage.setItem('patient_role', role);
-    localStorage.removeItem('patient_email'); // migrate
-    return role;
-  }
-
-  // Absolute fallback: ask the backend
-  try {
-    const emailFromProfile = await getMyPersonalEmail();
-    if (emailFromProfile) {
-      const role = detectRoleFromEmail(String(emailFromProfile).toLowerCase().trim()) || 'Student';
-      localStorage.setItem('patient_role', role);
-      return role;
-    }
-  } catch { /* ignore */ }
-
-  return 'Student';
-};
 
 // Lazy-loaded route modules for code splitting
 const DashboardHome = lazy(() => import('../modules/dashboard/dashboard-home.jsx'));
@@ -108,8 +78,14 @@ const Dashboard = () => {
       return false;
     }
   });
-  // In this portal, both Employee and Medical emails should use the employee initial form.
-  const isEmployee = userRole === 'Employee' || userRole === 'Medical';
+  const loadPatientType = useCallback(async () => {
+    try {
+      const type = await getMyPatientType();
+      setUserRole(['Student', 'Employee', 'Superior'].includes(type) ? type : null);
+    } catch {
+      setUserRole(null);
+    }
+  }, []);
 
   // Check if user needs to complete initial medical record
   useEffect(() => {
@@ -123,14 +99,10 @@ const Dashboard = () => {
       }
 
       try {
-        const detectedRole = await resolveStoredRole();
-        setUserRole(detectedRole);
-
         // Fetch patient name for the dashboard greeting (non-blocking; result is cached)
         getPatientProfile().then(p => { if (p?.firstName) setFirstName(p.firstName); }).catch(() => {});
 
         console.log('[Dashboard] Checking initial record status...');
-        console.log('[Dashboard] User role detected:', detectedRole);
         
         const [{
           needsInitialRecord,
@@ -162,6 +134,7 @@ const Dashboard = () => {
         }
         
         if (needsInitialRecord) {
+          await loadPatientType();
           // For revision status, pre-fetch existing data to populate the form
           if (status === 'Revision') {
             console.log('[Dashboard] Revision detected — fetching pre-fill data...');
@@ -188,7 +161,7 @@ const Dashboard = () => {
     };
 
     checkRecordStatus();
-  }, []);
+  }, [loadPatientType]);
 
   const normalizedCredentialStatus = normalizeCredentialStatus(credentialStatus);
   const shouldRestrictInactiveFlow = computeShouldRestrictInactiveFlow({
@@ -636,7 +609,7 @@ const Dashboard = () => {
 
   return (
     <>
-      {/* Initial Medical Record Modal - Renders employee or student form based on email */}
+      {/* Initial Medical Record Modal */}
       <InitialRecordModal 
         isOpen={showInitialRecordModal}
         onComplete={handleInitialRecordComplete}
@@ -644,23 +617,15 @@ const Dashboard = () => {
         revisionNote={revisionNote}
         onLogout={handleForcedFlowLogout}
       >
-        {isEmployee ? (
-          <InitialEmployeeRecordForm
-            isModal={true}
-            onComplete={handleInitialRecordComplete}
-            revisionData={revisionData}
-            isRevision={recordStatus === 'Revision'}
-            staffNote={revisionNote}
-          />
-        ) : (
-          <InitialMedicalRecordForm
-            isModal={true}
-            onComplete={handleInitialRecordComplete}
-            revisionData={revisionData}
-            isRevision={recordStatus === 'Revision'}
-            staffNote={revisionNote}
-          />
-        )}
+        <InitialRecordFormSelector
+          patientType={userRole}
+          onRetry={loadPatientType}
+          isModal={true}
+          onComplete={handleInitialRecordComplete}
+          revisionData={revisionData}
+          isRevision={recordStatus === 'Revision'}
+          staffNote={revisionNote}
+        />
       </InitialRecordModal>
 
       <Layout isInactive={shouldRestrictInactiveFlow} allowInactiveRecordUpdate={!hasSubmittedInactiveUpdate}>

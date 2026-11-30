@@ -2069,6 +2069,11 @@ export const getMyPersonalEmail = async () => {
   }
 };
 
+export const getMyPatientType = async () => {
+  const data = await sendGraphQLRequest('query GetMyPatientType { getMyPatientType }', {}, { endpoint: '/profile/patient' });
+  return data?.getMyPatientType || null;
+};
+
 // Module-level cache so multiple components can call getPatientProfile
 // without triggering duplicate network requests in the same session.
 let _patientProfileCache = null;
