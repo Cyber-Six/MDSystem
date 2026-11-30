@@ -39,6 +39,7 @@ function createAuthMiddleware() {
       const decoded = await authorizeSocket(socket);
       socket.userId = String(decoded.id);
       socket.userRole = decoded.role;
+      if (!socket.data) socket.data = {};
       socket.data.userId = String(decoded.id);
       socket.data.userRole = decoded.role;
       socket.sessionId = decoded.sid || null;
