@@ -1,5 +1,5 @@
 import { axiosRequest } from '../../../../packages-core-adapter';
-import { createImmunizationProfile, createOralApplianceProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
+import { createImmunizationProfile, createMedicationProfile, createOralApplianceProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
 import { changeUpdateVisionField, getUpdateVisionFields, updateVisionGradesValid } from '../update-vision';
 
 test.each(['StudentProfile', 'EmployeeProfile'])('preserves both sets of visual acuity grades for %s', async (__typename) => {
@@ -41,6 +41,18 @@ test('keeps structured visual acuity metadata out of editable notes', async () =
   expect(withNotes.visualAcuityNotes).toBe('Patient note');
   const plain = await mapRevisionDataToFormData({ visualAcuityProfile: { acuity: { left_eye: '150', right_eye: '300', notes: 'Eye strain' } } });
   expect(plain.visualAcuityNotes).toBe('Eye strain');
+});
+
+test('omits medication notes when the patient reports no medications', async () => {
+  const request = jest.fn().mockResolvedValue({ createMedicationProfile: {} });
+  await createMedicationProfile({ hasMedications: 'no', medicationNotes: 'notes entered earlier' }, request);
+  expect(request.mock.calls[0][1].input).toEqual({ medications: [], notes: null });
+});
+
+test('keeps medication notes when at least one medication is selected', async () => {
+  const request = jest.fn().mockResolvedValue({ createMedicationProfile: {} });
+  await createMedicationProfile({ hasMedications: 'yes', selectedMedications: { 12: true }, medicationNotes: 'Take with food' }, request);
+  expect(request.mock.calls[0][1].input).toMatchObject({ medications: [{ medicineId: 12 }], notes: 'Take with food' });
 });
 import fs from 'fs';
 import path from 'path';

@@ -1152,7 +1152,8 @@ export async function createMedicationProfile(formData, request = sendGraphQLReq
     }
   }
 
-  if (formData.medicationNotes) {
+  const hasSelectedMedications = medications.length > 0;
+  if (hasSelectedMedications && formData.medicationNotes) {
     medicationNotes.push(formData.medicationNotes);
   }
 

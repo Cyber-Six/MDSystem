@@ -123,7 +123,7 @@ router.post('/service-labels', jwtProtect('medical'), async (req, res) => {
     if (err.code === '42703' && err.message?.includes('description')) {
       return res.status(503).json({
         error: 'DOCUMENT_LABEL_SCHEMA_REQUIRED',
-        message: 'Document label database setup is missing. Apply schemas/migrations/20261129_document_label_description.psql, then retry.',
+        message: 'Document label schema is missing on this database. Existing databases skip fresh-install setup; apply schemas/migrations/20261129_document_label_description.psql to this database once, then restart the staff server and retry.',
       });
     }
     return res.status(500).json({ error: 'CREATE_FAILED' });

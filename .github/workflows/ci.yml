@@ -199,7 +199,9 @@ jobs:
         if: >-
           (github.event_name == 'push' && github.ref == 'refs/heads/development') ||
           (github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy')
-        run: node "$GITHUB_WORKSPACE/scripts/compose.js" up -d --no-build --no-deps --force-recreate patient staff email-worker
+        run: |
+          node "$GITHUB_WORKSPACE/scripts/apply-document-label-migration.js"
+          node "$GITHUB_WORKSPACE/scripts/compose.js" up -d --no-build --no-deps --force-recreate patient staff email-worker
 
       - name: Reset Pi database, rerun SQL, and start services
         if: >-
@@ -215,6 +217,7 @@ jobs:
           done
           node "$GITHUB_WORKSPACE/scripts/compose.js" up -d postgres redis
           node "$GITHUB_WORKSPACE/scripts/compose.js" --profile setup run --rm schema-init
+          node "$GITHUB_WORKSPACE/scripts/apply-document-label-migration.js"
           node "$GITHUB_WORKSPACE/scripts/compose.js" up -d --no-build patient staff email-worker
 
       - name: Check Pi service health
