@@ -1,6 +1,6 @@
 jest.mock('../../utils/logger.js', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
 jest.mock('../../config/middleware/jwtProtect.js', () => ({ jwtProtect: jest.fn(() => (_req, _res, next) => next?.()) }));
-jest.mock('../../config/query.js', () => ({}));
+jest.mock('../../config/query.js', () => ({ setSystemAuditLog: jest.fn().mockResolvedValue(1) }));
 jest.mock('../../config/db.js', () => ({ query: jest.fn() }));
 jest.mock('../../services/analytics/analytics-query.js', () => ({
   getAvailableQueries: jest.fn(() => ['patients']), getFilterOptions: jest.fn(),
@@ -11,6 +11,7 @@ jest.mock('../../services/analytics/analytics-matrix-export.js', () => ({ genera
 jest.mock('../../services/authorization/permit.js', () => ({
   getStaffBranch: jest.fn(),
   getStaffModulePermissions: jest.fn(),
+  getStaffPermissions: jest.fn().mockResolvedValue({ permissions: [{ key: 'analytics_allow_export', enabled: true }] }),
   isMedicalAdmin: jest.fn(),
 }));
 jest.mock('archiver', () => jest.fn());
@@ -92,6 +93,19 @@ test.each([
   expect(permit.getStaffBranch).not.toHaveBeenCalled();
   await expect(dispatch(10)).resolves.toMatchObject({ status: 200 });
   expect(permit.getStaffModulePermissions.mock.calls).toEqual([[9], [10]]);
+});
+
+test('analytics viewing access does not grant report export access', async () => {
+  const route = router.stack.find(layer => layer.route?.path === '/export' && layer.route.methods.post).route;
+  permit.isMedicalAdmin.mockResolvedValue(false);
+  permit.getStaffModulePermissions.mockResolvedValue({ modules: [{ moduleId: 'analytics', enabled: true }] });
+  permit.getStaffPermissions.mockResolvedValue({ permissions: [{ key: 'analytics_allow_view', enabled: true }] });
+  const res = response();
+  await new Promise((resolve, reject) => {
+    res.json.mockImplementation(resolve);
+    route.dispatch(req({ method: 'POST', body: { format: 'pdf' } }), res, reject);
+  }).then(payload => expect(payload).toEqual({ error: 'ANALYTICS_EXPORT_ACCESS_DENIED' }));
+  expect(exportService.fetchExportData).not.toHaveBeenCalled();
 });
 
 test('serves query and filter metadata and handles service failures', async () => {

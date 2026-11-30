@@ -12,6 +12,7 @@ This folder contains the current technical guides and a preserved archive of imp
 - [CI and deployment](CI_CD.md) — GitHub Actions, selecting a release branch and version, staging use-case testing, and production promotion.
 - [Backend testing](TESTING.md) — Jest commands, coverage rules, and test boundaries.
 - [Security](SECURITY.md) — authentication, authorization, account protection, and operational security.
+- [Audit coverage](auditing.md) — audited workflows, transaction guarantees, and privacy guidance.
 - [File structure](file_structure.md) — current repository map.
 
 ## Current feature guides

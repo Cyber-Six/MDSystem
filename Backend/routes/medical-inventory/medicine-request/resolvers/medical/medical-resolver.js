@@ -57,10 +57,14 @@ const Query = {
 const Mutation = {
   setStatusMedicineRequest: async (_, { requestId, status, notes }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const allowedLocations = await getRequestLocations(user, res);
+    const permission = status === 'Approved'
+      ? permit.permissions.medicine_request_allow_approve
+      : permit.permissions.inventory_allow_manage_requests;
+    const allowedLocations = await permit.getAuthorizedInventoryLocations(user.id, permission);
+    if (!allowedLocations.length) throwGraphQLError(res).message("Unauthorized").status(401).throw();
     const patientId = await getPatientIdByRequestId(requestId, allowedLocations);
     if (patientId == null) throwGraphQLError(res).message("Medicine request not found").status(404).throw();
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.inventory_allow_manage_requests, patientId, false);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permission, patientId, false);
     if (!isPermitted) {
       logger.warn("Unauthorized medicine request status change attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();

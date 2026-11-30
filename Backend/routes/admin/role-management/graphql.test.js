@@ -14,8 +14,8 @@ endpointContract(__dirname, {
       "nullUser": true,
       "productionGraphiql": true,
       "limiter": [
-        "staffAuthentication",
-        "admin"
+        "roleManagement",
+        "role-management"
       ]
     }
   ]

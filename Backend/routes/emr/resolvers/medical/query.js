@@ -3,6 +3,7 @@ const Wrapper = require("../../wrapper/query.js");
 const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
 const logger = require("../../../../utils/logger.js");
 const permit = require("../../../../services/authorization/permit.js");
+const { setSystemAuditLog } = require("../../../../config/query.js");
 
 const path = require("path");
 const dotenv = require("dotenv");
@@ -361,6 +362,7 @@ const Query = {
     }
 
     const response = attachAccessState(row, canViewSuperiorDetails);
+    await setSystemAuditLog({ eventType: 'PATIENT_RECORD_ACCESS', actorId: user.id, actorType: 'Staff', targetId: Number(args.userId), action: 'VIEW_PATIENT_HEADER', details: JSON.stringify({ masked: Boolean(response?.access_denied) }), changedBy: 'Medical' });
     if (response?.access_denied) {
       const auditTs = new Date().toISOString();
       logger.warn(
@@ -396,6 +398,7 @@ const Query = {
     if (!args.searchTerm || args.searchTerm.trim().length < 2) return [];
 
     const rows = await Wrapper._searchPatients(_, { ...args }, { user, res });
+    await setSystemAuditLog({ eventType: 'PATIENT_SEARCH', actorId: user.id, actorType: 'Staff', targetId: null, action: 'SEARCH_PATIENTS', details: JSON.stringify({ branch: args.branch || null, resultCount: rows.length }), changedBy: 'Medical' });
     const { permitted: canViewSuperiorDetails } = await permit.isMedicalPermitted(
       user.id,
       permit.permissions.privileged_to_perform_on_superior

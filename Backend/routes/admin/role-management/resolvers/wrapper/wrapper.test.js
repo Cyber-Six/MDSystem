@@ -26,6 +26,7 @@ test('lists staff accounts and normalizes permission, name, branch, and status f
   expect(response.count).toBe(2);
   expect(response.staff[0]).toMatchObject({ id: '3', name: 'Ada B. Lovelace', role: 'Nurse', branch: 'Manila', status: 'Active', permissions: { count: 1 } });
   expect(response.staff[1]).toMatchObject({ id: '4', name: 'staff2@example.test', branch: 'Both', status: 'Suspended', lastLogin: null });
+  expect(db.query.mock.calls[0][0]).toContain('LEFT JOIN "UsersPersonal" up ON up.id = uc.id');
   expect(db.query.mock.calls[0][1]).toEqual(['Active', 'Manila']);
 });
 

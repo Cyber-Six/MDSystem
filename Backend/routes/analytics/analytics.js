@@ -5,17 +5,24 @@ const { jwtProtect } = require('../../config/middleware/jwtProtect.js');
 const analytics = require('../../services/analytics/analytics-query.js');
 const analyticsExport = require('../../services/analytics/analytics-export.js');
 const analyticsMatrixExport = require('../../services/analytics/analytics-matrix-export.js');
-const { getStaffBranch, getStaffModulePermissions, isMedicalAdmin } = require('../../services/authorization/permit.js');
+const { getStaffBranch, getStaffModulePermissions, getStaffPermissions, isMedicalAdmin } = require('../../services/authorization/permit.js');
+const { setSystemAuditLog } = require('../../config/query.js');
 
 const router = express.Router();
 
-async function requireAnalyticsAccess(req, res, next) {
+async function requireAnalyticsAccess(req, res, next, requiredPermission = 'analytics_allow_view') {
   try {
     const staffId = req.user.id;
     if (!(await isMedicalAdmin(staffId))) {
       const { modules } = await getStaffModulePermissions(staffId);
       if (!modules.some(({ moduleId, enabled }) => moduleId === 'analytics' && enabled)) {
         return res.status(403).json({ error: 'ANALYTICS_ACCESS_DENIED' });
+      }
+      if (requiredPermission !== 'analytics_allow_view') {
+        const { permissions } = await getStaffPermissions(staffId);
+        if (!permissions.some(({ key, enabled }) => key === requiredPermission && enabled)) {
+          return res.status(403).json({ error: 'ANALYTICS_EXPORT_ACCESS_DENIED' });
+        }
       }
     }
     return next();
@@ -217,6 +224,7 @@ router.get('/query/:dataType', jwtProtect('medical'), requireAnalyticsAccess, as
     });
 
     const data = await analytics.executeQuery(normalizedDataType, branch, startDate, endDate, { groupBy, sex, department, ageGroup });
+    await setSystemAuditLog({ eventType: 'ANALYTICS_ACCESS', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'QUERY_ANALYTICS', details: JSON.stringify({ dataType: normalizedDataType, branch, startDate, endDate }), changedBy: 'Medical' });
 
     const response = {
       success: true,
@@ -304,6 +312,7 @@ router.post('/batch', jwtProtect('medical'), requireAnalyticsAccess, async (req,
       endDate,
       { groupBy, department, sex, ageGroup }
     );
+    await setSystemAuditLog({ eventType: 'ANALYTICS_ACCESS', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'BATCH_QUERY_ANALYTICS', details: JSON.stringify({ dataTypes: normalizedDataTypes, branch, startDate, endDate }), changedBy: 'Medical' });
 
     const results = {};
     for (const entry of dataTypeMappings) {
@@ -363,7 +372,7 @@ function validateExportParams(req, res) {
  * GET /analytics/export/presets
  * Get available export presets
  */
-router.get('/export/presets', jwtProtect('medical'), requireAnalyticsAccess, (req, res) => {
+router.get('/export/presets', jwtProtect('medical'), (req, res, next) => requireAnalyticsAccess(req, res, next, 'analytics_allow_export'), (req, res) => {
   res.json({ success: true, presets: analyticsExport.EXPORT_PRESETS });
 });
 
@@ -371,7 +380,7 @@ router.get('/export/presets', jwtProtect('medical'), requireAnalyticsAccess, (re
  * GET /analytics/export/types
  * Get available export data types with metadata
  */
-router.get('/export/types', jwtProtect('medical'), requireAnalyticsAccess, (req, res) => {
+router.get('/export/types', jwtProtect('medical'), (req, res, next) => requireAnalyticsAccess(req, res, next, 'analytics_allow_export'), (req, res) => {
   res.json({ success: true, types: analyticsExport.EXPORT_META });
 });
 
@@ -387,7 +396,7 @@ router.get('/export/types', jwtProtect('medical'), requireAnalyticsAccess, (req,
  *   - dataTypes?: string[]     (specific queries to include)
  *   - preset?: string          (preset name, overrides dataTypes)
  */
-router.post('/export', jwtProtect('medical'), requireAnalyticsAccess, async (req, res) => {
+router.post('/export', jwtProtect('medical'), (req, res, next) => requireAnalyticsAccess(req, res, next, 'analytics_allow_export'), async (req, res) => {
   try {
     const params = validateExportParams(req, res);
     if (!params) return;
@@ -406,11 +415,12 @@ router.post('/export', jwtProtect('medical'), requireAnalyticsAccess, async (req
     if (dataTypes.length === 0) {
       return res.status(400).json({ error: 'NO_VALID_DATA_TYPES' });
     }
-
     // Check user branch access
     if (!(await canAccessBranch(req.user.id, branch))) {
       return res.status(403).json({ error: 'BRANCH_ACCESS_DENIED' });
     }
+
+    await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_ANALYTICS', details: JSON.stringify({ format, branch, startDate, endDate, dataTypes, preset: preset || null }), changedBy: 'Medical' });
 
     logger.info('Analytics export requested', {
       format,
@@ -523,7 +533,7 @@ router.post('/export', jwtProtect('medical'), requireAnalyticsAccess, async (req
  *   - startDate: YYYY-MM-DD
  *   - endDate: YYYY-MM-DD
  */
-router.post('/export/single', jwtProtect('medical'), requireAnalyticsAccess, async (req, res) => {
+router.post('/export/single', jwtProtect('medical'), (req, res, next) => requireAnalyticsAccess(req, res, next, 'analytics_allow_export'), async (req, res) => {
   try {
     const { dataType, branch, startDate, endDate } = req.body;
     const { groupBy, sex, department, ageGroup } = resolveAnalyticsFilters(req.body, req.query);
@@ -582,6 +592,7 @@ router.post('/export/single', jwtProtect('medical'), requireAnalyticsAccess, asy
     };
 
     const { buffer, filename } = await analyticsExport.generateSingleMetricPDF(normalizedDataType, result, meta);
+    await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_SINGLE_ANALYTICS', details: JSON.stringify({ dataType: normalizedDataType, branch, startDate, endDate }), changedBy: 'Medical' });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     return res.send(buffer);

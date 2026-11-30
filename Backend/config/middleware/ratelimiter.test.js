@@ -71,6 +71,16 @@ describe("ipRateLimiter", () => {
     expect(delayRandom).toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
   });
+
+  test('reports an expired window after the delay without a zero-second wait', async () => {
+    rateLimitIP.mockResolvedValue(true);
+    getIPRateLimitTTL.mockResolvedValue(0);
+    rateLimitIPCount.mockResolvedValue(5);
+    const { req, res, next } = mockReqRes();
+    await ipRateLimiter('roleManagement', 'role-management')(req, res, next);
+    expect(rateLimitIP).toHaveBeenCalledWith('127.0.0.1', 'role-management', 60, 60);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ message: 'Too many requests. Please try again now.', retryAfterSeconds: 0 }));
+  });
 });
 
 describe("roleBasedIpRateLimiter", () => {

@@ -1,6 +1,6 @@
 jest.mock('../../../../config/query.js', () => ({
-  query: jest.fn(), queryClient: jest.fn(), connect: jest.fn(), isUserValidated: jest.fn(),
-  setExpiredPersonalTickets: jest.fn(), db: jest.fn(() => ({ query: jest.fn() })),
+  query: jest.fn(), queryClient: jest.fn((client, ...args) => client.query(...args)), connect: jest.fn(), isUserValidated: jest.fn(),
+  setExpiredPersonalTickets: jest.fn(), setSystemAuditLog: jest.fn().mockResolvedValue(1), db: jest.fn(() => ({ query: jest.fn() })),
 }));
 jest.mock('../../../../utils/graphql-helper.js', () => ({
   throwGraphQLError: jest.fn(() => {
@@ -209,21 +209,28 @@ test('_reloadCredentialStatus distinguishes verified users and the EMR caller', 
 });
 
 test('_cancelPersonalRecordLog returns status and translates missing records or query errors', async () => {
-  db.query.mockResolvedValueOnce(result({ status: 'Cancelled' }));
+  const cancelled = { query: jest.fn().mockResolvedValueOnce(result()).mockResolvedValueOnce(result({ status: 'Cancelled' })), release: jest.fn() };
+  db.connect.mockResolvedValueOnce(cancelled);
   await expect(Mutation._cancelPersonalRecordLog(null, { userId: 7 }, context)).resolves.toBe('Cancelled');
-  db.query.mockResolvedValueOnce(result());
+  const missing = { query: jest.fn().mockResolvedValueOnce(result()).mockResolvedValueOnce(result()), release: jest.fn() };
+  db.connect.mockResolvedValueOnce(missing);
   await expect(Mutation._cancelPersonalRecordLog(null, { userId: 7 }, context)).rejects.toThrow('GraphQL 500: Database error');
-  db.query.mockRejectedValueOnce(new Error('db'));
+  const failed = { query: jest.fn().mockResolvedValueOnce(result()).mockRejectedValueOnce(new Error('db')), release: jest.fn() };
+  db.connect.mockResolvedValueOnce(failed);
   await expect(Mutation._cancelPersonalRecordLog(null, { userId: 7 }, context)).rejects.toThrow('GraphQL 500: Database error');
 });
 
 test('_StaffUpdatePersonalRecordLog handles empty, successful, missing and failing updates', async () => {
   await expect(Mutation._StaffUpdatePersonalRecordLog(null, { userId: 7, id: 2, input: { a: null } }, context)).resolves.toEqual({ success: false, message: 'No fields to update.' });
-  db.query.mockResolvedValueOnce(result({ id: 2 }));
+  const updated = { query: jest.fn().mockResolvedValueOnce(result()).mockResolvedValueOnce(result({ id: 2 })).mockResolvedValueOnce(result()), release: jest.fn() };
+  db.connect.mockResolvedValueOnce(updated);
   await expect(Mutation._StaffUpdatePersonalRecordLog(null, { userId: 7, id: 2, input: { a: 1 } }, context)).resolves.toEqual({ id: 2 });
-  db.query.mockResolvedValueOnce(result());
+  expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({ client: updated, actorId: 7, targetId: 7, action: 'EDIT_PERSONAL_RECORD_UPDATE' }));
+  const missing = { query: jest.fn().mockResolvedValueOnce(result()).mockResolvedValueOnce(result()).mockResolvedValueOnce(result()), release: jest.fn() };
+  db.connect.mockResolvedValueOnce(missing);
   await expect(Mutation._StaffUpdatePersonalRecordLog(null, { userId: 7, id: 2, input: { a: 1 } }, context)).rejects.toThrow('GraphQL 500: Database error');
-  db.query.mockRejectedValueOnce(new Error('db'));
+  const failed = { query: jest.fn().mockResolvedValueOnce(result()).mockRejectedValueOnce(new Error('db')).mockResolvedValueOnce(result()), release: jest.fn() };
+  db.connect.mockResolvedValueOnce(failed);
   await expect(Mutation._StaffUpdatePersonalRecordLog(null, { userId: 7, id: 2, input: { a: 1 } }, context)).rejects.toThrow('GraphQL 500: Database error');
 });
 

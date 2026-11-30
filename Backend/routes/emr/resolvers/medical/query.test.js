@@ -4,6 +4,7 @@ jest.mock('../../wrapper/query.js', () => new Proxy({}, {
     return target[name];
   },
 }));
+jest.mock('../../../../config/query.js', () => ({ setSystemAuditLog: jest.fn().mockResolvedValue(1) }));
 jest.mock('../../../../utils/graphql-helper.js', () => ({ throwGraphQLError: jest.fn(() => { const c = { message: jest.fn(), status: jest.fn(), throw: jest.fn() }; c.message.mockReturnValue(c); c.status.mockReturnValue(c); c.throw.mockImplementation(() => { throw new Error(`${c.status.mock.lastCall[0]}:${c.message.mock.lastCall[0]}`); }); return c; }) }));
 jest.mock('../../../../utils/logger.js', () => ({ warn: jest.fn(), info: jest.fn(), error: jest.fn() }));
 jest.mock('../../../../services/authorization/permit.js', () => ({

@@ -655,7 +655,7 @@ async function getMedicalPermissionBranch(userId, label) {
  * @param {string} params.defaultBranch - Default branch if not specified
  * @returns {Promise<Object>} Created template with id
  */
-async function createPermissionTemplate({ label, permissionsList, createdBy, defaultBranch = 'Both' }) {
+async function createPermissionTemplate({ label, permissionsList, createdBy, defaultBranch = 'Both', auditActorId }) {
   const client = await db.connect();
 
   try {
@@ -713,6 +713,10 @@ async function createPermissionTemplate({ label, permissionsList, createdBy, def
          JOIN "rolesTable" r ON r.label = v.label;`,
         params
       );
+    }
+
+    if (auditActorId != null) {
+      await db.setSystemAuditLog({ client, eventType: 'ROLE_TEMPLATE_CHANGE', actorId: auditActorId, actorType: 'Staff', targetId: String(templateId), action: 'CREATE_PERMISSION_TEMPLATE', details: JSON.stringify({ templateId: String(templateId), label, permissionKeys: permissionsList.filter(item => item.enabled).map(item => item.key) }), changedBy: 'Medical' });
     }
 
     await client.query('COMMIT');
@@ -859,7 +863,7 @@ async function listPermissionTemplates() {
  * @param {string} params.defaultBranch - Default branch if not specified
  * @returns {Promise<Object>} Updated template
  */
-async function updatePermissionTemplate({ templateId, label, permissionsList, defaultBranch = 'Both' }) {
+async function updatePermissionTemplate({ templateId, label, permissionsList, defaultBranch = 'Both', auditActorId }) {
   const client = await db.connect();
 
   try {
@@ -945,6 +949,10 @@ async function updatePermissionTemplate({ templateId, label, permissionsList, de
       }
     }
 
+    if (auditActorId != null) {
+      await db.setSystemAuditLog({ client, eventType: 'ROLE_TEMPLATE_CHANGE', actorId: auditActorId, actorType: 'Staff', targetId: String(templateId), action: 'UPDATE_PERMISSION_TEMPLATE', details: JSON.stringify({ templateId: String(templateId), previousLabel: currentTemplate.label, label: label ?? currentTemplate.label, permissionKeys: permissionsList?.filter(item => item.enabled).map(item => item.key) || [] }), changedBy: 'Medical' });
+    }
+
     await client.query('COMMIT');
 
     logger.info(`Permission template updated: templateId=${templateId}`);
@@ -966,7 +974,7 @@ async function updatePermissionTemplate({ templateId, label, permissionsList, de
  * @param {number} templateId
  * @returns {Promise<boolean>} True if deleted
  */
-async function deletePermissionTemplate(templateId) {
+async function deletePermissionTemplate(templateId, { auditActorId } = {}) {
   const client = await db.connect();
 
   try {
@@ -1003,6 +1011,10 @@ async function deletePermissionTemplate(templateId) {
        RETURNING id;`,
       [templateId]
     );
+
+    if (result.rows.length > 0 && auditActorId != null) {
+      await db.setSystemAuditLog({ client, eventType: 'ROLE_TEMPLATE_CHANGE', actorId: auditActorId, actorType: 'Staff', targetId: String(templateId), action: 'DELETE_PERMISSION_TEMPLATE', details: JSON.stringify({ templateId: String(templateId), label: template.label }), changedBy: 'Medical' });
+    }
 
     await client.query('COMMIT');
 
@@ -1218,7 +1230,6 @@ const MODULE_PERMISSION_MAP = {
   ],
   analytics: [
     'analytics_allow_view',
-    'analytics_allow_export',
   ],
   documents: [
     'document_allow_view',
@@ -1283,7 +1294,7 @@ function resolveModulePermissions(modules) {
  * @param {string} params.branch - Branch designation for all permissions
  * @returns {Promise<Object>}
  */
-async function setStaffModulePermissions({ personnelId, modules, assignedBy, branch = 'Both' }) {
+async function setStaffModulePermissions({ personnelId, modules, assignedBy, branch = 'Both', client }) {
   // Validate all module IDs
   for (const { moduleId } of modules) {
     if (!MODULE_PERMISSION_MAP.hasOwnProperty(moduleId)) {
@@ -1307,6 +1318,7 @@ async function setStaffModulePermissions({ personnelId, modules, assignedBy, bra
     permissionsList: resolvedKeys,
     assignedBy: String(assignedBy),
     defaultBranch: branch,
+    client,
   });
 
   logger.info(`Module permissions set: personnelId=${personnelId}, modules=${modules.map(m => `${m.moduleId}:${m.enabled}`).join(',')}, by userId=${assignedBy}`);

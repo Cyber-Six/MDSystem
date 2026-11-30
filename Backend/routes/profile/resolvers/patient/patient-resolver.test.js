@@ -3,7 +3,7 @@ jest.mock('../wrapper/wrapper.js', () => ({
   Mutation: { _UpdatePersonalRecordLog: jest.fn(), _PersonalRecordLog: jest.fn(), _UserBranchIdentifier: jest.fn(), _cancelPersonalRecordLog: jest.fn(), _reloadCredentialStatus: jest.fn() }
 }));
 jest.mock('../../../../utils/validator.js', () => ({ getStudentBranchFromEmail: jest.fn(), isStudentEmail: jest.fn(), isEmployeeEmail: jest.fn(), isMedicalEmail: jest.fn() }));
-jest.mock('../../../../config/query.js', () => ({ findEmailByUserId: jest.fn(), getUserPatientType: jest.fn(), connect: jest.fn() }));
+jest.mock('../../../../config/query.js', () => ({ findEmailByUserId: jest.fn(), getUserPatientType: jest.fn(), connect: jest.fn(), queryClient: jest.fn((client, ...args) => client.query(...args)), setSystemAuditLog: jest.fn().mockResolvedValue(1) }));
 jest.mock('../../../emr/wrapper/query.js', () => ({ _getUserUpdateTicket: jest.fn() }));
 jest.mock('../../../../utils/logger.js', () => ({ error: jest.fn() }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));
@@ -16,7 +16,7 @@ const logger = require('../../../../utils/logger.js');
 const { Query, Mutation } = require('./patient-resolver.js');
 const ctx = (user = { id: 7 }) => ({ user, res: { status: jest.fn().mockReturnThis() } });
 const client = () => ({ query: jest.fn().mockResolvedValue({ rows: [] }), release: jest.fn() });
-beforeEach(() => { jest.clearAllMocks(); _getUserUpdateTicket.mockResolvedValue({ status: 'Pending' }); db.findEmailByUserId.mockResolvedValue('student@example.com'); validator.isStudentEmail.mockReturnValue(false); validator.getStudentBranchFromEmail.mockReturnValue('Manila'); });
+beforeEach(() => { jest.clearAllMocks(); _getUserUpdateTicket.mockResolvedValue({ status: 'Pending' }); db.findEmailByUserId.mockResolvedValue('student@example.com'); validator.isStudentEmail.mockReturnValue(false); validator.getStudentBranchFromEmail.mockReturnValue('Manila'); db.connect.mockResolvedValue({ query: jest.fn().mockResolvedValue({ rows: [] }), release: jest.fn() }); });
 
 test('all patient profile operations require authentication', async () => {
   const context = ctx(null);

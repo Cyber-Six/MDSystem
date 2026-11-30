@@ -1,5 +1,5 @@
 jest.mock('../wrapper/wrapper.js', () => ({ Query: { _getAvailableMedicine: jest.fn(), _getMedicineRequestById: jest.fn(), _getMedicineRequests: jest.fn(), _getAllMedicineRequests: jest.fn() }, Mutation: { _setStatusMedicineRequest: jest.fn() } }));
-jest.mock('../../../../../services/authorization/permit.js', () => ({ permissions: { inventory_allow_manage_requests: 'MANAGE_REQUESTS' }, getAuthorizedInventoryLocations: jest.fn(), isMedicalPermittedPatientBased: jest.fn() }));
+jest.mock('../../../../../services/authorization/permit.js', () => ({ permissions: { inventory_allow_manage_requests: 'MANAGE_REQUESTS', medicine_request_allow_approve: 'APPROVE_REQUESTS' }, getAuthorizedInventoryLocations: jest.fn(), isMedicalPermittedPatientBased: jest.fn() }));
 jest.mock('../../../../../utils/logger.js', () => ({ warn: jest.fn(), error: jest.fn() }));
 jest.mock('../../../../../config/sockets', () => ({ isConnectedAnywhere: jest.fn(), emitToUserWithAck: jest.fn(), notifyUser: jest.fn() }));
 jest.mock('../../../../../services/email/emailservice.js', () => ({ enqueueNotificationEmail: jest.fn() }));
@@ -105,6 +105,8 @@ test.each([
   expect(await Mutation.setStatusMedicineRequest(null, { requestId: 11, status, notes: 'staff note' }, context)).toBe(result);
   expect(Wrapper.Mutation._setStatusMedicineRequest.mock.calls[0][1]).toEqual({ requestId: 11, patientId: 8, allowedLocations: ['Arlegui', 'Casal'], status, approvedBy: 5, notes: 'staff note' });
   expect(sockets.notifyUser).toHaveBeenCalledWith(8, `medicine:request:${status.toLowerCase()}`, { requestId: 11, status, notes: 'staff note' }, expect.objectContaining({ title, notes: 'staff note', message: expect.stringContaining(description) }));
+  expect(permit.getAuthorizedInventoryLocations).toHaveBeenCalledWith(5, status === 'Approved' ? 'APPROVE_REQUESTS' : 'MANAGE_REQUESTS');
+  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(5, status === 'Approved' ? 'APPROVE_REQUESTS' : 'MANAGE_REQUESTS', 8, false);
 });
 
 test('notification failures do not roll back a completed status change', async () => {

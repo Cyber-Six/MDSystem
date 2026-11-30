@@ -18,12 +18,12 @@ function ipRateLimiter(profileName="genericLimiter", route = "r") {
 
     const ipBlocked = await rateLimitIP(ip, route, ipMax, ipWindow);
     if (ipBlocked) {
-      const ttl = await getIPRateLimitTTL(ip, route);
       const count = await rateLimitIPCount(ip, route);
       await delayRandom(500, 2500, count, 0.5);
+      const ttl = await getIPRateLimitTTL(ip, route);
       return res.status(429).json({
         error: "RATE_LIMITED",
-        message: `Too many requests. Please try again in ${ttl} seconds.`,
+        message: ttl > 0 ? `Too many requests. Please try again in ${ttl} seconds.` : 'Too many requests. Please try again now.',
         retryAfterSeconds: ttl
       });
     }

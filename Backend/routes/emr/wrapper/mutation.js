@@ -57,10 +57,8 @@ const Mutation = {
         await reloadCredentialStatus(_, { userId: args.userId, client, caller:"emr" }, { user, res });
       }
 
-      await client.query('COMMIT');
-      logger.info(`User ID ${user.id} updated ticket ID ${recordId} to status ${newStatus}`);
-
       await db.setSystemAuditLog({
+        client,
         eventType: "TICKET_STATUS_UPDATE",
         actorId: user.id,
         actorType: "Staff",
@@ -69,6 +67,9 @@ const Mutation = {
         details: JSON.stringify({ newStatus, scope }),
         changedBy: "Medical"
       });
+
+      await client.query('COMMIT');
+      logger.info(`User ID ${user.id} updated ticket ID ${recordId} to status ${newStatus}`);
 
       return newStatus;
     } catch (error) {
@@ -117,7 +118,7 @@ const Mutation = {
       actorType: "Student",
       targetId: recordId,
       action: "UPSERT_STUDENT_PROFILE",
-      details: JSON.stringify({ programId: args.input.programId, year: args.input.year }),
+      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
       changedBy: "Medical"
     });
 
@@ -166,7 +167,7 @@ const Mutation = {
       actorType: "Employee",
       targetId: recordId,
       action: "UPSERT_EMPLOYEE_PROFILE",
-      details: JSON.stringify({ department: args.input.department, role: args.input.role, position: args.input.position }),
+      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
       changedBy: "Medical"
     });
 
@@ -207,12 +208,13 @@ const Mutation = {
       );
 
       await db.setSystemAuditLog({
+        client,
         eventType: "VITAL_SIGNS_UPDATE",
         actorId: user.id,
         actorType: "Staff",
         targetId: recordId,
         action: "UPSERT_VITAL_SIGNS",
-        details: JSON.stringify({ height_cm: args.input.height_cm, weight_kg: args.input.weight_kg, blood_pressure: args.input.blood_pressure, heart_rate: args.input.heart_rate, temperature: args.input.temperature }),
+        details: JSON.stringify({ changedFields: Object.keys(args.input || {}), recordId: result.rows[0].vitalSignsId }),
         changedBy: "Medical"
       });
 
@@ -299,12 +301,13 @@ const Mutation = {
       }
 
       await db.setSystemAuditLog({
+        client,
         eventType: "DENTAL_RECORD_UPDATE",
         actorId: user.id,
         actorType: "Staff",
         targetId: recordId,
         action: "UPSERT_DENTAL_RECORD",
-        details: JSON.stringify({ notes: args.input.notes, toothPlacements: args.input.ToothPlacements, oralFindings: args.input.oralFindings }),
+        details: JSON.stringify({ changedSections: ['notes', 'toothPlacements', 'oralFindings'], toothPlacementCount: args.input.ToothPlacements?.length || 0, oralFindingCount: args.input.oralFindings?.length || 0 }),
         changedBy: "Medical"
       });
 
@@ -362,7 +365,7 @@ const Mutation = {
       actorType: "Staff",
       targetId: recordId,
       action: "UPSERT_DENTAL_HISTORY",
-      details: JSON.stringify({ seenByDentist: args.input.seenByDentist, lastDentalCleaning: args.input.lastDentalCleaning, purpose: args.input.purpose, lastVisitDate: args.input.lastVisitDate }),
+      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
       changedBy: "Medical"
     });
 
@@ -394,7 +397,7 @@ const Mutation = {
       actorType: "Staff",
       targetId: recordId,
       action: "UPSERT_OBGYN_HISTORY",
-      details: JSON.stringify({ lastMenstrualPeriod: args.input.lastMenstrualPeriod, hasDysmenorrhea: args.input.hasDysmenorrhea, notes: args.input.notes }),
+      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
       changedBy: "Medical"
     });
 
@@ -440,7 +443,7 @@ const Mutation = {
       actorType: "Staff",
       targetId: recordId,
       action: "UPSERT_LIFESTYLE",
-      details: JSON.stringify({ smoker: args.input.smoker, numberOfCigarettesPerDay: args.input.numberOfCigarettesPerDay, yearsSmoked: args.input.yearsSmoked, alcoholConsumer: args.input.alcoholConsumer, frequencyOfAlcoholConsumption: args.input.frequencyOfAlcoholConsumption, vapeUser: args.input.vapeUser, vapeType: args.input.vapeType, vapeFrequency: args.input.vapeFrequency, yearsVaping: args.input.yearsVaping }),
+      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
       changedBy: "Medical"
     });
 
@@ -544,7 +547,7 @@ const Mutation = {
       actorType: "Staff",
       targetId: recordId,
       action: "UPSERT_ORAL_APPLIANCE",
-      details: JSON.stringify({ appliances: args.input.appliances }),
+      details: JSON.stringify({ changedFields: Object.keys(args.input || {}), itemCount: args.input.appliances?.length || 0 }),
       changedBy: "Medical"
     });
 
@@ -580,7 +583,7 @@ const Mutation = {
       actorType: "Staff",
       targetId: recordId,
       action: "UPSERT_EMERGENCY_CONTACT",
-      details: JSON.stringify({ firstContact: firstNumber, secondContact: secondNumber }),
+      details: JSON.stringify({ changedFields: ['firstContact', 'secondContact'] }),
       changedBy: "Medical"
     });
 
@@ -663,7 +666,7 @@ const Mutation = {
         actorType: "Staff",
         targetId: recordId,
         action: "UPSERT_VISUAL_ACUITY",
-        details: JSON.stringify({ acuity: args.input.acuity }),
+        details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
         changedBy: "Medical"
       });
 

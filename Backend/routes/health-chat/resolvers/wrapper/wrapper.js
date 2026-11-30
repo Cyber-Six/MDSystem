@@ -26,6 +26,18 @@ const {
 
 const CLIENT_REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+async function auditHealthChatRead(userId, action, details, patientId = null) {
+  await db.setSystemAuditLog({
+    eventType: 'HEALTH_CHAT_ACCESS',
+    actorId: userId,
+    actorType: 'Staff',
+    targetId: patientId,
+    action,
+    details: JSON.stringify(details),
+    changedBy: 'Medical',
+  });
+}
+
 function validateClientRequestId(clientRequestId, res) {
   if (clientRequestId != null && !CLIENT_REQUEST_ID_PATTERN.test(String(clientRequestId))) {
     throwGraphQLError(res).message("Invalid client request ID.").status(400).throw();
@@ -207,7 +219,6 @@ const Query = {
     const countResult = await db.query(countQuery, countParams);
 
     const chats = await formatChatRecordsBatch(result.rows);
-
     return {
       chats,
       total: countResult.rows[0]?.total || 0
@@ -336,6 +347,7 @@ const Query = {
     const countResult = await db.query(countQuery, countParams);
 
     const chats = await formatChatRecordsBatch(result.rows);
+    await auditHealthChatRead(user.id, 'LIST_PENDING_HEALTH_CHAT_TICKETS', { location: location || 'Both', resultCount: chats.length });
 
     return {
       chats,
@@ -398,6 +410,7 @@ const Query = {
     const countResult = await db.query(countQuery, countParams);
 
     const chats = await formatChatRecordsBatch(result.rows);
+    await auditHealthChatRead(user.id, 'LIST_ACTIVE_HEALTH_CHAT_TICKETS', { location: location || 'Both', resultCount: chats.length });
 
     return {
       chats,
@@ -482,6 +495,7 @@ const Query = {
     const countResult = await db.query(countQuery, countParams);
 
     const chats = await formatChatRecordsBatch(result.rows);
+    await auditHealthChatRead(user.id, 'LIST_HEALTH_CHAT_TICKETS', { location: location || 'Both', status: status || null, resultCount: chats.length });
 
     return {
       chats,
@@ -514,6 +528,7 @@ const Query = {
       return null;
     }
 
+    await auditHealthChatRead(user.id, 'VIEW_HEALTH_CHAT_TICKET', { chatId: Number(chatId), status: result.rows[0].status }, result.rows[0].patientId ?? null);
     return await formatChatRecord(result.rows[0]);
   },
 
@@ -528,7 +543,7 @@ const Query = {
     const isAdmin = await isMedicalAdmin(user.id);
 
     const chatResult = await db.query(
-      `SELECT status, "medicalId"
+      `SELECT status, "medicalId", "patientId"
        FROM "HealthChat"
        WHERE id = $1`,
       [chatId]
@@ -566,6 +581,7 @@ const Query = {
     // Batch-fetch all sender info in one query to avoid N+1
     const senderIds = result.rows.map(r => r.userId).filter(Boolean);
     const senderMap = await getParticipantInfoBatch(senderIds);
+    await auditHealthChatRead(user.id, 'VIEW_HEALTH_CHAT_MESSAGES', { chatId: Number(chatId), resultCount: result.rows.length }, chat.patientId ?? null);
     return result.rows.map(row => ({ ...row, sender: senderMap.get(row.userId) || null }));
   },
 
@@ -724,6 +740,7 @@ const Query = {
       const patientIds = result.rows.map(r => r.patientId);
 
       if (patientIds.length === 0) {
+        await auditHealthChatRead(user.id, 'LIST_HEALTH_CHAT_CONVERSATIONS', { location: location || 'Both', statuses: statuses || [], resultCount: 0 });
         return {
           conversations: [],
           total: countResult.rows[0]?.total || 0,
@@ -769,6 +786,7 @@ const Query = {
         };
       });
 
+      await auditHealthChatRead(user.id, 'LIST_HEALTH_CHAT_CONVERSATIONS', { location: location || 'Both', statuses: statuses || [], resultCount: conversations.length });
       return {
         conversations,
         total: countResult.rows[0]?.total || 0
@@ -863,6 +881,7 @@ const Query = {
     // System messages have userId=null, getParticipantInfoBatch skips null IDs.
     const senderIds = result.rows.map(r => r.userId).filter(Boolean);
     const senderMap = await getParticipantInfoBatch(senderIds);
+    await auditHealthChatRead(user.id, 'VIEW_PATIENT_HEALTH_CHAT_HISTORY', { patientId: Number(patientId), resultCount: result.rows.length }, Number(patientId));
 
     return result.rows.map(row => ({
       ...row,
@@ -1557,6 +1576,11 @@ const Mutation = {
 
     if (!created) return { success: true, message };
 
+    await db.setSystemAuditLog({
+      eventType: 'HEALTHCHAT_ACTIVITY', actorId: user.id, actorType: 'Staff', targetId: Number(chat.patientId),
+      action: 'SEND_MEDICAL_CHAT_MESSAGE', details: JSON.stringify({ chatId: Number(chatId), promptType, hasAttachment: Boolean(filename) }), changedBy: 'Medical',
+    });
+
     // Emit to chat room for real-time delivery
     emitToAuthorizedHealthChatRoom(chatId, 'healthchat:new-message', {
       chatId,
@@ -2004,6 +2028,12 @@ const Mutation = {
        VALUES ($1, 'Chat session extended. Inactivity timer has been reset.', 'system', $2, $3)`,
       [chatId, user.id, extenderUserType]
     );
+
+    await db.setSystemAuditLog({
+      eventType: 'HEALTHCHAT_ACTIVITY', actorId: user.id, actorType: isPatient ? 'Patient' : 'Staff',
+      targetId: Number(chat.patientId), action: 'EXTEND_HEALTHCHAT_SESSION',
+      details: JSON.stringify({ chatId: Number(chatId), actorType: extenderUserType }), changedBy: isPatient ? 'Patient' : 'Medical',
+    });
 
     const updatedChat = await formatChatRecord(chat);
 

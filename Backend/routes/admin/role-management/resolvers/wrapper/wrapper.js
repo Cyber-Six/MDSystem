@@ -65,6 +65,24 @@ const PATIENT_DELETION_MAX_BATCH = 500;
 const PATIENT_DELETION_MAX_LIMIT = 200;
 const AUDIT_LOG_MAX_PAGE_SIZE = 100;
 
+async function applyPermissionChangeWithAudit({ actorId, userId, action, details, apply }) {
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    await apply(client);
+    await db.setSystemAuditLog({
+      client, eventType: 'ROLE_PERMISSION_CHANGE', actorId, actorType: 'Staff',
+      targetId: String(userId), action, details: JSON.stringify(details), changedBy: 'Medical',
+    });
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 /**
  * ─── PERMISSIONS REFACTORING ──────────────────────────────────────────────
  * 
@@ -943,7 +961,7 @@ const Query = {
          COALESCE(json_object_agg(rt.label, rm.branch) FILTER (WHERE rt.label IS NOT NULL), '{}'::json) AS label_branch_map,
          lla.last_login
        FROM "UserCredentials" uc
-       JOIN "UsersPersonal" up ON up.id = uc.id
+       LEFT JOIN "UsersPersonal" up ON up.id = uc.id
        JOIN "MedicalPersonnel" mp ON mp.id = uc.id
        LEFT JOIN "rolesMap" rm ON rm."personnelId" = uc.id
        LEFT JOIN "rolesTable" rt ON rt.id = rm."rolesId"
@@ -2482,11 +2500,10 @@ const Mutation = {
       }
     }
 
-    await setStaffPermissionsStandard({
-      personnelId: String(userId),
-      permissionsList,
-      assignedBy: String(user.id),
-      branch,
+    await applyPermissionChangeWithAudit({
+      actorId: user.id, userId, action: 'SET_STAFF_PERMISSIONS_STANDARD',
+      details: { userId: String(userId), branch, permissions: permissionsList },
+      apply: client => setStaffPermissionsStandard({ personnelId: String(userId), permissionsList, assignedBy: String(user.id), branch, client }),
     });
 
     logger.info(`Staff permissions set (standard): userId=${userId}, branch=${branch}, by adminId=${user.id}`);
@@ -2522,11 +2539,10 @@ const Mutation = {
       }
     }
 
-    await setStaffPermissionsExtended({
-      personnelId: String(userId),
-      permissionsList,
-      assignedBy: String(user.id),
-      defaultBranch,
+    await applyPermissionChangeWithAudit({
+      actorId: user.id, userId, action: 'SET_STAFF_PERMISSIONS_EXTENDED',
+      details: { userId: String(userId), defaultBranch, permissions: permissionsList },
+      apply: client => setStaffPermissionsExtended({ personnelId: String(userId), permissionsList, assignedBy: String(user.id), defaultBranch, client }),
     });
 
     logger.info(`Staff permissions set (extended): userId=${userId}, by adminId=${user.id}`);
@@ -2564,11 +2580,10 @@ const Mutation = {
     }
 
     try {
-      await setStaffModulePermissions({
-        personnelId: String(userId),
-        modules,
-        assignedBy: String(user.id),
-        branch,
+      await applyPermissionChangeWithAudit({
+        actorId: user.id, userId, action: 'SET_STAFF_MODULE_PERMISSIONS',
+        details: { userId: String(userId), branch, modules },
+        apply: client => setStaffModulePermissions({ personnelId: String(userId), modules, assignedBy: String(user.id), branch, client }),
       });
 
       logger.info(`Staff module permissions set: userId=${userId}, branch=${branch}, by adminId=${user.id}`);
@@ -3605,7 +3620,8 @@ const Mutation = {
         label,
         permissionsList: normalizedPermissionsList,
         createdBy: user.id,
-        defaultBranch
+        defaultBranch,
+        auditActorId: user.id,
       });
 
       const hydratedTemplate = await getPermissionTemplate(template.id);
@@ -3679,7 +3695,8 @@ const Mutation = {
         templateId,
         label,
         permissionsList: normalizedPermissionsList,
-        defaultBranch
+        defaultBranch,
+        auditActorId: user.id,
       });
 
       // ── Propagate changes to all staff with this role (in transaction) ──
@@ -3730,6 +3747,23 @@ const Mutation = {
           }));
           affectedStaffCount = affectedStaffForReload.length;
         }
+
+        await db.setSystemAuditLog({
+          client,
+          eventType: 'ROLE_MANAGEMENT',
+          actorId: user.id,
+          actorType: 'Staff',
+          targetId: null,
+          action: 'UPDATE_PERMISSION_TEMPLATE',
+          details: JSON.stringify({
+            templateId: Number(templateId),
+            previousLabel: existingTemplate.label,
+            label: finalRoleLabel,
+            changedPermissionKeys: normalizedPermissionsList?.map(({ key }) => key) || [],
+            affectedStaffCount,
+          }),
+          changedBy: 'Medical',
+        });
 
         await client.query('COMMIT');
 
@@ -3802,7 +3836,7 @@ const Mutation = {
     }
 
     try {
-      const deleted = await deletePermissionTemplate(templateId);
+      const deleted = await deletePermissionTemplate(templateId, { auditActorId: user.id });
 
       logger.info(`Permission template deleted: templateId=${templateId}, by adminId=${user.id}`);
 
@@ -3854,11 +3888,13 @@ const Mutation = {
     }
 
     try {
-      const result = await applyTemplateToStaff({
-        personnelId: userId,
-        templateId,
-        assignedBy: user.id,
-        staffBranch: targetUser.branch  // Use the staff's branch - all permissions inherit this
+      let result;
+      await applyPermissionChangeWithAudit({
+        actorId: user.id, userId, action: 'APPLY_PERMISSION_TEMPLATE',
+        details: { userId: String(userId), templateId: String(templateId) },
+        apply: async client => {
+          result = await applyTemplateToStaff({ personnelId: userId, templateId, assignedBy: user.id, staffBranch: targetUser.branch, client });
+        },
       });
 
       emitToUser(String(userId), 'accountUpdated', {
