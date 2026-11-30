@@ -135,7 +135,7 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
             <img src={logo} alt="MDSystem" className="h-8 w-8" />
           </button>
           {isExpanded && (
-            <span className="ml-2 font-semibold text-secondary-800 dark:text-white text-sm">
+            <span className="ml-2 font-semibold text-secondary-800 dark:text-white text-sm whitespace-nowrap">
               MDS Staff
             </span>
           )}
@@ -202,13 +202,13 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
             {isExpanded && (
               <div className="min-w-0 flex-1">
                 <p
-                  className="text-xs font-medium text-secondary-800 dark:text-white leading-none m-0 break-all"
+                  className="text-xs font-medium text-secondary-800 dark:text-white leading-none m-0 truncate"
                   title={profile?.email ?? ''}
                 >
                   {profile?.email ?? '—'}
                 </p>
                 <p
-                  className="text-xs text-secondary-500 dark:text-neutral-400 leading-none m-0 mt-0.5 break-all"
+                  className="text-xs text-secondary-500 dark:text-neutral-400 leading-none m-0 mt-0.5 truncate"
                   title={isAdmin ? 'Admin' : (profile?.role ?? '')}
                 >
                   {isAdmin ? 'Admin' : (profile?.role ?? '—')}

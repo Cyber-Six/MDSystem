@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react';
 import {
   AlertCircle, Ban, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight,
-  CircleAlert, Clock3, FilePenLine, FilePlus2, Inbox, LoaderCircle, RefreshCw,
+  CircleAlert, Clock3, Inbox, LoaderCircle, RefreshCw,
   RotateCcw, XCircle,
 } from 'lucide-react';
 import PatientTypeBadge from './patient-type-badge';
@@ -27,7 +27,7 @@ function StatusBadge({ status }) {
   };
   const Icon = icons[status] || CircleAlert;
   return <span className="request-status-badge" data-status={status}>
-    <Icon size={14} strokeWidth={2.2} aria-hidden="true" />{label}
+    <Icon size={12} strokeWidth={2.2} aria-hidden="true" />{label}
   </span>;
 }
 
@@ -39,7 +39,6 @@ export default function RequestListPanel({ kind, tickets, loading, error, filter
   const headingId = useId();
   const isUpdate = kind === 'update';
   const isCombined = kind === 'all';
-  const Icon = isUpdate ? FilePenLine : FilePlus2;
   const title = isCombined ? 'All patient requests' : isUpdate ? 'Record update requests' : 'Initial record submissions';
   const totalPages = Math.max(1, Math.ceil(tickets.length / PAGE_SIZE));
   if (pagination.key !== resetKey || pagination.page > totalPages) {
@@ -51,27 +50,21 @@ export default function RequestListPanel({ kind, tickets, loading, error, filter
 
   return (
     <section className="request-panel" aria-labelledby={headingId}>
-      <div className="request-panel-heading">
-        <span className="request-section-icon" data-kind={kind}><Icon size={20} aria-hidden="true" /></span>
-        <div className="request-panel-title">
-          <div className="request-title-line">
-            <h2 id={headingId}>{title}</h2>
-            {!loading && !error && <span className="request-count">{tickets.length} loaded</span>}
-          </div>
-          <p>{isUpdate ? 'Changes to existing medical and dental records.' : isCombined ? 'Initial submissions and updates in one queue.' : 'First-time patient record submissions.'}</p>
-        </div>
-        <button type="button" className="request-refresh" onClick={onRefresh} disabled={loading}
-          aria-label={`Refresh ${title.toLowerCase()}`}>
-          <RefreshCw size={16} className={loading ? 'request-spinning' : ''} aria-hidden="true" />
-          <span>{loading ? 'Refreshing' : 'Refresh'}</span>
-        </button>
-      </div>
+      <h2 id={headingId} className="sr-only">{title}</h2>
       <div className="request-local-filters">
         <div className="request-filter-group">{filters}</div>
-        {isCombined && <div className="request-type-legend" aria-label="Request type indicator legend">
-          <span><i data-type="initial" aria-hidden="true" />Initial record</span>
-          <span><i data-type="update" aria-hidden="true" />Record update</span>
-        </div>}
+        <div className="request-filter-meta">
+          {isCombined && <div className="request-type-legend" aria-label="Request type indicator legend">
+            <span><i data-type="initial" aria-hidden="true" />Initial record</span>
+            <span><i data-type="update" aria-hidden="true" />Record update</span>
+          </div>}
+          <button type="button" className="request-refresh" onClick={onRefresh} disabled={loading}
+            aria-label={`Refresh ${title.toLowerCase()}`}>
+            <RefreshCw size={13} className={loading ? 'request-spinning' : ''} aria-hidden="true" />
+            <span>{loading ? 'Refreshing' : 'Refresh'}</span>
+          </button>
+          {!loading && !error && <span className="request-count">{tickets.length} loaded</span>}
+        </div>
       </div>
 
       {error ? (
@@ -87,7 +80,7 @@ export default function RequestListPanel({ kind, tickets, loading, error, filter
         </div>
       ) : tickets.length === 0 ? (
         <div className="request-feedback" role="status">
-          <span className="request-empty-icon"><Inbox size={28} aria-hidden="true" /></span>
+          <Inbox size={32} strokeWidth={1.5} className="request-empty-icon" aria-hidden="true" />
           <h3>{searchQuery.trim() ? 'No matching requests' : isUpdate ? 'No update requests found' : 'No submissions found'}</h3>
           <p>{searchQuery.trim() ? 'Try another patient name or ticket ID.' : 'Try a different filter or refresh to check for new submissions.'}</p>
         </div>

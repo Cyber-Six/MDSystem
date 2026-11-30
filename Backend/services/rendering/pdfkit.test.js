@@ -124,3 +124,17 @@ test('signature renders optional title and date', () => {
   pdf.addSignatureLine(doc, 'Doctor', 'MD', { x: 0, date: true });
   pdf.addSignatureLine(doc, 'Doctor');
 });
+
+test('table headers grow with wrapped text and repeat after a page break', () => {
+  const doc = document();
+  doc.heightOfString = jest.fn((text) => (String(text).startsWith('Long') ? 24 : 10));
+  pdf.addTable(doc, ['#', 'Long header that wraps'], [['1', 'a']], { columnWidths: [30, 438] });
+  expect(doc.rect).toHaveBeenCalledWith(72, 72, 468, 34);
+
+  const paged = document();
+  paged.y = 640;
+  pdf.addTable(paged, ['A'], [['r1'], ['r2'], ['r3'], ['r4']], { columnWidths: [468] });
+  expect(paged.addPage).toHaveBeenCalled();
+  const headerDraws = paged.text.mock.calls.filter(([value]) => value === 'A');
+  expect(headerDraws.length).toBe(2);
+});

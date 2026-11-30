@@ -296,3 +296,16 @@ test('validates and exports a single metric with empty, authorized, and successf
   await run(req({ body: base }), streaming);
   expect(streaming.status).not.toHaveBeenCalled();
 });
+
+test('excel export write failures are caught and reported instead of escaping the handler', async () => {
+  permit.getStaffBranch.mockResolvedValue('Both');
+  exportService.resolveDataTypes.mockReturnValue(['patients']);
+  exportService.buildFilename.mockReturnValue('report.xlsx');
+  const workbook = { xlsx: { write: jest.fn().mockRejectedValue(new Error('stream closed')) } };
+  matrixExport.generateMatrixExcelWorkbook.mockResolvedValue(workbook);
+  const res = response();
+  await handler('post', '/export')(req({ body: { format: 'excel', branch: 'Manila', startDate: '2026-01-01', endDate: '2026-01-31' } }), res);
+  expect(res.status).toHaveBeenCalledWith(500);
+  expect(res.json).toHaveBeenCalledWith({ error: 'EXPORT_FAILED', message: 'stream closed' });
+  expect(res.end).not.toHaveBeenCalled();
+});

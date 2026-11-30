@@ -32,6 +32,10 @@ const AGE_GROUP_COLUMNS = Object.freeze([
   { key: '17to20', label: '17–20', filterValue: '17–20', aliases: ['17-20', '17–20', '17 to 20'] },
   { key: '21to25', label: '21–25', filterValue: '21–25', aliases: ['21-25', '21–25', '21 to 25'] },
   { key: '26to30', label: '26–30', filterValue: '26–30', aliases: ['26-30', '26–30', '26 to 30'] },
+  // Without these two brackets every patient aged 31+ (most employees) was silently
+  // excluded from CSV/Excel totals, so exports disagreed with the dashboard.
+  { key: '31to40', label: '31–40', filterValue: '31–40', aliases: ['31-40', '31–40', '31 to 40'] },
+  { key: '41plus', label: '41+', filterValue: '41+', aliases: ['41+', '41plus', '41 and above'] },
 ]);
 
 const SEX_COLUMNS = Object.freeze([
@@ -42,6 +46,33 @@ const SEX_COLUMNS = Object.freeze([
 const CELL_COLUMN_KEYS = Object.freeze(
   AGE_GROUP_COLUMNS.flatMap((age) => SEX_COLUMNS.map((sex) => `${age.key}_${sex.key}`))
 );
+
+/**
+ * Averages, medians, statistics and precomputed percentages are meaningful per
+ * age × sex cell but must never be summed into row/column totals
+ * (e.g. 20% + 35% smokers is not "55%", and mean + median + mode is not a value).
+ */
+const NON_ADDITIVE_METRICS = new Set([
+  'bmi-trends',
+  'blood-pressure-trends',
+  'vital-signs-box-plot',
+  'bmi-by-age-group',
+  'lifestyle-risks',
+  'lifestyle-statistics',
+  'oral-findings-percentages',
+  'patient-population-by-branch',
+]);
+
+/**
+ * Metrics whose source data is not tied to a patient profile (supply stock/usage),
+ * so sex/age/department filters do not apply. Running them once per matrix cell
+ * returned the same number in every cell and multiplied the totals.
+ */
+const POPULATION_INDEPENDENT_METRICS = new Set([
+  'most-consumed-supply',
+  'inventory-report-summary',
+  'inventory-consumption-trends',
+]);
 
 const METRICS_COLLAPSE_TO_TOTAL = new Set([
   'patients-by-sex',
@@ -371,6 +402,35 @@ function flattenMetricPoints(metricKey, result = {}) {
     return dedupePoints(points);
   }
 
+  // Blood pressure carries diastolic separately; keep both instead of dropping it.
+  const diastolic = Array.isArray(result.diastolicValues) ? result.diastolicValues : [];
+  if (diastolic.length > 0) {
+    labels.forEach((label, i) => {
+      const systolicValue = normalizeNumeric(values[i]);
+      const diastolicValue = normalizeNumeric(diastolic[i]);
+      if (systolicValue !== null) {
+        points.push({ label: `${label} — Systolic`, value: systolicValue, pctOfTotal: '', unit: result.unit || '' });
+      }
+      if (diastolicValue !== null) {
+        points.push({ label: `${label} — Diastolic`, value: diastolicValue, pctOfTotal: '', unit: result.unit || '' });
+      }
+    });
+    return dedupePoints(points);
+  }
+
+  // Non-additive multi-series data (e.g. Mean / Median / Mode): one row per series
+  // instead of summing the series together.
+  if (series.length > 1 && NON_ADDITIVE_METRICS.has(metricKey)) {
+    labels.forEach((label, i) => {
+      for (const entry of series) {
+        const value = normalizeNumeric(entry.values?.[i]);
+        if (value === null) continue;
+        points.push({ label: `${label} — ${entry.name}`, value, pctOfTotal: '', unit: result.unit || '' });
+      }
+    });
+    return dedupePoints(points);
+  }
+
   if (series.length > 0) {
     if (labels.length === 1 && series.length > 1) {
       // One representation only: use series labels as row labels.
@@ -456,19 +516,28 @@ function buildSummaryRows(structured, sheetConfig, state) {
       const scopedRows = structured[sheet.name]?.[metricKey]?.[departmentKey] || [];
       const rowLabel = matrixMetricDisplayLabel(metricKey, state);
       const key = `${sheet.name}::${rowLabel}`;
+      const additive = !NON_ADDITIVE_METRICS.has(metricKey);
       const existing = grouped.get(key) || {
         rowLabel,
         category: sheet.name,
-        totalValue: 0,
+        totalValue: additive ? 0 : null,
         itemCount: 0,
       };
-      existing.totalValue += sumFinite(scopedRows.map((row) => row.grandTotal));
+      if (additive) {
+        existing.totalValue = (existing.totalValue || 0) + sumFinite(scopedRows.map((row) => row.grandTotal));
+      }
       existing.itemCount += scopedRows.length;
       grouped.set(key, existing);
     }
   }
 
   return Array.from(grouped.values());
+}
+
+function branchDisplayLabel(branch) {
+  if (branch === 'Both') return 'All Branches';
+  if (branch === 'QuezonCity') return 'Quezon City';
+  return branch || 'All Branches';
 }
 
 function dateToken(value) {
@@ -512,9 +581,12 @@ async function buildMatrixData(meta = {}, requestedDataTypes = []) {
   const metricLookup = metricToSheetLookup(sheetConfig);
   const metrics = Array.from(new Set(sheetConfig.flatMap((sheet) => sheet.metrics)));
 
-  const filterOptions = await analytics.getFilterOptions();
-  const departmentsFromDb = Array.isArray(filterOptions.departments)
-    ? filterOptions.departments.filter(Boolean)
+  // Only departments/programs that exist on patient profiles for this branch. The UI
+  // filter list is padded with every canonical academic program; iterating those
+  // multiplied the export's query count with sections that are always empty.
+  const recordedDepartments = await analytics.getRecordedDepartmentOptions(state.branch);
+  const departmentsFromDb = Array.isArray(recordedDepartments)
+    ? recordedDepartments.filter(Boolean)
     : [];
 
   const scopedDepartments = state.departmentAll
@@ -529,96 +601,133 @@ async function buildMatrixData(meta = {}, requestedDataTypes = []) {
     flatRecords.set(sheet.name, []);
   }
 
-  for (const department of scopedDepartments) {
-    for (const age of scopedAges) {
-      for (const sex of scopedSexes) {
-        const options = {
-          sex: sex.filterValue,
-          ageGroup: age.filterValue,
-        };
-        if (state.groupBy) options.groupBy = state.groupBy;
-        if (department !== ALL_DEPARTMENTS_LABEL) {
-          options.department = department;
+  const cellMetrics = metrics.filter((metricKey) => !POPULATION_INDEPENDENT_METRICS.has(metricKey));
+  const independentMetrics = metrics.filter((metricKey) => POPULATION_INDEPENDENT_METRICS.has(metricKey));
+
+  // age/sex are null for population-independent metrics: the value is stored as the
+  // row's fixed total instead of being copied into every age × sex cell.
+  const recordBatch = (batch, metricKeys, department, age, sex) => {
+    for (const metricKey of metricKeys) {
+      const wrapped = batch[metricKey];
+      if (!wrapped || !wrapped.success || !wrapped.data) continue;
+
+      const sheetName = metricLookup[metricKey];
+      if (!sheetName) continue;
+
+      const chartContext = wrapped.data.chartContext || {};
+      const chartTitle = chartContext.title || metricLabel(metricKey);
+      const datasetContext = chartContext.datasetContext || chartContext.key || metricKey;
+      const metricName = matrixMetricDisplayLabel(metricKey, state, chartTitle);
+
+      const points = flattenMetricPoints(metricKey, wrapped.data);
+      if (points.length === 0) continue;
+
+      const columnKey = age && sex ? `${age.key}_${sex.key}` : null;
+
+      for (const point of points) {
+        const rowKey = `${sheetName}::${metricKey}::${department}::${point.label}`;
+        let row = groupedRows.get(rowKey);
+
+        if (!row) {
+          row = {
+            sheet: sheetName,
+            metricKey,
+            metricName,
+            chartTitle,
+            datasetContext,
+            filterParameters: exportFilterParameters,
+            department,
+            label: point.label,
+            unit: point.unit || '',
+            cells: buildRowCellTemplate(),
+            fixedTotal: null,
+          };
+          groupedRows.set(rowKey, row);
         }
 
-        const batch = await analytics.executeBatchQueries(
-          metrics,
-          state.branch,
-          state.startDate,
-          state.endDate,
-          options
-        );
-
-        for (const metricKey of metrics) {
-          const wrapped = batch[metricKey];
-          if (!wrapped || !wrapped.success || !wrapped.data) continue;
-
-          const sheetName = metricLookup[metricKey];
-          if (!sheetName) continue;
-
-          const chartContext = wrapped.data.chartContext || {};
-          const chartTitle = chartContext.title || metricLabel(metricKey);
-          const datasetContext = chartContext.datasetContext || chartContext.key || metricKey;
-          const metricName = matrixMetricDisplayLabel(metricKey, state, chartTitle);
-
-          const points = flattenMetricPoints(metricKey, wrapped.data);
-          if (points.length === 0) continue;
-
-          const columnKey = `${age.key}_${sex.key}`;
-
-          for (const point of points) {
-            const rowKey = `${sheetName}::${metricKey}::${department}::${point.label}`;
-            let row = groupedRows.get(rowKey);
-
-            if (!row) {
-              row = {
-                sheet: sheetName,
-                metricKey,
-                metricName,
-                chartTitle,
-                datasetContext,
-                filterParameters: exportFilterParameters,
-                department,
-                label: point.label,
-                unit: point.unit || '',
-                cells: buildRowCellTemplate(),
-              };
-              groupedRows.set(rowKey, row);
-            }
-
+        const incoming = normalizeNumeric(point.value);
+        if (incoming !== null) {
+          if (columnKey) {
             const existing = normalizeNumeric(row.cells[columnKey]);
-            const incoming = normalizeNumeric(point.value);
-            if (incoming !== null) {
-              row.cells[columnKey] = existing === null ? incoming : existing + incoming;
-            }
-
-            const sheetFlat = flatRecords.get(sheetName) || [];
-            sheetFlat.push({
-              sheet: sheetName,
-              metric: row.metricName,
-              chartTitle: row.chartTitle,
-              datasetContext: row.datasetContext,
-              filterParameters: row.filterParameters,
-              department,
-              ageGroup: age.label,
-              sex: sex.label,
-              label: point.label,
-              value: point.value,
-              pctOfTotal: point.pctOfTotal,
-            });
-            flatRecords.set(sheetName, sheetFlat);
+            row.cells[columnKey] = existing === null ? incoming : existing + incoming;
+          } else {
+            row.fixedTotal = (normalizeNumeric(row.fixedTotal) || 0) + incoming;
           }
+        }
+
+        const sheetFlat = flatRecords.get(sheetName) || [];
+        sheetFlat.push({
+          sheet: sheetName,
+          metric: row.metricName,
+          chartTitle: row.chartTitle,
+          datasetContext: row.datasetContext,
+          filterParameters: row.filterParameters,
+          department,
+          ageGroup: age ? age.label : 'All',
+          sex: sex ? sex.label : 'All',
+          label: point.label,
+          value: point.value,
+          pctOfTotal: point.pctOfTotal,
+        });
+        flatRecords.set(sheetName, sheetFlat);
+      }
+    }
+  };
+
+  if (cellMetrics.length > 0) {
+    for (const department of scopedDepartments) {
+      for (const age of scopedAges) {
+        for (const sex of scopedSexes) {
+          const options = {
+            sex: sex.filterValue,
+            ageGroup: age.filterValue,
+          };
+          if (state.groupBy) options.groupBy = state.groupBy;
+          if (department !== ALL_DEPARTMENTS_LABEL) {
+            options.department = department;
+          }
+
+          const batch = await analytics.executeBatchQueries(
+            cellMetrics,
+            state.branch,
+            state.startDate,
+            state.endDate,
+            options
+          );
+          recordBatch(batch, cellMetrics, department, age, sex);
         }
       }
     }
   }
 
+  if (independentMetrics.length > 0) {
+    const independentBucket = state.departmentAll ? ALL_DEPARTMENTS_LABEL : state.department;
+    const batch = await analytics.executeBatchQueries(
+      independentMetrics,
+      state.branch,
+      state.startDate,
+      state.endDate,
+      state.groupBy ? { groupBy: state.groupBy } : {}
+    );
+    recordBatch(batch, independentMetrics, independentBucket, null, null);
+  }
+
   const structured = {};
   for (const row of groupedRows.values()) {
-    const totals = computeRowTotals(row);
-    row.totalMale = totals.totalMale;
-    row.totalFemale = totals.totalFemale;
-    row.grandTotal = totals.grandTotal;
+    if (row.fixedTotal !== null) {
+      row.totalMale = null;
+      row.totalFemale = null;
+      row.grandTotal = row.fixedTotal;
+    } else if (NON_ADDITIVE_METRICS.has(row.metricKey)) {
+      row.totalMale = null;
+      row.totalFemale = null;
+      row.grandTotal = null;
+    } else {
+      const totals = computeRowTotals(row);
+      row.totalMale = totals.totalMale;
+      row.totalFemale = totals.totalFemale;
+      row.grandTotal = totals.grandTotal;
+    }
 
     if (!structured[row.sheet]) structured[row.sheet] = {};
     if (!structured[row.sheet][row.metricKey]) structured[row.sheet][row.metricKey] = {};
@@ -677,7 +786,7 @@ function buildColumnLayout(state) {
           type: 'data',
           age,
           sex,
-          title: `${age.key}_${sex.key}`,
+          title: `${age.label} ${sex.label}`,
           width: WIDTHS.data,
         });
       }
@@ -689,7 +798,7 @@ function buildColumnLayout(state) {
         type: 'data',
         age,
         sex: state.sex,
-        title: `${age.key}_${state.sex.key}`,
+        title: age.label,
         width: WIDTHS.data,
       });
     }
@@ -700,7 +809,7 @@ function buildColumnLayout(state) {
         type: 'data',
         age: state.age,
         sex,
-        title: `${state.age.key}_${sex.key}`,
+        title: sex.label,
         width: WIDTHS.data,
       });
     }
@@ -732,7 +841,9 @@ function buildColumnLayout(state) {
 
   return {
     mode: 'matrix',
-    headerRows: 1,
+    // Full age × sex grid uses the grouped two-row header (age band over Male/Female);
+    // single-row headers previously printed raw keys such as "17to20_female".
+    headerRows: state.ageAll && state.sexAll ? 2 : 1,
     columns,
     dataColumns,
     totalColumns,
@@ -1021,11 +1132,22 @@ function readValueFromRowByLayout(row, column, state) {
   }
 
   if (column.type === 'count') {
+    if (row.fixedTotal !== null && row.fixedTotal !== undefined) return row.fixedTotal;
     const key = `${state.age.key}_${state.sex.key}`;
     return row.cells[key];
   }
 
   return null;
+}
+
+/**
+ * True when a cell has no meaningful value rather than a zero count: totals of
+ * non-additive metrics, and age × sex cells of population-independent metrics.
+ */
+function isNotApplicableCell(row, column, raw) {
+  if (raw !== null && raw !== undefined) return false;
+  if (column.type === 'total') return true;
+  return row.fixedTotal !== null && row.fixedTotal !== undefined;
 }
 
 function buildVisibleTotals(rows, layout, state) {
@@ -1132,11 +1254,6 @@ function renderSheetTableBlocks(sheet, sheetName, metrics, structured, state, la
     const header = renderMatrixHeader(sheet, rowIndex, layout, state);
     rowIndex = header.nextRow;
 
-    sheet.autoFilter = {
-      from: { row: header.filterRow, column: 1 },
-      to: { row: header.filterRow, column: layout.columns.length },
-    };
-
     for (const block of departmentBlocks) {
       const department = block.department;
       const rowsForBody = block.detailRows;
@@ -1174,6 +1291,11 @@ function renderSheetTableBlocks(sheet, sheetName, metrics, structured, state, la
           }
 
           const raw = readValueFromRowByLayout(row, column, state);
+          if (isNotApplicableCell(row, column, raw)) {
+            cell.value = EMPTY_CELL;
+            cell.alignment = { horizontal: 'center' };
+            continue;
+          }
           const converted = metricValueForCell(metricKey, row.unit, raw);
           cell.value = converted;
           applyMetricNumberFormat(cell, metricKey, row.unit, converted);
@@ -1207,6 +1329,16 @@ function renderSheetTableBlocks(sheet, sheetName, metrics, structured, state, la
           continue;
         }
 
+        if (NON_ADDITIVE_METRICS.has(metricKey)) {
+          // Summing averages/percentages produces meaningless totals.
+          cell.value = EMPTY_CELL;
+          continue;
+        }
+        if (POPULATION_INDEPENDENT_METRICS.has(metricKey) && layout.mode !== 'compact' && !column.isGrand) {
+          // Supply data has no age/sex breakdown; only the grand total applies.
+          cell.value = EMPTY_CELL;
+          continue;
+        }
         const raw = layout.mode === 'compact' ? totals.count : totals[column.key];
         const converted = metricValueForCell(metricKey, '', raw);
         cell.value = converted;
@@ -1246,7 +1378,9 @@ async function generateMatrixExcelWorkbook(meta = {}, requestedDataTypes = []) {
   const summaryKpis = [
     { label: 'Metrics', value: data.summaryRows.length },
     { label: 'Categories', value: data.sheetConfig.length },
-    { label: 'Total Value', value: sumFinite(data.summaryRows.map((row) => row.totalValue)) },
+    // A grand sum across unrelated metrics (consultations + stock units + BMI…) is
+    // not a meaningful figure, so show the report scope instead.
+    { label: 'Branch', value: branchDisplayLabel(state.branch) },
     { label: 'Items', value: sumFinite(data.summaryRows.map((row) => row.itemCount)) },
   ];
   renderKpiCards(summarySheet, 3, 4, summaryKpis);
@@ -1260,7 +1394,7 @@ async function generateMatrixExcelWorkbook(meta = {}, requestedDataTypes = []) {
     const excelRow = summarySheet.getRow(summaryRowIndex);
     excelRow.getCell(1).value = row.rowLabel;
     excelRow.getCell(2).value = row.category;
-    excelRow.getCell(3).value = row.totalValue;
+    excelRow.getCell(3).value = row.totalValue === null ? EMPTY_CELL : row.totalValue;
     excelRow.getCell(4).value = row.itemCount;
     excelRow.getCell(3).numFmt = Number.isInteger(Number(row.totalValue)) ? '0' : '0.00';
     excelRow.getCell(4).numFmt = '0';
@@ -1301,7 +1435,7 @@ async function generateMatrixExcelWorkbook(meta = {}, requestedDataTypes = []) {
       ? { label: 'Departments', value: data.departments.length }
       : { label: 'Department', value: state.department };
     const kpis = [
-      { label: 'Total Value', value: totals.total },
+      { label: 'Period', value: `${state.startDate} to ${state.endDate}` },
       { label: 'Metrics', value: sheetConfig.metrics.length },
       departmentKpi,
       { label: 'Items', value: totals.itemCount },

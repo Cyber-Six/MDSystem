@@ -8,7 +8,7 @@
  * Props:
  *   data     – { labels: string[], series: [{name, values}], total }
  *   title    – optional chart title
- *   variant  – 'heatmap' | 'grouped-bar' (default from data.chartVariant)
+ *   variant  – 'heatmap' | 'grouped-bar' (falls back to data.chartVariant)
  */
 import React, { useMemo } from 'react';
 import {
@@ -65,7 +65,7 @@ function HeatmapTable({ labels, series }) {
   const maxVal = allValues.length > 0 ? Math.max(...allValues) : 1;
 
   function heatClass(value) {
-    if (!value || value === 0) return 'bg-gray-50 text-gray-300';
+    if (!value || value === 0) return 'bg-gray-50 text-gray-300 dark:bg-neutral-700/40 dark:text-neutral-500';
     const idx = clamp(Math.floor((value / maxVal) * (HEAT_COLORS.length - 1)), 0, HEAT_COLORS.length - 1);
     return HEAT_COLORS[idx];
   }
@@ -76,13 +76,13 @@ function HeatmapTable({ labels, series }) {
         <thead>
           <tr>
             {/* Empty corner cell */}
-            <th className="sticky left-0 bg-white px-2 py-1 text-left text-gray-500 font-medium border border-gray-200 min-w-[110px]">
+            <th className="sticky left-0 bg-white dark:bg-neutral-800 px-2 py-1 text-left text-gray-500 dark:text-neutral-400 font-medium border border-gray-200 dark:border-neutral-700 min-w-[110px]">
               Series \ Label
             </th>
             {labels.map((label) => (
               <th
                 key={label}
-                className="px-2 py-1 text-center text-gray-600 font-medium border border-gray-200 whitespace-nowrap"
+                className="px-2 py-1 text-center text-gray-600 dark:text-neutral-300 font-medium border border-gray-200 dark:border-neutral-700 whitespace-nowrap"
               >
                 {label}
               </th>
@@ -92,16 +92,16 @@ function HeatmapTable({ labels, series }) {
         <tbody>
           {series.map((s) => (
             <tr key={s.name}>
-              <td className="sticky left-0 bg-white px-2 py-1 font-medium text-gray-700 border border-gray-200 whitespace-nowrap">
+              <td className="sticky left-0 bg-white dark:bg-neutral-800 px-2 py-1 font-medium text-gray-700 dark:text-neutral-200 border border-gray-200 dark:border-neutral-700 whitespace-nowrap">
                 {s.name}
               </td>
               {s.values.map((val, i) => (
                 <td
                   key={i}
-                  className={`px-2 py-2 text-center border border-white font-medium transition-colors ${heatClass(val)}`}
+                  className={`px-2 py-2 text-center border border-white dark:border-neutral-800 font-medium transition-colors ${heatClass(val)}`}
                   title={`${s.name} / ${labels[i]}: ${val}`}
                 >
-                  {val > 0 ? val.toLocaleString() : '–'}
+                  {val > 0 ? Number(val).toLocaleString() : '–'}
                 </td>
               ))}
             </tr>
@@ -111,11 +111,11 @@ function HeatmapTable({ labels, series }) {
 
       {/* Legend */}
       <div className="flex items-center gap-1 mt-2 px-1">
-        <span className="text-xs text-gray-400 mr-1">Low</span>
+        <span className="text-xs text-gray-400 dark:text-neutral-500 mr-1">Low</span>
         {HEAT_COLORS.map((cls, i) => (
           <div key={i} className={`w-4 h-3 rounded-sm ${cls.split(' ')[0]}`} />
         ))}
-        <span className="text-xs text-gray-400 ml-1">High</span>
+        <span className="text-xs text-gray-400 dark:text-neutral-500 ml-1">High</span>
       </div>
     </div>
   );
@@ -214,29 +214,32 @@ function GroupedBarChart({ labels, series, dark = false }) {
 // ──────────────────────────────────────────────────────────────
 // Main export
 // ──────────────────────────────────────────────────────────────
-export default function AnalyticsHeatmap({ data, title, dark = false }) {
-  if (!data || !data.labels || !data.series || data.series.length === 0) {
+export default function AnalyticsHeatmap({ data, title, dark = false, variant: variantProp }) {
+  if (!data || !Array.isArray(data.labels) || !Array.isArray(data.series) || data.series.length === 0) {
+    // Same footprint and wording as the other charts' empty state, so cards in the
+    // grid keep equal heights.
     return (
-      <div className="flex items-center justify-center h-32 text-gray-400 text-sm">
-        No data available
+      <div className="flex items-center justify-center h-[280px] text-secondary-400 dark:text-neutral-500 text-xs">
+        No data available for this period
       </div>
     );
   }
 
-  const variant = data.chartVariant || 'heatmap';
+  // The card passes the chart type it intends to draw; the payload hint is only a fallback.
+  const variant = variantProp || data.chartVariant || 'heatmap';
 
   return (
     <div className="w-full">
       {title && (
-        <p className="text-xs font-medium text-gray-500 mb-2">{title}</p>
+        <p className="text-xs font-medium text-gray-500 dark:text-neutral-400 mb-2">{title}</p>
       )}
       {variant === 'grouped-bar' ? (
         <GroupedBarChart labels={data.labels} series={data.series} dark={dark} />
       ) : (
         <HeatmapTable labels={data.labels} series={data.series} />
       )}
-      <p className="text-right text-xs text-gray-400 mt-1">
-        Total: {(data.total || 0).toLocaleString()}
+      <p className="text-right text-xs text-gray-400 dark:text-neutral-500 mt-1">
+        Total: {Number(data.total || 0).toLocaleString()}
       </p>
     </div>
   );

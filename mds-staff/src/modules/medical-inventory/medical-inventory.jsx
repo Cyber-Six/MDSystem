@@ -1092,8 +1092,8 @@ const MedicalInventory = () => {
 
       {/* Header + Section Tabs */}
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-bold text-secondary-800 dark:text-white leading-none m-0">Medical Inventory</h1>
+        <div className="text-stack text-stack--heading">
+          <h1 className="text-lg font-bold text-secondary-800 dark:text-white leading-none">Medical Inventory</h1>
           <p className="text-[11px] text-secondary-500 dark:text-neutral-400">Manage medicines, supplies, batches, and dispense requests</p>
         </div>
         <div className="flex items-center gap-2">
