@@ -29,7 +29,7 @@ const ITEMS_AGG = `
   ) AS items`.trim();
 
 const Query = {
-  _getAvailableMedicine: async (_, { location, offset = 0, limit = 20 }, { user, res }) => {
+  _getAvailableMedicine: async (_, { location, allowedLocations, offset = 0, limit = 20 }, { user, res }) => {
     const role = String(user?.role || '').toLowerCase();
     const isStaff = role === 'medical';
 
@@ -44,7 +44,7 @@ const Query = {
           mi.active = true AND
           mi.category = 'Medicine' AND
           mb."expiryDate" > CURRENT_DATE AND
-          mb.location = COALESCE($1, mb.location) AND
+          mb.location::text = ANY($1::text[]) AND
           EXISTS (
             SELECT 1
             FROM "MedicineEntity" me
@@ -54,7 +54,7 @@ const Query = {
         OFFSET $2 LIMIT $3
       `;
 
-      const result = await db.query(sql, [location, offset, limit]);
+      const result = await db.query(sql, [allowedLocations, offset, limit]);
       return result.rows;
     }
 
@@ -107,18 +107,20 @@ const Query = {
     }
   },
 
-  _getMedicineRequestById: async (_, { requestId }, { res }) => {
+  _getMedicineRequestById: async (_, { requestId, patientId, allowedLocations }, { res }) => {
     try {
       const sql = `
         SELECT mrl.*, ${ITEMS_AGG}
         FROM "MedicineRequestLog" mrl
         LEFT JOIN "MedicineRequestEntity" mre ON mre."requestId" = mrl.id
         WHERE mrl.id = $1
+          AND mrl."patientId" = $2
+          AND ($3::text[] IS NULL OR mrl.location::text = ANY($3::text[]))
         GROUP BY mrl.id
         LIMIT 1
       `;
 
-      const result = await db.query(sql, [requestId]);
+      const result = await db.query(sql, [requestId, patientId, allowedLocations ?? null]);
       if (result.rows.length === 0) return null;
       
       const request = result.rows[0];
@@ -131,19 +133,20 @@ const Query = {
     }
   },
 
-  _getMedicineRequests: async (_, { patientId, offset = 0, limit = 20 }, { res }) => {
+  _getMedicineRequests: async (_, { patientId, allowedLocations, offset = 0, limit = 20 }, { res }) => {
     try {
       const sql = `
         SELECT mrl.*, ${ITEMS_AGG}
         FROM "MedicineRequestLog" mrl
         LEFT JOIN "MedicineRequestEntity" mre ON mre."requestId" = mrl.id
         WHERE mrl."patientId" = $1
+          AND ($4::text[] IS NULL OR mrl.location::text = ANY($4::text[]))
         GROUP BY mrl.id
         ORDER BY mrl.created_at DESC
         OFFSET $2 LIMIT $3
       `;
 
-      const result = await db.query(sql, [patientId, offset, limit]);
+      const result = await db.query(sql, [patientId, offset, limit, allowedLocations ?? null]);
       // Fetch items with names for each request
       for (const request of result.rows) {
         request.items = await getItemsWithNames(request.id);
@@ -155,21 +158,21 @@ const Query = {
     }
   },
 
-  _getAllMedicineRequests: async (_, { location, status, offset = 0, limit = 50 }, { res }) => {
+  _getAllMedicineRequests: async (_, { allowedLocations, status, offset = 0, limit = 50 }, { res }) => {
     try {
       const sql = `
         SELECT mrl.*, ${ITEMS_AGG}
         FROM "MedicineRequestLog" mrl
         LEFT JOIN "MedicineRequestEntity" mre ON mre."requestId" = mrl.id
         WHERE 
-          mrl.location = COALESCE($1, mrl.location) AND 
+          mrl.location::text = ANY($1::text[]) AND
           mrl.status = COALESCE($2, mrl.status)
         GROUP BY mrl.id
         ORDER BY mrl.created_at DESC
         OFFSET $3 LIMIT $4
       `;
 
-      const result = await db.query(sql, [location, status, offset, limit]);
+      const result = await db.query(sql, [allowedLocations, status, offset, limit]);
       // Fetch items with names for each request
       for (const request of result.rows) {
         request.items = await getItemsWithNames(request.id);
@@ -246,7 +249,7 @@ const Mutation = {
     }
   },
 
-  _setStatusMedicineRequest: async (_, { requestId, status, approvedBy, notes }, { res, user }) => {
+  _setStatusMedicineRequest: async (_, { requestId, patientId, allowedLocations, status, approvedBy, notes }, { res, user }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -262,8 +265,9 @@ const Mutation = {
 
       // Lock the request row to prevent concurrent status changes
       const current = await client.query(
-        `SELECT * FROM "MedicineRequestLog" WHERE id = $1 LIMIT 1 FOR UPDATE`,
-        [requestId],
+        `SELECT * FROM "MedicineRequestLog" WHERE id = $1 AND "patientId" = $2
+         AND ($3::text[] IS NULL OR location::text = ANY($3::text[])) LIMIT 1 FOR UPDATE`,
+        [requestId, patientId, allowedLocations ?? null],
       );
       if (current.rows.length === 0) {
         await client.query('ROLLBACK');
@@ -307,7 +311,6 @@ const Mutation = {
       }
 
       const result = await client.query(updateSql, params);
-      const patientId = result.rows[0].patientId;
       await db.setSystemAuditLog({
         client,
         eventType: "MEDICINE_REQUESTS",

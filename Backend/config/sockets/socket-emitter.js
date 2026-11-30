@@ -5,6 +5,17 @@ const { enqueueNotificationEmail } = require('../../services/email/emailservice'
 const { sendExpoPushNotification, eventToPushContent } = require('./push-notification');
 const { resolveChannelsForEvent } = require('./notification-preferences');
 const query = require('../query');
+const {
+  getInventoryViewersForLocations,
+  isMedicalAdmin,
+  isMedicalPermittedPatientBased,
+  permissions,
+} = require('../../services/authorization/permit');
+const {
+  verifyPatientOwnsChat,
+  verifyMedicalAssignedToChat,
+  getPatientIdFromChatId,
+} = require('../../routes/health-chat/resolvers/wrapper/helper');
 
 const BROADCAST_NOTIFICATION_EVENTS = new Set(['admin:notification', 'staff:notification']);
 
@@ -112,6 +123,15 @@ function emitToUser(userId, eventName, data) {
     logger.warn(`[SOCKET_EMIT] Not initialized, dropping: ${eventName} -> user:${userId}`);
     return false;
   }
+  if (eventName === 'accountUpdated') {
+    const obsoleteRooms = ['Arlegui', 'Casal', 'QuezonCity'].flatMap(location =>
+      ['appointments', 'records', 'inventory'].map(module => `branch:${location}:${module}`)
+    );
+    for (const branch of ['Manila', 'QuezonCity', 'Both']) {
+      obsoleteRooms.push(`role:${branch}::staff`, `notif:healthchat:${branch}`);
+    }
+    io.in(`user:${userId}`).socketsLeave(obsoleteRooms);
+  }
   io.to(`user:${userId}`).emit(eventName, data);
   logger.debug(`[SOCKET_EMIT] ${eventName} -> user:${userId}`);
   return true;
@@ -131,10 +151,18 @@ function emitToUsers(userIds, eventName, data) {
     logger.warn(`[SOCKET_EMIT] Not initialized, dropping: ${eventName} -> ${userIds.length} users`);
     return false;
   }
-  for (const userId of userIds) {
-    io.to(`user:${userId}`).emit(eventName, data);
-  }
+  for (const userId of userIds) emitToUser(userId, eventName, data);
   logger.debug(`[SOCKET_EMIT] ${eventName} -> ${userIds.length} users`);
+  return true;
+}
+
+async function emitInventoryStockChanged(locations) {
+  const io = getIO();
+  if (!io || !locations.length) return false;
+  // Recheck current grants even for sockets connected before a staff reassignment.
+  const viewers = await getInventoryViewersForLocations(locations);
+  if (!viewers.length) return false;
+  io.to(viewers.map(id => `user:${id}`)).emit('inventory:stock-changed', {});
   return true;
 }
 
@@ -175,6 +203,126 @@ function emitToRoom(room, eventName, data) {
   return true;
 }
 
+async function removeUserFromRoom(room, userId) {
+  const io = getIO();
+  if (!io) return 0;
+  try {
+    const sockets = await io.in(room).fetchSockets();
+    let removed = 0;
+    for (const socket of sockets) {
+      if (String(socket.userId ?? socket.data?.userId) === String(userId)) {
+        await socket.leave(room);
+        removed += 1;
+      }
+    }
+    return removed;
+  } catch (error) {
+    logger.error(`[SOCKET_EMIT] Failed to remove user:${userId} from room:${room}: ${error.message}`);
+    return 0;
+  }
+}
+
+async function canReceiveHealthChat(socket, chatId) {
+  const userId = Number(socket.userId ?? socket.data?.userId);
+  if (!Number.isSafeInteger(userId) || userId <= 0) return false;
+  if (socket.userRole === 'patient' || socket.data?.userRole === 'patient') {
+    return verifyPatientOwnsChat(chatId, userId);
+  }
+  if (socket.userRole !== 'medical' && socket.data?.userRole !== 'medical') return false;
+  const patientId = await getPatientIdFromChatId(chatId);
+  if (!patientId) return false;
+  if (await isMedicalAdmin(userId)) return true;
+  if (!await isMedicalPermittedPatientBased(userId, permissions.health_chat_allow_access, patientId)) return false;
+  return verifyMedicalAssignedToChat(chatId, userId);
+}
+
+/**
+ * Deliver sensitive Health Chat payloads only after checking each connected
+ * socket against current patient ownership, staff permission, and assignment.
+ * Room eviction is best-effort, so a room's membership is never authorization.
+ */
+async function emitToAuthorizedHealthChatRoom(chatId, eventName, data, { excludeSocketId } = {}) {
+  const io = getIO();
+  if (!io) return false;
+  const room = `healthchat:${chatId}`;
+  let sockets;
+  try {
+    sockets = await io.in(room).fetchSockets();
+  } catch (error) {
+    logger.error(`[HEALTHCHAT_SOCKET] Could not verify room recipients for chat:${chatId}; event dropped: ${error.message}`);
+    return false;
+  }
+  const authorizationCache = new Map();
+  await Promise.all(sockets.map(async (socket) => {
+    if (excludeSocketId && socket.id === excludeSocketId) return;
+    try {
+      const userId = socket.userId ?? socket.data?.userId;
+      const role = socket.userRole ?? socket.data?.userRole;
+      const principalKey = `${role}:${userId}`;
+      if (!authorizationCache.has(principalKey)) {
+        authorizationCache.set(principalKey, canReceiveHealthChat(socket, chatId));
+      }
+      if (await authorizationCache.get(principalKey)) socket.emit(eventName, data);
+      else await socket.leave(room);
+    } catch (error) {
+      // Fail closed for this recipient if authorization lookup fails.
+      logger.warn(`[HEALTHCHAT_SOCKET] Authorization unavailable for recipient in chat:${chatId}; delivery denied: ${error.message}`);
+    }
+  }));
+  return true;
+}
+
+async function emitToAuthorizedHealthChatStaffByPatient(patientId, eventName, data) {
+  const io = getIO();
+  if (!io) return false;
+  let sockets;
+  try {
+    sockets = await io.in(['notif:healthchat:Manila', 'notif:healthchat:QuezonCity', 'notif:healthchat:Both']).fetchSockets();
+  } catch (error) {
+    logger.error(`[HEALTHCHAT_SOCKET] Could not verify staff recipients for patient:${patientId}; event dropped: ${error.message}`);
+    return false;
+  }
+  const authorizationCache = new Map();
+  await Promise.all(sockets.map(async (socket) => {
+    if (socket.userRole !== 'medical' && socket.data?.userRole !== 'medical') return;
+    const userId = Number(socket.userId ?? socket.data?.userId);
+    if (!Number.isSafeInteger(userId) || userId <= 0) return;
+    try {
+      if (!authorizationCache.has(userId)) {
+        authorizationCache.set(userId, (async () => await isMedicalAdmin(userId) || await isMedicalPermittedPatientBased(
+          userId, permissions.health_chat_allow_access, patientId
+        ))());
+      }
+      if (await authorizationCache.get(userId)) socket.emit(eventName, data);
+    } catch (error) {
+      logger.warn(`[HEALTHCHAT_SOCKET] Staff authorization unavailable for patient:${patientId}; delivery denied: ${error.message}`);
+    }
+  }));
+  return true;
+}
+
+async function emitToAuthorizedHealthChatUser(chatId, userId, eventName, data) {
+  const io = getIO();
+  if (!io) return false;
+  let sockets;
+  try {
+    sockets = await io.in(`user:${userId}`).fetchSockets();
+  } catch (error) {
+    logger.error(`[HEALTHCHAT_SOCKET] Could not verify user recipient for chat:${chatId}; event dropped: ${error.message}`);
+    return false;
+  }
+  await Promise.all(sockets.map(async (socket) => {
+    try {
+      if (Number(socket.userId ?? socket.data?.userId) === Number(userId) && await canReceiveHealthChat(socket, chatId)) {
+        socket.emit(eventName, data);
+      }
+    } catch (error) {
+      logger.warn(`[HEALTHCHAT_SOCKET] User authorization unavailable for chat:${chatId}; delivery denied: ${error.message}`);
+    }
+  }));
+  return true;
+}
+
 /**
  * Emit an event to all users with a specific role.
  * Uses the role-based room that socket-server.js auto-joins on connection.
@@ -209,37 +357,39 @@ function emitToRole(role, eventName, data) {
  * @param {*}      data
  * @param {{ email: string, title: string, message: string, notes?: string, ctaText?: string, ctaLink?: string } | null} [emailNotif]
  * @param {{ forceEmail?: boolean, skipEmail?: boolean }} [options]
- * @returns {Promise<'delivered'|'queued'|'suppressed'>}
+ * @returns {Promise<string|{status: string, deliveryMethods: string[]}>}
  */
 async function notifyUser(userId, eventName, data, emailNotif = null, options = {}) {
   const forceEmail = options?.forceEmail === true;
   const skipEmail = options?.skipEmail === true;
+  const deliveryMethods = [];
+  const outcome = status => options?.detailed ? { status, deliveryMethods } : status;
 
   // ── Resolve channel preferences for this event ────────────────────────────
   let channelPrefs;
   try {
-    channelPrefs = await resolveChannelsForEvent(userId, eventName);
+    channelPrefs = await resolveChannelsForEvent(userId, eventName, options?.moduleKey);
   } catch (err) {
     logger.warn(`[NOTIF] Failed to resolve channel prefs for user:${userId}, using defaults: ${err.message}`);
     channelPrefs = { web: true, email: false, emailFallback: true };
   }
 
   // If both web and all email channels are off, suppress entirely
-  if (!channelPrefs.web && !channelPrefs.email && !channelPrefs.emailFallback) {
+  if (!forceEmail && !channelPrefs.web && !channelPrefs.email && !channelPrefs.emailFallback) {
     logger.debug(`[NOTIF] Suppressed "${eventName}" for user:${userId} — all channels disabled`);
-    return 'suppressed';
+    return outcome('suppressed');
   }
 
   const online = await isConnectedAnywhere(userId);
 
   // ── Web delivery (socket) ─────────────────────────────────────────────────
   if (channelPrefs.web) {
-    if (online) {
-      emitToUser(userId, eventName, data);
+    if (online && emitToUser(userId, eventName, data)) {
+      deliveryMethods.push('socket');
       logger.debug(`[NOTIF] Delivered "${eventName}" to active user:${userId}`);
     } else {
       // Queue for delivery when user reconnects
-      await pushPending(userId, eventName, data);
+      if (await pushPending(userId, eventName, data)) deliveryMethods.push('pending');
       logger.debug(`[NOTIF] Queued "${eventName}" for offline user:${userId}`);
 
       // Send Expo remote push notification so the device receives it even when app is killed
@@ -247,7 +397,7 @@ async function notifyUser(userId, eventName, data, emailNotif = null, options = 
       if (pushContent) {
         const pushToken = await getPushToken(String(userId));
         if (pushToken) {
-          await sendExpoPushNotification(
+          const pushAccepted = await sendExpoPushNotification(
             pushToken,
             pushContent.title,
             pushContent.body,
@@ -255,6 +405,7 @@ async function notifyUser(userId, eventName, data, emailNotif = null, options = 
             String(userId),
             pushContent.channelId,
           );
+          if (pushAccepted) deliveryMethods.push('push');
         }
       }
     }
@@ -289,6 +440,7 @@ async function notifyUser(userId, eventName, data, emailNotif = null, options = 
         } = resolveEmailContent(eventName, data, emailNotif, userId);
 
         await enqueueNotificationEmail(email, title, message, notes, ctaText, ctaLink);
+        deliveryMethods.push('email');
         logger.debug(`[NOTIF] Enqueued email for user:${userId} (${channelPrefs.email ? 'always' : 'fallback'}) with subject:"${title}"`);
       } else {
         logger.warn(`[NOTIF] No email found for user:${userId}, skipping email delivery`);
@@ -298,7 +450,8 @@ async function notifyUser(userId, eventName, data, emailNotif = null, options = 
     }
   }
 
-  return online && channelPrefs.web ? 'delivered' : 'queued';
+  if (deliveryMethods.includes('socket')) return outcome('delivered');
+  return outcome(deliveryMethods.length ? 'queued' : 'unconfirmed');
 }
 
 /**
@@ -309,18 +462,25 @@ async function notifyUser(userId, eventName, data, emailNotif = null, options = 
  * @param {*}        data
  * @param {{ email: string, title: string, message: string, notes?: string, ctaText?: string, ctaLink?: string } | null} [emailNotif]
  * @param {{ forceEmail?: boolean, skipEmail?: boolean }} [options]
- * @returns {Promise<{ delivered: string[], queued: string[], suppressed: string[] }>}
+ * @returns {Promise<{delivered: string[], queued: string[], suppressed: string[], unconfirmed: string[], methodsByUser: object}>}
  */
 async function notifyUsers(userIds, eventName, data, emailNotif = null, options = {}) {
   const results = await Promise.all(
-    userIds.map(async (userId) => ({ userId, result: await notifyUser(userId, eventName, data, emailNotif, options) }))
+    userIds.map(async userId => {
+      try {
+        return { userId, ...await notifyUser(userId, eventName, data, emailNotif, { ...options, detailed: true }) };
+      } catch {
+        return { userId, status: 'unconfirmed', deliveryMethods: [] };
+      }
+    })
   );
   return results.reduce(
-    (acc, { userId, result }) => {
-      acc[result].push(userId);
+    (acc, { userId, status, deliveryMethods }) => {
+      acc[status].push(userId);
+      acc.methodsByUser[userId] = deliveryMethods;
       return acc;
     },
-    { delivered: [], queued: [], suppressed: [] }
+    { delivered: [], queued: [], suppressed: [], unconfirmed: [], methodsByUser: {} }
   );
 }
 
@@ -364,10 +524,15 @@ async function emitToUserWithAck(userId, eventName, data, timeoutMs = Number(pro
 }
 
 module.exports = {
+  emitInventoryStockChanged,
   emitToUser,
   emitToUsers,
   emitToAll,
   emitToRoom,
+  removeUserFromRoom,
+  emitToAuthorizedHealthChatRoom,
+  emitToAuthorizedHealthChatStaffByPatient,
+  emitToAuthorizedHealthChatUser,
   emitToRole,
   emitToUserWithAck,
   notifyUser,

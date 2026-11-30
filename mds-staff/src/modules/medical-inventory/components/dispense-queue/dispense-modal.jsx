@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { getExpiryStatus } from '../../inventory-seed-data';
 import { formatBatchDisplay, getBatchDropdownText } from '../../medical-inventory-service';
 
@@ -36,6 +36,8 @@ const DispenseModal = ({ request, items, batches, onClose, onConfirm }) => {
     return initial;
   }); // Track manually selected batches per item idx
   const [notes, setNotes] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitInFlightRef = useRef(false);
 
   // Helper to format date safely
   const formatDate = (dateValue) => {
@@ -63,17 +65,19 @@ const DispenseModal = ({ request, items, batches, onClose, onConfirm }) => {
   };
 
   // Build allocation for all items
-  const allocation = useMemo(() => {
-    const allAllocations = [];
+  const { allocation, availableByLine } = useMemo(() => {
+    const allocation = [];
+    const availableByLine = [];
+    const remainingByBatch = new Map();
+    const getRemainingStock = (batch) =>
+      remainingByBatch.get(String(batch.id)) ?? Number(batch.availableQuantity ?? batch.currentQuantity ?? 0);
     
     requestItems.forEach((reqItem, itemIdx) => {
       const qty = parseInt(manualQties[itemIdx]) || 0;
-      if (qty <= 0) return;
-      
       // Get batches for this specific item, filtered by request location
       let itemBatches = batches
         .filter((b) => {
-          const available = Number(b.availableQuantity ?? b.currentQuantity ?? 0);
+          const available = getRemainingStock(b);
           const sameItem = reqItem?.itemId
             ? String(b.medicalItemId) === String(reqItem.itemId)
             : false;
@@ -84,6 +88,8 @@ const DispenseModal = ({ request, items, batches, onClose, onConfirm }) => {
           return sameItem && available > 0 && sameLocation;
         })
         .sort((a, b) => new Date(a.expiryDate) - new Date(b.expiryDate));
+      availableByLine[itemIdx] = itemBatches.reduce((total, batch) => total + getRemainingStock(batch), 0);
+      if (qty <= 0) return;
       
       // If a batch was manually selected for this item, prioritize it
       const selectedBatchId = manualBatchSelection[itemIdx];
@@ -99,21 +105,24 @@ const DispenseModal = ({ request, items, batches, onClose, onConfirm }) => {
       let remaining = qty;
       for (const b of itemBatches) {
         if (remaining <= 0) break;
-        const available = b.availableQuantity || b.currentQuantity || 0;
+        const available = getRemainingStock(b);
         const take = Math.min(remaining, available);
-        allAllocations.push({
+        if (take <= 0) continue;
+        const remainAfter = available - take;
+        remainingByBatch.set(String(b.id), remainAfter);
+        allocation.push({
           ...b,
           itemIdx,
           itemId: reqItem.itemId,
           itemName: reqItem.itemName,
           allocate: take,
-          remainAfter: available - take,
+          remainAfter,
         });
         remaining -= take;
       }
     });
     
-    return allAllocations;
+    return { allocation, availableByLine };
   }, [batches, manualQties, requestItems, request, manualBatchSelection]);
 
   // Validate all items are fully allocated
@@ -127,9 +136,17 @@ const DispenseModal = ({ request, items, batches, onClose, onConfirm }) => {
   
   const isValid = allQtiesValid && allocation.length > 0;
 
-  const handleSubmit = () => {
-    if (!isValid) return;
-    onConfirm({ request, quantity: Object.values(manualQties).reduce((s, q) => s + (parseInt(q) || 0), 0), allocation, notes });
+  const handleSubmit = async () => {
+    if (!isValid || submitInFlightRef.current) return;
+    submitInFlightRef.current = true;
+    setIsSubmitting(true);
+    try {
+      const quantity = allocation.reduce((total, batch) => total + batch.allocate, 0);
+      await onConfirm({ request, quantity, allocation, notes });
+    } finally {
+      submitInFlightRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -158,13 +175,7 @@ const DispenseModal = ({ request, items, batches, onClose, onConfirm }) => {
               const itemAllocations = allocation.filter(a => a.itemIdx === idx);
               const allocated = itemAllocations.reduce((s, a) => s + a.allocate, 0);
               const isFullyAllocated = allocated >= qty && qty > 0;
-              const totalAvailable = batches
-                .filter(b => {
-                  const sameItem = String(b.medicalItemId) === String(reqItem.itemId);
-                  const sameLocation = request?.location ? b.location === request.location : true;
-                  return sameItem && sameLocation;
-                })
-                .reduce((s, b) => s + (b.availableQuantity || b.currentQuantity || 0), 0);
+              const totalAvailable = availableByLine[idx];
               
               return (
                 <div key={idx} className="bg-neutral-50 dark:bg-neutral-700/30 rounded-lg p-3 space-y-2">
@@ -195,7 +206,7 @@ const DispenseModal = ({ request, items, batches, onClose, onConfirm }) => {
                         setManualQties({ ...manualQties, [idx]: e.target.value });
                       }
                     }}
-                    readOnly={request.approvedQuantities?.[idx] !== undefined && request.approvedQuantities?.[idx] !== null}
+                    readOnly={isSubmitting || request.approvedQuantities?.[idx] != null}
                     placeholder={`Max: ${totalAvailable}`}
                     className={`w-full px-2 py-1.5 text-sm rounded border text-neutral-900 dark:text-white placeholder-neutral-500 dark:placeholder-neutral-400 ${
                       request.approvedQuantities?.[idx]
@@ -215,7 +226,7 @@ const DispenseModal = ({ request, items, batches, onClose, onConfirm }) => {
                           setManualBatchSelection({ ...manualBatchSelection, [idx]: e.target.value });
                         }
                       }}
-                      disabled={request.approvedBatchIds?.[idx] !== undefined && request.approvedBatchIds?.[idx] !== null}
+                      disabled={isSubmitting || request.approvedBatchIds?.[idx] != null}
                       className={`w-full px-2 py-1.5 text-sm rounded border text-neutral-900 dark:text-white ${
                         request.approvedBatchIds?.[idx]
                           ? 'bg-success-50 dark:bg-success-900/10 border-success-300 dark:border-success-600 cursor-not-allowed opacity-75'
@@ -261,6 +272,7 @@ const DispenseModal = ({ request, items, batches, onClose, onConfirm }) => {
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
+              readOnly={isSubmitting}
               placeholder="Add any notes…"
               rows={2}
               className="w-full px-2 py-1.5 text-sm border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white placeholder-neutral-500 dark:placeholder-neutral-400 resize-none focus:outline-none focus:ring-2 focus:ring-primary-500"
@@ -272,20 +284,21 @@ const DispenseModal = ({ request, items, batches, onClose, onConfirm }) => {
         <div className="sticky bottom-0 bg-neutral-50 dark:bg-neutral-800/50 px-4 py-3 border-t border-neutral-200 dark:border-neutral-700 flex gap-2">
           <button
             onClick={onClose}
+            disabled={isSubmitting}
             className="flex-1 px-3 py-2 text-sm font-medium text-neutral-900 dark:text-white bg-white dark:bg-neutral-700 border border-neutral-300 dark:border-neutral-600 rounded hover:bg-neutral-50 dark:hover:bg-neutral-600 transition-colors"
           >
             Cancel
           </button>
           <button
             onClick={handleSubmit}
-            disabled={!isValid}
+            disabled={!isValid || isSubmitting}
             className={`flex-1 px-3 py-2 text-sm font-medium text-white rounded transition-colors ${
-              isValid
+              isValid && !isSubmitting
                 ? 'bg-primary-500 hover:bg-primary-600'
                 : 'bg-neutral-300 dark:bg-neutral-600 cursor-not-allowed'
             }`}
           >
-            Complete
+            {isSubmitting ? 'Completing…' : 'Complete'}
           </button>
         </div>
       </div>

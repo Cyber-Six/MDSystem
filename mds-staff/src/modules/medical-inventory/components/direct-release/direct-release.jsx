@@ -4,6 +4,7 @@ import { issuePrescription } from '../../prescription-service';
 import { searchPatientsForInventory } from '../../services/inventory-patient-search';
 import { useStaffProfile } from '../../../../hooks/use-staff-profile';
 import { formatBatchDisplay } from '../../medical-inventory-service';
+import { useReleaseHistory } from '../../inventory-history-context.jsx';
 import BatchSelectionModal from './batch-selection-modal';
 
 /**
@@ -14,19 +15,22 @@ import BatchSelectionModal from './batch-selection-modal';
  * - Medicine selection with quantity input
  * - Immediate release without patient request approval
  */
-const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allRequests = [] }) => {
+const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, onShowSuccess, onShowError, allRequests = [] }) => {
   const { profile, isLoading: isProfileLoading } = useStaffProfile();
+  const patientSearchBranch = location === 'Arlegui' || location === 'Casal' ? 'Manila' : location === 'QuezonCity' ? 'QuezonCity' : null;
   const searchCacheRef = useRef(new Map());
   const latestSearchTokenRef = useRef(0);
   const isMountedRef = useRef(true);
   const medicinesLoadTokenRef = useRef(0);
   const medicinesLoadPromiseRef = useRef(null);
   const onShowErrorRef = useRef(onShowError);
+  const releaseInFlightRef = useRef(false);
 
   // Patient search state
   const [searchInput, setSearchInput] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
   const [selectedPatient, setSelectedPatient] = useState(null);
 
   // Medicine state
@@ -35,20 +39,12 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
 
   // Release items state
   const [releaseItems, setReleaseItems] = useState([]); // Array of { medicineId, batchId, itemName, quantity, dosageUnit, dosageValue }
-  const [isReleasing, setIsReleasing] = useState(false);
 
   // Notes
   const [notes, setNotes] = useState('');
 
-  // History state - persisted to localStorage
-  const [history, setHistory] = useState(() => {
-    try {
-      const saved = localStorage.getItem('mds_direct_release_history');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [sessionHistory, setHistory] = useReleaseHistory();
+  const history = useMemo(() => sessionHistory.filter(record => record.branch === location), [sessionHistory, location]);
 
   // History pagination
   const [historyPage, setHistoryPage] = useState(1);
@@ -75,25 +71,17 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
     };
   }, []);
 
-  // Patient search function — uses staff REST endpoints (no EMR permission needed)
-  const handlePatientSearch = useCallback(async (query) => {
-    const normalizedQuery = (query || '').trim().toLowerCase();
-    if (normalizedQuery.length < 2) {
-      setSearchResults([]);
-      setIsSearching(false);
-      return;
-    }
+  const updateSearchInput = (value) => {
+    latestSearchTokenRef.current += 1;
+    setSearchInput(value);
+    setSearchResults([]);
+    setSearchError('');
+    setIsSearching(value.trim().length >= 2 && Boolean(profile?.branch && patientSearchBranch));
+  };
 
-    // Profile must be loaded to know which branch the staff belongs to.
-    // Without it we cannot pass the correct branch param and the backend
-    // will return 403 regardless of what we send.
-    if (!profile?.branch) {
-      setSearchResults([]);
-      setIsSearching(false);
-      return;
-    }
-
-    const cacheKey = `${profile.branch}:${normalizedQuery}`;
+  const handlePatientSearch = useCallback(async (normalizedQuery, searchToken) => {
+    if (searchToken !== latestSearchTokenRef.current) return;
+    const cacheKey = `${patientSearchBranch}:${normalizedQuery}`;
     const cached = searchCacheRef.current.get(cacheKey);
     if (cached) {
       setSearchResults(cached);
@@ -101,11 +89,9 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
       return;
     }
 
-    const searchToken = ++latestSearchTokenRef.current;
-
-    setIsSearching(true);
     try {
-      const patients = await searchPatientsForInventory(normalizedQuery, profile.branch);
+      const patients = await searchPatientsForInventory(normalizedQuery, patientSearchBranch);
+      if (searchToken !== latestSearchTokenRef.current) return;
       const formatted = patients.map((p) => ({
         id: p.id,
         name: p.name,
@@ -120,37 +106,37 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
         searchCacheRef.current.delete(firstKey);
       }
 
-      // Ignore stale responses from older requests.
-      if (searchToken === latestSearchTokenRef.current) {
-        setSearchResults(formatted);
-      }
+      setSearchResults(formatted);
     } catch (err) {
-      console.error('Patient search error:', err);
       if (searchToken === latestSearchTokenRef.current) {
-        setSearchResults([]);
+        setSearchError(err.response?.data?.message || 'Could not search for patients. Please try again.');
       }
     } finally {
       if (searchToken === latestSearchTokenRef.current) {
         setIsSearching(false);
       }
     }
-  }, [profile?.branch]);
+  }, [patientSearchBranch]);
 
   // Debounce search input to avoid one HTTP call per keystroke.
   useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (trimmed.length < 2) {
-      setSearchResults([]);
-      setIsSearching(false);
-      return;
-    }
+    const searchToken = ++latestSearchTokenRef.current;
+    const normalizedQuery = searchInput.trim().toLowerCase();
+    const canSearch = normalizedQuery.length >= 2 && Boolean(profile?.branch && patientSearchBranch);
+    setSearchResults([]);
+    setSearchError('');
+    setIsSearching(canSearch);
+    if (!canSearch) return;
 
     const timer = setTimeout(() => {
-      handlePatientSearch(trimmed);
+      handlePatientSearch(normalizedQuery, searchToken);
     }, 300);
 
-    return () => clearTimeout(timer);
-  }, [searchInput, handlePatientSearch]);
+    return () => {
+      clearTimeout(timer);
+      latestSearchTokenRef.current += 1;
+    };
+  }, [searchInput, profile?.branch, patientSearchBranch, handlePatientSearch]);
 
   useEffect(() => {
     // Branch context changed; clear old branch query cache.
@@ -184,8 +170,8 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
           setMedicines(Array.isArray(availableMedicines) ? availableMedicines : []);
         }
         return availableMedicines;
-      } catch (err) {
-        console.error('Failed to load medicines:', err);
+      } catch {
+        console.error('Failed to load medicines');
         if (isMountedRef.current && requestToken === medicinesLoadTokenRef.current) {
           setMedicines([]);
           if (typeof onShowErrorRef.current === 'function') {
@@ -217,8 +203,7 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
   // Handle patient selection
   const handleSelectPatient = (patient) => {
     setSelectedPatient(patient);
-    setSearchResults([]);
-    setSearchInput('');
+    updateSearchInput('');
     setReleaseItems([]); // Reset release items when new patient is selected
     setNotes('');
   };
@@ -332,6 +317,8 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
 
   // Handle release medicine
   const handleReleaseMedicine = async () => {
+    if (isReleasing || releaseInFlightRef.current) return;
+
     if (!selectedPatient) {
       onShowError('Please select a patient');
       return;
@@ -358,7 +345,8 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
       return;
     }
 
-    setIsReleasing(true);
+    releaseInFlightRef.current = true;
+    onReleasingChange(true);
     try {
       // Prepare items for API call - convert to integers
       const items = releaseItems.map((item) => ({
@@ -400,15 +388,7 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
         notes: notes || 'Direct release by staff (FEFO)',
       }));
 
-      setHistory((prev) => {
-        const updated = [...historyRecords, ...prev].slice(0, 100); // Keep last 100 records
-        try {
-          localStorage.setItem('mds_direct_release_history', JSON.stringify(updated));
-        } catch {
-          /* ignore */
-        }
-        return updated;
-      });
+      setHistory(prev => [...historyRecords, ...prev].slice(0, 100));
 
       // Reload available batches/quantities immediately after backend success.
       await loadMedicines();
@@ -417,17 +397,18 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
       setSelectedPatient(null);
       setReleaseItems([]);
       setNotes('');
-      setSearchInput('');
+      updateSearchInput('');
 
       // Callback for parent component
       if (onRelease) {
         await Promise.resolve(onRelease(result));
       }
     } catch (err) {
-      console.error('Release error:', err);
+      console.error('Direct release failed');
       onShowError(err.message || 'Failed to release medicine');
     } finally {
-      setIsReleasing(false);
+      releaseInFlightRef.current = false;
+      onReleasingChange(false);
     }
   };
 
@@ -556,11 +537,9 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
                 <input
                   type="text"
                   placeholder={isProfileLoading ? 'Loading profile...' : 'Search patient by name, email, or ID...'}
-                  disabled={isProfileLoading || !profile?.branch}
+                  disabled={isProfileLoading || !profile?.branch || !patientSearchBranch}
                   value={searchInput}
-                  onChange={(e) => {
-                    setSearchInput(e.target.value);
-                  }}
+                  onChange={(e) => updateSearchInput(e.target.value)}
                   className="w-full pl-9 pr-3 py-1.5 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white placeholder-neutral-500 dark:placeholder-neutral-400 text-xs focus:outline-none focus:ring-2 focus:ring-neutral-400 dark:focus:ring-neutral-500 focus:border-neutral-400 dark:focus:border-neutral-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 />
               </div>
@@ -599,7 +578,9 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
                 </div>
               )}
 
-              {searchInput && searchResults.length === 0 && !isSearching && (
+              {searchError && <p role="alert" className="text-xs text-error-600 dark:text-error-400">{searchError}</p>}
+
+              {searchInput.trim().length >= 2 && searchResults.length === 0 && !isSearching && !searchError && (
                 <div className="text-center py-3 px-3 bg-neutral-50 dark:bg-neutral-700/30 rounded-lg border border-dashed border-neutral-300 dark:border-neutral-600">
                   <svg className="w-8 h-8 mx-auto text-neutral-300 dark:text-neutral-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4m0 4v.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -865,7 +846,7 @@ const DirectRelease = ({ location, onRelease, onShowSuccess, onShowError, allReq
         {/* Card Header */}
         <div className="bg-gradient-to-r from-neutral-50 to-neutral-100 dark:from-neutral-700 dark:to-neutral-700 px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
           <h3 className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Release History</h3>
-          <p className="text-[10px] text-secondary-500 dark:text-neutral-400 mt-0.5">{history.length} total releases</p>
+          <p className="text-[10px] text-secondary-500 dark:text-neutral-400 mt-0.5">{history.length} releases this session at this clinic</p>
         </div>
 
         {/* Card Body */}

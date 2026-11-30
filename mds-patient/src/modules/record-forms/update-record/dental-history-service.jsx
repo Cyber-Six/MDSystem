@@ -54,8 +54,8 @@ async function sendGraphQLRequest(query, variables = {}) {
  */
 export async function getOralApplianceCatalogs() {
   const query = `
-    query GetOralApplianceCatalogs($filterIsValid: Boolean) {
-      getOralApplianceCatalogs(filterIsValid: $filterIsValid) {
+    query GetOralApplianceCatalogs($filterIsValid: Boolean, $offset: Int, $limit: Int) {
+      getOralApplianceCatalogs(filterIsValid: $filterIsValid, offset: $offset, limit: $limit) {
         id
         name
         description
@@ -68,11 +68,14 @@ export async function getOralApplianceCatalogs() {
 
   try {
     console.log('✓ Fetching oral appliance catalogs...');
-    const response = await sendGraphQLRequest(query, {
-      filterIsValid: true
-    });
-
-    const appliances = response.getOralApplianceCatalogs || [];
+    const appliances = [];
+    const limit = 100;
+    let page;
+    do {
+      const response = await sendGraphQLRequest(query, { filterIsValid: true, offset: appliances.length, limit });
+      page = response.getOralApplianceCatalogs || [];
+      appliances.push(...page);
+    } while (page.length === limit);
     console.log(`✓ Fetched ${appliances.length} oral appliance items`);
     
     // If no appliances from backend, use static fallback
@@ -169,8 +172,8 @@ export async function getOralFindingCatalogs() {
  */
 export async function getDentalProcedureCatalogs() {
   const query = `
-    query GetDentalProcedureCatalogs {
-      getDomainCatalogs(domain: DentalProcedure, filterIsValid: true) {
+    query GetDentalProcedureCatalogs($offset: Int, $limit: Int) {
+      getDomainCatalogs(domain: DentalProcedure, filterIsValid: true, offset: $offset, limit: $limit) {
         id
         domain
         name
@@ -184,9 +187,14 @@ export async function getDentalProcedureCatalogs() {
 
   try {
     console.log('✓ Fetching dental procedure catalogs...');
-    const response = await sendGraphQLRequest(query, {});
-
-    const procedures = response.getDomainCatalogs || [];
+    const procedures = [];
+    const limit = 100;
+    let page;
+    do {
+      const response = await sendGraphQLRequest(query, { offset: procedures.length, limit });
+      page = response.getDomainCatalogs || [];
+      procedures.push(...page);
+    } while (page.length === limit);
     console.log(`✓ Fetched ${procedures.length} dental procedure items`);
     
     // If no procedures from backend, use static fallback

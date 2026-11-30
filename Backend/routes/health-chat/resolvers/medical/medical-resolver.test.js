@@ -9,7 +9,7 @@ jest.mock('../wrapper/helper.js', () => ({ getPatientIdFromChatId: jest.fn() }))
 const Wrapper = require('../wrapper/wrapper.js'); const db = require('../../../../config/query.js'); const permit = require('../../../../services/authorization/permit.js');
 const helper = require('../wrapper/helper.js'); const { Query, Mutation } = require('./medical-resolver.js');
 const ctx = () => ({ user: { id: 5 }, res: { status: jest.fn().mockReturnThis() } });
-const args = { chatId: 3, input: { chatId: 3 }, patientId: 9, location: 'Manila', statuses: ['Open'], status: 'Open', searchTerm: 'A', offset: 1, limit: 2, toMedicalId: 6 };
+const args = { chatId: 3, input: { chatId: 3 }, patientId: 9, location: 'Manila', statuses: ['Open'], status: 'Open', searchTerm: 'A', offset: 1, limit: 2, before: '2026-05-01T12:00:00.000001Z|8', toMedicalId: 6 };
 beforeEach(() => {
   jest.clearAllMocks(); permit.isMedicalPermitted.mockResolvedValue({ permitted: true, branch: 'Both' }); permit.isMedicalPermittedPatientBased.mockResolvedValue(true);
   permit.isMedicalAdmin.mockResolvedValue(false); permit.getStaffBranch.mockResolvedValue('Manila'); helper.getPatientIdFromChatId.mockResolvedValue(9);
@@ -67,6 +67,7 @@ test('patient scoped reads check permission, patient existence and designation',
   expect(helper.getPatientIdFromChatId).toHaveBeenCalledWith(3);
   expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(5, 'CHAT', 9);
   expect(db.query).toHaveBeenCalledWith(expect.stringContaining('UsersPersonal'), [9]);
+  expect(Wrapper.Query._getMessages.mock.calls.at(-1)[1]).toEqual(expect.objectContaining({ before: args.before }));
 });
 
 test('patient scope allows Both designations and patients, and admins bypass origin branch lookup', async () => {

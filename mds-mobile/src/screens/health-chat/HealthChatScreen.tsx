@@ -34,8 +34,10 @@ import {
   getTicketMessages,
   createTicket,
   sendMessage,
+  createMessageRequestId,
   closeTicket,
   uploadFile,
+  unstageFile,
   extendSession,
 } from '../../services/health-chat-service';
 import { useHealthChatSocket } from '../../hooks/useHealthChatSocket';
@@ -52,6 +54,18 @@ import {
 import { TopBar } from '../../components/layout/TopBar';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
+
+const compareChatMessages = (left: TicketMessage, right: TicketMessage) => {
+  const parseOrder = (message: TicketMessage) => {
+    const match = String(message.cursor || '').match(/^(.+)\|(\d+)$/);
+    if (!match) return [new Date(message.stamp).getTime(), 0, Number(message.id) || 0];
+    const fraction = match[1].match(/\.(\d+)/)?.[1] || '';
+    return [Date.parse(match[1]), Number(fraction.padEnd(6, '0').slice(3, 6)), Number(match[2])];
+  };
+  const a = parseOrder(left);
+  const b = parseOrder(right);
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+};
 
 function formatTime(dateStr?: string) {
   if (!dateStr) return '';
@@ -111,10 +125,20 @@ export const HealthChatScreen: React.FC = () => {
   } | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [isLoadingOlderMessages, setIsLoadingOlderMessages] = useState(false);
+  const olderMessagesCursorRef = useRef<string | null>(null);
+  const activeMessagesChatIdRef = useRef<string | null>(null);
+  const messagesRequestSequenceRef = useRef(0);
+  const messagesChatGenerationRef = useRef(0);
+  const pendingMessageRequestsRef = useRef<Record<string, { signature: string; id: string }>>({});
+  const stagedAttachmentRef = useRef<{ key: string; fileId: string } | null>(null);
 
   const flatListRef = useRef<FlatList>(null);
   const hasInitialized = useRef(false);
   const pendingBottomSnapRef = useRef(true);
+  const preserveOlderScrollRef = useRef<{ height: number; offset: number } | null>(null);
+  const skipNextAutoScrollRef = useRef(false);
 
   // ── Previous tickets history (for landing view) ───────────────────────────
   const [previousTickets, setPreviousTickets] = useState<Ticket[]>([]);
@@ -127,16 +151,63 @@ export const HealthChatScreen: React.FC = () => {
   // ── Data loading ──────────────────────────────────────────────────────────
   const loadMessages = useCallback(async (chatId: string, options?: { snapToBottom?: boolean }) => {
     try {
+      if (activeMessagesChatIdRef.current !== chatId) {
+        messagesChatGenerationRef.current += 1;
+        activeMessagesChatIdRef.current = chatId;
+        olderMessagesCursorRef.current = null;
+        setMessages([]);
+        setIsLoadingOlderMessages(false);
+      }
+      const requestSequence = ++messagesRequestSequenceRef.current;
       if (options?.snapToBottom !== false) {
         pendingBottomSnapRef.current = true;
       }
       const fetchedMessages = await getTicketMessages(chatId);
-      setMessages(fetchedMessages || []);
+      if (activeMessagesChatIdRef.current !== chatId || requestSequence !== messagesRequestSequenceRef.current) return;
+      setMessages((current) => {
+        const byId = new Map(current.map((message) => [String(message.id), message]));
+        for (const message of fetchedMessages || []) byId.set(String(message.id), message);
+        return [...byId.values()].sort(compareChatMessages);
+      });
+      setHasOlderMessages((fetchedMessages || []).length === 50);
+      if (!olderMessagesCursorRef.current) olderMessagesCursorRef.current = fetchedMessages?.[0]?.cursor || null;
     } catch (err) {
       console.error('[HealthChat] Failed to load messages:', err);
       setError('Failed to load messages.');
     }
   }, []);
+
+  const loadOlderMessages = useCallback(async () => {
+    if (!ticket?.id || isLoadingOlderMessages || !hasOlderMessages) return;
+    const sequence = messagesChatGenerationRef.current;
+    setIsLoadingOlderMessages(true);
+    try {
+      const before = olderMessagesCursorRef.current || messages[0]?.cursor;
+      if (!before) return;
+      const older = await getTicketMessages(ticket.id, before, 50);
+      if (activeMessagesChatIdRef.current !== ticket.id || sequence !== messagesChatGenerationRef.current) return;
+      preserveOlderScrollRef.current = {
+        height: listContentHeightRef.current,
+        offset: listOffsetRef.current,
+      };
+      skipNextAutoScrollRef.current = true;
+      setMessages((current) => {
+        const byId = new Map(current.map((message) => [String(message.id), message]));
+        for (const message of older || []) byId.set(String(message.id), message);
+        return [...byId.values()].sort(compareChatMessages);
+      });
+      setHasOlderMessages((older || []).length === 50);
+      olderMessagesCursorRef.current = older?.[0]?.cursor || before;
+    } catch {
+      if (sequence === messagesChatGenerationRef.current) {
+        preserveOlderScrollRef.current = null;
+        skipNextAutoScrollRef.current = false;
+        setError('Failed to load older messages.');
+      }
+    } finally {
+      if (sequence === messagesChatGenerationRef.current) setIsLoadingOlderMessages(false);
+    }
+  }, [ticket?.id, isLoadingOlderMessages, hasOlderMessages, messages]);
 
   // ── Session expiry warning: show if < 24h remaining ───────────────────────
   useEffect(() => {
@@ -173,7 +244,7 @@ export const HealthChatScreen: React.FC = () => {
     onNewMessage: useCallback((message: TicketMessage) => {
       setMessages((prev) => {
         if (prev.some((m) => String(m.id) === String(message.id))) return prev;
-        return [...prev, message];
+        return [...prev, message].sort(compareChatMessages);
       });
       // Recalculate expiresAt client-side: any new message resets the inactivity timer
       const newExpiry = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
@@ -196,6 +267,23 @@ export const HealthChatScreen: React.FC = () => {
     }, []),
   });
 
+  const listContentHeightRef = useRef(0);
+  const listOffsetRef = useRef(0);
+
+  const handleMessagesContentSizeChange = useCallback((_width: number, height: number) => {
+    listContentHeightRef.current = height;
+    const previous = preserveOlderScrollRef.current;
+    if (previous) {
+      preserveOlderScrollRef.current = null;
+      flatListRef.current?.scrollToOffset({
+        offset: previous.offset + Math.max(0, height - previous.height),
+        animated: false,
+      });
+      return;
+    }
+    scrollToBottom(false);
+  }, []);
+
   const scrollToBottom = useCallback((animated: boolean = true) => {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -205,6 +293,11 @@ export const HealthChatScreen: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (skipNextAutoScrollRef.current) {
+      skipNextAutoScrollRef.current = false;
+      return;
+    }
+    if (preserveOlderScrollRef.current) return;
     const shouldSnap = pendingBottomSnapRef.current;
     pendingBottomSnapRef.current = false;
     scrollToBottom(!shouldSnap);
@@ -302,13 +395,26 @@ export const HealthChatScreen: React.FC = () => {
         setIsUploading(true);
         let filename: string;
         try {
-          filename = await uploadFile(pendingAttachment.uri, pendingAttachment.name, pendingAttachment.type);
+          const attachmentKey = JSON.stringify([pendingAttachment.uri, pendingAttachment.name, pendingAttachment.type]);
+          if (stagedAttachmentRef.current?.key === attachmentKey) {
+            filename = stagedAttachmentRef.current.fileId;
+          } else {
+            filename = await uploadFile(pendingAttachment.uri, pendingAttachment.name, pendingAttachment.type);
+            stagedAttachmentRef.current = { key: attachmentKey, fileId: filename };
+          }
         } finally {
           setIsUploading(false);
         }
-        const result = await sendMessage(ticket.id, text || null, filename, 'file');
-        if (result.success && result.message) {
-          setMessages((prev) => [...prev, result.message!]);
+        const signature = JSON.stringify([ticket.id, 'file', filename, text || null]);
+        const pending = pendingMessageRequestsRef.current.file;
+        const requestId = pending?.signature === signature ? pending.id : createMessageRequestId();
+        pendingMessageRequestsRef.current.file = { signature, id: requestId };
+        const result = await sendMessage(ticket.id, text || null, filename, 'file', requestId);
+        if (result.success && result.message && activeMessagesChatIdRef.current === ticket.id) {
+          setMessages((prev) => prev.some((message) => String(message.id) === String(result.message!.id))
+            ? prev : [...prev, result.message!].sort(compareChatMessages));
+          delete pendingMessageRequestsRef.current.file;
+          stagedAttachmentRef.current = null;
           setPendingAttachment(null);
           setInputValue('');
           // Recalculate expiresAt client-side: sending resets the inactivity timer
@@ -318,9 +424,15 @@ export const HealthChatScreen: React.FC = () => {
           );
         }
       } else {
-        const result = await sendMessage(ticket.id, text, null, 'text');
-        if (result.success && result.message) {
-          setMessages((prev) => [...prev, result.message!]);
+        const signature = JSON.stringify([ticket.id, 'text', text]);
+        const pending = pendingMessageRequestsRef.current.text;
+        const requestId = pending?.signature === signature ? pending.id : createMessageRequestId();
+        pendingMessageRequestsRef.current.text = { signature, id: requestId };
+        const result = await sendMessage(ticket.id, text, null, 'text', requestId);
+        if (result.success && result.message && activeMessagesChatIdRef.current === ticket.id) {
+          setMessages((prev) => prev.some((message) => String(message.id) === String(result.message!.id))
+            ? prev : [...prev, result.message!].sort(compareChatMessages));
+          delete pendingMessageRequestsRef.current.text;
           setInputValue('');
           // Recalculate expiresAt client-side: sending resets the inactivity timer
           const newExpiry = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
@@ -330,7 +442,9 @@ export const HealthChatScreen: React.FC = () => {
         }
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to send message.');
+      if (activeMessagesChatIdRef.current === ticket.id) {
+        setError(err.message || 'Failed to send message.');
+      }
     } finally {
       setIsLoading(false);
       setIsUploading(false);
@@ -399,6 +513,11 @@ export const HealthChatScreen: React.FC = () => {
       setError(null);
       const result = await closeTicket(ticket.id);
       if (result.success) {
+        activeMessagesChatIdRef.current = null;
+        messagesChatGenerationRef.current += 1;
+        messagesRequestSequenceRef.current += 1;
+        olderMessagesCursorRef.current = null;
+        setIsLoadingOlderMessages(false);
         setTicket(null);
         setMessages([]);
       } else {
@@ -680,7 +799,9 @@ export const HealthChatScreen: React.FC = () => {
             data={groupedMessages}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.messagesContent}
-            onContentSizeChange={() => scrollToBottom(false)}
+            onScroll={(event) => { listOffsetRef.current = event.nativeEvent.contentOffset.y; }}
+            scrollEventThrottle={16}
+            onContentSizeChange={handleMessagesContentSizeChange}
             refreshControl={
               <RefreshControl
                 refreshing={isRefreshing}
@@ -696,8 +817,13 @@ export const HealthChatScreen: React.FC = () => {
               />
             }
             ListHeaderComponent={
-              ticket.status === 'Ongoing' ? (
-                <View style={styles.purposeHeader}>
+              <View>
+                {hasOlderMessages && (
+                  <TouchableOpacity disabled={isLoadingOlderMessages} onPress={loadOlderMessages} style={{ padding: 12, alignItems: 'center' }}>
+                    <Text style={{ color: colors.primary[500] }}>{isLoadingOlderMessages ? 'Loading…' : 'Load older messages'}</Text>
+                  </TouchableOpacity>
+                )}
+                {ticket.status === 'Ongoing' && <View style={styles.purposeHeader}>
                   <Text
                     style={[
                       styles.purposeLabel,
@@ -715,8 +841,8 @@ export const HealthChatScreen: React.FC = () => {
                   >
                     {ticket.purpose}
                   </Text>
-                </View>
-              ) : null
+                </View>}
+              </View>
             }
             ListEmptyComponent={
               ticket.status === 'Ongoing' ? (
@@ -756,7 +882,12 @@ export const HealthChatScreen: React.FC = () => {
             onPickImage={handlePickImage}
             onPickFile={handlePickFile}
             pendingAttachment={pendingAttachment}
-            onClearPendingAttachment={() => setPendingAttachment(null)}
+            onClearPendingAttachment={() => {
+              const stagedFileId = stagedAttachmentRef.current?.fileId;
+              stagedAttachmentRef.current = null;
+              setPendingAttachment(null);
+              if (stagedFileId) unstageFile(stagedFileId).catch(() => {});
+            }}
             isUploading={isUploading}
           />
 

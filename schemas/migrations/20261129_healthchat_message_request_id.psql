@@ -1,0 +1,7 @@
+BEGIN;
+
+ALTER TABLE "HealthChatPrompt"
+  ADD COLUMN IF NOT EXISTS "clientRequestId" uuid,
+  ADD COLUMN IF NOT EXISTS "stagedFilename" uuid;
+
+COMMIT;

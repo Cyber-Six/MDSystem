@@ -1,0 +1,4 @@
+-- Run outside a transaction: PostgreSQL does not allow CREATE INDEX CONCURRENTLY in one.
+CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS healthchat_prompt_client_request_unique_idx
+  ON "HealthChatPrompt" ("consultationVirtualId", "userType", "userId", "clientRequestId")
+  WHERE "clientRequestId" IS NOT NULL;

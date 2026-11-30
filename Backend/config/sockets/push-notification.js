@@ -139,10 +139,16 @@ function buildGenericPushContent(eventName, data) {
 function eventToPushContent(eventName, data) {
   switch (eventName) {
     case 'healthchat:new-message': {
-      const msg = data?.message;
-      const isFile = msg?.promptType === 'file' || msg?.content_type === 'file';
-      const body = isFile ? '📎 Sent an image' : (msg?.text || msg?.content || 'New message');
-      return toPushPayload('💬 Health Chat', body, 'health-chat', eventName, { chatId: data?.chatId ?? data?.chat?.id }, HEALTH_CHAT_CHANNEL_ID);
+      // Push previews may appear on lock screens and external notification
+      // services. Never include clinical message text or attachment details.
+      return toPushPayload(
+        '💬 Health Chat',
+        'You have a new message in Health Chat.',
+        'health-chat',
+        eventName,
+        { chatId: data?.chatId ?? data?.chat?.id },
+        HEALTH_CHAT_CHANNEL_ID,
+      );
     }
     case 'healthchat:ticket-approved':
       return toPushPayload(
@@ -285,10 +291,12 @@ async function sendExpoPushNotification(pushToken, title, body, data = {}, userI
   };
 
   try {
+    let accepted = false;
     const chunks = expo.chunkPushNotifications([message]);
     for (const chunk of chunks) {
       const tickets = await expo.sendPushNotificationsAsync(chunk);
       for (const ticket of tickets) {
+        if (ticket.status === 'ok') accepted = true;
         if (ticket.status === 'error') {
           logger.warn(`[PUSH] Push ticket error: ${ticket.message}`);
           if (ticket.details?.error === 'DeviceNotRegistered') {
@@ -301,8 +309,10 @@ async function sendExpoPushNotification(pushToken, title, body, data = {}, userI
       }
     }
     logger.debug(`[PUSH] Sent push: "${title}" → ${pushToken.slice(0, 30)}...`);
+    return accepted;
   } catch (err) {
     logger.error(`[PUSH] Failed to send push notification: ${err.message}`);
+    return false;
   }
 }
 

@@ -41,6 +41,15 @@ test('uses boolean global and module settings and inherits missing module fields
   expect(result.moduleChannels.appointments).toEqual({ web: true, email: false, emailFallback: true });
   expect(result.moduleChannels.documents).toEqual(result.channels);
 });
+test('inherits global settings for modules without an explicit override', async () => {
+  query.getUserPreferences.mockResolvedValue({ notification: {
+    channels: { web: false, email: true, emailFallback: false },
+    moduleChannels: { healthChat: { web: true } },
+  } });
+  await expect(prefs.resolveChannelsForEvent(12, 'document:approved')).resolves.toEqual({ web: false, email: true, emailFallback: false });
+  await expect(prefs.resolveChannelsForEvent(12, 'healthchat:new-message')).resolves.toEqual({ web: true, email: true, emailFallback: false });
+});
+
 test.each([
   {}, { channels: 'invalid', moduleChannels: 'invalid' },
   { channels: {}, moduleChannels: { appointments: 'invalid' } },

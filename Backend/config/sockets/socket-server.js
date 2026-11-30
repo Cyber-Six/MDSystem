@@ -4,7 +4,7 @@ const logger = require('../../utils/logger');
 const { createAuthMiddleware, authorizeSocket, protectSocketSession } = require('./socket-auth');
 const { trackConnection, untrackConnection } = require('./socket-store');
 const { bindHandlersToSocket } = require('./socket-events');
-const { flushPending } = require('./notification-store');
+const { readPending, removePending } = require('./notification-store');
 const { getClient, setSessionRevocationHandler } = require('../redis');
 
 let io = null;
@@ -112,17 +112,28 @@ async function initSocket(server, options = {}) {
     // Bind registered event handlers from other modules
     bindHandlersToSocket(socket);
 
-    // Confirm connection to client
-    socket.emit('socket:connected', { socketId: socket.id });
-
-    // Deliver any notifications that arrived while the user was offline
-    const pending = await flushPending(userId);
-    if (pending.length > 0) {
-      logger.info(`[SOCKET] Delivering ${pending.length} pending notification(s) to user:${userId}`);
-      for (const { event, data } of pending) {
-        socket.emit(event, data);
+    let deliveringPending = false;
+    socket.on('notification:pull-pending', async () => {
+      if (deliveringPending) return;
+      deliveringPending = true;
+      try {
+        const pending = await readPending(userId);
+        await Promise.all(pending.map(async ({ id, event, data, entry }) => {
+          try {
+            const receipt = await socket.timeout(5000).emitWithAck('notification:pending', { id, event, data });
+            if (receipt?.received === true) await removePending(userId, entry);
+          } catch {
+            // Keep unacknowledged entries available for the next connection.
+          }
+        }));
+      } catch (error) {
+        logger.warn('[SOCKET] Pending notification delivery failed:', error.message);
+      } finally {
+        deliveringPending = false;
       }
-    }
+    });
+
+    socket.emit('socket:connected', { socketId: socket.id });
 
     // Error
     socket.on('error', (error) => {

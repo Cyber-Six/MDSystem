@@ -30,11 +30,12 @@ test('uses notes or a generated message and safely handles absent routing data',
   expect(content('future:event', { chatId: 4, chat: { id: 8 } }).data.chatId).toBe(4);
 });
 test.each([
-  [{ promptType: 'file' }, 'image'], [{ content_type: 'file' }, 'image'],
-  [{ text: 'Message' }, 'Message'], [{ content: 'Content' }, 'Content'], [undefined, 'New message'],
-])('formats chat message %j', (message, expected) => {
+  [{ promptType: 'file' }], [{ content_type: 'file' }],
+  [{ text: 'Take 2 tablets for the private diagnosis' }], [{ content: 'Sensitive clinical content' }], [undefined],
+])('keeps chat message content out of push previews %j', (message) => {
   const result = content('healthchat:new-message', { message, chatId: 4 });
-  expect(result.body).toContain(expected);
+  expect(result.body).toBe('You have a new message in Health Chat.');
+  expect(result.body).not.toContain(message?.text || message?.content || 'Sensitive');
   expect(result).toMatchObject({ channelId: 'health-chat', data: { chatId: 4, type: 'health-chat' } });
 });
 test.each(['healthchat:new-message', 'healthchat:ticket-approved', 'healthchat:ticket-closed', 'healthchat:ticket-rejected', 'healthchat:ticket-transferred', 'healthchat:ticket-taken-over', 'healthchat:session-extended'])('preserves chat navigation for %s with direct, nested, or absent IDs', event => {
@@ -103,5 +104,5 @@ test.each([null, 12])('removes unregistered device tokens when userId=%j', async
 });
 test('handles provider failure without rejecting the caller', async () => {
   api.sendPushNotificationsAsync.mockRejectedValue(new Error('offline'));
-  await expect(send('push-token', 'Title', 'Body')).resolves.toBeUndefined();
+  await expect(send('push-token', 'Title', 'Body')).resolves.toBe(false);
 });

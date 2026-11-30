@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { X, Plus, Loader2, CheckCircle, AlertCircle, ClipboardList, FileText, ChevronRight } from 'lucide-react';
 import * as consultationService from '../../search-patient/consultation-service';
 
@@ -15,7 +15,7 @@ const DIAGNOSIS_TYPES = [
 
 function isLikelyCode(value) {
   const trimmed = value.trim();
-  return /^[A-Z0-9]{1,3}[\dA-Z.\-]*$/i.test(trimmed) && /\d/.test(trimmed);
+  return /^[A-Z0-9]{1,3}[\dA-Z.-]*$/i.test(trimmed) && /\d/.test(trimmed);
 }
 
 const inputCls = `w-full px-2.5 py-1.5 rounded-lg text-xs

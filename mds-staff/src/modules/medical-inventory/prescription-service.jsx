@@ -68,7 +68,7 @@ const fetchBatchAvailabilityMap = async (itemIds = [], location = null) => {
 
     if (Array.isArray(response.data?.errors) && response.data.errors.length > 0) {
       // Keep partial success payload and continue instead of failing all rows.
-      console.warn('[Prescription] Partial GraphQL errors in batched supply fetch:', response.data.errors.map((error) => error.message));
+      console.warn('[Prescription] Partial GraphQL errors in batched supply fetch');
     }
 
     const data = response.data?.data || {};
@@ -177,8 +177,8 @@ export const fetchAvailableMedicineWithQuantities = async (location = null, offs
         availableQuantity: batchId ? (availabilityByBatchId.get(batchId) || 0) : 0,
       };
     });
-  } catch (err) {
-    console.error('Error fetching medicines with quantities:', err);
+  } catch {
+    console.error('Error fetching medicines with quantities');
     // Fallback to medicines without quantities
     return await fetchAvailableMedicine(location, offset, limit);
   }

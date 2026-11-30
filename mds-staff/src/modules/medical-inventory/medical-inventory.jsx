@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import { readStockTransactions, saveStockTransactions } from './inventory-history-context.jsx';
 import InventoryDashboard from './components/inventory-dashboard/inventory-dashboard';
 import MedicalItemList from './components/medical-item/medical-item-list';
 import MedicalItemDetail from './components/medical-item/medical-item-detail';
@@ -83,6 +84,7 @@ const MedicalInventory = () => {
     return readPersistedViewState(INVENTORY_SECTION_STORAGE_KEY, 'dashboard', isPersistableInventorySection);
   });
   const [directReleaseLocation, setDirectReleaseLocation] = useState(null); // Will be set based on user's allowed locations
+  const [isDirectReleaseSubmitting, setIsDirectReleaseSubmitting] = useState(false);
   const [items, setItems] = useState([]);
   const [itemsLoading, setItemsLoading] = useState(true);
   const [itemsError, setItemsError] = useState('');
@@ -90,20 +92,13 @@ const MedicalInventory = () => {
   const [batches, setBatches] = useState([]);
   const [requests, setRequests] = useState([]);
   const [isLoadingRequests, setIsLoadingRequests] = useState(false);
-  const [transactions, setTransactions] = useState(() => {
-    try {
-      const saved = localStorage.getItem('mds_inventory_transactions');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [transactions, setTransactions] = useState(readStockTransactions);
 
   const recordTransaction = useCallback((tx) => {
     setTransactions((prev) => {
       const txId = Math.max(...prev.map((t) => t.id), 0) + 1;
       const next = [{ ...tx, id: txId, issuedAt: new Date().toISOString() }, ...prev].slice(0, 200);
-      try { localStorage.setItem('mds_inventory_transactions', JSON.stringify(next)); } catch { /* ignore */ }
+      saveStockTransactions(next);
       return next;
     });
   }, []);
@@ -116,6 +111,7 @@ const MedicalInventory = () => {
 
   // Selected item for detail view
   const [selectedItem, setSelectedItem] = useState(null);
+  const itemDetailRequestRef = useRef(0);
 
   // Modals
   const [showAddItem, setShowAddItem] = useState(false);
@@ -149,10 +145,16 @@ const MedicalInventory = () => {
   const requestsLoadPromiseRef = useRef(null);
   const lastRequestsLoadAtRef = useRef(0);
 
+  const navigateToSection = useCallback((section) => {
+    itemDetailRequestRef.current += 1;
+    setSelectedItem(null);
+    setSelectedItemLoading(false);
+    setActiveSection(section);
+  }, []);
+
   useEffect(() => {
-    if (!isPersistableInventorySection(routeSection)) return;
-    setActiveSection(routeSection);
-  }, [routeSection]);
+    if (isPersistableInventorySection(routeSection)) navigateToSection(routeSection);
+  }, [navigateToSection, routeSection]);
 
   useEffect(() => {
     if (!isPersistableInventorySection(activeSection)) return;
@@ -189,8 +191,8 @@ const MedicalInventory = () => {
             patientNameCacheRef.current[id] = name;
             patientNameMap[id] = name;
           }
-        } catch (err) {
-          console.warn('Failed to batch-fetch patient names:', err.message);
+        } catch {
+          console.warn('Failed to batch-fetch patient names');
           for (const id of uncachedIds) {
             patientNameMap[id] = patientNameMap[id] ?? `Patient #${id}`;
           }
@@ -319,25 +321,29 @@ const MedicalInventory = () => {
   /* ── Handlers ───────────────────────────────────────────────────────── */
 
   const handleSelectItem = async (item) => {
+    const requestId = ++itemDetailRequestRef.current;
     setSelectedItem(item);
     setActiveSection('detail');
     setSelectedItemLoading(true);
     try {
       const fresh = await fetchMedicalItem(item.id);
-      if (fresh) {
+      if (requestId === itemDetailRequestRef.current && fresh) {
         setItems((prev) => prev.map((i) => i.id === fresh.id ? { ...i, ...fresh } : i));
         setSelectedItem(fresh);
       }
     } catch (err) {
-      setError(err.message || 'Failed to load item details.');
+      if (requestId === itemDetailRequestRef.current) {
+        setError(err.message || 'Failed to load item details.');
+      }
     } finally {
-      setSelectedItemLoading(false);
+      if (requestId === itemDetailRequestRef.current) {
+        setSelectedItemLoading(false);
+      }
     }
   };
 
   const handleBackToList = () => {
-    setSelectedItem(null);
-    setActiveSection('items');
+    navigateToSection('items');
   };
 
   const handleAddItem = async (newItem) => {
@@ -362,7 +368,7 @@ const MedicalInventory = () => {
     const updated = await updateMedicalItem(editingItem.id, {
       item_name: updatedData.item_name,
       category: updatedData.category,
-      description: updatedData.description || null,
+      description: updatedData.description,
     });
     setItems((prev) => prev.map((i) => i.id === updated.id ? { ...i, ...updated } : i));
     if (selectedItem?.id === updated.id) {
@@ -382,15 +388,14 @@ const MedicalInventory = () => {
     await deleteMedicalItem(itemId);
     setItems((prev) => prev.filter((i) => i.id !== itemId));
     if (selectedItem?.id === itemId) {
-      setSelectedItem(null);
-      setActiveSection('items');
+      navigateToSection('items');
     }
     setShowDeleteConfirm(false);
     setDeletingItem(null);
     showSuccess('Item Deleted', 'Item deleted successfully.');
   };
 
-  const handleAddSupply = async (batch) => {
+  const handleAddSupply = async (batch, { saveAnother = false } = {}) => {
     let created;
 
     if (batch.isMedicine) {
@@ -433,14 +438,18 @@ const MedicalInventory = () => {
 
     await refreshInventoryItems();
 
+    if (saveAnother) return;
+
     setShowAddSupply(false);
     setSupplyContext(null);
     showSuccess('Inventory Updated', 'Inventory updated successfully.', `Batch ${created.batchNumber} received (${batch.quantity} units).`);
   };
 
-  const handleSplit = async ({ sourceBatchId, quantity, toClinic, notes }) => {
+  const handleSplit = async ({ sourceBatchId, medicalItemId, quantity, toClinic, notes }) => {
     try {
-      const source = batches.find((b) => String(b.id) === String(sourceBatchId));
+      const source = batches.find((b) =>
+        String(b.id) === String(sourceBatchId) && String(b.medicalItemId) === String(medicalItemId)
+      );
       if (!source) {
         setError('Source batch not found.');
         return;
@@ -583,7 +592,7 @@ const MedicalInventory = () => {
       // Auto-cancel stale requests on the backend (fire-and-forget)
       staleRequestIds.forEach(id => {
         setMedicineRequestStatus(id, 'Cancelled', 'Auto-cancelled: not picked up within 7 days')
-          .catch(err => console.warn('Auto-cancel backend call failed for request', id, err));
+          .catch(() => console.warn('Auto-cancel backend call failed'));
       });
       } catch (err) {
         setError(err.message || 'Failed to load medicine requests.');
@@ -611,7 +620,6 @@ const MedicalInventory = () => {
 
   // Handle new medicine request from patient (real-time via socket)
   const handleNewMedicineRequest = useCallback(async (data) => {
-    console.log('🔔 New medicine request received:', data);
     
     try {
       // Fetch the full request details
@@ -636,8 +644,8 @@ const MedicalInventory = () => {
         // Notification will be handled by the notification context which listens
         // to the 'medicine:request:new' event socket directly, so no need for modal here
       }
-    } catch (err) {
-      console.error('Failed to load new request details:', err);
+    } catch {
+      console.error('Failed to load new request details');
       // Still reload all requests as fallback
       loadAllMedicineRequests({ force: true });
     }
@@ -646,7 +654,6 @@ const MedicalInventory = () => {
   // Handle real-time status changes (e.g., patient cancels a request)
   // Updates local state immediately so reservation calculations stay accurate
   const handleRequestStatusChange = useCallback(async (data) => {
-    console.log('🔔 Request status changed:', data);
     const { requestId, status } = data || {};
     if (!requestId) return;
 
@@ -716,85 +723,77 @@ const MedicalInventory = () => {
     }
   };
 
-  const handleAdjust = async ({ batchId, type, quantity, reason }) => {
-    try {
-      const source = batches.find((b) => String(b.id) === String(batchId));
-      if (!source) {
-        setError('Source batch not found.');
-        return;
-      }
-
-      const sourceItem = items.find((i) => String(i.id) === String(source.medicalItemId));
-      const isMedicine = sourceItem?.category?.toLowerCase() === 'medicine';
-
-      if (type === 'add') {
-        // ADD: apply the full increase to the source record directly.
-        // Even when computeItemStats has merged multiple DB records into one UI row,
-        // adding `quantity` to the individual record's actual value correctly raises
-        // the visible total by exactly `quantity`.
-        const rawCurrentQty = source?.currentQuantity ?? source?.availableQuantity ?? 0;
-        const computedNewQuantity = rawCurrentQty + quantity;
-        if (isMedicine) {
-          await updateMedicineBatch(batchId, { currentQuantity: computedNewQuantity, notes: reason });
-        } else {
-          await updateSupplyBatch(batchId, { currentQuantity: computedNewQuantity, notes: reason });
-        }
-      } else {
-        // SUBTRACT: a single merged UI row may represent multiple DB records sharing the
-        // same batchNumber+location. Draining only the first record can underflow when it
-        // holds fewer units than the requested quantity, leaving sibling records untouched
-        // and making only a partial subtraction. Distribute the removal across all siblings
-        // (largest-first) until the full requested quantity is consumed — mirroring the
-        // split transfer logic in handleSplit.
-        const siblings = batches
-          .filter((b) =>
-            b.batchNumber === source.batchNumber &&
-            b.location === source.location &&
-            String(b.medicalItemId) === String(source.medicalItemId)
-          )
-          .sort((a, b) =>
-            (b.availableQuantity ?? b.currentQuantity ?? 0) - (a.availableQuantity ?? a.currentQuantity ?? 0)
-          );
-
-        let remaining = quantity;
-        for (const sibling of siblings) {
-          if (remaining <= 0) break;
-          const siblingQty = sibling.availableQuantity ?? sibling.currentQuantity ?? 0;
-          const take = Math.min(siblingQty, remaining);
-          if (take <= 0) continue;
-          const newSiblingQty = siblingQty - take;
-          if (isMedicine) {
-            await updateMedicineBatch(sibling.id, { currentQuantity: newSiblingQty, notes: reason });
-          } else {
-            await updateSupplyBatch(sibling.id, { currentQuantity: newSiblingQty, notes: reason });
-          }
-          remaining -= take;
-        }
-      }
-
-      // Reload all batches from the backend so merged totals are accurate.
-      // A local-only update is unreliable when there are multiple split records
-      // for the same batch+location in the database.
-      const delta = type === 'add' ? quantity : -quantity;
-      recordTransaction({
-        patientId: null, patientName: null,
-        action: type === 'add' ? 'adjust_add' : 'adjust_minus',
-        quantity: delta, issuedBy: 101, issuedByName: 'Current User',
-        notes: reason,
-        itemId: source?.medicalItemId, batchNumber: source?.batchNumber || '',
-      });
-      await refreshInventoryItems();
-      setShowAdjustStock(false);
-      setAdjustContext(null);
-      showSuccess('Inventory Updated', 'Inventory updated successfully.', `Stock ${type === 'add' ? 'increased' : 'decreased'} by ${quantity} units.`);
-    } catch (err) {
-      setError(err.message || 'Failed to adjust stock');
+  const handleAdjust = async ({ batchId, medicalItemId, type, quantity, reason }) => {
+    const selectedBatch = adjustContext?.batch;
+    const sourceItem = items.find((item) => String(item.id) === String(medicalItemId));
+    if (!selectedBatch || !sourceItem || String(selectedBatch.id) !== String(batchId) || String(selectedBatch.medicalItemId) !== String(medicalItemId)) {
+      throw new Error('Source batch not found.');
     }
+
+    const isMedicine = sourceItem.category?.toLowerCase() === 'medicine';
+    const updateBatch = isMedicine ? updateMedicineBatch : updateSupplyBatch;
+
+    if (type === 'add') {
+      const source = batches.find((b) =>
+        String(b.id) === String(batchId) && String(b.medicalItemId) === String(medicalItemId)
+      );
+      if (!source) {
+        throw new Error('Source batch not found.');
+      }
+      const currentQuantity = Number(source.availableQuantity ?? source.currentQuantity ?? 0) + quantity;
+      await updateBatch(source.id, { currentQuantity, notes: reason });
+    } else {
+      // One displayed lot can contain several batches. Read the clinic's current
+      // stock before changing any of them.
+      const fetchBatches = isMedicine ? fetchMedicineBatches : fetchSupplyBatches;
+      const siblings = new Map();
+      const pageSize = 50;
+      for (let offset = 0; ; offset += pageSize) {
+        const page = await fetchBatches(Number(medicalItemId), selectedBatch.location, true, offset, pageSize);
+        for (const batch of page) {
+          if (batch.batchNumber === selectedBatch.batchNumber) {
+            siblings.set(String(batch.id), {
+              id: batch.id,
+              quantity: Number(batch.availableQuantity ?? batch.currentQuantity ?? 0),
+            });
+          }
+        }
+        if (page.length < pageSize) break;
+      }
+
+      const lotBatches = [...siblings.values()].sort((a, b) => b.quantity - a.quantity);
+      const available = lotBatches.reduce((total, batch) => total + batch.quantity, 0);
+      if (quantity > available) {
+        setAdjustContext({ batch: { ...selectedBatch, currentQuantity: available } });
+        throw new Error(`Only ${available} units are currently available. Review the removal quantity.`);
+      }
+
+      let remaining = quantity;
+      for (const batch of lotBatches) {
+        if (remaining <= 0) break;
+        const take = Math.min(batch.quantity, remaining);
+        if (take <= 0) continue;
+        await updateBatch(batch.id, { currentQuantity: batch.quantity - take, notes: reason });
+        remaining -= take;
+      }
+    }
+
+    recordTransaction({
+      patientId: null, patientName: null,
+      action: type === 'add' ? 'adjust_add' : 'adjust_minus',
+      quantity: type === 'add' ? quantity : -quantity,
+      issuedBy: 101, issuedByName: 'Current User',
+      notes: reason,
+      itemId: selectedBatch.medicalItemId, batchNumber: selectedBatch.batchNumber,
+    });
+    await refreshInventoryItems();
+    setShowAdjustStock(false);
+    setAdjustContext(null);
+    showSuccess('Inventory Updated', 'Inventory updated successfully.', `Stock ${type === 'add' ? 'increased' : 'decreased'} by ${quantity} units.`);
   };
 
   const handleDispense = async ({ request, quantity, allocation, notes }) => {
     const requestId = request?.id;
-    console.log('🔵 handleDispense called:', { requestId, quantity, allocation });
     
     if (!requestId) {
       console.error('❌ Missing requestId in dispense request');
@@ -814,11 +813,12 @@ const MedicalInventory = () => {
       }
 
       const totalQty = itemsPayload.reduce((sum, item) => sum + item.quantity, 0);
+      const dispenseNotes = notes?.trim() ? notes : undefined;
       const prescriptionResult = await issuePrescription({
         patientId: Number(request.patientId),
         requestId: requestId,
         items: itemsPayload,
-        notes: notes || `Dispensed for request #${requestId}`,
+        ...(dispenseNotes && { notes: dispenseNotes }),
       });
 
       // Decrement batches locally after backend mutation succeeds
@@ -854,7 +854,7 @@ const MedicalInventory = () => {
           ? {
               ...r,
               status: 'Completed',
-              notes: notes || r.notes,
+              notes: dispenseNotes ?? r.notes,
               approvedQuantities: null,
               approvedBatchIds: null,
               items: (r.items || []).map((item, idx) => ({
@@ -876,7 +876,7 @@ const MedicalInventory = () => {
         issuedBy: prescriptionResult?.issuedBy || 101,
         issuedByName: 'Current User',
         issuedAt: prescriptionResult?.issuedAt || new Date().toISOString(),
-        notes: notes || `Dispensed for: ${req?.purpose || 'N/A'}`,
+        notes: dispenseNotes || `Dispensed for: ${req?.purpose || 'N/A'}`,
         itemName: req?.items?.[0]?.itemName || '',
         batchNumber: (allocation || []).map((a) => batches.find((b) => b.id === a.id)?.batchNumber).filter(Boolean).join(', '),
       }, ...transactions]);
@@ -887,7 +887,7 @@ const MedicalInventory = () => {
       setDispenseContext(null);
       showSuccess('Inventory Updated', 'Inventory updated successfully.', `Dispensed ${totalQty} units to ${req?.patientName || 'patient'} (Transaction #${txId}).`);
     } catch (err) {
-      console.error('❌ Dispense mutation failed:', err);
+      console.error('❌ Dispense mutation failed');
       setError(err.message || 'Failed to dispense medicine. Please try again.');
     }
   };
@@ -925,8 +925,8 @@ const MedicalInventory = () => {
 
     try {
       await setMedicineRequestStatus(requestId, 'Cancelled', 'Cancelled by staff');
-    } catch (err) {
-      console.warn('Failed to cancel request on backend:', err);
+    } catch {
+      console.warn('Failed to cancel request on backend');
       // Revert optimistic update if backend call fails
       if (prevApprovalData?.quantities) {
         saveApprovalToStorage(requestId, prevApprovalData.quantities);
@@ -993,7 +993,7 @@ const MedicalInventory = () => {
       setActionType(null);
     } catch (err) {
       setError(err.message || `Failed to ${actionType} medicine request.`);
-      console.error(`Error ${actionType}ing medicine request:`, err);
+      console.error(`Error ${actionType}ing medicine request`);
     }
   };
 
@@ -1101,7 +1101,7 @@ const MedicalInventory = () => {
             {sections.map((s) => (
               <button
                 key={s.key}
-                onClick={() => { setActiveSection(s.key); if (s.key !== 'detail') setSelectedItem(null); }}
+                onClick={() => navigateToSection(s.key)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
                   activeSection === s.key || (s.key === 'items' && activeSection === 'detail')
                     ? 'bg-primary-500 text-white shadow-sm'
@@ -1128,7 +1128,7 @@ const MedicalInventory = () => {
           transactions={transactions}
           allowedLocations={allowedLocationsList}
           loading={itemsLoading}
-          onNavigate={(section) => setActiveSection(section)}
+          onNavigate={navigateToSection}
           onSelectItem={handleSelectItem}
         />
       )}
@@ -1198,6 +1198,7 @@ const MedicalInventory = () => {
                     <select
                       value={directReleaseLocation || ''}
                       onChange={(e) => setDirectReleaseLocation(e.target.value)}
+                      disabled={isDirectReleaseSubmitting}
                       className="px-2 py-0.5 border border-neutral-200 dark:border-neutral-600 rounded-md bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white text-xs"
                     >
                       {allowedLocationsList.map((loc) => (
@@ -1210,7 +1211,10 @@ const MedicalInventory = () => {
                 </div>
 
                 <DirectRelease
+                  key={directReleaseLocation}
                   location={directReleaseLocation}
+                  isReleasing={isDirectReleaseSubmitting}
+                  onReleasingChange={setIsDirectReleaseSubmitting}
                   allRequests={requests}
                   onRelease={async (result) => {
                     await refreshInventoryItems();

@@ -4,11 +4,17 @@ import { axiosRequest } from '../packages-core-adapter';
 import {
   approveDocument, archiveDocument, cancelDocument, downloadGeneratedDocumentBlob,
   getGeneratedDocuments, getRequiredDocuments, recordDocument, rejectDocument,
-  requestDocument, viewDocumentFile, viewGeneratedDocumentBlob,
+  requestDocument, createCustomDocumentRequest, viewDocumentFile, viewGeneratedDocumentBlob,
 } from './document-service';
 
 describe('staff document service', () => {
   beforeEach(() => jest.clearAllMocks());
+
+  test('creates a custom label and request for the selected patient', async () => {
+    axiosRequest.post.mockResolvedValueOnce({ data: { success: true, documentId: 12, submissionId: 21 } });
+    await expect(createCustomDocumentRequest(7, 'Lab report', 'Recent results')).resolves.toMatchObject({ documentId: 12, submissionId: 21 });
+    expect(axiosRequest.post).toHaveBeenCalledWith('/documents/required/custom', { patientId: 7, label: 'Lab report', notes: 'Recent results' });
+  });
 
   test('gets required/generated documents and surfaces failed responses', async () => {
     axiosRequest.get.mockResolvedValueOnce({ data: { success: true, documents: [{ id: 'required' }] } });

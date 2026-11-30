@@ -1,18 +1,22 @@
 import { logout } from '../packages-core-adapter';
+import { clearPatientRecordFormDrafts } from '../modules/record-forms/record-form-draft-storage';
 
 const INACTIVE_REACTIVATION_LOCK_LEGACY_KEY = 'patient_inactive_reactivation_lock';
 
 export const clearPatientSessionArtifacts = () => {
   localStorage.removeItem('econsultation_session_id');
   sessionStorage.removeItem('econsultation_initialized');
+  sessionStorage.removeItem('patient_notifications');
   localStorage.removeItem('patient_role');
   localStorage.removeItem('patient_email');
   localStorage.removeItem(INACTIVE_REACTIVATION_LOCK_LEGACY_KEY);
+  clearPatientRecordFormDrafts();
 
   try {
     const refreshToken = localStorage.getItem('patient_refreshToken') || '';
     const [userId] = refreshToken.split(':');
     if (userId) {
+      sessionStorage.removeItem(`patient_notifications:${userId}`);
       localStorage.removeItem(`${INACTIVE_REACTIVATION_LOCK_LEGACY_KEY}:${userId}`);
     }
   } catch {

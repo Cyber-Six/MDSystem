@@ -63,6 +63,14 @@ export const generatePrescription = async (patientId, data, options = {}) => {
   return response.data;
 };
 
+export const attachGeneratedDocumentToChat = async (chatId, documentId) => {
+  const response = await axiosRequest.post(`/documents/healthchat/${chatId}/attach/${documentId}`);
+  if (!response.data?.success || !response.data?.healthChatAttachment) {
+    throw new Error('Failed to attach document to this chat.');
+  }
+  return response.data.healthChatAttachment;
+};
+
 /**
  * Download a generated document as a Blob.
  * @param {number} documentId

@@ -11,16 +11,29 @@ import {
   getTicketMessages,
   createTicket,
   sendMessage,
+  createMessageRequestId,
   closeTicket,
   extendSession
 } from './health-chat-service';
 import { useHealthChatSocket } from './hooks/use-health-chat-socket';
 
+const compareChatMessages = (left, right) => {
+  const parseOrder = message => {
+    const match = String(message.cursor || '').match(/^(.+)\|(\d+)$/);
+    if (!match) return [new Date(message.stamp).getTime(), 0, Number(message.id) || 0];
+    const fraction = match[1].match(/\.(\d+)/)?.[1] || '';
+    return [Date.parse(match[1]), Number(fraction.padEnd(6, '0').slice(3, 6)), Number(match[2])];
+  };
+  const a = parseOrder(left);
+  const b = parseOrder(right);
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+};
+
 const HealthChat = () => {
   const navigate = useNavigate();
   const [ticket, setTicket] = useState(null);
   const [messages, setMessages] = useState([]);
-  const [previousTickets, setPreviousTickets] = useState([]);
+  const [, setPreviousTickets] = useState([]);
   const [inputValue, setInputValue] = useState('');
   const [attachedFile, setAttachedFile] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -32,26 +45,73 @@ const HealthChat = () => {
   const [ticketPurpose, setTicketPurpose] = useState('');
   const [showCloseModal, setShowCloseModal]       = useState(false);
   const [isExtendingSession, setIsExtendingSession] = useState(false);
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [isLoadingOlderMessages, setIsLoadingOlderMessages] = useState(false);
+  const olderMessagesCursorRef = useRef(null);
+  const activeMessagesChatIdRef = useRef(null);
+  const messagesRequestSequenceRef = useRef(0);
+  const messagesChatGenerationRef = useRef(0);
 
   const messagesEndRef = useRef(null);
   const previousConversationEndRef = useRef(null);
   const inputRef = useRef(null);
   const hasInitialized = useRef(false);
   const pendingBottomSnapRef = useRef(true);
+  const skipNextAutoScrollRef = useRef(false);
+  const pendingMessageRequestsRef = useRef({});
 
   // Load messages for a ticket (defined early for use in callbacks)
   const loadMessages = useCallback(async (chatId, { snapToBottom = true } = {}) => {
     try {
+      if (String(activeMessagesChatIdRef.current) !== String(chatId)) {
+        messagesChatGenerationRef.current += 1;
+        activeMessagesChatIdRef.current = String(chatId);
+        setMessages([]);
+        olderMessagesCursorRef.current = null;
+        setIsLoadingOlderMessages(false);
+      }
+      const requestSequence = ++messagesRequestSequenceRef.current;
       if (snapToBottom) {
         pendingBottomSnapRef.current = true;
       }
       const fetchedMessages = await getTicketMessages(chatId);
-      setMessages(fetchedMessages || []);
+      if (activeMessagesChatIdRef.current !== String(chatId) || requestSequence !== messagesRequestSequenceRef.current) return;
+      setMessages(previous => {
+        const byId = new Map(previous.map(message => [String(message.id), message]));
+        for (const message of fetchedMessages || []) byId.set(String(message.id), message);
+        return [...byId.values()].sort(compareChatMessages);
+      });
+      setHasOlderMessages((fetchedMessages || []).length === 50);
+      if (!olderMessagesCursorRef.current) olderMessagesCursorRef.current = fetchedMessages?.[0]?.cursor || null;
     } catch (err) {
       console.error('[HealthChat] Failed to load messages:', err);
       setError('Failed to load messages.');
     }
   }, []);
+
+  const loadOlderMessages = useCallback(async () => {
+    if (!ticket?.id || isLoadingOlderMessages || !hasOlderMessages) return;
+    const sequence = messagesChatGenerationRef.current;
+    setIsLoadingOlderMessages(true);
+    try {
+      const before = olderMessagesCursorRef.current || messages[0]?.cursor;
+      if (!before) return;
+      const older = await getTicketMessages(ticket.id, before, 50);
+      if (activeMessagesChatIdRef.current !== String(ticket.id) || sequence !== messagesChatGenerationRef.current) return;
+      skipNextAutoScrollRef.current = true;
+      setMessages(prev => {
+        const byId = new Map(prev.map(message => [String(message.id), message]));
+        for (const message of older || []) byId.set(String(message.id), message);
+        return [...byId.values()].sort(compareChatMessages);
+      });
+      setHasOlderMessages((older || []).length === 50);
+      olderMessagesCursorRef.current = older?.[0]?.cursor || before;
+    } catch {
+      if (sequence === messagesChatGenerationRef.current) setError('Failed to load older messages.');
+    } finally {
+      if (sequence === messagesChatGenerationRef.current) setIsLoadingOlderMessages(false);
+    }
+  }, [ticket?.id, isLoadingOlderMessages, hasOlderMessages, messages]);
 
   const appendMessageIfMissing = useCallback((nextMessage) => {
     if (!nextMessage) return;
@@ -61,7 +121,7 @@ const HealthChat = () => {
       if (nextId && prev.some(msg => String(msg.id) === nextId)) {
         return prev;
       }
-      return [...prev, nextMessage];
+      return [...prev, nextMessage].sort(compareChatMessages);
     });
   }, []);
 
@@ -161,6 +221,10 @@ const HealthChat = () => {
   }, []);
 
   useEffect(() => {
+    if (skipNextAutoScrollRef.current) {
+      skipNextAutoScrollRef.current = false;
+      return;
+    }
     const behavior = pendingBottomSnapRef.current ? 'auto' : 'smooth';
     pendingBottomSnapRef.current = false;
     scrollToBottom(behavior);
@@ -172,12 +236,6 @@ const HealthChat = () => {
       previousConversationEndRef.current?.scrollIntoView({ behavior: 'auto' });
     }
   }, [messages, ticket]);
-
-  useEffect(() => {
-    if (hasInitialized.current) return;
-    hasInitialized.current = true;
-    initializeHealthChat();
-  }, []);
 
   // Poll for ticket status when pending (fallback for socket disconnection)
   useEffect(() => {
@@ -253,7 +311,7 @@ const HealthChat = () => {
     };
   }, [ticket?.id, ticket?.status, isSocketConnected, socketError, loadMessages]);
 
-  async function initializeHealthChat() {
+  const initializeHealthChat = useCallback(async () => {
     try {
       setIsInitializing(true);
       setConnectionStatus('checking');
@@ -279,13 +337,19 @@ const HealthChat = () => {
 
       // If no active and no previous tickets, just show empty state
       setConnectionStatus('connected');
-    } catch (err) {
+    } catch {
       setError('Failed to load health chat. Please try again.');
       setConnectionStatus('error');
     } finally {
       setIsInitializing(false);
     }
-  }
+  }, [loadMessages]);
+
+  useEffect(() => {
+    if (hasInitialized.current) return;
+    hasInitialized.current = true;
+    initializeHealthChat();
+  }, [initializeHealthChat]);
 
   // Refresh messages (manual refresh via HTTP when sockets fail)
   async function refreshMessages() {
@@ -293,7 +357,7 @@ const HealthChat = () => {
     try {
       setError(null);
       await loadMessages(ticket.id);
-    } catch (err) {
+    } catch {
       setError('Failed to refresh messages. Please try again.');
     }
   }
@@ -349,30 +413,45 @@ const HealthChat = () => {
       setError(null);
       emitTyping(false);
       if (hasFile) {
-        const result = await sendMessage(ticket.id, null, attachedFile.fileId, 'file');
-        if (result.success && result.message) {
+        const signature = JSON.stringify([ticket.id, 'file', attachedFile.fileId]);
+        const pending = pendingMessageRequestsRef.current.file;
+        const requestId = pending?.signature === signature ? pending.id : createMessageRequestId();
+        pendingMessageRequestsRef.current.file = { signature, id: requestId };
+        const result = await sendMessage(ticket.id, null, attachedFile.fileId, 'file', requestId);
+        if (result.success && result.message && activeMessagesChatIdRef.current === String(ticket.id)) {
           appendMessageIfMissing(result.message);
+          delete pendingMessageRequestsRef.current.file;
           setAttachedFile(null);
         }
       }
       if (hasText) {
-        const result = await sendMessage(ticket.id, inputValue.trim(), null, 'text');
-        if (result.success && result.message) {
+        const messageText = inputValue.trim();
+        const signature = JSON.stringify([ticket.id, 'text', messageText]);
+        const pending = pendingMessageRequestsRef.current.text;
+        const requestId = pending?.signature === signature ? pending.id : createMessageRequestId();
+        pendingMessageRequestsRef.current.text = { signature, id: requestId };
+        const result = await sendMessage(ticket.id, messageText, null, 'text', requestId);
+        if (result.success && result.message && activeMessagesChatIdRef.current === String(ticket.id)) {
           appendMessageIfMissing(result.message);
+          delete pendingMessageRequestsRef.current.text;
           setInputValue('');
         }
       }
       // Recalculate expiresAt client-side: expiry resets from now (3 days of inactivity)
-      const newExpiry = new Date();
-      newExpiry.setDate(newExpiry.getDate() + 3);
-      setTicket(prev => prev ? { ...prev, expiresAt: newExpiry.toISOString() } : null);
-    } catch (err) {
-      // If the session expired server-side, update local state so the UI freezes
-      if (err.message && /expired/i.test(err.message)) {
-        setTicket(prev => prev ? { ...prev, status: 'Expired' } : null);
-        if (ticket?.id) loadMessages(ticket.id);
+      if (activeMessagesChatIdRef.current === String(ticket.id)) {
+        const newExpiry = new Date();
+        newExpiry.setDate(newExpiry.getDate() + 3);
+        setTicket(prev => prev ? { ...prev, expiresAt: newExpiry.toISOString() } : null);
       }
-      setError(err.message || 'Failed to send message.');
+    } catch (err) {
+      if (activeMessagesChatIdRef.current === String(ticket.id)) {
+        // If the session expired server-side, update local state so the UI freezes
+        if (err.message && /expired/i.test(err.message)) {
+          setTicket(prev => prev ? { ...prev, status: 'Expired' } : null);
+          if (ticket?.id) loadMessages(ticket.id);
+        }
+        setError(err.message || 'Failed to send message.');
+      }
     } finally {
       setIsLoading(false);
       // Refocus input after sending so user can continue typing
@@ -474,7 +553,7 @@ const HealthChat = () => {
   const shouldShowCreateForm = !isInitializing && (!ticket || ['Closed', 'Expired'].includes(ticket?.status));
 
   return (
-    <div className="max-w-2xl mx-auto px-4 font-sans">
+    <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 font-sans">
 
       {/* ── Page Header ── */}
       <div className="relative rounded-2xl overflow-hidden mb-6 bg-primary-500">
@@ -715,7 +794,7 @@ const HealthChat = () => {
             />
 
             {/* Chat Interface */}
-            <div className="h-[600px] rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-700 shadow-lg bg-white dark:bg-neutral-900">
+            <div className="h-[68vh] max-h-[760px] min-h-[420px] rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-700 shadow-lg bg-white dark:bg-neutral-900">
               <ChatBox
                 messages={messages}
                 isLoading={isLoading}
@@ -735,6 +814,9 @@ const HealthChat = () => {
                 formatTime={formatTime}
                 onRetry={initializeHealthChat}
                 onRefresh={refreshMessages}
+                onLoadOlderMessages={loadOlderMessages}
+                hasOlderMessages={hasOlderMessages}
+                isLoadingOlderMessages={isLoadingOlderMessages}
                 ticketStatus={ticket.status}
                 ticketPurpose={ticket.purpose}
                 ticketCreatedAt={ticket.session_start}

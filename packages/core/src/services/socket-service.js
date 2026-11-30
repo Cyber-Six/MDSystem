@@ -227,7 +227,35 @@ export const createSocketService = ({
    */
   const getSocket = () => socket;
 
+  // Call after registering notification listeners. A reconnect reuses those listeners.
+  const receivePendingNotifications = () => {
+    const received = new Map();
+    on('notification:pending', async ({ id, event, data }, ack) => {
+      const handlers = socket?.listeners(event) ?? [];
+      if (!handlers.length || typeof ack !== 'function') return;
+      if (!received.has(id)) {
+        received.set(id, Promise.all(handlers.map(handler => Promise.resolve().then(() => handler(data, { notificationId: id })))));
+      }
+
+      try {
+        const results = await received.get(id);
+        if (results.includes(false)) {
+          received.delete(id);
+          return;
+        }
+        ack({ received: true });
+        if (received.size > 500) received.delete(received.keys().next().value);
+      } catch {
+        received.delete(id);
+      }
+    });
+    const pull = () => emit('notification:pull-pending', {});
+    on('socket:connected', pull);
+    pull();
+  };
+
   return {
+    receivePendingNotifications,
     connect,
     disconnect,
     on,

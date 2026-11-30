@@ -46,26 +46,16 @@ const EmployeeOBGYNEForm = ({ data, onChange, fieldErrors = {}, onClearFieldErro
         {/* Last Menstrual Period */}
         <div className="mb-6">
           <label className="form-label">
-            WHEN WAS YOUR LAST MENSTRUAL PERIOD?
+            WHEN WAS YOUR LAST MENSTRUAL PERIOD? <span className="text-error-500">*</span>
           </label>
           <p className="text-xs text-secondary-500 mb-2">(Kailan ang unang araw ng huling regla?)</p>
           <Input
             type="date"
+            required
             placeholder="mm/dd/yyyy"
             value={data.lastMenstrualPeriod || ''}
             onChange={(e) => handleChange('lastMenstrualPeriod', e.target.value)}
             error={fieldErrors.lastMenstrualPeriod}
-          />
-        </div>
-
-        {/* Menarche Year/Age */}
-        <div className="mb-6">
-          <label className="form-label">Menarche Year / Age</label>
-          <p className="text-xs text-secondary-500 mb-2">(Pinaka-unang regla)</p>
-          <Input
-            placeholder="Your answer"
-            value={data.menarcheYearAge || ''}
-            onChange={(e) => handleChange('menarcheYearAge', e.target.value)}
           />
         </div>
 
@@ -77,16 +67,6 @@ const EmployeeOBGYNEForm = ({ data, onChange, fieldErrors = {}, onClearFieldErro
             placeholder="Your answer"
             value={data.menstruationDuration || ''}
             onChange={(e) => handleChange('menstruationDuration', e.target.value)}
-          />
-        </div>
-
-        {/* Pads Per Day */}
-        <div className="mb-6">
-          <label className="form-label">How many pad/s per day</label>
-          <Input
-            placeholder="Your answer"
-            value={data.padsPerDay || ''}
-            onChange={(e) => handleChange('padsPerDay', e.target.value)}
           />
         </div>
 

@@ -1,6 +1,6 @@
 const logger = require('../../utils/logger');
 const { registerHandlers } = require('./socket-events');
-const { isMedicalPermitted, getStaffBranch, permissions: permKeys } = require('../../services/authorization/permit');
+const { isMedicalPermitted, getStaffBranch, getAuthorizedInventoryLocations, permissions: permKeys } = require('../../services/authorization/permit');
 
 /**
  * Maps a MedicalPersonnel.designation value to the slotScheduler.location
@@ -23,7 +23,8 @@ const BRANCH_TO_LOCATIONS = {
 const branchToSet = (branch) => {
   if (branch === 'Manila') return new Set(['Manila']);
   if (branch === 'QuezonCity') return new Set(['QuezonCity']);
-  return new Set(['Manila', 'QuezonCity']);
+  if (branch === 'Both') return new Set(['Manila', 'QuezonCity']);
+  return new Set();
 };
 
 const setToBranch = (branchSet) => {
@@ -41,7 +42,7 @@ const intersectBranches = (...branches) => {
   let intersection = branchToSet(first);
 
   for (const branch of rest) {
-    const branchSet = branchToSet(branch || 'Both');
+    const branchSet = branchToSet(branch);
     intersection = new Set([...intersection].filter((item) => branchSet.has(item)));
   }
 
@@ -108,10 +109,15 @@ const notificationHandlers = {
    */
   'notification:join-branch': async (socket, _data, ack) => {
     try {
+      if (socket.userRole !== 'medical') {
+        if (typeof ack === 'function') ack({ error: 'UNAUTHORIZED' });
+        return;
+      }
+
       // Use MedicalPersonnel.designation — the authoritative branch field for staff.
       // getUserBranch() queries UsersPersonal.branch (a patient-centric table that may
       // not be set for staff, causing them to default to 'Both' and receive all branches).
-      const branch = await getStaffBranch(socket.userId);
+      const branch = await getStaffBranch(socket.userId, null);
 
       if (!branch) {
         logger.warn(`[NOTIF-EVENTS] No branch found for user:${socket.userId}`);
@@ -119,12 +125,12 @@ const notificationHandlers = {
         return;
       }
 
-      const locations = BRANCH_TO_LOCATIONS[branch] || [branch];
+      const locations = BRANCH_TO_LOCATIONS[branch] || [];
 
       // Check module permissions in parallel (isMedicalPermitted already bypasses for admins)
-      const [appointmentPerm, inventoryPerm, healthChatPerm, pendingPerm, adminPerm] = await Promise.all([
+      const [appointmentPerm, inventoryLocations, healthChatPerm, pendingPerm, adminPerm] = await Promise.all([
         isMedicalPermitted(socket.userId, permKeys.appointment_allow_view_records),
-        isMedicalPermitted(socket.userId, permKeys.inventory_allow_view),
+        getAuthorizedInventoryLocations(socket.userId, permKeys.inventory_allow_view),
         isMedicalPermitted(socket.userId, permKeys.health_chat_allow_access),
         isMedicalPermitted(socket.userId, permKeys.emr_allow_approval),
         isMedicalPermitted(socket.userId, permKeys.is_admin),
@@ -132,22 +138,27 @@ const notificationHandlers = {
 
       const joinedRooms = [];
 
+      const appointmentScope = appointmentPerm.permitted && intersectBranches(branch, adminPerm.permitted ? 'Both' : appointmentPerm.branch);
+      const recordScope = pendingPerm.permitted && intersectBranches(branch, adminPerm.permitted ? 'Both' : pendingPerm.branch);
+      const appointmentLocations = BRANCH_TO_LOCATIONS[appointmentScope] || [];
+      const recordLocations = BRANCH_TO_LOCATIONS[recordScope] || [];
+
       for (const loc of locations) {
         // Join appointment notification room only if staff has appointment permission for this branch
         // isMedicalPermitted already validates the branch scope within the permission
-        if (appointmentPerm.permitted) {
+        if (appointmentLocations.includes(loc)) {
           socket.join(`branch:${loc}:appointments`);
           joinedRooms.push(`branch:${loc}:appointments`);
         }
 
         // Join inventory/medicine request room only if staff has inventory view permission
-        if (inventoryPerm.permitted) {
-          socket.join(`branch:${loc}:inventory`);
+        if (inventoryLocations.includes(loc)) {
+          await socket.join(`branch:${loc}:inventory`);
           joinedRooms.push(`branch:${loc}:inventory`);
         }
 
         // Join records room for pending/update-ticket events
-        if (pendingPerm.permitted) {
+        if (recordLocations.includes(loc)) {
           socket.join(`branch:${loc}:records`);
           joinedRooms.push(`branch:${loc}:records`);
         }
@@ -175,17 +186,22 @@ const notificationHandlers = {
       // Patient branch can be 'Manila', 'QuezonCity', or 'Both'. Staff must join
       // the rooms corresponding to their own branch scope plus 'Both' so that
       // patients assigned to 'Both' always reach an authorized staff member.
-      if (socket.userRole === 'medical' && pendingPerm.permitted) {
+      if (recordScope && recordLocations.length) {
         // Build the set of branch-level rooms this staff member should monitor.
         const staffBranchRooms =
-          branch === 'Both'
+          recordScope === 'Both'
             ? ['Manila', 'QuezonCity', 'Both']
-            : [branch, 'Both'];
+            : [recordScope, 'Both'];
 
         for (const b of staffBranchRooms) {
           socket.join(`role:${b}::staff`);
           joinedRooms.push(`role:${b}::staff`);
         }
+      }
+
+      for (const room of socket.rooms || []) {
+        if (/^(branch:[^:]+:(appointments|inventory|records)|role:[^:]+::staff|notif:healthchat:[^:]+)$/.test(room)
+          && !joinedRooms.includes(room)) await socket.leave(room);
       }
 
       logger.debug(`[NOTIF-EVENTS] user:${socket.userId} joined branch:${branch} → rooms: ${joinedRooms.join(', ')}`);

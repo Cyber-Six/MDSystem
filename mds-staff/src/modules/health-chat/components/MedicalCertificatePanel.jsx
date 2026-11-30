@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { X, Loader2, CheckCircle, AlertCircle, FileText, Download } from 'lucide-react';
-import { generateMedicalCertificate, downloadDocumentBlob } from '../certificate-document-service';
+import { generateMedicalCertificate, downloadDocumentBlob, attachGeneratedDocumentToChat } from '../certificate-document-service';
 
 const calcAge = (dob) => {
   if (!dob) return '';
@@ -38,6 +38,8 @@ const MedicalCertificatePanel = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
+  const [attachmentWarning, setAttachmentWarning] = useState(false);
+  const [attachmentRetrying, setAttachmentRetrying] = useState(false);
   const [pdfUrl, setPdfUrl] = useState(null);
   const [documentId, setDocumentId] = useState(null);
 
@@ -136,6 +138,7 @@ const MedicalCertificatePanel = ({
         chatId: activeTicketId || undefined,
       });
       setDocumentId(result.documentId);
+      setAttachmentWarning(Boolean(activeTicketId && result.healthChatAttachment && !result.healthChatAttachment.attached && !result.healthChatAttachment.alreadyAttached));
 
       const pdfBlob = await downloadDocumentBlob(result.documentId);
       const url = URL.createObjectURL(pdfBlob);
@@ -208,10 +211,31 @@ const MedicalCertificatePanel = ({
           <p className="text-sm font-semibold text-secondary-900 dark:text-white">
             Medical Certificate Generated
           </p>
+          {attachmentWarning && activeTicketId && documentId && (
+            <button
+              disabled={attachmentRetrying}
+              onClick={async () => {
+                setAttachmentRetrying(true);
+                try {
+                  await attachGeneratedDocumentToChat(activeTicketId, documentId);
+                  setAttachmentWarning(false);
+                } catch {
+                  // Keep the retry action visible; the document remains in patient records.
+                } finally {
+                  setAttachmentRetrying(false);
+                }
+              }}
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-900 disabled:opacity-60"
+            >
+              {attachmentRetrying ? 'Retrying…' : 'Retry chat attachment'}
+            </button>
+          )}
           <p className="text-xs text-neutral-500 dark:text-neutral-400 text-center max-w-[240px]">
-            {activeTicketId
-              ? 'The medical certificate PDF has been sent in the chat and saved to patient documents.'
-              : 'The medical certificate PDF has been saved to patient documents.'}
+            {attachmentWarning
+              ? 'The medical certificate was saved to patient documents, but it was not attached to this chat. Share it from the patient record or retry the chat attachment.'
+              : activeTicketId
+                ? 'The medical certificate PDF has been sent in the chat and saved to patient documents.'
+                : 'The medical certificate PDF has been saved to patient documents.'}
           </p>
           {pdfUrl && (
             <a
@@ -232,6 +256,7 @@ const MedicalCertificatePanel = ({
                 setPdfUrl(null);
                 setDocumentId(null);
                 setError(null);
+                setAttachmentWarning(false);
               }}
               className="px-4 py-1.5 rounded-lg text-xs font-medium
                          text-neutral-600 dark:text-neutral-300
