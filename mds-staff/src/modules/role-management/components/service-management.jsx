@@ -44,6 +44,12 @@ export default function ServiceManagement() {
         setError('Document label service is unavailable. Check that the staff server is running the latest version.');
         return;
       }
+      if (response.data.labelDetailsVersion !== 1 || response.data.labels.some(item => !Object.hasOwn(item, 'description') || !Number.isInteger(item.recordCount))) {
+        setReady(false);
+        setLabels([]);
+        setError('The connected staff server cannot provide label descriptions and record counts. Update and restart the staff server, then reload this page.');
+        return;
+      }
       setLabels(response.data.labels);
       setPage(1);
       setReady(true);
@@ -139,12 +145,15 @@ export default function ServiceManagement() {
     </p>}
 
     {error && <p role="alert" className="text-sm text-error-700 dark:text-error-400">{error}</p>}
-    {ready && labels.some(item => !Number.isInteger(item.recordCount)) && <p role="status" className="rounded-lg border border-neutral-300 bg-neutral-50 p-3 text-sm text-secondary-700 dark:border-neutral-600 dark:bg-neutral-900/40 dark:text-neutral-200">Record counts are unavailable from the connected staff server. Update or restart the server, then reload this page.</p>}
     <section aria-labelledby="document-label-list">
     <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><div><h4 id="document-label-list" className="text-sm font-semibold text-secondary-900 dark:text-white">Available labels</h4><p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">Labels linked to patient documents cannot be deleted.</p></div>{ready && <span className="text-xs font-medium text-secondary-500 dark:text-neutral-400">{filteredLabels.length ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, filteredLabels.length)} of ${filteredLabels.length}` : '0'} {filteredLabels.length === 1 ? 'label' : 'labels'}</span>}</div>
-    <ul className="overflow-hidden rounded-xl border border-neutral-200 divide-y divide-neutral-200 dark:border-neutral-700 dark:divide-neutral-700">
-      {visibleLabels.map(item => <li key={item.id} className="p-4">
+    <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-700">
+    <table className="w-full text-left text-sm">
+      <thead className="bg-neutral-50 text-secondary-600 dark:bg-neutral-900/40 dark:text-neutral-300"><tr><th scope="col" className="px-3 py-2">Label</th><th scope="col" className="px-3 py-2">Description</th><th scope="col" className="px-3 py-2">Records</th><th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th></tr></thead>
+      <tbody className="divide-y divide-neutral-200 dark:divide-neutral-700">
+      {visibleLabels.map(item => <tr key={item.id}>
         {editingId === item.id ? (
+          <td colSpan={4} className="p-3">
           <form onSubmit={event => saveEdit(event, item)} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end">
             <div>
               <label htmlFor={`edit-label-${item.id}`} className="mb-1 block text-sm font-medium text-secondary-700 dark:text-neutral-200">Label</label>
@@ -159,21 +168,22 @@ export default function ServiceManagement() {
               <button type="button" disabled={busy} onClick={() => setEditingId(null)} className={`min-h-11 cursor-pointer rounded border border-neutral-300 px-3 py-2 text-sm font-medium text-secondary-700 transition-colors hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-700 ${focusClassName}`}>Cancel</button>
             </div>
           </form>
+          </td>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="font-medium text-secondary-900 dark:text-white">{item.label}</p>
-              <p className="mt-1 whitespace-pre-wrap break-words text-sm text-secondary-500 dark:text-neutral-400">{item.description || 'No description provided'}</p>
-              <p className="mt-2 text-xs font-medium text-secondary-600 dark:text-neutral-300">{Number.isInteger(item.recordCount) ? `${item.recordCount} linked ${item.recordCount === 1 ? 'record' : 'records'}` : 'Record count unavailable'}</p>
-            </div>
-            <div className="flex shrink-0 gap-2">
+          <>
+            <td className="px-3 py-2 font-medium text-secondary-900 dark:text-white">{item.label}</td>
+            <td className="max-w-md whitespace-pre-wrap break-words px-3 py-2 text-secondary-600 dark:text-neutral-300">{item.description || 'No description provided'}</td>
+            <td className="px-3 py-2 text-secondary-600 dark:text-neutral-300">{item.recordCount}</td>
+            <td className="px-3 py-1"><div className="flex justify-end gap-2">
               <button type="button" disabled={busy} onClick={() => startEdit(item)} className={`min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-medium text-primary-700 transition-colors hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-primary-300 dark:hover:bg-primary-900/20 ${focusClassName}`}>Edit</button>
               <button type="button" disabled={busy} onClick={() => { setDeleteError(''); setDeleteTarget(item); }} aria-label={`Delete ${item.label}`} className={`min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-medium text-error-700 transition-colors hover:bg-error-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-error-400 dark:hover:bg-error-900/20 ${focusClassName}`}>Delete</button>
-            </div>
-          </div>
+            </div></td>
+          </>
         )}
-      </li>)}
-    </ul>
+      </tr>)}
+      </tbody>
+    </table>
+    </div>
     {ready && !visibleLabels.length && <p className="py-6 text-center text-sm text-secondary-500 dark:text-neutral-400">{normalizedLabel ? 'No labels match your search. Add this label if it is new.' : 'No document labels yet. Add one above to get started.'}</p>}
     {ready && pageCount > 1 && <nav aria-label="Document label pages" className="mt-3 flex items-center justify-center gap-3">
       <button type="button" disabled={page === 1} onClick={() => setPage(current => Math.max(1, current - 1))} className="min-h-9 rounded-lg border border-neutral-300 px-3 text-sm font-medium text-secondary-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-800">Previous</button>

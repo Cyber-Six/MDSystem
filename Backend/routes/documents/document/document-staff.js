@@ -96,7 +96,7 @@ router.get('/service-labels', jwtProtect('medical'), async (req, res) => {
     const result = await db.query(`SELECT t.id, t.label, to_jsonb(t)->>'description' AS description, COUNT(p.id)::int AS "recordCount"
       FROM "rawDocumentTag" t LEFT JOIN "patientRawDocument" p ON p."documentTagId" = t.id
       WHERE t."isActive" = true GROUP BY t.id, t.label ORDER BY lower(t.label), t.id`);
-    return res.json({ success: true, labels: result.rows });
+    return res.json({ success: true, labels: result.rows, labelDetailsVersion: 1 });
   } catch (err) { logger.error('Failed to list document labels', { error: err.message }); return res.status(500).json({ error: 'FETCH_FAILED' }); }
 });
 
