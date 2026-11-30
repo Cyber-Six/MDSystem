@@ -359,6 +359,30 @@
     color: var(--color-text-tertiary);
   }
 
+  /* Compact title + subtitle / value + label stack (HealthChat pattern).
+     The base layer gives every <p> margin-bottom:1rem + line-height:1.75 and every
+     heading a margin-bottom, which silently inflates the gap between stacked text
+     next to an icon. This wrapper zeroes child margins, tightens line-height and
+     controls the gap in ONE place. Tailwind utilities on children (text-xs,
+     leading-none, ...) still win because utilities load after components.
+     Override the gap per use with a Tailwind gap-* class. See
+     Docs/archive/HEALTHCHAT_COMPACTNESS_SCAN.md. */
+  .text-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .text-stack > * {
+    margin: 0;
+    line-height: 1.25;
+  }
+
+  .text-stack--heading {
+    gap: 3px;
+  }
+
   /* Custom layout helpers (not duplicating Tailwind) */
   .flex-center {
     display: flex;
