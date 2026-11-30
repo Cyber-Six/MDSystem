@@ -129,7 +129,7 @@ describe('analytics-query chartContext and oral findings prevalence', () => {
     expect(populationSql).toContain('LOWER(up.sex::text) = LOWER($5)');
     expect(populationParams).toEqual(expect.arrayContaining([
       '2025-10-19',
-      '2026-04-19',
+      '2026-04-19 23:59:59.999', // date-only end bound is made inclusive of the whole day
       'Manila',
       'College of Nursing',
       'female',

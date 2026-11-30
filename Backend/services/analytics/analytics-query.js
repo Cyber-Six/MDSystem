@@ -2407,6 +2407,18 @@ function getAvailableQueries() {
  * @param {string} endDate
  * @param {object} [options] - Extra options (e.g. { groupBy: 'weekly' })
  */
+/**
+ * Query handlers filter with `column BETWEEN $1 AND $2`. A date-only end bound
+ * ('2026-11-27') is read as midnight for timestamp columns, which silently drops
+ * every record created on the last day of the range (and makes a single-day range
+ * always return zero). Extend date-only end bounds to the end of that day; DATE
+ * columns ignore the time part, so this is safe for both column types.
+ */
+function toInclusiveEndBound(endDate) {
+  const text = String(endDate ?? '').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? `${text} 23:59:59.999` : endDate;
+}
+
 async function executeQuery(dataType, branch, startDate, endDate, options = {}) {
   const config = QUERY_HANDLERS[dataType];
   if (!config) {
@@ -2423,7 +2435,7 @@ async function executeQuery(dataType, branch, startDate, endDate, options = {}) 
   if (cached) return cached;
 
   logger.debug(`Executing query: ${dataType}`, { branch, startDate, endDate, options });
-  const result = await config.handler(branch, startDate, endDate, options);
+  const result = await config.handler(branch, startDate, toInclusiveEndBound(endDate), options);
   const enrichedResult = {
     ...(result || {}),
     chartContext: result?.chartContext || buildChartContext(dataType, options, result),
@@ -2472,35 +2484,7 @@ async function getFilterOptions(branch = 'Both') {
   const cached = await getCachedResult(cacheKey);
   if (cached) return cached;
 
-  const [deptResult, programResult] = await Promise.all([
-    // Fetch all departments
-    db.query(`
-      SELECT DISTINCT ep.department
-      FROM "employee_profile" ep
-      INNER JOIN "profileRecord" pr ON ep."profileId" = pr.id AND pr.profile_type = 'Employee'
-      INNER JOIN "patientUpdateLog" pul ON pul.id = pr.id AND pul.status = 'Approved'
-      INNER JOIN "UsersPersonal" up ON up.id = pul."patientId"
-      WHERE ep.department IS NOT NULL AND ep.department <> ''
-        AND ($1 = 'Both' OR up.branch::text = $1)
-      ORDER BY ep.department
-    `, [branch]),
-    // Fetch all programs
-    db.query(`
-      SELECT DISTINCT spg.label AS program
-      FROM "student_profile" sp
-      INNER JOIN "profileRecord" pr ON sp."profileId" = pr.id AND pr.profile_type = 'Student'
-      INNER JOIN "patientUpdateLog" pul ON pul.id = pr.id AND pul.status = 'Approved'
-      INNER JOIN "UsersPersonal" up ON up.id = pul."patientId"
-      INNER JOIN "student_programs" spg ON spg.id = sp."programId"
-      WHERE spg.label IS NOT NULL AND spg.label <> ''
-        AND ($1 = 'Both' OR up.branch::text = $1)
-      ORDER BY spg.label
-    `, [branch]),
-  ]);
-
-  // Combine departments and programs for the departments filter
-  const departments = deptResult.rows.map(r => r.department);
-  const programs = programResult.rows.map(r => r.program);
+  const { departments, programs } = await fetchRecordedDepartmentsAndPrograms(branch);
 
   // Academic programs list for analytics department
   const academicPrograms = [
@@ -2554,6 +2538,62 @@ async function getFilterOptions(branch = 'Both') {
   return data;
 }
 
+/**
+ * Departments/programs that actually appear on approved patient profiles for a branch.
+ * Unlike getFilterOptions(), this does not pad the list with the canonical academic
+ * programs, so callers that iterate per department (matrix export) skip empty ones.
+ */
+async function getRecordedDepartmentOptions(branch = 'Both') {
+  const cacheKey = `${CACHE_PREFIX}recorded-departments:v1:${branch}`;
+  const cached = await getCachedResult(cacheKey);
+  if (cached) return cached;
+
+  const { departments, programs } = await fetchRecordedDepartmentsAndPrograms(branch);
+  const data = Array.from(
+    new Set(
+      [...departments, ...programs]
+        .map((value) => (typeof value === 'string' ? value.trim() : ''))
+        .filter(Boolean)
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
+  await setCachedResult(cacheKey, data);
+  return data;
+}
+
+async function fetchRecordedDepartmentsAndPrograms(branch = 'Both') {
+  const [deptResult, programResult] = await Promise.all([
+    // Fetch all departments
+    db.query(`
+      SELECT DISTINCT ep.department
+      FROM "employee_profile" ep
+      INNER JOIN "profileRecord" pr ON ep."profileId" = pr.id AND pr.profile_type = 'Employee'
+      INNER JOIN "patientUpdateLog" pul ON pul.id = pr.id AND pul.status = 'Approved'
+      INNER JOIN "UsersPersonal" up ON up.id = pul."patientId"
+      WHERE ep.department IS NOT NULL AND ep.department <> ''
+        AND ($1 = 'Both' OR up.branch::text = $1)
+      ORDER BY ep.department
+    `, [branch]),
+    // Fetch all programs
+    db.query(`
+      SELECT DISTINCT spg.label AS program
+      FROM "student_profile" sp
+      INNER JOIN "profileRecord" pr ON sp."profileId" = pr.id AND pr.profile_type = 'Student'
+      INNER JOIN "patientUpdateLog" pul ON pul.id = pr.id AND pul.status = 'Approved'
+      INNER JOIN "UsersPersonal" up ON up.id = pul."patientId"
+      INNER JOIN "student_programs" spg ON spg.id = sp."programId"
+      WHERE spg.label IS NOT NULL AND spg.label <> ''
+        AND ($1 = 'Both' OR up.branch::text = $1)
+      ORDER BY spg.label
+    `, [branch]),
+  ]);
+
+  return {
+    departments: deptResult.rows.map((r) => r.department),
+    programs: programResult.rows.map((r) => r.program),
+  };
+}
+
 module.exports = {
   // Registry access
   QUERY_HANDLERS,
@@ -2569,4 +2609,6 @@ module.exports = {
   // Utilities
   hasQuery,
   getFilterOptions,
+  getRecordedDepartmentOptions,
+  toInclusiveEndBound,
 };

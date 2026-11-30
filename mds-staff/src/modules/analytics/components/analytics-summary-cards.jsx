@@ -98,7 +98,7 @@ const AnalyticsSummaryCards = memo(({ results }) => {
               {icons[stat.icon]}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-base font-bold text-secondary-800 dark:text-white leading-none m-0">{stat.value.toLocaleString()}</p>
+              <p className="text-base font-bold text-secondary-800 dark:text-white leading-none m-0">{(Number(stat.value) || 0).toLocaleString()}</p>
               <p className="text-xs font-semibold text-secondary-500 dark:text-neutral-400 truncate leading-tight m-0">{stat.label}</p>
             </div>
           </div>

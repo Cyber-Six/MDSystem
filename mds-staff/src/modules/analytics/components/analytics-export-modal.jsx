@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, memo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, memo } from 'react';
 import { exportAnalytics, EXPORT_PRESETS, QUERY_CATEGORIES, CHART_TYPE_MAP } from '../analytics-service';
 
 const FORMAT_OPTIONS = [
@@ -24,8 +24,9 @@ const FORMAT_OPTIONS = [
   },
   {
     value: 'csv',
-    label: 'CSV',
-    description: 'Plain data — import anywhere',
+    label: 'CSV (.zip)',
+    // The backend returns a ZIP of flat + wide CSV files per category, not one .csv.
+    description: 'ZIP of CSV files — import anywhere',
     icon: (
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -139,6 +140,26 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
 
   const includesOralFindings = scopeMetrics.includes('oral-findings-percentages');
 
+  // Clear a stale error from a previous attempt whenever the modal is reopened.
+  useEffect(() => {
+    if (open) setError(null);
+  }, [open]);
+
+  // Don't let the user dismiss the modal mid-export (the download would still
+  // arrive later with no context); otherwise allow Escape to close.
+  const requestClose = useCallback(() => {
+    if (!loading) onClose();
+  }, [loading, onClose]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') requestClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, requestClose]);
+
   const toggleMetric = useCallback((metric) => {
     setSelectedMetrics(prev =>
       prev.includes(metric) ? prev.filter(m => m !== metric) : [...prev, metric]
@@ -184,15 +205,22 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/40" onClick={requestClose} />
 
       {/* Modal */}
-      <div className="relative bg-white dark:bg-neutral-800 rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="analytics-export-title"
+        className="relative bg-white dark:bg-neutral-800 rounded-xl shadow-xl w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-neutral-200 dark:border-neutral-700">
-          <h3 className="text-sm font-semibold text-secondary-800 dark:text-white">Export Analytics</h3>
+          <h3 id="analytics-export-title" className="text-sm font-semibold text-secondary-800 dark:text-white">Export Analytics</h3>
           <button
-            onClick={onClose}
+            onClick={requestClose}
+            disabled={loading}
+            aria-label="Close export dialog"
             className="p-1 text-secondary-400 hover:text-secondary-600 dark:text-neutral-400 dark:hover:text-neutral-200 rounded-md transition-colors"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -319,8 +347,9 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
         {/* Footer */}
         <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-neutral-200 dark:border-neutral-700">
           <button
-            onClick={onClose}
-            className="px-3 py-1.5 text-xs font-medium rounded-md text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
+            onClick={requestClose}
+            disabled={loading}
+            className="px-3 py-1.5 text-xs font-medium rounded-md disabled:opacity-50 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
           >
             Cancel
           </button>

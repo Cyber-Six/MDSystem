@@ -119,6 +119,9 @@ function embedImage(doc, buffer, options = {}) {
   if (align) imgOptions.align = align;
 
   doc.image(buffer, x, y, imgOptions);
+  // Text placed after an image must start at the left margin again; otherwise it
+  // inherits a stale x and wraps into a narrow column on the right.
+  doc.x = doc.page.margins.left;
 }
 
 /**
@@ -345,26 +348,44 @@ function addTable(doc, headers, rows, options = {}) {
   const colWidth = columnWidths || headers.map(() => tableWidth / headers.length);
 
   let currentY = startY;
-
-  // Header row
-  doc.rect(startX, currentY, tableWidth, 20).fill(headerBg);
   let currentX = startX;
-  headers.forEach((header, i) => {
-    doc
-      .fontSize(FONT_SIZES.body)
-      .fillColor(headerColor)
-      .font('Helvetica-Bold')
-      .text(header, currentX + cellPadding, currentY + cellPadding, {
-        width: colWidth[i] - cellPadding * 2,
-        align: 'left',
-      });
-    currentX += colWidth[i];
-  });
-  currentY += 20;
+  const pageBottom = doc.page.height - doc.page.margins.bottom - 20;
+
+  // Header height grows with wrapped header text (a fixed 20pt let long headers
+  // spill over the first data row).
+  doc.fontSize(FONT_SIZES.body).font('Helvetica-Bold');
+  const headerHeight = headers.reduce((max, header, i) => {
+    const h = doc.heightOfString(String(header ?? ''), { width: colWidth[i] - cellPadding * 2 });
+    return Math.max(max, h + cellPadding * 2);
+  }, 20);
+
+  const drawHeader = () => {
+    doc.rect(startX, currentY, tableWidth, headerHeight).fill(headerBg);
+    currentX = startX;
+    headers.forEach((header, i) => {
+      doc
+        .fontSize(FONT_SIZES.body)
+        .fillColor(headerColor)
+        .font('Helvetica-Bold')
+        .text(header, currentX + cellPadding, currentY + cellPadding, {
+          width: colWidth[i] - cellPadding * 2,
+          align: 'left',
+        });
+      currentX += colWidth[i];
+    });
+    currentY += headerHeight;
+    doc.font('Helvetica').fillColor(COLORS.text);
+  };
+
+  // Don't leave a lone header at the bottom of a page.
+  if (rows.length > 0 && currentY + headerHeight + 24 > pageBottom) {
+    doc.addPage();
+    currentY = doc.page.margins.top;
+  }
+  drawHeader();
 
   // Data rows
   doc.font('Helvetica').fillColor(COLORS.text);
-  const pageBottom = doc.page.height - doc.page.margins.bottom - 20;
 
   rows.forEach((row) => {
     // Calculate dynamic row height based on tallest cell
@@ -377,10 +398,11 @@ function addTable(doc, headers, rows, options = {}) {
     });
     const rowHeight = maxCellHeight + cellPadding * 2;
 
-    // Page break if row won't fit
+    // Page break if row won't fit; repeat the header so the continuation is readable.
     if (currentY + rowHeight > pageBottom) {
       doc.addPage();
       currentY = doc.page.margins.top;
+      drawHeader();
     }
 
     currentX = startX;
@@ -407,6 +429,9 @@ function addTable(doc, headers, rows, options = {}) {
   });
 
   doc.y = currentY + 10;
+  // Cell text leaves doc.x at the last column; reset so following text is not
+  // squeezed against the right edge (e.g. "Chart Visualization", footer notes).
+  doc.x = startX;
 }
 
 /**

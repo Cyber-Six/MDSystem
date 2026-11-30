@@ -63,6 +63,7 @@ const AnalyticsFilterBar = memo(({
         <input
           type="date"
           value={startDate}
+          max={endDate || undefined}
           onChange={(e) => onStartDateChange(e.target.value)}
           title="Start date"
           className="px-2 py-1 text-xs rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500"
@@ -71,6 +72,7 @@ const AnalyticsFilterBar = memo(({
         <input
           type="date"
           value={endDate}
+          min={startDate || undefined}
           onChange={(e) => onEndDateChange(e.target.value)}
           title="End date"
           className="px-2 py-1 text-xs rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500"

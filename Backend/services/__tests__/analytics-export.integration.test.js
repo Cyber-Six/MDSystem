@@ -105,7 +105,7 @@ describe('analytics-export metadata and oral findings integration', () => {
     });
 
     expect(docData.summary).toMatchObject({
-      oralFindingsPrevalence: 'Oral Findings Prevalence (Boolean-based percentages).',
+      oralFindingsNote: 'Oral Findings Prevalence (Boolean-based percentages).',
     });
     expect(docData.summary.appliedFilters).toContain('Age Group: All');
   });

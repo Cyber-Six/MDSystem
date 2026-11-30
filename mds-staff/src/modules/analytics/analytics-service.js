@@ -116,9 +116,21 @@ export const PERIOD_PRESETS = [
 /**
  * Calculate start/end dates based on a period preset
  */
+/**
+ * Format a Date as YYYY-MM-DD in the user's local timezone.
+ * toISOString() is UTC, so in the Philippines (UTC+8) it returned *yesterday*
+ * between 00:00 and 08:00 and the default range silently excluded today.
+ */
+export function toLocalDateString(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function getDateRangeForPeriod(period) {
   const now = new Date();
-  const endDate = now.toISOString().slice(0, 10);
+  const endDate = toLocalDateString(now);
   let start = new Date(now);
 
   switch (period) {
@@ -142,7 +154,7 @@ export function getDateRangeForPeriod(period) {
       break;
   }
 
-  return { startDate: start.toISOString().slice(0, 10), endDate };
+  return { startDate: toLocalDateString(start), endDate };
 }
 
 // ── Branch Options ───────────────────────────────────────────────────────────
@@ -457,5 +469,7 @@ function triggerDownload(response) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  window.URL.revokeObjectURL(url);
+  // Revoking synchronously can cancel the download in some browsers (notably
+  // Firefox/Safari) before it starts; release the blob URL on the next tick.
+  setTimeout(() => window.URL.revokeObjectURL(url), 1000);
 }
