@@ -6,6 +6,8 @@ Administrators can manage school programs, allergens, vaccines, hospitalization 
 
 Catalog administrators can change validation status (or active status for appliances) and transfer linked patient-record references to another entry in the same catalog. Transfers are transactional, audited, preserve both entries, and require matching allergen type or appliance arch settings. All historical references move as well, so staff should select a clinically equivalent destination. A database constraint conflict rolls back the transfer. School programs do not have a validation status or transfer action.
 
+Service Management catalog creation, renaming, status changes, deletion, and reference transfers are recorded in `SystemAuditLog` under `DOCUMENT_MANAGEMENT` with the staff actor and catalog details. The audit write and catalog change share a transaction; a failed audit rolls back the change. Document-label creation, editing, and deletion use the same transaction pattern. Staff activity logs can be viewed from role management for the acting staff account.
+
 ## OB-GYN form fields
 
 Student and employee initial forms, their requested revisions, and the mobile

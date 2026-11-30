@@ -53,6 +53,7 @@ router.get('/service-catalogs/:kind', jwtProtect('medical'), async (req, res) =>
 });
 
 router.post('/service-catalogs/:kind', jwtProtect('medical'), async (req, res) => {
+  let client;
   try {
     if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
     const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
@@ -61,46 +62,71 @@ router.post('/service-catalogs/:kind', jwtProtect('medical'), async (req, res) =
     if (!name || name.length > c.max || /[\u0000-\u001f\u007f]/.test(name)) return res.status(400).json({ message: `Enter a name of 1 to ${c.max} characters.` });
     const query = c.domain ? 'INSERT INTO "DomainTypeCatalog" (domain, name, "isValid", created_by) VALUES ($1, $2, true, $3) RETURNING id' : c.extra === 'allergen' ? 'INSERT INTO "AllergenCatalog" (allergen, type, "isValid", created_by) VALUES ($1, $2, true, $3) RETURNING id' : c.extra === 'appliance' ? 'INSERT INTO "oralApplianceCatalog" (name, archable, "isActive") VALUES ($1, $2, true) RETURNING id' : 'INSERT INTO "student_programs" (label) VALUES ($1) RETURNING id';
     const values = c.domain ? [c.domain, name, req.user.id] : c.extra === 'allergen' ? [name, 'Other', req.user.id] : c.extra === 'appliance' ? [name, !!req.body.archable] : [name];
-    const result = await db.query(query, values);
+    client = await connect();
+    await client.query('BEGIN');
+    const result = await client.query(query.replace('RETURNING id', 'RETURNING *'), values);
+    await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'CREATE_SERVICE_CATALOG_ENTRY', details: JSON.stringify({ kind: req.params.kind, after: result.rows[0] }), changedBy: 'Medical' });
+    await client.query('COMMIT');
     return res.status(201).json({ success: true, id: result.rows[0].id });
-  } catch (err) { if (err.code === '23505') return res.status(409).json({ message: 'This entry already exists.' }); logger.error('Failed to create service catalog entry', { error: err.message }); return res.status(500).json({ message: 'Unable to add the entry.' }); }
+  } catch (err) { if (client) await client.query('ROLLBACK'); if (err.code === '23505') return res.status(409).json({ message: 'This entry already exists.' }); logger.error('Failed to create service catalog entry', { error: err.message }); return res.status(500).json({ message: 'Unable to add the entry.' }); }
+  finally { if (client) client.release(); }
 });
 
 router.put('/service-catalogs/:kind/:id', jwtProtect('medical'), async (req, res) => {
+  let client;
   try {
     if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
     const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
     if (!c) return res.status(404).json({ message: 'Catalog not found.' });
     const name = typeof req.body?.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
     if (!name || name.length > c.max || /[\u0000-\u001f\u007f]/.test(name)) return res.status(400).json({ message: `Enter a name of 1 to ${c.max} characters.` });
-    const result = await db.query(`UPDATE "${c.table}" SET "${c.name}" = $1 WHERE id = $2 ${c.domain ? 'AND domain = $3' : ''} RETURNING id`, c.domain ? [name, req.params.id, c.domain] : [name, req.params.id]);
-    if (!result.rows.length) return res.status(404).json({ message: 'Entry not found.' });
+    client = await connect();
+    await client.query('BEGIN');
+    const before = await client.query(`SELECT * FROM "${c.table}" WHERE id = $1 ${c.domain ? 'AND domain = $2' : ''} FOR UPDATE`, c.domain ? [req.params.id, c.domain] : [req.params.id]);
+    if (!before.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Entry not found.' }); }
+    const result = await client.query(`UPDATE "${c.table}" SET "${c.name}" = $1 WHERE id = $2 ${c.domain ? 'AND domain = $3' : ''} RETURNING *`, c.domain ? [name, req.params.id, c.domain] : [name, req.params.id]);
+    await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'UPDATE_SERVICE_CATALOG_ENTRY', details: JSON.stringify({ kind: req.params.kind, before: before.rows[0], after: result.rows[0] }), changedBy: 'Medical' });
+    await client.query('COMMIT');
     return res.json({ success: true });
-  } catch (err) { if (err.code === '23505') return res.status(409).json({ message: 'This entry already exists.' }); logger.error('Failed to update service catalog entry', { error: err.message }); return res.status(500).json({ message: 'Unable to update the entry.' }); }
+  } catch (err) { if (client) await client.query('ROLLBACK'); if (err.code === '23505') return res.status(409).json({ message: 'This entry already exists.' }); logger.error('Failed to update service catalog entry', { error: err.message }); return res.status(500).json({ message: 'Unable to update the entry.' }); }
+  finally { if (client) client.release(); }
 });
 
 router.delete('/service-catalogs/:kind/:id', jwtProtect('medical'), async (req, res) => {
+  let client;
   try {
     if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
     const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
     if (!c) return res.status(404).json({ message: 'Catalog not found.' });
-    const result = await db.query(`DELETE FROM "${c.table}" WHERE id = $1 ${c.domain ? 'AND domain = $2' : ''} RETURNING id`, c.domain ? [req.params.id, c.domain] : [req.params.id]);
-    if (!result.rows.length) return res.status(404).json({ message: 'Entry not found.' });
+    client = await connect();
+    await client.query('BEGIN');
+    const result = await client.query(`DELETE FROM "${c.table}" WHERE id = $1 ${c.domain ? 'AND domain = $2' : ''} RETURNING *`, c.domain ? [req.params.id, c.domain] : [req.params.id]);
+    if (!result.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Entry not found.' }); }
+    await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'DELETE_SERVICE_CATALOG_ENTRY', details: JSON.stringify({ kind: req.params.kind, before: result.rows[0] }), changedBy: 'Medical' });
+    await client.query('COMMIT');
     return res.json({ success: true });
-  } catch (err) { if (err.code === '23503') return res.status(409).json({ message: 'This entry is linked to records and cannot be deleted.' }); logger.error('Failed to delete service catalog entry', { error: err.message }); return res.status(500).json({ message: 'Unable to delete the entry.' }); }
+  } catch (err) { if (client) await client.query('ROLLBACK'); if (err.code === '23503') return res.status(409).json({ message: 'This entry is linked to records and cannot be deleted.' }); logger.error('Failed to delete service catalog entry', { error: err.message }); return res.status(500).json({ message: 'Unable to delete the entry.' }); }
+  finally { if (client) client.release(); }
 });
 
 router.patch('/service-catalogs/:kind/:id/status', jwtProtect('medical'), async (req, res) => {
+  let client;
   try {
     if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
     const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
     if (!c || (!c.domain && !c.extra)) return res.status(404).json({ message: 'Catalog not found.' });
     if (typeof req.body?.active !== 'boolean') return res.status(400).json({ message: 'A status is required.' });
     const column = c.extra === 'appliance' ? 'isActive' : 'isValid';
-    const result = await db.query(`UPDATE "${c.table}" SET "${column}" = $1 WHERE id = $2 ${c.domain ? 'AND domain = $3' : ''} RETURNING id`, c.domain ? [req.body.active, req.params.id, c.domain] : [req.body.active, req.params.id]);
-    if (!result.rows.length) return res.status(404).json({ message: 'Entry not found.' });
+    client = await connect();
+    await client.query('BEGIN');
+    const before = await client.query(`SELECT * FROM "${c.table}" WHERE id = $1 ${c.domain ? 'AND domain = $2' : ''} FOR UPDATE`, c.domain ? [req.params.id, c.domain] : [req.params.id]);
+    if (!before.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Entry not found.' }); }
+    const result = await client.query(`UPDATE "${c.table}" SET "${column}" = $1 WHERE id = $2 ${c.domain ? 'AND domain = $3' : ''} RETURNING *`, c.domain ? [req.body.active, req.params.id, c.domain] : [req.body.active, req.params.id]);
+    await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'UPDATE_SERVICE_CATALOG_STATUS', details: JSON.stringify({ kind: req.params.kind, before: before.rows[0], after: result.rows[0] }), changedBy: 'Medical' });
+    await client.query('COMMIT');
     return res.json({ success: true });
-  } catch (err) { logger.error('Failed to change catalog status', { error: err.message }); return res.status(500).json({ message: 'Unable to change the status.' }); }
+  } catch (err) { if (client) await client.query('ROLLBACK'); logger.error('Failed to change catalog status', { error: err.message }); return res.status(500).json({ message: 'Unable to change the status.' }); }
+  finally { if (client) client.release(); }
 });
 
 router.post('/service-catalogs/:kind/:id/transfer', jwtProtect('medical'), async (req, res) => {
@@ -114,12 +140,12 @@ router.post('/service-catalogs/:kind/:id/transfer', jwtProtect('medical'), async
     client = await connect();
     await client.query('BEGIN');
     const extra = c.extra === 'allergen' ? ', type::text AS compatibility' : c.extra === 'appliance' ? ', archable AS compatibility' : '';
-    const rows = await client.query(`SELECT id${extra} FROM "${c.table}" WHERE id = ANY($1::int[]) ${c.domain ? 'AND domain = $2' : ''} ORDER BY id FOR UPDATE`, c.domain ? [[source, target], c.domain] : [[source, target]]);
+    const rows = await client.query(`SELECT id, "${c.name}" AS name${extra} FROM "${c.table}" WHERE id = ANY($1::int[]) ${c.domain ? 'AND domain = $2' : ''} ORDER BY id FOR UPDATE`, c.domain ? [[source, target], c.domain] : [[source, target]]);
     if (rows.rows.length !== 2) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Both entries must exist in the same catalog.' }); }
     if (c.extra && rows.rows[0].compatibility !== rows.rows[1].compatibility) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'Choose an entry with the same type or arch setting.' }); }
     const [table, column] = c.reference;
     const result = await client.query(`UPDATE "${table}" SET "${column}" = $1 WHERE "${column}" = $2`, [target, source]);
-    await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'TRANSFER_CATALOG_REFERENCES', details: JSON.stringify({ kind: req.params.kind, sourceId: source, targetId: target, count: result.rowCount }), changedBy: 'Medical' });
+    await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'TRANSFER_CATALOG_REFERENCES', details: JSON.stringify({ kind: req.params.kind, sourceId: source, targetId: target, sourceName: rows.rows.find(row => String(row.id) === source)?.name, targetName: rows.rows.find(row => String(row.id) === target)?.name, count: result.rowCount }), changedBy: 'Medical' });
     await client.query('COMMIT');
     return res.json({ success: true, transferred: result.rowCount });
   } catch (err) {
@@ -199,7 +225,7 @@ router.delete('/service-labels/:id', jwtProtect('medical'), async (req, res) => 
     if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ error: 'FORBIDDEN' });
     client = await connect();
     await client.query('BEGIN');
-    const tag = await client.query('SELECT id, label FROM "rawDocumentTag" WHERE id = $1 AND "isActive" = true FOR UPDATE', [req.params.id]);
+    const tag = await client.query('SELECT id, label, description FROM "rawDocumentTag" WHERE id = $1 AND "isActive" = true FOR UPDATE', [req.params.id]);
     if (!tag.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Label not found.' }); }
     const used = await client.query('SELECT 1 FROM "patientRawDocument" WHERE "documentTagId" = $1 LIMIT 1', [req.params.id]);
     if (used.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'This label is used by patient documents and cannot be deleted.' }); }

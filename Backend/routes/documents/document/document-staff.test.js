@@ -18,8 +18,59 @@ const handler = route.stack.at(-1).handle;
 const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn() });
 
 const catalogRoute = path => router.stack.find(layer => layer.route?.path === path).route.stack.at(-1).handle;
+const catalogHandler = (path, method) => router.stack.find(layer => layer.route?.path === path && layer.route.methods[method]).route.stack.at(-1).handle;
 
 beforeEach(() => jest.clearAllMocks());
+
+test.each([
+  ['post', '/service-catalogs/:kind', 'CREATE_SERVICE_CATALOG_ENTRY', [{}, { rows: [{ id: 10, label: 'Program' }] }, {}]],
+  ['put', '/service-catalogs/:kind/:id', 'UPDATE_SERVICE_CATALOG_ENTRY', [{}, { rows: [{ id: 10, label: 'Old' }] }, { rows: [{ id: 10, label: 'Program' }] }, {}]],
+  ['delete', '/service-catalogs/:kind/:id', 'DELETE_SERVICE_CATALOG_ENTRY', [{}, { rows: [{ id: 10, label: 'Old' }] }, {}]],
+  ['patch', '/service-catalogs/:kind/:id/status', 'UPDATE_SERVICE_CATALOG_STATUS', [{}, { rows: [{ id: 10, isValid: false }] }, { rows: [{ id: 10, isValid: true }] }, {}]],
+])('audits catalog %s in the same transaction', async (method, path, action, results) => {
+  const client = { query: jest.fn(), release: jest.fn() };
+  for (const result of results) client.query.mockResolvedValueOnce(result);
+  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
+  permit.isMedicalAdmin.mockResolvedValueOnce(true);
+  const req = { user: { id: 7 }, params: { kind: method === 'patch' ? 'allergens' : 'programs', id: '10' }, body: { name: 'Program', active: true } };
+  const res = response();
+  await catalogHandler(path, method)(req, res);
+  const audit = require('../../../config/query.js').setSystemAuditLog;
+  expect(audit).toHaveBeenCalledWith(expect.objectContaining({ client, actorId: 7, action, eventType: 'DOCUMENT_MANAGEMENT', details: expect.stringContaining(req.params.kind) }));
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+  expect(client.release).toHaveBeenCalled();
+});
+
+test('rolls back catalog creation when audit logging fails', async () => {
+  const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 10, label: 'Program' }] }).mockResolvedValueOnce({}), release: jest.fn() };
+  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
+  require('../../../config/query.js').setSystemAuditLog.mockRejectedValueOnce(new Error('audit unavailable'));
+  permit.isMedicalAdmin.mockResolvedValueOnce(true);
+  const res = response();
+  await catalogHandler('/service-catalogs/:kind', 'post')({ user: { id: 7 }, params: { kind: 'programs' }, body: { name: 'Program' } }, res);
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(res.status).toHaveBeenCalledWith(500);
+});
+
+test('does not audit or change a catalog when access is denied', async () => {
+  permit.isMedicalAdmin.mockResolvedValueOnce(false);
+  const res = response();
+  await catalogHandler('/service-catalogs/:kind/:id/status', 'patch')({ user: { id: 7 }, params: { kind: 'allergens', id: '10' }, body: { active: true } }, res);
+  expect(res.status).toHaveBeenCalledWith(403);
+  expect(require('../../../config/query.js').connect).not.toHaveBeenCalled();
+  expect(require('../../../config/query.js').setSystemAuditLog).not.toHaveBeenCalled();
+});
+
+test('rolls back catalog deletion blocked by a linked record', async () => {
+  const client = { query: jest.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(Object.assign(new Error('linked'), { code: '23503' })).mockResolvedValueOnce({}), release: jest.fn() };
+  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
+  permit.isMedicalAdmin.mockResolvedValueOnce(true);
+  const res = response();
+  await catalogHandler('/service-catalogs/:kind/:id', 'delete')({ user: { id: 7 }, params: { kind: 'allergens', id: '10' } }, res);
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(require('../../../config/query.js').setSystemAuditLog).not.toHaveBeenCalled();
+  expect(res.status).toHaveBeenCalledWith(409);
+});
 
 test('transfers allergen references transactionally and records an audit', async () => {
   const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 1, compatibility: 'Food' }, { id: 2, compatibility: 'Food' }] }).mockResolvedValueOnce({ rowCount: 3 }).mockResolvedValueOnce({}), release: jest.fn() };
