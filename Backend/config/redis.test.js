@@ -31,7 +31,7 @@ test('initializes one configured client and handles connect/error events', async
   expect(client.connect).toHaveBeenCalledTimes(1);
   for (const [event, callback] of client.on.mock.calls) callback(event === 'error' ? new Error('connection failed') : undefined);
 });
-test.each(['setKey', 'getKey', 'delKey', 'sAddKey', 'sMembersKey', 'sRemKey', 'sCardKey', 'rPushKey', 'lRangeKey', 'lTrimKey', 'lLenKey', 'lRangeDelKey', 'rateLimitIP', 'rateLimitIPCount', 'getIPRateLimitTTL', 'rateLimitEmailCooldown', 'rateLimitEmailCooldownTTL', 'deleteEmailCooldown', 'rateLimitEmailAttempts', 'deleteEmailAttempts', 'setOTP', 'verifyOTP', 'deleteOTP', 'createVerificationSession', 'getVerificationSession', 'updateConsentInSession', 'update2FAInSession', 'updateTotp2FAInSession', 'deleteVerificationSession', 'getUserIdFromVerificationSession', 'listUserSessions', 'listUserSessionsWithMeta', 'deleteAllUserSessions', 'deleteStaffAnchor', 'scanAllRefreshSessionsWithMeta', 'incrementMediaStagingCount', 'decrementMediaStagingCount', 'createAdminTransferSession', 'getAdminTransferSession', 'deleteAdminTransferSession', 'recordAdminTransferAttempt', 'getAdminActivePendingTransfer', 'recordAdminTransferPasswordFailure', 'isAdminTransferPasswordLocked', 'clearAdminTransferPasswordFailures', 'incrementLoginFailure', 'isLoginLocked', 'getLoginFailureCount', 'resetLoginFailures', 'recordTotpFailureForKey', 'isTotpLockedForKey'])('%s rejects use before initialization', async method => {
+test.each(['setKey', 'getKey', 'delKey', 'sAddKey', 'sMembersKey', 'sRemKey', 'sCardKey', 'rPushKey', 'lRangeKey', 'lTrimKey', 'lLenKey', 'lRangeDelKey', 'rateLimitIP', 'rateLimitIPCount', 'getIPRateLimitTTL', 'rateLimitEmailCooldown', 'rateLimitEmailCooldownTTL', 'deleteEmailCooldown', 'rateLimitEmailAttempts', 'deleteEmailAttempts', 'setOTP', 'verifyOTP', 'deleteOTP', 'createVerificationSession', 'getVerificationSession', 'updateConsentInSession', 'update2FAInSession', 'updateTotp2FAInSession', 'deleteVerificationSession', 'getUserIdFromVerificationSession', 'listUserSessions', 'listUserSessionsWithMeta', 'deleteAllUserSessions', 'deleteStaffAnchor', 'scanAllRefreshSessionsWithMeta', 'incrementMediaStagingCount', 'decrementMediaStagingCount', 'createAdminTransferSession', 'getAdminTransferSession', 'consumeAdminTransferSession', 'deleteAdminTransferSession', 'recordAdminTransferAttempt', 'getAdminActivePendingTransfer', 'recordAdminTransferPasswordFailure', 'isAdminTransferPasswordLocked', 'clearAdminTransferPasswordFailures', 'incrementLoginFailure', 'isLoginLocked', 'getLoginFailureCount', 'resetLoginFailures', 'recordTotpFailureForKey', 'isTotpLockedForKey'])('%s rejects use before initialization', async method => {
   await expect(store[method]('test', 'test', 'test')).rejects.toThrow('Redis client not initialized');
 });
 test('serializes expiring keys and delegates set/list operations', async () => {
@@ -291,29 +291,48 @@ test('uses default media staging limits for invalid settings', async () => {
 });
 test('creates, loads, and deletes short-lived admin transfers', async () => {
   await store.initRedis();
+  client.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
   await expect(store.createAdminTransferSession(12, 13, 'token')).resolves.toBe('token');
-  expect(client.hSet).toHaveBeenCalledWith('admin:transfer:token', { old_admin_id: '12', new_admin_id: '13', created_at: expect.any(String) });
-  expect(client.expire).toHaveBeenCalledWith('admin:transfer:token', 600);
+  expect(client.eval.mock.calls[0][1]).toMatchObject({
+    keys: ['admin:transfer:token', 'admin:transfer:pending:12'],
+    arguments: ['12', '13', expect.any(String), '600'],
+  });
   client.hGetAll.mockResolvedValueOnce(null).mockResolvedValueOnce({}).mockResolvedValueOnce({ old_admin_id: '12', new_admin_id: '13', created_at: '1000' });
   await expect(store.getAdminTransferSession('token')).resolves.toBeNull();
   await expect(store.getAdminTransferSession('token')).resolves.toBeNull();
   await expect(store.getAdminTransferSession('token')).resolves.toEqual({ oldAdminId: '12', newAdminId: '13', createdAt: 1000 });
   await expect(store.deleteAdminTransferSession('token')).resolves.toBe(true);
-  expect(client.del).toHaveBeenCalledWith('admin:transfer:token');
+  expect(client.eval.mock.calls[1][1]).toEqual({ keys: ['admin:transfer:token'], arguments: [] });
+});
+test('does not replace an existing pending admin transfer', async () => {
+  await store.initRedis();
+  client.eval.mockResolvedValueOnce(0);
+  await expect(store.createAdminTransferSession(12, 14, 'another-token')).resolves.toBeNull();
+  expect(client.eval).toHaveBeenCalledTimes(1);
+});
+test('atomically consumes an admin transfer only for the matching accounts', async () => {
+  await store.initRedis();
+  client.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+  await expect(store.consumeAdminTransferSession('12345678', 12, 13)).resolves.toBe(true);
+  await expect(store.consumeAdminTransferSession('12345678', 12, 13)).resolves.toBe(false);
+  expect(client.eval.mock.calls[0][1]).toEqual({
+    keys: ['admin:transfer:12345678'],
+    arguments: ['12', '13'],
+  });
 });
 test('reports admin-transfer cooldowns and owned pending transfers', async () => {
   await store.initRedis();
-  client.get.mockResolvedValueOnce(null).mockResolvedValue('1000');
+  client.set.mockResolvedValueOnce('OK').mockResolvedValueOnce(null).mockResolvedValue(null);
   await expect(store.recordAdminTransferAttempt(12)).resolves.toEqual({ allowed: true, retryAfterSeconds: 0 });
   client.ttl.mockResolvedValueOnce(20).mockResolvedValueOnce(-1);
   await expect(store.recordAdminTransferAttempt(12)).resolves.toEqual({ allowed: false, retryAfterSeconds: 20 });
   await expect(store.recordAdminTransferAttempt(12)).resolves.toEqual({ allowed: false, retryAfterSeconds: 300 });
   client.keys.mockResolvedValueOnce([]).mockResolvedValue(['admin:transfer:attempt:12', 'admin:transfer:pw:fail:12', 'admin:transfer:empty', 'admin:transfer:other', 'admin:transfer:token12345']);
-  await expect(store.getAdminActivePendingTransfer(12)).resolves.toEqual({ hasPending: false, tokenPrefix: null });
+  await expect(store.getAdminActivePendingTransfer(12)).resolves.toEqual({ hasPending: false });
   client.hGetAll.mockResolvedValueOnce(null).mockResolvedValueOnce({ old_admin_id: '13' }).mockResolvedValueOnce({ old_admin_id: '12' });
-  await expect(store.getAdminActivePendingTransfer(12)).resolves.toEqual({ hasPending: true, tokenPrefix: 'token123...' });
+  await expect(store.getAdminActivePendingTransfer(12)).resolves.toEqual({ hasPending: true });
   client.hGetAll.mockResolvedValue(null);
-  await expect(store.getAdminActivePendingTransfer(12)).resolves.toEqual({ hasPending: false, tokenPrefix: null });
+  await expect(store.getAdminActivePendingTransfer(12)).resolves.toEqual({ hasPending: false });
 });
 test('tracks and clears admin-transfer password lockouts', async () => {
   await store.initRedis();

@@ -32,6 +32,7 @@ const {
   saveStaffAnchor,
   createAdminTransferSession,
   getAdminTransferSession,
+  consumeAdminTransferSession,
   deleteAdminTransferSession,
   recordAdminTransferAttempt,
   getAdminActivePendingTransfer,
@@ -682,7 +683,24 @@ function toAuditPayloadString(payload) {
   }
 
   if (typeof payload === 'string') {
-    return payload;
+    try {
+      const parsed = JSON.parse(payload);
+      const redactVerificationCodes = (value) => {
+        if (Array.isArray(value)) return value.map(redactVerificationCodes);
+        if (!value || typeof value !== 'object') return value;
+
+        return Object.fromEntries(Object.entries(value).map(([key, nestedValue]) => [
+          key,
+          /^(tokenPrefix|existingTokenPrefix|verificationTokenPrefix)$/i.test(key)
+            ? '[redacted]'
+            : redactVerificationCodes(nestedValue),
+        ]));
+      };
+
+      return JSON.stringify(redactVerificationCodes(parsed));
+    } catch {
+      return payload.replace(/("(?:tokenPrefix|existingTokenPrefix|verificationTokenPrefix)"\s*:\s*")[^"]*(")/gi, '$1[redacted]$2');
+    }
   }
 
   try {
@@ -4009,7 +4027,7 @@ const Mutation = {
 
       // ✅ RATE LIMIT 3: Check for active pending transfer
       logger.warn('[ADMIN_TRANSFER_DEBUG] Step 3: getAdminActivePendingTransfer');
-      const { hasPending, tokenPrefix } = await getAdminActivePendingTransfer(oldAdminId);
+      const { hasPending } = await getAdminActivePendingTransfer(oldAdminId);
       if (hasPending) {
         await db.setSystemAuditLog({
           eventType: 'ADMIN_TRANSFER_FAILED',
@@ -4019,13 +4037,12 @@ const Mutation = {
           action: 'INITIATE_ADMIN_TRANSFER',
           details: JSON.stringify({
             reason: 'Duplicate transfer attempt - transfer already pending',
-            existingTokenPrefix: tokenPrefix,
             timestamp: new Date().toISOString(),
           }),
           changedBy: 'Medical',
         });
 
-        logger.warn(`Admin ${oldAdminId} attempted duplicate transfer (token: ${tokenPrefix})`);
+        logger.warn(`Admin ${oldAdminId} attempted to initiate a transfer while one was pending`);
 
         throwGraphQLError(res)
           .message('You already have a pending admin transfer. Complete or cancel it first.')
@@ -4127,7 +4144,8 @@ const Mutation = {
       await clearAdminTransferPasswordFailures(oldAdminId);
 
       // Validate that new admin user exists and is different from current admin
-      if (String(oldAdminId) === String(newAdminUserId)) {
+      // PostgreSQL treats numeric IDs such as "0012" and 12 as the same account.
+      if (Number.isSafeInteger(Number(oldAdminId)) && Number(oldAdminId) === Number(newAdminUserId)) {
         // Log failed attempt
         await db.setSystemAuditLog({
           eventType: 'ADMIN_TRANSFER_FAILED',
@@ -4314,7 +4332,13 @@ const Mutation = {
 
       // Store transfer session in Redis
       logger.warn('[ADMIN_TRANSFER_DEBUG] Step 14: createAdminTransferSession');
-      await createAdminTransferSession(oldAdminId, newAdminUserId, verificationToken);
+      const createdTransferToken = await createAdminTransferSession(oldAdminId, newAdminUserId, verificationToken);
+      if (!createdTransferToken) {
+        throwGraphQLError(res)
+          .message('A transfer is already pending. Complete it or wait for it to expire before starting another.')
+          .status(409)
+          .throw();
+      }
 
       // Send verification email to current admin (skip if bootstrap mode)
       if (!isBootstrapMode) {
@@ -4332,9 +4356,8 @@ const Mutation = {
         targetId: newAdminUserId,
         action: 'INITIATE_ADMIN_TRANSFER',
         details: JSON.stringify({
-          oldAdminEmail,
-          newAdminEmail: newAdminUser,
-          tokenPrefix: verificationToken.substring(0, 8) + '...',
+            oldAdminEmail,
+            newAdminEmail: newAdminUser,
           bootstrapMode: isBootstrapMode,
           timestamp: new Date().toISOString(),
         }),
@@ -4395,7 +4418,6 @@ const Mutation = {
           action: 'CONFIRM_ADMIN_TRANSFER',
           details: JSON.stringify({
             reason: 'Invalid or expired verification token',
-            tokenPrefix: verificationToken.substring(0, 8) + '...',
             timestamp: new Date().toISOString(),
           }),
           changedBy: 'Medical',
@@ -4553,6 +4575,36 @@ const Mutation = {
       // Perform atomic transfer using database transaction with raw SQL
       await client.query('BEGIN');
 
+      // Serialize confirmations and recheck both accounts while their records
+      // are locked so eligibility cannot change between validation and transfer.
+      const lockedAccounts = await client.query(
+        `SELECT mp.id, mp.is_active, uc.credentials_status
+           FROM "MedicalPersonnel" mp
+           JOIN "UserCredentials" uc ON uc.id = mp.id
+          WHERE mp.id = ANY($1::int[])
+          ORDER BY mp.id
+          FOR UPDATE OF mp, uc`,
+        [[Number(oldAdminId), Number(newAdminId)]]
+      );
+      const lockedById = new Map(lockedAccounts.rows.map((account) => [String(account.id), account]));
+      const lockedOldAdmin = lockedById.get(String(oldAdminId));
+      const lockedNewAdmin = lockedById.get(String(newAdminId));
+      const currentAdminPermission = await client.query(
+        `SELECT 1 FROM "rolesMap" rm
+           JOIN "rolesTable" rt ON rt.id = rm."rolesId"
+          WHERE rm."personnelId" = $1 AND rt.label = $2
+          FOR UPDATE OF rm`,
+        [oldAdminId, permissions.is_admin]
+      );
+
+      if (!lockedOldAdmin || !lockedNewAdmin || !lockedNewAdmin.is_active ||
+          lockedNewAdmin.credentials_status !== 'Active' || currentAdminPermission.rowCount === 0) {
+        throwGraphQLError(res)
+          .message('Admin transfer eligibility changed. Start a new transfer after reviewing both accounts.')
+          .status(409)
+          .throw();
+      }
+
       // Grant admin to new user - raw SQL
       await client.query(
         `INSERT INTO "rolesMap" ("personnelId", "rolesId", branch, "assignedBy")
@@ -4588,8 +4640,16 @@ const Mutation = {
         `UPDATE "MedicalPersonnel" SET role = 'Admin' WHERE id = $1`,
         [newAdminId]
       );
-      // Old admin keeps their role (don't change it) - they may have been a Doctor, Nurse, etc.
-      // Only change designation, not role
+
+      // Keep the former admin as staff in the same transaction. Do not select
+      // an arbitrary newest template, which could grant unrelated privileges.
+      await setStaffPermissionsExtended({
+        personnelId: String(oldAdminId),
+        permissionsList: [{ key: 'is_staff', enabled: true }],
+        assignedBy: String(newAdminId),
+        defaultBranch: 'Both',
+        client,
+      });
 
       // Log audit trail within transaction
       await db.setSystemAuditLog({
@@ -4604,7 +4664,6 @@ const Mutation = {
           oldAdminEmail,
           newAdminId,
           newAdminEmail,
-          verificationTokenPrefix: verificationToken.substring(0, 8) + '...',
           bootstrapMode: isBootstrapMode && isBootstrapToken,
           timestamp: new Date().toISOString(),
         }),
@@ -4613,39 +4672,15 @@ const Mutation = {
 
       await client.query('COMMIT');
 
-      // Delete the transfer session
-      await deleteAdminTransferSession(verificationToken);
-
-      // Assign default staff role to old admin after losing admin privileges
+      // Row locks ensure concurrent confirmations serialize. Consume the code
+      // only after commit so a database failure leaves the transfer retryable.
       try {
-        const templatesResult = await listPermissionTemplates();
-        if (templatesResult.templates && templatesResult.templates.length > 0) {
-          const defaultTemplate = templatesResult.templates[0];
-
-          // Update old admin's role to match the default template
-          await client.query(
-            `UPDATE "MedicalPersonnel" SET role = $1 WHERE id = $2`,
-            [defaultTemplate.label, oldAdminId]
-          );
-
-          await applyTemplateToStaff({
-            personnelId: oldAdminId,
-            templateId: defaultTemplate.id,
-            assignedBy: newAdminId,
-          });
-          logger.info(`Default template "${defaultTemplate.label}" applied to past admin: userId=${oldAdminId}`);
+        const consumed = await consumeAdminTransferSession(verificationToken, oldAdminId, newAdminId);
+        if (!consumed) {
+          logger.warn(`Committed admin transfer ${oldAdminId} -> ${newAdminId} with an already-consumed transfer code`);
         }
-        // Always ensure is_staff is set regardless of template availability
-        await setStaffPermissionsExtended({
-          personnelId: String(oldAdminId),
-          permissionsList: [{ key: 'is_staff', enabled: true }],
-          assignedBy: String(newAdminId),
-          defaultBranch: 'Both',
-        });
-        logger.info(`is_staff permission ensured for past admin: userId=${oldAdminId}`);
-      } catch (defaultRoleError) {
-        logger.error(`Failed to assign default staff role to past admin ${oldAdminId}: ${defaultRoleError.message}`);
-        // Non-critical — transfer already completed successfully
+      } catch (cleanupError) {
+        logger.error(`Admin transfer committed, but Redis cleanup failed: ${cleanupError.message}`);
       }
 
       logger.info(`Admin transfer completed successfully: oldAdminId=${oldAdminId}, newAdminId=${newAdminId}, bootstrapMode=${isBootstrapMode && isBootstrapToken}`);
