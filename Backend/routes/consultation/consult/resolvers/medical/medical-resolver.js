@@ -4,6 +4,7 @@ const Wrapper = require("../wrapper/wrapper.js");
 const { throwGraphQLError } = require("../../../../../utils/graphql-helper.js");
 const permit = require("../../../../../services/authorization/permit.js");
 const { getPatientIdFromConsultationId, getPatientIdFromOutcomeId } = require("../wrapper/helper.js");
+const { setSystemAuditLog } = require("../../../../../config/query.js");
 dotenv.config({ path: path.resolve(__dirname, "../../env") });
 
 // creating of updateTicket
@@ -21,7 +22,9 @@ const Query = {
       throwGraphQLError(res).message("Not permitted to access medical data").status(403).throw();
     }
 
-    return await Wrapper.Query._getConsultations(_, { patientId, offset, limit }, { user, res });
+    const consultations = await Wrapper.Query._getConsultations(_, { patientId, offset, limit }, { user, res });
+    await setSystemAuditLog({ eventType: 'PATIENT_RECORD_ACCESS', actorId: user.id, actorType: 'Staff', targetId: Number(patientId), action: 'VIEW_CONSULTATIONS', details: JSON.stringify({ section: 'consultations', resultCount: consultations.length, offset: offset || 0 }), changedBy: 'Medical' });
+    return consultations;
   },
 
   getOutcomes: async (_, { consultationId, offset, limit }, { user, res }) => {
@@ -118,6 +121,19 @@ const Query = {
 };
 
 const Mutation = {
+  createCompleteConsultation: async (_, { consultation, outcome, status, vitalSigns, dentalRecord }, { user, res }) => {
+    if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
+    const permitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.consultation_allow_edit, consultation.patientId);
+    if (!permitted) throwGraphQLError(res).message("Not permitted to modify medical data").status(403).throw();
+    if ((vitalSigns || outcome.vitalSignsId) && !await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_set_vital_sign, consultation.patientId)) {
+      throwGraphQLError(res).message("Not permitted to record vital signs").status(403).throw();
+    }
+    if ((dentalRecord || outcome.dentalRecordId) && !await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_set_dental_record, consultation.patientId)) {
+      throwGraphQLError(res).message("Not permitted to record dental details").status(403).throw();
+    }
+    return await Wrapper.Mutation._createCompleteConsultation(_, { consultation, outcome, status, vitalSigns, dentalRecord }, { user, res });
+  },
+
 
   createConsultation: async (_, { input }, { user, res }) => {
     if (!user) {

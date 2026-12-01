@@ -20,6 +20,9 @@ const GQL_DENTAL_RECORD_HISTORY = `
     getUserDentalPhotoRecord(userId: $userId, limit: 50) {
       id upperTeeth lowerTeeth isValid created_at status
     }
+    getUserTicketIds(userId: $userId, limit: 100) {
+      id dentalRecordId created_at
+    }
     dentalProcedureCatalogs: getDomainCatalogs(domain: DentalProcedure) { id name }
     oralApplianceCatalogs: getOralApplianceCatalogs { id name }
   }
@@ -155,7 +158,7 @@ function ReadOnlyOralFindings({ catalogs, oralFindings }) {
 }
 
 /* ─── Single Record Entry Card ────────────────────────────────── */
-function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, applianceProfile, photoRecord, oralFindingCatalogs, dentalProcedureMap, applianceTagMap }) {
+function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, applianceProfile, photoRecord, oralFindingCatalogs, dentalProcedureMap, applianceTagMap, isStandalone = false }) {
   const [expanded, setExpanded] = useState(index === 0);
 
   const toothStates = useMemo(() => {
@@ -213,6 +216,9 @@ function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, app
                 <span className="ml-1.5 text-xs font-normal text-secondary-400 dark:text-neutral-500">{timeLabel}</span>
               )}
             </p>
+            {isStandalone && (
+              <span className="text-[11px] text-secondary-400 dark:text-neutral-500">Unlinked dental grade</span>
+            )}
             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
               {record && (
                 conditionCount > 0
@@ -482,57 +488,47 @@ export default function PatientDentalGradeHistoryTab({ patient, canSetDentalReco
   const applianceProfiles = (activeHistoryData?.getUserOralApplianceProfile   ?? []).filter(r => r.status === 'Approved');
   const photoRecords      = (activeHistoryData?.getUserDentalPhotoRecord      ?? []).filter(r => r.status === 'Approved');
 
-  // Number of visit-based cards is driven solely by visit data (histories, procedures,
-  // appliances, photos). Standalone dental grades created from the Dental Grading tab
-  // must NOT inflate this count.
-  const maxCount = Math.max(
-    dentalHistories.length,
-    procedureProfiles.length,
-    applianceProfiles.length,
-    photoRecords.length,
-  );
-
-  // ── Date-based pairing of staff dental grades to patient visits ──
-  // A grade belongs to a visit if it was created AFTER that visit's date
-  // and BEFORE the next newer visit's date. This prevents ungraded patient
-  // records from incorrectly showing an older grade by positional index.
-  const matchedGrades = (() => {
-    const grades = new Array(maxCount).fill(null);
-    if (allDentalRecords.length === 0 || maxCount === 0) return grades;
-
-    // Build visit dates array (newest-first, matching API sort order)
-    const visitDates = [];
-    for (let i = 0; i < maxCount; i++) {
-      const d = dentalHistories[i]?.created_at
-        || procedureProfiles[i]?.created_at
-        || applianceProfiles[i]?.created_at
-        || photoRecords[i]?.created_at;
-      visitDates.push(d ? new Date(d).getTime() : 0);
+  // Each patient history record uses its update-ticket ID as its own ID. Group
+  // by that shared ID instead of array position so records from separate visits
+  // never appear together on the same card.
+  const recordsByTicketId = new Map();
+  for (const [field, records] of [
+    ['dentalHistoryRecord', dentalHistories],
+    ['procedureProfile', procedureProfiles],
+    ['applianceProfile', applianceProfiles],
+    ['photoRecord', photoRecords],
+  ]) {
+    for (const record of records) {
+      const key = String(record.id);
+      const entry = recordsByTicketId.get(key) || { ticketId: key };
+      entry[field] = record;
+      recordsByTicketId.set(key, entry);
     }
-
-    // For each grade (newest-first), find the visit whose time-window it falls into
-    for (const grade of allDentalRecords) {
-      if (!grade.created_at) continue;
-      const gradeTime = new Date(grade.created_at).getTime();
-
-      for (let i = 0; i < maxCount; i++) {
-        if (visitDates[i] === 0) continue;
-        // Grade must come after this visit
-        if (gradeTime < visitDates[i]) continue;
-        // Grade must come before the next newer visit (if any)
-        if (i > 0 && gradeTime >= visitDates[i - 1]) continue;
-        // This visit's time-window matches; assign if not already taken
-        if (grades[i] === null) {
-          grades[i] = grade;
-        }
-        break; // grade can only belong to one visit window
-      }
+  }
+  const recordsById = new Map(allDentalRecords.map((record) => [String(record.id), record]));
+  const ticketLinks = new Map((activeHistoryData?.getUserTicketIds || [])
+    .filter((ticket) => ticket.dentalRecordId != null)
+    .map((ticket) => [String(ticket.id), String(ticket.dentalRecordId)]));
+  const linkedGradeIds = new Set();
+  for (const [ticketId, entry] of recordsByTicketId) {
+    const linkedId = ticketLinks.get(ticketId);
+    if (linkedId && recordsById.has(linkedId)) {
+      entry.record = recordsById.get(linkedId);
+      linkedGradeIds.add(linkedId);
     }
+  }
+  const visitEntries = [...recordsByTicketId.values()].sort((a, b) => {
+    const dateA = a.dentalHistoryRecord?.created_at || a.procedureProfile?.created_at
+      || a.applianceProfile?.created_at || a.photoRecord?.created_at || '';
+    const dateB = b.dentalHistoryRecord?.created_at || b.procedureProfile?.created_at
+      || b.applianceProfile?.created_at || b.photoRecord?.created_at || '';
+    return new Date(dateB).getTime() - new Date(dateA).getTime();
+  });
+  const unlinkedGrades = canSetDentalRecord
+    ? allDentalRecords.filter((grade) => !linkedGradeIds.has(String(grade.id)))
+    : [];
 
-    return grades;
-  })();
-
-  if (maxCount === 0) {
+  if (visitEntries.length === 0 && unlinkedGrades.length === 0) {
     return (
       <PatientSectionCard title="Dental Record History">
         <p className="text-sm text-secondary-400 dark:text-neutral-500">No dental records found.</p>
@@ -545,23 +541,38 @@ export default function PatientDentalGradeHistoryTab({ patient, canSetDentalReco
       title="Dental Record History"
       right={
         <span className="text-xs text-secondary-400 dark:text-neutral-500">
-          {maxCount} record{maxCount !== 1 ? 's' : ''} recorded
+          {visitEntries.length + unlinkedGrades.length} record{visitEntries.length + unlinkedGrades.length !== 1 ? 's' : ''} recorded
         </span>
       }
     >
       <div className="space-y-2">
-        {Array.from({ length: maxCount }, (_, i) => (
+        {visitEntries.map((entry, i) => (
           <RecordEntry
-            key={i}
+            key={entry.ticketId}
             index={i}
-            record={matchedGrades[i] ?? null}
-            dentalHistoryRecord={dentalHistories[i] ?? null}
-            procedureProfile={procedureProfiles[i] ?? null}
-            applianceProfile={applianceProfiles[i] ?? null}
-            photoRecord={photoRecords[i] ?? null}
+            record={entry.record ?? null}
+            dentalHistoryRecord={entry.dentalHistoryRecord ?? null}
+            procedureProfile={entry.procedureProfile ?? null}
+            applianceProfile={entry.applianceProfile ?? null}
+            photoRecord={entry.photoRecord ?? null}
             oralFindingCatalogs={catalogs.oralFindingCatalogs ?? []}
             dentalProcedureMap={catalogs.dentalProcedureMap ?? {}}
             applianceTagMap={catalogs.applianceTagMap ?? {}}
+          />
+        ))}
+        {unlinkedGrades.map((record, i) => (
+          <RecordEntry
+            key={`unlinked-${record.id}`}
+            index={visitEntries.length + i}
+            record={record}
+            dentalHistoryRecord={null}
+            procedureProfile={null}
+            applianceProfile={null}
+            photoRecord={null}
+            oralFindingCatalogs={catalogs.oralFindingCatalogs ?? []}
+            dentalProcedureMap={catalogs.dentalProcedureMap ?? {}}
+            applianceTagMap={catalogs.applianceTagMap ?? {}}
+            isStandalone
           />
         ))}
       </div>

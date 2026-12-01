@@ -1119,7 +1119,7 @@ router.post('/required/custom', jwtProtect('medical'), async (req, res) => {
     const submissionId = submission.rows[0].id;
     await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff',
       targetId: Number.isInteger(Number(patientId)) ? Number(patientId) : null, action: 'REQUEST_REQUIRED_DOCUMENT',
-      details: JSON.stringify({ documentTagId: documentId, patientId: Number(patientId), submissionId, newLabel: cleanLabel, newStatus: 'Requested', notes: notes?.trim() || null }), changedBy: 'Medical' });
+      details: JSON.stringify({ documentTagId: documentId, patientId: Number(patientId), submissionId, newLabel: cleanLabel, newStatus: 'Requested' }), changedBy: 'Medical' });
     await client.query('COMMIT');
     try {
       await notifyUser(String(patientId), 'document:requested', { documentId, label: cleanLabel,
@@ -1219,6 +1219,7 @@ router.get('/required', jwtProtect('medical'), async (req, res) => {
       };
     });
 
+    await setSystemAuditLog({ eventType: 'PATIENT_RECORD_ACCESS', actorId: req.user.id, actorType: 'Staff', targetId: Number(patientId), action: 'VIEW_REQUIRED_DOCUMENTS', details: JSON.stringify({ section: 'required_documents', resultCount: documents.length }), changedBy: 'Medical' });
     res.json({ success: true, documents });
   } catch (err) {
     logger.error('Error fetching required documents', { error: err.message });
@@ -1505,7 +1506,6 @@ router.post('/required/:documentId/approve', jwtProtect('medical'), async (req, 
         submissionId,
         previousStatus: existing.status,
         newStatus: 'Recorded',
-        notes: notes || null,
       }),
       changedBy: 'Medical',
     });
@@ -1618,7 +1618,6 @@ router.post('/required/:documentId/reject', jwtProtect('medical'), async (req, r
         patientId: Number(patientId),
         submissionId: existing.id,
         previousStatus: existing.status,
-        notes: notes || null,
       }),
       changedBy: 'Medical',
     });
@@ -1885,7 +1884,6 @@ router.post('/required/:documentId/request', jwtProtect('medical'), async (req, 
         reusedExistingSubmission: Boolean(existing),
         previousStatus: existing?.status || null,
         newStatus: 'Requested',
-        notes: notes || null,
       }),
       changedBy: 'Medical',
     });
@@ -2004,7 +2002,6 @@ router.post('/required/:documentId/archive', jwtProtect('medical'), async (req, 
         submissionId,
         previousStatus: existing.status,
         newStatus: 'Archived',
-        notes: notes || null,
       }),
       changedBy: 'Medical',
     });
@@ -2105,10 +2102,14 @@ router.post('/:docType/preview', jwtProtect('medical'), async (req, res) => {
   try {
     const { docType } = req.params;
     const { data } = req.body;
-    
-    const { permitted } = await isMedicalPermitted(req.user.id, permissions.document_allow_generate);
-    if (!permitted) {
-      return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to generate documents.' });
+    const patientId = data?.patient?.id;
+    const isPermitted = await isMedicalPermittedPatientBased(
+      req.user.id,
+      permissions.document_allow_generate,
+      patientId
+    );
+    if (!isPermitted) {
+      return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to generate documents for this patient.' });
     }
 
     const template = docGen.getTemplate(docType);
@@ -2128,7 +2129,7 @@ router.post('/:docType/preview', jwtProtect('medical'), async (req, res) => {
     logger.info('Document preview requested', {
       docType,
       userId: req.user.id,
-      patientId: data?.patient?.id,
+      patientId,
     });
 
     await docGen.previewDocument(docType, enrichedData, res);
@@ -2499,6 +2500,7 @@ router.get('/generated/patient/:patientId', jwtProtect('medical'), async (req, r
       createdAt: row.created_at,
     }));
 
+    await setSystemAuditLog({ eventType: 'PATIENT_RECORD_ACCESS', actorId: req.user.id, actorType: 'Staff', targetId: Number(patientId), action: 'VIEW_GENERATED_DOCUMENTS', details: JSON.stringify({ section: 'generated_documents', resultCount: result.rows.length }), changedBy: 'Medical' });
     res.json({ success: true, documents });
   } catch (err) {
     logger.error('Generated document list for patient failed', { error: err.message });
@@ -2878,7 +2880,12 @@ router.get('/:docType/patients', jwtProtect('medical'), async (req, res) => {
       [docType]
     );
 
-    const patients = result.rows.map((row) => ({
+    const permittedRows = await Promise.all(result.rows.map(async (row) => (
+      await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_view, row.patientId)
+        ? row
+        : null
+    )));
+    const patients = permittedRows.filter(Boolean).map((row) => ({
       id: row.patientId,
       name: `${row.first_name || ''} ${row.last_name || ''}`.trim() || 'Unknown',
       documentCount: parseInt(row.documentCount, 10),
@@ -2920,7 +2927,12 @@ router.get('/:docType', jwtProtect('medical'), async (req, res) => {
       [docType]
     );
 
-    const documents = result.rows.map((row) => ({
+    const permittedRows = await Promise.all(result.rows.map(async (row) => (
+      await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_view, row.patientId)
+        ? row
+        : null
+    )));
+    const documents = permittedRows.filter(Boolean).map((row) => ({
       id: row.id,
       patient: {
         id: row.patientId,

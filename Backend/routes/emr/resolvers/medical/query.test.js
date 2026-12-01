@@ -17,6 +17,8 @@ jest.mock('../../../../services/authorization/permit.js', () => ({
   },
   isMedicalPermittedPatientBased: jest.fn(), isMedicalPermitted: jest.fn(),
   isMedicalPermittedPatientBasedMulti: jest.fn(), isMedicalPermittedLocationBasedMulti: jest.fn(),
+  getStaffBranch: jest.fn().mockResolvedValue('Both'), isMedicalAdmin: jest.fn().mockResolvedValue(false),
+  getMedicalpermits: jest.fn().mockResolvedValue([{ label: 'profile_allow_view', branch: 'Both' }]),
 }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 
@@ -75,6 +77,22 @@ test.each(patientRecordResolvers)('%s enforces patient scope, injects reviewable
   await expect(Query[resolverName](null, { userId: 8 }, context)).rejects.toThrow('401:Unauthorized');
 });
 
+test.each([
+  ['getTicketVitalSignsId', '_getTicketVitalSignsId', { id: 't-1', patientId: 8, vitalSignsId: 'v-1' }],
+  ['getTicketDentalRecordId', '_getTicketDentalRecordId', { id: 't-2', patientId: 9, dentalRecordId: 'd-1' }],
+])('%s enforces patient-scoped access and omits internal patient metadata', async (resolverName, wrapperName, record) => {
+  const context = { user: { id: 3 }, res: {} };
+  permit.isMedicalPermittedPatientBased.mockResolvedValue(true);
+  Wrapper[wrapperName].mockResolvedValueOnce(record);
+  const visibleRecord = await Query[resolverName](null, { ticketId: record.id }, context);
+  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(3, 'emr_allow_view', record.patientId);
+  expect(visibleRecord).not.toHaveProperty('patientId');
+
+  permit.isMedicalPermittedPatientBased.mockResolvedValue(false);
+  Wrapper[wrapperName].mockResolvedValueOnce(record);
+  await expect(Query[resolverName](null, { ticketId: record.id }, context)).rejects.toThrow('401:Unauthorized');
+});
+
 test('allows sections from an explicitly selected cancelled ticket after the patient permission check', async () => {
   const context = { user: { id: 3 }, res: {} };
   const args = { userId: 8, ticketId: '42' };
@@ -100,16 +118,17 @@ test('passes update tickets and user ticket IDs through only after scoped permis
   expect(Wrapper._getUserTicketIds).toHaveBeenCalledWith(null, { userId: 8, statuses: ['Approved'] }, context);
 });
 
-test('checks global permissions for ticket-ID resolvers and returns wrapper records', async () => {
-  permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: false });
-  await expect(Query.getTicketVitalSignsId(null, { id: 1 }, { user: { id: 3 }, res: {} })).rejects.toThrow('401:Unauthorized');
-  permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: false });
-  await expect(Query.getTicketDentalRecordId(null, { id: 2 }, { user: { id: 3 }, res: {} })).rejects.toThrow('401:Unauthorized');
-  permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: true }).mockResolvedValueOnce({ permitted: true });
-  Wrapper._getTicketVitalSignsId.mockResolvedValueOnce({ id: 1 });
-  Wrapper._getTicketDentalRecordId.mockResolvedValueOnce({ id: 2 });
-  await expect(Query.getTicketVitalSignsId(null, { id: 1 }, { user: { id: 3 }, res: {} })).resolves.toEqual({ id: 1 });
-  await expect(Query.getTicketDentalRecordId(null, { id: 2 }, { user: { id: 3 }, res: {} })).resolves.toEqual({ id: 2 });
+test('checks patient-scoped permissions for ticket-ID resolvers', async () => {
+  permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+  Wrapper._getTicketVitalSignsId.mockResolvedValueOnce({ id: 1, patientId: 8 });
+  Wrapper._getTicketDentalRecordId.mockResolvedValueOnce({ id: 2, patientId: 9 });
+  await expect(Query.getTicketVitalSignsId(null, { ticketId: 1 }, { user: { id: 3 }, res: {} })).rejects.toThrow('401:Unauthorized');
+  await expect(Query.getTicketDentalRecordId(null, { ticketId: 2 }, { user: { id: 3 }, res: {} })).rejects.toThrow('401:Unauthorized');
+  permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+  Wrapper._getTicketVitalSignsId.mockResolvedValueOnce({ id: 1, patientId: 8 });
+  Wrapper._getTicketDentalRecordId.mockResolvedValueOnce({ id: 2, patientId: 9 });
+  await expect(Query.getTicketVitalSignsId(null, { ticketId: 1 }, { user: { id: 3 }, res: {} })).resolves.toEqual({ id: 1 });
+  await expect(Query.getTicketDentalRecordId(null, { ticketId: 2 }, { user: { id: 3 }, res: {} })).resolves.toEqual({ id: 2 });
   permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(false);
   await expect(Query.getUserTicketIds(null, { userId: 8 }, { user: { id: 3 }, res: {} })).rejects.toThrow('401:Unauthorized');
 });
