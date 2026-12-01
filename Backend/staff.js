@@ -30,6 +30,7 @@ const staffRoutes = require('./routes/staff/profile.js');
 const dashboardRestRoutes = require('./routes/dashboard/rest-endpoint.js');
 const mediaRoutes = require('./routes/media/media.js');
 const documentStaffRoutes = require('./routes/documents/document/document-staff.js');
+const { startDocumentReconciliation } = require('./services/document-storage.js');
 const emailAuthRoutes = require('./routes/auth/email/emailauth.js');
 const settingsRoutes = require('./routes/settings/settings.js');
 const totpRoutes = require('./routes/settings/totp.js');
@@ -175,9 +176,11 @@ async function start() {
   });
 
   await initSocket(server);
+  const stopDocumentReconciliation = startDocumentReconciliation();
 
   // Graceful shutdown
   function shutdown(signal) {
+    stopDocumentReconciliation();
     logger.info(`${signal} received, shutting down staff server gracefully...`);
     const io = getIO();
     if (io) io.close();

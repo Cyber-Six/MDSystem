@@ -3,7 +3,8 @@ const logger = require('../../../utils/logger.js');
 const { jwtProtect } = require('../../../config/middleware/jwtProtect.js');
 const db = require('../../../config/db.js');
 const { connect, setSystemAuditLog } = require('../../../config/query.js');
-const { promoteFile, deleteFile } = require('../../../config/multer.js');
+const { promoteFile } = require('../../../config/multer.js');
+const { lockDocumentFile, deleteUnreferencedDocumentFile } = require('../../../services/document-storage.js');
 const docGen = require('../../../services/doc-generate-module/index.js');
 const {
   PRESCRIPTION_TEMPLATE_NAME,
@@ -1299,6 +1300,7 @@ router.get('/required/:documentId', jwtProtect('medical'), async (req, res) => {
 router.post('/required/:documentId', jwtProtect('medical'), async (req, res) => {
   const client = await connect();
   let promotedFile = null;
+  let commitStarted = false;
   try {
     await client.query('BEGIN');
 
@@ -1343,7 +1345,7 @@ router.post('/required/:documentId', jwtProtect('medical'), async (req, res) => 
     // Promote file if provided
     if (file) {
       try {
-        promotedFile = await promoteFile(req.user.id, file, 'documents');
+        promotedFile = await promoteFile(req.user.id, file, 'documents', fileId => lockDocumentFile(client, fileId));
       } catch (err) {
         await client.query('ROLLBACK');
         logger.warn('Failed to promote document file', { error: err.message });
@@ -1390,12 +1392,13 @@ router.post('/required/:documentId', jwtProtect('medical'), async (req, res) => 
       changedBy: 'Medical',
     });
 
+    commitStarted = true;
     await client.query('COMMIT');
 
-    // Cleanup after commit, without invalidating the new record on failure.
+    // Cleanup after commit without deleting a file used by another record.
     if (oldFile && promotedFile && promotedFile !== oldFile) {
       try {
-        await deleteFile('documents', oldFile);
+        await deleteUnreferencedDocumentFile(client, oldFile);
       } catch (err) {
         logger.warn('Failed to delete old document file', { error: err.message });
       }
@@ -1410,16 +1413,17 @@ router.post('/required/:documentId', jwtProtect('medical'), async (req, res) => 
 
     res.json({ success: true, submissionId });
   } catch (err) {
-    // Cleanup promoted file on error
-    if (promotedFile) {
+    // A failed COMMIT response can mean the database committed. Leave that
+    // file for reconciliation, which checks the database before moving it.
+    const rolledBack = await client.query('ROLLBACK').then(() => true, () => false);
+    if (rolledBack && !commitStarted && promotedFile) {
       try {
-        await deleteFile('documents', promotedFile);
+        await deleteUnreferencedDocumentFile(client, promotedFile);
       } catch (cleanupErr) {
         logger.error('Failed to cleanup promoted file after error', { error: cleanupErr.message });
       }
     }
 
-    await client.query('ROLLBACK');
     logger.error('Error recording required document', { error: err.message });
     res.status(500).json({ error: 'RECORD_FAILED', message: err.message });
   } finally {
@@ -1739,7 +1743,7 @@ router.delete('/required/:documentId/cancel', jwtProtect('medical'), async (req,
     await client.query('COMMIT');
 
     if (existing.file) {
-      try { await deleteFile('documents', existing.file); }
+      try { await deleteUnreferencedDocumentFile(client, existing.file); }
       catch (err) { logger.warn('Failed to delete cancelled document file', { error: err.message }); }
     }
 

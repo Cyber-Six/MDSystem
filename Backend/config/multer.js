@@ -120,7 +120,7 @@ async function unstageFile(userId, uuid) {
 
 
 // Promote staged file into MEDIA_PATH/<type>
-async function promoteFile(userId, stagedFileName, type) {
+async function promoteFile(userId, stagedFileName, type, beforeMove) {
   const stagedPath = await getStagedFile(userId, stagedFileName);
   if (!stagedPath) throw new Error('FILE_NOT_FOUND');
 
@@ -134,8 +134,14 @@ async function promoteFile(userId, stagedFileName, type) {
   const promotedName = `${uniqueId}${extension}`;
   const targetPath = path.join(typeDir, promotedName);
 
+  if (beforeMove) await beforeMove(uniqueId);
   await fs.rename(stagedPath, targetPath);
-  await decrementMediaStagingCount(userId);
+  try {
+    await decrementMediaStagingCount(userId);
+  } catch (err) {
+    // The move succeeded. The staging counter expires independently.
+    logger.warn('Failed to update staging count after promotion', { error: err.message });
+  }
 
   logger.info("File promoted", { userId, type, stagedPath, targetPath, promotedName });
   return uniqueId;
