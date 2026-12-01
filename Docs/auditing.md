@@ -16,4 +16,6 @@ MDSystem stores operational audit events in `SystemAuditLog`. Audit details shou
 
 `SystemAuditLog` is a history of successful actions and sensitive access events. Failed authorization attempts and failed writes remain in application security logs; avoid placing request bodies, patient search terms, message contents, or medical field values in those logs. Notification delivery uses external/Redis-backed delivery channels, so its audit event records the delivery result after the sender reports success; it cannot share a PostgreSQL transaction with the delivery provider.
 
+Viewing a staff member's Activity Log creates an `AUDIT_LOG_ACCESS` event containing the viewer, selected staff account, and paging/filter metadata. These events are excluded from the Activity Log query itself to prevent recursive entries and refresh noise.
+
 When adding an audited workflow, add a test for the audit payload and a failure test proving the database mutation rolls back if audit insertion fails. Keep audit retention and access restricted because audit metadata can still reveal patient activity.

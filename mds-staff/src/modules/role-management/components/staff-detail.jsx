@@ -129,7 +129,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
 
       {/* Modal */}
-      <div className="relative w-full max-w-lg bg-white dark:bg-neutral-900 rounded-xl shadow-2xl flex flex-col max-h-[85vh] animate-fade-in">
+      <div className={`relative w-full ${activeTab === 'activity' ? 'max-w-6xl' : 'max-w-lg'} bg-white dark:bg-neutral-900 rounded-xl shadow-2xl flex flex-col max-h-[90vh] animate-fade-in`}>
         {/* Header */}
         <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -156,6 +156,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
           </div>
           <button
             onClick={onClose}
+            aria-label="Close staff details"
             className="p-1 rounded hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors flex-shrink-0"
           >
             <svg className="w-4 h-4 text-secondary-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">

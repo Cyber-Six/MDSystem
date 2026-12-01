@@ -1319,6 +1319,7 @@ const Query = {
          FROM "SystemAuditLog" sal
          WHERE sal."actorId"::text = $1
            AND sal."changedBy"::text = 'Medical'
+           AND UPPER(COALESCE(sal."event_type"::text, '')) <> 'AUDIT_LOG_ACCESS'
            AND ($2::text IS NULL OR LOWER(COALESCE(sal."event_type"::text, '')) = LOWER($2))
            AND ($3::text IS NULL OR sal."action"::text ILIKE $3)
            AND ($4::timestamptz IS NULL OR sal."createdAt" >= $4::timestamptz)
@@ -1342,6 +1343,7 @@ const Query = {
          LEFT JOIN "UsersPersonal" up ON up.id::text = sal."targetId"::text
          WHERE sal."actorId"::text = $1
            AND sal."changedBy"::text = 'Medical'
+           AND UPPER(COALESCE(sal."event_type"::text, '')) <> 'AUDIT_LOG_ACCESS'
            AND ($2::text IS NULL OR LOWER(COALESCE(sal."event_type"::text, '')) = LOWER($2))
            AND ($3::text IS NULL OR sal."action"::text ILIKE $3)
            AND ($4::timestamptz IS NULL OR sal."createdAt" >= $4::timestamptz)
@@ -1371,6 +1373,24 @@ const Query = {
       }));
 
       const totalCount = Number(countResult.rows?.[0]?.total_count) || 0;
+
+      await db.setSystemAuditLog({
+        eventType: 'AUDIT_LOG_ACCESS',
+        actorId: user.id,
+        actorType: 'Staff',
+        targetId: normalizedMedicalId,
+        action: 'VIEW_STAFF_ACTIVITY_LOG',
+        details: JSON.stringify({
+          page: normalizedPage,
+          pageSize: normalizedPageSize,
+          eventType: normalizedEventType,
+          actionKeyword: actionKeyword?.trim() || null,
+          dateFrom: normalizedDateFrom,
+          dateTo: normalizedDateTo,
+          returnedCount: auditEntries.length,
+        }),
+        changedBy: 'Medical',
+      });
 
       logger.info('System audit log fetched for medical personnel', {
         requestorId: String(user?.id || ''),
