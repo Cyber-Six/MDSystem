@@ -408,6 +408,11 @@ export default function PatientConsultationTab({
       return;
     }
 
+    if (icdServiceUnavailable && selectedDiagnoses.length === 0 && !form.diagnosis.trim()) {
+      setSubmitState({ ok: false, message: 'Please enter a diagnosis.' });
+      return;
+    }
+
     if (typeof onSaveConsultation === 'function') {
       const primary = selectedDiagnoses.find((entry) => entry.diagnosisType === 'Primary') || selectedDiagnoses[0] || null;
       const normalizedDiagnoses = primary
@@ -445,7 +450,7 @@ export default function PatientConsultationTab({
               complaints: validComplaints,
               peFindings: validPeFindings,
               treatments: validTreatments,
-              diagnoses: normalizedDiagnoses.map(mapToBackendDiagnosis),
+              diagnoses: normalizedDiagnoses.length ? normalizedDiagnoses.map(mapToBackendDiagnosis) : [{ outcomeId: '0', diagnosisName: form.diagnosis.trim(), icdId: null, diagnosisType: 'Primary', notes: null }],
             },
             vitalSignsData: form.type !== 'Dental' && canSetVitalSigns ? (() => {
               const vs = form.vitalSigns;

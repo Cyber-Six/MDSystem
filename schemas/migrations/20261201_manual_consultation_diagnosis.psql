@@ -1,0 +1,3 @@
+BEGIN;
+ALTER TABLE "ConsultationDiagnosis" ALTER COLUMN "icdId" DROP NOT NULL;
+COMMIT;

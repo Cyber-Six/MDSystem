@@ -110,7 +110,7 @@ type ConsultationDiagnosis{
   id: ID!
   outcomeId: ID!
   diagnosisName: String!
-  icdId: ID!
+  icdId: ID
   diagnosisType: DIAGNOSIS_TYPE!
   notes: String
 }
@@ -118,7 +118,7 @@ type ConsultationDiagnosis{
 input ConsultationDiagnosisInput{
   outcomeId: ID!
   diagnosisName: String!
-  icdId: ID!
+  icdId: ID
   diagnosisType: DIAGNOSIS_TYPE!
   notes: String
 }
