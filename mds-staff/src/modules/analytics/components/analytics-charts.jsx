@@ -131,17 +131,34 @@ const AnalyticsLineChart = memo(({ data, dark = false }) => {
           tick={{ fontSize: 11, fill: dark ? '#a3a3a3' : '#6b7280' }}
           axisLine={false}
           tickLine={false}
-          allowDecimals={false}
+          allowDecimals
         />
         <Tooltip contentStyle={getTooltipStyle(dark)} labelStyle={getTooltipLabelStyle(dark)} />
         <Line
-          type="monotone"
+          type="linear"
           dataKey="value"
+          connectNulls={false}
           stroke="#F1C526"
           strokeWidth={2}
           dot={{ fill: '#F1C526', r: 3 }}
           activeDot={{ r: 5 }}
         />
+      </LineChart>
+    </ResponsiveContainer>
+  );
+});
+
+const AnalyticsMultiLineChart = memo(({ data, series, dark = false }) => {
+  if (!data?.length || !series?.length) return <EmptyState />;
+  return (
+    <ResponsiveContainer width="100%" height={280}>
+      <LineChart data={data} margin={{ top: 4, right: 16, left: -8, bottom: 0 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke={dark ? DARK_GRID : LIGHT_GRID} />
+        <XAxis dataKey="name" tick={{ fontSize: 11, fill: dark ? '#a3a3a3' : '#6b7280' }} axisLine={false} tickLine={false} />
+        <YAxis tick={{ fontSize: 11, fill: dark ? '#a3a3a3' : '#6b7280' }} axisLine={false} tickLine={false} />
+        <Tooltip contentStyle={getTooltipStyle(dark)} labelStyle={getTooltipLabelStyle(dark)} />
+        <Legend iconSize={10} wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
+        {series.map((entry, index) => <Line key={entry.key || entry.name} type="linear" dataKey={entry.key || entry.name} name={entry.name} stroke={CHART_COLORS[index % CHART_COLORS.length]} dot={false} connectNulls={false} />)}
       </LineChart>
     </ResponsiveContainer>
   );
@@ -355,6 +372,7 @@ AnalyticsPieChart.displayName = 'AnalyticsPieChart';
 export {
   AnalyticsBarChart,
   AnalyticsLineChart,
+  AnalyticsMultiLineChart,
   AnalyticsStackedAreaChart,
   AnalyticsBoxPlotChart,
   AnalyticsPieChart,

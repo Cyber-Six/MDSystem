@@ -238,9 +238,11 @@ export default function AnalyticsHeatmap({ data, title, dark = false, variant: v
       ) : (
         <HeatmapTable labels={data.labels} series={data.series} />
       )}
-      <p className="text-right text-xs text-gray-400 dark:text-neutral-500 mt-1">
-        Total: {Number(data.total || 0).toLocaleString()}
-      </p>
+      {data.total !== null && data.total !== undefined && (
+        <p className="text-right text-xs text-gray-400 dark:text-neutral-500 mt-1">
+          Total: {Number(data.total || 0).toLocaleString()}
+        </p>
+      )}
     </div>
   );
 }
