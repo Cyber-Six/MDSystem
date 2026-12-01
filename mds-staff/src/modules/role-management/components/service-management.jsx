@@ -117,15 +117,15 @@ export default function ServiceManagement() {
     }
   };
 
-  return <div className="max-w-6xl space-y-6">
+  return <div className="max-w-7xl space-y-4">
     <div>
       <h3 className="text-base font-semibold text-secondary-900 dark:text-white">Document labels</h3>
       <p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">Manage the document types staff can request from patients.</p>
     </div>
 
-    <form onSubmit={create} className="space-y-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4 sm:p-5 dark:border-neutral-700 dark:bg-neutral-900/40">
+    <form onSubmit={create} className="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 sm:p-4 dark:border-neutral-700 dark:bg-neutral-900/40">
       <div><h4 className="text-sm font-semibold text-secondary-900 dark:text-white">Add a document label</h4><p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">Give the document type a name and description.</p></div>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
       <div>
         <label htmlFor="service-label" className={fieldLabelClassName}>Search or add label</label>
         <input id="service-label" value={label} onChange={event => { setLabel(event.target.value); setPage(1); }} maxLength={250} required placeholder="Type a document label" className={fieldClassName} />
@@ -135,7 +135,7 @@ export default function ServiceManagement() {
         <textarea id="service-description" value={description} onChange={event => setDescription(event.target.value)} maxLength={2000} required={!exactMatchExists} rows={2} placeholder="What is this document used for?" className={fieldClassName} />
       </div>
       </div>
-      <div className="flex justify-end">
+      <div className="flex justify-end border-t border-neutral-200 pt-3 dark:border-neutral-700">
       <button type="submit" disabled={busy || !ready || !label.trim() || !description.trim() || exactMatchExists} className={`min-h-11 cursor-pointer rounded bg-primary-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:bg-neutral-400 disabled:text-neutral-700 dark:disabled:bg-neutral-700 dark:disabled:text-neutral-400 ${focusClassName}`}>{exactMatchExists ? 'Already exists' : 'Add label'}</button>
       </div>
     </form>
@@ -148,8 +148,8 @@ export default function ServiceManagement() {
     <section aria-labelledby="document-label-list">
     <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><div><h4 id="document-label-list" className="text-sm font-semibold text-secondary-900 dark:text-white">Available labels</h4><p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">Labels linked to patient documents cannot be deleted.</p></div>{ready && <span className="text-xs font-medium text-secondary-500 dark:text-neutral-400">{filteredLabels.length ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, filteredLabels.length)} of ${filteredLabels.length}` : '0'} {filteredLabels.length === 1 ? 'label' : 'labels'}</span>}</div>
     <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-700">
-    <table className="w-full text-left text-sm">
-      <thead className="bg-neutral-50 text-secondary-600 dark:bg-neutral-900/40 dark:text-neutral-300"><tr><th scope="col" className="px-3 py-2">Label</th><th scope="col" className="px-3 py-2">Description</th><th scope="col" className="px-3 py-2">Records</th><th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th></tr></thead>
+    <table className="w-full min-w-[640px] text-left text-sm">
+      <thead className="bg-neutral-50 text-xs uppercase tracking-wide text-secondary-600 dark:bg-neutral-900/40 dark:text-neutral-300"><tr><th scope="col" className="px-3 py-2">Label</th><th scope="col" className="px-3 py-2">Description</th><th scope="col" className="px-3 py-2">Records</th><th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th></tr></thead>
       <tbody className="divide-y divide-neutral-200 dark:divide-neutral-700">
       {visibleLabels.map(item => <tr key={item.id}>
         {editingId === item.id ? (
@@ -173,8 +173,8 @@ export default function ServiceManagement() {
           <>
             <td className="px-3 py-2 font-medium text-secondary-900 dark:text-white">{item.label}</td>
             <td className="max-w-md whitespace-pre-wrap break-words px-3 py-2 text-secondary-600 dark:text-neutral-300">{item.description || 'No description provided'}</td>
-            <td className="px-3 py-2 text-secondary-600 dark:text-neutral-300">{item.recordCount}</td>
-            <td className="px-3 py-1"><div className="flex justify-end gap-2">
+            <td className="px-3 py-2 tabular-nums text-secondary-600 dark:text-neutral-300">{item.recordCount}</td>
+            <td className="px-2 py-1"><div className="flex justify-end gap-1">
               <button type="button" disabled={busy} onClick={() => startEdit(item)} className={`min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-medium text-primary-700 transition-colors hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-primary-300 dark:hover:bg-primary-900/20 ${focusClassName}`}>Edit</button>
               <button type="button" disabled={busy} onClick={() => { setDeleteError(''); setDeleteTarget(item); }} aria-label={`Delete ${item.label}`} className={`min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-medium text-error-700 transition-colors hover:bg-error-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-error-400 dark:hover:bg-error-900/20 ${focusClassName}`}>Delete</button>
             </div></td>
