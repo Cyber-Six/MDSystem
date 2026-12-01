@@ -5,7 +5,7 @@ jest.mock('../wrapper/wrapper.js', () => ({ Query: proxy(mockQueryDelegates), Mu
 jest.mock('../../../../services/authorization/permit.js', () => ({ permissions: { appointment_allow_view_records: 'VIEW_RECORDS', appointment_allow_view_configuration: 'VIEW_CONFIG', appointment_allow_approval: 'APPROVE', appointment_allow_edit_configuration: 'EDIT_CONFIG' }, isMedicalPermitted: jest.fn(), isMedicalPermittedPatientBased: jest.fn(), isMedicalPermittedBranchBased: jest.fn(), getStaffBranch: jest.fn() }));
 jest.mock('../../../../config/sockets/socket-emitter', () => ({ notifyUser: jest.fn() }));
 jest.mock('../wrapper/helper.js', () => ({ getBranchFromShedulerId: jest.fn(), getPatientIdFromSlotId: jest.fn(), getUserIDViaIdentifier: jest.fn() }));
-jest.mock('../../../../config/query.js', () => ({ findEmailByUserId: jest.fn() }));
+jest.mock('../../../../config/query.js', () => ({ findEmailByUserId: jest.fn(), setSystemAuditLog: jest.fn().mockResolvedValue(1) }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 
 const Wrapper = require('../wrapper/wrapper.js'); const permit = require('../../../../services/authorization/permit.js'); const helper = require('../wrapper/helper.js');

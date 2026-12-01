@@ -158,7 +158,7 @@ test("handles missing entity lists, stem IDs, and code metadata", async () => {
   await expect(titleToicdCode("Unknown")).resolves.toEqual([]);
 
   fetch.mockResolvedValueOnce(new Response(JSON.stringify({ destinationEntities: [{ theCode: "X1", title: "Other" }] }), { status: 200 }));
-  await expect(titleToicdCode("Unknown")).resolves.toEqual([{ code: "X1", title: "Other", stemId: null }]);
+  await expect(titleToicdCode("Unknown")).resolves.toEqual([]);
 
   fetch.mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }));
   await expect(icdCodeToTitle("X1")).resolves.toBeNull();

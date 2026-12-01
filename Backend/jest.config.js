@@ -4,6 +4,7 @@ const path = require('path');
 module.exports = {
   displayName: 'backend',
   testEnvironment: 'node',
+  setupFiles: ['<rootDir>/test-env.js'],
   setupFilesAfterEnv: ['<rootDir>/../jest.setup.js'],
   testMatch: [
     '**/?(*.)+(test).[jt]s',          // <-- this line adds support for icddb.test.js, icdapi.test.js, etc.

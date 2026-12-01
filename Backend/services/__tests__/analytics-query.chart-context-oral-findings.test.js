@@ -71,9 +71,9 @@ describe('analytics-query chartContext and oral findings prevalence', () => {
       .mockResolvedValueOnce({ rows: [{ total_population: 20 }] })
       .mockResolvedValueOnce({
         rows: [
-          { finding_name: 'Calculus', yes_count: 7, no_count: 13 },
-          { finding_name: 'Gingivitis', yes_count: 4, no_count: 16 },
-          { finding_name: 'Dental Caries', yes_count: 3, no_count: 17 },
+          { finding_name: 'Calculus', yes_count: 7, no_count: 13, assessed_count: 20 },
+          { finding_name: 'Gingivitis', yes_count: 4, no_count: 16, assessed_count: 20 },
+          { finding_name: 'Dental Caries', yes_count: 3, no_count: 17, assessed_count: 20 },
         ],
       });
 
@@ -126,7 +126,7 @@ describe('analytics-query chartContext and oral findings prevalence', () => {
     expect(populationSql).toContain('dr.created_at BETWEEN $1 AND $2');
     expect(populationSql).toContain('up."branch" = $3');
     expect(populationSql).toContain('ep_df.department = $4 OR spg.label = $4');
-    expect(populationSql).toContain('LOWER(up.sex::text) = LOWER($5)');
+    expect(populationSql).toContain("LOWER(COALESCE(NULLIF(TRIM(up.sex::text), ''), 'unknown')) = LOWER($5)");
     expect(populationParams).toEqual(expect.arrayContaining([
       '2025-10-19',
       '2026-04-19 23:59:59.999', // date-only end bound is made inclusive of the whole day
@@ -222,13 +222,13 @@ describe('analytics-query chartContext and oral findings prevalence', () => {
       {}
     );
 
-    expect(result.labels).toEqual(['Current Stock', 'Consumed Units']);
+    expect(result.labels).toEqual(['Current stock snapshot', 'Units issued in selected period']);
     expect(result.series).toEqual([
       { name: 'Medicine', values: [50, 20] },
       { name: 'MedicalSupply', values: [30, 8] },
     ]);
     expect(result.values).toEqual([80, 28]);
-    expect(result.chartVariant).toBe('stacked-area');
+    expect(result.chartVariant).toBe('grouped-bar');
   });
 
   test('uses top 10 cap for diagnoses by sex ranking', async () => {

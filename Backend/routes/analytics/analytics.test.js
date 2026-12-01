@@ -11,7 +11,7 @@ jest.mock('../../services/analytics/analytics-matrix-export.js', () => ({ genera
 jest.mock('../../services/authorization/permit.js', () => ({
   getStaffBranch: jest.fn(),
   getStaffModulePermissions: jest.fn(),
-  getStaffPermissions: jest.fn().mockResolvedValue({ permissions: [{ key: 'analytics_allow_export', enabled: true }] }),
+  getStaffPermissions: jest.fn().mockResolvedValue({ permissions: [{ key: 'analytics_allow_view', enabled: true }, { key: 'analytics_allow_export', enabled: true }] }),
   isMedicalAdmin: jest.fn(),
 }));
 jest.mock('archiver', () => jest.fn());
@@ -132,7 +132,7 @@ test('validates analytics query parameters, branch scope and aliases before retu
   await run(req({ params: { dataType: 'patients' } }), res); expect(res.status).toHaveBeenLastCalledWith(400);
   await run(req({ params: { dataType: 'patients' }, query: { branch: 'Manila', startDate: '2026-01-01' } }), res); expect(res.json).toHaveBeenLastCalledWith({ error: 'DATE_RANGE_REQUIRED' });
   await run(req({ params: { dataType: 'patients' }, query: { branch: 'Bad', startDate: '2026-01-01', endDate: '2026-01-02' } }), res); expect(res.json).toHaveBeenLastCalledWith({ error: 'INVALID_BRANCH' });
-  await run(req({ params: { dataType: 'patients' }, query: { branch: 'Manila', startDate: 'bad', endDate: '2026-01-02' } }), res); expect(res.json).toHaveBeenLastCalledWith({ error: 'INVALID_DATE_FORMAT' });
+  await run(req({ params: { dataType: 'patients' }, query: { branch: 'Manila', startDate: 'bad', endDate: '2026-01-02' } }), res); expect(res.json).toHaveBeenLastCalledWith({ error: 'INVALID_DATE_RANGE' });
   await run(req({ params: { dataType: 'patients' }, query: { branch: 'Manila', startDate: '2026-02-01', endDate: '2026-01-01' } }), res); expect(res.json).toHaveBeenLastCalledWith({ error: 'INVALID_DATE_RANGE' });
   analytics.hasQuery.mockReturnValueOnce(false);
   await run(req({ params: { dataType: 'missing' }, query: { branch: 'Manila', startDate: '2026-01-01', endDate: '2026-01-02' } }), res); expect(res.status).toHaveBeenLastCalledWith(404);
@@ -152,7 +152,7 @@ test('validates analytics query parameters, branch scope and aliases before retu
   analytics.executeQuery.mockRejectedValueOnce(new Error('query backend failed'));
   const failed = response();
   await run(req({ params: { dataType: 'patients' }, query: { branch: 'Both', startDate: '2026-01-01', endDate: '2026-01-02' } }), failed);
-  expect(failed.json).toHaveBeenLastCalledWith({ error: 'QUERY_FAILED', message: 'query backend failed' });
+  expect(failed.json).toHaveBeenLastCalledWith({ error: 'QUERY_FAILED' });
 });
 
 test('validates batch requests and maps aliases to shared execution results', async () => {
@@ -165,8 +165,8 @@ test('validates batch requests and maps aliases to shared execution results', as
   expect(res.json).toHaveBeenLastCalledWith({ error: 'DATA_TYPES_REQUIRED' });
   await run(req({ body: { dataTypes: [null] } }), res);
   expect(res.json).toHaveBeenLastCalledWith({ error: 'DATA_TYPES_REQUIRED' });
-  await run(req({ body: { dataTypes: Array(81).fill('patients'), branch: 'Both', startDate: '2026-01-01', endDate: '2026-01-02' } }), res);
-  expect(res.json).toHaveBeenLastCalledWith({ error: 'TOO_MANY_QUERIES', message: 'Maximum 80 queries per batch' });
+  await run(req({ body: { dataTypes: Array(31).fill('patients'), branch: 'Both', startDate: '2026-01-01', endDate: '2026-01-02' } }), res);
+  expect(res.json).toHaveBeenLastCalledWith({ error: 'TOO_MANY_QUERIES', message: 'Maximum 30 queries per batch' });
   await run(req({ body: { dataTypes: ['patients'] } }), res);
   expect(res.json).toHaveBeenLastCalledWith({ error: 'MISSING_PARAMS' });
   await run(req({ body: { dataTypes: ['patients'], branch: 'bad', startDate: '2026-01-01', endDate: '2026-01-02' } }), res);
@@ -192,7 +192,7 @@ test('validates batch requests and maps aliases to shared execution results', as
   analytics.executeBatchQueries.mockRejectedValueOnce(new Error('batch backend failed'));
   const failed = response();
   await run(req({ body: { dataTypes: ['patients'], branch: 'Both', startDate: '2026-01-01', endDate: '2026-01-02' } }), failed);
-  expect(failed.json).toHaveBeenLastCalledWith({ error: 'BATCH_QUERY_FAILED', message: 'batch backend failed' });
+  expect(failed.json).toHaveBeenLastCalledWith({ error: 'BATCH_QUERY_FAILED' });
 });
 
 test('returns export presets and types from the configured catalog', () => {
@@ -262,12 +262,12 @@ test('validates export requests and exercises CSV, Excel, PDF, and failure paths
   matrixExport.generateMatrixCsvFiles.mockRejectedValueOnce(new Error('zip failed'));
   const failed = response();
   await run(req({ body: valid }), failed);
-  expect(failed.json).toHaveBeenLastCalledWith({ error: 'EXPORT_FAILED', message: 'zip failed' });
+  expect(failed.json).toHaveBeenLastCalledWith({ error: 'EXPORT_FAILED' });
   exportService.resolveDataTypes.mockReturnValue(['patients']);
   exportService.fetchExportData.mockRejectedValueOnce(new Error('PDF data failed'));
   const pdfFailure = response();
   await run(req({ body: { ...valid, format: 'pdf' } }), pdfFailure);
-  expect(pdfFailure.json).toHaveBeenLastCalledWith({ error: 'EXPORT_FAILED', message: 'PDF data failed' });
+  expect(pdfFailure.json).toHaveBeenLastCalledWith({ error: 'EXPORT_FAILED' });
   exportService.resolveDataTypes.mockReturnValue(['patients']);
   exportService.fetchExportData.mockRejectedValueOnce(new Error('headers already sent'));
   const streaming = response(); streaming.headersSent = true;
@@ -302,7 +302,7 @@ test('validates and exports a single metric with empty, authorized, and successf
   exportService.generateSingleMetricPDF.mockRejectedValueOnce(new Error('single PDF failed'));
   const failed = response();
   await run(req({ body: base }), failed);
-  expect(failed.json).toHaveBeenLastCalledWith({ error: 'EXPORT_FAILED', message: 'single PDF failed' });
+  expect(failed.json).toHaveBeenLastCalledWith({ error: 'EXPORT_FAILED' });
   exportService.fetchExportData.mockResolvedValueOnce({ patients: { count: 3 } });
   db.query.mockResolvedValueOnce({ rows: [] });
   exportService.generateSingleMetricPDF.mockRejectedValueOnce(new Error('already streaming'));
@@ -320,6 +320,6 @@ test('excel export write failures are caught and reported instead of escaping th
   const res = response();
   await handler('post', '/export')(req({ body: { format: 'excel', branch: 'Manila', startDate: '2026-01-01', endDate: '2026-01-31' } }), res);
   expect(res.status).toHaveBeenCalledWith(500);
-  expect(res.json).toHaveBeenCalledWith({ error: 'EXPORT_FAILED', message: 'stream closed' });
+  expect(res.json).toHaveBeenCalledWith({ error: 'EXPORT_FAILED' });
   expect(res.end).not.toHaveBeenCalled();
 });

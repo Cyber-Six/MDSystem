@@ -19,8 +19,8 @@ test('builds department-age-sex matrix cells and includes a flat export view', a
   expect(analytics.getRecordedDepartmentOptions).toHaveBeenCalledWith('Manila');
 });
 
-test('matrix includes the 31–40 and 41+ age brackets so older patients are not dropped', () => {
-  expect(matrix.AGE_GROUP_COLUMNS.map((age) => age.label)).toEqual(['Under 17', '17–20', '21–25', '26–30', '31–40', '41+']);
+test('matrix includes older and unknown ages so no patient group is dropped', () => {
+  expect(matrix.AGE_GROUP_COLUMNS.map((age) => age.label)).toEqual(['Under 17', '17–20', '21–25', '26–30', '31–40', '41+', 'Unknown age']);
 });
 
 test('population-independent metrics run once and are not multiplied across age × sex cells', async () => {
@@ -44,10 +44,10 @@ test('population-independent metrics run once and are not multiplied across age 
   const supplyRow = data.structured.Inventory['most-consumed-supply'].Nursing[0];
   expect(supplyRow.grandTotal).toBe(7);
   expect(supplyRow.totalMale).toBeNull();
-  // 6 age groups × 2 sexes = 12 cell queries for patient metrics, plus 1 for supply.
-  expect(analytics.executeBatchQueries).toHaveBeenCalledTimes(13);
+  // 7 age groups × 3 sex groups = 21 cell queries for patient metrics, plus 1 for supply.
+  expect(analytics.executeBatchQueries).toHaveBeenCalledTimes(22);
   const consultRow = data.structured.Consultations['consultations-by-type'].Nursing[0];
-  expect(consultRow.grandTotal).toBe(12);
+  expect(consultRow.grandTotal).toBe(21);
 });
 
 test('non-additive metrics keep per-cell values but never sum into totals', async () => {

@@ -12,11 +12,11 @@ test('exposes query metadata and distinguishes registered queries from unknown o
 });
 
 test('batch execution isolates unknown metric failures and filter options are deduplicated', async () => {
-  await expect(analytics.executeBatchQueries(['missing'], 'Both', 'a', 'b')).resolves.toEqual({ missing: { success: false, error: 'Unknown query type: missing' } });
+  await expect(analytics.executeBatchQueries(['missing'], 'Both', 'a', 'b')).resolves.toEqual({ missing: { success: false, error: 'QUERY_FAILED' } });
   db.query.mockResolvedValue({ rows: [] });
   const options = await analytics.getFilterOptions();
   expect(options).toHaveProperty('departments');
-  expect(options).toHaveProperty('sexes', ['Male', 'Female']);
+  expect(options).toHaveProperty('sexes', ['Male', 'Female', 'Unknown']);
   expect(options.ageGroups.length).toBeGreaterThan(0);
 });
 

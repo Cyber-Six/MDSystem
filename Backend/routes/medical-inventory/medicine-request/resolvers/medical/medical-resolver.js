@@ -44,7 +44,7 @@ const Query = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
     const allowedLocations = await getRequestLocations(user, res);
-    const requests = await Wrapper.Query._getMedicineRequests(_, { ...args, allowedLocations }, { res });
+    const requests = await Wrapper.Query._getMedicineRequests(_, { ...args, allowedLocations }, { res }) || [];
     await setSystemAuditLog({ eventType: 'PATIENT_RECORD_ACCESS', actorId: user.id, actorType: 'Staff', targetId: Number(args.patientId), action: 'VIEW_MEDICINE_REQUESTS', details: JSON.stringify({ section: 'medicine_requests', resultCount: requests.length, offset: args.offset || 0 }), changedBy: 'Medical' });
     return requests;
   },

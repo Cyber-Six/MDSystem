@@ -1,6 +1,6 @@
 const db = require("../../config/query.js");
 const logger = require("../../utils/logger.js");
-const { v4: uuidv4 } = require("uuid");
+const { randomUUID } = require("crypto");
 
 const DENTAL_LEGEND_TO_RECOMMENDATION = {
   DUE_FILLING_DECAYED: "Tooth filling",
@@ -59,7 +59,7 @@ async function notifyDentalGradingCompletion({ patientId, staffUserId, dentalRec
     const title = "Dental Grading Completed";
     const message = `Your dentist has completed your dental grading. Recommendation details: ${recommendationSummary}`;
     const fromName = await getStaffDisplayName(staffUserId);
-    const notificationId = `notif_dental_grade_${uuidv4()}`;
+    const notificationId = `notif_dental_grade_${randomUUID()}`;
     const notificationData = {
       id: notificationId,
       type: "dental_grading_completed",

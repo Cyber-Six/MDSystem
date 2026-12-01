@@ -3,7 +3,7 @@ jest.mock('../../../../../services/authorization/permit.js', () => ({ permission
 jest.mock('../../../../../utils/logger.js', () => ({ warn: jest.fn(), error: jest.fn() }));
 jest.mock('../../../../../config/sockets', () => ({ isConnectedAnywhere: jest.fn(), emitToUserWithAck: jest.fn(), notifyUser: jest.fn() }));
 jest.mock('../../../../../services/email/emailservice.js', () => ({ enqueueNotificationEmail: jest.fn() }));
-jest.mock('../../../../../config/query.js', () => ({ findEmailByUserId: jest.fn() }));
+jest.mock('../../../../../config/query.js', () => ({ findEmailByUserId: jest.fn(), setSystemAuditLog: jest.fn().mockResolvedValue(1) }));
 jest.mock('../wrapper/helper.js', () => ({ getPatientIdByRequestId: jest.fn() }));
 
 const Wrapper = require('../wrapper/wrapper.js');
@@ -48,7 +48,7 @@ test('request reads check patient scope and branch permissions', async () => {
   expect(helper.getPatientIdByRequestId).toHaveBeenCalledWith(4, ['Arlegui', 'Casal']);
   Wrapper.Query._getMedicineRequestById.mockResolvedValueOnce({ id: 4 });
   expect(await Query.getMedicineRequestById(null, { requestId: 4 }, context)).toEqual({ id: 4 });
-  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(5, 'MANAGE_REQUESTS', 8, false);
+  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(5, 'MANAGE_REQUESTS', 8);
   permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(false);
   await expect(Query.getMedicineRequests(null, { patientId: 9 }, context)).rejects.toThrow('Unauthorized');
   Wrapper.Query._getMedicineRequests.mockResolvedValueOnce([{ id: 6 }]);
@@ -106,7 +106,7 @@ test.each([
   expect(Wrapper.Mutation._setStatusMedicineRequest.mock.calls[0][1]).toEqual({ requestId: 11, patientId: 8, allowedLocations: ['Arlegui', 'Casal'], status, approvedBy: 5, notes: 'staff note' });
   expect(sockets.notifyUser).toHaveBeenCalledWith(8, `medicine:request:${status.toLowerCase()}`, { requestId: 11, status, notes: 'staff note' }, expect.objectContaining({ title, notes: 'staff note', message: expect.stringContaining(description) }));
   expect(permit.getAuthorizedInventoryLocations).toHaveBeenCalledWith(5, status === 'Approved' ? 'APPROVE_REQUESTS' : 'MANAGE_REQUESTS');
-  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(5, status === 'Approved' ? 'APPROVE_REQUESTS' : 'MANAGE_REQUESTS', 8, false);
+  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(5, status === 'Approved' ? 'APPROVE_REQUESTS' : 'MANAGE_REQUESTS', 8);
 });
 
 test('notification failures do not roll back a completed status change', async () => {

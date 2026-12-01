@@ -4,12 +4,13 @@ const proxy = delegates => new Proxy({}, { get(_target, name) { return delegates
 jest.mock('../wrapper/wrapper.js', () => ({ Query: proxy(mockQueryDelegates), Mutation: proxy(mockMutationDelegates) }));
 jest.mock('../../../../../services/authorization/permit.js', () => ({ permissions: { consultation_allow_view: 'VIEW', consultation_allow_edit: 'EDIT' }, isMedicalPermittedPatientBased: jest.fn() }));
 jest.mock('../wrapper/helper.js', () => ({ getPatientIdFromConsultationId: jest.fn(), getPatientIdFromOutcomeId: jest.fn() }));
+jest.mock('../../../../../config/query.js', () => ({ setSystemAuditLog: jest.fn().mockResolvedValue(1) }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 
 const Wrapper = require('../wrapper/wrapper.js'); const permit = require('../../../../../services/authorization/permit.js'); const helper = require('../wrapper/helper.js');
 const { Query, Mutation } = require('./medical-resolver.js');
 const ctx = (user = { id: 5 }) => ({ user, res: { status: jest.fn().mockReturnThis() } });
-const args = { patientId: 9, consultationId: 3, outcomeId: 4, offset: 1, limit: 2, code: 'X', title: 'Y', id: 8, input: { patientId: 9, consultationId: 3 }, status: 'Open', notes: 'notes', followUpId: 7, remarks: 'remarks', complaints: [], peFindings: [], treatments: [], diagnoses: [] };
+const args = { patientId: 9, consultationId: 3, outcomeId: 4, offset: 1, limit: 2, code: 'X', title: 'Y', id: 8, input: { patientId: 9, consultationId: 3 }, consultation: { patientId: 9 }, outcome: { complaints: [], peFindings: [], treatments: [], diagnoses: [] }, status: 'Open', notes: 'notes', followUpId: 7, remarks: 'remarks', complaints: [], peFindings: [], treatments: [], diagnoses: [] };
 beforeEach(() => { jest.clearAllMocks(); permit.isMedicalPermittedPatientBased.mockResolvedValue(true); helper.getPatientIdFromConsultationId.mockResolvedValue(9); helper.getPatientIdFromOutcomeId.mockResolvedValue(9); });
 
 test('every consultation operation rejects callers without a medical user', async () => {
@@ -51,7 +52,8 @@ test('consultation mutations authorize the linked patient and delegate updates',
     const delegate = Wrapper.Mutation[target]; const result = { name }; delegate.mockResolvedValueOnce(result);
     expect(await operation(null, args, context)).toBe(result);
     let expectedArgs;
-    if (name === 'createConsultation') expectedArgs = { input: args.input };
+    if (name === 'createCompleteConsultation') expectedArgs = { consultation: args.consultation, outcome: args.outcome, status: args.status, vitalSigns: undefined, dentalRecord: undefined };
+    else if (name === 'createConsultation') expectedArgs = { input: args.input };
     else if (name === 'openConsultation' || name === 'reOpenConsultation') expectedArgs = { input: args.input, _status: name === 'openConsultation' ? 'Open' : 'ReOpen' };
     else { const fields = { updateConsultationNotes: 'notes', updateConsultationFollowUpId: 'followUpId', updateOutcomeRemarks: 'remarks', updateComplaints: 'complaints', updatePEFindings: 'peFindings', updateTreatments: 'treatments', updateDiagnoses: 'diagnoses' }; const field = fields[name]; expectedArgs = { consultationId: 3, [field]: args[field] }; }
     if (name === 'submitConsultation') expectedArgs = { consultationId: 3, status: 'Open' };
