@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { fetchStaffAccounts as fetchStaffAccountsAPI, searchUsers, createMedicalPersonnel, fetchTemplates, updateStaffAccount } from '../staff-service';
@@ -282,6 +283,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
           </svg>
         </button>
         <button
+          {...tutorialStep("add-staff", "Manage staff accounts", "Choose Add Staff to add someone or open an existing row to review their role, branch, and activation.")}
           onClick={handleOpenAddModal}
           className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-primary-600 hover:bg-primary-700 text-white transition-colors"
         >
@@ -523,12 +525,12 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
 
       {/* Add Staff Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div data-tutorial-view="management-add-staff" data-tutorial-dialog="" className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40" onClick={() => setShowAddModal(false)} />
           <div className="relative w-full max-w-md bg-white dark:bg-neutral-900 rounded-xl shadow-2xl flex flex-col max-h-[90vh]">
             {/* Header */}
             <div className="px-5 py-3.5 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between flex-shrink-0">
-              <h3 className="text-sm font-semibold text-secondary-900 dark:text-white">Add Staff Account</h3>
+              <h3 {...tutorialStep("overview", "Add a staff account", "Look up the person to add, then check their branch, role, and activation status before saving.")} className="text-sm font-semibold text-secondary-900 dark:text-white">Add Staff Account</h3>
               <button onClick={() => setShowAddModal(false)} className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors">
                 <svg className="w-4 h-4 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useEffect, useState } from 'react';
 import RoleTemplates from './components/role-templates';
 import StaffAccounts from './components/staff-accounts';
@@ -80,7 +81,7 @@ const RoleManagementPage = () => {
   };
 
   return (
-    <div className="space-y-3">
+    <div data-tutorial-page="roles" data-tutorial-view="roles" className="space-y-3">
       <div>
         <div>
           <h2 className="text-lg font-bold text-secondary-900 dark:text-white leading-none m-0">Management</h2>
@@ -88,7 +89,7 @@ const RoleManagementPage = () => {
         </div>
       </div>
 
-      <div className="flex items-center gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg w-fit">
+      <div {...tutorialStep("sections", "Management workspaces", "Use these tabs to manage roles, patient accounts, and available service settings.")} className="flex items-center gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg w-fit">
         {modules.map((module) => (
           <button
             key={module.id}
@@ -110,7 +111,7 @@ const RoleManagementPage = () => {
         <>
           <div className="flex items-center justify-end">
             {/* Section Tabs */}
-            <div className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
+            <div {...tutorialStep("access", "Manage staff access", "Open Staff Accounts to assign roles, Role Templates to configure permissions, or Admin Transfer to review administrator handover.")} className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
               {sections.map((section) => (
                 <button
                   key={section.id}
@@ -129,7 +130,7 @@ const RoleManagementPage = () => {
           </div>
 
           {/* Section Content */}
-          <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700 p-5">
+          <div data-tutorial-view={`management-${activeSection}`} className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700 p-5">
             {activeSection === 'staff' && <StaffAccounts onRoleUpdate={refetchPermissions} />}
             {activeSection === 'roles' && <RoleTemplates onTemplateUpdate={refetchPermissions} />}
             {activeSection === 'transfer' && <AdminTransfer />}
@@ -138,11 +139,11 @@ const RoleManagementPage = () => {
       )}
 
       {activeModule === 'users' && (
-        <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700 p-5">
+        <div data-tutorial-view="management-users" className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700 p-5">
           <UserManagement />
         </div>
       )}
-      {activeModule === 'services' && isAdmin && !isLoading && <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700 p-5"><ServiceManagementPage /></div>}
+      {activeModule === 'services' && isAdmin && !isLoading && <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700 p-5"><div data-tutorial-view="management-services"><div {...tutorialStep("catalog", "Service management", "Choose the settings for the clinical service or record catalog you need to maintain.")}><ServiceManagementPage /></div></div></div>}
     </div>
   );
 };

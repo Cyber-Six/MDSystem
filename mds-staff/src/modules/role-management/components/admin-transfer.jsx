@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { fetchStaffAccounts, initiateAdminTransfer, confirmAdminTransfer } from '../staff-service';
 import { formatBranchLabel } from '../../../utils/branch-utils';
@@ -133,7 +134,7 @@ const AdminTransfer = () => {
 
       {/* ── Step 1: Initiate ── */}
       {step === 'initiate' && (
-        <form onSubmit={handleInitiate} className="space-y-4">
+        <form {...tutorialStep("initiate", "Start admin transfer", "Select the eligible staff member who should receive administrative access and review the selection.")} onSubmit={handleInitiate} className="space-y-4">
           <div className="space-y-3">
             {/* Target Staff Selection */}
             <div>
@@ -271,7 +272,7 @@ const AdminTransfer = () => {
 
       {/* ── Step 3: Verify (normal flow) ── */}
       {step === 'verify' && (
-        <form onSubmit={handleConfirm} className="space-y-4">
+        <form {...tutorialStep("confirm", "Confirm admin transfer", "Review the pending transfer and follow the verification instructions before confirming.")} onSubmit={handleConfirm} className="space-y-4">
           <div className="px-3.5 py-3 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-lg">
             <div className="flex items-start gap-2">
               <svg className="w-4 h-4 text-primary-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
