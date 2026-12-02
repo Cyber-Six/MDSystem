@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React from 'react';
 import { formatPatientName, getPatientInitials, getProfileLabel, getPatientYearLevelLabel } from '../../../services/patient-search-service';
 import PatientInitialBadge from './patient-initial-badge';
@@ -71,7 +72,7 @@ const SearchResultsList = ({ patients, hasFired, isLoading, error, searchTerm, f
   return (
     <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
       {/* Table header */}
-      <div className="grid grid-cols-[auto_1fr_auto_auto] gap-x-4 px-4 py-2 bg-neutral-50 dark:bg-neutral-800/80 border-b border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">
+      <div {...tutorialStep("results", "Search results", "Check the identifying details and record status before opening a result.")} className="grid grid-cols-[auto_1fr_auto_auto] gap-x-4 px-4 py-2 bg-neutral-50 dark:bg-neutral-800/80 border-b border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">
         <span className="w-9"/>
         <span>Patient</span>
         <span className="text-right">Branch</span>
