@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { AnnouncementCarousel } from '../anouncement';
@@ -159,7 +160,7 @@ const StaffDashboard = () => {
   };
 
   return (
-    <div className="space-y-4">
+    <div {...(!loading && !error ? { "data-tutorial-page": "dashboard", "data-tutorial-view": "dashboard" } : {})} className="space-y-4">
       {/* Error Banner */}
       {error && (
         <div className="bg-error-50 dark:bg-error-900/20 border border-error-200 dark:border-error-800 rounded-lg p-3 flex items-center justify-between">
@@ -171,7 +172,7 @@ const StaffDashboard = () => {
       )}
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div {...tutorialStep("summary", "Dashboard summary", "Use these counts to check work at a glance. Select a linked card to open the workspace behind it.")} className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {statCards.map((stat, idx) => {
           const Card = stat.link ? Link : 'div';
           const cardProps = stat.link ? { to: stat.link } : {};
@@ -196,7 +197,7 @@ const StaffDashboard = () => {
       {/* Quick Actions — only rendered when the user has at least one permitted action */}
       {quickActions.length > 0 && (
         <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-3">
-          <h3 className="text-sm font-semibold text-secondary-800 dark:text-white mb-3">Quick Actions</h3>
+          <h3 {...tutorialStep("quick-actions", "Quick actions", "Use these shortcuts to jump directly to frequent tasks such as searching for a patient or opening the requests queue.")} className="text-sm font-semibold text-secondary-800 dark:text-white mb-3">Quick Actions</h3>
           <div className="flex flex-wrap gap-2">
             {quickActions.map((action) => {
               const actionIcons = {
@@ -230,7 +231,7 @@ const StaffDashboard = () => {
         {stats.todayAppointments !== null && (
           <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-3">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-sm font-semibold text-secondary-800 dark:text-white">Today's Appointments</h3>
+              <h3 {...tutorialStep("appointments", "Today’s appointments", "Check how many appointments are still due today. Choose View Queue to open the full list.")} className="text-sm font-semibold text-secondary-800 dark:text-white">Today's Appointments</h3>
               <Link to="/appointments" className="text-xs text-primary-600 dark:text-primary-400 hover:underline">View Queue</Link>
             </div>
             <div className="flex items-baseline gap-1 mb-1">
@@ -245,7 +246,7 @@ const StaffDashboard = () => {
         {canViewAvailability && (
           <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-3">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-sm font-semibold text-secondary-800 dark:text-white">Tomorrow's Availability</h3>
+              <h3 {...tutorialStep("availability", "Tomorrow’s availability", "Check the next day’s configured schedules and choose Manage Slots to change clinic availability.")} className="text-sm font-semibold text-secondary-800 dark:text-white">Tomorrow's Availability</h3>
               <Link to="/appointments" className="text-xs text-primary-600 dark:text-primary-400 hover:underline">Manage Slots</Link>
             </div>
             <div className="space-y-2">
@@ -284,7 +285,7 @@ const StaffDashboard = () => {
         {canViewPatients && (
           <div className="h-full bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700">
             <div className="px-3 py-1.5 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
-              <h3 className="text-base font-semibold text-secondary-800 dark:text-white" style={{ lineHeight: 1.2, margin: 0 }}>Recent Patients</h3>
+              <h3 {...tutorialStep("recent-patients", "Recent patients", "Open a recent patient record here or choose View all to search the patient directory.")} className="text-base font-semibold text-secondary-800 dark:text-white" style={{ lineHeight: 1.2, margin: 0 }}>Recent Patients</h3>
               <Link to="/search" className="text-sm text-primary-600 dark:text-primary-400 hover:underline" style={{ lineHeight: 1.2 }}>
                 View all
               </Link>
@@ -324,7 +325,7 @@ const StaffDashboard = () => {
         {canViewRequests && (
           <div className="h-full bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700">
             <div className="px-3 py-1.5 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
-              <h3 className="text-base font-semibold text-secondary-800 dark:text-white" style={{ lineHeight: 1.2, margin: 0 }}>Pending Requests</h3>
+              <h3 {...tutorialStep("pending", "Pending requests", "Check outstanding record submissions here and open the full queue to review them.")} className="text-base font-semibold text-secondary-800 dark:text-white" style={{ lineHeight: 1.2, margin: 0 }}>Pending Requests</h3>
               <Link to="/pending" className="text-sm text-primary-600 dark:text-primary-400 hover:underline" style={{ lineHeight: 1.2 }}>
                 View all
               </Link>

@@ -62,7 +62,7 @@ function TutorialSession({ account, module, pathname, children }) {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'aria-modal',
+      attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-hidden', 'aria-modal',
         'data-tutorial-step', 'data-tutorial-title', 'data-tutorial-description',
         'data-tutorial-page', 'data-tutorial-view', 'data-tutorial-dialog'],
     });
@@ -131,13 +131,15 @@ function TutorialSession({ account, module, pathname, children }) {
   }
 
   function advance() {
-    acknowledge([step.id]);
+    if (!step) return;
+    acknowledge([step?.id]);
     const next = steps[index + 1];
     setRun(next ? { ...run, current: next.id } : null);
   }
 
   function skip() {
-    acknowledge(active.steps.map((entry) => entry.id));
+    if (!active) return;
+    acknowledge(active?.steps.map((entry) => entry.id) ?? []);
     setRun(null);
   }
 
@@ -156,7 +158,7 @@ function TutorialSession({ account, module, pathname, children }) {
           step={step}
           index={index}
           count={steps.length}
-          onBack={() => setRun({ ...run, current: steps[index - 1].id })}
+          onBack={() => setRun({ ...run, current: steps[index - 1]?.id })}
           onNext={advance}
           onSkip={skip}
         />
