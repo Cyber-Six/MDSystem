@@ -292,6 +292,28 @@ test('resolves the visible patient tab when a previous patient remains mounted',
   await expect(title(page)).toHaveText('Patient record sections');
 });
 
+test('a repeated view introduces a control available only on its second panel', async ({ page }) => {
+  await mockedStaff(page, { progress: ['welcome/start'] });
+  await page.goto('/settings');
+  await expect(title(page)).toHaveText('Sound & Audio');
+  await page.keyboard.press('Escape');
+  await expect(overlay(page)).toBeHidden();
+
+  // Model a second visible instance of the same workflow with an additional control.
+  await page.locator('[data-tutorial-page="settings"]').evaluate((settings) => {
+    const control = document.createElement('button');
+    control.textContent = 'Panel preferences';
+    control.dataset.tutorialView = settings.dataset.tutorialView;
+    control.dataset.tutorialStep = 'panel-preferences';
+    control.dataset.tutorialTitle = 'Panel preferences';
+    control.dataset.tutorialDescription = 'Choose preferences for this panel.';
+    settings.append(control);
+  });
+  await expect(title(page)).toHaveText('Panel preferences');
+  await overlay(page).getByRole('button', { name: 'Finish' }).click();
+  await expect(overlay(page)).toBeHidden();
+});
+
 test('a second tab acknowledges the open walkthrough for the same account', async ({ page, context }) => {
   await mockedStaff(page, { progress: ['welcome/start'] });
   await page.goto('/settings');

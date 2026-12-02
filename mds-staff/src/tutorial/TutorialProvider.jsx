@@ -99,8 +99,11 @@ function TutorialSession({ account, module, pathname, children }) {
   const showWelcome = ready && !snapshot.blocked && !progress.has(welcome.steps[0].id);
   const currentReplay = replay?.module === module && replay.account === account ? replay : null;
   const candidates = showWelcome ? [welcome] : views;
-  const active = run?.pathname === pathname && run.account === account && (!showWelcome || run.view === welcome.id)
-    && run.replay === currentReplay?.token ? candidates.find((view) => view.id === run.view) : null;
+  const matchesSession = run?.pathname === pathname && run.account === account
+    && (!showWelcome || run.view === welcome.id) && run.replay === currentReplay?.token;
+  const active = matchesSession
+    ? candidates.find((view) => view.id === run.view && view.steps.some((entry) => entry.id === run.current))
+    : null;
   const steps = active?.steps.filter((step) => run.ids.includes(step.id)) ?? [];
   const index = steps.findIndex((step) => step.id === run?.current);
   const step = steps[index];
