@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useEffect, useMemo, useState } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 import PatientSectionCard from './section-card';
@@ -841,6 +842,7 @@ export default function PatientConsultationTab({
             </p>
             <button
               type="button"
+              {...tutorialStep("save-consultation", "Review the consultation", "Check the visit details, diagnosis, and treatment before saving the consultation.")}
               onClick={handleSave}
               className="px-3 py-1.5 text-xs font-medium text-white bg-primary-500 hover:bg-primary-600 rounded-md transition-colors"
             >
