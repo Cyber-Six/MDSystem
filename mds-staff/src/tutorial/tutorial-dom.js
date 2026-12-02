@@ -3,7 +3,7 @@ const VIEW = '[data-tutorial-view]';
 const DIALOG = 'dialog[open], [data-tutorial-dialog], [aria-modal="true"]';
 
 export function tutorialModule(pathname) {
-  if (pathname === '/settings/roles') return 'roles';
+  if (pathname.replace(/\/+$/, '') === '/settings/roles') return 'roles';
   return pathname.split('/')[1] || 'dashboard';
 }
 
