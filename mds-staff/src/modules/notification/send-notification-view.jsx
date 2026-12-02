@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useEffect, useRef, useState } from 'react';
 import { Bell, Check, ChevronDown, CircleAlert, CircleCheck, HeartPulse, LoaderCircle, Plus, Search, Send, Users, X } from 'lucide-react';
 import {
@@ -292,7 +293,7 @@ export default function SendNotificationView() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl pb-6 pt-1 sm:pt-3">
+    <div data-tutorial-page="notifications" data-tutorial-view="notifications" className="mx-auto w-full max-w-5xl pb-6 pt-1 sm:pt-3">
       <header className="mb-6 flex items-start gap-3 sm:mb-8 sm:gap-4">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary-100 text-primary-950 dark:bg-primary-500/15 dark:text-primary-300 sm:h-12 sm:w-12">
           <Send aria-hidden="true" className="h-5 w-5" />
@@ -307,7 +308,7 @@ export default function SendNotificationView() {
         <fieldset disabled={isSending} className={cardClass}>
           <legend className="sr-only">Notification details</legend>
           <section aria-labelledby="notification-audience" className="p-4 sm:p-6">
-            <h2 id="notification-audience" className="mb-0 text-lg font-semibold text-neutral-900 dark:text-white">Recipients</h2>
+            <h2 {...tutorialStep("recipients", "Select recipients", "Pick individual patients or choose a patient group. Check the selected recipients and branch before composing the notice.")} id="notification-audience" className="mb-0 text-lg font-semibold text-neutral-900 dark:text-white">Recipients</h2>
             {isAdmin && (
               <fieldset className="mt-4 min-w-0">
                 <legend className={labelClass}>Audience</legend>
@@ -472,7 +473,7 @@ export default function SendNotificationView() {
           </section>
 
           <section aria-labelledby="notification-content" className="space-y-4 border-t border-neutral-200 p-4 dark:border-neutral-700 sm:p-6">
-            <h2 id="notification-content" className="mb-0 text-lg font-semibold text-neutral-900 dark:text-white">Compose message</h2>
+            <h2 {...tutorialStep("compose", "Compose the notice", "Write a brief subject and message that explains the action recipients should take.")} id="notification-content" className="mb-0 text-lg font-semibold text-neutral-900 dark:text-white">Compose message</h2>
             <div>
               <div className="mb-2 flex items-baseline justify-between gap-2">
                 <label htmlFor="notification-title" className={labelClass}>Title</label>
@@ -516,7 +517,7 @@ export default function SendNotificationView() {
         <div className="min-w-0 space-y-4">
           <section aria-labelledby="notification-preview" className={cardClass}>
             <div className="p-4 sm:p-5">
-              <h2 id="notification-preview" className="mb-0 text-lg font-semibold text-neutral-900 dark:text-white">Notification preview</h2>
+              <h2 {...tutorialStep("preview", "Preview and send", "Review the recipients and message here before sending.")} id="notification-preview" className="mb-0 text-lg font-semibold text-neutral-900 dark:text-white">Notification preview</h2>
               <div className="mt-4 flex min-h-28 items-start gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-900 sm:p-4">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-100 text-primary-950 dark:bg-primary-500/15 dark:text-primary-300">
                   <Bell aria-hidden="true" className="h-4 w-4" />
