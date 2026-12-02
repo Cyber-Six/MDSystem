@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { X, Loader2, CheckCircle, AlertCircle, FileText, Download, Eye } from 'lucide-react';
 import { generateMedicalCertificate, downloadDocumentBlob, attachGeneratedDocumentToChat } from '../certificate-document-service';
@@ -184,7 +185,7 @@ const MedicalCertificatePanel = ({
     focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20`;
 
   return (
-    <div
+    <div data-tutorial-view="health-chat-medicalcertificate"
       className="flex flex-col h-full bg-white dark:bg-neutral-900 border-l border-neutral-200 dark:border-neutral-700"
       style={{ width: '380px', flexShrink: 0 }}
     >
@@ -194,7 +195,7 @@ const MedicalCertificatePanel = ({
             <FileText className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-secondary-900 dark:text-white leading-tight">
+            <h2 {...tutorialStep("overview", "Prepare a medical certificate", "Review the patient and consultation details, then enter the certificate information before generating the document.")} className="text-sm font-semibold text-secondary-900 dark:text-white leading-tight">
               Issue Medical Certificate
             </h2>
             <p className="text-[10px] text-neutral-400 dark:text-neutral-500">
