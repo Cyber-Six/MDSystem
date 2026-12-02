@@ -368,8 +368,11 @@ export const PermissionsProvider = ({ children }) => {
       if (!isCurrent()) return;
 
       // Convert modules array to flat { moduleId: boolean } map
+      if (!Array.isArray(data?.modules) || typeof data.isAdmin !== 'boolean') {
+        throw new Error('Invalid staff permissions response');
+      }
       const flat = {};
-      for (const mod of data.modules || []) {
+      for (const mod of data.modules) {
         flat[mod.moduleId] = mod.enabled;
       }
 

@@ -151,6 +151,7 @@ const MediaLightbox = ({ url, filename, contentType, onClose }) => {
 
 	return createPortal(
 		<div
+			data-tutorial-dialog=""
 			className="fixed inset-0 z-[12000] flex items-center justify-center bg-black/80 p-2 md:p-4"
 			onClick={handleBackdropClick}
 		>

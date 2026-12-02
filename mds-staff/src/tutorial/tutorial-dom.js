@@ -26,8 +26,10 @@ export function readTutorialViews(module) {
     (dialog) => !dialog.closest('[data-tutorial-overlay]') && isTutorialTargetVisible(dialog),
   );
   const dialog = dialogs.at(-1);
+  if (dialog && !dialog.matches(VIEW)) return { ready: true, blocked: true, views: [] };
   const shellViews = module === 'dashboard' ? [...shell.querySelectorAll('[data-tutorial-shell]')] : [];
-  const roots = dialog ? [dialog] : [...shellViews, page, ...page.querySelectorAll(VIEW)];
+  const surface = dialog || page;
+  const roots = [...(dialog ? [] : shellViews), surface, ...surface.querySelectorAll(VIEW)];
   const views = roots.filter((root) => root.matches(VIEW)).map((root) => {
     const id = root.dataset.tutorialView;
     const steps = [root, ...root.querySelectorAll(STEP)].filter(
@@ -39,7 +41,7 @@ export function readTutorialViews(module) {
       element,
     }));
     return { id, steps: [...new Map(steps.map((step) => [step.id, step])).values()] };
-  });
+  }).filter((view) => view.steps.length > 0);
   return { ready: true, blocked: Boolean(dialog), views };
 }
 

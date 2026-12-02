@@ -65,11 +65,13 @@ export default function TutorialOverlay({ step, index, count, onBack, onNext, on
     }
 
     let frame;
+    let previousRect;
     function measure() {
       const width = window.innerWidth;
       const height = window.innerHeight;
       const cardWidth = card.offsetWidth;
       const cardHeight = card.offsetHeight;
+      previousRect = target?.getBoundingClientRect();
       const bounds = spotlightBounds(target);
       const { left, right, top, bottom } = bounds ?? { left: 0, right: 0, top: 0, bottom: 0 };
       cutout.style.width = `${right - left}px`;
@@ -99,9 +101,11 @@ export default function TutorialOverlay({ step, index, count, onBack, onNext, on
       card.style.transform = `translate(${x}px, ${y}px)`;
     }
 
-    function schedule() {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
+    // A sibling loading above the target can move it without resizing it or scrolling.
+    function trackPosition() {
+      const rect = target.getBoundingClientRect();
+      if (!previousRect || rect.x !== previousRect.x || rect.y !== previousRect.y) measure();
+      frame = requestAnimationFrame(trackPosition);
     }
 
     measure();
@@ -110,19 +114,20 @@ export default function TutorialOverlay({ step, index, count, onBack, onNext, on
       { opacity: 0, translate: '0 4px' },
       { opacity: 1, translate: '0 0' },
     ], { duration: 180, easing: 'ease-out' });
-    window.addEventListener('resize', schedule);
-    document.addEventListener('scroll', schedule, true);
-    document.addEventListener('transitionend', schedule);
-    const observer = new ResizeObserver(schedule);
+    if (target) frame = requestAnimationFrame(trackPosition);
+    window.addEventListener('resize', measure);
+    document.addEventListener('scroll', measure, true);
+    document.addEventListener('transitionend', measure);
+    const observer = new ResizeObserver(measure);
     observer.observe(card);
     if (target) observer.observe(target);
     return () => {
       entrance?.cancel();
       observer.disconnect();
       cancelAnimationFrame(frame);
-      window.removeEventListener('resize', schedule);
-      document.removeEventListener('scroll', schedule, true);
-      document.removeEventListener('transitionend', schedule);
+      window.removeEventListener('resize', measure);
+      document.removeEventListener('scroll', measure, true);
+      document.removeEventListener('transitionend', measure);
     };
   }, [step.element, step.id]);
 

@@ -46,6 +46,7 @@
 }
 
 .staff-tutorial__card h2 {
+  color: inherit;
   margin: 4px 0 6px;
   font-size: 1.125rem;
   font-weight: 700;

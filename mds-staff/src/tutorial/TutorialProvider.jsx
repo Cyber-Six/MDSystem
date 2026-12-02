@@ -47,8 +47,9 @@ function TutorialSession({ account, module, pathname, children }) {
     if (!account || !module) return;
     let frame;
     const update = () => {
-      cancelAnimationFrame(frame);
+      if (frame !== undefined) return;
       frame = requestAnimationFrame(() => {
+        frame = undefined;
         const next = { account, pathname, ...readTutorialViews(module) };
         setSnapshot((previous) => previous.account === account && previous.pathname === pathname && sameTutorialViews(previous, next)
           ? previous : next);
@@ -82,6 +83,7 @@ function TutorialSession({ account, module, pathname, children }) {
     const sync = (event) => {
       if (event.key === tutorialStorageKey(account) || event.key === null) {
         setSaved({ account, ids: readProgress(account) });
+        setRun((current) => current?.replay ? current : null);
       }
     };
     window.addEventListener('storage', sync);
@@ -141,7 +143,7 @@ function TutorialSession({ account, module, pathname, children }) {
 
   function skip() {
     if (!activeSteps) return;
-    acknowledge(activeSteps.map((entry) => entry.id));
+    acknowledge(steps.map((entry) => entry.id));
     setRun(null);
   }
 

@@ -265,3 +265,65 @@ for (const [path, module] of [
     await expect(title(page)).not.toBeEmpty();
   });
 }
+
+test('a successful HTML fallback cannot verify a staff account', async ({ page }) => {
+  await mockedStaff(page);
+  await page.route('**/staff/me/permissions', (route) => route.fulfill({
+    status: 200, contentType: 'text/html', body: '<html><body>Staff portal</body></html>',
+  }));
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Profile menu' }).click();
+  await expect(page.getByRole('button', { name: 'Show Tuitorial' })).toHaveCount(0);
+  await expect(overlay(page)).toBeHidden();
+});
+
+test('resolves the visible patient tab when a previous patient remains mounted', async ({ page }) => {
+  await mockedStaff(page, { progress: ['welcome/start', 'search/tabs'] });
+  await page.addInitScript(() => {
+    const tabs = ['first', 'second'].map((id) => ({
+      id, patientId: id, patientName: 'Sample Patient', section: 'personal', label: 'Record',
+    }));
+    localStorage.setItem('mds_patient_tabs', JSON.stringify({ tabs, activeTabId: 'second' }));
+  });
+  await page.goto('/search');
+  await expect(title(page)).toHaveText('Patient summary');
+  await expect(page.locator('[data-tutorial-view="patient-record"]')).toHaveCount(2);
+  await overlay(page).getByRole('button', { name: 'Next' }).click();
+  await expect(title(page)).toHaveText('Patient record sections');
+});
+
+test('a second tab acknowledges the open walkthrough for the same account', async ({ page, context }) => {
+  await mockedStaff(page, { progress: ['welcome/start'] });
+  await page.goto('/settings');
+  await expect(title(page)).toHaveText('Sound & Audio');
+  const other = await context.newPage();
+  await mockedStaff(other, { progress: ['welcome/start'] });
+  await other.goto('/settings');
+  await expect(title(other)).toHaveText('Sound & Audio');
+  await other.keyboard.press('Escape');
+  await expect(overlay(page)).toBeHidden();
+});
+
+for (const theme of ['light', 'dark']) {
+  test(`spotlight follows a layout shift and its title stays readable in ${theme} mode`, async ({ page }, testInfo) => {
+    await page.setViewportSize(theme === 'light' ? { width: 1024, height: 768 } : { width: 375, height: 667 });
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+    await mockedStaff(page, { progress: ['welcome/start'] });
+    await page.goto('/settings');
+    await expect(title(page)).toHaveText('Sound & Audio');
+    await page.evaluate((mode) => document.documentElement.classList.toggle('dark', mode === 'dark'), theme);
+    await expect(title(page)).toHaveCSS('color', 'rgb(255, 255, 255)');
+    const target = page.locator('[data-tutorial-step="sound"]');
+    const hole = overlay(page).locator('.staff-tutorial__cutout');
+    await target.evaluate((element) => { element.style.transform = 'translateY(36px)'; });
+    await expect.poll(async () => {
+      const [box, rect] = await Promise.all([hole.boundingBox(), target.boundingBox()]);
+      return Math.abs(box.y - (rect.y - 5));
+    }).toBeLessThan(1);
+    const card = await overlay(page).locator('.staff-tutorial__card').boundingBox();
+    const box = await hole.boundingBox();
+    expect(card.y >= box.y + box.height || card.y + card.height <= box.y ||
+      card.x >= box.x + box.width || card.x + card.width <= box.x).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('spotlight.png') });
+  });
+}
