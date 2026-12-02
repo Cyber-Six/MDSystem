@@ -24,7 +24,7 @@ const MIXED_UNIT_BOX_PLOTS = new Set(['vital-signs-box-plot']);
  * Analytics Chart Card
  * Consistent card wrapper for each analytics chart with title, total, and loading states.
  */
-const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, branch, startDate, endDate, groupBy, department, sex, canExport }) => {
+const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, branch, startDate, endDate, groupBy, department, sex, canExport, tutorial }) => {
   const chartType = CHART_TYPE_MAP[dataType] || data?.data?.chartVariant || 'bar';
   const isOralFindingsPrevalence = dataType === 'oral-findings-percentages';
   const isPercentageMetric = String(data?.data?.unit || '').toLowerCase() === 'percentage';
@@ -135,7 +135,7 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
       <div className="px-3 py-2 border-b border-neutral-100 dark:border-neutral-700/50 flex items-center justify-between">
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <h3 className="text-xs font-semibold text-secondary-800 dark:text-white leading-none truncate">{title}</h3>
+            <h3 {...tutorial} className="text-xs font-semibold text-secondary-800 dark:text-white leading-none truncate">{title}</h3>
             {!loading && !error && total !== null && (
               <span className="text-[10px] text-secondary-400 dark:text-neutral-500 flex-shrink-0">
                 {total.toLocaleString()}

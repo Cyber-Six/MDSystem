@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useCallback, useEffect, useMemo, useRef, memo } from 'react';
 import { exportAnalytics, EXPORT_PRESETS, QUERY_CATEGORIES, CHART_TYPE_MAP } from '../analytics-service';
 
@@ -230,6 +231,7 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
       {/* Modal */}
       <div
         ref={dialogRef}
+        data-tutorial-view="analytics-export"
         role="dialog"
         aria-modal="true"
         aria-labelledby="analytics-export-title"
@@ -237,7 +239,7 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-neutral-200 dark:border-neutral-700">
-          <h3 id="analytics-export-title" className="text-sm font-semibold text-secondary-800 dark:text-white">Export Analytics</h3>
+          <h3 {...tutorialStep("options", "Report export", "Select the report types and check the export filters, then choose the file format you need.")} id="analytics-export-title" className="text-sm font-semibold text-secondary-800 dark:text-white">Export Analytics</h3>
           <button
             onClick={requestClose}
             disabled={loading}

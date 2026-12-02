@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { usePermissions } from '../../context/permissions-context';
 import { useSettings } from '../../context/settings-context';
@@ -326,7 +327,7 @@ const StaffAnalytics = () => {
   }, [activeCategory, demographicDimension, getSupportedQueriesForCategory, activeFilters, fetchQueries]);
 
   return (
-    <div className="space-y-1.5">
+    <div data-tutorial-page="analytics" data-tutorial-view="analytics" className="space-y-1.5">
       {/* Page Header — title left, category tabs + export right */}
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -337,7 +338,7 @@ const StaffAnalytics = () => {
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           {/* Category Tabs */}
-          <div className="flex gap-0.5 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
+          <div {...tutorialStep("category", "Analytics categories", "Choose a category to focus on the reports relevant to your work.")} className="flex gap-0.5 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
             <button
               onClick={() => setActiveCategory('all')}
               className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
@@ -364,6 +365,7 @@ const StaffAnalytics = () => {
           </div>
           {/* Export */}
           {canExport && <button
+            {...tutorialStep("export", "Export reports", "Open Export to choose which reports to download and check the active filters.")}
             onClick={() => setExportOpen(true)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-secondary-700 hover:bg-secondary-800 dark:bg-neutral-600 dark:hover:bg-neutral-500 text-white text-xs font-medium rounded-md transition-colors"
           >
@@ -405,7 +407,7 @@ const StaffAnalytics = () => {
 
       {/* Demographics dimension sub-filter — only shown on Demographics tab */}
       {activeCategory === 'demographics' && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div data-tutorial-view="analytics-demographics" {...tutorialStep("dimensions", "Demographics dimensions", "Select a dimension to change how the report groups patients.")} className="flex flex-wrap items-center gap-1.5">
           <span className="text-[10px] font-medium text-secondary-500 dark:text-neutral-400 mr-0.5">Dimension:</span>
           {DEMOGRAPHIC_DIMENSIONS.map((dim) => {
             const isSupported = !queryCatalogReady || getSupportedQueriesForCategory('demographics', dim.key).length > 0;
@@ -476,10 +478,12 @@ const StaffAnalytics = () => {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
-          {visibleQueries.map((queryKey) => (
+        <div data-tutorial-view={`analytics-${activeCategory}-results`} className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+          {visibleQueries.map((queryKey, index) => (
             <AnalyticsChartCard
               key={queryKey}
+              tutorial={index === 0 && !loading ? tutorialStep('results', 'Analytics results',
+                'Review how the filtered data are grouped in each report. Use the chart or table controls to inspect the results.') : undefined}
               dataType={queryKey}
               title={resolveMetadataChartTitle(cache.get(queryKey), queryKey)}
               data={cache.get(queryKey)}
