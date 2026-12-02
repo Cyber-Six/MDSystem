@@ -115,15 +115,15 @@ test('welcomes active staff once, resumes steps, and replays only the selected w
   await page.goto('/settings');
   await expect(title(page)).toHaveText('Welcome to MDSystem');
   await overlay(page).getByRole('button', { name: 'Finish' }).click();
-  await expect(title(page)).toHaveText('Sound & Audio');
+  await expect(title(page)).toHaveText('Settings categories');
   await overlay(page).getByRole('button', { name: 'Next' }).click();
-  await expect(title(page)).toHaveText('Notification Display');
+  await expect(title(page)).toHaveText('Notification Channels');
   await page.reload();
-  await expect(title(page)).toHaveText('Notification Display');
+  await expect(title(page)).toHaveText('Notification Channels');
   await page.keyboard.press('Escape');
   await expect(overlay(page)).toBeHidden();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Sound & Audio' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await expect(overlay(page)).toBeHidden();
 
   const profile = page.getByRole('button', { name: 'Profile menu' });
@@ -131,7 +131,7 @@ test('welcomes active staff once, resumes steps, and replays only the selected w
   const replay = page.getByRole('button', { name: 'Show Tuitorial' });
   await expect(replay).toBeVisible();
   await replay.click();
-  await expect(title(page)).toHaveText('Sound & Audio');
+  await expect(title(page)).toHaveText('Settings categories');
   await expect(profile).toHaveAttribute('aria-expanded', 'false');
   await page.keyboard.press('Escape');
   await expect(profile).toBeFocused();
@@ -144,7 +144,7 @@ test('starts a new account separately and suppresses the tour after access verif
   const denied = page.waitForResponse((res) => res.url().endsWith('/staff/me/permissions') && res.status() === 403);
   await page.goto('/settings');
   await denied;
-  await expect(page.getByRole('heading', { name: 'Appearance' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Appearance', exact: true })).toBeVisible();
   await expect(overlay(page)).toBeHidden();
   await page.getByRole('button', { name: 'Profile menu' }).click();
   await expect(page.getByRole('button', { name: 'Show Tuitorial' })).toHaveCount(0);
@@ -182,6 +182,8 @@ test('introduces a newly permitted action and keeps Escape inside the dialog tou
   await page.goto('/analytics');
   await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Export', exact: true })).toHaveCount(0);
+  await expect(title(page)).toHaveText('Report groups');
+  await page.keyboard.press('Escape');
   await expect(overlay(page)).toBeHidden();
 
   options.canExport = true;
@@ -212,23 +214,46 @@ test('uses the same walkthrough for different patient records', async ({ page })
   await expect(overlay(page)).toBeHidden();
 });
 
-test('guides a form on first open and replays its module without losing a draft', async ({ page }) => {
+test('replays the announcement editor as a modal and returns to the same form', async ({ page }) => {
   const mutations = await mockedStaff(page, { progress: ['welcome/start'] });
   await page.goto('/announcements');
   await expect(title(page)).toHaveText('Manage announcements');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'New Announcement' }).click();
+  const open = page.getByRole('button', { name: 'New announcement', exact: true });
+  const editor = page.getByRole('dialog', { name: 'New announcement', exact: true });
+  await open.click();
   await expect(title(page)).toHaveText('Announcement title');
   await page.keyboard.press('Escape');
-  const field = page.getByPlaceholder('Enter announcement title');
-  await field.fill('Synthetic draft');
+  await editor.getByRole('button', { name: 'Close', exact: true }).click();
+
   await page.getByRole('button', { name: 'Profile menu' }).click();
   await page.getByRole('button', { name: 'Show Tuitorial' }).click();
   await expect(title(page)).toHaveText('Manage announcements');
   await page.keyboard.press('Escape');
+  await open.click();
   await expect(title(page)).toHaveText('Announcement title');
+  await overlay(page).getByRole('button', { name: 'Next' }).click();
+  await expect(title(page)).toHaveText('Announcement content');
   await page.keyboard.press('Escape');
-  await expect(field).toHaveValue('Synthetic draft');
+  await editor.getByLabel('Title', { exact: true }).fill('Synthetic draft');
+  await expect(editor.getByLabel('Title', { exact: true })).toHaveValue('Synthetic draft');
+  expect(mutations).toEqual([]);
+});
+
+test('the Notifications walkthrough preserves an unsent draft and only guides available audiences', async ({ page }) => {
+  const mutations = await mockedStaff(page, { progress: ['welcome/start'] });
+  await page.goto('/notifications');
+  await expect(title(page)).toHaveText('Notification audience');
+  await page.keyboard.press('Escape');
+  const subject = page.locator('#notification-title');
+  await subject.fill('Synthetic unsent notice');
+  await page.getByRole('button', { name: 'Profile menu' }).click();
+  await page.getByRole('button', { name: 'Show Tuitorial' }).click();
+  await expect(title(page)).toHaveText('Notification audience');
+  await page.keyboard.press('Escape');
+  await expect(subject).toHaveValue('Synthetic unsent notice');
+  await page.getByRole('button', { name: 'Patients', exact: true }).click();
+  await expect(title(page)).toHaveText('Patient recipients');
   expect(mutations).toEqual([]);
 });
 
@@ -237,7 +262,7 @@ test('keeps the spotlight and card on screen in dark mode with reduced motion', 
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await mockedStaff(page, { progress: ['welcome/start'] });
   await page.goto('/settings');
-  await expect(title(page)).toHaveText('Sound & Audio');
+  await expect(title(page)).toHaveText('Settings categories');
   const card = overlay(page).locator('.staff-tutorial__card');
   const cutout = overlay(page).locator('.staff-tutorial__cutout');
   await expect(cutout).toHaveCSS('animation-name', 'none');
@@ -295,7 +320,7 @@ test('resolves the visible patient tab when a previous patient remains mounted',
 test('a repeated view introduces a control available only on its second panel', async ({ page }) => {
   await mockedStaff(page, { progress: ['welcome/start'] });
   await page.goto('/settings');
-  await expect(title(page)).toHaveText('Sound & Audio');
+  await expect(title(page)).toHaveText('Settings categories');
   await page.keyboard.press('Escape');
   await expect(overlay(page)).toBeHidden();
 
@@ -317,11 +342,11 @@ test('a repeated view introduces a control available only on its second panel', 
 test('a second tab acknowledges the open walkthrough for the same account', async ({ page, context }) => {
   await mockedStaff(page, { progress: ['welcome/start'] });
   await page.goto('/settings');
-  await expect(title(page)).toHaveText('Sound & Audio');
+  await expect(title(page)).toHaveText('Settings categories');
   const other = await context.newPage();
   await mockedStaff(other, { progress: ['welcome/start'] });
   await other.goto('/settings');
-  await expect(title(other)).toHaveText('Sound & Audio');
+  await expect(title(other)).toHaveText('Settings categories');
   await other.keyboard.press('Escape');
   await expect(overlay(page)).toBeHidden();
 });
@@ -332,6 +357,9 @@ for (const theme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
     await mockedStaff(page, { progress: ['welcome/start'] });
     await page.goto('/settings');
+    await expect(title(page)).toHaveText('Settings categories');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Sound', exact: true }).click();
     await expect(title(page)).toHaveText('Sound & Audio');
     await page.evaluate((mode) => document.documentElement.classList.toggle('dark', mode === 'dark'), theme);
     await expect(title(page)).toHaveCSS('color', 'rgb(255, 255, 255)');
