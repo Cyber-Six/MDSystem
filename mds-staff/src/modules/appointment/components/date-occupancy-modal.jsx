@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState } from 'react';
 import { AlertTriangle, Trash2, Users, X } from 'lucide-react';
 
@@ -51,7 +52,7 @@ const DateOccupancyModal = ({ isOpen, onClose, date, count, actionLabel, onKeep,
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+    <div data-tutorial-view="date-occupancy-modal" data-tutorial-dialog="" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
       <div className="bg-white dark:bg-neutral-900 rounded-xl shadow-2xl w-full max-w-md">
         {/* Header */}
         <div className="flex items-start justify-between px-5 pt-5 pb-3">
@@ -60,7 +61,7 @@ const DateOccupancyModal = ({ isOpen, onClose, date, count, actionLabel, onKeep,
               <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400" />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-neutral-900 dark:text-white">
+              <h3 {...tutorialStep("overview", "Existing appointments", "Review the number of affected bookings before choosing how to handle them when changing availability.")} className="text-base font-semibold text-neutral-900 dark:text-white">
                 Date Has Active Appointments
               </h3>
               <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">{dateLabel}</p>

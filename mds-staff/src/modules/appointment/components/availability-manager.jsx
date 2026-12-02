@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Plus, Minus, Settings, ChevronDown, Sun, Clock, Calendar, MapPin, Users, Check, X, Trash2 } from 'lucide-react';
 
@@ -730,7 +731,7 @@ const AvailabilityManager = () => {
   const hasChanges = editForm && activeScheduler && JSON.stringify(editForm) !== JSON.stringify(activeScheduler);
 
   return (
-    <div className="space-y-4">
+    <div data-tutorial-view="appointment-availability" className="space-y-4">
       {/* Error */}
       {error && (
         <div className="px-3 py-2 bg-error-50 dark:bg-error-900/30 border border-error-200 dark:border-error-800 text-error-700 dark:text-error-400 text-sm rounded-lg flex justify-between items-center">
@@ -744,6 +745,7 @@ const AvailabilityManager = () => {
         {/* Compact Scheduler Dropdown */}
         <div className="relative">
           <button
+            {...tutorialStep("scheduler", "Choose a scheduler", "Select a scheduler to view its calendar and booking rules. Use the create control to configure a new schedule.")}
             onClick={() => setShowDropdown(!showDropdown)}
             className="flex min-w-[140px] max-w-[240px] items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-2 py-1.5 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-700"
           >
