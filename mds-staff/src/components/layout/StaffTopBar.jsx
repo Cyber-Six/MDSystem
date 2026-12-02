@@ -79,6 +79,7 @@ const StaffTopBar = ({ onMenuClick }) => {
     if (path.includes('/appointments')) return 'Appointments';
     if (path.includes('/analytics')) return 'Analytics';
     if (path.includes('/inventory')) return 'Inventory';
+    if (path.includes('/announcements')) return 'Announcements';
     if (path.includes('/notifications')) return 'Notifications';
     if (path.includes('/settings/roles')) return 'Management';
     if (path.includes('/settings')) return 'Settings';
