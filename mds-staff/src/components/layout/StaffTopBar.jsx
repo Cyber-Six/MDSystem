@@ -69,10 +69,11 @@ const StaffTopBar = ({ onMenuClick }) => {
 
   // Apply theme — handled by SettingsProvider; nothing here
 
-  // Get page title - Dashboard shows "Staff Portal", other pages show their name
+  // Page title = module name on every page (the active tab is added as a breadcrumb).
   const getPageTitle = () => {
     const path = location.pathname;
-    if (path === '/' || path === '') return 'Staff Portal';
+    if (path === '/' || path === '') return 'Dashboard';
+    if (path.includes('/health-chat')) return 'Health Chat';
     if (path.includes('/search')) return 'Search Patient';
     if (path.includes('/patient')) return 'Patient Record';
     if (path.includes('/pending')) return 'Record Requests';
@@ -277,18 +278,19 @@ const StaffTopBar = ({ onMenuClick }) => {
               : 'View Inventory \u2192';
 
             return (
-              <div className="absolute right-0 mt-2 w-[400px] max-w-[calc(100vw-1rem)] bg-white dark:bg-neutral-800 rounded-[12px] border-[0.5px] border-neutral-200 dark:border-neutral-700 z-50 flex flex-col overflow-hidden">
+              <div className="absolute right-0 mt-2 w-[400px] max-w-[calc(100vw-1rem)] bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 shadow-lg z-50 flex flex-col overflow-hidden">
                 {/* Header */}
-                <div className="px-4 py-3 border-b-[0.5px] border-neutral-200 dark:border-neutral-700 flex items-center justify-between bg-white dark:bg-neutral-800 shrink-0">
-                  <p className="text-sm font-semibold text-neutral-900 dark:text-white">Notifications</p>
-                  <button
-                    type="button"
-                    onClick={markAllAsRead}
-                    disabled={unreadCount === 0}
-                    className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    Mark all read
-                  </button>
+                <div className="px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between bg-white dark:bg-neutral-800 shrink-0">
+                  <p className="m-0 text-sm font-semibold text-neutral-900 dark:text-white">Notifications</p>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={markAllAsRead}
+                      className="rounded px-1 text-[11px] font-medium text-primary-900 dark:text-primary-400 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500"
+                    >
+                      Mark all read
+                    </button>
+                  )}
                 </div>
 
                 {/* Notifications-disabled banner */}
@@ -306,32 +308,36 @@ const StaffTopBar = ({ onMenuClick }) => {
                   </div>
                 )}
 
-                {/* Tabs — equal-width flex row, no horizontal scroll */}
-                <div className="flex border-b-[0.5px] border-neutral-200 dark:border-neutral-700 shrink-0 bg-white dark:bg-neutral-800">
-                  {allTabs.map((tab) => (
-                    <button
-                      key={tab.key}
-                      onClick={() => {
-                        setActiveNotifTab(tab.key);
-                        if (tab.key === 'inventory') markInventoryAlertsAsSeen();
-                      }}
-                      className={`relative flex-1 flex flex-col items-center justify-center gap-[3px] px-1.5 py-2 text-[10px] font-medium transition-colors ${
-                        resolvedTab === tab.key
-                          ? 'text-[#BA7517] dark:text-amber-400 bg-white dark:bg-neutral-800 after:content-[\"\" ] after:absolute after:left-2 after:right-2 after:bottom-0 after:h-[2px] after:rounded-full after:bg-[#BA7517] dark:after:bg-amber-400'
-                          : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700'
-                      }`}
-                    >
-                      <span className="relative inline-flex items-center justify-center w-[14px] h-[14px]">
-                        {tab.icon}
+                {/* Tabs — text labels with unread counts; scroll sideways if they don't fit */}
+                <div role="tablist" aria-label="Notification categories" className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-neutral-200 bg-white px-1.5 dark:border-neutral-700 dark:bg-neutral-800 [scrollbar-width:none]">
+                  {allTabs.map((tab) => {
+                    const isActiveTab = resolvedTab === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActiveTab}
+                        onClick={() => {
+                          setActiveNotifTab(tab.key);
+                          if (tab.key === 'inventory') markInventoryAlertsAsSeen();
+                        }}
+                        className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary-500 after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] ${
+                          isActiveTab
+                            ? 'text-primary-900 dark:text-primary-300 after:bg-primary-500'
+                            : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 after:bg-transparent'
+                        }`}
+                      >
+                        <span aria-hidden="true" className="inline-flex [&>svg]:h-3.5 [&>svg]:w-3.5">{tab.icon}</span>
+                        {tab.label}
                         {tab.count > 0 && (
-                          <span className="absolute -top-[7px] -right-[10px] min-w-[15px] h-[15px] px-1 rounded-full bg-red-500 text-white text-[9px] font-semibold leading-none inline-flex items-center justify-center">
+                          <span className="inline-flex min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 py-0.5 text-[10px] font-semibold leading-none text-white">
                             {tab.count > 99 ? '99+' : tab.count}
                           </span>
                         )}
-                      </span>
-                      <span className="leading-none truncate max-w-full">{tab.label}</span>
-                    </button>
-                  ))}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Tab Content */}
@@ -353,8 +359,8 @@ const StaffTopBar = ({ onMenuClick }) => {
                   {/* ── Inventory Tab ── */}
                   {resolvedTab === 'inventory' && (
                     inventoryAlerts.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-8 text-center px-4">
-                        <div className="p-2.5 rounded-full bg-emerald-100 dark:bg-emerald-900/30 mb-2">
+                      <div className="flex flex-col items-center justify-center py-6 text-center px-4">
+                        <div className="p-1.5 rounded-full bg-emerald-100 dark:bg-emerald-900/30 mb-1.5">
                           <svg className="w-5 h-5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                           </svg>
@@ -415,8 +421,8 @@ const StaffTopBar = ({ onMenuClick }) => {
                   {/* ── Appointments Tab ── */}
                   {resolvedTab === 'appointment' && (
                     appointmentNotifs.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-8 text-center px-4">
-                        <div className="p-2.5 rounded-full bg-neutral-100 dark:bg-neutral-700 mb-2">
+                      <div className="flex flex-col items-center justify-center py-6 text-center px-4">
+                        <div className="p-1.5 rounded-full bg-neutral-100 dark:bg-neutral-700 mb-1.5">
                           <svg className="w-5 h-5 text-neutral-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                           </svg>
@@ -449,8 +455,8 @@ const StaffTopBar = ({ onMenuClick }) => {
                   {/* ── Medicine Requests Tab ── */}
                   {resolvedTab === 'medicine' && (
                     medicineNotifs.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-8 text-center px-4">
-                        <div className="p-2.5 rounded-full bg-neutral-100 dark:bg-neutral-700 mb-2">
+                      <div className="flex flex-col items-center justify-center py-6 text-center px-4">
+                        <div className="p-1.5 rounded-full bg-neutral-100 dark:bg-neutral-700 mb-1.5">
                           <svg className="w-5 h-5 text-neutral-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                           </svg>
@@ -488,8 +494,8 @@ const StaffTopBar = ({ onMenuClick }) => {
                   {/* ── Health Chat Tab ── */}
                   {resolvedTab === 'chat' && (
                     chatNotifs.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-8 text-center px-4">
-                        <div className="p-2.5 rounded-full bg-neutral-100 dark:bg-neutral-700 mb-2">
+                      <div className="flex flex-col items-center justify-center py-6 text-center px-4">
+                        <div className="p-1.5 rounded-full bg-neutral-100 dark:bg-neutral-700 mb-1.5">
                           <svg className="w-5 h-5 text-neutral-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
                           </svg>
@@ -522,8 +528,8 @@ const StaffTopBar = ({ onMenuClick }) => {
                   {/* ── General Tab ── */}
                   {resolvedTab === 'general' && (
                     generalNotifs.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-8 text-center px-4">
-                        <div className="p-2.5 rounded-full bg-neutral-100 dark:bg-neutral-700 mb-2">
+                      <div className="flex flex-col items-center justify-center py-6 text-center px-4">
+                        <div className="p-1.5 rounded-full bg-neutral-100 dark:bg-neutral-700 mb-1.5">
                           <svg className="w-5 h-5 text-neutral-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
                           </svg>
@@ -578,7 +584,7 @@ const StaffTopBar = ({ onMenuClick }) => {
                         navigate('/inventory');
                       }
                     }}
-                    className="text-[11px] font-medium text-[#BA7517] dark:text-amber-400 hover:text-[#9a5f12] dark:hover:text-amber-300 transition-colors"
+                    className="rounded px-1 text-[11px] font-medium text-primary-900 dark:text-primary-400 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500"
                   >
                     {footerLabel}
                   </button>

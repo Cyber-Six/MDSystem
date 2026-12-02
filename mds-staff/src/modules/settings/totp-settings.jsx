@@ -361,10 +361,10 @@ const TotpSettings = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-between gap-4 py-3">
+      <div className="flex items-center justify-between gap-4 py-2.5">
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-secondary-700 dark:text-neutral-200">Authenticator 2FA</p>
-          <p className="text-xs text-secondary-400 dark:text-neutral-500 mt-0.5">Loading status...</p>
+          <p className="m-0 text-sm font-medium leading-tight text-secondary-700 dark:text-neutral-200">Authenticator 2FA</p>
+          <p className="m-0 mt-0.5 text-xs text-secondary-400 dark:text-neutral-500">Loading status...</p>
         </div>
         <div className="w-5 h-5 animate-spin rounded-full border-2 border-neutral-300 dark:border-neutral-600 border-t-primary-500 dark:border-t-primary-500" />
       </div>
@@ -373,10 +373,10 @@ const TotpSettings = () => {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4 py-3">
+      <div className="flex items-center justify-between gap-4 py-2.5">
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-secondary-700 dark:text-neutral-200">Authenticator 2FA</p>
-          <p className="text-xs text-secondary-400 dark:text-neutral-500 mt-0.5">
+          <p className="m-0 text-sm font-medium leading-tight text-secondary-700 dark:text-neutral-200">Authenticator 2FA</p>
+          <p className="m-0 mt-0.5 text-xs text-secondary-400 dark:text-neutral-500">
             {totpEnabled
               ? 'Your account is protected with an authenticator app'
               : 'Add an extra layer of security using an authenticator app'}
@@ -397,7 +397,7 @@ const TotpSettings = () => {
             <button
               onClick={() => { setError(''); setShowDisable(true); }}
               disabled={actionLoading}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg text-error-600 dark:text-error-400 border border-error-300 dark:border-error-700 hover:bg-error-50 dark:hover:bg-error-900/20 transition-colors disabled:opacity-50"
+              className="h-7 px-2.5 text-xs font-medium rounded-md text-error-600 dark:text-error-400 border border-error-300 dark:border-error-700 hover:bg-error-50 dark:hover:bg-error-900/20 transition-colors disabled:opacity-50"
             >
               Remove
             </button>
@@ -405,7 +405,7 @@ const TotpSettings = () => {
             <button
               onClick={handleSetup}
               disabled={actionLoading}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg bg-primary-500 text-white hover:bg-primary-600 transition-colors disabled:opacity-50 flex items-center gap-1.5"
+              className="h-7 px-2.5 text-xs font-medium rounded-md border border-neutral-200 dark:border-neutral-600 text-secondary-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors disabled:opacity-50 flex items-center gap-1.5"
             >
               {actionLoading ? (
                 <svg className="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
