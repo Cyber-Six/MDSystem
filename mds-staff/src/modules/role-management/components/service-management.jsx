@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 
@@ -128,7 +129,7 @@ export default function ServiceManagement() {
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
       <div>
         <label htmlFor="service-label" className={fieldLabelClassName}>Search or add label</label>
-        <input id="service-label" value={label} onChange={event => { setLabel(event.target.value); setPage(1); }} maxLength={250} required placeholder="Type a document label" className={fieldClassName} />
+        <input {...tutorialStep("labels", "Document labels", "Search existing labels here. If the label is new, enter its name and choose Add label.")} id="service-label" value={label} onChange={event => { setLabel(event.target.value); setPage(1); }} maxLength={250} required placeholder="Type a document label" className={fieldClassName} />
       </div>
       <div>
         <label htmlFor="service-description" className={fieldLabelClassName}>Description</label>
@@ -191,12 +192,12 @@ export default function ServiceManagement() {
       <button type="button" disabled={page === pageCount} onClick={() => setPage(current => Math.min(pageCount, current + 1))} className="min-h-9 rounded-lg border border-neutral-300 px-3 text-sm font-medium text-secondary-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-800">Next</button>
     </nav>}
     </section>
-    <dialog ref={deleteDialog} onCancel={event => { event.preventDefault(); if (!busy) setDeleteTarget(null); }} aria-labelledby="delete-label-title" aria-describedby="delete-label-description" className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-neutral-200 bg-white p-0 text-secondary-900 shadow-2xl backdrop:bg-black/60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white">
+    <dialog data-tutorial-view="management-delete-label" ref={deleteDialog} onCancel={event => { event.preventDefault(); if (!busy) setDeleteTarget(null); }} aria-labelledby="delete-label-title" aria-describedby="delete-label-description" className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-neutral-200 bg-white p-0 text-secondary-900 shadow-2xl backdrop:bg-black/60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white">
       <div className="p-6">
         <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-error-50 text-error-700 dark:bg-error-900/30 dark:text-error-400" aria-hidden="true">
           <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3" /></svg>
         </div>
-        <h2 id="delete-label-title" className="text-lg font-semibold">Delete document label?</h2>
+        <h2 {...tutorialStep("review", "Review label deletion", "Check the label before deleting it. If it is in use, the portal will explain the available options.")} id="delete-label-title" className="text-lg font-semibold">Delete document label?</h2>
         <p id="delete-label-description" className="mt-2 break-words text-sm leading-relaxed text-secondary-600 dark:text-neutral-300">Delete <strong className="text-secondary-900 dark:text-white">{deleteTarget?.label}</strong>? Labels linked to patient documents cannot be deleted.</p>
         {deleteError && <p role="alert" className="mt-4 rounded-lg border border-error-200 bg-error-50 p-3 text-sm text-error-700 dark:border-error-800 dark:bg-error-900/20 dark:text-error-400">{deleteError}</p>}
       </div>
