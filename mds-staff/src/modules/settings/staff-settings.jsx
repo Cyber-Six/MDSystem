@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSettings } from '../../context/settings-context';
+import { applyThemeClass, resolveIsDark } from '../../context/theme-dom';
 import TotpSettings from './totp-settings';
 import ChangePasswordSettings from './change-password-settings';
 import { AVAILABLE_SOUNDS, playNotificationSound } from '../../utils/notification-sound';
@@ -176,7 +177,6 @@ const FONT_SIZE_OPTIONS = [
   { value: 'default', label: 'Default' },
   { value: 'large', label: 'Large' },
 ];
-const THEME_SWITCH_ANIMATION_MS = 260;
 
 // Deep equality checker — handles nested objects and arrays reliably.
 const deepEqual = (a, b) => {
@@ -249,32 +249,11 @@ const StaffSettings = () => {
   // Live theme preview — applies draft.themeMode immediately without saving.
   // On unmount (navigating away without saving) the DOM is restored to the saved theme.
   useEffect(() => {
-    let cleanupTimer = 0;
-
-    const applyTheme = (mode) => {
-      const root = document.documentElement;
-      const nextIsDark = mode === 'dark'
-        || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-
-      if (cleanupTimer) {
-        window.clearTimeout(cleanupTimer);
-      }
-
-      root.classList.add('theme-switching');
-      root.classList.toggle('dark', nextIsDark);
-
-      cleanupTimer = window.setTimeout(() => {
-        root.classList.remove('theme-switching');
-      }, THEME_SWITCH_ANIMATION_MS);
-    };
-
-    applyTheme(draft.themeMode);
+    applyThemeClass(resolveIsDark(draft.themeMode));
 
     return () => {
-      if (cleanupTimer) {
-        window.clearTimeout(cleanupTimer);
-      }
-      applyTheme(savedThemeModeRef.current);
+      // Navigating away without saving restores the saved theme.
+      applyThemeClass(resolveIsDark(savedThemeModeRef.current));
     };
   }, [draft.themeMode]);
 

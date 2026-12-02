@@ -64,7 +64,7 @@ const SetupModal = ({ qrCode, secret, onVerify, onCancel, error, isLoading }) =>
         <div className="px-6 py-5">
           {/* QR Code */}
           <div className="flex justify-center mb-4">
-            <div className="p-3 bg-white rounded-lg shadow-inner border border-neutral-100">
+            <div className="p-3 bg-white rounded-lg shadow-inner border border-neutral-100 dark:border-neutral-300">
               <img src={qrCode} alt="TOTP QR Code" className="w-48 h-48" />
             </div>
           </div>
@@ -366,7 +366,7 @@ const TotpSettings = () => {
           <p className="text-sm font-medium text-secondary-700 dark:text-neutral-200">Authenticator 2FA</p>
           <p className="text-xs text-secondary-400 dark:text-neutral-500 mt-0.5">Loading status...</p>
         </div>
-        <div className="w-5 h-5 animate-spin rounded-full border-2 border-neutral-300 border-t-primary-500" />
+        <div className="w-5 h-5 animate-spin rounded-full border-2 border-neutral-300 dark:border-neutral-600 border-t-primary-500 dark:border-t-primary-500" />
       </div>
     );
   }

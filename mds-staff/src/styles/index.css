@@ -129,6 +129,12 @@ html.dark select option:disabled { @apply text-neutral-500; }
   --color-border-medium: var(--color-gray-300);
   --color-border-dark: var(--color-gray-400);
 
+  /* Scrollbar Colors — own tokens rather than the raw gray ramp, so html.dark can
+     flip them without disturbing stylesheets that read the ramp directly. */
+  --color-scrollbar-track: var(--color-gray-100);
+  --color-scrollbar-thumb: var(--color-gray-300);
+  --color-scrollbar-thumb-hover: var(--color-gray-400);
+
   /* Typography - Font Families */
   --font-primary: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
     'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
@@ -190,6 +196,51 @@ html.dark select option:disabled { @apply text-neutral-500; }
   --transition-base: 300ms ease-in-out;
   --transition-slow: 500ms ease-in-out;
 }
+
+/* ================================
+   DARK THEME TOKEN OVERRIDES
+
+   Everything in @layer base (body, h1–h6, p, a, input/textarea/select) and the
+   scrollbar below reads these variables rather than Tailwind `dark:` utilities, so
+   without this block those surfaces stay in light mode while the rest of the UI
+   switches.
+   ================================ */
+
+html.dark {
+  /* Values are this app's warm-stone `neutral` ramp from tailwind.config.js, so
+     variable-driven surfaces match the `dark:` utility surfaces exactly. */
+
+  /* Surfaces */
+  --color-bg-primary: #292524;    /* card / raised — dark:bg-neutral-800 */
+  --color-bg-secondary: #1c1917;  /* page          — dark:bg-neutral-900 */
+  --color-bg-tertiary: #44403c;   /*                 dark:bg-neutral-700 */
+
+  /* Text */
+  --color-text-primary: #fdfcfa;   /* dark:text-white (white is overridden to warm off-white) */
+  --color-text-secondary: #d5d1cb; /* dark:text-neutral-300 */
+  --color-text-tertiary: #a19b93;  /* dark:text-neutral-400 */
+  --color-text-light: #78716c;     /* dark:text-neutral-500 */
+  --color-text-inverse: #1c1917;
+
+  /* Borders */
+  --color-border-light: #44403c;   /* dark:border-neutral-700 */
+  --color-border-medium: #57534e;  /* dark:border-neutral-600 */
+  --color-border-dark: #78716c;
+
+  /* Scrollbars (see the rules near the bottom of this file). */
+  --color-scrollbar-track: #292524;
+  --color-scrollbar-thumb: #57534e;
+  --color-scrollbar-thumb-hover: #78716c;
+}
+
+/* DELIBERATELY NOT overridden above: --color-gray-50…900.
+   The raw ramp stays light in both themes because other stylesheets build their own
+   dark values on top of it and assume it is the light ramp — e.g.
+   announcement-management-theme.css sets `--announcement-pill-inactive-text:
+   var(--color-gray-100)` inside its own `.dark` block, meaning "near-white". Flipping
+   the ramp here would turn that text near-black on a dark pill. Anything that needs a
+   theme-aware neutral should use the semantic --color-bg-* / --color-text-* /
+   --color-border-* tokens above instead. */
 
 /* ================================
    @layer base — Element defaults
@@ -331,7 +382,9 @@ html.dark select option:disabled { @apply text-neutral-500; }
   input:focus, textarea:focus, select:focus {
     outline: none;
     border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+    /* Ring follows the brand (and the border-color on this same rule) rather than a
+       hardcoded blue, which read as a different accent in both themes. */
+    box-shadow: 0 0 0 3px rgb(241 197 38 / 0.22);
   }
 
   /* Responsive typography */
@@ -445,7 +498,7 @@ html.dark select option:disabled { @apply text-neutral-500; }
   .form-input:focus {
     outline: none;
     border-color: var(--color-primary-500);
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+    box-shadow: 0 0 0 3px rgb(241 197 38 / 0.22);
   }
 
   .form-input:disabled {
@@ -581,44 +634,64 @@ html.dark select option:disabled { @apply text-neutral-500; }
    (scrollbar, theme transition — not overrideable by Tailwind)
    ================================ */
 
-/* Animate theme toggles in one synchronized pass across the UI. */
-html.theme-switching,
-html.theme-switching *,
-html.theme-switching *::before,
-html.theme-switching *::after {
-  transition-property: background-color, border-color, color, fill, stroke, box-shadow, opacity;
-  transition-duration: 240ms;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+/* Theme switching (see applyThemeClass in context/theme-dom.js).
+
+   The dark class flips atomically. For that one style pass every transition is
+   suppressed, otherwise the many elements with their own `transition-colors` would
+   each fade separately and the page would again be caught half-switched. */
+html.theme-no-transition,
+html.theme-no-transition *,
+html.theme-no-transition *::before,
+html.theme-no-transition *::after {
+  transition: none !important;
+}
+
+/* The smooth part: a single compositor cross-fade between a snapshot of the old theme
+   and the new one (View Transitions API). Each frame is one uniform blend of two
+   consistent pages — never a mix of switched and unswitched elements — and it stays
+   smooth while the main thread is busy. Browsers without the API switch instantly. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html.theme-switching,
-  html.theme-switching *,
-  html.theme-switching *::before,
-  html.theme-switching *::after {
-    transition-duration: 0ms !important;
-    animation: none !important;
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
   }
 }
 
-/* Scrollbar Styling */
+/* Scrollbar Styling.
+   Driven by the neutral tokens above, which html.dark reassigns — so the bars darken
+   with the rest of the UI instead of staying pale grey on a dark page. */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--color-gray-100);
+  background: var(--color-scrollbar-track);
   border-radius: var(--radius-full);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--color-gray-300);
+  background: var(--color-scrollbar-thumb);
   border-radius: var(--radius-full);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-gray-400);
+  background: var(--color-scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--color-scrollbar-track);
+}
+
+/* Firefox has no ::-webkit-scrollbar equivalent. */
+html {
+  scrollbar-color: var(--color-scrollbar-thumb) var(--color-scrollbar-track);
 }
 
 /* Settings volume slider: custom thumb positioning and visuals so max reaches corner. */
