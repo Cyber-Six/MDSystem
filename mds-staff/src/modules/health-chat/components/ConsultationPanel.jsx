@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { X, Plus, Loader2, CheckCircle, AlertCircle, ClipboardList, FileText, ChevronRight } from 'lucide-react';
 import * as consultationService from '../../search-patient/consultation-service';
@@ -291,7 +292,7 @@ const ConsultationPanel = ({
   }
 
   return (
-    <div
+    <div data-tutorial-view="health-chat-consultation"
       className="flex flex-col h-full bg-white dark:bg-neutral-900 border-l border-neutral-200 dark:border-neutral-700"
       style={{ width: '400px', flexShrink: 0 }}
     >
@@ -302,7 +303,7 @@ const ConsultationPanel = ({
             <ClipboardList className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-secondary-900 dark:text-white leading-tight">
+            <h2 {...tutorialStep("overview", "Virtual consultation", "Record the reason for the visit, findings, diagnosis, and clinical notes. Review them before saving.")} className="text-sm font-semibold text-secondary-900 dark:text-white leading-tight">
               Virtual Consultation
             </h2>
             <p className="text-[10px] text-neutral-400 dark:text-neutral-500">
