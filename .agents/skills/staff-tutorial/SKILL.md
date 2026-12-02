@@ -31,6 +31,13 @@ Start from the mounted route in `mds-staff/src/pages/Dashboard.jsx`. Trace its r
 4. Choose a compact target such as the relevant filter row or field. Inspect the actual ring and card together in light and dark mode. Scroll and resize, and check that asynchronous content above the target does not displace the spotlight. Verify keyboard focus, Escape, Back, and reduced motion.
 5. If a workflow can appear twice, open both instances. Shared steps should be acknowledged once. A control available only in the second instance should still receive its own spotlight there. The Playwright cases for retained patient tabs and repeated panels cover these situations.
 
+## Maintain walkthroughs across layout changes
+
+- When a module uses `ModuleHeader`, pass `tabsTutorial={tutorialStep(...)}` from that module. `ModuleHeader` forwards the anchor to the tab strip rendered by `SegmentedTabs`. A header without visible tabs has no tab-strip step. Anchor a separately permissioned button, such as Export, directly on the button.
+- Settings mounts one category at a time. Existing settings controls keep their `settings/<step>` IDs when moving between tabs. Test a fresh account on Notifications, switch to Sound to measure a real control, and return to a learned category to check progress.
+- The Announcements editor is a blocking dialog. Start module replay from the profile menu before opening the editor, then check that Escape dismisses its walkthrough and leaves the editor open. When adding a stacked preview, place its marked surface after its parent dialog in DOM order so the walkthrough targets the foreground.
+- For conditional controls, exercise both branches. In Notifications, administrators can choose a staff or patient audience. Patient grouping appears on the patient side. Check that an unsent subject and message survive replay and that tutorial navigation issues no send request.
+
 ## Verify the change
 
 Run `npm run build:staff` before `npx playwright test --config e2e/staff-tutorial/playwright.config.js`. The dedicated suite exercises the built staff portal on loopback with intercepted API requests and synthetic accounts. Its visual cases save screenshots to Playwright’s test output. Use `npm run test:staff` for unit and component regressions.

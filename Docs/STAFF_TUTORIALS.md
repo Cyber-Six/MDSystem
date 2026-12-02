@@ -57,13 +57,13 @@ npx playwright test --config e2e/staff-tutorial/playwright.config.js
 
 | Workspace | Walkthrough surfaces |
 | --- | --- |
-| Dashboard | Navigation, profile menu, notifications bell, dashboard summaries, and quick actions |
+| Dashboard | Navigation, profile menu, notifications bell, dashboard counts, patient search, and work queues |
 | Search and Patient Record | Search results, record tabs and histories, consultations, and prescription dialogs |
 | Record Requests | Request type, filters, results, and initial or update review |
 | Appointments | Queue, scheduler, Patient Lookup, appointment details, and calendar changes |
 | Inventory | Overview, items and batches, requests, stock changes, dispensing, and walk-in releases |
 | Health Chat | Conversations, replies, transfers, and clinical side panels |
-| Announcements | Create and edit, branch visibility, expiry, and removal |
-| Notice Center | Recipients, composition, and preview |
+| Announcements | Create and edit dialogs, branch visibility, expiry, image preview, and removal |
+| Notifications | Audience, individual and group recipients, composition, and preview |
 | Analytics | Categories, filters, results, and export |
-| Settings and Management | Preferences, security, staff activation, permission templates, patient accounts, and services |
+| Settings and Management | Notification, sound, security, and appearance tabs, staff activation, permission templates, patient accounts, and services |
