@@ -29,6 +29,7 @@ Start from the mounted route in `mds-staff/src/pages/Dashboard.jsx`. Trace its r
 2. Give each action a stable step ID within its view. Keep the view/step pair when renaming or moving a control. Share IDs across instances of the same patient workflow. Use a new ID for an independently unlocked action. Write a short title and tell staff what to do or verify.
 3. Check hidden tabs that stay mounted, lazy-loaded results, empty queues, and mobile controls. For a custom modal, mark its outer surface with `data-tutorial-dialog`. Add `data-tutorial-view` and steps for its walkthrough. Native open dialogs and visible `aria-modal="true"` surfaces also take precedence over the page. A blocking surface without a named view pauses background tours.
 4. Choose a compact target such as the relevant filter row or field. Inspect the actual ring and card together in light and dark mode. Scroll and resize, and check that asynchronous content above the target does not displace the spotlight. Verify keyboard focus, Escape, Back, and reduced motion.
+5. If a workflow can appear twice, open both instances. Shared steps should be acknowledged once. A control available only in the second instance should still receive its own spotlight there. The Playwright cases for retained patient tabs and repeated panels cover these situations.
 
 ## Verify the change
 

@@ -4,6 +4,8 @@ The staff portal shows a welcome once after the signed-in account passes its sta
 
 The browser stores acknowledged step IDs per staff account and site origin. A different browser or cleared site data starts fresh. Tutorial progress uses browser storage exclusively. The tour opens after the existing access checks and can highlight only controls rendered by the feature.
 
+When updating a staff module with Codex, use the [staff-tutorial skill](../.agents/skills/staff-tutorial/SKILL.md) to locate its walkthrough and choose the relevant regression checks.
+
 ## Add or move a step
 
 Keep tutorial copy in the feature that owns the control. Add a stable anchor to an existing HTML element and put it inside a named view.

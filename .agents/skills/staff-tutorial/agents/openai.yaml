@@ -1,3 +1,4 @@
 interface:
   display_name: "Staff Tutorial"
   short_description: "Maintain and review MDSystem staff spotlight tutorials"
+  default_prompt: "Use $staff-tutorial to review the walkthrough for the staff module I changed."
