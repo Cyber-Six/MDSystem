@@ -1,0 +1,267 @@
+const { expect, test } = require('@playwright/test');
+
+const permissions = [
+  'patientSearch', 'medicalRecords', 'pendingRequests', 'appointments',
+  'inventory', 'healthChat', 'analytics', 'announcements', 'sendNotification',
+].map((moduleId) => ({ moduleId, enabled: true }));
+
+const searchFlags = {
+  profile_allow_view: false,
+  emr_allow_view: false,
+  consultation_allow_view: false,
+  appointment_allow_view_records: false,
+  inventory_allow_manage_requests: false,
+  document_allow_view: false,
+};
+
+const stats = {
+  pendingRequests: 0,
+  todayAppointments: null,
+  activeConsultations: null,
+  lowStockItems: null,
+  recentPatients: null,
+  recentRequests: null,
+  tomorrowAvailability: null,
+};
+
+function authenticatedToken() {
+  const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+  return `synthetic.${payload}.test`;
+}
+
+async function mockedStaff(page, options = {}) {
+  const mutationRequests = [];
+  page.on('console', (message) => {
+    if (message.text().includes('[ErrorBoundary]')) console.error(message.text());
+  });
+  page.on('pageerror', (error) => console.error(error));
+  await page.addInitScript(({ token, account, progress }) => {
+    if (account && !localStorage.getItem('staff_refreshToken')) {
+      localStorage.setItem('staff_accessToken', token);
+      localStorage.setItem('staff_refreshToken', `${account}:fixture:synthetic`);
+    }
+    if (progress && !localStorage.getItem(`mds.staff.tutorial.v1.${account}`)) {
+      localStorage.setItem(`mds.staff.tutorial.v1.${account}`, JSON.stringify(progress));
+    }
+  }, {
+    token: authenticatedToken(),
+    account: options.account === null ? null : options.account ?? 'test-staff',
+    progress: options.progress,
+  });
+
+  await page.routeWebSocket('**/*', (socket) => socket.close());
+  await page.route('**/*', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== 'http://127.0.0.1:43174') return route.abort();
+    if (request.isNavigationRequest() || url.pathname.startsWith('/assets/')) return route.continue();
+    if (['stylesheet', 'image', 'font', 'script'].includes(request.resourceType())) return route.continue();
+
+    const json = (body, status = 200) => route.fulfill({ status, json: body });
+    // Analytics sends a read-only report query using POST.
+    if (url.pathname === '/analytics/batch' && request.method() === 'POST') {
+      return json({ success: true, results: {} });
+    }
+    const query = request.method() === 'POST' ? request.postDataJSON()?.query : null;
+    if (request.method() !== 'GET' && (!query || /^\s*mutation\b/i.test(query))) {
+      mutationRequests.push(url.pathname);
+      return json({ ok: false }, 400);
+    }
+    if (url.pathname === '/staff/me/permissions') {
+      const isAdmin = options.isAdmin ?? true;
+      return options.active === false
+        ? json({ message: 'Inactive staff' }, 403)
+        : json({ isAdmin, branch: 'Manila', modules: options.modules ?? permissions, searchPatientPermissions: searchFlags });
+    }
+    if (url.pathname === '/staff/me/profile') {
+      return json({ profile: { firstName: 'Test', lastName: 'Staff', isActive: true } });
+    }
+    if (url.pathname === '/analytics/export/types' && options.canExport === false) {
+      return json({ message: 'Export permission required' }, 403);
+    }
+    if (url.pathname === '/analytics/queries') return json({ queries: [] });
+    if (url.pathname === '/dashboard') return json({ data: { getDashboardStats: stats } });
+    if (url.pathname === '/emr/medical' && query?.includes('getPatientBasicInfo')) {
+      return json({ data: {
+        getPatientBasicInfo: {
+          id: request.postDataJSON().variables.userId, first_name: 'Sample', last_name: 'Patient',
+          identifier: 'TEST-1', branch: 'Manila', profile_type: 'Student', sex: 'Male',
+        },
+      } });
+    }
+    if (url.pathname.startsWith('/settings/preferences')) return json({ ok: true, preferences: {} });
+    return json(query ? { data: {} } : { ok: true, data: [] });
+  });
+  return mutationRequests;
+}
+
+const overlay = (page) => page.locator('dialog[data-tutorial-overlay]');
+const title = (page) => overlay(page).locator('h2');
+
+async function drainTutorials(page) {
+  for (let attempts = 0; attempts < 12; attempts++) {
+    const shown = await overlay(page).waitFor({ state: 'visible', timeout: 650 })
+      .then(() => true, () => false);
+    if (!shown) return;
+    const currentTitle = await title(page).textContent();
+    await overlay(page).getByRole('button', { name: 'Skip this walkthrough' }).click();
+    await expect(overlay(page).getByRole('heading', { name: currentTitle, exact: true })).toBeHidden();
+  }
+  throw new Error('Tutorial did not finish after 12 walkthroughs');
+}
+
+test('welcomes active staff once, resumes steps, and replays only the selected workspace', async ({ page }) => {
+  const mutations = await mockedStaff(page);
+  await page.goto('/settings');
+  await expect(title(page)).toHaveText('Welcome to MDSystem');
+  await overlay(page).getByRole('button', { name: 'Finish' }).click();
+  await expect(title(page)).toHaveText('Sound & Audio');
+  await overlay(page).getByRole('button', { name: 'Next' }).click();
+  await expect(title(page)).toHaveText('Notification Display');
+  await page.reload();
+  await expect(title(page)).toHaveText('Notification Display');
+  await page.keyboard.press('Escape');
+  await expect(overlay(page)).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sound & Audio' })).toBeVisible();
+  await expect(overlay(page)).toBeHidden();
+
+  const profile = page.getByRole('button', { name: 'Profile menu' });
+  await profile.click();
+  const replay = page.getByRole('button', { name: 'Show Tuitorial' });
+  await expect(replay).toBeVisible();
+  await replay.click();
+  await expect(title(page)).toHaveText('Sound & Audio');
+  await expect(profile).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Escape');
+  await expect(profile).toBeFocused();
+  expect(mutations).toEqual([]);
+});
+
+test('starts a new account separately and suppresses the tour after access verification fails', async ({ page }) => {
+  const options = { progress: ['welcome/start', 'settings/sound'], active: false };
+  await mockedStaff(page, options);
+  const denied = page.waitForResponse((res) => res.url().endsWith('/staff/me/permissions') && res.status() === 403);
+  await page.goto('/settings');
+  await denied;
+  await expect(page.getByRole('heading', { name: 'Appearance' })).toBeVisible();
+  await expect(overlay(page)).toBeHidden();
+  await page.getByRole('button', { name: 'Profile menu' }).click();
+  await expect(page.getByRole('button', { name: 'Show Tuitorial' })).toHaveCount(0);
+  options.active = true;
+  await page.evaluate(() => localStorage.setItem('staff_refreshToken', 'another-staff:fixture:synthetic'));
+  await page.reload();
+  await expect(title(page)).toHaveText('Welcome to MDSystem');
+});
+
+test('opens a new walkthrough when a module is granted, after the route is allowed', async ({ page }) => {
+  const options = {
+    isAdmin: false,
+    modules: permissions.filter(({ moduleId }) => moduleId !== 'pendingRequests'),
+    progress: ['welcome/start', 'staff-sidebar/navigation', 'staff-top-bar/notifications',
+      'staff-top-bar/profile', 'dashboard/summary', 'dashboard/quick-actions'],
+  };
+  await mockedStaff(page, options);
+  await page.goto('/pending');
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('[data-tutorial-page="pending"]')).toHaveCount(0);
+  options.modules = permissions;
+  await page.goto('/pending');
+  await expect(title(page)).toHaveText('Request type');
+  await page.keyboard.press('Escape');
+  await expect(overlay(page)).toBeHidden();
+});
+
+test('introduces a newly permitted action and keeps Escape inside the dialog tour', async ({ page }) => {
+  const options = {
+    isAdmin: false,
+    canExport: false,
+    progress: ['welcome/start', 'analytics/category', 'analytics/filters', 'analytics-consultations-results/results'],
+  };
+  const mutations = await mockedStaff(page, options);
+  await page.goto('/analytics');
+  await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Export', exact: true })).toHaveCount(0);
+  await expect(overlay(page)).toBeHidden();
+
+  options.canExport = true;
+  await page.reload();
+  await expect(title(page)).toHaveText('Export reports');
+  await overlay(page).getByRole('button', { name: 'Finish' }).click();
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(title(page)).toHaveText('Report export');
+  await page.keyboard.press('Escape');
+  await expect(overlay(page)).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'Export Analytics' })).toBeVisible();
+
+  options.canExport = false;
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Export', exact: true })).toHaveCount(0);
+  await expect(overlay(page)).toBeHidden();
+  expect(mutations).toEqual([]);
+});
+
+test('uses the same walkthrough for different patient records', async ({ page }) => {
+  await mockedStaff(page, { progress: ['welcome/start'] });
+  await page.goto('/patient/test-patient');
+  await expect(title(page)).toHaveText('Patient summary');
+  await drainTutorials(page);
+  await page.goto('/patient/another-patient');
+  await expect(page.locator('[data-tutorial-page="patient"]')).toBeVisible();
+  await expect(overlay(page)).toBeHidden();
+});
+
+test('guides a form on first open and replays its module without losing a draft', async ({ page }) => {
+  const mutations = await mockedStaff(page, { progress: ['welcome/start'] });
+  await page.goto('/announcements');
+  await expect(title(page)).toHaveText('Manage announcements');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'New Announcement' }).click();
+  await expect(title(page)).toHaveText('Announcement title');
+  await page.keyboard.press('Escape');
+  const field = page.getByPlaceholder('Enter announcement title');
+  await field.fill('Synthetic draft');
+  await page.getByRole('button', { name: 'Profile menu' }).click();
+  await page.getByRole('button', { name: 'Show Tuitorial' }).click();
+  await expect(title(page)).toHaveText('Manage announcements');
+  await page.keyboard.press('Escape');
+  await expect(title(page)).toHaveText('Announcement title');
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveValue('Synthetic draft');
+  expect(mutations).toEqual([]);
+});
+
+test('keeps the spotlight and card on screen in dark mode with reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 744 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await mockedStaff(page, { progress: ['welcome/start'] });
+  await page.goto('/settings');
+  await expect(title(page)).toHaveText('Sound & Audio');
+  const card = overlay(page).locator('.staff-tutorial__card');
+  const cutout = overlay(page).locator('.staff-tutorial__cutout');
+  await expect(cutout).toHaveCSS('animation-name', 'none');
+  for (const locator of [card, cutout]) {
+    const rect = await locator.boundingBox();
+    expect(rect.width).toBeGreaterThan(0);
+    expect(rect.y).toBeGreaterThanOrEqual(0);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(390);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(744);
+  }
+  await drainTutorials(page);
+});
+
+for (const [path, module] of [
+  ['/', 'dashboard'], ['/search', 'search'], ['/patient/test-patient', 'patient'],
+  ['/pending', 'pending'], ['/appointments', 'appointments'], ['/inventory', 'inventory'],
+  ['/health-chat', 'health-chat'], ['/analytics', 'analytics'], ['/announcements', 'announcements'],
+  ['/notifications', 'notifications'], ['/settings', 'settings'], ['/settings/roles', 'roles'],
+]) {
+  test(`${module} renders an actual staff walkthrough`, async ({ page }) => {
+    await mockedStaff(page, { progress: ['welcome/start'] });
+    await page.goto(path);
+    await expect(page.locator(`[data-tutorial-page="${module}"]`)).toBeVisible();
+    await expect(overlay(page)).toBeVisible();
+    await expect(title(page)).not.toBeEmpty();
+  });
+}
