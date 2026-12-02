@@ -160,7 +160,7 @@ function MiniLineChart({ data, dataKeys, height = 150, xDataKey = 'x', xTickForm
   };
 
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={height} initialDimension={{ width: 320, height }}>
       <LineChart data={data} margin={CHART_MARGIN}>
         <CartesianGrid stroke={chartTheme.gridStroke} strokeDasharray={GRID_STYLE.strokeDasharray} />
         <XAxis

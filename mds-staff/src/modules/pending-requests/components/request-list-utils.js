@@ -10,6 +10,22 @@ export const STATUS_OPTIONS = [
 
 export const DEFAULT_REQUEST_STATUSES = ['Pending', 'RevisionSubmitted'];
 
+// Status filter menu layout: grouped so staff can scan "what needs me" vs "what is done".
+export const STATUS_GROUPS = [
+  { label: 'Needs attention', statuses: ['Pending', 'RevisionSubmitted', 'Revision'] },
+  { label: 'Resolved', statuses: ['Approved', 'Rejected'] },
+  { label: 'Closed', statuses: ['Expired', 'Cancelled'] },
+];
+
+export const STATUS_PRESETS = [
+  { key: 'needs-action', label: 'Needs action', statuses: DEFAULT_REQUEST_STATUSES },
+  { key: 'finished', label: 'Finished', statuses: ['Approved', 'Rejected', 'Expired', 'Cancelled'] },
+];
+
+export function sameStatuses(a, b) {
+  return a.length === b.length && a.every((status) => b.includes(status));
+}
+
 export function normalizeStatuses(statuses) {
   if (Array.isArray(statuses)) return statuses;
   if (statuses === 'all') return STATUS_OPTIONS.map(({ value }) => value);

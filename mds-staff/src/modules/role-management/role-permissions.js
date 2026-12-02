@@ -100,7 +100,7 @@ export const PERMISSION_MODULES = [
   { id: 'inventory', label: 'Inventory', description: 'View stock, add/restock items, dispense and configure medicine', icon: 'inventory' },
   { id: 'announcements', label: 'Announcements', description: 'Create, edit, and delete announcements visible to all users', icon: 'bell' },
   { id: 'healthChat', label: 'Health Chat', description: 'Access health chat consultation and messaging features', icon: 'chat' },
-  { id: 'sendNotification', label: 'Notice Center', description: 'Send push notifications and alerts directly to patients', icon: 'notification' },
+  { id: 'sendNotification', label: 'Notifications', description: 'Send push notifications and alerts directly to patients', icon: 'notification' },
   { id: 'analytics', label: 'Analytics', description: 'View reports, dashboards, and system analytics', icon: 'chart' },
   { id: 'documents', label: 'Documents', description: 'View, manage, and generate patient documents and templates', icon: 'document' },
   // superiorAccess excluded here — rendered as a Major Permission Switch instead

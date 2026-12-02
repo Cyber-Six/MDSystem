@@ -7,6 +7,7 @@ import PatientLookup from './components/patient-lookup';
 import { useStaffNotifications } from '../notification/notification-context';
 import { getStaffSettings } from '../../context/settings-context';
 import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
+import ModuleHeader from '../../components/ui/ModuleHeader';
 import {
   STATUS,
   SESSION,
@@ -219,28 +220,15 @@ const StaffAppointment = () => {
       )}
 
       {/* Page Header + Section Switcher */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-bold text-secondary-800 dark:text-white leading-none m-0">Appointments</h1>
-          <p className="text-xs text-secondary-500 dark:text-neutral-400">Manage appointment queue and slot availability</p>
-        </div>
-        <div {...tutorialStep("sections", "Appointment workspaces", "Open the queue to review bookings. Use Availability Manager to configure slots or Patient Lookup to find a patient when these views are available to you.")} className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
-        {sections.map((section) => (
-          <button
-            key={section.key}
-            onClick={() => setActiveSection(section.key)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-              activeSection === section.key
-                ? 'bg-primary-500 text-white shadow-sm'
-                : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
-            }`}
-          >
-            {section.icon}
-            {section.label}
-          </button>
-        ))}
-        </div>
-      </div>
+      <ModuleHeader
+        tabsTutorial={tutorialStep("sections", "Appointment workspaces", "Open the queue to review bookings. Use Availability Manager to configure slots or Patient Lookup to find a patient when these views are available to you.")}
+        title="Appointments"
+        description="Manage appointment queue and slot availability"
+        tabs={sections}
+        activeKey={activeSection}
+        onChange={setActiveSection}
+        ariaLabel="Appointment sections"
+      />
 
       {/* Content */}
       {activeSection === 'queue' && (

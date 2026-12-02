@@ -158,7 +158,7 @@ function GroupedBarChart({ labels, series, dark = false }) {
   return (
     <div className="overflow-x-auto">
       <div style={{ width: `${minChartWidth}px`, height: '300px' }} className="min-w-full">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 320, height: 280 }}>
           <BarChart
             data={chartData}
             margin={{ top: 8, right: 16, left: -6, bottom: 34 }}
@@ -219,7 +219,7 @@ export default function AnalyticsHeatmap({ data, title, dark = false, variant: v
     // Same footprint and wording as the other charts' empty state, so cards in the
     // grid keep equal heights.
     return (
-      <div className="flex items-center justify-center h-[280px] text-secondary-400 dark:text-neutral-500 text-xs">
+      <div className="flex items-center justify-center h-32 text-secondary-400 dark:text-neutral-500 text-xs">
         No data available for this period
       </div>
     );
