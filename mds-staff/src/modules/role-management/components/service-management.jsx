@@ -34,14 +34,14 @@ export default function ServiceManagement() {
     catch (err) { setError(err.response?.data?.message || 'Unable to delete the label.'); }
     finally { setBusy(false); }
   };
-  return <div className="space-y-4">
-    <div><h3 className="text-base font-semibold text-secondary-900 dark:text-white">Document labels</h3><p className="text-sm text-secondary-500 dark:text-neutral-400">Manage reusable labels staff can request from patients. Labels already used by patient documents cannot be deleted.</p></div>
+  return <div className="space-y-3">
+    <div><h3 className="text-sm font-semibold text-secondary-900 dark:text-white leading-none m-0">Document labels</h3><p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">Manage reusable labels staff can request from patients. Labels already used by patient documents cannot be deleted.</p></div>
     <form onSubmit={create} className="flex flex-wrap items-end gap-2">
-      <div className="flex-1 min-w-48"><label htmlFor="service-label" className="block text-sm font-medium mb-1">New document label</label><input id="service-label" value={label} onChange={e => setLabel(e.target.value)} maxLength={250} required className="w-full rounded border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 px-3 py-2" /></div>
-      <button disabled={busy || !ready || !label.trim()} className="rounded bg-primary-500 px-4 py-2 text-white disabled:opacity-50">Add label</button>
+      <div className="flex-1 min-w-48"><label htmlFor="service-label" className="block text-xs font-medium text-secondary-500 dark:text-neutral-400 mb-1">New document label</label><input id="service-label" value={label} onChange={e => setLabel(e.target.value)} maxLength={250} required className="w-full px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500" placeholder="e.g. CBC" /></div>
+      <button disabled={busy || !ready || !label.trim()} className="rounded-md bg-primary-500 hover:bg-primary-600 px-2.5 py-1 text-xs font-medium text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Add label</button>
     </form>
-    {error && <p role="alert" className="text-sm text-error-700 dark:text-error-400">{error}</p>}
-    <ul className="divide-y divide-neutral-200 dark:divide-neutral-700">{labels.map(item => <li key={item.id} className="flex items-center justify-between gap-3 py-3"><span>{item.label}</span><button type="button" disabled={busy} onClick={() => remove(item)} className="rounded px-3 py-2 text-sm text-error-700 dark:text-error-400 hover:bg-error-50 disabled:opacity-50" aria-label={`Delete ${item.label}`}>Delete</button></li>)}</ul>
-    {!labels.length && !error && <p className="text-sm text-secondary-500">No document labels found.</p>}
+    {error && <p role="alert" className="text-xs text-error-700 dark:text-error-400 m-0">{error}</p>}
+    <ul className="divide-y divide-neutral-200 dark:divide-neutral-700">{labels.map(item => <li key={item.id} className="flex items-center justify-between gap-3 py-2"><span className="text-sm text-secondary-800 dark:text-white">{item.label}</span><button type="button" disabled={busy} onClick={() => remove(item)} className="rounded-md px-2.5 py-1 text-xs font-medium text-error-700 dark:text-error-400 hover:bg-error-50 dark:hover:bg-error-900/20 transition-colors disabled:opacity-50" aria-label={`Delete ${item.label}`}>Delete</button></li>)}</ul>
+    {!labels.length && !error && <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No document labels found.</p>}
   </div>;
 }

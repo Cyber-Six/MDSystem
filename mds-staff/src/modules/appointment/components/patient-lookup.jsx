@@ -202,10 +202,10 @@ const PatientLookup = () => {
           <div className="flex items-center gap-3 px-3 py-2 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-md">
             <PatientInitialBadge initials={getPatientInitials(selectedPatient)} appearance="solidYellow" size="md" className="h-7 w-7 text-[10px]" />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-secondary-900 dark:text-white truncate" style={{ lineHeight: 1.2, margin: 0 }}>
+              <p className="text-sm font-semibold text-secondary-900 dark:text-white truncate m-0" style={{ lineHeight: 1.2, margin: 0 }}>
                 {formatPatientName(selectedPatient)}
               </p>
-              <p className="text-xs text-secondary-500 dark:text-neutral-400" style={{ lineHeight: 1.2, margin: 0 }}>
+              <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0" style={{ lineHeight: 1.2, margin: 0 }}>
                 {selectedPatient.identifier ? `ID: ${selectedPatient.identifier}` : ''}
                 {selectedPatient.identifier && getProfileLabel(selectedPatient) ? ' · ' : ''}
                 {getProfileLabel(selectedPatient) || ''}
@@ -239,7 +239,7 @@ const PatientLookup = () => {
                   <span className="animate-spin w-4 h-4 rounded-full border-2 border-current/20 border-t-current block" />
                 </span>
               ) : (
-                <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-secondary-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-secondary-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
               )}
@@ -250,7 +250,7 @@ const PatientLookup = () => {
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Search patient by name or student/employee ID..."
                 autoComplete="off"
-                className="w-full pl-9 pr-8 py-1.5 text-sm border border-neutral-300 dark:border-neutral-600 rounded-md bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white placeholder-secondary-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-transparent"
+                className="w-full pl-8 pr-8 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
               />
               {searchInput && (
                 <button
@@ -267,10 +267,10 @@ const PatientLookup = () => {
             {/* Hint */}
             <div className="mt-0.5 flex items-center gap-2">
               {searchInput.trim().length > 0 && searchInput.trim().length < 2 && (
-                <p className="text-xs text-secondary-400 dark:text-neutral-500">Type at least 2 characters to search…</p>
+                <p className="text-xs text-secondary-400 dark:text-neutral-500 m-0">Type at least 2 characters to search…</p>
               )}
               {searchFired && !isSearching && searchResults.length > 0 && (
-                <p className="text-xs text-secondary-400 dark:text-neutral-500">
+                <p className="text-xs text-secondary-400 dark:text-neutral-500 m-0">
                   {searchResults.length} result{searchResults.length !== 1 ? 's' : ''} · Click to select
                 </p>
               )}
@@ -279,7 +279,7 @@ const PatientLookup = () => {
         )}
 
         {recordsError && (
-          <p className="mt-2 text-sm text-error-600 dark:text-error-400">{recordsError}</p>
+          <p className="mt-2 text-sm text-error-600 dark:text-error-400 mb-0">{recordsError}</p>
         )}
       </div>
 
@@ -293,8 +293,8 @@ const PatientLookup = () => {
               <svg className="w-10 h-10 mx-auto text-secondary-300 dark:text-neutral-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
               </svg>
-              <p className="text-sm text-secondary-500 dark:text-neutral-400">No patients found for "{searchInput.trim()}"</p>
-              <p className="text-xs text-secondary-400 dark:text-neutral-500 mt-1">Try a different name, ID number, or email</p>
+              <p className="text-sm text-secondary-500 dark:text-neutral-400 m-0">No patients found for "{searchInput.trim()}"</p>
+              <p className="text-xs text-secondary-400 dark:text-neutral-500 mt-1 mb-0">Try a different name, ID number, or email</p>
             </div>
           ) : (
             <ul className="divide-y divide-neutral-100 dark:divide-neutral-700">
@@ -308,7 +308,7 @@ const PatientLookup = () => {
 
                     <div className="min-w-0 flex-1 flex flex-col" style={{ gap: '2px' }}>
                       <p style={{ lineHeight: 1.2, margin: 0 }} className="text-sm font-semibold text-secondary-900 dark:text-white truncate">{formatPatientName(patient)}</p>
-                      <p className="text-xs text-secondary-400 dark:text-neutral-500 truncate" style={{ lineHeight: 1.2, margin: 0 }}>
+                      <p className="text-xs text-secondary-400 dark:text-neutral-500 truncate m-0" style={{ lineHeight: 1.2, margin: 0 }}>
                         {patient.identifier ? `ID: ${patient.identifier}` : 'No ID'}
                         {' · '}
                         {getProfileLabel(patient)}

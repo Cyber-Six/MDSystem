@@ -39,53 +39,47 @@ const MedicalItemList = ({ items, loading, error, allowedLocations = [], onSelec
 
   return (
     <div className="space-y-2">
-      {/* Filter Bar */}
-      <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-3">
-        <div className="flex flex-wrap gap-2 items-center">
-          {/* Search */}
-          <div className="relative flex-1 min-w-[180px]">
-            <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-secondary-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+      {/* Filter Bar — matches Record Requests toolbar */}
+      <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 px-3 py-2">
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <label className="flex items-center gap-2 rounded-md border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700 px-2.5 text-secondary-400 dark:text-neutral-500 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 flex-1 min-w-[180px]">
+            <span className="sr-only">Search items</span>
+            <svg className="w-3.5 h-3.5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
             <input
-              type="text"
+              type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search items..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white placeholder-secondary-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+              placeholder="Search items…"
+              className="min-w-0 flex-1 border-0 rounded-none bg-transparent px-0 py-1 text-xs text-secondary-800 dark:text-white placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-0 focus:shadow-none"
             />
-          </div>
+          </label>
 
-          {/* Category */}
-          <div className="flex items-center gap-1.5">
-            <label className="text-[10px] font-medium text-secondary-500 dark:text-neutral-400 shrink-0">Category</label>
-            <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)} className="px-2 py-1 text-xs border border-neutral-300 dark:border-neutral-600 rounded-md bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500">
+          <label className="flex items-center gap-1.5 rounded-md border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700 px-2.5 py-1 text-xs focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500">
+            <span className="font-medium text-secondary-500 dark:text-neutral-400 shrink-0">Category</span>
+            <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)} className="border-0 rounded-none bg-neutral-50 dark:bg-neutral-700 p-0 pr-1 text-xs text-secondary-800 dark:text-white cursor-pointer focus:outline-none focus:ring-0 focus:shadow-none">
               <option value="all">All</option>
               {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
-          </div>
-
-          {/* Location */}
-          <div className="flex items-center gap-1.5">
-            <label className="text-[10px] font-medium text-secondary-500 dark:text-neutral-400 shrink-0">Clinic</label>
-            <select value={filterLocation} onChange={(e) => setFilterLocation(e.target.value)} className="px-2 py-1 text-xs border border-neutral-300 dark:border-neutral-600 rounded-md bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500">
+          </label>
+          <label className="flex items-center gap-1.5 rounded-md border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700 px-2.5 py-1 text-xs focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500">
+            <span className="font-medium text-secondary-500 dark:text-neutral-400 shrink-0">Clinic</span>
+            <select value={filterLocation} onChange={(e) => setFilterLocation(e.target.value)} className="border-0 rounded-none bg-neutral-50 dark:bg-neutral-700 p-0 pr-1 text-xs text-secondary-800 dark:text-white cursor-pointer focus:outline-none focus:ring-0 focus:shadow-none">
               <option value="all">All</option>
               {allowedLocations.map((l) => <option key={l} value={l}>{getDisplayLocation(l)}</option>)}
             </select>
-          </div>
-
-          {/* Status */}
-          <div className="flex items-center gap-1.5">
-            <label className="text-[10px] font-medium text-secondary-500 dark:text-neutral-400 shrink-0">Status</label>
-            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="px-2 py-1 text-xs border border-neutral-300 dark:border-neutral-600 rounded-md bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500">
+          </label>
+          <label className="flex items-center gap-1.5 rounded-md border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700 px-2.5 py-1 text-xs focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500">
+            <span className="font-medium text-secondary-500 dark:text-neutral-400 shrink-0">Status</span>
+            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="border-0 rounded-none bg-neutral-50 dark:bg-neutral-700 p-0 pr-1 text-xs text-secondary-800 dark:text-white cursor-pointer focus:outline-none focus:ring-0 focus:shadow-none">
               <option value="all">All</option>
               <option value="good">Good Condition</option>
               <option value="low">Low Stock</option>
               <option value="expiring">Expiring Soon</option>
               <option value="expired">Expired</option>
             </select>
-          </div>
+          </label>
 
-          {/* Add Item */}
-          <button onClick={onAddItem} className="ml-auto px-3 py-1.5 text-xs font-medium text-white bg-primary-500 hover:bg-primary-600 rounded-md transition-colors flex items-center gap-1">
+          <button onClick={onAddItem} className="ml-auto px-2.5 py-1 text-xs font-medium text-white bg-primary-500 hover:bg-primary-600 rounded-md transition-colors flex items-center gap-1">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
             Add Item
           </button>

@@ -173,8 +173,14 @@ function isConnectivityError(error) {
   return false;
 }
 
-const UserManagement = () => {
-  const [activeTab, setActiveTab] = useState('patients-list');
+/**
+ * @param {('patients-list'|'active-sessions'|'account-actions')} [tab] - when set, the
+ *   parent controls the active view and the built-in tab bar is hidden.
+ */
+const UserManagement = ({ tab } = {}) => {
+  const [internalTab, setActiveTab] = useState('patients-list');
+  const isControlled = tab !== undefined;
+  const activeTab = isControlled ? tab : internalTab;
 
   const [users, setUsers] = useState([]);
   const [userTotal, setUserTotal] = useState(0);
@@ -1455,13 +1461,14 @@ const UserManagement = () => {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className={`flex flex-wrap items-center gap-3 ${isControlled ? 'justify-end' : 'justify-between'}`}>
+        {!isControlled && (
         <div className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
           <button
             type="button"
             onClick={() => setActiveTab('patients-list')}
             aria-pressed={activeTab === 'patients-list'}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               activeTab === 'patients-list'
                 ? 'bg-primary-500 text-white shadow-sm'
                 : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
@@ -1473,7 +1480,7 @@ const UserManagement = () => {
             type="button"
             onClick={() => setActiveTab('active-sessions')}
             aria-pressed={activeTab === 'active-sessions'}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               activeTab === 'active-sessions'
                 ? 'bg-primary-500 text-white shadow-sm'
                 : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
@@ -1485,7 +1492,7 @@ const UserManagement = () => {
             type="button"
             onClick={() => setActiveTab('account-actions')}
             aria-pressed={activeTab === 'account-actions'}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               activeTab === 'account-actions'
                 ? 'bg-primary-500 text-white shadow-sm'
                 : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
@@ -1494,12 +1501,13 @@ const UserManagement = () => {
             Account Actions
           </button>
         </div>
+        )}
 
         <button
           type="button"
           onClick={refreshActiveTab}
           disabled={isRateLimited}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-neutral-200 dark:border-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-neutral-200 dark:border-neutral-600 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           aria-label={`Refresh ${
             activeTab === 'patients-list'
               ? 'patients list'
@@ -1522,7 +1530,7 @@ const UserManagement = () => {
           className="rounded-lg border border-warning-300 dark:border-warning-700 bg-warning-50 dark:bg-warning-900/20 px-3 py-2"
         >
           <div className="flex items-center justify-between gap-3">
-            <p className="text-xs font-medium text-warning-700 dark:text-warning-300">{banner.message}</p>
+            <p className="text-xs font-medium text-warning-700 dark:text-warning-300 m-0">{banner.message}</p>
             {banner.type === 'network' && (
               <button
                 type="button"
@@ -1558,13 +1566,13 @@ const UserManagement = () => {
               value={userSearch}
               onChange={(event) => setUserSearch(event.target.value)}
               placeholder="Search by name, email, or user ID"
-              className="px-3 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none"
+              className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
             />
 
             <select
               value={userBranchFilter}
               onChange={(event) => setUserBranchFilter(event.target.value)}
-              className="px-3 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none"
+              className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
             >
               {branchOptions.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
@@ -1580,7 +1588,7 @@ const UserManagement = () => {
                   setUserShowUnverified(true);
                 }
               }}
-              className="px-3 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none"
+              className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
             >
               {statusOptions.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
@@ -1606,13 +1614,13 @@ const UserManagement = () => {
             </label>
           </div>
 
-          <p className="text-xs text-secondary-500 dark:text-neutral-400">
+          <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">
             {userTotal} patient account{userTotal !== 1 ? 's' : ''} matched
           </p>
 
           {hasSuperiorUserInPage && (
             <div className="rounded-lg border border-primary-300 dark:border-primary-700 bg-primary-50 dark:bg-primary-900/20 px-3 py-2">
-              <p className="text-xs text-primary-700 dark:text-primary-300">
+              <p className="text-xs text-primary-700 dark:text-primary-300 m-0">
                 Superior account detected in this result set. Superior users remain protected by stricter permission checks.
               </p>
             </div>
@@ -1621,7 +1629,7 @@ const UserManagement = () => {
           {usersLoading ? (
             <div className="py-12 text-center">
               <div className="w-6 h-6 mx-auto border-2 border-primary-500 border-t-transparent rounded-full animate-spin mb-2" />
-              <p className="text-xs text-secondary-400 dark:text-neutral-500">Loading patients...</p>
+              <p className="text-xs text-secondary-400 dark:text-neutral-500 m-0">Loading patients...</p>
             </div>
           ) : usersError ? (
             <div className="py-10 text-center">
@@ -1638,7 +1646,7 @@ const UserManagement = () => {
             </div>
           ) : userPageRows.length === 0 ? (
             <div className="py-12 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg">
-              <p className="text-xs text-secondary-500 dark:text-neutral-400">No patients matched your filters.</p>
+              <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No patients matched your filters.</p>
             </div>
           ) : (
             <>
@@ -1701,7 +1709,7 @@ const UserManagement = () => {
                                   )}
                                 </div>
                                 {statusKey === 'inactive' && (
-                                  <p className="text-[10px] text-secondary-500 dark:text-neutral-400">
+                                  <p className="text-[10px] text-secondary-500 dark:text-neutral-400 m-0">
                                     Update window ends: {formatDateTime(row.inactiveExpiresAt)}
                                   </p>
                                 )}
@@ -1717,7 +1725,7 @@ const UserManagement = () => {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <p className="text-xs text-secondary-500 dark:text-neutral-400">{userRangeLabel}</p>
+                <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">{userRangeLabel}</p>
 
                 <div className="flex items-center gap-2">
                   <label htmlFor="user-page-size" className="text-xs text-secondary-500 dark:text-neutral-400">Rows</label>
@@ -1725,7 +1733,7 @@ const UserManagement = () => {
                     id="user-page-size"
                     value={userPageSize}
                     onChange={(event) => setUserPageSize(Number(event.target.value))}
-                    className="px-2 py-1 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none"
+                    className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                   >
                     {USER_PAGE_SIZE_OPTIONS.map((option) => (
                       <option key={option} value={option}>{option}</option>
@@ -1760,26 +1768,26 @@ const UserManagement = () => {
         <div className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
-              <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide">Active Session Token</p>
+              <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Active Session Token</p>
               {tokenCountLoading ? (
                 <div className="mt-2 w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
               ) : tokenCountError ? (
-                <p className="mt-2 text-xs text-error-600 dark:text-error-400">{tokenCountError}</p>
+                <p className="mt-2 text-xs text-error-600 dark:text-error-400 mb-0">{tokenCountError}</p>
               ) : (
-                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white">{tokenCount}</p>
+                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{tokenCount}</p>
               )}
             </div>
 
             <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide">Max Total Active Users in {formatWindowLabel(activeUsersWindowHours)}</p>
+                <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Max Total Active Users in {formatWindowLabel(activeUsersWindowHours)}</p>
                 <label htmlFor="active-users-days" className="sr-only">Active user day window</label>
                 <select
                   id="active-users-days"
                   value={activeUsersWindowHours}
                   onChange={(event) => setActiveUsersWindowHours(Number(event.target.value))}
                   disabled={activeUsersLoading || isRateLimited}
-                  className="px-2 py-1 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {ACTIVE_USER_WINDOW_OPTIONS.map((option) => (
                     <option key={option} value={option}>{formatWindowLabel(option)}</option>
@@ -1790,16 +1798,16 @@ const UserManagement = () => {
               {activeUsersLoading ? (
                 <div className="mt-2 w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
               ) : activeUsersError ? (
-                <p className="mt-2 text-xs text-error-600 dark:text-error-400">{activeUsersError}</p>
+                <p className="mt-2 text-xs text-error-600 dark:text-error-400 mb-0">{activeUsersError}</p>
               ) : (
-                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white">{activeUsersCount}</p>
+                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{activeUsersCount}</p>
               )}
             </div>
 
             <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
-              <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide">Access Mode</p>
-              <p className="mt-1 text-sm font-semibold text-secondary-900 dark:text-white">Monitoring and session control</p>
-              <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1">
+              <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Access Mode</p>
+              <p className="mt-1 text-sm font-semibold text-secondary-900 dark:text-white mb-0">Monitoring and session control</p>
+              <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
                 Open a user row to review device tickets and revoke individual sessions.
               </p>
             </div>
@@ -1808,7 +1816,7 @@ const UserManagement = () => {
           {sessionsLoading ? (
             <div className="py-12 text-center">
               <div className="w-6 h-6 mx-auto border-2 border-primary-500 border-t-transparent rounded-full animate-spin mb-2" />
-              <p className="text-xs text-secondary-400 dark:text-neutral-500">Loading active sessions...</p>
+              <p className="text-xs text-secondary-400 dark:text-neutral-500 m-0">Loading active sessions...</p>
             </div>
           ) : sessionsError ? (
             <div className="py-10 text-center">
@@ -1827,7 +1835,7 @@ const UserManagement = () => {
             </div>
           ) : sessionRows.length === 0 ? (
             <div className="py-12 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg">
-              <p className="text-xs text-secondary-500 dark:text-neutral-400">No active sessions found.</p>
+              <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No active sessions found.</p>
             </div>
           ) : (
             <>
@@ -1882,7 +1890,7 @@ const UserManagement = () => {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <p className="text-xs text-secondary-500 dark:text-neutral-400">{sessionRangeLabel}</p>
+                <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">{sessionRangeLabel}</p>
 
                 <div className="flex items-center gap-2">
                   <label htmlFor="session-limit" className="text-xs text-secondary-500 dark:text-neutral-400">Rows</label>
@@ -1894,7 +1902,7 @@ const UserManagement = () => {
                       void loadSessionsPage(0, nextLimit);
                     }}
                     disabled={isRateLimited || sessionsLoading}
-                    className="px-2 py-1 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {SESSION_LIMIT_OPTIONS.map((option) => (
                       <option key={option} value={option}>{option}</option>
@@ -1936,8 +1944,8 @@ const UserManagement = () => {
           <div className="space-y-3">
               <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-4 space-y-3">
                 <div>
-                  <p className="text-xs font-semibold text-secondary-900 dark:text-white">Semestral Credential Action</p>
-                  <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1">
+                  <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Semestral Credential Action</p>
+                  <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
                     Set all Student and Employee accounts in a selected scope to Inactive.
                   </p>
                 </div>
@@ -1947,7 +1955,7 @@ const UserManagement = () => {
                     value={semestralScopeType}
                     onChange={(event) => setSemestralScopeType(event.target.value)}
                     disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
-                    className="px-3 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <option value="branch">Branch Scope</option>
                     <option value="department">Department Scope</option>
@@ -1958,7 +1966,7 @@ const UserManagement = () => {
                       value={semestralScopeValue}
                       onChange={(event) => setSemestralScopeValue(event.target.value)}
                       disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
-                      className="px-3 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {SEMESTRAL_BRANCH_OPTIONS.map((option) => (
                         <option key={option.value} value={option.value}>{option.label}</option>
@@ -1971,7 +1979,7 @@ const UserManagement = () => {
                       onChange={(event) => setSemestralScopeValue(event.target.value)}
                       placeholder="Enter employee department"
                       disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
-                      className="px-3 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
                     />
                   )}
 
@@ -1979,7 +1987,7 @@ const UserManagement = () => {
                     value={semestralTarget}
                     onChange={(event) => setSemestralTarget(event.target.value)}
                     disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
-                    className="px-3 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {SEMESTRAL_TARGET_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>{option.label}</option>
@@ -1992,7 +2000,7 @@ const UserManagement = () => {
                       void handleApplySemestralInactivation();
                     }}
                     disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
-                    className="px-3 py-2 text-xs font-medium rounded border border-warning-300 dark:border-warning-700 text-warning-700 dark:text-warning-300 hover:bg-warning-50 dark:hover:bg-warning-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-2.5 py-1 text-xs font-medium rounded-md border border-warning-300 dark:border-warning-700 text-warning-700 dark:text-warning-300 hover:bg-warning-50 dark:hover:bg-warning-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {semestralApplying ? 'Applying...' : (semestralPreviewLoading ? 'Reviewing...' : 'Set Accounts to Inactive')}
                   </button>
@@ -2001,8 +2009,8 @@ const UserManagement = () => {
 
               {semestralPreview && (
                 <div className="rounded-lg border border-warning-300 dark:border-warning-700 bg-warning-50 dark:bg-warning-900/20 px-3 py-2">
-                  <p className="text-xs font-medium text-warning-700 dark:text-warning-300">Impact Preview</p>
-                  <p className="text-xs text-warning-700 dark:text-warning-300 mt-1">
+                  <p className="text-xs font-medium text-warning-700 dark:text-warning-300 m-0">Impact Preview</p>
+                  <p className="text-xs text-warning-700 dark:text-warning-300 mt-1 mb-0">
                     {Number(semestralPreview.willUpdateCount) || 0} of {Number(semestralPreview.scopedCount) || 0} scoped account(s) will be updated to Inactive.
                   </p>
                 </div>
@@ -2037,29 +2045,36 @@ const UserManagement = () => {
           <div className="space-y-3">
               <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-4 space-y-3">
                 <div>
-                  <p className="text-xs font-semibold text-secondary-900 dark:text-white">Account Delete Action</p>
-                  <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1">
+                  <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Account Delete Action</p>
+                  <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
                     Inactive patient accounts older than 1 year are auto-listed below. Locked accounts must be searched manually using the search bar.
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-stretch gap-2">
+                <form
+                  className="flex flex-wrap items-center gap-1.5"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void loadDeletionCandidates();
+                  }}
+                >
+                  <label className="flex flex-1 min-w-[240px] items-center gap-2 rounded-md border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700 px-2.5 text-secondary-400 dark:text-neutral-500 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 has-[:disabled]:opacity-50">
+                  <span className="sr-only">Search locked or inactive accounts</span>
+                  <svg className="w-3.5 h-3.5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                   <input
-                    type="text"
+                    type="search"
                     value={deletionSearch}
                     onChange={(event) => setDeletionSearch(event.target.value)}
                     placeholder="Search locked/inactive by name, email, or user ID"
                     disabled={deletionLoading || deletionSubmitting || isRateLimited}
-                    className="flex-1 min-w-[240px] px-3 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="min-w-0 flex-1 border-0 rounded-none bg-transparent px-0 py-1 text-xs text-secondary-800 dark:text-white placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-0 focus:shadow-none disabled:cursor-not-allowed"
                   />
+                  </label>
 
                   <button
-                    type="button"
-                    onClick={() => {
-                      void loadDeletionCandidates();
-                    }}
+                    type="submit"
                     disabled={deletionLoading || deletionSubmitting || isRateLimited}
-                    className="px-3 py-2 text-xs font-medium whitespace-nowrap rounded border border-neutral-300 dark:border-neutral-600 text-secondary-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-2.5 py-1 text-xs font-medium whitespace-nowrap rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {deletionLoading ? 'Searching...' : 'Search Candidates'}
                   </button>
@@ -2068,7 +2083,7 @@ const UserManagement = () => {
                     type="button"
                     onClick={handleToggleSelectAllVisible}
                     disabled={visibleEligibleIds.length === 0 || deletionLoading || deletionSubmitting || isRateLimited}
-                    className="px-3 py-2 text-xs whitespace-nowrap rounded border border-neutral-200 dark:border-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-2.5 py-1 text-xs font-medium whitespace-nowrap rounded-md text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {allVisibleEligibleSelected ? 'Unselect Visible Eligible' : 'Select Visible Eligible'}
                   </button>
@@ -2077,13 +2092,13 @@ const UserManagement = () => {
                     type="button"
                     onClick={openDeletionConfirmModal}
                     disabled={deletionSubmitting || selectedEligibleDeletionCount === 0 || isRateLimited}
-                    className="px-3 py-2 text-xs font-medium whitespace-nowrap rounded border border-error-300 dark:border-error-700 text-error-700 dark:text-error-300 hover:bg-error-50 dark:hover:bg-error-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="ml-auto px-2.5 py-1 text-xs font-medium whitespace-nowrap rounded-md border border-error-300 dark:border-error-700 bg-error-50 dark:bg-error-900/20 text-error-700 dark:text-error-300 hover:bg-error-100 dark:hover:bg-error-900/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {deletionSubmitting
                       ? 'Deleting...'
                       : `Delete Selected Accounts (${selectedEligibleDeletionCount})`}
                   </button>
-                </div>
+                </form>
 
                 <div className="space-y-1">
                   <label htmlFor="auto-eligible-patient-dropdown" className="text-xs font-medium text-secondary-700 dark:text-neutral-200">
@@ -2095,7 +2110,7 @@ const UserManagement = () => {
                     value={selectedEligibleDropdownIds}
                     onChange={handleEligibleDropdownSelection}
                     disabled={eligibleDropdownLoading || deletionSubmitting || isRateLimited}
-                    className="w-full min-h-[112px] max-h-48 px-2 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full min-h-[112px] max-h-48 px-2.5 py-1.5 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {eligibleDropdownRows.map((row) => (
                       <option key={row.id} value={row.id}>
@@ -2103,30 +2118,30 @@ const UserManagement = () => {
                       </option>
                     ))}
                   </select>
-                  <p className="text-[11px] text-secondary-500 dark:text-neutral-400">
+                  <p className="text-[11px] text-secondary-500 dark:text-neutral-400 m-0">
                     Hold Ctrl (Windows/Linux) or Command (macOS) to select multiple accounts.
                   </p>
                 </div>
 
-                <p className="text-xs text-secondary-500 dark:text-neutral-400">
+                <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">
                   Deletion rules: Inactive accounts are eligible when updated_at + 1 year &lt; now. Locked accounts can be deleted once manually searched and selected.
                 </p>
               </div>
 
               {deletionError && (
                 <div className="rounded-lg border border-error-300 dark:border-error-700 bg-error-50 dark:bg-error-900/20 px-3 py-2">
-                  <p className="text-xs text-error-700 dark:text-error-300">{deletionError}</p>
+                  <p className="text-xs text-error-700 dark:text-error-300 m-0">{deletionError}</p>
                 </div>
               )}
 
               {deletionLoading ? (
                 <div className="py-12 text-center">
                   <div className="w-6 h-6 mx-auto border-2 border-primary-500 border-t-transparent rounded-full animate-spin mb-2" />
-                  <p className="text-xs text-secondary-400 dark:text-neutral-500">Loading deletion candidates...</p>
+                  <p className="text-xs text-secondary-400 dark:text-neutral-500 m-0">Loading deletion candidates...</p>
                 </div>
               ) : deletionRows.length === 0 ? (
                 <div className="py-12 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg">
-                  <p className="text-xs text-secondary-500 dark:text-neutral-400">No matching deletion candidates found for the current search.</p>
+                  <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No matching deletion candidates found for the current search.</p>
                 </div>
               ) : (
                 <>
@@ -2195,7 +2210,7 @@ const UserManagement = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                    <p className="text-xs text-secondary-500 dark:text-neutral-400">{deletionRangeLabel}</p>
+                    <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">{deletionRangeLabel}</p>
 
                     <div className="flex items-center gap-2">
                       <label htmlFor="patient-deletion-page-size" className="text-xs text-secondary-500 dark:text-neutral-400">Rows</label>
@@ -2204,7 +2219,7 @@ const UserManagement = () => {
                         value={deletionPageSize}
                         onChange={(event) => setDeletionPageSize(Number(event.target.value))}
                         disabled={deletionLoading || deletionSubmitting || isRateLimited}
-                        className="px-2 py-1 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {PATIENT_DELETION_PAGE_SIZE_OPTIONS.map((option) => (
                           <option key={option} value={option}>{option}</option>
@@ -2251,20 +2266,20 @@ const UserManagement = () => {
           <div className="relative w-full max-w-lg rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-xl">
             <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
               <h3 id="semestral-review-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Review Semestral Action</h3>
-              <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1">
+              <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
                 Please review the impact before applying this bulk credential update.
               </p>
             </div>
 
             <div className="px-4 py-3 space-y-2">
-              <p className="text-xs text-secondary-700 dark:text-neutral-200">
+              <p className="text-xs text-secondary-700 dark:text-neutral-200 m-0">
                 <span className="font-medium">Scope:</span> {semestralReviewModal.scopeTypeLabel} "{semestralReviewModal.scopeLabel}"
               </p>
-              <p className="text-xs text-secondary-700 dark:text-neutral-200">
+              <p className="text-xs text-secondary-700 dark:text-neutral-200 m-0">
                 <span className="font-medium">Target:</span> {semestralReviewModal.targetLabel}
               </p>
               <div className="rounded border border-warning-300 dark:border-warning-700 bg-warning-50 dark:bg-warning-900/20 px-3 py-2">
-                <p className="text-xs text-warning-700 dark:text-warning-300">
+                <p className="text-xs text-warning-700 dark:text-warning-300 m-0">
                   {semestralReviewModal.willUpdateCount} of {semestralReviewModal.scopedCount} scoped account(s) will be set to Inactive.
                 </p>
               </div>
@@ -2309,23 +2324,23 @@ const UserManagement = () => {
           <div className="relative w-full max-w-lg rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-xl">
             <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
               <h3 id="patient-delete-confirm-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Confirm Patient Account Deletion</h3>
-              <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1">
+              <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
                 This action permanently deletes selected patient accounts and all related records.
               </p>
             </div>
 
             <div className="px-4 py-3 space-y-2">
-              <p className="text-xs text-secondary-700 dark:text-neutral-200">
+              <p className="text-xs text-secondary-700 dark:text-neutral-200 m-0">
                 <span className="font-medium">Selected accounts:</span> {selectedDeletionIds.length}
               </p>
-              <p className="text-xs text-secondary-700 dark:text-neutral-200">
+              <p className="text-xs text-secondary-700 dark:text-neutral-200 m-0">
                 <span className="font-medium">Eligibility rule:</span> status = Locked OR (status = Inactive and updated_at + 1 year &lt; now)
               </p>
-              <p className="text-xs text-warning-700 dark:text-warning-300">
+              <p className="text-xs text-warning-700 dark:text-warning-300 m-0">
                 Safety timer: confirm button unlocks in {deletionConfirmCountdown}s.
               </p>
               <div className="rounded border border-error-300 dark:border-error-700 bg-error-50 dark:bg-error-900/20 px-3 py-2">
-                <p className="text-xs text-error-700 dark:text-error-300">
+                <p className="text-xs text-error-700 dark:text-error-300 m-0">
                   If any selected account fails validation, the transaction is rolled back and no account will be deleted.
                 </p>
               </div>
@@ -2367,7 +2382,7 @@ const UserManagement = () => {
               <div className="min-w-0">
                 <div id="patient-detail-title" className="flex flex-col" style={{ gap: '2px' }}>
                   <h3 className="text-sm font-semibold text-secondary-900 dark:text-white" style={{ lineHeight: 1.2, margin: 0 }}>User Account Controls</h3>
-                  <p className="text-[11px] font-medium text-secondary-500 dark:text-neutral-400" style={{ lineHeight: 1.2, margin: 0 }}>Login History</p>
+                  <p className="text-[11px] font-medium text-secondary-500 dark:text-neutral-400 m-0" style={{ lineHeight: 1.2, margin: 0 }}>Login History</p>
                 </div>
                 <div className="flex items-center gap-3 mt-2.5 pt-2 border-t border-neutral-200 dark:border-neutral-700 min-w-0">
                   <div className="w-7 h-7 rounded-full bg-[#F1C526] text-white flex items-center justify-center text-[10px] font-bold flex-shrink-0">
@@ -2379,7 +2394,7 @@ const UserManagement = () => {
                       .join('')
                       .toUpperCase()}
                   </div>
-                  <p className="text-xs text-secondary-500 dark:text-neutral-400 truncate" style={{ lineHeight: 1.2, margin: 0 }}>
+                  <p className="text-xs text-secondary-500 dark:text-neutral-400 truncate m-0" style={{ lineHeight: 1.2, margin: 0 }}>
                     {selectedPatient.name} ({selectedPatient.email})
                   </p>
                 </div>
@@ -2426,47 +2441,47 @@ const UserManagement = () => {
             <div className="p-3 overflow-auto max-h-[calc(85vh-64px)] space-y-2.5">
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-1.5">
                 <div className="rounded border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5">
-                  <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400">Type</p>
-                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5">{selectedPatient.type}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400 m-0">Type</p>
+                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{selectedPatient.type}</p>
                 </div>
                 <div className="rounded border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5">
-                  <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400">Account Status</p>
-                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5">{formatStatusLabel(selectedPatient.status)}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400 m-0">Account Status</p>
+                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{formatStatusLabel(selectedPatient.status)}</p>
                   {getStatusKey(selectedPatient.status) === 'inactive' && (
-                    <p className="text-[11px] text-secondary-500 dark:text-neutral-400 mt-0.5" style={{ lineHeight: 1.2, marginBottom: 0 }}>
+                    <p className="text-[11px] text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0" style={{ lineHeight: 1.2, marginBottom: 0 }}>
                       Update window ends: {formatDateTime(selectedPatient.inactiveExpiresAt)}
                     </p>
                   )}
                 </div>
                 <div className="rounded border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5">
-                  <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400">Branch</p>
-                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5">{selectedPatient.branch}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400 m-0">Branch</p>
+                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{selectedPatient.branch}</p>
                 </div>
                 <div className="rounded border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5">
-                  <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400">Last Login</p>
-                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5">{formatDateTime(selectedPatient.lastLogin)}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400 m-0">Last Login</p>
+                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{formatDateTime(selectedPatient.lastLogin)}</p>
                 </div>
               </div>
 
               <div>
-                <p className="text-xs font-semibold text-secondary-900 dark:text-white">Login History</p>
-                <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5">Superior accounts are protected by stricter permission checks for non-admin staff.</p>
+                <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Login History</p>
+                <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0">Superior accounts are protected by stricter permission checks for non-admin staff.</p>
               </div>
 
               {loginHistoryError && (
                 <div className="rounded border border-error-300 dark:border-error-700 bg-error-50 dark:bg-error-900/20 px-3 py-2">
-                  <p className="text-xs text-error-700 dark:text-error-300">{loginHistoryError}</p>
+                  <p className="text-xs text-error-700 dark:text-error-300 m-0">{loginHistoryError}</p>
                 </div>
               )}
 
               {loginHistoryLoading ? (
                 <div className="py-10 text-center">
                   <div className="w-6 h-6 mx-auto border-2 border-primary-500 border-t-transparent rounded-full animate-spin mb-2" />
-                  <p className="text-xs text-secondary-400 dark:text-neutral-500">Loading login history...</p>
+                  <p className="text-xs text-secondary-400 dark:text-neutral-500 m-0">Loading login history...</p>
                 </div>
               ) : loginHistoryRows.length === 0 ? (
                 <div className="py-10 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg">
-                  <p className="text-xs text-secondary-500 dark:text-neutral-400">No login attempts found for this account.</p>
+                  <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No login attempts found for this account.</p>
                 </div>
               ) : (
                 <>
@@ -2504,7 +2519,7 @@ const UserManagement = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <p className="text-xs text-secondary-500 dark:text-neutral-400">{loginHistoryRangeLabel}</p>
+                    <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">{loginHistoryRangeLabel}</p>
 
                     <div className="flex items-center gap-2">
                       <label htmlFor="login-history-limit" className="text-xs text-secondary-500 dark:text-neutral-400">Rows</label>
@@ -2516,7 +2531,7 @@ const UserManagement = () => {
                           void loadLoginHistory(selectedPatient.id, 0, nextLimit);
                         }}
                         disabled={isRateLimited || loginHistoryLoading}
-                        className="px-2 py-1 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {LOGIN_HISTORY_LIMIT_OPTIONS.map((option) => (
                           <option key={option} value={option}>{option}</option>
@@ -2599,7 +2614,7 @@ const UserManagement = () => {
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
               <div>
                 <h3 id="user-session-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Active Tickets (Devices)</h3>
-                <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5">{selectedSessionUser.name} ({selectedSessionUser.email})</p>
+                <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0">{selectedSessionUser.name} ({selectedSessionUser.email})</p>
               </div>
 
               <div className="flex items-center gap-2">
@@ -2641,14 +2656,14 @@ const UserManagement = () => {
             <div className="p-4 overflow-auto max-h-[calc(85vh-64px)]">
               {sessionToastMessage && (
                 <div className="mb-3 rounded border border-success-300 dark:border-success-700 bg-success-50 dark:bg-success-900/20 px-3 py-2" role="status" aria-live="polite">
-                  <p className="text-xs text-success-700 dark:text-success-300">{sessionToastMessage}</p>
+                  <p className="text-xs text-success-700 dark:text-success-300 m-0">{sessionToastMessage}</p>
                 </div>
               )}
 
               {userSessionsLoading ? (
                 <div className="py-10 text-center">
                   <div className="w-6 h-6 mx-auto border-2 border-primary-500 border-t-transparent rounded-full animate-spin mb-2" />
-                  <p className="text-xs text-secondary-400 dark:text-neutral-500">Loading linked sessions...</p>
+                  <p className="text-xs text-secondary-400 dark:text-neutral-500 m-0">Loading linked sessions...</p>
                 </div>
               ) : userSessionsError ? (
                 <div className="py-10 text-center">
@@ -2667,7 +2682,7 @@ const UserManagement = () => {
                 </div>
               ) : userSessionRows.length === 0 ? (
                 <div className="py-10 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg">
-                  <p className="text-xs text-secondary-500 dark:text-neutral-400">No session tickets found for this user.</p>
+                  <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No session tickets found for this user.</p>
                 </div>
               ) : (
                 <>
@@ -2718,7 +2733,7 @@ const UserManagement = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                    <p className="text-xs text-secondary-500 dark:text-neutral-400">{userSessionRangeLabel}</p>
+                    <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">{userSessionRangeLabel}</p>
 
                     <div className="flex items-center gap-2">
                       <label htmlFor="user-session-limit" className="text-xs text-secondary-500 dark:text-neutral-400">Rows</label>
@@ -2730,7 +2745,7 @@ const UserManagement = () => {
                           void loadUserSessions(selectedSessionUser.id, 0, nextLimit);
                         }}
                         disabled={isRateLimited || userSessionsLoading}
-                        className="px-2 py-1 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded text-secondary-700 dark:text-neutral-300 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {SESSION_LIMIT_OPTIONS.map((option) => (
                           <option key={option} value={option}>{option}</option>

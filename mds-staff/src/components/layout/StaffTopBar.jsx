@@ -7,6 +7,7 @@ import { useStaffProfile } from '../../hooks/use-staff-profile';
 import { usePermissions } from '../../context/permissions-context';
 import { formatBranchLabel } from '../../utils/branch-utils';
 import { logoutStaffSession } from '../../services/auth-session-service';
+import { usePageCrumb } from './page-crumb-context';
 
 function formatRelativeTime(iso) {
   const date = new Date(iso);
@@ -39,6 +40,7 @@ function formatRelativeTime(iso) {
  */
 const StaffTopBar = ({ onMenuClick }) => {
   const location = useLocation();
+  const { crumb } = usePageCrumb();
   const navigate = useNavigate();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -140,9 +142,19 @@ const StaffTopBar = ({ onMenuClick }) => {
           </svg>
         </button>
         
-        <h1 className="text-base font-semibold text-secondary-800 dark:text-white leading-none m-0">
-          {getPageTitle()}
-        </h1>
+        <nav aria-label="Breadcrumb" className="min-w-0">
+          <ol className="flex items-center gap-1.5 m-0 p-0 list-none text-base leading-none">
+            <li className={crumb ? 'text-secondary-500 dark:text-neutral-400 font-medium' : 'font-semibold text-secondary-800 dark:text-white'}>
+              {getPageTitle()}
+            </li>
+            {crumb && (
+              <>
+                <li aria-hidden="true" className="text-secondary-400 dark:text-neutral-500">›</li>
+                <li aria-current="page" className="font-semibold text-secondary-800 dark:text-white truncate">{crumb}</li>
+              </>
+            )}
+          </ol>
+        </nav>
       </div>
 
       {/* Right: Actions */}
