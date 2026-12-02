@@ -147,6 +147,7 @@ const PatientList = () => {
               isSelected={String(ticket.id) === String(selectedChatId)}
               isTyping={typingUsers[ticket.id]?.isTyping}
               needsReply={!!needsReplyChats[patientId]}
+              hideStatus={selectedFilters.length === 1 && ['active', 'pending'].includes(selectedFilters[0])}
               onClick={() => selectChat(ticket.id)}
             />
           </div>

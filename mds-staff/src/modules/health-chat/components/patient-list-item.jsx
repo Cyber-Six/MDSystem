@@ -7,7 +7,7 @@ import { formatPatientName, getPatientInitials, formatRelativeTime } from '../he
  * Shows: Name, Last message preview, Time ago, Status badge
  * Selected chat gets prominent styling; unread shows bold preview + badge count
  */
-const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, onClick }) => {
+const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, hideStatus = false, onClick }) => {
   const patient = ticket.patient;
   const initials = getPatientInitials(patient);
   const hasUnread = ticket.unreadCount > 0;
@@ -130,7 +130,7 @@ const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, onClick }) 
                 respond?
               </span>
             )}
-            <TicketStatusBadge status={effectiveStatus} />
+            {!hideStatus && <TicketStatusBadge status={effectiveStatus} />}
           </div>
         </div>
       </div>
