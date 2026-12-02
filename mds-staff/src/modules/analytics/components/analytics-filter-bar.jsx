@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { memo } from 'react';
 import { BRANCHES, PERIOD_PRESETS } from '../analytics-service';
 
@@ -25,7 +26,7 @@ const AnalyticsFilterBar = memo(({
   loading,
 }) => {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div {...tutorialStep("filters", "Filter the reports", "Choose a branch and date range. Use the other filters to narrow the patient population where available.")} className="flex flex-wrap items-center gap-2">
         {/* Branch Selector */}
         {(() => {
           const branchOptions = allowedBranches && allowedBranches.length > 0
