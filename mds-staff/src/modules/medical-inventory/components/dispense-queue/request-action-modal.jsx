@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState } from 'react';
 
 /**
@@ -178,7 +179,7 @@ const RequestActionModal = ({ request, action, onConfirm, onCancel, batches = []
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div data-tutorial-view="inventory-request-action" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center gap-3 p-6 pb-4 border-b border-neutral-200 dark:border-neutral-700">
@@ -189,7 +190,7 @@ const RequestActionModal = ({ request, action, onConfirm, onCancel, batches = []
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                 </svg>
               </div>
-              <h2 className="text-lg font-bold text-success-700 dark:text-success-400">Approve Request</h2>
+              <h2 {...tutorialStep("approve", "Approve a medicine request", "Review the requested medicines and choose the batches to reserve before approving.")} className="text-lg font-bold text-success-700 dark:text-success-400">Approve Request</h2>
             </>
           ) : (
             <>
@@ -198,7 +199,7 @@ const RequestActionModal = ({ request, action, onConfirm, onCancel, batches = []
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </div>
-              <h2 className="text-lg font-bold text-error-700 dark:text-error-400">Reject Request</h2>
+              <h2 {...tutorialStep("reject", "Reject a medicine request", "Review the request and enter the reason that should accompany the decision.")} className="text-lg font-bold text-error-700 dark:text-error-400">Reject Request</h2>
             </>
           )}
         </div>

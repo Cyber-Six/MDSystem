@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { fetchAvailableMedicineWithQuantities } from '../../prescription-service';
 import { issuePrescription } from '../../prescription-service';
@@ -474,12 +475,12 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
 
       {/* Notes Viewing Modal */}
       {viewNotesData && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div data-tutorial-view="inventory-release-notes" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-2xl max-w-md w-full">
             {/* Modal Header */}
             <div className="bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-700 dark:to-neutral-700 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-bold text-secondary-900 dark:text-white">Release Notes</h2>
+                <h2 {...tutorialStep("notes", "Release notes", "Record any notes needed for the release before confirming it.")} className="text-sm font-bold text-secondary-900 dark:text-white">Release Notes</h2>
                 <p className="text-[11px] text-secondary-500 dark:text-neutral-400 leading-none mt-0.5">
                   {viewNotesData.medicineName} • {viewNotesData.patientName}
                 </p>
@@ -521,7 +522,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
         {/* Card Header */}
         <div className="bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-700 dark:to-neutral-700 px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
           <div>
-            <h3 className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Search Patient</h3>
+            <h3 {...tutorialStep("patient", "Search Patient", "Select the patient receiving the medicine. Verify their identity before continuing.")} className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Search Patient</h3>
             <p className="text-[10px] text-secondary-500 dark:text-neutral-400 mt-0.5">Find patient by name, email, or ID</p>
           </div>
         </div>
@@ -636,7 +637,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
                 2
               </div>
               <div>
-                  <h3 className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Select Medicines</h3>
+                  <h3 {...tutorialStep("medicine", "Select Medicines", "Choose the requested medicines, then check the batches and quantities before adding them.")} className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Select Medicines</h3>
                   <p className="text-[10px] text-secondary-500 dark:text-neutral-400 mt-0.5">{availableMedicines.length} available for this location</p>
               </div>
             </div>
@@ -712,7 +713,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
                 3
               </div>
               <div>
-                <h3 className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Review & Release</h3>
+                <h3 {...tutorialStep("review", "Review & Release", "Review the list and quantities before releasing the medicine.")} className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Review & Release</h3>
                 <p className="text-[10px] text-secondary-500 dark:text-neutral-400 mt-0.5">{releaseItems.length} item(s) to be released</p>
               </div>
             </div>
@@ -845,7 +846,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
       <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
         {/* Card Header */}
         <div className="bg-gradient-to-r from-neutral-50 to-neutral-100 dark:from-neutral-700 dark:to-neutral-700 px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
-          <h3 className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Release History</h3>
+          <h3 {...tutorialStep("history", "Release History", "Use this list to look up earlier walk-in releases at the selected location.")} className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Release History</h3>
           <p className="text-[10px] text-secondary-500 dark:text-neutral-400 mt-0.5">{history.length} releases this session at this clinic</p>
         </div>
 

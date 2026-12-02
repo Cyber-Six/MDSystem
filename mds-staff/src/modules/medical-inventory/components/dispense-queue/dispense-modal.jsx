@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState, useMemo, useRef } from 'react';
 import { getExpiryStatus } from '../../inventory-seed-data';
 import { formatBatchDisplay, getBatchDropdownText } from '../../medical-inventory-service';
@@ -150,11 +151,11 @@ const DispenseModal = ({ request, items, batches, onClose, onConfirm }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div data-tutorial-view="inventory-dispense-request" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="sticky top-0 bg-primary-500 dark:bg-primary-600 px-4 py-3 z-10">
-          <h2 className="text-sm font-bold text-white">Dispense Medicine</h2>
+          <h2 {...tutorialStep("overview", "Dispense a request", "Review the reserved batches and quantities. Confirm that the selected medicines match the request before dispensing.")} className="text-sm font-bold text-white">Dispense Medicine</h2>
         </div>
 
         <div className="p-4 space-y-4">
