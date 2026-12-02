@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useId, useState } from 'react';
 import {
   AlertCircle, Ban, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight,
@@ -86,7 +87,7 @@ export default function RequestListPanel({ kind, tickets, loading, error, filter
         </div>
       ) : (
         <>
-          <table className="request-table" role="table" aria-labelledby={headingId}>
+          <table {...tutorialStep("results", "Request results", "Check the request type, branch, and status, then open a row to review the submission.")} className="request-table" role="table" aria-labelledby={headingId}>
             <thead role="rowgroup"><tr role="row">
               {['Ticket ID', 'Patient', 'Submitted', 'Status'].map((label) => (
                 <th key={label} scope="col" role="columnheader">{label}</th>

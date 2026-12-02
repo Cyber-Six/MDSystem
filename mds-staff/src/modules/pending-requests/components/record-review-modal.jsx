@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { TICKET_STATUS, staffUpdateTicket, approveReviewedRecord } from '../initial-record-service';
 import { fetchPatientRecordForReview, submitStaffEdits } from '../patient-record-service';
@@ -238,12 +239,12 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Record Review" data-ticket-id={ticket.id} onKeyDown={handleDialogKeyDown}
+    <div data-tutorial-view={ticket.is_initial === false ? "record-update-review" : "initial-record-review"} role="dialog" aria-modal="true" aria-label="Record Review" data-ticket-id={ticket.id} onKeyDown={handleDialogKeyDown}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-4">
       <div className="flex max-h-[95dvh] w-full max-w-5xl flex-col rounded-2xl border-t-4 border-primary-500 bg-white shadow-2xl dark:bg-neutral-800">
 
         {/* ── Header ── */}
-        <div className="flex shrink-0 items-start justify-between gap-2 border-b border-neutral-200 px-4 py-3 dark:border-neutral-700 sm:px-6">
+        <div {...tutorialStep("summary", "Submission summary", "Verify the patient, branch, and scope before reviewing the submitted sections.")} className="flex shrink-0 items-start justify-between gap-2 border-b border-neutral-200 px-4 py-3 dark:border-neutral-700 sm:px-6">
           <div className="flex-1 min-w-0">
             <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
               <h2 className="m-0 text-xl font-bold leading-tight text-secondary-900 dark:text-white">
@@ -485,6 +486,7 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
                   </div>
                   <div className="p-4">
                     <textarea
+                      {...tutorialStep("revision", "Revision request", "Explain which information the patient needs to correct. The patient will receive this note.")}
                       ref={revisionReasonRef}
                       value={revisionNote}
                       onChange={(e) => { setRevisionNote(e.target.value); setActionError(''); }}
@@ -513,7 +515,7 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
         </div>
 
         {/* ── Footer ── */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-b-2xl border-t border-neutral-200 bg-neutral-50 px-3 py-3 dark:border-neutral-700 dark:bg-neutral-800/50 sm:gap-3 sm:px-6">
+        <div {...tutorialStep("footer", "Review controls", "Use the actions available for this request status after reviewing the submitted information.")} className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-b-2xl border-t border-neutral-200 bg-neutral-50 px-3 py-3 dark:border-neutral-700 dark:bg-neutral-800/50 sm:gap-3 sm:px-6">
           {showRevisionForm ? (
             <>
               <button
