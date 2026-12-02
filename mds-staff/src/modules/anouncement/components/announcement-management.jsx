@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect } from 'react';
 import {
   fetchAllAnnouncementsAdmin,
@@ -434,7 +435,7 @@ const AnnouncementManagement = () => {
     const checkboxId = isInlineEdit ? `isActive-${editingId}` : 'isActive-create';
 
     return (
-      <div className={
+      <div data-tutorial-view={isInlineEdit ? "announcement-edit" : "announcement-create"} className={
         isInlineEdit
           ? 'rounded-xl border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-800/60 p-5 mt-4'
           : 'bg-white dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-700 p-5'
@@ -450,6 +451,7 @@ const AnnouncementManagement = () => {
             </label>
             <input
               type="text"
+              {...tutorialStep("title", "Announcement title", "Use a short title that tells readers what the announcement is about.")}
               name="label"
               value={formData.label}
               onChange={handleInputChange}
@@ -465,6 +467,7 @@ const AnnouncementManagement = () => {
               Description
             </label>
             <textarea
+              {...tutorialStep("description", "Announcement content", "Explain what readers need to know. Include the relevant dates and next action in the message.")}
               name="description"
               value={formData.description}
               onChange={handleInputChange}
@@ -556,7 +559,8 @@ const AnnouncementManagement = () => {
                 Visibility
               </label>
               <select
-                name="location"
+                {...tutorialStep("location", "Branch visibility", "Choose which branch should see the announcement. Available branches depend on your account.")}
+              name="location"
                 value={formData.location}
                 onChange={handleInputChange}
                 className={inputCls}
@@ -577,6 +581,7 @@ const AnnouncementManagement = () => {
               <div className="flex gap-2">
                 <input
                   type="datetime-local"
+                  {...tutorialStep("expiry", "End publication", "Choose an end date and time for this announcement. Review the active status before saving.")}
                   name="viewableUntil"
                   value={formData.viewableUntil}
                   onChange={handleInputChange}
@@ -701,7 +706,7 @@ const AnnouncementManagement = () => {
   return (
     <>
       <ImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
-      <div className="space-y-5 announcement-management-theme">
+      <div data-tutorial-page="announcements" data-tutorial-view="announcements" className="space-y-5 announcement-management-theme">
 
         {/* ── Page Header ── */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -714,6 +719,7 @@ const AnnouncementManagement = () => {
             </p>
           </div>
           <button
+            {...tutorialStep("create", "Manage announcements", "Choose New Announcement to create a notice. Open an existing entry to review its details or edit it.")}
             onClick={() => {
               if (isFormOpen && !editingId) { handleCancelForm(); return; }
               resetForm();
@@ -968,7 +974,7 @@ const AnnouncementManagement = () => {
 
       {/* ── Delete Confirmation Modal ── */}
       {deleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div data-tutorial-view="announcement-remove" data-tutorial-dialog="" className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setDeleteConfirm(null)} />
           <div className="relative bg-white dark:bg-neutral-800 rounded-xl shadow-2xl w-full max-w-sm p-6 flex flex-col items-center gap-4">
             <div className="w-14 h-14 rounded-full bg-error-100 dark:bg-error-900/30 flex items-center justify-center">
@@ -977,7 +983,7 @@ const AnnouncementManagement = () => {
               </svg>
             </div>
             <div className="text-center">
-              <h3 className="text-base font-semibold text-secondary-800 dark:text-white mb-1">
+              <h3 {...tutorialStep("review", "Remove an announcement", "Verify the announcement before confirming removal. Choose Cancel to keep it published.")} className="text-base font-semibold text-secondary-800 dark:text-white mb-1">
                 Delete Announcement
               </h3>
               <p className="text-sm text-secondary-500 dark:text-neutral-400">
