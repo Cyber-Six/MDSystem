@@ -486,7 +486,7 @@ const StaffAnalytics = () => {
           />
         </div>
         {subSectionOptions.length > 0 && (
-          <div data-tutorial-view={`analytics-${activeSection}`} {...(activeCategory === 'demographics' ? tutorialStep("dimensions", "Demographics dimensions", "Select a dimension to change how the report groups patients.") : tutorialStep("subsections", "Report groups", "Choose a report group to see the metrics available within this section."))} className="border-t border-neutral-200 px-3 py-2 dark:border-neutral-700">
+          <div data-tutorial-view={activeCategory === 'demographics' ? 'analytics-demographics' : `analytics-${activeSection}`} {...(activeCategory === 'demographics' ? tutorialStep("dimensions", "Demographics dimensions", "Select a dimension to change how the report groups patients.") : tutorialStep("subsections", "Report groups", "Choose a report group to see the metrics available within this section."))} className="border-t border-neutral-200 px-3 py-2 dark:border-neutral-700">
             <SubSectionSwitch
               options={subSectionOptions}
               activeKey={activeSubSection}
