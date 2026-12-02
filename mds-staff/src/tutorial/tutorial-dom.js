@@ -1,6 +1,6 @@
 const STEP = '[data-tutorial-step]';
 const VIEW = '[data-tutorial-view]';
-const DIALOG = '[data-tutorial-dialog], [aria-modal="true"]';
+const DIALOG = 'dialog[open], [data-tutorial-dialog], [aria-modal="true"]';
 
 export function tutorialModule(pathname) {
   if (pathname === '/settings/roles') return 'roles';
@@ -26,11 +26,12 @@ export function readTutorialViews(module) {
     (dialog) => !dialog.closest('[data-tutorial-overlay]') && isTutorialTargetVisible(dialog),
   );
   const dialog = dialogs.at(-1);
-  const roots = dialog ? [dialog] : [page, ...page.querySelectorAll(VIEW)];
+  const shellViews = module === 'dashboard' ? [...shell.querySelectorAll('[data-tutorial-shell]')] : [];
+  const roots = dialog ? [dialog] : [...shellViews, page, ...page.querySelectorAll(VIEW)];
   const views = roots.filter((root) => root.matches(VIEW)).map((root) => {
     const id = root.dataset.tutorialView;
-    const steps = [...root.querySelectorAll(STEP)].filter(
-      (element) => element.closest(VIEW) === root && isTutorialTargetVisible(element),
+    const steps = [root, ...root.querySelectorAll(STEP)].filter(
+      (element) => element.matches(STEP) && element.closest(VIEW) === root && isTutorialTargetVisible(element),
     ).map((element) => ({
       id: `${id}/${element.dataset.tutorialStep}`,
       title: element.dataset.tutorialTitle,

@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import logo from '@core/assets/MDSystem.png';
@@ -119,7 +120,7 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
       )}
 
       {/* Sidebar */}
-      <aside
+      <aside data-tutorial-shell="" data-tutorial-view="staff-sidebar"
         className={`fixed inset-y-0 left-0 z-50 bg-white dark:bg-neutral-800 border-r border-neutral-200 dark:border-neutral-700 transform transition-all duration-300 ease-in-out flex flex-col ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         } ${isExpanded ? 'w-56' : 'w-16'} md:translate-x-0`}
@@ -157,7 +158,7 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
         </button>
 
         {/* Navigation */}
-        <nav className="flex-1 py-2 overflow-y-auto">
+        <nav {...tutorialStep("navigation", "Staff navigation", "Use the sidebar to move between workspaces. The links reflect the permissions assigned to your staff account.")} className="flex-1 py-2 overflow-y-auto">
           <ul className="flex flex-col gap-0.5 px-2">
             {navItems.map((item) => (
               <li key={item.path}>
