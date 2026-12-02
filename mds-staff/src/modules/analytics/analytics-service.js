@@ -284,7 +284,30 @@ export async function fetchQueryData(dataType, branch, startDate, endDate, group
  * @param {object} [filters] - Optional { department, sex } filters
  * @returns {Promise<Map<string, object>>} Map of dataType -> response data
  */
+// Older backends cap /analytics/batch at 20 queries (now 80). Overview asks for all 39 at
+// once, so one oversized batch was rejected with 400 and the client fell back to 39
+// individual GETs. Chunking keeps every deployment on the batch path (Overview = 2 requests).
+const BATCH_CHUNK_SIZE = 20;
+
 export async function fetchMultipleQueries(dataTypes, branch, startDate, endDate, groupBy, filters = {}) {
+  const uniqueTypes = Array.from(new Set(dataTypes));
+  if (uniqueTypes.length <= BATCH_CHUNK_SIZE) {
+    return fetchBatchChunk(uniqueTypes, branch, startDate, endDate, groupBy, filters);
+  }
+
+  const chunks = [];
+  for (let i = 0; i < uniqueTypes.length; i += BATCH_CHUNK_SIZE) {
+    chunks.push(uniqueTypes.slice(i, i + BATCH_CHUNK_SIZE));
+  }
+  const chunkResults = await Promise.all(
+    chunks.map((chunk) => fetchBatchChunk(chunk, branch, startDate, endDate, groupBy, filters))
+  );
+  const merged = new Map();
+  chunkResults.forEach((chunkResult) => chunkResult.forEach((value, key) => merged.set(key, value)));
+  return merged;
+}
+
+async function fetchBatchChunk(dataTypes, branch, startDate, endDate, groupBy, filters = {}) {
   const results = new Map();
 
   try {

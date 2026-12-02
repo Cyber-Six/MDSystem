@@ -12,6 +12,10 @@ const CHART_COLORS = [
   '#06b6d4', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6',
 ];
 
+// Recharts measures the container after mount; starting from -1x-1 logs a size warning
+// for every chart. A real initial size avoids that until the first measurement lands.
+const CHART_INITIAL_SIZE = { width: 320, height: 280 };
+
 const DARK_GRID = '#404040';
 const LIGHT_GRID = '#e5e7eb';
 
@@ -73,7 +77,7 @@ const AnalyticsBarChart = memo(({
   };
 
   return (
-    <ResponsiveContainer width="100%" height={280}>
+    <ResponsiveContainer width="100%" height={280} initialDimension={CHART_INITIAL_SIZE}>
       <BarChart data={data} margin={{ top: 4, right: 16, left: -8, bottom: 6 }}>
         <CartesianGrid strokeDasharray="3 3" stroke={dark ? DARK_GRID : LIGHT_GRID} />
         <XAxis
@@ -102,11 +106,8 @@ const AnalyticsBarChart = memo(({
           formatter={tooltipFormatter || defaultTooltipFormatter}
           labelFormatter={tooltipLabelFormatter}
         />
-        <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={48}>
-          {data.map((_, i) => (
-            <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
-          ))}
-        </Bar>
+        {/* Single series → one color. A different color per bar implied meaning that wasn't there. */}
+        <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={48} fill={CHART_COLORS[0]} />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -118,7 +119,7 @@ const AnalyticsLineChart = memo(({ data, dark = false }) => {
   if (!data?.length) return <EmptyState />;
 
   return (
-    <ResponsiveContainer width="100%" height={280}>
+    <ResponsiveContainer width="100%" height={280} initialDimension={CHART_INITIAL_SIZE}>
       <LineChart data={data} margin={{ top: 4, right: 16, left: -8, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" stroke={dark ? DARK_GRID : LIGHT_GRID} />
         <XAxis
@@ -153,7 +154,7 @@ const AnalyticsStackedAreaChart = memo(({ data, series = [], dark = false }) => 
   if (!data?.length || !series?.length) return <EmptyState />;
 
   return (
-    <ResponsiveContainer width="100%" height={280}>
+    <ResponsiveContainer width="100%" height={280} initialDimension={CHART_INITIAL_SIZE}>
       <AreaChart data={data} margin={{ top: 4, right: 16, left: -8, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" stroke={dark ? DARK_GRID : LIGHT_GRID} />
         <XAxis
@@ -295,7 +296,7 @@ const AnalyticsPieChart = memo(({ data, isDoughnut = false, dark = false, isPerc
   if (total <= 0) return <EmptyState />;
 
   return (
-    <ResponsiveContainer width="100%" height={280}>
+    <ResponsiveContainer width="100%" height={280} initialDimension={CHART_INITIAL_SIZE}>
       <PieChart>
         <Pie
           data={data}
@@ -335,8 +336,8 @@ const AnalyticsPieChart = memo(({ data, isDoughnut = false, dark = false, isPerc
 
 function EmptyState() {
   return (
-    <div className="flex flex-col items-center justify-center h-[280px] text-secondary-400 dark:text-neutral-500">
-      <svg className="w-10 h-10 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <div className="flex h-32 flex-col items-center justify-center text-secondary-400 dark:text-neutral-500">
+      <svg className="mb-1.5 h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
       </svg>
       <p className="text-xs">No data available for this period</p>
