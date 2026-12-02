@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect } from 'react';
 import * as consultationService from '../consultation-service';
 import ConsultationPrescriptionModal from './consultation-prescription-modal';
@@ -449,13 +450,13 @@ export default function ConsultationDetailModal({
   if (!consultation) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4">
+    <div data-tutorial-view="consultation-detail-modal" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl max-w-2xl w-full max-h-[95vh] flex flex-col">
         {/* Header */}
         <div className="sticky top-0 z-10 bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-800 dark:to-neutral-800 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between rounded-t-xl">
           <div className="flex-1 min-w-0 flex flex-col gap-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-lg font-bold text-secondary-900 dark:text-white" style={{ margin: 0, lineHeight: 1.2 }}>Consultation Details</h2>
+              <h2 {...tutorialStep("overview", "Consultation details", "Review the provider’s notes, diagnosis, and recorded treatments. Use the available document actions for this consultation.")} className="text-lg font-bold text-secondary-900 dark:text-white" style={{ margin: 0, lineHeight: 1.2 }}>Consultation Details</h2>
               <span
                 className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium leading-none ${
                   TYPE_STYLES[consultation.type] || TYPE_STYLES.Medical

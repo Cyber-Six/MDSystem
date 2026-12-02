@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 import PatientSectionCard from './section-card';
@@ -397,6 +398,7 @@ export default function DentalGradingTab({ patient }) {
                   Cancel
                 </button>
                 <button
+                  {...tutorialStep("save-grade", "Review dental grades", "Check the selected teeth and findings before saving the assessment.")}
                   onClick={handleGradeSave}
                   disabled={isSaving}
                   className="px-3 py-1.5 text-xs font-medium bg-success-500 hover:bg-success-600 text-white rounded-md transition-colors disabled:opacity-50 flex items-center gap-1.5"
