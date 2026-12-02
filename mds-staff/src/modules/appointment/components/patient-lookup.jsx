@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { getPatientAppointmentSnapshot, getPatientRecords, respondToAppointment, recordAttendance, STATUS } from '../staff-appointment-service';
 import { searchPatients, formatPatientName, getProfileLabel, getPatientInitials, getPatientYearLevelLabel } from '../../../services/patient-search-service';
@@ -194,7 +195,7 @@ const PatientLookup = () => {
   };
 
   return (
-    <div className="space-y-2">
+    <div data-tutorial-view="appointment-patient-lookup" className="space-y-2">
       {/* ── Search bar ──────────────────────────────────────────────────────── */}
       <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-2.5">
         {selectedPatient ? (
@@ -244,6 +245,7 @@ const PatientLookup = () => {
                 </svg>
               )}
               <input
+                {...tutorialStep("search", "Patient lookup", "Find a patient by name or ID, then select a result to view their appointments.")}
                 ref={inputRef}
                 type="text"
                 value={searchInput}

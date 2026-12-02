@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo, useRef, forwardRef, useImperativeHandle } from 'react';
 import { searchByStatus, getStatusCounts, listAllSchedulers, loadInitialQueueData } from '../staff-appointment-service';
 import { useStaffProfile } from '../../../hooks/use-staff-profile';
@@ -306,10 +307,10 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
   };
 
   return (
-    <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700">
+    <div data-tutorial-view="appointment-queue" className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700">
 
       {/* ─── Tabs ─── */}
-      <div className="flex border-b border-neutral-200 dark:border-neutral-700 overflow-x-auto overflow-y-hidden min-h-[48px]">
+      <div {...tutorialStep("status", "Appointment queue", "Choose a status to see the bookings at that stage. Open a row for its purpose, requirements, and available actions.")} className="flex border-b border-neutral-200 dark:border-neutral-700 overflow-x-auto overflow-y-hidden min-h-[48px]">
         {TABS.map((tab) => (
           <button
             key={tab.key}
@@ -413,6 +414,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
           <select
+            {...tutorialStep("location", "Clinic location", "Narrow the queue by clinic location. Choose a scheduler or date to narrow it further.")}
             value={filterLocation}
             onChange={(e) => setFilterLocation(e.target.value)}
             className="pl-8 pr-6 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 appearance-none"

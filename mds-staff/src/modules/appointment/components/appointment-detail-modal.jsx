@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { getPatientAppointmentSnapshot, fetchRequirementFile } from '../staff-appointment-service';
 
@@ -196,12 +197,12 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
         </div>
       </div>
     )}
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div data-tutorial-view="appointment-detail-modal" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="sticky top-0 bg-white dark:bg-neutral-800 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between z-10">
           <div>
-            <h2 className="text-lg font-bold text-secondary-900 dark:text-white" style={{ lineHeight: 1.2, margin: 0 }}>Appointment #{id}</h2>
+            <h2 {...tutorialStep("overview", "Appointment details", "Check the patient, visit details, and submitted requirements. The available actions depend on the appointment status.")} className="text-lg font-bold text-secondary-900 dark:text-white" style={{ lineHeight: 1.2, margin: 0 }}>Appointment #{id}</h2>
             <div className="flex items-center gap-2 mt-0.5">
               <p className="text-xs text-secondary-500 dark:text-neutral-400" style={{ lineHeight: 1.2, margin: 0 }}>
                   Patient: {patientName ? `${patientName} ` : ''}
