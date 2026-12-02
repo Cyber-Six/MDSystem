@@ -315,7 +315,13 @@ for (const theme of ['light', 'dark']) {
     await expect(title(page)).toHaveCSS('color', 'rgb(255, 255, 255)');
     const target = page.locator('[data-tutorial-step="sound"]');
     const hole = overlay(page).locator('.staff-tutorial__cutout');
-    await target.evaluate((element) => { element.style.transform = 'translateY(36px)'; });
+    const before = await target.boundingBox();
+    // Insert space above Settings to simulate a late-loading banner.
+    await page.locator('[data-tutorial-page="settings"]').evaluate((element) => {
+      element.style.paddingTop = '36px';
+    });
+    await expect.poll(async () => (await target.boundingBox()).y).toBeGreaterThan(before.y + 30);
+    await expect(target.locator('select')).toBeVisible();
     await expect.poll(async () => {
       const [box, rect] = await Promise.all([hole.boundingBox(), target.boundingBox()]);
       return Math.abs(box.y - (rect.y - 5));

@@ -97,14 +97,14 @@ const Section = ({ icon, title, description, tutorial, children }) => (
       <div className="flex items-center gap-2.5">
         <span className={SECTION_HEADER_STYLES.icon}>{icon}</span>
         <div className={SECTION_HEADER_STYLES.textWrap}>
-          <h3 {...tutorial} className={SECTION_HEADER_STYLES.title}>{title}</h3>
+          <h3 className={SECTION_HEADER_STYLES.title}>{title}</h3>
           {description && (
             <p className={SECTION_HEADER_STYLES.description}>{description}</p>
           )}
         </div>
       </div>
     </div>
-    <div className="px-5 py-1 divide-y divide-neutral-100 dark:divide-neutral-700/50">
+    <div {...tutorial} className="px-5 py-1 divide-y divide-neutral-100 dark:divide-neutral-700/50">
       {children}
     </div>
   </div>
@@ -113,8 +113,8 @@ const Section = ({ icon, title, description, tutorial, children }) => (
 /**
  * Settings row
  */
-const SettingRow = ({ label, description, children, indent }) => (
-  <div className={`${SETTING_ROW_STYLES.rowBase} ${indent ? 'pl-6' : ''}`}>
+const SettingRow = ({ label, description, children, indent, tutorial }) => (
+  <div {...tutorial} className={`${SETTING_ROW_STYLES.rowBase} ${indent ? 'pl-6' : ''}`}>
     <div className={SETTING_ROW_STYLES.textWrap}>
       <p className={`${SETTING_ROW_STYLES.labelBase} ${indent ? SETTING_ROW_STYLES.labelIndented : ''}`}>{label}</p>
       {description && (
@@ -457,7 +457,6 @@ const StaffSettings = () => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
           </svg>
         }
-        tutorial={tutorialStep("sound", "Sound & Audio", "Choose which notification sounds to play and use Preview sound to hear your selection.")}
         title="Sound & Audio"
         description="Control notification sounds for the portal"
       >
@@ -470,8 +469,9 @@ const StaffSettings = () => {
 
         {/* Sound picker */}
         <SettingRow
+          tutorial={tutorialStep("sound", "Sound & Audio", "With notification sounds enabled, choose a sound and use the play button to preview it.")}
           label="Notification sound"
-          description="Choose a sound or drop your own file into public/sounds/"
+          description="Choose the sound that plays for new notifications"
           indent
         >
           <div className="flex items-center gap-1.5">
@@ -585,11 +585,11 @@ const StaffSettings = () => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
           </svg>
         }
-        tutorial={tutorialStep("notification-display", "Notification Display", "Choose how badges and banners appear while you work.")}
         title="Notification Display"
         description="Configure how notifications appear in the portal"
       >
         <SettingRow
+          tutorial={tutorialStep("notification-display", "Notification Display", "Turn on badges to see unread counts in the sidebar and header.")}
           label="Show badges"
           description="Display unread count badges on sidebar and header icons"
         >
@@ -610,12 +610,12 @@ const StaffSettings = () => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
           </svg>
         }
-        tutorial={tutorialStep("notification-channels", "Notification Channels", "Choose which event categories can notify you.")}
         title="Notification Channels"
         description="Control how you receive notifications — via web, email, or both"
       >
         {/* Global toggles */}
         <SettingRow
+          tutorial={tutorialStep("notification-channels", "Notification Channels", "Choose whether to receive live notifications in the portal. Email delivery can be configured below.")}
           label="Web notifications"
           description="Receive real-time notifications in the portal when you're online"
         >
@@ -711,12 +711,12 @@ const StaffSettings = () => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
           </svg>
         }
-        tutorial={tutorialStep("appearance", "Appearance", "Choose light, dark, or system theme and adjust the layout to suit your workspace.")}
         title="Appearance"
         description="Adjust the look and feel of the portal"
       >
         {/* Theme */}
         <SettingRow
+          tutorial={tutorialStep("appearance", "Appearance", "Choose Light, Dark, or System to follow your device’s theme.")}
           label="Color theme"
           description="Choose light, dark, or follow your system preference"
         >
