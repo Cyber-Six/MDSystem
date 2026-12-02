@@ -1,3 +1,4 @@
+import { tutorialStep } from '../tutorial/tutorial-steps';
 import React, { useState } from 'react';
 import { FilePlus2, Files, FilePenLine, Search, X } from 'lucide-react';
 import InitialRecordList from '../modules/pending-requests/components/initial-record-list';
@@ -20,13 +21,13 @@ const PendingRequests = () => {
   const listProps = { externalStatusFilter: filterStatus, showStatusFilter: false, searchQuery };
 
   return (
-    <div className="request-workspace">
+    <div data-tutorial-page="pending" data-tutorial-view="pending" className="request-workspace">
       <header className="request-page-heading">
         <div>
           <h1>Record Requests</h1>
           <p className="request-description">Review initial submissions and patient record updates</p>
         </div>
-        <div className="request-type-switch" role="group" aria-label="Request type">
+        <div {...tutorialStep("type", "Request type", "Switch between initial submissions and updates, or choose All requests to view both.")} className="request-type-switch" role="group" aria-label="Request type">
           {REQUEST_TYPES.map(({ value, label, icon }) => {
             const Icon = icon;
             return (
@@ -39,7 +40,7 @@ const PendingRequests = () => {
       </header>
       <div className="request-card">
       <div className="request-toolbar">
-        <div className="request-global-filters">
+        <div {...tutorialStep("filters", "Find a submission", "Search loaded requests by name, ID, or email and use the status filter to narrow the queue.")} className="request-global-filters">
           <label className="request-field request-search-field">
             <span className="sr-only">Search loaded requests</span>
             <span className="request-search-input">
@@ -56,9 +57,11 @@ const PendingRequests = () => {
           )}
         </div>
       </div>
+      <div data-tutorial-view={`requests-${filterType}`}>
       {filterType === 'all' && <CombinedRequestList statusFilter={filterStatus} searchQuery={searchQuery} />}
       {filterType === 'Initial Record' && <InitialRecordList {...listProps} />}
       {filterType === 'Record Update' && <RecordUpdateList {...listProps} />}
+      </div>
       </div>
     </div>
   );
