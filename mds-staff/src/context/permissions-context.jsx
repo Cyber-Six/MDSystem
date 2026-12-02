@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { axiosRequest } from '../packages-core-adapter';
+import useStaffAccount, { getStaffAccountId } from './use-staff-account';
 import {
   MODULE_ENTANGLED_PERMISSION_MAP,
   deriveEntangledPermissionsFromModules,
@@ -9,37 +10,6 @@ import {
 } from '../services/entangled-permissions-service';
 
 const PermissionsContext = createContext(null);
-
-const PERMISSIONS_BOOTSTRAP_TTL_MS = 10_000;
-let permissionsBootstrapCache = null;
-let permissionsBootstrapCacheAt = 0;
-let permissionsBootstrapInFlight = null;
-
-async function fetchPermissionsBootstrap(force = false) {
-  const now = Date.now();
-
-  if (!force && permissionsBootstrapCache && now - permissionsBootstrapCacheAt < PERMISSIONS_BOOTSTRAP_TTL_MS) {
-    return permissionsBootstrapCache;
-  }
-
-  if (!force && permissionsBootstrapInFlight) {
-    return permissionsBootstrapInFlight;
-  }
-
-  permissionsBootstrapInFlight = axiosRequest
-    .get('/staff/me/permissions')
-    .then((response) => {
-      const payload = response.data || {};
-      permissionsBootstrapCache = payload;
-      permissionsBootstrapCacheAt = Date.now();
-      return payload;
-    })
-    .finally(() => {
-      permissionsBootstrapInFlight = null;
-    });
-
-  return permissionsBootstrapInFlight;
-}
 
 const SEARCH_PATIENT_PERMISSION_KEYS = Object.freeze([
   'profile_allow_view',
@@ -372,7 +342,7 @@ const SEARCH_PATIENT_PERMISSION_FALLBACK_MODULES = Object.freeze({
 });
 
 /**
- * PermissionsProvider — fetches and caches the current user's module permissions.
+ * PermissionsProvider — fetches the current user's module permissions.
  * Wraps the app to provide permission checks via usePermissions().
  */
 export const PermissionsProvider = ({ children }) => {
@@ -383,11 +353,19 @@ export const PermissionsProvider = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  const accountId = useStaffAccount();
+  const [verifiedAccount, setVerifiedAccount] = useState(null);
+  const latestRequest = useRef(0);
+
   const fetchPermissions = useCallback(async (force = false) => {
+    const request = ++latestRequest.current;
+    const isCurrent = () => request === latestRequest.current && getStaffAccountId() === accountId;
+    setVerifiedAccount(null);
     try {
       setIsLoading(true);
       setError(null);
-      const data = await fetchPermissionsBootstrap(force);
+      const { data } = await axiosRequest.get('/staff/me/permissions');
+      if (!isCurrent()) return;
 
       // Convert modules array to flat { moduleId: boolean } map
       const flat = {};
@@ -397,11 +375,6 @@ export const PermissionsProvider = ({ children }) => {
 
       const nextIsAdmin = Boolean(data.isAdmin);
       const derivedEntangled = deriveEntangledPermissionsFromModules(flat, { isAdmin: nextIsAdmin });
-
-      setModules(flat);
-      setIsAdmin(nextIsAdmin);
-      setBranch(data.branch || 'Both');
-      setEntangledPermissions(derivedEntangled);
 
       let resolvedEntangled = derivedEntangled;
 
@@ -437,8 +410,14 @@ export const PermissionsProvider = ({ children }) => {
         }
       }
 
+      if (!isCurrent()) return;
+      setModules(flat);
+      setIsAdmin(nextIsAdmin);
+      setBranch(data.branch || 'Both');
       setEntangledPermissions(resolvedEntangled);
+      setVerifiedAccount(accountId);
     } catch (err) {
+      if (!isCurrent()) return;
       console.error('Failed to fetch permissions:', err);
       setError(err.message || 'Failed to load permissions');
       // Default to no permissions on error
@@ -447,12 +426,13 @@ export const PermissionsProvider = ({ children }) => {
       setIsAdmin(false);
       setBranch('Both');
     } finally {
-      setIsLoading(false);
+      if (isCurrent()) setIsLoading(false);
     }
-  }, []);
+  }, [accountId]);
 
   useEffect(() => {
     fetchPermissions();
+    return () => { latestRequest.current += 1; };
   }, [fetchPermissions]);
 
   const getEntangledPermission = useCallback(
@@ -595,7 +575,9 @@ export const PermissionsProvider = ({ children }) => {
     entangledPermissions,
     searchPatientPermissionFlags,
     hasSearchPatientAccess,
-    isLoading,
+    isLoading: isLoading || Boolean(verifiedAccount && verifiedAccount !== accountId),
+    accountId,
+    verifiedAccount: verifiedAccount === accountId ? verifiedAccount : null,
     error,
     hasPermission,
     getEntangledPermission,
