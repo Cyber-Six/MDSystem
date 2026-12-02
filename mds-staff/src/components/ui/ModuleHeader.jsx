@@ -10,8 +10,9 @@ import { usePageCrumb } from '../layout/page-crumb-context';
  * @param {string} activeKey
  * @param {Function} onChange - called with the tab key
  * @param {string} ariaLabel - accessible name for the tab group
+ * @param {React.ReactNode} actions - optional buttons shown on the right (after the tabs)
  */
-const ModuleHeader = ({ title, description, tabs = [], activeKey, onChange, ariaLabel = 'Sections' }) => {
+const ModuleHeader = ({ title, description, tabs = [], activeKey, onChange, ariaLabel = 'Sections', actions = null }) => {
   const { setCrumb } = usePageCrumb();
   const activeLabel = tabs.find((tab) => tab.key === activeKey)?.label ?? null;
 
@@ -55,6 +56,7 @@ const ModuleHeader = ({ title, description, tabs = [], activeKey, onChange, aria
         })}
       </div>
     )}
+    {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
   </header>
   );
 };
