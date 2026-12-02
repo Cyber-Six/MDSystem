@@ -102,6 +102,8 @@ function TutorialSession({ account, module, pathname, children }) {
   const steps = active?.steps.filter((step) => run.ids.includes(step.id)) ?? [];
   const index = steps.findIndex((step) => step.id === run?.current);
   const step = steps[index];
+  const stepId = step?.id;
+  const activeSteps = active?.steps;
 
   useEffect(() => {
     if (!ready || step) return;
@@ -131,15 +133,15 @@ function TutorialSession({ account, module, pathname, children }) {
   }
 
   function advance() {
-    if (!step) return;
-    acknowledge([step?.id]);
+    if (!stepId) return;
+    acknowledge([stepId]);
     const next = steps[index + 1];
     setRun(next ? { ...run, current: next.id } : null);
   }
 
   function skip() {
-    if (!active) return;
-    acknowledge(active?.steps.map((entry) => entry.id) ?? []);
+    if (!activeSteps) return;
+    acknowledge(activeSteps.map((entry) => entry.id));
     setRun(null);
   }
 

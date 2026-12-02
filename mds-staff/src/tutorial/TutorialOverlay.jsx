@@ -6,6 +6,35 @@ import './tutorial.css';
 
 const EDGE = 12;
 const GAP = 16;
+const CLIPPING = /auto|scroll|hidden|clip/;
+
+function spotlightBounds(target) {
+  if (!isTutorialTargetVisible(target)) return null;
+
+  const rect = target.getBoundingClientRect();
+  let left = Math.max(0, rect.left - 5);
+  let right = Math.min(window.innerWidth, rect.right + 5);
+  let top = Math.max(0, rect.top - 5);
+  let bottom = Math.min(window.innerHeight, rect.bottom + 5);
+
+  for (let parent = target.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+    const style = getComputedStyle(parent);
+    const clipX = CLIPPING.test(style.overflowX);
+    const clipY = CLIPPING.test(style.overflowY);
+    if (!clipX && !clipY) continue;
+    const bounds = parent.getBoundingClientRect();
+    if (clipX) {
+      left = Math.max(left, bounds.left + parent.clientLeft);
+      right = Math.min(right, bounds.left + parent.clientLeft + parent.clientWidth);
+    }
+    if (clipY) {
+      top = Math.max(top, bounds.top + parent.clientTop);
+      bottom = Math.min(bottom, bounds.top + parent.clientTop + parent.clientHeight);
+    }
+  }
+
+  return right > left && bottom > top ? { left, right, top, bottom } : null;
+}
 
 export default function TutorialOverlay({ step, index, count, onBack, onNext, onSkip }) {
   const dialogRef = useRef(null);
@@ -30,7 +59,7 @@ export default function TutorialOverlay({ step, index, count, onBack, onNext, on
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (target) {
       const bounds = target.getBoundingClientRect();
-      if (bounds.top < GAP || bounds.bottom > window.innerHeight - GAP) {
+      if (!spotlightBounds(target) || bounds.top < GAP || bounds.bottom > window.innerHeight - GAP) {
         target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
       }
     }
@@ -41,19 +70,15 @@ export default function TutorialOverlay({ step, index, count, onBack, onNext, on
       const height = window.innerHeight;
       const cardWidth = card.offsetWidth;
       const cardHeight = card.offsetHeight;
-      const rect = isTutorialTargetVisible(target) ? target.getBoundingClientRect() : null;
-      const top = rect ? Math.max(0, rect.top - 5) : 0;
-      const bottom = rect ? Math.min(height, rect.bottom + 5) : 0;
-      const left = rect ? Math.max(0, rect.left - 5) : 0;
-      const right = rect ? Math.min(width, rect.right + 5) : 0;
-      const visible = rect && bottom > top;
-      cutout.style.width = `${visible ? right - left : 0}px`;
-      cutout.style.height = `${visible ? bottom - top : 0}px`;
-      cutout.style.transform = `translate(${left}px, ${visible ? top : 0}px)`;
+      const bounds = spotlightBounds(target);
+      const { left, right, top, bottom } = bounds ?? { left: 0, right: 0, top: 0, bottom: 0 };
+      cutout.style.width = `${right - left}px`;
+      cutout.style.height = `${bottom - top}px`;
+      cutout.style.transform = `translate(${left}px, ${top}px)`;
 
       let x = (width - cardWidth) / 2;
       let y = (height - cardHeight) / 2;
-      if (visible) {
+      if (bounds) {
         x = (left + right - cardWidth) / 2;
         if (bottom + GAP + cardHeight + EDGE <= height) {
           y = bottom + GAP;
@@ -81,9 +106,10 @@ export default function TutorialOverlay({ step, index, count, onBack, onNext, on
 
     measure();
     headingRef.current.focus({ preventScroll: true });
-    if (!reduced && card.animate) {
-      card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
-    }
+    const entrance = reduced ? null : card.animate?.([
+      { opacity: 0, translate: '0 4px' },
+      { opacity: 1, translate: '0 0' },
+    ], { duration: 180, easing: 'ease-out' });
     window.addEventListener('resize', schedule);
     document.addEventListener('scroll', schedule, true);
     document.addEventListener('transitionend', schedule);
@@ -91,6 +117,7 @@ export default function TutorialOverlay({ step, index, count, onBack, onNext, on
     observer.observe(card);
     if (target) observer.observe(target);
     return () => {
+      entrance?.cancel();
       observer.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', schedule);
@@ -107,6 +134,14 @@ export default function TutorialOverlay({ step, index, count, onBack, onNext, on
       aria-labelledby="staff-tutorial-title"
       aria-describedby="staff-tutorial-description"
       onCancel={(event) => { event.preventDefault(); onSkip(); }}
+      onKeyDown={(event) => {
+        // Keep keyboard shortcuts in the underlying workflow from firing during its tour.
+        event.stopPropagation();
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          onSkip();
+        }
+      }}
     >
       <div ref={cutoutRef} className="staff-tutorial__cutout" aria-hidden="true" />
       <div ref={cardRef} className="staff-tutorial__card">
