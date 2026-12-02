@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState } from 'react';
 import { getExpiryStatus, CATEGORY_COLORS } from '../../inventory-seed-data';
 import { getDisplayLocation, formatDateDisplay, formatBatchDisplay } from '../../medical-inventory-service';
@@ -19,7 +20,7 @@ const MedicalItemDetail = ({ item, loading, transactions, onBack, onAddSupply, o
   });
 
   return (
-    <div className="space-y-2">
+    <div data-tutorial-view="inventory-item-detail" className="space-y-2">
       {/* Merged Header + Stock Summary Card */}
       <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700">
         {/* Header row */}
@@ -35,7 +36,7 @@ const MedicalItemDetail = ({ item, loading, transactions, onBack, onAddSupply, o
           ) : (
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-secondary-800 dark:text-white truncate m-0">{item.item_name}</h2>
+                <h2 {...tutorialStep("overview", "Item and batch details", "Check this item’s stock, batch expiry dates, and transaction history. Use the available supply, transfer, or adjustment actions to manage batches.")} className="text-sm font-bold text-secondary-800 dark:text-white truncate m-0">{item.item_name}</h2>
                 <span className={`inline-flex px-1.5 py-0.5 text-[10px] font-medium rounded capitalize shrink-0 ${CATEGORY_COLORS[item.category?.toLowerCase()] || ''}`}>{item.category}</span>
               </div>
               <p className="text-[10px] text-secondary-400 dark:text-neutral-500 leading-none m-0">{item.item_code} · {item.description || ''}</p>

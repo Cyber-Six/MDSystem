@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useMemo, useState, useEffect } from 'react';
 import { getExpiryStatus, CATEGORY_COLORS } from '../../inventory-seed-data';
 import ExpiringItemsModal from './expiring-items-modal';
@@ -196,7 +197,7 @@ const InventoryDashboard = ({ items, batches, requests, transactions, allowedLoc
   };
 
   return (
-    <div className="space-y-2">
+    <div data-tutorial-view="inventory-overview" className="space-y-2">
       {/* Stat Cards Row with Dynamic Animations - Reordered: Medical Items, On Hand, Expiring, Pending Dispense */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         {/* 1. Medical Items - with sub-boxes (Medicine / Medical Supply) */}
@@ -297,7 +298,7 @@ const InventoryDashboard = ({ items, batches, requests, transactions, allowedLoc
         {/* Low Stock Items */}
         <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700">
           <div className="px-3 py-2 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-secondary-800 dark:text-white m-0 leading-tight">
+            <h3 {...tutorialStep("overview", "Stock overview", "Review stock trends and expiring batches. Open an item to inspect its available batches.")} className="text-xs font-semibold text-secondary-800 dark:text-white m-0 leading-tight">
               Low Stock Items <span className="text-secondary-400 dark:text-neutral-500">({lowStockItems.length})</span>
             </h3>
             <button onClick={() => onNavigate('items')} className="text-[10px] text-primary-600 dark:text-primary-400 hover:underline font-medium">View All</button>

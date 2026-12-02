@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React from 'react';
 import { getExpiryStatus } from '../../inventory-seed-data';
 
@@ -15,11 +16,11 @@ const ExpiringItemsModal = ({ isOpen, onClose, items, batches, onSelectItem }) =
   const allBatches = [...expiredBatches, ...expiringSoon].sort((a, b) => new Date(a.expiryDate) - new Date(b.expiryDate));
 
   return (
-    <div className="fixed inset-0 bg-black/50 dark:bg-black/70 flex items-center justify-center z-50 p-4">
+    <div data-tutorial-view="inventory-expiring-items" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 dark:bg-black/70 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-lg max-w-3xl w-full max-h-[85vh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-200 dark:border-neutral-700">
-          <h2 className="text-lg font-bold text-secondary-800 dark:text-white">
+          <h2 {...tutorialStep("overview", "Expiring stock", "Check upcoming expiry dates by batch and location so you can review the affected items.")} className="text-lg font-bold text-secondary-800 dark:text-white">
             All Expiring Items <span className="text-secondary-400 dark:text-neutral-500 text-sm">({allBatches.length})</span>
           </h2>
           <button

@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState, useEffect } from 'react';
 import { ALL_CATEGORIES } from '../../medical-inventory-service';
 
@@ -68,12 +69,12 @@ const EditItemModal = ({ item, onClose, onSave }) => {
   if (!item) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div data-tutorial-view="inventory-edit-item" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="sticky top-0 bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-800 dark:to-neutral-800 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-bold text-secondary-900 dark:text-white">Edit Medical Item</h2>
+            <h2 {...tutorialStep("overview", "Edit a catalog item", "Review and correct the item details. Record quantity changes on the relevant stock batch.")} className="text-sm font-bold text-secondary-900 dark:text-white">Edit Medical Item</h2>
             <p className="text-[11px] text-secondary-500 dark:text-neutral-400 leading-none mt-0.5">{item.item_code}</p>
           </div>
           <button onClick={onClose} className="p-2 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-lg transition-colors">

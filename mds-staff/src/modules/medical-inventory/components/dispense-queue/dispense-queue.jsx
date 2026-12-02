@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState, useMemo, useEffect } from 'react';
 import { STATUS_BADGES } from '../../inventory-seed-data';
 
@@ -135,10 +136,10 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
   };
 
   return (
-    <div className="space-y-2">
+    <div data-tutorial-view="inventory-dispense-queue" className="space-y-2">
       {/* Focused patient banner */}
       {focusPatientId && (
-        <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 text-xs">
+        <div {...tutorialStep("overview", "Dispense queue", "Filter medicine requests by status and location. Open a request to review its medicines and available actions.")} className="flex items-center justify-between px-3 py-2 rounded-lg bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 text-xs">
           <span className="text-primary-700 dark:text-primary-300 font-medium">
             Showing all requests for Patient ID: <span className="font-bold">{focusPatientId}</span>
             {' '}({filtered.length} found across all locations)

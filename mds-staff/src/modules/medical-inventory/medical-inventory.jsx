@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { readStockTransactions, saveStockTransactions } from './inventory-history-context.jsx';
@@ -1072,7 +1073,7 @@ const MedicalInventory = () => {
   ];
 
   return (
-    <div className="space-y-1">
+    <div data-tutorial-page="inventory" data-tutorial-view="inventory" className="space-y-1">
       {/* Feedback */}
       {error && (
         <div className="px-3 py-2 bg-error-50 dark:bg-error-900/30 border border-error-200 dark:border-error-800 text-error-700 dark:text-error-400 text-xs rounded-lg">
@@ -1097,7 +1098,7 @@ const MedicalInventory = () => {
           <p className="text-[11px] text-secondary-500 dark:text-neutral-400">Manage medicines, supplies, batches, and dispense requests</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
+          <div {...tutorialStep("sections", "Inventory workspaces", "Switch between the overview, item management, medicine requests, and walk-in releases. Check the active location before handling stock.")} className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
             {sections.map((s) => (
               <button
                 key={s.key}
@@ -1179,7 +1180,7 @@ const MedicalInventory = () => {
       )}
 
       {activeSection === 'direct-release' && (
-        <div className="space-y-3">
+        <div data-tutorial-view="inventory-direct-release" className="space-y-3">
           <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-3">
             {allowedLocationsList.length === 0 ? (
               <div className="text-center py-8">
@@ -1196,6 +1197,7 @@ const MedicalInventory = () => {
                   <div className="flex items-center gap-2">
                     <label className="text-xs font-medium text-secondary-700 dark:text-neutral-300">Location:</label>
                     <select
+                      {...tutorialStep("location", "Release location", "Choose the clinic that will dispense medicine for this walk-in visit.")}
                       value={directReleaseLocation || ''}
                       onChange={(e) => setDirectReleaseLocation(e.target.value)}
                       disabled={isDirectReleaseSubmitting}
