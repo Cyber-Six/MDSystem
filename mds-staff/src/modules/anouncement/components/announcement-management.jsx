@@ -70,6 +70,10 @@ function ImageLightbox({ src, onClose }) {
   if (!src) return null;
   return (
     <div
+      data-tutorial-view="announcement-image"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Announcement image preview"
       className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
       style={{ backgroundColor: 'rgba(0,0,0,0.85)' }}
       onClick={onClose}
@@ -78,6 +82,8 @@ function ImageLightbox({ src, onClose }) {
         <img src={src} alt="Enlarged preview" className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl" />
         <button
           type="button"
+          {...tutorialStep("close", "Image preview", "Close the preview to return to the announcement.")}
+          aria-label="Close image preview"
           onClick={onClose}
           className="absolute top-2 right-2 p-1.5 bg-neutral-900/70 hover:bg-neutral-900/90 text-white rounded-full transition-colors"
         >
@@ -709,7 +715,6 @@ const AnnouncementManagement = () => {
 
   return (
     <>
-      <ImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
       <div data-tutorial-page="announcements" data-tutorial-view="announcements" className="flex w-full flex-col gap-3">
         {header}
 
@@ -956,6 +961,7 @@ const AnnouncementManagement = () => {
           </div>
         </div>
       )}
+      <ImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
     </>
   );
 };

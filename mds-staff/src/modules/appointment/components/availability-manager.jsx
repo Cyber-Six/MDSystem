@@ -885,7 +885,7 @@ const AvailabilityManager = () => {
             <div className="flex max-h-[calc(100vh-7rem)] flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
               <div className="flex items-center justify-between gap-2 border-b border-neutral-200 px-3 py-2 dark:border-neutral-700">
                 {showPanelTabs ? (
-                  <div role="tablist" aria-label="Scheduler panel" className="flex h-7 items-center gap-0.5 rounded-md bg-neutral-100 p-0.5 dark:bg-neutral-700/50">
+                  <div {...tutorialStep("configuration", "Scheduler settings", "Switch between settings for recurring appointments and exceptions for custom dates.")} role="tablist" aria-label="Scheduler panel" className="flex h-7 items-center gap-0.5 rounded-md bg-neutral-100 p-0.5 dark:bg-neutral-700/50">
                     {[
                       { key: 'settings', label: 'Settings' },
                       { key: 'custom', label: `Custom dates${customDates.length ? ` (${customDates.length})` : ''}` },
@@ -1325,12 +1325,12 @@ const AvailabilityManager = () => {
       {/* Delete Confirmation Modal */}
       {deleteModal && deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div role="alertdialog" aria-modal="true" aria-labelledby="scheduler-delete-title" className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-4 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800">
+          <div data-tutorial-view="scheduler-delete" role="alertdialog" aria-modal="true" aria-labelledby="scheduler-delete-title" className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-4 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800">
             <div className="mb-2 flex items-center gap-3">
               <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-error-100 dark:bg-error-900/30">
                 <Trash2 className="h-4 w-4 text-error-600 dark:text-error-400" />
               </div>
-              <h3 id="scheduler-delete-title" className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">
+              <h3 {...tutorialStep("review", "Review scheduler deletion", "Check the selected entry before confirming. Cancel to return without deleting it.")} id="scheduler-delete-title" className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">
                 Confirm deletion
               </h3>
             </div>
