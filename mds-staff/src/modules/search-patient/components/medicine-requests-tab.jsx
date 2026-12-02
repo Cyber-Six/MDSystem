@@ -59,19 +59,16 @@ export default function PatientMedicineRequestsTab({ patient, requests = [], isL
       title="Medicine Requests"
       right={
         <div className="flex items-center gap-1">
-          {statuses.map(s => (
-            <button
-              key={s}
-              onClick={() => setFilter(s)}
-              className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                filter === s
-                  ? 'bg-primary-500 dark:bg-primary-600 text-white dark:text-white font-semibold'
-                  : 'text-secondary-400 dark:text-neutral-500 hover:text-secondary-600 dark:hover:text-neutral-300'
-              }`}
-            >
-              {s}
-            </button>
-          ))}
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            aria-label="Filter by status"
+            className="px-2 py-1.5 text-xs border border-neutral-300 dark:border-neutral-600 rounded-md bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500"
+          >
+            {statuses.map((status) => (
+              <option key={status} value={status}>{status === 'All' ? 'All Status' : status}</option>
+            ))}
+          </select>
           <span className="ml-1 text-xs text-secondary-400 dark:text-neutral-500">{filtered.length} requests</span>
           {onRefresh && (
             <button

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import PatientSectionCard from './section-card';
+import UnderlineTabs from '../../../components/ui/UnderlineTabs';
 import {
   getRequiredDocuments,
   createCustomDocumentRequest,
@@ -593,28 +594,16 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
       }
     >
       {/* Source Sub-tabs */}
-      <div className="flex items-center gap-1 mb-4 overflow-x-auto">
-        <button
-          onClick={() => setActiveSubTab('non-generated')}
-          className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap ${
-            activeSubTab === 'non-generated'
-              ? 'bg-primary-500 dark:bg-primary-600 text-white'
-              : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-200 bg-neutral-100 dark:bg-neutral-700/50'
-          }`}
-        >
-          Non-Generated
-        </button>
-        <button
-          onClick={() => setActiveSubTab('generated')}
-          className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap ${
-            activeSubTab === 'generated'
-              ? 'bg-primary-500 dark:bg-primary-600 text-white'
-              : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-200 bg-neutral-100 dark:bg-neutral-700/50'
-          }`}
-        >
-          Generated
-        </button>
-      </div>
+      <UnderlineTabs
+        className="mb-4 border-b border-neutral-200 dark:border-neutral-700"
+        ariaLabel="Document source"
+        tabs={[
+          { key: 'non-generated', label: 'Non-Generated' },
+          { key: 'generated', label: 'Generated' },
+        ]}
+        activeKey={activeSubTab}
+        onChange={setActiveSubTab}
+      />
 
       {activeSubTab === 'generated' ? (
         <>

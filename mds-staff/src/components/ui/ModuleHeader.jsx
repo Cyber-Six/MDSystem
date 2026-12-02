@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { usePageCrumb } from '../layout/page-crumb-context';
+import SegmentedTabs from './SegmentedTabs';
 
 /**
  * Shared page header for staff modules: title + description on the left,
@@ -31,30 +32,7 @@ const ModuleHeader = ({ title, description, tabs = [], activeKey, onChange, aria
       )}
     </div>
     {tabs.length > 0 && (
-      <div className="flex w-fit max-w-full gap-1 rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-700/50" role="group" aria-label={ariaLabel}>
-        {tabs.map((tab) => {
-          const active = tab.key === activeKey;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onChange(tab.key)}
-              className={`flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 ${
-                active
-                  ? 'bg-primary-500 text-white shadow-sm'
-                  : 'text-secondary-500 hover:text-secondary-700 dark:text-neutral-400 dark:hover:text-neutral-300'
-              }`}
-            >
-              {tab.icon}
-              {tab.label}
-              {tab.badge > 0 && (
-                <span className="ml-1 rounded-full bg-error-500 px-1.5 py-0.5 text-[10px] font-bold text-white">{tab.badge}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      <SegmentedTabs tabs={tabs} activeKey={activeKey} onChange={onChange} ariaLabel={ariaLabel} />
     )}
     {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
   </header>
