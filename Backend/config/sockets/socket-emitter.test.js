@@ -5,8 +5,14 @@ jest.mock('../../services/email/emailservice', () => ({ enqueueNotificationEmail
 jest.mock('./push-notification', () => ({ sendExpoPushNotification: jest.fn(), eventToPushContent: jest.fn() }));
 jest.mock('./notification-preferences', () => ({ resolveChannelsForEvent: jest.fn() }));
 jest.mock('../query', () => ({ findEmailByUserId: jest.fn() }));
+jest.mock('../../services/authorization/permit', () => ({
+  isMedicalAdmin: jest.fn(),
+  isMedicalPermittedPatientBased: jest.fn(),
+  permissions: { health_chat_allow_access: 'health_chat_allow_access' },
+}));
 jest.mock('./socket-server', () => ({ getIO: jest.fn() }));
-jest.mock('../../services/authorization/permit', () => ({ getInventoryViewersForLocations: jest.fn() }));
+jest.mock('../../services/authorization/permit', () => ({ getInventoryViewersForLocations: jest.fn(), isMedicalAdmin: jest.fn(), isMedicalPermittedPatientBased: jest.fn(), permissions: {} }));
+jest.mock('../../routes/health-chat/resolvers/wrapper/helper', () => ({ verifyPatientOwnsChat: jest.fn(), verifyMedicalAssignedToChat: jest.fn(), getPatientIdFromChatId: jest.fn() }));
 const { getInventoryViewersForLocations } = require('../../services/authorization/permit');
 const emitter = require('./socket-emitter');
 const { getIO } = require('./socket-server');

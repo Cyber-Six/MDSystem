@@ -1175,16 +1175,21 @@ async function createAdminTransferSession(oldAdminId, newAdminId, verificationTo
   if (!client) throw new Error("Redis client not initialized");
 
   const key = `admin:transfer:${verificationToken}`;
-
-  await client.hSet(key, {
-    old_admin_id: oldAdminId.toString(),
-    new_admin_id: newAdminId.toString(),
-    created_at: Date.now().toString(),
+  const pendingKey = `admin:transfer:pending:${oldAdminId}`;
+  const created = await client.eval(`
+    if redis.call('EXISTS', KEYS[1]) == 1 or redis.call('EXISTS', KEYS[2]) == 1 then
+      return 0
+    end
+    redis.call('HSET', KEYS[1], 'old_admin_id', ARGV[1], 'new_admin_id', ARGV[2], 'created_at', ARGV[3])
+    redis.call('EXPIRE', KEYS[1], ARGV[4])
+    redis.call('SET', KEYS[2], KEYS[1], 'EX', ARGV[4])
+    return 1
+  `, {
+    keys: [key, pendingKey],
+    arguments: [String(oldAdminId), String(newAdminId), String(Date.now()), String(ADMIN_TRANSFER_EXPIRATION)],
   });
 
-  await client.expire(key, ADMIN_TRANSFER_EXPIRATION);
-
-  return verificationToken;
+  return Number(created) === 1 ? verificationToken : null;
 }
 
 async function getAdminTransferSession(verificationToken) {
@@ -1202,12 +1207,39 @@ async function getAdminTransferSession(verificationToken) {
   };
 }
 
+async function consumeAdminTransferSession(verificationToken, oldAdminId, newAdminId) {
+  if (!client) throw new Error("Redis client not initialized");
+
+  const result = await client.eval(`
+    local oldAdminId = redis.call('HGET', KEYS[1], 'old_admin_id')
+    local newAdminId = redis.call('HGET', KEYS[1], 'new_admin_id')
+    if oldAdminId ~= ARGV[1] or newAdminId ~= ARGV[2] then
+      return 0
+    end
+    local result = redis.call('DEL', KEYS[1])
+    local pendingKey = 'admin:transfer:pending:' .. oldAdminId
+    if redis.call('GET', pendingKey) == KEYS[1] then redis.call('DEL', pendingKey) end
+    return result
+  `, {
+    keys: [`admin:transfer:${verificationToken}`],
+    arguments: [String(oldAdminId), String(newAdminId)],
+  });
+
+  return Number(result) === 1;
+}
+
 async function deleteAdminTransferSession(verificationToken) {
   if (!client) throw new Error("Redis client not initialized");
 
   const key = `admin:transfer:${verificationToken}`;
-  await client.del(key);
-  return true;
+  const deleted = await client.eval(`
+    local oldAdminId = redis.call('HGET', KEYS[1], 'old_admin_id')
+    if not oldAdminId then return 0 end
+    local pendingKey = 'admin:transfer:pending:' .. oldAdminId
+    if redis.call('GET', pendingKey) == KEYS[1] then redis.call('DEL', pendingKey) end
+    return redis.call('DEL', KEYS[1])
+  `, { keys: [key], arguments: [] });
+  return Number(deleted) > 0;
 }
 
 // ------------------------------------------------
@@ -1228,19 +1260,15 @@ async function recordAdminTransferAttempt(adminId) {
   if (!client) throw new Error("Redis client not initialized");
 
   const key = `admin:transfer:attempt:${adminId}`;
-  const lastAttempt = await client.get(key);
+  const acquired = await client.set(key, Date.now().toString(), { EX: ADMIN_TRANSFER_COOLDOWN, NX: true });
 
-  if (lastAttempt) {
-    // Still in cooldown
+  if (!acquired) {
     const ttl = await client.ttl(key);
     return {
       allowed: false,
       retryAfterSeconds: ttl > 0 ? ttl : ADMIN_TRANSFER_COOLDOWN,
     };
   }
-
-  // Set cooldown for next attempt
-  await client.set(key, Date.now().toString(), { EX: ADMIN_TRANSFER_COOLDOWN });
 
   return { allowed: true, retryAfterSeconds: 0 };
 }
@@ -1250,7 +1278,7 @@ async function recordAdminTransferAttempt(adminId) {
  * Since the system enforces only ONE admin at a time, we only need to check
  * if ANY pending transfer exists (there can be at most one)
  * @param {number} adminId
- * @returns {Promise<{hasPending: boolean, tokenPrefix: string | null}>}
+ * @returns {Promise<{hasPending: boolean}>}
  */
 async function getAdminActivePendingTransfer(adminId) {
   if (!client) throw new Error("Redis client not initialized");
@@ -1261,7 +1289,7 @@ async function getAdminActivePendingTransfer(adminId) {
   const keys = await client.keys(pattern);
 
   if (keys.length === 0) {
-    return { hasPending: false, tokenPrefix: null };
+    return { hasPending: false };
   }
 
   // Find the transfer session hash (not attempt/pw keys)
@@ -1276,13 +1304,11 @@ async function getAdminActivePendingTransfer(adminId) {
 
     // Verify it belongs to this admin
     if (session && session.old_admin_id === adminId.toString()) {
-      const token = key.replace('admin:transfer:', '');
-      const tokenPrefix = token.substring(0, 8) + '...';
-      return { hasPending: true, tokenPrefix };
+      return { hasPending: true };
     }
   }
 
-  return { hasPending: false, tokenPrefix: null };
+  return { hasPending: false };
 }
 
 /**
@@ -1572,6 +1598,7 @@ module.exports = {
 
   createAdminTransferSession,
   getAdminTransferSession,
+  consumeAdminTransferSession,
   deleteAdminTransferSession,
 
   recordAdminTransferAttempt,

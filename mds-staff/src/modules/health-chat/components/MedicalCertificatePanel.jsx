@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { X, Loader2, CheckCircle, AlertCircle, FileText, Download } from 'lucide-react';
+import { X, Loader2, CheckCircle, AlertCircle, FileText, Download, Eye } from 'lucide-react';
 import { generateMedicalCertificate, downloadDocumentBlob, attachGeneratedDocumentToChat } from '../certificate-document-service';
 
 const calcAge = (dob) => {
@@ -40,6 +40,8 @@ const MedicalCertificatePanel = ({
   const [success, setSuccess] = useState(false);
   const [attachmentWarning, setAttachmentWarning] = useState(false);
   const [attachmentRetrying, setAttachmentRetrying] = useState(false);
+  const [attachmentError, setAttachmentError] = useState('');
+  const [pdfError, setPdfError] = useState('');
   const [pdfUrl, setPdfUrl] = useState(null);
   const [documentId, setDocumentId] = useState(null);
 
@@ -64,6 +66,9 @@ const MedicalCertificatePanel = ({
     setSubmitting(false);
     setError(null);
     setSuccess(false);
+    setAttachmentWarning(false);
+    setAttachmentError('');
+    setPdfError('');
     setPdfUrl(null);
     setDocumentId(null);
   }, [isOpen, patientName, patientDob, patientSex, consultationData]);
@@ -139,11 +144,13 @@ const MedicalCertificatePanel = ({
       });
       setDocumentId(result.documentId);
       setAttachmentWarning(Boolean(activeTicketId && result.healthChatAttachment && !result.healthChatAttachment.attached && !result.healthChatAttachment.alreadyAttached));
-
-      const pdfBlob = await downloadDocumentBlob(result.documentId);
-      const url = URL.createObjectURL(pdfBlob);
-      setPdfUrl(url);
       setSuccess(true);
+      try {
+        const pdfBlob = await downloadDocumentBlob(result.documentId);
+        setPdfUrl(URL.createObjectURL(pdfBlob));
+      } catch {
+        setPdfError('The certificate was saved, but its PDF could not be loaded. Open it from the patient documents.');
+      }
     } catch (err) {
       setError(err.message || 'Failed to generate medical certificate.');
     } finally {
@@ -216,11 +223,12 @@ const MedicalCertificatePanel = ({
               disabled={attachmentRetrying}
               onClick={async () => {
                 setAttachmentRetrying(true);
+                setAttachmentError('');
                 try {
                   await attachGeneratedDocumentToChat(activeTicketId, documentId);
                   setAttachmentWarning(false);
-                } catch {
-                  // Keep the retry action visible; the document remains in patient records.
+                } catch (err) {
+                  setAttachmentError(err.response?.data?.message || 'Could not attach the document. Please try again or contact your administrator.');
                 } finally {
                   setAttachmentRetrying(false);
                 }
@@ -230,6 +238,7 @@ const MedicalCertificatePanel = ({
               {attachmentRetrying ? 'Retrying…' : 'Retry chat attachment'}
             </button>
           )}
+          {attachmentError && <p role="alert" className="text-xs text-red-600 dark:text-red-400 text-center">{attachmentError}</p>}
           <p className="text-xs text-neutral-500 dark:text-neutral-400 text-center max-w-[240px]">
             {attachmentWarning
               ? 'The medical certificate was saved to patient documents, but it was not attached to this chat. Share it from the patient record or retry the chat attachment.'
@@ -237,6 +246,18 @@ const MedicalCertificatePanel = ({
                 ? 'The medical certificate PDF has been sent in the chat and saved to patient documents.'
                 : 'The medical certificate PDF has been saved to patient documents.'}
           </p>
+          {pdfError && <p role="alert" className="text-xs text-red-600 dark:text-red-400 text-center">{pdfError}</p>}
+          {pdfUrl && (
+            <a
+              href={pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-medium bg-neutral-100 dark:bg-neutral-800 text-secondary-900 dark:text-white hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              Preview PDF
+            </a>
+          )}
           {pdfUrl && (
             <a
               href={pdfUrl}
@@ -257,6 +278,8 @@ const MedicalCertificatePanel = ({
                 setDocumentId(null);
                 setError(null);
                 setAttachmentWarning(false);
+                setAttachmentError('');
+                setPdfError('');
               }}
               className="px-4 py-1.5 rounded-lg text-xs font-medium
                          text-neutral-600 dark:text-neutral-300

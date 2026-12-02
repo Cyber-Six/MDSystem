@@ -3,6 +3,7 @@ const { getLatestOutcome, getOutcomeData, groupByOutcome, getPatientIdFromOutcom
 const { GetIcd, GetTitle, getIcdDetails } = require("../../../../../config/icdapi/icdmain.js");
 const { throwGraphQLError, GraphQLError } = require("../../../../../utils/graphql-helper.js");
 const logger = require("../../../../../utils/logger.js");
+const { notifyDentalGradingCompletion } = require("../../../../../services/notifications/dental-grading.js");
 const path = require("path");
 const dotenv = require("dotenv");
 dotenv.config({ path: path.resolve(__dirname, "../../env") });
@@ -122,6 +123,115 @@ const Query = {
 };
 
 const Mutation = {
+  _createCompleteConsultation: async (_, { consultation, outcome, status, vitalSigns, dentalRecord }, { user, res }) => {
+    if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
+
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const consultationResult = await client.query(`
+        INSERT INTO "Consultation" ("followUpId", "patientId", "mode", "type", "status", "notes")
+        VALUES ($1, $2, $3, $4, 'Created', $5)
+        RETURNING *;
+      `, [consultation.followUpId || null, consultation.patientId, consultation.mode, consultation.type, consultation.notes || null]);
+      const createdConsultation = consultationResult.rows[0];
+
+      let vitalSignsId = outcome.vitalSignsId || null;
+      if (vitalSigns) {
+        const vitalResult = await client.query(`
+          INSERT INTO "VitalSigns" ("patientId", "height_cm", "weight_kg", "blood_pressure", "heart_rate", "temperature", "notes")
+          VALUES ($1, $2, $3, $4, $5, $6, $7)
+          RETURNING id;
+        `, [consultation.patientId, vitalSigns.height_cm, vitalSigns.weight_kg, vitalSigns.blood_pressure, vitalSigns.heart_rate, vitalSigns.temperature, vitalSigns.notes || null]);
+        vitalSignsId = vitalResult.rows[0].id;
+      }
+
+      let dentalRecordId = outcome.dentalRecordId || null;
+      if (dentalRecord) {
+        const dentalResult = await client.query(`
+          INSERT INTO "DentalRecord" ("patientId", notes) VALUES ($1, $2) RETURNING id;
+        `, [consultation.patientId, dentalRecord.notes || null]);
+        dentalRecordId = dentalResult.rows[0].id;
+        for (const tooth of dentalRecord.ToothPlacements || []) {
+          await client.query(`
+            INSERT INTO "ToothPlacement" ("dentalRecordId", "toothIndex", legend) VALUES ($1, $2, $3);
+          `, [dentalRecordId, tooth.toothIndex, tooth.legend]);
+        }
+        for (const finding of dentalRecord.oralFindings || []) {
+          await client.query(`
+            INSERT INTO "oralFindingRecord" ("dentalRecordId", "oralFindingId", status, notes) VALUES ($1, $2, $3, $4);
+          `, [dentalRecordId, finding.oralFindingId, finding.status, finding.notes || null]);
+        }
+      }
+
+      for (const [recordId, tableName, recordLabel] of [
+        [vitalSignsId, 'VitalSigns', 'Vital signs'],
+        [dentalRecordId, 'DentalRecord', 'Dental record'],
+      ]) {
+        if (!recordId) continue;
+        const linkedRecord = await client.query(`SELECT "patientId" FROM "${tableName}" WHERE id = $1`, [recordId]);
+        if (!linkedRecord.rows[0] || String(linkedRecord.rows[0].patientId) !== String(consultation.patientId)) {
+          throw new Error(`${recordLabel} does not belong to this patient`);
+        }
+      }
+
+      const outcomeResult = await client.query(`
+        INSERT INTO "ConsultationOutcome" ("consultationId", "vitalSignsId", "dentalRecordId", "recordedBy", "remarks")
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING *;
+      `, [createdConsultation.id, vitalSignsId, dentalRecordId, user.id, outcome.remarks || null]);
+      const createdOutcome = outcomeResult.rows[0];
+
+      const [complaints, peFindings, treatments, diagnoses] = await Promise.all([
+        client.query(`INSERT INTO "ConsultationComplaints" ("outcomeId", complaint) SELECT $1, unnest($2::text[]) RETURNING *`, [createdOutcome.id, outcome.complaints || []]),
+        client.query(`INSERT INTO "ConsultationPEFindings" ("outcomeId", finding) SELECT $1, unnest($2::text[]) RETURNING *`, [createdOutcome.id, outcome.peFindings || []]),
+        client.query(`INSERT INTO "ConsultationTreatment" ("outcomeId", treatment) SELECT $1, unnest($2::text[]) RETURNING *`, [createdOutcome.id, outcome.treatments || []]),
+        client.query(`
+          INSERT INTO "ConsultationDiagnosis" ("outcomeId", "diagnosisName", "icdId", "diagnosisType", notes)
+          SELECT $1, d."diagnosisName", d."icdId", d."diagnosisType"::"DiagnosisType", d.notes
+          FROM jsonb_to_recordset($2::jsonb) AS d("diagnosisName" text, "icdId" int, "diagnosisType" text, notes text)
+          RETURNING *;
+        `, [createdOutcome.id, JSON.stringify(outcome.diagnoses || [])]),
+      ]);
+
+      await client.query('UPDATE "Consultation" SET status = $1, "updatedAt" = NOW() WHERE id = $2', [status, createdConsultation.id]);
+      await db.setSystemAuditLog({
+        client,
+        eventType: 'CONSULTATION_MANAGEMENT',
+        actorId: user.id,
+        actorType: 'Staff',
+        targetId: Number.isInteger(Number(consultation.patientId)) ? Number(consultation.patientId) : null,
+        action: 'CREATE_COMPLETE_CONSULTATION',
+        details: JSON.stringify({ consultationId: createdConsultation.id, outcomeId: createdOutcome.id, patientId: Number(consultation.patientId), status }),
+        changedBy: 'Medical',
+      });
+      await client.query('COMMIT');
+
+      if (dentalRecord && dentalRecordId) {
+        await notifyDentalGradingCompletion({
+          patientId: consultation.patientId,
+          staffUserId: user.id,
+          dentalRecordId,
+          toothPlacements: dentalRecord.ToothPlacements || [],
+        });
+      }
+
+      return {
+        ...createdOutcome,
+        complaints: complaints.rows,
+        peFindings: peFindings.rows,
+        treatments: treatments.rows,
+        diagnoses: diagnoses.rows,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      logger.error(`Error creating complete consultation: ${error.message}`);
+      throwGraphQLError(res).message('Failed to save consultation').status(500).throw();
+    } finally {
+      client.release();
+    }
+  },
+
   _createConsultation: async (_, { input }, { user, res }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();

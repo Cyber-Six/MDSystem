@@ -6,6 +6,7 @@ const REQ_STATUS_STYLES = {
   Pending:   'bg-warning-100 dark:bg-warning-900/30 text-warning-700 dark:text-warning-400',
   Cancelled: 'bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400',
   Rejected:  'bg-error-100 dark:bg-error-900/30 text-error-700 dark:text-error-400',
+  Approved:  'bg-accent-100 dark:bg-accent-900/30 text-accent-700 dark:text-accent-400',
 };
 
 const REQ_STATUS_DOT = {
@@ -13,18 +14,18 @@ const REQ_STATUS_DOT = {
   Pending:   'bg-warning-500',
   Cancelled: 'bg-neutral-400',
   Rejected:  'bg-error-500',
+  Approved:  'bg-accent-500',
 };
 
 const normalizeRequestStatus = (status) => {
   if (status === 'Completed' || status === 'Dispensed') return 'Dispensed';
-  if (status === 'Rejected') return 'Rejected';
-  if (status === 'Cancelled' || status === 'Expired') return 'Cancelled';
-  return 'Pending';
+  if (['Rejected', 'Cancelled', 'Expired', 'Approved', 'Pending'].includes(status)) return status;
+  return status || 'Unknown';
 };
 
 function StatusBadge({ status }) {
-  const style = REQ_STATUS_STYLES[status] || REQ_STATUS_STYLES.Pending;
-  const dot   = REQ_STATUS_DOT[status]   || REQ_STATUS_DOT.Pending;
+  const style = REQ_STATUS_STYLES[status] || REQ_STATUS_STYLES.Cancelled;
+  const dot   = REQ_STATUS_DOT[status]   || REQ_STATUS_DOT.Cancelled;
   return (
     <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-medium leading-none ${style}`}>
       <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />
@@ -33,12 +34,12 @@ function StatusBadge({ status }) {
   );
 }
 
-export default function PatientMedicineRequestsTab({ patient, requests = [], isLoading = false, error = '', onRefresh }) {
+export default function PatientMedicineRequestsTab({ patient, requests = [], isLoading = false, error = '', onRefresh, hasMore = false, onLoadMore }) {
   const fallbackRequests = patient?.history?.medicineRequests || [];
   const sourceRequests = requests.length > 0 ? requests : fallbackRequests;
   const [filter, setFilter] = useState('All');
 
-  const statuses = ['All', 'Pending', 'Dispensed', 'Cancelled', 'Rejected'];
+  const statuses = ['All', 'Pending', 'Approved', 'Dispensed', 'Cancelled', 'Rejected'];
   const normalizedRequests = useMemo(() => {
     return sourceRequests.map((request) => {
       const normalizedStatus = normalizeRequestStatus(request?.status || request?.backendStatus);
@@ -82,7 +83,7 @@ export default function PatientMedicineRequestsTab({ patient, requests = [], isL
         </div>
       }
     >
-      {isLoading && (
+      {isLoading && sourceRequests.length === 0 && (
         <div className="py-3 flex items-center gap-2 text-xs text-secondary-500 dark:text-neutral-400">
           <svg className="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24">
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
@@ -108,7 +109,7 @@ export default function PatientMedicineRequestsTab({ patient, requests = [], isL
 
       {!isLoading && !error && filtered.length === 0 ? (
         <p className="text-xs text-secondary-300 dark:text-neutral-600">No medicine requests yet.</p>
-      ) : !isLoading && !error ? (
+      ) : filtered.length > 0 ? (
         <div className="space-y-2">
           {filtered.map((req, idx) => {
             const shownStatus = req.normalizedStatus || normalizeRequestStatus(req.status || req.backendStatus);
@@ -187,6 +188,13 @@ export default function PatientMedicineRequestsTab({ patient, requests = [], isL
               </div>
             );
           })}
+          {hasMore && onLoadMore && (
+            <div className="pt-2 text-center">
+              <button onClick={onLoadMore} disabled={isLoading} className="px-3 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 text-sm text-primary-700 dark:text-primary-300 disabled:opacity-50">
+                {isLoading ? 'Loading…' : 'Load more requests'}
+              </button>
+            </div>
+          )}
         </div>
       ) : null}
     </PatientSectionCard>

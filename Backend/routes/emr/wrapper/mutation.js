@@ -57,6 +57,17 @@ const Mutation = {
         await reloadCredentialStatus(_, { userId: args.userId, client, caller:"emr" }, { user, res });
       }
 
+      await db.setSystemAuditLog({
+        client,
+        eventType: "TICKET_STATUS_UPDATE",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: recordId,
+        action: "UPDATE_TICKET_STATUS",
+        details: JSON.stringify({ newStatus, scope }),
+        changedBy: "Medical"
+      });
+
       await client.query('COMMIT');
       logger.info(`User ID ${user.id} updated ticket ID ${recordId} to status ${newStatus}`);
 
@@ -99,6 +110,17 @@ const Mutation = {
         args.input.year
       ]
     );
+    logger.debug("Upserted Student Profile:", result.rows[0]);
+
+    await db.setSystemAuditLog({
+      eventType: "PROFILE_UPDATE",
+      actorId: user.id,
+      actorType: "Student",
+      targetId: recordId,
+      action: "UPSERT_STUDENT_PROFILE",
+      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
+      changedBy: "Medical"
+    });
 
     return {...result.rows[0], id: recordId, archived_at: null};
   },
@@ -139,6 +161,17 @@ const Mutation = {
       ]
     );
 
+    await db.setSystemAuditLog({
+      eventType: "PROFILE_UPDATE",
+      actorId: user.id,
+      actorType: "Employee",
+      targetId: recordId,
+      action: "UPSERT_EMPLOYEE_PROFILE",
+      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
+      changedBy: "Medical"
+    });
+
+    logger.debug("Upserted Employee Profile:", result.rows[0]);
     //return result.rows[0];
     return {...(args.input), id: recordId, archived_at: null};
   },
@@ -173,6 +206,17 @@ const Mutation = {
           recordId
         ]
       );
+
+      await db.setSystemAuditLog({
+        client,
+        eventType: "VITAL_SIGNS_UPDATE",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: recordId,
+        action: "UPSERT_VITAL_SIGNS",
+        details: JSON.stringify({ changedFields: Object.keys(args.input || {}), recordId: result.rows[0].vitalSignsId }),
+        changedBy: "Medical"
+      });
 
       await client.query('COMMIT');
 
@@ -256,6 +300,17 @@ const Mutation = {
         oralFindingsResult.push(resultFinder.rows[0]);
       }
 
+      await db.setSystemAuditLog({
+        client,
+        eventType: "DENTAL_RECORD_UPDATE",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: recordId,
+        action: "UPSERT_DENTAL_RECORD",
+        details: JSON.stringify({ changedSections: ['notes', 'toothPlacements', 'oralFindings'], toothPlacementCount: args.input.ToothPlacements?.length || 0, oralFindingCount: args.input.oralFindings?.length || 0 }),
+        changedBy: "Medical"
+      });
+
       await client.query('COMMIT');
       return {
         ...args.input,
@@ -304,6 +359,17 @@ const Mutation = {
       ]
     );  
 
+    await db.setSystemAuditLog({
+      eventType: "DENTAL_HISTORY_UPDATE",
+      actorId: user.id,
+      actorType: "Staff",
+      targetId: recordId,
+      action: "UPSERT_DENTAL_HISTORY",
+      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
+      changedBy: "Medical"
+    });
+
+    logger.debug("Upserted Dental History:", result.rows[0]);
     return {...(args.input), id: recordId, archived_at: null};
   },
 
@@ -325,6 +391,17 @@ const Mutation = {
         ]
       );
 
+    await db.setSystemAuditLog({
+      eventType: "OBGYN_HISTORY_UPDATE",
+      actorId: user.id,
+      actorType: "Staff",
+      targetId: recordId,
+      action: "UPSERT_OBGYN_HISTORY",
+      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
+      changedBy: "Medical"
+    });
+
+    logger.debug("Upserted ObGynHistory:", result.rows[0]);
     return {...(args.input), id: recordId, archived_at: null};
   },
 
@@ -360,6 +437,16 @@ const Mutation = {
       ]
     );
 
+    await db.setSystemAuditLog({
+      eventType: "LIFESTYLE_UPDATE",
+      actorId: user.id,
+      actorType: "Staff",
+      targetId: recordId,
+      action: "UPSERT_LIFESTYLE",
+      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
+      changedBy: "Medical"
+    });
+
     return {...(args.input), id: recordId, archived_at: null};
   },
 
@@ -394,6 +481,17 @@ const Mutation = {
         lowerUUID
         ]
       );
+    
+    await db.setSystemAuditLog({
+      eventType: "DENTAL_PHOTO_UPDATE",
+      actorId: user.id,
+      actorType: "Staff",
+      targetId: recordId,
+      action: "UPSERT_DENTAL_PHOTO",
+      details: JSON.stringify({ upperTeeth: upperUUID, lowerTeeth: lowerUUID }),
+      changedBy: "Medical"
+    });
+
     const record = result.rows[0];
     return {...record, id: recordId, isValid: result.rows[0].isValid, archived_at: null};
   },
@@ -442,6 +540,18 @@ const Mutation = {
         else throw err;
       }
     }
+
+    await db.setSystemAuditLog({
+      eventType: "ORAL_APPLIANCE_UPDATE",
+      actorId: user.id,
+      actorType: "Staff",
+      targetId: recordId,
+      action: "UPSERT_ORAL_APPLIANCE",
+      details: JSON.stringify({ changedFields: Object.keys(args.input || {}), itemCount: args.input.appliances?.length || 0 }),
+      changedBy: "Medical"
+    });
+
+    logger.warn("Inserted Oral Appliances:", inserted);
     return {
       id: recordId,
       appliances: inserted,
@@ -465,6 +575,17 @@ const Mutation = {
        RETURNING *;`,
       [recordId, firstNumber.id, secondNumber.id]
     );
+    logger.debug("Upserted Emergency Contact:", result.rows[0]);
+
+    await db.setSystemAuditLog({
+      eventType: "EMERGENCY_CONTACT_UPDATE",
+      actorId: user.id,
+      actorType: "Staff",
+      targetId: recordId,
+      action: "UPSERT_EMERGENCY_CONTACT",
+      details: JSON.stringify({ changedFields: ['firstContact', 'secondContact'] }),
+      changedBy: "Medical"
+    });
 
     return {
       id: recordId,
@@ -538,6 +659,16 @@ const Mutation = {
       );
 
       const acuityRecord = result.rows[0];
+
+      await db.setSystemAuditLog({
+        eventType: "VISUAL_ACUITY_UPDATE",
+        actorId: user.id,
+        actorType: "Staff",
+        targetId: recordId,
+        action: "UPSERT_VISUAL_ACUITY",
+        details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
+        changedBy: "Medical"
+      });
 
       // Return the proper shape expected by GraphQL
       return {

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useMemo, memo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef, memo } from 'react';
 import { exportAnalytics, EXPORT_PRESETS, QUERY_CATEGORIES, CHART_TYPE_MAP } from '../analytics-service';
 
 const FORMAT_OPTIONS = [
@@ -127,6 +127,7 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
   const [selectedMetrics, setSelectedMetrics] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const dialogRef = useRef(null);
 
   const groupByLabel = groupBy
     ? `${groupBy.charAt(0).toUpperCase()}${groupBy.slice(1)}`
@@ -155,11 +156,30 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
 
   useEffect(() => {
     if (!open) return undefined;
+    const previousFocus = document.activeElement;
+    const firstControl = dialogRef.current?.querySelector('button, select, input, [tabindex="0"]');
+    firstControl?.focus();
     const onKeyDown = (event) => {
       if (event.key === 'Escape') requestClose();
+      if (event.key === 'Tab' && dialogRef.current) {
+        const controls = [...dialogRef.current.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled), [tabindex="0"]')];
+        if (controls.length === 0) return;
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      previousFocus?.focus?.();
+    };
   }, [open, requestClose]);
 
   const toggleMetric = useCallback((metric) => {
@@ -221,6 +241,7 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
 
       {/* Modal — same shell as the Inventory / Announcements modals */}
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="analytics-export-title"

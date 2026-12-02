@@ -62,7 +62,7 @@ describe('analytics service', () => {
     await expect(fetchAvailableQueries()).resolves.toEqual(['top-diagnoses']);
     const filters = await fetchFilterOptions();
     expect(filters.departments).toEqual(expect.arrayContaining(['BSCS', ...ACADEMIC_PROGRAM_FILTER_OPTIONS]));
-    expect(filters.sexes).toEqual(['Male', 'Female']);
+    expect(filters.sexes).toEqual(['Male', 'Female', 'Unknown']);
   });
 
   it('retains required filters when the backend filter request fails', async () => {
@@ -70,7 +70,7 @@ describe('analytics service', () => {
     axiosRequest.get.mockRejectedValue(new Error('offline'));
     await expect(fetchFilterOptions()).resolves.toEqual({
       departments: ACADEMIC_PROGRAM_FILTER_OPTIONS,
-      sexes: ['Male', 'Female'],
+      sexes: ['Male', 'Female', 'Unknown'],
     });
     console.error.mockRestore();
   });

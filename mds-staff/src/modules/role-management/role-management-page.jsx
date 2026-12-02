@@ -3,7 +3,7 @@ import RoleTemplates from './components/role-templates';
 import StaffAccounts from './components/staff-accounts';
 import AdminTransfer from './components/admin-transfer';
 import UserManagement from './components/user-management';
-import ServiceManagement from './components/service-management';
+import ServiceManagementPage from './components/service-management-page';
 import { usePermissions } from '../../context/permissions-context';
 import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
 import ModuleHeader from '../../components/ui/ModuleHeader';
@@ -80,18 +80,25 @@ const RoleManagementPage = () => {
   const [activeUserTab, setActiveUserTab] = useState(() => (
     readPersistedViewState(USER_MANAGEMENT_TAB_STORAGE_KEY, 'patients-list', isIn(USER_TABS))
   ));
-  const { refetch: refetchPermissions } = usePermissions();
+  const { refetch: refetchPermissions, isAdmin, isLoading } = usePermissions();
+
+  useEffect(() => {
+    if (!isLoading && !isAdmin && activeModule === 'services') setActiveModule('roles');
+  }, [activeModule, isAdmin, isLoading]);
 
   useEffect(() => { writePersistedViewState(ROLE_MANAGEMENT_MODULE_STORAGE_KEY, activeModule); }, [activeModule]);
   useEffect(() => { writePersistedViewState(ROLE_MANAGEMENT_SECTION_STORAGE_KEY, activeSection); }, [activeSection]);
   useEffect(() => { writePersistedViewState(USER_MANAGEMENT_TAB_STORAGE_KEY, activeUserTab); }, [activeUserTab]);
+
+  // Service Management is admin-only.
+  const visibleModules = isAdmin ? MODULES : MODULES.filter((m) => m.key !== 'services');
 
   return (
     <div className="space-y-1">
       <ModuleHeader
         title="Management"
         description="Manage staff access, permissions, and patient account sessions"
-        tabs={MODULES}
+        tabs={visibleModules}
         activeKey={activeModule}
         onChange={setActiveModule}
         ariaLabel="Management modules"
@@ -118,9 +125,9 @@ const RoleManagementPage = () => {
           </>
         )}
 
-        {activeModule === 'services' && (
+        {activeModule === 'services' && isAdmin && !isLoading && (
           <div className="p-5">
-            <ServiceManagement />
+            <ServiceManagementPage />
           </div>
         )}
       </div>

@@ -32,6 +32,11 @@ const rateLimitMatrix = {
 
   },
 
+  roleManagement: {
+    ipWindow: Number(process.env.ROLE_MANAGEMENT_RATE_LIMIT_WINDOW) || 60,
+    ipMax: Number(process.env.ROLE_MANAGEMENT_RATE_LIMIT_MAX_REQUESTS) || 60,
+  },
+
   strictLimiter: {
     ipWindow: Number(process.env.STRICT_RATE_LIMIT_WINDOW) || 60,
     ipMax: Number(process.env.STRICT_RATE_LIMIT_MAX_REQUESTS) || 5

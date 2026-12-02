@@ -96,7 +96,7 @@ const ReviewStep = ({ formData, onEdit, steps = [], recordType, revisionNotes = 
     'Last menstrual period': formData.sex === 'Female' ? formatReviewDate(formData.lastMenstrualPeriod) : undefined,
     'Dysmenorrhea': formData.sex === 'Female' ? formData.dysmenorrhea : undefined,
   };
-  const appliances = (formData.oralAppliances || []).map((item, index) => `Appliance ${index + 1}: ${getCatalogName('oralAppliances', item.tagId)}; location: ${item.arch || 'Not provided'}; status: ${item.status || 'Not provided'}; issued: ${formatReviewDate(item.dateIssued) || 'Not provided'}`);
+  const appliances = (formData.oralAppliances || []).map((item, index) => `Appliance ${index + 1}: ${getCatalogName('oralAppliances', item.tagId)}; location: ${item.arch || 'Not provided'}`);
   const procedures = (formData.dentalProcedures || []).map((item) => `${getCatalogName('dentalProcedures', item.procedureTypeId)}${item.procedureDate ? ' (' + formatReviewDate(item.procedureDate) + ')' : ''}`);
   const activeSelections = [
     ...Object.entries(formData.selfConditions || {}).filter(([, selected]) => selected).map(([id]) => ['medicalConditions', id]),

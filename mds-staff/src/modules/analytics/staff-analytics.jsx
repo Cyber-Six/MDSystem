@@ -11,6 +11,7 @@ import AnalyticsExportModal from './components/analytics-export-modal';
 import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
 import {
   fetchAvailableQueries,
+  canExportAnalytics,
   fetchMultipleQueries,
   fetchFilterOptions,
   QUERY_CATEGORIES,
@@ -175,6 +176,7 @@ const StaffAnalytics = () => {
   const [loading, setLoading] = useState(false);
   const [initialLoad, setInitialLoad] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);
+  const [canExport, setCanExport] = useState(isAdmin);
   const abortRef = useRef(0);
 
   useEffect(() => {
@@ -193,6 +195,18 @@ const StaffAnalytics = () => {
       setBranch(permBranch);
     }
   }, [permBranch]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    let active = true;
+    if (isAdmin) {
+      setCanExport(true);
+      return () => { active = false; };
+    }
+    canExportAnalytics().then((allowed) => {
+      if (active) setCanExport(allowed);
+    });
+    return () => { active = false; };
+  }, [isAdmin]);
 
   // Load backend-supported analytics query keys so the UI does not request unknown metrics.
   useEffect(() => {
@@ -278,13 +292,13 @@ const StaffAnalytics = () => {
    * Merges results into the cache. Skips already-cached keys.
    */
   const fetchQueries = useCallback(async (queryKeys, opts = {}) => {
-    const reqId = ++abortRef.current;
     const missing = opts.force
       ? queryKeys
       : queryKeys.filter(k => !cache.has(k));
 
     if (missing.length === 0) return; // all cached
 
+    const reqId = ++abortRef.current;
     setLoading(true);
     try {
       const data = await fetchMultipleQueries(missing, branch, startDate, endDate, groupBy, opts.filters);
@@ -347,32 +361,15 @@ const StaffAnalytics = () => {
     loadActiveCategory();
   }, [queryCatalogReady, activeCategory, demographicDimension]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Clear cache + re-fetch when filters change
-  const prevFiltersRef = useRef({ branch, startDate, endDate, groupBy, selectedDepartment, selectedSex });
+  // A filter change invalidates any request using the previous scope and loads
+  // the active category even when the first request has not completed yet.
   useEffect(() => {
-    const prev = prevFiltersRef.current;
-    if (
-      prev.branch === branch &&
-      prev.startDate === startDate &&
-      prev.endDate === endDate &&
-      prev.groupBy === groupBy &&
-      prev.selectedDepartment === selectedDepartment &&
-      prev.selectedSex === selectedSex
-    ) return;
-    prevFiltersRef.current = { branch, startDate, endDate, groupBy, selectedDepartment, selectedSex };
-
-    // Filters changed — clear everything and re-fetch active tab
+    abortRef.current += 1;
+    setLoading(false);
     setCache(new Map());
     setFetchedCategories(new Set());
-    // loadActiveCategory with force will be triggered by the dependency change
-  }, [branch, startDate, endDate, groupBy, selectedDepartment, selectedSex]);
-
-  // After cache/fetchedCategories are cleared by filter change, re-load active tab
-  useEffect(() => {
-    if (cache.size === 0 && !initialLoad) {
-      loadActiveCategory(true);
-    }
-  }, [cache.size]); // eslint-disable-line react-hooks/exhaustive-deps
+    loadActiveCategory(true);
+  }, [branch, startDate, endDate, groupBy, selectedDepartment, selectedSex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Manual refresh — force re-fetch active tab
   const handleRefresh = useCallback(() => {
@@ -444,7 +441,7 @@ const StaffAnalytics = () => {
         activeKey={activeSection}
         onChange={handleSectionChange}
         ariaLabel="Analytics sections"
-        actions={(
+        actions={canExport && (
           <button
             type="button"
             onClick={() => setExportOpen(true)}
@@ -529,6 +526,7 @@ const StaffAnalytics = () => {
                   groupBy={groupBy}
                   department={selectedDepartment}
                   sex={selectedSex}
+                  canExport={canExport}
                 />
               ))}
             </div>
@@ -557,7 +555,7 @@ const StaffAnalytics = () => {
       )}
 
       {/* Export Modal */}
-      <AnalyticsExportModal
+      {canExport && <AnalyticsExportModal
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         branch={branch}
@@ -566,7 +564,7 @@ const StaffAnalytics = () => {
         groupBy={groupBy}
         department={selectedDepartment}
         sex={selectedSex}
-      />
+      />}
     </div>
   );
 };

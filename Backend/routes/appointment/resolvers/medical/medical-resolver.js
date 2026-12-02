@@ -74,11 +74,13 @@ const Query = {
       getStaffBranch: () => permit.getStaffBranch(user.id),
       res,
     });
-    const permitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_view_records, resolvedUserId, false);
+    const permitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_view_records, resolvedUserId);
     if (!permitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
-    return await Wrapper.Query._getUserAppointmentStatus(_, { userId: resolvedUserId }, { user, res });
+    const status = await Wrapper.Query._getUserAppointmentStatus(_, { userId: resolvedUserId }, { user, res });
+    await db.setSystemAuditLog({ eventType: 'PATIENT_RECORD_ACCESS', actorId: user.id, actorType: 'Staff', targetId: Number(resolvedUserId), action: 'VIEW_APPOINTMENT_STATUS', details: JSON.stringify({ section: 'appointments' }), changedBy: 'Medical' });
+    return status;
   },
 
   getUserAppointmentRecords: async (_, { userId, patientIdentifier, offset, limit }, { user, res }) => {
@@ -88,11 +90,13 @@ const Query = {
       getStaffBranch: () => permit.getStaffBranch(user.id),
       res,
     });
-    const permitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_view_records, resolvedUserId, false);
+    const permitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_view_records, resolvedUserId);
     if (!permitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
-    return await Wrapper.Query._getUserAppointmentRecords(_, { userId: resolvedUserId, offset, limit }, { user, res });
+    const records = await Wrapper.Query._getUserAppointmentRecords(_, { userId: resolvedUserId, offset, limit }, { user, res });
+    await db.setSystemAuditLog({ eventType: 'PATIENT_RECORD_ACCESS', actorId: user.id, actorType: 'Staff', targetId: Number(resolvedUserId), action: 'VIEW_APPOINTMENTS', details: JSON.stringify({ section: 'appointments', resultCount: records.length, offset: offset || 0 }), changedBy: 'Medical' });
+    return records;
   },
 
   listAllOpenAppointments: async (_, { location, offset, limit }, { user, res }) => {
@@ -219,7 +223,7 @@ const Mutation = {
       throwGraphQLError(res).message("Either slotId or userId/patientIdentifier is required").status(400).throw();
     }
 
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_approval, patientId, false);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_approval, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -255,7 +259,7 @@ const Mutation = {
 
   recordAppointmentAttendance: async (_, { slotId, arrived_at }, { user, res }) => {
     const patientId = await getPatientIdFromSlotIdOrThrow(slotId, res);
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_approval, patientId, false);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_approval, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }

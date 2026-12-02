@@ -7,7 +7,7 @@ const {
   notifyPatients, listPatientNotificationGroups, notifyPatientGroup, PATIENT_GROUPS, GROUP_BRANCHES,
 } = require('../../services/notifications/notifyPatients');
 const permit = require('../../services/authorization/permit');
-const { verifyUserIdentities, getUserIdentitiesDetailed, getPatientBranches } = require('../../config/query');
+const { verifyUserIdentities, getUserIdentitiesDetailed, getPatientBranches, setSystemAuditLog } = require('../../config/query');
 const {
   acknowledgeNotification,
   getNotificationStatus,
@@ -60,6 +60,7 @@ router.post('/notify-patient-groups', jwtProtect('medical'), async (req, res) =>
         message: 'The recipient count changed. Review the updated group before sending.',
       });
     }
+    await setSystemAuditLog({ eventType: 'NOTICE_CENTER', actorId: staffUserId, actorType: 'Staff', targetId: null, action: 'SEND_PATIENT_GROUP_NOTICE', details: JSON.stringify({ notificationId: result.notificationId || null, profile, branch, recipientCount: result.totalRecipients ?? null, deliverySummary: result.deliveryCounts ?? null }), changedBy: 'Medical' });
     return res.status(200).json({ success: true, ...result });
   } catch (err) {
     logger.error(`[NOTIFY_PATIENT_GROUPS] Group delivery failed: ${err.message}`);
@@ -270,6 +271,8 @@ router.post('/notify-patients', jwtProtect('medical'), async (req, res) => {
 
     const results = await notifyPatients(staffUserId, message, recipientIds?.length ? recipientIds : null, scope);
 
+    await setSystemAuditLog({ eventType: 'NOTICE_CENTER', actorId: staffUserId, actorType: 'Staff', targetId: null, action: 'SEND_PATIENT_NOTICE', details: JSON.stringify({ notificationId: results.notificationId || null, recipientMode: recipientIds?.length ? 'selected' : 'branch', recipientCount: results.totalRecipients ?? null, branch: scope, deliverySummary: results.delivery ?? null }), changedBy: 'Medical' });
+
     return res.status(200).json({
       success: true,
       notificationId: results.notificationId,
@@ -335,6 +338,16 @@ router.post('/notify-acknowledge', jwtProtect('all'), async (req, res) => {
         message: 'Notification not found or already expired'
       });
     }
+
+    await setSystemAuditLog({
+      eventType: 'NOTICE_ACKNOWLEDGEMENT',
+      actorId: userId,
+      actorType: String(req.user?.role || '').toLowerCase() === 'medical' ? 'Staff' : 'Patient',
+      targetId: userId,
+      action: 'ACKNOWLEDGE_NOTIFICATION',
+      details: JSON.stringify({ notificationId }),
+      changedBy: String(req.user?.role || '').toLowerCase() === 'medical' ? 'Medical' : 'Patient',
+    });
 
     return res.status(200).json({
       success: true,

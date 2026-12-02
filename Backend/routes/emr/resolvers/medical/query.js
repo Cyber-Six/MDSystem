@@ -3,6 +3,7 @@ const Wrapper = require("../../wrapper/query.js");
 const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
 const logger = require("../../../../utils/logger.js");
 const permit = require("../../../../services/authorization/permit.js");
+const { setSystemAuditLog } = require("../../../../config/query.js");
 
 const path = require("path");
 const dotenv = require("dotenv");
@@ -245,21 +246,29 @@ const Query = {
 
   // staff queries for specific records by ID (with permission checks)
   getTicketVitalSignsId: async (_, args, { user, res }) => {
-    const { permitted } = await permit.isMedicalPermitted(user.id, permit.permissions.emr_allow_view);
+    const record = await Wrapper._getTicketVitalSignsId(_, args, { user, res });
+    if (!record) return null;
+    const permitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_view, record.patientId);
     if (!permitted) {
-      logger.warn(`Unauthorized access attempt by user ID ${user.id} to getTicketVitalSignsId`);
+      logger.warn(`Unauthorized access attempt by user ID ${user.id} to getTicketVitalSignsId for patient ${record.patientId}`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
-    return await Wrapper._getTicketVitalSignsId(_, args, { user, res });
+    await setSystemAuditLog({ eventType: 'PATIENT_RECORD_ACCESS', actorId: user.id, actorType: 'Staff', targetId: Number(record.patientId), action: 'VIEW_VITAL_SIGNS_LINK', details: JSON.stringify({ section: 'medical_history', ticketId: record.id }), changedBy: 'Medical' });
+    const { patientId, ...visibleRecord } = record;
+    return visibleRecord;
   },
 
   getTicketDentalRecordId: async (_, args, { user, res }) => {
-    const { permitted } = await permit.isMedicalPermitted(user.id, permit.permissions.emr_allow_view);
+    const record = await Wrapper._getTicketDentalRecordId(_, args, { user, res });
+    if (!record) return null;
+    const permitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_view, record.patientId);
     if (!permitted) {
-      logger.warn(`Unauthorized access attempt by user ID ${user.id} to getTicketDentalRecordId`);
+      logger.warn(`Unauthorized access attempt by user ID ${user.id} to getTicketDentalRecordId for patient ${record.patientId}`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
-    return await Wrapper._getTicketDentalRecordId(_, args, { user, res });
+    await setSystemAuditLog({ eventType: 'PATIENT_RECORD_ACCESS', actorId: user.id, actorType: 'Staff', targetId: Number(record.patientId), action: 'VIEW_DENTAL_RECORD_LINK', details: JSON.stringify({ section: 'dental_history', ticketId: record.id }), changedBy: 'Medical' });
+    const { patientId, ...visibleRecord } = record;
+    return visibleRecord;
   },
 
   getUserTicketIds: async (_, args, { user, res }) => {
@@ -361,6 +370,7 @@ const Query = {
     }
 
     const response = attachAccessState(row, canViewSuperiorDetails);
+    await setSystemAuditLog({ eventType: 'PATIENT_RECORD_ACCESS', actorId: user.id, actorType: 'Staff', targetId: Number(args.userId), action: 'VIEW_PATIENT_HEADER', details: JSON.stringify({ masked: Boolean(response?.access_denied) }), changedBy: 'Medical' });
     if (response?.access_denied) {
       const auditTs = new Date().toISOString();
       logger.warn(
@@ -383,11 +393,32 @@ const Query = {
   },
 
   searchPatients: async (_, args, { user, res }) => {
+    const searchPermissionLabels = [
+      permit.permissions.profile_allow_view,
+      permit.permissions.emr_allow_view,
+      permit.permissions.consultation_allow_view,
+      permit.permissions.appointment_allow_view_records,
+      permit.permissions.inventory_allow_manage_requests,
+      permit.permissions.document_allow_view,
+      permit.permissions.notification_allow_send_to_patients,
+    ];
+    const staffBranch = await permit.getStaffBranch(user.id);
+    const requestedBranch = args.branch || staffBranch;
+    if (staffBranch !== 'Both' && requestedBranch !== staffBranch) {
+      throwGraphQLError(res).message("Unauthorized branch access").status(401).throw();
+    }
+    if (requestedBranch === 'Both' && !(await permit.isMedicalAdmin(user.id))) {
+      const grants = await permit.getMedicalpermits(user.id);
+      const hasGlobalSearchGrant = grants.some((grant) =>
+        searchPermissionLabels.includes(grant.label) && grant.branch === 'Both'
+      );
+      if (!hasGlobalSearchGrant) {
+        throwGraphQLError(res).message("Unauthorized branch access").status(401).throw();
+      }
+    }
     const isPermitted = await permit.isMedicalPermittedLocationBasedMulti(user.id, 
-      [
-        permit.permissions.emr_allow_view, permit.permissions.appointment_allow_view_records, permit.permissions.notification_allow_send_to_patients
-      ] 
-      , args.branch);
+      searchPermissionLabels,
+      requestedBranch);
     if (!isPermitted) {
       logger.warn(`Unauthorized search attempt by user ID ${user.id}`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -395,7 +426,8 @@ const Query = {
 
     if (!args.searchTerm || args.searchTerm.trim().length < 2) return [];
 
-    const rows = await Wrapper._searchPatients(_, { ...args }, { user, res });
+    const rows = await Wrapper._searchPatients(_, { ...args, branch: requestedBranch }, { user, res });
+    await setSystemAuditLog({ eventType: 'PATIENT_SEARCH', actorId: user.id, actorType: 'Staff', targetId: null, action: 'SEARCH_PATIENTS', details: JSON.stringify({ branch: requestedBranch, resultCount: rows.length }), changedBy: 'Medical' });
     const { permitted: canViewSuperiorDetails } = await permit.isMedicalPermitted(
       user.id,
       permit.permissions.privileged_to_perform_on_superior

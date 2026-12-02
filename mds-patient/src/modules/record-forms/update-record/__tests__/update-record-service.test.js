@@ -1,5 +1,5 @@
 import { axiosRequest } from '../../../../packages-core-adapter';
-import { createImmunizationProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
+import { createImmunizationProfile, createMedicationProfile, createOralApplianceProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
 import { changeUpdateVisionField, getUpdateVisionFields, updateVisionGradesValid } from '../update-vision';
 
 test.each(['StudentProfile', 'EmployeeProfile'])('preserves both sets of visual acuity grades for %s', async (__typename) => {
@@ -41,6 +41,18 @@ test('keeps structured visual acuity metadata out of editable notes', async () =
   expect(withNotes.visualAcuityNotes).toBe('Patient note');
   const plain = await mapRevisionDataToFormData({ visualAcuityProfile: { acuity: { left_eye: '150', right_eye: '300', notes: 'Eye strain' } } });
   expect(plain.visualAcuityNotes).toBe('Eye strain');
+});
+
+test('omits medication notes when the patient reports no medications', async () => {
+  const request = jest.fn().mockResolvedValue({ createMedicationProfile: {} });
+  await createMedicationProfile({ hasMedications: 'no', medicationNotes: 'notes entered earlier' }, request);
+  expect(request.mock.calls[0][1].input).toEqual({ medications: [], notes: null });
+});
+
+test('keeps medication notes when at least one medication is selected', async () => {
+  const request = jest.fn().mockResolvedValue({ createMedicationProfile: {} });
+  await createMedicationProfile({ hasMedications: 'yes', selectedMedications: { 12: true }, medicationNotes: 'Take with food' }, request);
+  expect(request.mock.calls[0][1].input).toMatchObject({ medications: [{ medicineId: 12 }], notes: 'Take with food' });
 });
 import fs from 'fs';
 import path from 'path';
@@ -246,4 +258,22 @@ it('stops before record writes when a saved photo is unavailable', async () => {
   await expect(submitDentalUpdate({ upperTeethPhoto: { id: 'missing-photo' } })).rejects.toThrow('Please upload both teeth photos again');
   expect(axiosRequest.post).not.toHaveBeenCalled();
   expect(axiosRequest.mock.calls.every(([config]) => config.method === 'GET')).toBe(true);
+});
+
+
+test('round-trips multiple appliances and notes through a revision', async () => {
+  const appliances = [
+    { tagId: '6', status: 'Active', dateIssued: '2026-01-02', arch: 'Upper' },
+    { tagId: '7', status: 'Active', dateIssued: '2026-02-03', arch: 'Lower' },
+  ];
+  const request = jest.fn().mockResolvedValue({ createOralApplianceProfile: {} });
+  await createOralApplianceProfile({ oralAppliances: appliances, oralApplianceNotes: 'Synthetic note' }, request);
+  const { input } = request.mock.calls[0][1];
+  expect(input.appliances).toEqual(appliances);
+  const restored = await mapRevisionDataToFormData({ oralApplianceProfile: input });
+  expect(restored.oralAppliances).toEqual(appliances);
+  expect(restored.hasOralAppliances).toBe(true);
+  expect(restored.oralApplianceNotes).toBe('Synthetic note');
+  const legacy = await mapRevisionDataToFormData({ oralApplianceProfile: { appliances: [], otherDescription: 'Older custom appliance' } });
+  expect(legacy.hasOralAppliances).toBe(true);
 });

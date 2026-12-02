@@ -10,6 +10,22 @@ const db = require("../../../../config/query.js");
 dotenv.config({ path: path.resolve(__dirname, "../../env") });
 const logger = require("../../../../utils/logger.js");
 const { get } = require("http");
+
+const createAuditedRecordTicket = async ({ _, input, user, res }) => {
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    const ticket = await Wrapper.Mutation._PersonalRecordLog(_, { client, userId: user.id, input }, { user, res });
+    await db.setSystemAuditLog({ client, eventType: 'RECORD_REQUEST', actorId: user.id, actorType: 'Patient', targetId: user.id, action: 'CREATE_PERSONAL_RECORD_UPDATE', details: JSON.stringify({ ticketId: ticket?.id || null }), changedBy: 'Patient' });
+    await client.query('COMMIT');
+    return ticket;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+};
 // creating of updateTicket
 // In-progress do expire after nth time
 // Unless if the user is unverified where the first ticket never expires
@@ -54,6 +70,13 @@ const Query = {
     // Queries UserCredentials directly — reliable for all users including unverified
     const email = await db.findEmailByUserId(user.id);
     return email || null;
+  },
+
+  getMyPatientType: async (_, __, { user, res }) => {
+    if (!user) {
+      throwGraphQLError(res).message("Unauthorized").status(401).throw();
+    }
+    return await db.getUserPatientType(user.id);
   },
 };
 
@@ -117,6 +140,7 @@ const Mutation = {
       }
       
       const identifierResult = await Wrapper.Mutation._UserBranchIdentifier(_, { client, userId: user.id, input }, { user, res });
+      await db.setSystemAuditLog({ client, eventType: 'RECORD_REQUEST', actorId: user.id, actorType: 'Patient', targetId: user.id, action: isRevision ? 'SUBMIT_INITIAL_RECORD_REVISION' : 'CREATE_INITIAL_RECORD', details: JSON.stringify({ ticketId: updateResult.id || null, branch: input.branch || null }), changedBy: 'Patient' });
       await client.query("COMMIT");
       return { ...identifierResult, ...updateResult };
     } catch (error) {
@@ -145,7 +169,7 @@ const Mutation = {
     if (latest?.status === "Revision" || latest?.status === "RevisionSubmitted"){
       throwGraphQLError(res).message("Revision still pending. Please complete the revision before creating a new update.").status(400).throw();
     }
-    return await Wrapper.Mutation._PersonalRecordLog(_, { userId: user.id, input }, { user, res });
+    return await createAuditedRecordTicket({ _, input, user, res });
   },
   
   updatePatientPersonalRecordLog: async (_, { input }, { user, res }) => {
@@ -159,7 +183,7 @@ const Mutation = {
     if (latest?.status === "Revision" || latest?.status === "RevisionSubmitted"){
       throwGraphQLError(res).message("Revision still pending. Please complete the revision before creating a new update.").status(400).throw();
     }
-    return await Wrapper.Mutation._PersonalRecordLog(_, { userId: user.id, input }, { user, res });
+    return await createAuditedRecordTicket({ _, input, user, res });
   },
   
   cancelPersonalRecordLog: async (_, __, { user, res }) => {

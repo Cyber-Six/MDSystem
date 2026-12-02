@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Input, Select, Textarea, AccordionSection } from './form-elements';
 import { fetchAllDentalCatalogs } from './dental-history-service';
 import { useBanner } from '../../../context/use-banner.js';
+import useCatalogSearch from '../use-catalog-search';
+import { searchOralApplianceCatalog, createOralApplianceCatalog } from '@core/services/emr-service';
 
 const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {} }) => {
   const { clearAllBanners } = useBanner();
@@ -12,6 +14,16 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
     isLoading: true,
     error: null
   });
+  const [applianceError, setApplianceError] = useState('');
+  const applianceSearch = useCatalogSearch({ catalog: catalogs.oralAppliances, searchFn: searchOralApplianceCatalog, createFn: createOralApplianceCatalog, onItemSelected: item => onCatalogItemSelected('oralAppliances', item) });
+  const applianceOptions = [...catalogs.oralAppliances, ...applianceSearch.dynamicItems.filter(item => !catalogs.oralAppliances.some(entry => String(entry.id) === String(item.id)))];
+  const selectAppliance = item => {
+    if (!item) { setApplianceError('Unable to add the appliance. Please try again.'); return; }
+    setApplianceError('');
+    if (!(formData.oralAppliances || []).some(entry => String(entry.tagId) === String(item.id))) {
+      handleInputChange('oralAppliances', [...(formData.oralAppliances || []), { tagId: item.id, status: 'Active', dateIssued: new Date().toISOString().slice(0, 10), arch: 'None' }]);
+    }
+  };
   const hasDentalProcedures = formData.hasDentalProcedures ?? (formData.dentalProcedures?.length > 0 ? true : null);
 
   // Fetch catalogs on mount
@@ -157,103 +169,39 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
           isOpen={activeAccordion === 'appliances'}
           onToggle={toggleAccordion}
         >
-          <div className="space-y-4">
-            <div className="flex items-center gap-6">
-              <p className="text-sm text-secondary-700 dark:text-neutral-300 mr-4">Do you use any intra-oral appliances?</p>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="hasOralAppliances"
-                  checked={formData.hasOralAppliances === true}
-                  onChange={() => onChange({
-                    ...formData,
-                    hasOralAppliances: true,
-                    oralAppliances: formData.oralAppliances?.length
-                      ? formData.oralAppliances
-                      : [{ tagId: '', status: '', dateIssued: '', arch: 'Both' }]
-                  })}
-                  className="w-4 h-4 text-primary-500 focus:ring-primary-500"
-                />
-                <span className="text-sm text-secondary-700 dark:text-neutral-300">Yes</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="hasOralAppliances"
-                  checked={formData.hasOralAppliances === false}
-                  onChange={() => onChange({ ...formData, hasOralAppliances: false, oralAppliances: [] })}
-                  className="w-4 h-4 text-primary-500 focus:ring-primary-500"
-                />
-                <span className="text-sm text-secondary-700 dark:text-neutral-300">No</span>
-              </label>
-            </div>
-
-            {formData.hasOralAppliances === true && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {catalogs.isLoading ? (
-                  <div className="flex flex-col gap-1">
-                    <label className="text-sm font-medium text-secondary-700 dark:text-neutral-300">Appliance Type *</label>
-                    <p className="text-sm text-secondary-500 dark:text-neutral-400 italic">Loading appliances...</p>
-                  </div>
-                ) : catalogs.oralAppliances.length > 0 ? (
-                  <Select
-                    label="Appliance Type *"
-                    required
-                    options={catalogs.oralAppliances.map(a => ({ value: a.id, label: a.name }))}
-                    value={formData.oralAppliances?.[0]?.tagId || ''}
-                    onChange={(e) => {
-                      const entry = { ...(formData.oralAppliances?.[0] || {}), tagId: e.target.value };
-                      handleInputChange('oralAppliances', [entry]);
-                    }}
-                  />
-                ) : (
-                  <div className="flex flex-col gap-1">
-                    <label className="text-sm font-medium text-secondary-700 dark:text-neutral-300">Appliance Type *</label>
-                    <p className="text-sm text-amber-600 p-3 bg-amber-50 rounded-lg border border-amber-200">
-                      Appliance catalog unavailable. Please try again later.
-                    </p>
-                  </div>
-                )}
-                <Select
-                  label="Location *"
-                  required
-                  options={[
-                    { value: 'Upper', label: 'Upper' },
-                    { value: 'Lower', label: 'Lower' },
-                    { value: 'Both', label: 'Both' }
-                  ]}
-                  value={formData.oralAppliances?.[0]?.arch || 'Both'}
-                  onChange={(e) => {
-                    const entry = { ...(formData.oralAppliances?.[0] || {}), arch: e.target.value };
-                    handleInputChange('oralAppliances', [entry]);
-                  }}
-                />
-                <Select
-                  label="Status *"
-                  required
-                  options={[
-                    { value: 'Active', label: 'Active' },
-                    { value: 'Completed', label: 'Completed' },
-                    { value: 'Removed', label: 'Removed' }
-                  ]}
-                  value={formData.oralAppliances?.[0]?.status || ''}
-                  onChange={(e) => {
-                    const entry = { ...(formData.oralAppliances?.[0] || {}), status: e.target.value };
-                    handleInputChange('oralAppliances', [entry]);
-                  }}
-                />
-                <Input
-                  label="Date Issued *"
-                  type="date"
-                  required
-                  value={formData.oralAppliances?.[0]?.dateIssued || ''}
-                  onChange={(e) => {
-                    const entry = { ...(formData.oralAppliances?.[0] || {}), dateIssued: e.target.value };
-                    handleInputChange('oralAppliances', [entry]);
-                  }}
-                />
+          <div className="space-y-5">
+            <fieldset>
+              <legend className="form-label">ARE YOU WEARING ANY INTRA-ORAL APPLIANCE (e.g. braces, dentures, etc.) <span className="text-error-500">*</span></legend>
+              <div className="flex gap-4 mt-2 ml-6">
+                {[true, false].map(value => <label key={String(value)} className="flex items-center cursor-pointer">
+                  <input type="radio" name="hasOralAppliances" checked={formData.hasOralAppliances === value} onChange={() => onChange({ ...formData, hasOralAppliances: value, ...(value ? {} : { oralAppliances: [], oralApplianceNotes: '', oralApplianceOtherDescription: '', oralApplianceOtherArch: 'None' }) })} className="form-checkbox" />
+                  <span className="ml-2 text-secondary-700">{value ? 'Yes' : 'No'}</span>
+                </label>)}
               </div>
-            )}
+            </fieldset>
+            {formData.hasOralAppliances === true && <div>
+              <p className="form-label mb-3">IF YES, KINDLY CHECK BELOW</p>
+              {catalogs.isLoading ? <p className="text-sm">Loading appliances...</p> : applianceOptions.length === 0 ? <p className="text-sm text-amber-600">Appliance catalog unavailable. Please try again later.</p> :
+                <div className="dental-option-grid ml-2" role="group" aria-label="Intra-oral appliance types">
+                  {applianceOptions.map(appliance => {
+                    const selected = (formData.oralAppliances || []).find(entry => String(entry.tagId) === String(appliance.id));
+                    return <div key={appliance.id} className={'dental-option-card' + (selected ? ' is-selected' : '')}>
+                      <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!selected} onChange={event => event.target.checked ? selectAppliance(appliance) : handleInputChange('oralAppliances', (formData.oralAppliances || []).filter(entry => String(entry.tagId) !== String(appliance.id)))} /><span className="text-sm">{appliance.name}</span></label>
+                      {selected && <div className="dental-option-details flex flex-wrap gap-x-3">{['Upper', 'Lower', 'Both'].map(loc => <label key={loc} className="flex items-center text-sm"><input type="radio" name={'update-appliance-arch-' + appliance.id} checked={selected.arch === loc} onChange={() => handleInputChange('oralAppliances', formData.oralAppliances.map(entry => String(entry.tagId) === String(appliance.id) ? { ...entry, arch: loc } : entry))} className="form-checkbox" /><span className="ml-1 text-secondary-700">{loc}</span></label>)}</div>}
+                    </div>;
+                  })}
+                </div>}
+              <div className="mt-4" ref={applianceSearch.wrapperRef}>
+                <label htmlFor="update-appliance-search" className="block text-sm font-medium mb-2">Other appliances (search or add)</label>
+                <input id="update-appliance-search" className="form-input w-full" value={applianceSearch.input} placeholder="Type at least 3 characters" onFocus={() => applianceSearch.setFocused(true)} onChange={event => { setApplianceError(''); applianceSearch.handleInputChange(event.target.value); }} />
+                {applianceSearch.focused && applianceSearch.input.trim().length >= 3 && <div className="mt-2 rounded-lg border border-neutral-300 dark:border-neutral-600 p-2">
+                  {applianceSearch.suggestions.map(item => <button key={item.id} type="button" className="block w-full rounded px-3 py-2 text-left hover:bg-neutral-100 dark:hover:bg-neutral-700" onMouseDown={event => event.preventDefault()} onClick={() => selectAppliance(applianceSearch.selectItem(item))}>{item.name}</button>)}
+                  <button type="button" disabled={applianceSearch.creating || applianceSearch.searching || applianceSearch.hasExactMatch} className="block w-full px-3 py-2 text-left text-sm font-semibold text-primary-600 dark:text-primary-400 disabled:opacity-50" onMouseDown={event => event.preventDefault()} onClick={async () => selectAppliance(await applianceSearch.createItem(applianceSearch.input))}>{applianceSearch.creating ? 'Adding?' : applianceSearch.searching ? 'Checking for existing options?' : applianceSearch.hasExactMatch ? 'Already in the list. Select the matching option.' : '+ Add "' + applianceSearch.input.trim() + '" as a new appliance'}</button>
+                </div>}
+                {applianceError && <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{applianceError}</p>}
+              </div>
+              <div className="mt-4"><Input label="Appliance notes" placeholder="Enter any additional details..." value={formData.oralApplianceNotes || ''} onChange={event => handleInputChange('oralApplianceNotes', event.target.value)} /></div>
+            </div>}
           </div>
         </AccordionSection>
 

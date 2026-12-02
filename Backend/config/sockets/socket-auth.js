@@ -37,8 +37,12 @@ function createAuthMiddleware() {
   return async (socket, next) => {
     try {
       const decoded = await authorizeSocket(socket);
+      // Socket.IO initializes `data`, but keeping the middleware defensive also
+      // supports lightweight socket adapters and unit-test doubles.
+      socket.data ||= {};
       socket.userId = String(decoded.id);
       socket.userRole = decoded.role;
+      if (!socket.data) socket.data = {};
       socket.data.userId = String(decoded.id);
       socket.data.userRole = decoded.role;
       socket.sessionId = decoded.sid || null;

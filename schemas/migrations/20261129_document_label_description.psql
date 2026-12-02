@@ -1,0 +1,3 @@
+BEGIN;
+ALTER TABLE "rawDocumentTag" ADD COLUMN IF NOT EXISTS description text;
+COMMIT;

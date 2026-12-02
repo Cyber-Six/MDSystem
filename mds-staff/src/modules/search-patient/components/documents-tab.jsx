@@ -3,7 +3,6 @@ import PatientSectionCard from './section-card';
 import UnderlineTabs from '../../../components/ui/UnderlineTabs';
 import {
   getRequiredDocuments,
-  createCustomDocumentRequest,
   getGeneratedDocuments,
   downloadGeneratedDocumentBlob,
   viewGeneratedDocumentBlob,
@@ -167,11 +166,6 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   const [activeSubTab, setActiveSubTab] = useState('non-generated');
   const [filter, setFilter] = useState(canManageDocuments ? 'Missing' : 'Recorded');
   const [notes, setNotes] = useState({});
-  const [showCustomRequest, setShowCustomRequest] = useState(false);
-  const [customLabel, setCustomLabel] = useState('');
-  const [customNotes, setCustomNotes] = useState('');
-  const [creatingCustom, setCreatingCustom] = useState(false);
-  const [customError, setCustomError] = useState('');
   const [generatedDocuments, setGeneratedDocuments] = useState([]);
   const [generatedLoading, setGeneratedLoading] = useState(false);
   const [generatedError, setGeneratedError] = useState('');
@@ -275,25 +269,6 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
       setError(err.message || 'Failed to request document');
     } finally {
       setRequesting(null);
-    }
-  };
-
-  const handleCustomRequest = async (event) => {
-    event.preventDefault();
-    if (!canManageDocuments || creatingCustom || !patientId) return;
-    setCreatingCustom(true);
-    setCustomError('');
-    try {
-      await createCustomDocumentRequest(patientId, customLabel.trim(), customNotes.trim() || null);
-      setCustomLabel('');
-      setCustomNotes('');
-      setShowCustomRequest(false);
-      setFilter('Requested');
-      await loadDocuments();
-    } catch (err) {
-      setCustomError(err.response?.data?.message || err.message || 'Failed to create document request');
-    } finally {
-      setCreatingCustom(false);
     }
   };
 
@@ -717,33 +692,6 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
         </>
       ) : (
         <>
-      {canManageDocuments && (
-        <div className="mb-4">
-          <button type="button" onClick={() => { setShowCustomRequest(!showCustomRequest); setCustomError(''); }}
-            aria-expanded={showCustomRequest} className="px-3 py-2 text-sm font-medium text-primary-700 dark:text-primary-300 bg-primary-50 dark:bg-primary-900/20 rounded hover:bg-primary-100 dark:hover:bg-primary-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
-            {showCustomRequest ? 'Close new document request' : 'Add and request a document'}
-          </button>
-          {showCustomRequest && (
-            <form onSubmit={handleCustomRequest} className="mt-3 space-y-3 rounded border border-neutral-200 dark:border-neutral-700 p-4">
-              <p className="text-sm text-secondary-600 dark:text-neutral-300">Create a reusable document label and request a file from this patient.</p>
-              <div>
-                <label htmlFor="custom-document-label" className="block text-sm font-medium text-secondary-800 dark:text-neutral-200">Document label</label>
-                <input id="custom-document-label" value={customLabel} onChange={e => setCustomLabel(e.target.value)} required maxLength={250}
-                  className="mt-1 w-full rounded border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 px-3 py-2 text-sm text-secondary-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500" placeholder="e.g. Laboratory results" />
-              </div>
-              <div>
-                <label htmlFor="custom-document-notes" className="block text-sm font-medium text-secondary-800 dark:text-neutral-200">Instructions for the patient (optional)</label>
-                <textarea id="custom-document-notes" value={customNotes} onChange={e => setCustomNotes(e.target.value)} maxLength={2000} rows={2}
-                  className="mt-1 w-full rounded border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 px-3 py-2 text-sm text-secondary-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500" />
-              </div>
-              {customError && <p role="alert" className="text-sm text-error-700 dark:text-error-400">{customError}</p>}
-              <button type="submit" disabled={creatingCustom || !customLabel.trim()} className="rounded bg-primary-500 px-3 py-2 text-sm font-medium text-white hover:bg-primary-600 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
-                {creatingCustom ? 'Creating request…' : 'Create and request'}
-              </button>
-            </form>
-          )}
-        </div>
-      )}
       {/* Summary Stats */}
       <div className="flex gap-4 mb-4 pb-3 border-b border-neutral-100 dark:border-neutral-700/60">
         <div className="text-center">
@@ -838,6 +786,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                           <p className="text-sm font-medium text-secondary-800 dark:text-white truncate">
                             {doc.label} <span className="text-neutral-500 dark:text-neutral-400">({idx + 1})</span>
                           </p>
+                          {doc.description && <p className="mt-0.5 text-xs text-secondary-500 dark:text-neutral-400">{doc.description}</p>}
                         </div>
                       </div>
                       <StatusBadge status="Archived" />
@@ -905,6 +854,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                       <p className="text-sm font-medium text-secondary-800 dark:text-white truncate">
                         {doc.label}
                       </p>
+                      {doc.description && <p className="mt-0.5 text-xs text-secondary-500 dark:text-neutral-400">{doc.description}</p>}
                     </div>
                   </div>
                   <StatusBadge status={status} />

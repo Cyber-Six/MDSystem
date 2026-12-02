@@ -36,11 +36,13 @@ const AGE_GROUP_COLUMNS = Object.freeze([
   // excluded from CSV/Excel totals, so exports disagreed with the dashboard.
   { key: '31to40', label: '31–40', filterValue: '31–40', aliases: ['31-40', '31–40', '31 to 40'] },
   { key: '41plus', label: '41+', filterValue: '41+', aliases: ['41+', '41plus', '41 and above'] },
+  { key: 'unknown', label: 'Unknown age', filterValue: 'Unknown', aliases: ['unknown'] },
 ]);
 
 const SEX_COLUMNS = Object.freeze([
   { key: 'male', label: 'Male', filterValue: 'Male' },
   { key: 'female', label: 'Female', filterValue: 'Female' },
+  { key: 'unknown', label: 'Unknown sex', filterValue: 'Unknown' },
 ]);
 
 const CELL_COLUMN_KEYS = Object.freeze(
@@ -175,7 +177,8 @@ const TAB_CONFIG = Object.freeze([
 ]);
 
 function csvEscape(value) {
-  const text = value === undefined || value === null ? '' : String(value);
+  let text = value === undefined || value === null ? '' : String(value);
+  if (/^[\s\u0000-\u001f]*[=+@\-]/.test(text)) text = `'${text}`;
   if (text.includes(',') || text.includes('"') || text.includes('\n')) {
     return `"${text.replace(/"/g, '""')}"`;
   }
@@ -310,10 +313,12 @@ function buildRowCellTemplate() {
 function computeRowTotals(row) {
   const totalMale = sumFinite(AGE_GROUP_COLUMNS.map((age) => row.cells[`${age.key}_male`]));
   const totalFemale = sumFinite(AGE_GROUP_COLUMNS.map((age) => row.cells[`${age.key}_female`]));
+  const totalUnknown = sumFinite(AGE_GROUP_COLUMNS.map((age) => row.cells[`${age.key}_unknown`]));
   return {
     totalMale,
     totalFemale,
-    grandTotal: totalMale + totalFemale,
+    totalUnknown,
+    grandTotal: totalMale + totalFemale + totalUnknown,
   };
 }
 
@@ -597,6 +602,7 @@ async function buildMatrixData(meta = {}, requestedDataTypes = []) {
 
   const groupedRows = new Map();
   const flatRecords = new Map();
+  const analyticsFailures = new Set();
   for (const sheet of sheetConfig) {
     flatRecords.set(sheet.name, []);
   }
@@ -609,7 +615,10 @@ async function buildMatrixData(meta = {}, requestedDataTypes = []) {
   const recordBatch = (batch, metricKeys, department, age, sex) => {
     for (const metricKey of metricKeys) {
       const wrapped = batch[metricKey];
-      if (!wrapped || !wrapped.success || !wrapped.data) continue;
+      if (!wrapped || !wrapped.success || !wrapped.data) {
+        analyticsFailures.add(metricKey);
+        continue;
+      }
 
       const sheetName = metricLookup[metricKey];
       if (!sheetName) continue;
@@ -694,6 +703,9 @@ async function buildMatrixData(meta = {}, requestedDataTypes = []) {
             state.endDate,
             options
           );
+          for (const metricKey of cellMetrics) {
+            if (!batch[metricKey]?.success) analyticsFailures.add(metricKey);
+          }
           recordBatch(batch, cellMetrics, department, age, sex);
         }
       }
@@ -709,6 +721,9 @@ async function buildMatrixData(meta = {}, requestedDataTypes = []) {
       state.endDate,
       state.groupBy ? { groupBy: state.groupBy } : {}
     );
+    for (const metricKey of independentMetrics) {
+      if (!batch[metricKey]?.success) analyticsFailures.add(metricKey);
+    }
     recordBatch(batch, independentMetrics, independentBucket, null, null);
   }
 
@@ -748,6 +763,7 @@ async function buildMatrixData(meta = {}, requestedDataTypes = []) {
   return {
     state,
     sheetConfig,
+    analyticsFailures: [...analyticsFailures],
     structured,
     flatRecords,
     summaryRows: buildSummaryRows(structured, sheetConfig, state),
@@ -823,6 +839,7 @@ function buildColumnLayout(state) {
       totalColumns.push(
         { key: 'totalMale', type: 'total', title: 'Total Male', width: WIDTHS.total },
         { key: 'totalFemale', type: 'total', title: 'Total Female', width: WIDTHS.total },
+        { key: 'totalUnknown', type: 'total', title: 'Unknown Sex', width: WIDTHS.total },
         { key: 'grandTotal', type: 'total', title: 'Grand Total', width: WIDTHS.total, isGrand: true }
       );
     } else {
@@ -830,9 +847,9 @@ function buildColumnLayout(state) {
     }
   } else {
     totalColumns.push({
-      key: state.sex.key === 'male' ? 'totalMale' : 'totalFemale',
+      key: state.sex.key === 'male' ? 'totalMale' : state.sex.key === 'female' ? 'totalFemale' : 'totalUnknown',
       type: 'total',
-      title: state.sex.key === 'male' ? 'Total Male' : 'Total Female',
+      title: state.sex.label,
       width: WIDTHS.total,
     });
   }
@@ -1128,6 +1145,7 @@ function readValueFromRowByLayout(row, column, state) {
   if (column.type === 'total') {
     if (column.key === 'totalMale') return row.totalMale;
     if (column.key === 'totalFemale') return row.totalFemale;
+    if (column.key === 'totalUnknown') return row.totalUnknown;
     return row.grandTotal;
   }
 
@@ -1466,6 +1484,7 @@ function buildWideColumnOrder(layout) {
     .map((column) => {
       if (column.key === 'totalMale') return 'total_male';
       if (column.key === 'totalFemale') return 'total_female';
+      if (column.key === 'totalUnknown') return 'total_unknown';
       if (column.key === 'grandTotal') return 'grand_total';
       return column.key;
     });
@@ -1479,6 +1498,7 @@ function wideValueFromRow(row, key, state) {
 
   if (key === 'total_male') return row.totalMale;
   if (key === 'total_female') return row.totalFemale;
+  if (key === 'total_unknown') return row.totalUnknown;
   if (key === 'grand_total') return row.grandTotal;
 
   return row.cells[key];
@@ -1622,7 +1642,7 @@ async function generateMatrixCsvFiles(meta = {}, requestedDataTypes = []) {
     endDate: state.endDate,
     branch: state.branch,
   });
-
+  files.analyticsFailures = data.analyticsFailures;
   return files;
 }
 

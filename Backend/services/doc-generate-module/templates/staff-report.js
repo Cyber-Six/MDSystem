@@ -258,7 +258,12 @@ class StaffReportTemplate extends BaseTemplate {
       }
 
       // ── Chart ──────────────────────────────────────────
-      try {
+      if (section.chartType === 'table') {
+        this.doc
+          .fontSize(pdf.FONT_SIZES.small)
+          .fillColor(pdf.COLORS.secondary)
+          .text('No chart is shown because these measures use different units.', { align: 'center' });
+      } else try {
         let chartBuffer;
         const chartOptions = {
           width: 420,

@@ -41,6 +41,7 @@ export default function SearchPatientView() {
   const [focusedIdx, setFocusedIdx] = useState(-1);
   const inputRef = useRef(null);
   const listRef  = useRef(null);
+  const searchRequestIdRef = useRef(0);
 
   const selectedIdentities = null;
 
@@ -125,6 +126,7 @@ export default function SearchPatientView() {
     }
 
     // Show loader immediately while waiting for debounce
+    const requestId = ++searchRequestIdRef.current;
     setIsLoading(true);
     setHasFired(true);
     setError(null);
@@ -133,16 +135,21 @@ export default function SearchPatientView() {
     const timer = setTimeout(async () => {
       try {
         const data = await searchPatients(trimmed, 15, enforcedBranch, selectedIdentities, true);
+        if (requestId !== searchRequestIdRef.current) return;
         setResults(data);
       } catch (err) {
+        if (requestId !== searchRequestIdRef.current) return;
         setError(err.message || 'Search failed');
         setResults([]);
       } finally {
-        setIsLoading(false);
+        if (requestId === searchRequestIdRef.current) setIsLoading(false);
       }
     }, SEARCH_DEBOUNCE_MS);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      searchRequestIdRef.current += 1;
+    };
   }, [searchTerm, selectedIdentities, permissionsLoading, authError, enforcedBranch]);
 
   // Backend now receives identity filters directly; keep result set as-is.

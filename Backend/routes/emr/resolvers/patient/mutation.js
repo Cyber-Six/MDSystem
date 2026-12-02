@@ -242,7 +242,10 @@ const Mutation = {
   createOralApplianceCatalogs: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, {}, { user, res });
     const isVerified = await db.isUserValidated(user.id);
-    if (isVerified || record) assertActiveUpdateTicket(record, res, "Dental");
+    // An unverified patient can be starting over after an earlier closed ticket.
+    // Such a ticket is history, not the editable ticket for this initial form.
+    const closedInitialTicket = !isVerified && (!record || ['Cancelled', 'Expired', 'Rejected', 'Approved', 'Completed'].includes(record.status));
+    if (!closedInitialTicket) assertActiveUpdateTicket(record, res, "Dental");
 
     const result = await Wrapper._OralApplianceCatalogs(_, args, { user, res });
     return result;

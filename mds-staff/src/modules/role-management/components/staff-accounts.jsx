@@ -8,7 +8,7 @@ import { formatBranchLabel } from '../../../utils/branch-utils';
 
 /**
  * Staff Accounts Component
- * Loads .mds@tip.edu.ph accounts from the API.
+ * Loads staff accounts from the API.
  * Pending = no IS_STAFF role, Active = identity Medical, Suspended = identity Employee + has IS_STAFF.
  */
 
@@ -36,6 +36,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
   const [mdsOnly, setMdsOnly] = useState(false);
   const [nonMdsWarningUser, setNonMdsWarningUser] = useState(null);
   const searchTimeoutRef = useRef(null);
+  const searchSequenceRef = useRef(0);
 
   // Inline dropdown state for table cells
   const [openDropdown, setOpenDropdown] = useState(null); // { staffId, field: 'role'|'branch'|'status' }
@@ -105,25 +106,29 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
 
   // Debounced user search
   const handleAddSearch = useCallback((value, mdsFilter = mdsOnly) => {
+    const sequence = ++searchSequenceRef.current;
     setAddSearch(value);
     setAddSearchError(null);
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     if (value.trim().length < 2) {
       setAddSearchResults([]);
+      setAddSearching(false);
       return;
     }
     searchTimeoutRef.current = setTimeout(async () => {
       setAddSearching(true);
       try {
         const results = await searchUsers(value.trim(), mdsFilter);
-        setAddSearchResults(results);
+        if (sequence === searchSequenceRef.current) setAddSearchResults(results);
       } catch (err) {
-        setAddSearchError(err.message);
+        if (sequence === searchSequenceRef.current) setAddSearchError(err.message);
       } finally {
-        setAddSearching(false);
+        if (sequence === searchSequenceRef.current) setAddSearching(false);
       }
     }, 400);
   }, [mdsOnly]);
+
+  useEffect(() => () => { clearTimeout(searchTimeoutRef.current); searchSequenceRef.current += 1; }, []);
 
   // Re-trigger search when mdsOnly filter changes
   useEffect(() => {
@@ -153,13 +158,11 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
     setAddForm({ title: '', role: '', designation: 'Both', templateId: '' });
     setAddError(null);
     setMdsOnly(false);
-    try {
-      const t = await fetchTemplates();
-      setTemplates(t);
-    } catch {
-      setTemplates([]);
+    if (!templates.length) {
+      try { setTemplates(await fetchTemplates()); }
+      catch (err) { setAddError(err.message || 'Unable to load role templates.'); }
     }
-  }, []);
+  }, [templates.length]);
 
   const handleAddStaff = useCallback(async () => {
     if (!selectedUser) return;
@@ -313,7 +316,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
           <p className="text-xs text-secondary-500 dark:text-neutral-400">
-            {staffList.length === 0 ? 'No .mds@tip.edu.ph accounts registered yet.' : 'No matching staff'}
+            {staffList.length === 0 ? 'No staff accounts registered yet.' : 'No matching staff'}
           </p>
         </div>
       ) : (

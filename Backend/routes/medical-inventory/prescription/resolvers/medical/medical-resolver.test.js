@@ -1,5 +1,5 @@
 jest.mock('../wrapper/wrapper', () => ({ Query: { _getAvailableMedicine: jest.fn(), _getPatientPrescriptions: jest.fn() }, Mutation: { _issuePrescription: jest.fn() } }));
-jest.mock('../../../../../services/authorization/permit', () => ({ permissions: { inventory_allow_prescribe: 'prescribe' }, isMedicalPermitted: jest.fn(), isMedicalPermittedPatientBased: jest.fn(), getAuthorizedInventoryLocations: jest.fn() }));
+jest.mock('../../../../../services/authorization/permit', () => ({ permissions: { inventory_allow_prescribe: 'prescribe', inventory_allow_dispense: 'dispense' }, isMedicalPermitted: jest.fn(), isMedicalPermittedPatientBased: jest.fn(), getAuthorizedInventoryLocations: jest.fn() }));
 jest.mock('../../../../../utils/logger', () => ({ warn: jest.fn() }));
 const wrapper = require('../wrapper/wrapper');
 const permit = require('../../../../../services/authorization/permit');
@@ -47,4 +47,12 @@ test('dispensing requires prescription clinic scope as well as patient permissio
   await expect(Mutation.issuePrescription(null, { input }, context)).rejects.toThrow('Unauthorized');
   expect(permit.getAuthorizedInventoryLocations).toHaveBeenCalledWith(9, 'prescribe');
   expect(wrapper.Mutation._issuePrescription).not.toHaveBeenCalled();
+});
+
+test('filling an approved medicine request requires the separate dispense permission', async () => {
+  const linkedRequest = { patientId: 3, requestId: 77, items: [{ batchId: 2, quantity: 1 }] };
+  wrapper.Mutation._issuePrescription.mockResolvedValueOnce({ id: 19 });
+  await expect(Mutation.issuePrescription(null, { input: linkedRequest }, context)).resolves.toEqual({ id: 19 });
+  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(9, 'dispense', 3, false);
+  expect(permit.getAuthorizedInventoryLocations).toHaveBeenCalledWith(9, 'dispense');
 });

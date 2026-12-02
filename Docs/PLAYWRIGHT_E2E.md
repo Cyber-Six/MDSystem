@@ -100,7 +100,7 @@ Deployment verification on 2026-10-13 confirmed five student submissions and the
 
 ### Patient-defined custom choices
 
-The separate `custom-choices` suite has four workflows: Student initial record, Employee initial record, Student update, and Employee update. It covers creating and reusing custom self/family conditions, vaccines, allergens, hospitalization conditions, operations, and medications. It also checks employee Other text, initial dental Other text/location, medical-background notes, navigation retention, companion-field validation, review, and authenticated saved-data readback. Existing registration coverage remains separate.
+The separate `custom-choices` suite has four workflows: Student initial record, Employee initial record, Student update, and Employee update. It covers creating and reusing custom self/family conditions, allergens, hospitalization conditions, operations, and medications. Vaccines are selected from the managed catalog; administrators add missing vaccines under Service Management. It also checks employee Other text, initial dental Other text/location, medical-background notes, navigation retention, companion-field validation, review, and authenticated saved-data readback. Existing registration coverage remains separate.
 
 In Git Bash, run all four workflows or one file:
 

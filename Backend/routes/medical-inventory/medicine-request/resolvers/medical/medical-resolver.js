@@ -5,7 +5,7 @@ const logger = require("../../../../../utils/logger.js");
 
 const { isConnectedAnywhere, emitToUserWithAck, notifyUser } = require("../../../../../config/sockets");
 const { enqueueNotificationEmail } = require("../../../../../services/email/emailservice.js");
-const { findEmailByUserId } = require("../../../../../config/query.js");
+const { findEmailByUserId, setSystemAuditLog } = require("../../../../../config/query.js");
 const { getPatientIdByRequestId } = require("../wrapper/helper.js");
 
 async function getRequestLocations(user, res, location) {
@@ -28,7 +28,7 @@ const Query = {
     const allowedLocations = await getRequestLocations(user, res);
     const patientId = await getPatientIdByRequestId(args.requestId, allowedLocations);
     if (patientId == null) return null;
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.inventory_allow_manage_requests, patientId, false);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.inventory_allow_manage_requests, patientId);
     if (!isPermitted) {
       logger.warn("Unauthorized medicine request view attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -38,13 +38,15 @@ const Query = {
 
   getMedicineRequests: async (_, args, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.inventory_allow_manage_requests, args.patientId, false);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.inventory_allow_manage_requests, args.patientId);
     if (!isPermitted) {
       logger.warn("Unauthorized medicine request view attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
     const allowedLocations = await getRequestLocations(user, res);
-    return await Wrapper.Query._getMedicineRequests(_, { ...args, allowedLocations }, { res });
+    const requests = await Wrapper.Query._getMedicineRequests(_, { ...args, allowedLocations }, { res }) || [];
+    await setSystemAuditLog({ eventType: 'PATIENT_RECORD_ACCESS', actorId: user.id, actorType: 'Staff', targetId: Number(args.patientId), action: 'VIEW_MEDICINE_REQUESTS', details: JSON.stringify({ section: 'medicine_requests', resultCount: requests.length, offset: args.offset || 0 }), changedBy: 'Medical' });
+    return requests;
   },
 
   getAllMedicineRequests: async (_, args, { user, res }) => {
@@ -57,10 +59,14 @@ const Query = {
 const Mutation = {
   setStatusMedicineRequest: async (_, { requestId, status, notes }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const allowedLocations = await getRequestLocations(user, res);
+    const permission = status === 'Approved'
+      ? permit.permissions.medicine_request_allow_approve
+      : permit.permissions.inventory_allow_manage_requests;
+    const allowedLocations = await permit.getAuthorizedInventoryLocations(user.id, permission);
+    if (!allowedLocations.length) throwGraphQLError(res).message("Unauthorized").status(401).throw();
     const patientId = await getPatientIdByRequestId(requestId, allowedLocations);
     if (patientId == null) throwGraphQLError(res).message("Medicine request not found").status(404).throw();
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.inventory_allow_manage_requests, patientId, false);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permission, patientId);
     if (!isPermitted) {
       logger.warn("Unauthorized medicine request status change attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();

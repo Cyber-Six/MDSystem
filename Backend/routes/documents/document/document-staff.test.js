@@ -8,7 +8,7 @@ jest.mock('../../../services/doc-generate-module/prescription-normalized.js', ()
 jest.mock('../../../services/doc-generate-module/medical-certificate-normalized.js', () => ({}));
 jest.mock('../../health-chat/resolvers/wrapper/helper.js', () => ({ formatMessage: jest.fn(async row => row) }));
 jest.mock('../../../config/sockets', () => ({ emitToRoom: jest.fn(), emitToAuthorizedHealthChatRoom: jest.fn(), notifyUser: jest.fn() }));
-jest.mock('../../../services/authorization/permit.js', () => ({ permissions: { document_allow_view: 'document_allow_view', document_allow_manage: 'document_allow_manage' }, isMedicalPermittedPatientBased: jest.fn(), isMedicalPermitted: jest.fn() }));
+jest.mock('../../../services/authorization/permit.js', () => ({ permissions: { document_allow_view: 'document_allow_view', document_allow_manage: 'document_allow_manage' }, isMedicalPermittedPatientBased: jest.fn(), isMedicalPermitted: jest.fn(), isMedicalAdmin: jest.fn() }));
 
 const db = require('../../../config/db.js');
 const permit = require('../../../services/authorization/permit.js');
@@ -17,7 +17,98 @@ const route = router.stack.find(layer => layer.route?.path === '/required').rout
 const handler = route.stack.at(-1).handle;
 const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn() });
 
+const catalogRoute = path => router.stack.find(layer => layer.route?.path === path).route.stack.at(-1).handle;
+const catalogHandler = (path, method) => router.stack.find(layer => layer.route?.path === path && layer.route.methods[method]).route.stack.at(-1).handle;
+
 beforeEach(() => jest.clearAllMocks());
+
+test.each([
+  ['post', '/service-catalogs/:kind', 'CREATE_SERVICE_CATALOG_ENTRY', [{}, { rows: [{ id: 10, label: 'Program' }] }, {}]],
+  ['put', '/service-catalogs/:kind/:id', 'UPDATE_SERVICE_CATALOG_ENTRY', [{}, { rows: [{ id: 10, label: 'Old' }] }, { rows: [{ id: 10, label: 'Program' }] }, {}]],
+  ['delete', '/service-catalogs/:kind/:id', 'DELETE_SERVICE_CATALOG_ENTRY', [{}, { rows: [{ id: 10, label: 'Old' }] }, {}]],
+  ['patch', '/service-catalogs/:kind/:id/status', 'UPDATE_SERVICE_CATALOG_STATUS', [{}, { rows: [{ id: 10, isValid: false }] }, { rows: [{ id: 10, isValid: true }] }, {}]],
+])('audits catalog %s in the same transaction', async (method, path, action, results) => {
+  const client = { query: jest.fn(), release: jest.fn() };
+  for (const result of results) client.query.mockResolvedValueOnce(result);
+  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
+  permit.isMedicalAdmin.mockResolvedValueOnce(true);
+  const req = { user: { id: 7 }, params: { kind: method === 'patch' ? 'allergens' : 'programs', id: '10' }, body: { name: 'Program', active: true } };
+  const res = response();
+  await catalogHandler(path, method)(req, res);
+  const audit = require('../../../config/query.js').setSystemAuditLog;
+  expect(audit).toHaveBeenCalledWith(expect.objectContaining({ client, actorId: 7, action, eventType: 'DOCUMENT_MANAGEMENT', details: expect.stringContaining(req.params.kind) }));
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+  expect(client.release).toHaveBeenCalled();
+});
+
+test('rolls back catalog creation when audit logging fails', async () => {
+  const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 10, label: 'Program' }] }).mockResolvedValueOnce({}), release: jest.fn() };
+  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
+  require('../../../config/query.js').setSystemAuditLog.mockRejectedValueOnce(new Error('audit unavailable'));
+  permit.isMedicalAdmin.mockResolvedValueOnce(true);
+  const res = response();
+  await catalogHandler('/service-catalogs/:kind', 'post')({ user: { id: 7 }, params: { kind: 'programs' }, body: { name: 'Program' } }, res);
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(res.status).toHaveBeenCalledWith(500);
+});
+
+test('does not audit or change a catalog when access is denied', async () => {
+  permit.isMedicalAdmin.mockResolvedValueOnce(false);
+  const res = response();
+  await catalogHandler('/service-catalogs/:kind/:id/status', 'patch')({ user: { id: 7 }, params: { kind: 'allergens', id: '10' }, body: { active: true } }, res);
+  expect(res.status).toHaveBeenCalledWith(403);
+  expect(require('../../../config/query.js').connect).not.toHaveBeenCalled();
+  expect(require('../../../config/query.js').setSystemAuditLog).not.toHaveBeenCalled();
+});
+
+test('rolls back catalog deletion blocked by a linked record', async () => {
+  const client = { query: jest.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(Object.assign(new Error('linked'), { code: '23503' })).mockResolvedValueOnce({}), release: jest.fn() };
+  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
+  permit.isMedicalAdmin.mockResolvedValueOnce(true);
+  const res = response();
+  await catalogHandler('/service-catalogs/:kind/:id', 'delete')({ user: { id: 7 }, params: { kind: 'allergens', id: '10' } }, res);
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(require('../../../config/query.js').setSystemAuditLog).not.toHaveBeenCalled();
+  expect(res.status).toHaveBeenCalledWith(409);
+});
+
+test('transfers allergen references transactionally and records an audit', async () => {
+  const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 1, compatibility: 'Food' }, { id: 2, compatibility: 'Food' }] }).mockResolvedValueOnce({ rowCount: 3 }).mockResolvedValueOnce({}), release: jest.fn() };
+  permit.isMedicalAdmin.mockResolvedValueOnce(true);
+  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
+  const res = response();
+  await catalogRoute('/service-catalogs/:kind/:id/transfer', 'post')({ user: { id: 7 }, params: { kind: 'allergens', id: '1' }, body: { targetId: '2' } }, res);
+  expect(client.query.mock.calls[2][0]).toContain('UPDATE "AllergyRecord"');
+  expect(client.query.mock.calls[2][1]).toEqual(['2', '1']);
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+  expect(res.json).toHaveBeenCalledWith({ success: true, transferred: 3 });
+});
+
+test('rejects incompatible allergen transfer and rolls back', async () => {
+  const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 1, compatibility: 'Food' }, { id: 2, compatibility: 'Drug' }] }).mockResolvedValueOnce({}), release: jest.fn() };
+  permit.isMedicalAdmin.mockResolvedValueOnce(true);
+  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
+  const res = response();
+  await catalogRoute('/service-catalogs/:kind/:id/transfer', 'post')({ user: { id: 7 }, params: { kind: 'allergens', id: '1' }, body: { targetId: '2' } }, res);
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(res.status).toHaveBeenCalledWith(409);
+});
+
+test('rejects unauthorized transfers and rolls back a failed write', async () => {
+  const transfer = catalogRoute('/service-catalogs/:kind/:id/transfer');
+  const req = { user: { id: 7 }, params: { kind: 'vaccines', id: '1' }, body: { targetId: '2' } };
+  const denied = response();
+  permit.isMedicalAdmin.mockResolvedValueOnce(false);
+  await transfer(req, denied);
+  expect(denied.status).toHaveBeenCalledWith(403);
+  const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 1 }, { id: 2 }] }).mockRejectedValueOnce(Object.assign(new Error('conflict'), { code: '23505' })).mockResolvedValueOnce({}), release: jest.fn() };
+  permit.isMedicalAdmin.mockResolvedValueOnce(true);
+  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
+  const res = response();
+  await transfer(req, res);
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(res.status).toHaveBeenCalledWith(409);
+});
 
 test('generated chat document linkage checks document ownership and attaches idempotently in one transaction', async () => {
   const client = { query: jest.fn(), release: jest.fn() };
@@ -59,6 +150,31 @@ test('retries do not emit duplicate document messages and cross-patient document
   expect(wrongOwner.query).toHaveBeenLastCalledWith('ROLLBACK');
 });
 
+test.each(['42703', '42P10'])('reports missing chat document database setup (%s)', async code => {
+  const client = { query: jest.fn(), release: jest.fn() };
+  db.connect.mockResolvedValue(client);
+  client.query.mockResolvedValueOnce({})
+    .mockResolvedValueOnce({ rows: [{ patientId: 5, medicalId: 3, documentPatientId: 5 }] })
+    .mockRejectedValueOnce(Object.assign(new Error('column "documentId" does not exist'), { code }))
+    .mockResolvedValueOnce({});
+  await expect(router.attachGeneratedDocumentToHealthChat({ chatId: 7, documentId: 99, patientId: 5, medicalId: 3 }))
+    .rejects.toMatchObject({ errorCode: 'HEALTH_CHAT_DOCUMENT_SETUP_REQUIRED', statusCode: 503 });
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+});
+
+test('keeps a committed attachment successful if live notification fails', async () => {
+  const client = { query: jest.fn(), release: jest.fn() };
+  db.connect.mockResolvedValue(client);
+  client.query.mockResolvedValueOnce({})
+    .mockResolvedValueOnce({ rows: [{ patientId: 5, medicalId: 3, documentPatientId: 5 }] })
+    .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 12, documentId: 99 }] })
+    .mockResolvedValueOnce({});
+  require('../../../config/sockets').notifyUser.mockRejectedValueOnce(new Error('notification unavailable'));
+  await expect(router.attachGeneratedDocumentToHealthChat({ chatId: 7, documentId: 99, patientId: 5, medicalId: 3 }))
+    .resolves.toEqual({ attached: true, alreadyAttached: false });
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+});
+
 test('requires a patient ID and document view permission', async () => {
   const res = response();
   await handler({ query: {}, user: { id: 3 } }, res);
@@ -80,8 +196,8 @@ test('returns current and archived submissions grouped under required document t
   await handler({ query: { patientId: '7' }, user: { id: 3 } }, res);
   expect(db.query).toHaveBeenCalledTimes(2);
   expect(res.json).toHaveBeenCalledWith({ success: true, documents: [
-    { id: 1, label: 'ID', isActive: true, submission: expect.objectContaining({ id: 6, status: 'Pending', recordedBy: { id: 4, name: 'Ada Lovelace' } }), archivedSubmissions: [expect.objectContaining({ id: 5, status: 'Archived' })], rejectedSubmissions: [] },
-    { id: 2, label: 'Photo', isActive: true, submission: null, archivedSubmissions: [], rejectedSubmissions: [] },
+    { id: 1, label: 'ID', description: undefined, isActive: true, submission: expect.objectContaining({ id: 6, status: 'Pending', recordedBy: { id: 4, name: 'Ada Lovelace' } }), archivedSubmissions: [expect.objectContaining({ id: 5, status: 'Archived' })], rejectedSubmissions: [] },
+    { id: 2, label: 'Photo', description: undefined, isActive: true, submission: null, archivedSubmissions: [], rejectedSubmissions: [] },
   ] });
 });
 
@@ -128,6 +244,7 @@ test('a new request after rejection creates a separate submission', async () => 
 });
 
 test('creates a shared label and request atomically, then notifies the selected patient', async () => {
+  permit.isMedicalAdmin.mockResolvedValue(true);
   permit.isMedicalPermittedPatientBased.mockResolvedValue(true);
   const client = { query: jest.fn(async sql => {
     if (sql.includes('SELECT id, "isActive"')) return { rows: [] };
@@ -140,7 +257,8 @@ test('creates a shared label and request atomically, then notifies the selected 
   notify.mockImplementation(async () => expect(client.query).toHaveBeenCalledWith('COMMIT'));
   const create = router.stack.find(layer => layer.route?.path === '/required/custom').route.stack.at(-1).handle;
   const res = response();
-  await create({ user: { id: 3 }, body: { patientId: 7, label: '  Lab   report  ', notes: ' Recent results ' } }, res);
+  await create({ user: { id: 3 }, body: { patientId: 7, label: '  Lab   report  ', description: 'Lab results', notes: ' Recent results ' } }, res);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "rawDocumentTag"'), ['Lab report', 'Lab results']);
   expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(3, 'document_allow_manage', 7);
   expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "patientRawDocument"'), [12, 7, 3, 'Recent results']);
   expect(res.status).toHaveBeenCalledWith(201);
@@ -153,19 +271,26 @@ test('rejects invalid, unauthorized, and duplicate custom labels without creatin
   const res = response();
   await create({ user: { id: 3 }, body: { patientId: 7, label: '   ' } }, res);
   expect(res.status).toHaveBeenLastCalledWith(400);
+  await create({ user: { id: 3 }, body: { patientId: 7, label: 'Lab report', description: '  ' } }, res);
+  expect(res.status).toHaveBeenLastCalledWith(400);
+  permit.isMedicalAdmin.mockResolvedValueOnce(false);
+  await create({ user: { id: 3 }, body: { patientId: 7, label: 'Lab report', description: 'Lab results' } }, res);
+  expect(res.status).toHaveBeenLastCalledWith(403);
+  permit.isMedicalAdmin.mockResolvedValue(true);
   permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(false);
-  await create({ user: { id: 3 }, body: { patientId: 7, label: 'Lab report' } }, res);
+  await create({ user: { id: 3 }, body: { patientId: 7, label: 'Lab report', description: 'Lab results' } }, res);
   expect(res.status).toHaveBeenLastCalledWith(403);
   permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(true);
   const client = { query: jest.fn(async sql => sql.includes('SELECT id, "isActive"') ? { rows: [{ id: 12, isActive: true }] } : { rows: [] }), release: jest.fn() };
   require('../../../config/query.js').connect.mockResolvedValue(client);
-  await create({ user: { id: 3 }, body: { patientId: 7, label: 'LAB REPORT' } }, res);
+  await create({ user: { id: 3 }, body: { patientId: 7, label: 'LAB REPORT', description: 'Lab results' } }, res);
   expect(res.status).toHaveBeenLastCalledWith(409);
   expect(client.query).toHaveBeenCalledWith('ROLLBACK');
   expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('INSERT INTO'), expect.anything());
 });
 
 test('rolls back the new label when creating its patient request fails', async () => {
+  permit.isMedicalAdmin.mockResolvedValue(true);
   permit.isMedicalPermittedPatientBased.mockResolvedValue(true);
   const client = { query: jest.fn(async sql => {
     if (sql.includes('SELECT id, "isActive"')) return { rows: [] };
@@ -176,7 +301,7 @@ test('rolls back the new label when creating its patient request fails', async (
   require('../../../config/query.js').connect.mockResolvedValue(client);
   const create = router.stack.find(layer => layer.route?.path === '/required/custom').route.stack.at(-1).handle;
   const res = response();
-  await create({ user: { id: 3 }, body: { patientId: 7, label: 'Lab report' } }, res);
+  await create({ user: { id: 3 }, body: { patientId: 7, label: 'Lab report', description: 'Lab results' } }, res);
   expect(client.query).toHaveBeenCalledWith('ROLLBACK');
   expect(client.query).not.toHaveBeenCalledWith('COMMIT');
   expect(res.status).toHaveBeenCalledWith(500);

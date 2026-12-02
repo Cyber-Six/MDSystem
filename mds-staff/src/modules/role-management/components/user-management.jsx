@@ -260,6 +260,8 @@ const UserManagement = ({ tab } = {}) => {
   const [deletionSubmitting, setDeletionSubmitting] = useState(false);
 
   const [banner, setBanner] = useState(null);
+  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [cooldownRemainingSeconds, setCooldownRemainingSeconds] = useState(0);
   const [isRateLimited, setIsRateLimited] = useState(false);
   const rateLimitedRef = useRef(false);
 
@@ -304,11 +306,29 @@ const UserManagement = ({ tab } = {}) => {
 
   const showRefetchCooldown = useCallback((remainingMs) => {
     const remainingSeconds = Math.max(1, Math.ceil(remainingMs / 1000));
+    setCooldownUntil(Date.now() + remainingMs);
+    setCooldownRemainingSeconds(remainingSeconds);
     setBanner({
       type: 'cooldown',
-      message: `Please wait ${remainingSeconds}s before refetching this admin tab again.`,
+      message: 'Refresh is temporarily cooling down.',
     });
   }, []);
+
+  useEffect(() => {
+    if (banner?.type !== 'cooldown' || !cooldownUntil) return undefined;
+
+    const updateCooldown = () => {
+      const remainingMs = Math.max(0, cooldownUntil - Date.now());
+      setCooldownRemainingSeconds(Math.ceil(remainingMs / 1000));
+      if (remainingMs === 0) {
+        setBanner((current) => (current?.type === 'cooldown' ? null : current));
+      }
+    };
+
+    updateCooldown();
+    const intervalId = setInterval(updateCooldown, 250);
+    return () => clearInterval(intervalId);
+  }, [banner?.type, cooldownUntil]);
 
   const loadUsers = useCallback(async () => {
     if (rateLimitedRef.current) return;
@@ -1463,11 +1483,14 @@ const UserManagement = ({ tab } = {}) => {
     <div className="space-y-3">
       <div className={`flex flex-wrap items-center gap-3 ${isControlled ? 'justify-end' : 'justify-between'}`}>
         {!isControlled && (
-        <div className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
+        <div role="tablist" aria-label="User management sections" className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
           <button
             type="button"
+            id="user-management-tab-patients-list"
+            role="tab"
+            aria-selected={activeTab === 'patients-list'}
+            aria-controls="user-management-panel"
             onClick={() => setActiveTab('patients-list')}
-            aria-pressed={activeTab === 'patients-list'}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               activeTab === 'patients-list'
                 ? 'bg-primary-500 text-white shadow-sm'
@@ -1478,8 +1501,11 @@ const UserManagement = ({ tab } = {}) => {
           </button>
           <button
             type="button"
+            id="user-management-tab-active-sessions"
+            role="tab"
+            aria-selected={activeTab === 'active-sessions'}
+            aria-controls="user-management-panel"
             onClick={() => setActiveTab('active-sessions')}
-            aria-pressed={activeTab === 'active-sessions'}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               activeTab === 'active-sessions'
                 ? 'bg-primary-500 text-white shadow-sm'
@@ -1490,8 +1516,11 @@ const UserManagement = ({ tab } = {}) => {
           </button>
           <button
             type="button"
+            id="user-management-tab-account-actions"
+            role="tab"
+            aria-selected={activeTab === 'account-actions'}
+            aria-controls="user-management-panel"
             onClick={() => setActiveTab('account-actions')}
-            aria-pressed={activeTab === 'account-actions'}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               activeTab === 'account-actions'
                 ? 'bg-primary-500 text-white shadow-sm'
@@ -1503,10 +1532,20 @@ const UserManagement = ({ tab } = {}) => {
         </div>
         )}
 
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        {banner?.type === 'cooldown' && cooldownRemainingSeconds > 0 && (
+          <p role="status" aria-live="polite" className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs text-secondary-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+            <svg className="h-4 w-4 text-secondary-500 dark:text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" strokeWidth="1.8" />
+              <path d="M12 7v5l3 2" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
+            </svg>
+            <span>Refresh available in <strong className="font-semibold text-secondary-800 dark:text-white">{cooldownRemainingSeconds}s</strong></span>
+          </p>
+        )}
         <button
           type="button"
           onClick={refreshActiveTab}
-          disabled={isRateLimited}
+          disabled={isRateLimited || (banner?.type === 'cooldown' && cooldownRemainingSeconds > 0)}
           className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-neutral-200 dark:border-neutral-600 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           aria-label={`Refresh ${
             activeTab === 'patients-list'
@@ -1521,9 +1560,10 @@ const UserManagement = ({ tab } = {}) => {
           </svg>
           Refresh
         </button>
+        </div>
       </div>
 
-      {banner && (
+      {banner && banner.type !== 'cooldown' && (
         <div
           role="alert"
           aria-live="polite"
@@ -1559,17 +1599,24 @@ const UserManagement = ({ tab } = {}) => {
       )}
 
       {activeTab === 'patients-list' && (
-        <div className="space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+        <section id="user-management-panel" role="tabpanel" aria-labelledby="user-management-tab-patients-list" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div><h2 className="text-base font-semibold text-secondary-900 dark:text-white">Patient accounts</h2><p className="mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Search accounts, review their status, and open a row for account details.</p></div>
+            <p className="text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{userTotal} matched</p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(12rem,1fr)_minmax(12rem,1fr)]">
+            <div className="space-y-1"><label htmlFor="user-account-search" className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">Search accounts</label>
             <input
+              id="user-account-search"
               type="text"
               value={userSearch}
               onChange={(event) => setUserSearch(event.target.value)}
               placeholder="Search by name, email, or user ID"
               className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
             />
-
+            </div><div className="space-y-1"><label htmlFor="user-branch-filter" className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">Branch</label>
             <select
+              id="user-branch-filter"
               value={userBranchFilter}
               onChange={(event) => setUserBranchFilter(event.target.value)}
               className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
@@ -1577,9 +1624,9 @@ const UserManagement = ({ tab } = {}) => {
               {branchOptions.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
-            </select>
-
+            </select></div><div className="space-y-1"><label htmlFor="user-status-filter" className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">Account status</label>
             <select
+              id="user-status-filter"
               value={userStatusFilter}
               onChange={(event) => {
                 const nextStatus = event.target.value;
@@ -1594,10 +1641,11 @@ const UserManagement = ({ tab } = {}) => {
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>
+            </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3">
-            <label className="inline-flex items-center gap-2 text-xs text-secondary-600 dark:text-neutral-300 cursor-pointer select-none">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex min-h-9 cursor-pointer select-none items-center gap-2 text-sm text-secondary-600 dark:text-neutral-300">
               <input
                 type="checkbox"
                 checked={userShowUnverified}
@@ -1608,15 +1656,11 @@ const UserManagement = ({ tab } = {}) => {
                     setUserStatusFilter('all');
                   }
                 }}
-                className="h-3.5 w-3.5 rounded border-neutral-300 dark:border-neutral-600 text-primary-600 focus:ring-primary-500"
+                className="h-4 w-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500 dark:border-neutral-600"
               />
               Show unverified users
             </label>
           </div>
-
-          <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">
-            {userTotal} patient account{userTotal !== 1 ? 's' : ''} matched
-          </p>
 
           {hasSuperiorUserInPage && (
             <div className="rounded-lg border border-primary-300 dark:border-primary-700 bg-primary-50 dark:bg-primary-900/20 px-3 py-2">
@@ -1650,9 +1694,9 @@ const UserManagement = ({ tab } = {}) => {
             </div>
           ) : (
             <>
-              <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
-                <div className="max-h-[420px] overflow-auto">
-                  <table className="w-full text-xs">
+              <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
+                <div className="max-h-[520px] overflow-auto">
+                  <table aria-label="Patient accounts" className="w-full min-w-[960px] text-sm">
                     <thead className="sticky top-0 z-10">
                       <tr className="bg-neutral-50 dark:bg-neutral-800 border-b border-neutral-200 dark:border-neutral-700">
                         <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Name</th>
@@ -1684,13 +1728,13 @@ const UserManagement = ({ tab } = {}) => {
                               }
                             }}
                             aria-label={`Open account details for user ${row.id}`}
-                            className="border-b border-neutral-100 dark:border-neutral-800 last:border-b-0 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 cursor-pointer"
+                            className="cursor-pointer border-b border-neutral-100 last:border-b-0 hover:bg-neutral-50 focus:outline-none focus-visible:bg-primary-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 dark:border-neutral-800 dark:hover:bg-neutral-800/50 dark:focus-visible:bg-primary-900/20"
                           >
-                            <td className="py-2.5 px-3 text-xs font-medium text-secondary-900 dark:text-white">{row.name}</td>
-                            <td className="py-2.5 px-3 text-xs text-secondary-500 dark:text-neutral-400">{row.email}</td>
-                            <td className="py-2.5 px-3 text-xs text-secondary-600 dark:text-neutral-300">{row.branch}</td>
-                            <td className="py-2.5 px-3 text-xs text-secondary-600 dark:text-neutral-300">{row.type}</td>
-                            <td className="py-2.5 px-3">
+                            <td className="px-3 py-3 text-sm font-medium text-secondary-900 dark:text-white">{row.name}</td>
+                            <td className="px-3 py-3 text-sm text-secondary-600 dark:text-neutral-300">{row.email}</td>
+                            <td className="px-3 py-3 text-sm text-secondary-600 dark:text-neutral-300">{row.branch}</td>
+                            <td className="px-3 py-3 text-sm text-secondary-600 dark:text-neutral-300">{row.type}</td>
+                            <td className="px-3 py-3">
                               <div className="space-y-1">
                                 <div className="inline-flex flex-wrap items-center gap-1.5">
                                   <span className="inline-flex items-center gap-1 text-xs text-secondary-700 dark:text-neutral-200">
@@ -1715,7 +1759,7 @@ const UserManagement = ({ tab } = {}) => {
                                 )}
                               </div>
                             </td>
-                            <td className="py-2.5 px-3 text-xs text-secondary-500 dark:text-neutral-400">{formatDateTime(row.lastLogin)}</td>
+                            <td className="px-3 py-3 text-sm text-secondary-500 dark:text-neutral-400">{formatDateTime(row.lastLogin)}</td>
                           </tr>
                         );
                       })}
@@ -1761,11 +1805,15 @@ const UserManagement = ({ tab } = {}) => {
               </div>
             </>
           )}
-        </div>
+        </section>
       )}
 
       {activeTab === 'active-sessions' && (
-        <div className="space-y-3">
+        <section id="user-management-panel" role="tabpanel" aria-labelledby="user-management-tab-active-sessions" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div><h2 className="text-base font-semibold text-secondary-900 dark:text-white">Active sessions</h2><p className="mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Review active devices and revoke access for an individual account.</p></div>
+            <p className="text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{sessionRows.length} users on this page</p>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
               <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Active Session Token</p>
@@ -1778,7 +1826,7 @@ const UserManagement = ({ tab } = {}) => {
               )}
             </div>
 
-            <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
+            <div className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800/60">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Max Total Active Users in {formatWindowLabel(activeUsersWindowHours)}</p>
                 <label htmlFor="active-users-days" className="sr-only">Active user day window</label>
@@ -1839,9 +1887,9 @@ const UserManagement = ({ tab } = {}) => {
             </div>
           ) : (
             <>
-              <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
-                <div className="overflow-auto">
-                  <table className="w-full text-xs min-w-[760px]">
+              <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
+                <div className="max-h-[520px] overflow-auto">
+                  <table aria-label="Active session accounts" className="w-full min-w-[760px] text-sm">
                     <thead>
                       <tr className="bg-neutral-50 dark:bg-neutral-800/50 border-b border-neutral-200 dark:border-neutral-700">
                         <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">User ID</th>
@@ -1869,13 +1917,13 @@ const UserManagement = ({ tab } = {}) => {
                               }
                             }}
                             aria-label={`Open active tickets for user ${row.userId}`}
-                            className="border-b border-neutral-100 dark:border-neutral-800 last:border-b-0 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 cursor-pointer"
+                            className="cursor-pointer border-b border-neutral-100 last:border-b-0 hover:bg-neutral-50 focus:outline-none focus-visible:bg-primary-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 dark:border-neutral-800 dark:hover:bg-neutral-800/50 dark:focus-visible:bg-primary-900/20"
                           >
-                            <td className="py-2.5 px-3 text-xs text-secondary-600 dark:text-neutral-300">{row.userId}</td>
-                            <td className="py-2.5 px-3 text-xs text-secondary-500 dark:text-neutral-400">{row.email}</td>
-                            <td className="py-2.5 px-3 text-xs text-secondary-600 dark:text-neutral-300">{row.numberOfSessions}</td>
-                            <td className="py-2.5 px-3 text-xs text-secondary-500 dark:text-neutral-400">{formatDateTime(row.lastActive)}</td>
-                            <td className="py-2.5 px-3">
+                            <td className="px-3 py-3 text-sm tabular-nums text-secondary-600 dark:text-neutral-300">{row.userId}</td>
+                            <td className="px-3 py-3 text-sm text-secondary-700 dark:text-neutral-200">{row.email}</td>
+                            <td className="px-3 py-3 text-sm tabular-nums text-secondary-600 dark:text-neutral-300">{row.numberOfSessions}</td>
+                            <td className="px-3 py-3 text-sm text-secondary-500 dark:text-neutral-400">{formatDateTime(row.lastActive)}</td>
+                            <td className="px-3 py-3">
                               <span className="inline-flex items-center gap-1.5 text-xs text-secondary-700 dark:text-neutral-200">
                                 <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT_CLASS[statusKey] || STATUS_DOT_CLASS.unknown}`} />
                                 {formatStatusLabel(row.status)}
@@ -1936,13 +1984,14 @@ const UserManagement = ({ tab } = {}) => {
               </div>
             </>
           )}
-        </div>
+        </section>
       )}
 
       {activeTab === 'account-actions' && (
-        <div className="space-y-4">
-          <div className="space-y-3">
-              <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-4 space-y-3">
+        <section id="user-management-panel" role="tabpanel" aria-labelledby="user-management-tab-account-actions" className="space-y-4">
+          <div><h2 className="text-base font-semibold text-secondary-900 dark:text-white">Account actions</h2><p className="mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Review scoped status changes and manage eligible account deletions.</p></div>
+          <div className="space-y-4">
+              <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-4 dark:border-neutral-700 dark:bg-neutral-800/60 sm:p-5">
                 <div>
                   <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Semestral Credential Action</p>
                   <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
@@ -1950,8 +1999,9 @@ const UserManagement = ({ tab } = {}) => {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <select
+                    aria-label="Scope type"
                     value={semestralScopeType}
                     onChange={(event) => setSemestralScopeType(event.target.value)}
                     disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
@@ -1963,6 +2013,7 @@ const UserManagement = ({ tab } = {}) => {
 
                   {semestralScopeType === 'branch' ? (
                     <select
+                      aria-label="Branch"
                       value={semestralScopeValue}
                       onChange={(event) => setSemestralScopeValue(event.target.value)}
                       disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
@@ -1974,6 +2025,7 @@ const UserManagement = ({ tab } = {}) => {
                     </select>
                   ) : (
                     <input
+                      aria-label="Department"
                       type="text"
                       value={semestralScopeValue}
                       onChange={(event) => setSemestralScopeValue(event.target.value)}
@@ -1984,6 +2036,7 @@ const UserManagement = ({ tab } = {}) => {
                   )}
 
                   <select
+                    aria-label="Accounts to update"
                     value={semestralTarget}
                     onChange={(event) => setSemestralTarget(event.target.value)}
                     disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
@@ -2042,8 +2095,8 @@ const UserManagement = ({ tab } = {}) => {
               )}
           </div>
 
-          <div className="space-y-3">
-              <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-4 space-y-3">
+          <div className="space-y-4">
+              <div className="rounded-xl border border-error-200 bg-white p-4 space-y-4 dark:border-error-900/70 dark:bg-neutral-800/60 sm:p-5">
                 <div>
                   <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Account Delete Action</p>
                   <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
@@ -2067,6 +2120,7 @@ const UserManagement = ({ tab } = {}) => {
                     onChange={(event) => setDeletionSearch(event.target.value)}
                     placeholder="Search locked/inactive by name, email, or user ID"
                     disabled={deletionLoading || deletionSubmitting || isRateLimited}
+                    aria-label="Search locked and inactive accounts"
                     className="min-w-0 flex-1 border-0 rounded-none bg-transparent px-0 py-1 text-xs text-secondary-800 dark:text-white placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-0 focus:shadow-none disabled:cursor-not-allowed"
                   />
                   </label>
@@ -2145,9 +2199,9 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
               ) : (
                 <>
-                  <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
-                    <div className="max-h-[420px] overflow-auto">
-                      <table className="w-full text-xs">
+                    <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
+                    <div className="max-h-[520px] overflow-auto">
+                      <table aria-label="Accounts eligible for deletion" className="w-full min-w-[1080px] text-sm">
                         <thead className="sticky top-0 z-10">
                           <tr className="bg-neutral-50 dark:bg-neutral-800 border-b border-neutral-200 dark:border-neutral-700">
                             <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Select</th>
@@ -2248,7 +2302,7 @@ const UserManagement = ({ tab } = {}) => {
                 </>
               )}
           </div>
-        </div>
+        </section>
       )}
 
       {semestralReviewModal && (

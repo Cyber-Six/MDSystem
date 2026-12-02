@@ -823,7 +823,7 @@ const Query = {
     }
 
     const query = `
-      SELECT pul.id, pul."vitalSignsId", pul.created_at
+      SELECT pul.id, pul."patientId", pul."vitalSignsId", pul.created_at
       FROM "patientUpdateLog" pul
       WHERE pul.id = $1
       LIMIT 1;
@@ -844,7 +844,7 @@ const Query = {
     }
 
     const query = `
-      SELECT pul.id, pul."dentalRecordId", pul.created_at
+      SELECT pul.id, pul."patientId", pul."dentalRecordId", pul.created_at
       FROM "patientUpdateLog" pul
       WHERE pul.id = $1
       LIMIT 1;
