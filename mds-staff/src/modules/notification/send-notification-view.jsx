@@ -316,6 +316,7 @@ export default function SendNotificationView() {
         tabs={isAdmin ? audienceTabs : []}
         activeKey={selectedAudience}
         onChange={handleAudienceTab}
+        tabsTutorial={tutorialStep("audience", "Notification audience", "Choose staff or patients before selecting recipients.")}
         ariaLabel="Audience"
       />
 
@@ -326,7 +327,7 @@ export default function SendNotificationView() {
           {/* Toolbar: recipient mode + search (or group pickers), same shape as the Record Requests filter row */}
           <div className="flex flex-col items-stretch gap-1.5 border-b border-neutral-200 px-3 py-2 sm:flex-row sm:items-center dark:border-neutral-700">
             {!isStaff && (
-              <fieldset className="min-w-0 shrink-0">
+              <fieldset {...tutorialStep("patient-mode", "Patient recipients", "Choose individual patients or a patient group. For a group, check the campus and the recipient count.")} className="min-w-0 shrink-0">
                 <legend className="sr-only">Send to</legend>
                 <div className="flex h-7 w-fit items-center gap-0.5 rounded-md bg-neutral-100 p-0.5 dark:bg-neutral-700/50">
                   {recipientModes.map(([value, label]) => (
@@ -414,7 +415,7 @@ export default function SendNotificationView() {
           <section aria-labelledby="notification-recipients" className="border-b border-neutral-200 px-3 py-2.5 dark:border-neutral-700">
             {/* Fixed row height so the card does not change size between Individuals and Patient group */}
             <div className="flex h-4 items-center justify-between gap-2">
-              <h2 {...tutorialStep("recipients", "Select recipients", "Pick individual patients or choose a patient group. Check the selected recipients and branch before composing the notice.")} id="notification-recipients" className={`${sectionLabelClass} leading-4`}>Recipients</h2>
+              <h2 {...tutorialStep("recipients", "Select recipients", "Check the recipients selected for this notice before composing the message.")} id="notification-recipients" className={`${sectionLabelClass} leading-4`}>Recipients</h2>
               {!isGroup && <span className={`text-xs leading-4 tabular-nums ${mutedClass}`}>{recipientCount} selected</span>}
             </div>
 
@@ -483,13 +484,14 @@ export default function SendNotificationView() {
           </section>
 
           <section aria-labelledby="notification-content" className="space-y-2.5 px-3 py-2.5">
-            <h2 {...tutorialStep("compose", "Compose the notice", "Write a brief subject and message that explains the action recipients should take.")} id="notification-content" className={sectionLabelClass}>Message</h2>
+            <h2 id="notification-content" className={sectionLabelClass}>Message</h2>
             <div>
               <div className="mb-1 flex items-baseline justify-between gap-2">
                 <label htmlFor="notification-title" className={fieldLabelClass}>Title</label>
                 <CharacterCount id="notification-title-count" value={title} limit={MAX_TITLE_LENGTH} />
               </div>
               <input
+                {...tutorialStep("compose", "Compose the notice", "Write a brief subject and message that explains the action recipients should take.")}
                 id="notification-title"
                 type="text"
                 autoComplete="off"
