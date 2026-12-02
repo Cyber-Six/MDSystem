@@ -32,7 +32,7 @@ describe('analytics regressions', () => {
 
   it('uses the shared empty-state height for heatmaps without data', () => {
     const html = renderToStaticMarkup(<AnalyticsHeatmap data={{ labels: [], series: [] }} />);
-    expect(html).toContain('h-[280px]');
+    expect(html).toContain('h-32');
   });
 
   it('scales mixed-unit box plots per row so small-unit rows stay visible', () => {

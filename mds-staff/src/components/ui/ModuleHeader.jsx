@@ -31,10 +31,15 @@ const ModuleHeader = ({ title, description, tabs = [], activeKey, onChange, aria
         <p className="mb-0 mt-1 text-xs text-secondary-500 dark:text-neutral-400">{description}</p>
       )}
     </div>
-    {tabs.length > 0 && (
-      <SegmentedTabs tabs={tabs} activeKey={activeKey} onChange={onChange} ariaLabel={ariaLabel} />
+    {(tabs.length > 0 || actions) && (
+      // Tabs and actions share one right-aligned group so tabs never drift to the middle.
+      <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
+        {tabs.length > 0 && (
+          <SegmentedTabs tabs={tabs} activeKey={activeKey} onChange={onChange} ariaLabel={ariaLabel} />
+        )}
+        {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
+      </div>
     )}
-    {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
   </header>
   );
 };

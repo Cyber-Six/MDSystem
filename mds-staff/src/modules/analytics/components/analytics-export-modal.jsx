@@ -4,8 +4,8 @@ import { exportAnalytics, EXPORT_PRESETS, QUERY_CATEGORIES, CHART_TYPE_MAP } fro
 const FORMAT_OPTIONS = [
   {
     value: 'pdf',
-    label: 'PDF Report',
-    description: 'Tables, charts, and summary — presentation-ready',
+    label: 'PDF',
+    description: 'PDF report with tables, charts, and a summary — presentation-ready.',
     icon: (
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
@@ -14,8 +14,8 @@ const FORMAT_OPTIONS = [
   },
   {
     value: 'excel',
-    label: 'Excel (.xlsx)',
-    description: 'Formatted tables with summary sheet',
+    label: 'Excel',
+    description: 'Excel workbook (.xlsx) with formatted tables and a summary sheet.',
     icon: (
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
@@ -24,9 +24,9 @@ const FORMAT_OPTIONS = [
   },
   {
     value: 'csv',
-    label: 'CSV (.zip)',
+    label: 'CSV',
     // The backend returns a ZIP of flat + wide CSV files per category, not one .csv.
-    description: 'ZIP of CSV files — import anywhere',
+    description: 'ZIP of CSV files — import anywhere.',
     icon: (
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -34,6 +34,8 @@ const FORMAT_OPTIONS = [
     ),
   },
 ];
+
+const fieldLabelClass = 'mb-1 block text-xs font-medium uppercase tracking-wider text-secondary-500 dark:text-neutral-400';
 
 const SCOPE_OPTIONS = [
   { value: 'full-report', label: 'Full Report', description: `All ${Object.keys(CHART_TYPE_MAP).length} metrics` },
@@ -202,67 +204,78 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
 
   if (!open) return null;
 
+  const branchLabel = branch === 'Both' ? 'All branches' : branch === 'QuezonCity' ? 'Quezon City' : branch;
+  const formatOption = FORMAT_OPTIONS.find((f) => f.value === format);
+  const summaryRows = [
+    ['Branch', branchLabel],
+    ['Period', `${startDate} to ${endDate}`],
+    ['Grouping', groupByLabel],
+    ['Department', departmentLabel],
+    ['Sex', sexLabel],
+  ];
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/40" onClick={requestClose} />
+      <div className="absolute inset-0 bg-black/50" onClick={requestClose} />
 
-      {/* Modal */}
+      {/* Modal — same shell as the Inventory / Announcements modals */}
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="analytics-export-title"
-        className="relative bg-white dark:bg-neutral-800 rounded-xl shadow-xl w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto"
+        className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-800"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-neutral-200 dark:border-neutral-700">
-          <h3 id="analytics-export-title" className="text-sm font-semibold text-secondary-800 dark:text-white">Export Analytics</h3>
+        <div className="flex items-center justify-between gap-2 border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-700">
+          <h3 id="analytics-export-title" className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">Export analytics</h3>
           <button
+            type="button"
             onClick={requestClose}
             disabled={loading}
             aria-label="Close export dialog"
-            className="p-1 text-secondary-400 hover:text-secondary-600 dark:text-neutral-400 dark:hover:text-neutral-200 rounded-md transition-colors"
+            className="grid h-7 w-7 cursor-pointer place-items-center rounded-md text-secondary-500 transition-colors hover:bg-neutral-100 hover:text-secondary-800 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 disabled:opacity-50 dark:text-neutral-400 dark:hover:bg-neutral-700 dark:hover:text-white"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
 
         {/* Body */}
-        <div className="px-5 py-4 space-y-4">
-          {/* Format Selection */}
-          <div>
-            <label className="block text-[11px] font-medium text-secondary-500 dark:text-neutral-400 mb-1.5">Format</label>
-            <div className="grid grid-cols-3 gap-2">
-              {FORMAT_OPTIONS.map((opt) => {
-                const active = format === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    onClick={() => setFormat(opt.value)}
-                    className={`flex flex-col items-center gap-1 p-2.5 rounded-lg border text-center transition-colors ${
-                      active
-                        ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400'
-                        : 'border-neutral-200 dark:border-neutral-600 hover:border-neutral-300 dark:hover:border-neutral-500 text-secondary-600 dark:text-neutral-300'
-                    }`}
-                  >
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
+          {/* Format — compact segmented choice instead of three large cards */}
+          <fieldset className="m-0 min-w-0 border-0 p-0">
+            <legend className={fieldLabelClass}>Format</legend>
+            <div className="grid grid-cols-3 gap-0.5 rounded-md bg-neutral-100 p-0.5 dark:bg-neutral-700/50">
+              {FORMAT_OPTIONS.map((opt) => (
+                <label key={opt.value} className="min-w-0 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="analytics-export-format"
+                    value={opt.value}
+                    checked={format === opt.value}
+                    onChange={() => setFormat(opt.value)}
+                    className="peer sr-only"
+                  />
+                  <span className="flex h-7 items-center justify-center gap-1.5 truncate rounded px-2 text-xs font-medium text-secondary-500 transition-colors hover:text-secondary-700 peer-checked:bg-white peer-checked:text-secondary-800 peer-checked:shadow-sm peer-focus-visible:ring-1 peer-focus-visible:ring-primary-500 dark:text-neutral-400 dark:hover:text-neutral-300 dark:peer-checked:bg-neutral-600 dark:peer-checked:text-white [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0">
                     {opt.icon}
-                    <span className="text-xs font-medium">{opt.label}</span>
-                    <span className="text-[10px] text-secondary-400 dark:text-neutral-500 leading-tight">{opt.description}</span>
-                  </button>
-                );
-              })}
+                    {opt.label}
+                  </span>
+                </label>
+              ))}
             </div>
-          </div>
+            <p className="m-0 mt-1 text-[11px] text-secondary-400 dark:text-neutral-500">{formatOption?.description}</p>
+          </fieldset>
 
-          {/* Scope Selection */}
+          {/* Scope */}
           <div>
-            <label className="block text-[11px] font-medium text-secondary-500 dark:text-neutral-400 mb-1.5">Report Scope</label>
+            <label htmlFor="analytics-export-scope" className={fieldLabelClass}>Report scope</label>
             <select
+              id="analytics-export-scope"
               value={scope}
               onChange={(e) => setScope(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="w-full rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-sm text-secondary-800 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 dark:text-white"
             >
               {SCOPE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -275,20 +288,18 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
           {/* Custom Metric Selection */}
           {scope === 'custom' && (
             <div>
-              <label className="block text-[11px] font-medium text-secondary-500 dark:text-neutral-400 mb-1.5">
-                Select Metrics ({selectedMetrics.length} selected)
-              </label>
-              <div className="max-h-40 overflow-y-auto border border-neutral-200 dark:border-neutral-600 rounded-lg p-2 space-y-1">
+              <p className={fieldLabelClass}>Metrics ({selectedMetrics.length} selected)</p>
+              <div className="max-h-40 space-y-0.5 overflow-y-auto rounded-md border border-neutral-200 p-1 dark:border-neutral-600">
                 {ALL_METRIC_KEYS.map((key) => (
                   <label
                     key={key}
-                    className="flex items-center gap-2 px-2 py-1 rounded cursor-pointer hover:bg-neutral-50 dark:hover:bg-neutral-700/50 transition-colors"
+                    className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-700/50"
                   >
                     <input
                       type="checkbox"
                       checked={selectedMetrics.includes(key)}
                       onChange={() => toggleMetric(key)}
-                      className="rounded border-neutral-300 dark:border-neutral-500 text-primary-500 focus:ring-primary-500 h-3.5 w-3.5"
+                      className="h-3.5 w-3.5 rounded border-neutral-300 text-primary-500 focus:ring-primary-500 dark:border-neutral-500"
                     />
                     <span className="text-xs text-secondary-700 dark:text-neutral-300">
                       {METRIC_LABELS[key] || key}
@@ -299,76 +310,59 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
             </div>
           )}
 
-          {/* Summary */}
-          <div className="bg-neutral-50 dark:bg-neutral-700/30 rounded-lg px-3 py-2.5 text-[11px] text-secondary-500 dark:text-neutral-400 space-y-0.5">
-            <div className="flex justify-between">
-              <span>Branch</span>
-              <span className="font-medium text-secondary-700 dark:text-neutral-200">
-                {branch === 'Both' ? 'All Branches' : branch === 'QuezonCity' ? 'Quezon City' : branch}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span>Period</span>
-              <span className="font-medium text-secondary-700 dark:text-neutral-200">{startDate} to {endDate}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Format</span>
-              <span className="font-medium text-secondary-700 dark:text-neutral-200">
-                {FORMAT_OPTIONS.find(f => f.value === format)?.label}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span>Grouping</span>
-              <span className="font-medium text-secondary-700 dark:text-neutral-200">{groupByLabel}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Department</span>
-              <span className="font-medium text-secondary-700 dark:text-neutral-200">{departmentLabel}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Sex</span>
-              <span className="font-medium text-secondary-700 dark:text-neutral-200">{sexLabel}</span>
-            </div>
+          {/* Summary of the filters that will be applied */}
+          <div className="border-t border-neutral-100 pt-3 dark:border-neutral-700">
+            <p className={fieldLabelClass}>Uses current filters</p>
+            <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs">
+              {summaryRows.map(([label, value]) => (
+                <React.Fragment key={label}>
+                  <dt className="text-secondary-500 dark:text-neutral-400">{label}</dt>
+                  <dd className="m-0 truncate text-right font-medium text-secondary-800 dark:text-neutral-200">{value}</dd>
+                </React.Fragment>
+              ))}
+            </dl>
             {includesOralFindings && (
-              <div className="pt-1 text-[10px] text-secondary-600 dark:text-neutral-300">
-                Oral Findings Prevalence (Boolean-based percentages).
-              </div>
+              <p className="m-0 mt-1.5 text-[11px] text-secondary-400 dark:text-neutral-500">
+                Oral findings prevalence is reported as boolean-based percentages.
+              </p>
             )}
           </div>
 
           {/* Error */}
           {error && (
-            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg px-3 py-2 text-xs text-red-600 dark:text-red-400">
+            <p role="alert" className="m-0 rounded-md border border-error-200 bg-error-50 px-2.5 py-1.5 text-xs text-error-700 dark:border-error-800 dark:bg-error-900/20 dark:text-error-400">
               {error}
-            </div>
+            </p>
           )}
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-neutral-200 dark:border-neutral-700">
+        <div className="flex items-center justify-end gap-2 border-t border-neutral-200 bg-neutral-50 px-4 py-2.5 dark:border-neutral-700 dark:bg-neutral-800/50">
           <button
+            type="button"
             onClick={requestClose}
             disabled={loading}
-            className="px-3 py-1.5 text-xs font-medium rounded-md disabled:opacity-50 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
+            className="cursor-pointer rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-secondary-700 transition-colors hover:bg-neutral-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-700"
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={handleExport}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-primary-500 hover:bg-primary-600 disabled:opacity-50 text-white text-xs font-medium rounded-md transition-colors"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-primary-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-primary-600 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
           >
             {loading ? (
               <>
-                <span className="animate-spin h-3 w-3 border-2 border-white border-t-transparent rounded-full" />
+                <span className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
                 Exporting…
               </>
             ) : (
               <>
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                 </svg>
-                Export
+                Export {formatOption?.label ?? ''}
               </>
             )}
           </button>
