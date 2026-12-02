@@ -177,6 +177,14 @@ function isConnectivityError(error) {
  * @param {('patients-list'|'active-sessions'|'account-actions')} [tab] - when set, the
  *   parent controls the active view and the built-in tab bar is hidden.
  */
+
+// Section headings, shown on the same row as the Refresh button
+const TAB_HEADINGS = {
+  'patients-list': { title: 'Patient accounts', description: 'Search accounts, review their status, and open a row for account details.' },
+  'active-sessions': { title: 'Active sessions', description: 'Review active devices and revoke access for an individual account.' },
+  'account-actions': { title: 'Account actions', description: 'Review scoped status changes and manage eligible account deletions.' },
+};
+
 const UserManagement = ({ tab } = {}) => {
   const [internalTab, setActiveTab] = useState('patients-list');
   const isControlled = tab !== undefined;
@@ -1481,7 +1489,14 @@ const UserManagement = ({ tab } = {}) => {
 
   return (
     <div className="space-y-3">
-      <div className={`flex flex-wrap items-center gap-3 ${isControlled ? 'justify-end' : 'justify-between'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {isControlled && (
+          // Section heading sits on the same row as Refresh (no empty row above the content)
+          <div className="min-w-0">
+            <h2 className="m-0 text-base font-semibold text-secondary-900 dark:text-white">{TAB_HEADINGS[activeTab]?.title}</h2>
+            <p className="m-0 mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">{TAB_HEADINGS[activeTab]?.description}</p>
+          </div>
+        )}
         {!isControlled && (
         <div role="tablist" aria-label="User management sections" className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
           <button
@@ -1601,8 +1616,8 @@ const UserManagement = ({ tab } = {}) => {
       {activeTab === 'patients-list' && (
         <section id="user-management-panel" role="tabpanel" aria-labelledby="user-management-tab-patients-list" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-2">
-            <div><h2 className="text-base font-semibold text-secondary-900 dark:text-white">Patient accounts</h2><p className="mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Search accounts, review their status, and open a row for account details.</p></div>
-            <p className="text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{userTotal} matched</p>
+            {!isControlled && <div><h2 className="m-0 text-base font-semibold text-secondary-900 dark:text-white">{TAB_HEADINGS['patients-list'].title}</h2><p className="m-0 mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">{TAB_HEADINGS['patients-list'].description}</p></div>}
+            <p className="m-0 ml-auto text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{userTotal} matched</p>
           </div>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(12rem,1fr)_minmax(12rem,1fr)]">
             <div className="space-y-1"><label htmlFor="user-account-search" className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">Search accounts</label>
@@ -1811,8 +1826,8 @@ const UserManagement = ({ tab } = {}) => {
       {activeTab === 'active-sessions' && (
         <section id="user-management-panel" role="tabpanel" aria-labelledby="user-management-tab-active-sessions" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-2">
-            <div><h2 className="text-base font-semibold text-secondary-900 dark:text-white">Active sessions</h2><p className="mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Review active devices and revoke access for an individual account.</p></div>
-            <p className="text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{sessionRows.length} users on this page</p>
+            {!isControlled && <div><h2 className="m-0 text-base font-semibold text-secondary-900 dark:text-white">{TAB_HEADINGS['active-sessions'].title}</h2><p className="m-0 mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">{TAB_HEADINGS['active-sessions'].description}</p></div>}
+            <p className="m-0 ml-auto text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{sessionRows.length} users on this page</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
@@ -1989,7 +2004,7 @@ const UserManagement = ({ tab } = {}) => {
 
       {activeTab === 'account-actions' && (
         <section id="user-management-panel" role="tabpanel" aria-labelledby="user-management-tab-account-actions" className="space-y-4">
-          <div><h2 className="text-base font-semibold text-secondary-900 dark:text-white">Account actions</h2><p className="mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Review scoped status changes and manage eligible account deletions.</p></div>
+          {!isControlled && <div><h2 className="m-0 text-base font-semibold text-secondary-900 dark:text-white">{TAB_HEADINGS['account-actions'].title}</h2><p className="m-0 mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">{TAB_HEADINGS['account-actions'].description}</p></div>}
           <div className="space-y-4">
               <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-4 dark:border-neutral-700 dark:bg-neutral-800/60 sm:p-5">
                 <div>
