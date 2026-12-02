@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useRef, useCallback, lazy, Suspense, useMemo } from 'react';
 import { searchPatients } from '../../services/patient-search-service';
 import { usePatientTabs } from '../../context/patient-tabs-context';
@@ -180,9 +181,9 @@ export default function SearchPatientView() {
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
-    <div className="space-y-0">
+    <div data-tutorial-page="search" data-tutorial-view="search" className="space-y-0">
       {/* ── Chrome-like Tab Bar ─────────────────────────────────────────────── */}
-      <div className="bg-neutral-100 dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-700 flex items-end overflow-x-auto">
+      <div {...tutorialStep("tabs", "Search and open records", "Return to Search from this bar. Any patient records you open as tabs stay available here while you work.")} className="bg-neutral-100 dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-700 flex items-end overflow-x-auto">
         {/* Search tab (always first, not closable) */}
         <button
           onClick={switchToSearch}
@@ -266,7 +267,7 @@ export default function SearchPatientView() {
       <div className="pt-3">
         {/* Search view */}
         {isSearchActive && (
-          <div className="space-y-3">
+          <div data-tutorial-view="patient-search-results" className="space-y-3">
             <SearchBar
               searchTerm={searchTerm}
               onSearchTermChange={setSearchTerm}

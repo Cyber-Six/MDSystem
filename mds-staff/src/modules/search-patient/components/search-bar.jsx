@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React from 'react';
 
 const SearchBar = ({ searchTerm, onSearchTermChange, isLoading, resultCount, onKeyDown, inputRef }) => {
@@ -16,6 +17,7 @@ const SearchBar = ({ searchTerm, onSearchTermChange, isLoading, resultCount, onK
             </svg>
           )}
           <input
+            {...tutorialStep("search", "Find a patient", "Search by name, school or employee ID, or email. Choose a result to open the patient record.")}
             ref={inputRef}
             type="text"
             value={searchTerm}
