@@ -143,7 +143,7 @@ const RoleManagementPage = () => {
           <UserManagement />
         </div>
       )}
-      {activeModule === 'services' && isAdmin && !isLoading && <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700 p-5"><div data-tutorial-view="management-services"><div {...tutorialStep("catalog", "Service management", "Choose the settings for the clinical service or record catalog you need to maintain.")}><ServiceManagementPage /></div></div></div>}
+      {activeModule === 'services' && isAdmin && !isLoading && <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700 p-5"><ServiceManagementPage /></div>}
     </div>
   );
 };
