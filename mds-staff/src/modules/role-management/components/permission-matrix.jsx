@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState } from 'react';
 import {
   PERMISSION_MODULES, MAJOR_PERMISSION_SWITCHES, MODULE_PERMISSION_MAP, MODULE_PERMISSION_LABEL_OVERRIDES, PERMISSION_KEY_LABELS,
@@ -67,7 +68,7 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
   const enabledMajorCount = MAJOR_PERMISSION_SWITCHES.filter((sw) => !!permissions[sw.key]).length;
 
   return (
-    <div className="space-y-1.5">
+    <div {...tutorialStep("matrix", "Permission matrix", "Expand a module to see its individual permissions. Review the actions the role needs before saving it.")} className="space-y-1.5">
       <p className="text-[10px] text-secondary-400 dark:text-neutral-500 mb-2">
         {enabledModuleCount} of {PERMISSION_MODULES.length} modules enabled
         {enabledMajorCount > 0 && (
