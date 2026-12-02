@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSettings } from '../../context/settings-context';
 import TotpSettings from './totp-settings';
@@ -8,7 +9,7 @@ import { AVAILABLE_SOUNDS, playNotificationSound } from '../../utils/notificatio
  * Unsaved-changes guard dialog
  */
 const DiscardDialog = ({ onDiscard, onApply, onCancel }) => (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+  <div data-tutorial-dialog="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
     <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-xl border border-neutral-200 dark:border-neutral-700 w-full max-w-sm mx-4 p-5">
       <div className="flex items-center gap-3 mb-3">
         <div className="p-2 rounded-full bg-warning-100 dark:bg-warning-900/30">
@@ -90,13 +91,13 @@ const SETTING_ROW_STYLES = {
 /**
  * Section wrapper
  */
-const Section = ({ icon, title, description, children }) => (
+const Section = ({ icon, title, description, tutorial, children }) => (
   <div className="bg-white dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-700 overflow-hidden">
     <div className={SECTION_HEADER_STYLES.container}>
       <div className="flex items-center gap-2.5">
         <span className={SECTION_HEADER_STYLES.icon}>{icon}</span>
         <div className={SECTION_HEADER_STYLES.textWrap}>
-          <h3 className={SECTION_HEADER_STYLES.title}>{title}</h3>
+          <h3 {...tutorial} className={SECTION_HEADER_STYLES.title}>{title}</h3>
           {description && (
             <p className={SECTION_HEADER_STYLES.description}>{description}</p>
           )}
@@ -432,7 +433,7 @@ const StaffSettings = () => {
   const showSaveBar = hasChanges;
 
   return (
-    <div className={`max-w-2xl mx-auto space-y-3 transition-all duration-200 ${hasChanges ? 'pb-24' : 'pb-4'}`}>
+    <div data-tutorial-page="settings" data-tutorial-view="settings" className={`max-w-2xl mx-auto space-y-3 transition-all duration-200 ${hasChanges ? 'pb-24' : 'pb-4'}`}>
       {/* Header */}
       <div className="flex items-center justify-between px-0.5">
         <div className="text-stack text-stack--heading">
@@ -456,6 +457,7 @@ const StaffSettings = () => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
           </svg>
         }
+        tutorial={tutorialStep("sound", "Sound & Audio", "Choose which notification sounds to play and use Preview sound to hear your selection.")}
         title="Sound & Audio"
         description="Control notification sounds for the portal"
       >
@@ -583,6 +585,7 @@ const StaffSettings = () => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
           </svg>
         }
+        tutorial={tutorialStep("notification-display", "Notification Display", "Choose how badges and banners appear while you work.")}
         title="Notification Display"
         description="Configure how notifications appear in the portal"
       >
@@ -607,6 +610,7 @@ const StaffSettings = () => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
           </svg>
         }
+        tutorial={tutorialStep("notification-channels", "Notification Channels", "Choose which event categories can notify you.")}
         title="Notification Channels"
         description="Control how you receive notifications — via web, email, or both"
       >
@@ -692,6 +696,7 @@ const StaffSettings = () => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
           </svg>
         }
+        tutorial={tutorialStep("security", "Security", "Use the available controls to update your password and manage account security.")}
         title="Security"
         description="Manage two-factor authentication for your account"
       >
@@ -706,6 +711,7 @@ const StaffSettings = () => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
           </svg>
         }
+        tutorial={tutorialStep("appearance", "Appearance", "Choose light, dark, or system theme and adjust the layout to suit your workspace.")}
         title="Appearance"
         description="Adjust the look and feel of the portal"
       >
