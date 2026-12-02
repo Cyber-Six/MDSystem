@@ -3,6 +3,26 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Native form controls (select popups, date pickers, scrollbars) follow the app theme.
+   Without this, a transparent <select> with white text opens a white OS popup in dark mode. */
+html.dark { color-scheme: dark; }
+html.dark select option,
+html.dark select optgroup { @apply bg-neutral-800 text-white; }
+html.dark select option:disabled { @apply text-neutral-500; }
+
+/* Themed popup shown for every native <select> (see utils/select-enhancer.js).
+   Same look as the Record Requests status menu. Font size is copied from the select. */
+.app-select-menu { @apply fixed z-[13000] overflow-y-auto overscroll-contain rounded-lg border border-neutral-200 bg-white p-1.5 text-secondary-700 shadow-lg outline-none dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-200; max-width: calc(100vw - 16px); }
+.app-select-group { @apply px-2 pb-0.5 pt-2 text-[0.7em] font-semibold uppercase tracking-wide text-secondary-400 first:pt-1 dark:text-neutral-500; }
+.app-select-option { @apply flex cursor-pointer select-none items-center justify-between gap-4 rounded-md px-2 py-1.5 leading-snug; }
+.app-select-option > span { @apply min-w-0 break-words; }
+.app-select-option[data-grouped] { @apply pl-3; }
+.app-select-option[data-active] { @apply bg-neutral-100 dark:bg-neutral-700; }
+.app-select-option[aria-selected='true'] { @apply font-semibold text-secondary-900 dark:text-white; }
+.app-select-option > svg { @apply shrink-0 text-primary-500; }
+.app-select-option[aria-disabled='true'] { @apply cursor-not-allowed opacity-50; }
+.app-select-option[aria-disabled='true'][data-active] { @apply bg-transparent dark:bg-transparent; }
+
 /* ================================
    DESIGN SYSTEM - CSS VARIABLES
    (Outside @layer — always available)
