@@ -32,6 +32,7 @@ const {
   saveStaffAnchor,
   createAdminTransferSession,
   getAdminTransferSession,
+  consumeAdminTransferSession,
   deleteAdminTransferSession,
   recordAdminTransferAttempt,
   getAdminActivePendingTransfer,
@@ -64,6 +65,24 @@ const PATIENT_IDENTITY_VALUES = ['Student', 'Employee', 'Superior'];
 const PATIENT_DELETION_MAX_BATCH = 500;
 const PATIENT_DELETION_MAX_LIMIT = 200;
 const AUDIT_LOG_MAX_PAGE_SIZE = 100;
+
+async function applyPermissionChangeWithAudit({ actorId, userId, action, details, apply }) {
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    await apply(client);
+    await db.setSystemAuditLog({
+      client, eventType: 'ROLE_PERMISSION_CHANGE', actorId, actorType: 'Staff',
+      targetId: String(userId), action, details: JSON.stringify(details), changedBy: 'Medical',
+    });
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
 
 /**
  * ─── PERMISSIONS REFACTORING ──────────────────────────────────────────────
@@ -664,7 +683,24 @@ function toAuditPayloadString(payload) {
   }
 
   if (typeof payload === 'string') {
-    return payload;
+    try {
+      const parsed = JSON.parse(payload);
+      const redactVerificationCodes = (value) => {
+        if (Array.isArray(value)) return value.map(redactVerificationCodes);
+        if (!value || typeof value !== 'object') return value;
+
+        return Object.fromEntries(Object.entries(value).map(([key, nestedValue]) => [
+          key,
+          /^(tokenPrefix|existingTokenPrefix|verificationTokenPrefix)$/i.test(key)
+            ? '[redacted]'
+            : redactVerificationCodes(nestedValue),
+        ]));
+      };
+
+      return JSON.stringify(redactVerificationCodes(parsed));
+    } catch {
+      return payload.replace(/("(?:tokenPrefix|existingTokenPrefix|verificationTokenPrefix)"\s*:\s*")[^"]*(")/gi, '$1[redacted]$2');
+    }
   }
 
   try {
@@ -943,7 +979,7 @@ const Query = {
          COALESCE(json_object_agg(rt.label, rm.branch) FILTER (WHERE rt.label IS NOT NULL), '{}'::json) AS label_branch_map,
          lla.last_login
        FROM "UserCredentials" uc
-       JOIN "UsersPersonal" up ON up.id = uc.id
+       LEFT JOIN "UsersPersonal" up ON up.id = uc.id
        JOIN "MedicalPersonnel" mp ON mp.id = uc.id
        LEFT JOIN "rolesMap" rm ON rm."personnelId" = uc.id
        LEFT JOIN "rolesTable" rt ON rt.id = rm."rolesId"
@@ -1301,6 +1337,7 @@ const Query = {
          FROM "SystemAuditLog" sal
          WHERE sal."actorId"::text = $1
            AND sal."changedBy"::text = 'Medical'
+           AND UPPER(COALESCE(sal."event_type"::text, '')) <> 'AUDIT_LOG_ACCESS'
            AND ($2::text IS NULL OR LOWER(COALESCE(sal."event_type"::text, '')) = LOWER($2))
            AND ($3::text IS NULL OR sal."action"::text ILIKE $3)
            AND ($4::timestamptz IS NULL OR sal."createdAt" >= $4::timestamptz)
@@ -1324,6 +1361,7 @@ const Query = {
          LEFT JOIN "UsersPersonal" up ON up.id::text = sal."targetId"::text
          WHERE sal."actorId"::text = $1
            AND sal."changedBy"::text = 'Medical'
+           AND UPPER(COALESCE(sal."event_type"::text, '')) <> 'AUDIT_LOG_ACCESS'
            AND ($2::text IS NULL OR LOWER(COALESCE(sal."event_type"::text, '')) = LOWER($2))
            AND ($3::text IS NULL OR sal."action"::text ILIKE $3)
            AND ($4::timestamptz IS NULL OR sal."createdAt" >= $4::timestamptz)
@@ -1353,6 +1391,24 @@ const Query = {
       }));
 
       const totalCount = Number(countResult.rows?.[0]?.total_count) || 0;
+
+      await db.setSystemAuditLog({
+        eventType: 'AUDIT_LOG_ACCESS',
+        actorId: user.id,
+        actorType: 'Staff',
+        targetId: normalizedMedicalId,
+        action: 'VIEW_STAFF_ACTIVITY_LOG',
+        details: JSON.stringify({
+          page: normalizedPage,
+          pageSize: normalizedPageSize,
+          eventType: normalizedEventType,
+          actionKeyword: actionKeyword?.trim() || null,
+          dateFrom: normalizedDateFrom,
+          dateTo: normalizedDateTo,
+          returnedCount: auditEntries.length,
+        }),
+        changedBy: 'Medical',
+      });
 
       logger.info('System audit log fetched for medical personnel', {
         requestorId: String(user?.id || ''),
@@ -2482,11 +2538,10 @@ const Mutation = {
       }
     }
 
-    await setStaffPermissionsStandard({
-      personnelId: String(userId),
-      permissionsList,
-      assignedBy: String(user.id),
-      branch,
+    await applyPermissionChangeWithAudit({
+      actorId: user.id, userId, action: 'SET_STAFF_PERMISSIONS_STANDARD',
+      details: { userId: String(userId), branch, permissions: permissionsList },
+      apply: client => setStaffPermissionsStandard({ personnelId: String(userId), permissionsList, assignedBy: String(user.id), branch, client }),
     });
 
     logger.info(`Staff permissions set (standard): userId=${userId}, branch=${branch}, by adminId=${user.id}`);
@@ -2522,11 +2577,10 @@ const Mutation = {
       }
     }
 
-    await setStaffPermissionsExtended({
-      personnelId: String(userId),
-      permissionsList,
-      assignedBy: String(user.id),
-      defaultBranch,
+    await applyPermissionChangeWithAudit({
+      actorId: user.id, userId, action: 'SET_STAFF_PERMISSIONS_EXTENDED',
+      details: { userId: String(userId), defaultBranch, permissions: permissionsList },
+      apply: client => setStaffPermissionsExtended({ personnelId: String(userId), permissionsList, assignedBy: String(user.id), defaultBranch, client }),
     });
 
     logger.info(`Staff permissions set (extended): userId=${userId}, by adminId=${user.id}`);
@@ -2564,11 +2618,10 @@ const Mutation = {
     }
 
     try {
-      await setStaffModulePermissions({
-        personnelId: String(userId),
-        modules,
-        assignedBy: String(user.id),
-        branch,
+      await applyPermissionChangeWithAudit({
+        actorId: user.id, userId, action: 'SET_STAFF_MODULE_PERMISSIONS',
+        details: { userId: String(userId), branch, modules },
+        apply: client => setStaffModulePermissions({ personnelId: String(userId), modules, assignedBy: String(user.id), branch, client }),
       });
 
       logger.info(`Staff module permissions set: userId=${userId}, branch=${branch}, by adminId=${user.id}`);
@@ -3605,7 +3658,8 @@ const Mutation = {
         label,
         permissionsList: normalizedPermissionsList,
         createdBy: user.id,
-        defaultBranch
+        defaultBranch,
+        auditActorId: user.id,
       });
 
       const hydratedTemplate = await getPermissionTemplate(template.id);
@@ -3679,7 +3733,8 @@ const Mutation = {
         templateId,
         label,
         permissionsList: normalizedPermissionsList,
-        defaultBranch
+        defaultBranch,
+        auditActorId: user.id,
       });
 
       // ── Propagate changes to all staff with this role (in transaction) ──
@@ -3730,6 +3785,23 @@ const Mutation = {
           }));
           affectedStaffCount = affectedStaffForReload.length;
         }
+
+        await db.setSystemAuditLog({
+          client,
+          eventType: 'ROLE_MANAGEMENT',
+          actorId: user.id,
+          actorType: 'Staff',
+          targetId: null,
+          action: 'UPDATE_PERMISSION_TEMPLATE',
+          details: JSON.stringify({
+            templateId: Number(templateId),
+            previousLabel: existingTemplate.label,
+            label: finalRoleLabel,
+            changedPermissionKeys: normalizedPermissionsList?.map(({ key }) => key) || [],
+            affectedStaffCount,
+          }),
+          changedBy: 'Medical',
+        });
 
         await client.query('COMMIT');
 
@@ -3802,7 +3874,7 @@ const Mutation = {
     }
 
     try {
-      const deleted = await deletePermissionTemplate(templateId);
+      const deleted = await deletePermissionTemplate(templateId, { auditActorId: user.id });
 
       logger.info(`Permission template deleted: templateId=${templateId}, by adminId=${user.id}`);
 
@@ -3854,11 +3926,13 @@ const Mutation = {
     }
 
     try {
-      const result = await applyTemplateToStaff({
-        personnelId: userId,
-        templateId,
-        assignedBy: user.id,
-        staffBranch: targetUser.branch  // Use the staff's branch - all permissions inherit this
+      let result;
+      await applyPermissionChangeWithAudit({
+        actorId: user.id, userId, action: 'APPLY_PERMISSION_TEMPLATE',
+        details: { userId: String(userId), templateId: String(templateId) },
+        apply: async client => {
+          result = await applyTemplateToStaff({ personnelId: userId, templateId, assignedBy: user.id, staffBranch: targetUser.branch, client });
+        },
       });
 
       emitToUser(String(userId), 'accountUpdated', {
@@ -3953,7 +4027,7 @@ const Mutation = {
 
       // ✅ RATE LIMIT 3: Check for active pending transfer
       logger.warn('[ADMIN_TRANSFER_DEBUG] Step 3: getAdminActivePendingTransfer');
-      const { hasPending, tokenPrefix } = await getAdminActivePendingTransfer(oldAdminId);
+      const { hasPending } = await getAdminActivePendingTransfer(oldAdminId);
       if (hasPending) {
         await db.setSystemAuditLog({
           eventType: 'ADMIN_TRANSFER_FAILED',
@@ -3963,13 +4037,12 @@ const Mutation = {
           action: 'INITIATE_ADMIN_TRANSFER',
           details: JSON.stringify({
             reason: 'Duplicate transfer attempt - transfer already pending',
-            existingTokenPrefix: tokenPrefix,
             timestamp: new Date().toISOString(),
           }),
           changedBy: 'Medical',
         });
 
-        logger.warn(`Admin ${oldAdminId} attempted duplicate transfer (token: ${tokenPrefix})`);
+        logger.warn(`Admin ${oldAdminId} attempted to initiate a transfer while one was pending`);
 
         throwGraphQLError(res)
           .message('You already have a pending admin transfer. Complete or cancel it first.')
@@ -4071,7 +4144,8 @@ const Mutation = {
       await clearAdminTransferPasswordFailures(oldAdminId);
 
       // Validate that new admin user exists and is different from current admin
-      if (String(oldAdminId) === String(newAdminUserId)) {
+      // PostgreSQL treats numeric IDs such as "0012" and 12 as the same account.
+      if (Number.isSafeInteger(Number(oldAdminId)) && Number(oldAdminId) === Number(newAdminUserId)) {
         // Log failed attempt
         await db.setSystemAuditLog({
           eventType: 'ADMIN_TRANSFER_FAILED',
@@ -4258,7 +4332,13 @@ const Mutation = {
 
       // Store transfer session in Redis
       logger.warn('[ADMIN_TRANSFER_DEBUG] Step 14: createAdminTransferSession');
-      await createAdminTransferSession(oldAdminId, newAdminUserId, verificationToken);
+      const createdTransferToken = await createAdminTransferSession(oldAdminId, newAdminUserId, verificationToken);
+      if (!createdTransferToken) {
+        throwGraphQLError(res)
+          .message('A transfer is already pending. Complete it or wait for it to expire before starting another.')
+          .status(409)
+          .throw();
+      }
 
       // Send verification email to current admin (skip if bootstrap mode)
       if (!isBootstrapMode) {
@@ -4276,9 +4356,8 @@ const Mutation = {
         targetId: newAdminUserId,
         action: 'INITIATE_ADMIN_TRANSFER',
         details: JSON.stringify({
-          oldAdminEmail,
-          newAdminEmail: newAdminUser,
-          tokenPrefix: verificationToken.substring(0, 8) + '...',
+            oldAdminEmail,
+            newAdminEmail: newAdminUser,
           bootstrapMode: isBootstrapMode,
           timestamp: new Date().toISOString(),
         }),
@@ -4339,7 +4418,6 @@ const Mutation = {
           action: 'CONFIRM_ADMIN_TRANSFER',
           details: JSON.stringify({
             reason: 'Invalid or expired verification token',
-            tokenPrefix: verificationToken.substring(0, 8) + '...',
             timestamp: new Date().toISOString(),
           }),
           changedBy: 'Medical',
@@ -4497,6 +4575,36 @@ const Mutation = {
       // Perform atomic transfer using database transaction with raw SQL
       await client.query('BEGIN');
 
+      // Serialize confirmations and recheck both accounts while their records
+      // are locked so eligibility cannot change between validation and transfer.
+      const lockedAccounts = await client.query(
+        `SELECT mp.id, mp.is_active, uc.credentials_status
+           FROM "MedicalPersonnel" mp
+           JOIN "UserCredentials" uc ON uc.id = mp.id
+          WHERE mp.id = ANY($1::int[])
+          ORDER BY mp.id
+          FOR UPDATE OF mp, uc`,
+        [[Number(oldAdminId), Number(newAdminId)]]
+      );
+      const lockedById = new Map(lockedAccounts.rows.map((account) => [String(account.id), account]));
+      const lockedOldAdmin = lockedById.get(String(oldAdminId));
+      const lockedNewAdmin = lockedById.get(String(newAdminId));
+      const currentAdminPermission = await client.query(
+        `SELECT 1 FROM "rolesMap" rm
+           JOIN "rolesTable" rt ON rt.id = rm."rolesId"
+          WHERE rm."personnelId" = $1 AND rt.label = $2
+          FOR UPDATE OF rm`,
+        [oldAdminId, permissions.is_admin]
+      );
+
+      if (!lockedOldAdmin || !lockedNewAdmin || !lockedNewAdmin.is_active ||
+          lockedNewAdmin.credentials_status !== 'Active' || currentAdminPermission.rowCount === 0) {
+        throwGraphQLError(res)
+          .message('Admin transfer eligibility changed. Start a new transfer after reviewing both accounts.')
+          .status(409)
+          .throw();
+      }
+
       // Grant admin to new user - raw SQL
       await client.query(
         `INSERT INTO "rolesMap" ("personnelId", "rolesId", branch, "assignedBy")
@@ -4532,8 +4640,16 @@ const Mutation = {
         `UPDATE "MedicalPersonnel" SET role = 'Admin' WHERE id = $1`,
         [newAdminId]
       );
-      // Old admin keeps their role (don't change it) - they may have been a Doctor, Nurse, etc.
-      // Only change designation, not role
+
+      // Keep the former admin as staff in the same transaction. Do not select
+      // an arbitrary newest template, which could grant unrelated privileges.
+      await setStaffPermissionsExtended({
+        personnelId: String(oldAdminId),
+        permissionsList: [{ key: 'is_staff', enabled: true }],
+        assignedBy: String(newAdminId),
+        defaultBranch: 'Both',
+        client,
+      });
 
       // Log audit trail within transaction
       await db.setSystemAuditLog({
@@ -4548,7 +4664,6 @@ const Mutation = {
           oldAdminEmail,
           newAdminId,
           newAdminEmail,
-          verificationTokenPrefix: verificationToken.substring(0, 8) + '...',
           bootstrapMode: isBootstrapMode && isBootstrapToken,
           timestamp: new Date().toISOString(),
         }),
@@ -4557,39 +4672,15 @@ const Mutation = {
 
       await client.query('COMMIT');
 
-      // Delete the transfer session
-      await deleteAdminTransferSession(verificationToken);
-
-      // Assign default staff role to old admin after losing admin privileges
+      // Row locks ensure concurrent confirmations serialize. Consume the code
+      // only after commit so a database failure leaves the transfer retryable.
       try {
-        const templatesResult = await listPermissionTemplates();
-        if (templatesResult.templates && templatesResult.templates.length > 0) {
-          const defaultTemplate = templatesResult.templates[0];
-
-          // Update old admin's role to match the default template
-          await client.query(
-            `UPDATE "MedicalPersonnel" SET role = $1 WHERE id = $2`,
-            [defaultTemplate.label, oldAdminId]
-          );
-
-          await applyTemplateToStaff({
-            personnelId: oldAdminId,
-            templateId: defaultTemplate.id,
-            assignedBy: newAdminId,
-          });
-          logger.info(`Default template "${defaultTemplate.label}" applied to past admin: userId=${oldAdminId}`);
+        const consumed = await consumeAdminTransferSession(verificationToken, oldAdminId, newAdminId);
+        if (!consumed) {
+          logger.warn(`Committed admin transfer ${oldAdminId} -> ${newAdminId} with an already-consumed transfer code`);
         }
-        // Always ensure is_staff is set regardless of template availability
-        await setStaffPermissionsExtended({
-          personnelId: String(oldAdminId),
-          permissionsList: [{ key: 'is_staff', enabled: true }],
-          assignedBy: String(newAdminId),
-          defaultBranch: 'Both',
-        });
-        logger.info(`is_staff permission ensured for past admin: userId=${oldAdminId}`);
-      } catch (defaultRoleError) {
-        logger.error(`Failed to assign default staff role to past admin ${oldAdminId}: ${defaultRoleError.message}`);
-        // Non-critical — transfer already completed successfully
+      } catch (cleanupError) {
+        logger.error(`Admin transfer committed, but Redis cleanup failed: ${cleanupError.message}`);
       }
 
       logger.info(`Admin transfer completed successfully: oldAdminId=${oldAdminId}, newAdminId=${newAdminId}, bootstrapMode=${isBootstrapMode && isBootstrapToken}`);

@@ -18,6 +18,7 @@ jest.mock('./helper', () => ({
 }));
 
 const { Query, Mutation } = require('./wrapper');
+const db = require('../../../../config/query');
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -48,12 +49,13 @@ test('patient message pages use a validated timestamp/id cursor and preserve dat
 test('staff initial message history uses the same deterministic timestamp/id order', async () => {
   const { isMedicalAdmin } = require('../../../../services/authorization/permit');
   isMedicalAdmin.mockResolvedValueOnce(false);
-  mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [{ status: 'Ongoing', medicalId: 3 }] })
+  mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [{ status: 'Ongoing', medicalId: 3, patientId: 8 }] })
     .mockResolvedValueOnce({ rows: [] });
 
   await expect(Query._getMessages(null, { chatId: 7, limit: 50 }, { user: { id: 3 }, res: {} })).resolves.toEqual([]);
   expect(mockQuery.mock.calls[1][0]).toContain('ORDER BY stamp DESC, id DESC');
   expect(mockQuery.mock.calls[1][0]).toContain('ORDER BY stamp ASC, id ASC');
+  expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'HEALTH_CHAT_ACCESS', actorId: 3, targetId: 8, action: 'VIEW_HEALTH_CHAT_MESSAGES' }));
 });
 
 test('staff patient-history first page orders by the full cursor tuple', async () => {

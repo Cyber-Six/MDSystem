@@ -65,7 +65,7 @@ export const CHART_TYPE_MAP = {
   'top-diagnoses': 'bar',
   'diagnoses-by-type': 'pie',
   'bmi-trends': 'line',
-  'blood-pressure-trends': 'line',
+  'blood-pressure-trends': 'multi-line',
   'immunization-coverage': 'bar',
   'dental-procedures': 'bar',
   'lifestyle-risks': 'bar',
@@ -76,16 +76,16 @@ export const CHART_TYPE_MAP = {
   'appointments-by-session': 'pie',
   'appointments-accommodated-trends': 'stacked-area',
   // EMR / General / Inventory
-  'female-reproductive-health': 'doughnut',
-  'lifestyle-statistics': 'grouped-bar',
+  'female-reproductive-health': 'bar',
+  'lifestyle-statistics': 'data-table',
   'oral-findings-percentages': 'bar',
   'vital-signs-box-plot': 'box-plot',
   'patient-credential-status': 'pie',
   'patient-population-by-branch': 'pie',
   'most-consumed-medicine': 'bar',
   'most-consumed-supply': 'bar',
-  'inventory-consumption-trends': 'stacked-area',
-  'inventory-report-summary': 'stacked-area',
+  'inventory-consumption-trends': 'grouped-bar',
+  'inventory-report-summary': 'grouped-bar',
   // Demographics
   'patients-by-sex': 'pie',
   'students-by-type': 'bar',
@@ -165,7 +165,7 @@ export const BRANCHES = [
   { value: 'QuezonCity', label: 'Quezon City' },
 ];
 
-export const SEX_FILTER_OPTIONS = ['Male', 'Female'];
+export const SEX_FILTER_OPTIONS = ['Male', 'Female', 'Unknown'];
 
 // Canonical program list required in department/program analytics filter.
 export const ACADEMIC_PROGRAM_FILTER_OPTIONS = [
@@ -203,6 +203,7 @@ function normalizeSexOption(value) {
   const normalized = value.trim().toLowerCase();
   if (normalized === 'male' || normalized === 'm') return 'Male';
   if (normalized === 'female' || normalized === 'f') return 'Female';
+  if (normalized === 'unknown') return 'Unknown';
   return '';
 }
 
@@ -214,6 +215,15 @@ function normalizeSexOption(value) {
 export async function fetchAvailableQueries() {
   const response = await axiosRequest.get('/analytics/queries');
   return response.data.queries;
+}
+
+export async function canExportAnalytics() {
+  try {
+    await axiosRequest.get('/analytics/export/types');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

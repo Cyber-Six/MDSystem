@@ -2,6 +2,8 @@
 
 Medical staff create, open, and manage patient consultations. Only the **medical/staff endpoint** exposes this module — patients have no direct access.
 
+Manual diagnoses require `schemas/migrations/20261201_manual_consultation_diagnosis.psql`. Fresh Compose initialization applies it automatically. For an existing Compose database, run `node scripts/apply-manual-consultation-diagnosis-migration.js` once, then deploy or restart the staff service with the updated schema. The migration preserves existing diagnosis records.
+
 ---
 
 ## Endpoint
@@ -59,7 +61,7 @@ Middleware: jwtProtect("medical")
 | `id` | `ID!` | |
 | `outcomeId` | `ID!` | |
 | `diagnosisName` | `String!` | |
-| `icdId` | `ID!` | FK to ICDLookup |
+| `icdId` | `ID` | FK to ICDLookup; null for a manually entered diagnosis |
 | `type` | `DIAGNOSIS_TYPE!` | |
 | `notes` | `String` | |
 

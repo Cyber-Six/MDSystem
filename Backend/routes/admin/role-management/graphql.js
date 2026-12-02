@@ -27,7 +27,7 @@ const adminSchema = makeExecutableSchema({
 function initRoleManagementGraphQL(app) {
   app.use(
     '/rolemanagement/admin',
-    ipRateLimiter("staffAuthentication", "admin"),
+    ipRateLimiter("roleManagement", "role-management"),
     jwtProtect('medical'),
     graphqlHTTP((req) => {
       if (!req.body || !req.body.query) {

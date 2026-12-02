@@ -40,7 +40,7 @@ async function titleToicdCode(input) {
   const normalized = input.replace(/\.[A-Z]$/, ""); // strip suffixes for codes
   const searchUrl = `https://id.who.int/icd/release/11/${release}/mms/search?q=${encodeURIComponent(normalized)}&useFlexisearch=true&subtreeFilterUsesFoundationDescendants=true`;
   const data = await icdFetch(searchUrl);
-  const entities = data.destinationEntities || [];
+  const entities = (data?.destinationEntities || []).filter(e => e && typeof e.title === 'string' && e.theCode && e.stemId);
 
   // Normalize titles for comparison (strip HTML, trim, lowercase)
   const cleanInput = input.trim().toLowerCase();

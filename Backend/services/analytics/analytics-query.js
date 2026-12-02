@@ -70,6 +70,7 @@ function normalizeSexFilterValue(value) {
   if (!normalized || normalized === 'all') return null;
   if (normalized === 'male') return 'male';
   if (normalized === 'female') return 'female';
+  if (normalized === 'unknown') return 'unknown';
   return null;
 }
 
@@ -80,6 +81,7 @@ const AGE_GROUP_CANONICAL = Object.freeze([
   '26–30',
   '31–40',
   '41+',
+  'Unknown',
 ]);
 
 const AGE_GROUP_ALIASES = Object.freeze({
@@ -96,6 +98,7 @@ const AGE_GROUP_ALIASES = Object.freeze({
   '31–40': '31–40',
   '41+': '41+',
   '41plus': '41+',
+  unknown: 'Unknown',
 });
 
 const STUDENT_TYPE_CANONICAL = Object.freeze([
@@ -143,6 +146,7 @@ function normalizeAgeGroupFilterValue(value) {
 function ageBracketCaseExpr(alias = 'up') {
   return `
     CASE
+      WHEN ${alias}."date_of_birth" IS NULL OR ${alias}."date_of_birth" > CURRENT_DATE THEN 'Unknown'
       WHEN DATE_PART('year', AGE(${alias}."date_of_birth")) < 17 THEN 'Under 17'
       WHEN DATE_PART('year', AGE(${alias}."date_of_birth")) <= 20 THEN '17–20'
       WHEN DATE_PART('year', AGE(${alias}."date_of_birth")) <= 25 THEN '21–25'
@@ -193,14 +197,18 @@ function profileFilterClause(options = {}, patientIdExpr = 'p.id', startIdx = 3)
   if (cleanedDept) {
     // Filter by department OR program (since both are treated as department filter from frontend)
     clause += ` AND ${patientIdExpr} IN (
-      SELECT DISTINCT pul_df."patientId" FROM "patientUpdateLog" pul_df
-      LEFT JOIN "profileRecord" pr_df ON pr_df.id = pul_df.id AND pr_df.profile_type = 'Employee'
+      SELECT DISTINCT latest_df."patientId" FROM (
+        SELECT DISTINCT ON (pul_latest."patientId") pul_latest."patientId", pul_latest.id
+        FROM "patientUpdateLog" pul_latest
+        WHERE pul_latest.status = 'Approved'
+        ORDER BY pul_latest."patientId", pul_latest.created_at DESC, pul_latest.id DESC
+      ) latest_df
+      LEFT JOIN "profileRecord" pr_df ON pr_df.id = latest_df.id AND pr_df.profile_type = 'Employee'
       LEFT JOIN "employee_profile" ep_df ON ep_df."profileId" = pr_df.id
-      LEFT JOIN "profileRecord" pr_prog ON pr_prog.id = pul_df.id AND pr_prog.profile_type = 'Student'
+      LEFT JOIN "profileRecord" pr_prog ON pr_prog.id = latest_df.id AND pr_prog.profile_type = 'Student'
       LEFT JOIN "student_profile" sp_prog ON sp_prog."profileId" = pr_prog.id
       LEFT JOIN "student_programs" spg ON spg.id = sp_prog."programId"
-      WHERE pul_df.status = 'Approved'
-        AND (ep_df.department = $${startIdx} OR spg.label = $${startIdx})
+      WHERE ep_df.department = $${startIdx} OR spg.label = $${startIdx}
     )`;
     params.push(cleanedDept);
     startIdx++;
@@ -209,7 +217,7 @@ function profileFilterClause(options = {}, patientIdExpr = 'p.id', startIdx = 3)
   if (cleanedSex) {
     const normalizedSex = normalizeSexFilterValue(cleanedSex);
     if (normalizedSex) {
-      clause += ` AND LOWER(up.sex::text) = LOWER($${startIdx})`;
+      clause += ` AND LOWER(COALESCE(NULLIF(TRIM(up.sex::text), ''), 'unknown')) = LOWER($${startIdx})`;
       params.push(normalizedSex);
       startIdx++;
     }
@@ -223,41 +231,27 @@ function profileFilterClause(options = {}, patientIdExpr = 'p.id', startIdx = 3)
   return { clause, params, nextIndex: startIdx };
 }
 
-function employeeDepartmentScopedFilterClause(department, paramIndex) {
+function employeeDepartmentScopedFilterClause(department, paramIndex, alias = 'ep') {
   const cleanedDepartment = typeof department === 'string' ? department.trim() : '';
   if (!cleanedDepartment) {
     return { clause: '', params: [], nextIndex: paramIndex };
   }
 
   return {
-    clause: `AND (
-      ep.department = $${paramIndex}
-      OR NOT EXISTS (
-        SELECT 1
-        FROM "employee_profile" ep_all
-        WHERE ep_all.department = $${paramIndex}
-      )
-    )`,
+    clause: `AND ${alias}.department = $${paramIndex}`,
     params: [cleanedDepartment],
     nextIndex: paramIndex + 1,
   };
 }
 
-function studentProgramScopedFilterClause(program, paramIndex) {
+function studentProgramScopedFilterClause(program, paramIndex, alias = 'spg') {
   const cleanedProgram = typeof program === 'string' ? program.trim() : '';
   if (!cleanedProgram) {
     return { clause: '', params: [], nextIndex: paramIndex };
   }
 
   return {
-    clause: `AND (
-      spg.label = $${paramIndex}
-      OR NOT EXISTS (
-        SELECT 1
-        FROM "student_programs" spg_all
-        WHERE spg_all.label = $${paramIndex}
-      )
-    )`,
+    clause: `AND ${alias}.label = $${paramIndex}`,
     params: [cleanedProgram],
     nextIndex: paramIndex + 1,
   };
@@ -280,7 +274,7 @@ function dateGroupExpr(groupBy, dateColumn) {
     case 'daily':
       return { expr: `TO_CHAR(${dateColumn}, 'YYYY-MM-DD')`, alias: 'period' };
     case 'weekly':
-      return { expr: `TO_CHAR(date_trunc('week', ${dateColumn}), 'YYYY-"W"IW')`, alias: 'period' };
+      return { expr: `TO_CHAR(date_trunc('week', ${dateColumn}), 'IYYY-"W"IW')`, alias: 'period' };
     case 'quarterly':
       return { expr: `TO_CHAR(${dateColumn}, 'YYYY-"Q"Q')`, alias: 'period' };
     case 'yearly':
@@ -578,7 +572,7 @@ async function immunizationCoverage(branch, startDate, endDate, options = {}) {
     INNER JOIN "patientUpdateLog" pul ON i.id = pul.id
     INNER JOIN "DomainTypeCatalog" dtc ON ir."vaccineTypeId" = dtc.id
     INNER JOIN "UsersPersonal" up ON pul."patientId" = up.id
-    WHERE ir."immunizationDate" BETWEEN $1 AND $2 AND dtc.domain = 'Immunization' ${bf.clause} ${pf.clause}
+    WHERE ir."immunizationDate" BETWEEN $1 AND $2 AND dtc.domain = 'Immunization' AND pul.status = 'Approved' ${bf.clause} ${pf.clause}
     GROUP BY dtc.name ORDER BY patient_count DESC LIMIT 10
   `, [...baseParams, ...pf.params]);
 
@@ -714,9 +708,10 @@ async function appointmentsByCategory(branch, startDate, endDate, options = {}) 
   const result = await db.query(`
     SELECT p.profile as category, COUNT(*) as count
     FROM "patientSlot" ps
+    INNER JOIN "ScheduleDateEntity" sde ON sde.id = ps."slotEntityId"
     INNER JOIN "Patients" p ON ps."patientId" = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
-    WHERE ps.created_at BETWEEN $1 AND $2 ${bf.clause} ${pf.clause}
+    WHERE sde."scheduledDate" BETWEEN $1 AND $2 ${bf.clause} ${pf.clause}
     GROUP BY p.profile ORDER BY count DESC
   `, [...baseParams, ...pf.params]);
 
@@ -736,9 +731,10 @@ async function appointmentsByStatus(branch, startDate, endDate, options = {}) {
   const result = await db.query(`
     SELECT ps.status, COUNT(*) as count
     FROM "patientSlot" ps
+    INNER JOIN "ScheduleDateEntity" sde ON sde.id = ps."slotEntityId"
     INNER JOIN "Patients" p ON ps."patientId" = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
-    WHERE ps.created_at BETWEEN $1 AND $2 ${bf.clause} ${pf.clause}
+    WHERE sde."scheduledDate" BETWEEN $1 AND $2 ${bf.clause} ${pf.clause}
     GROUP BY ps.status ORDER BY count DESC
   `, [...baseParams, ...pf.params]);
 
@@ -758,9 +754,10 @@ async function appointmentsBySession(branch, startDate, endDate, options = {}) {
   const result = await db.query(`
     SELECT ps.session, COUNT(*) as count
     FROM "patientSlot" ps
+    INNER JOIN "ScheduleDateEntity" sde ON sde.id = ps."slotEntityId"
     INNER JOIN "Patients" p ON ps."patientId" = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
-    WHERE ps.created_at BETWEEN $1 AND $2 AND ps.session IS NOT NULL ${bf.clause} ${pf.clause}
+    WHERE sde."scheduledDate" BETWEEN $1 AND $2 AND ps.session IS NOT NULL ${bf.clause} ${pf.clause}
     GROUP BY ps.session ORDER BY count DESC
   `, [...baseParams, ...pf.params]);
 
@@ -815,6 +812,7 @@ async function femaleReproductiveHealth(branch, startDate, endDate, options = {}
       COUNT(*) FILTER (
         WHERE oh."lastMenstrualPeriod" IS NOT NULL
           AND oh."lastMenstrualPeriod" >= (CURRENT_DATE - INTERVAL '35 days')
+          AND oh."lastMenstrualPeriod" <= CURRENT_DATE
       )::int AS recent_lmp_count
     FROM "ObGynHistory" oh
     INNER JOIN "patientUpdateLog" pul ON pul.id = oh.id
@@ -886,7 +884,7 @@ async function lifestyleStatistics(branch, startDate, endDate, options = {}) {
       .map((row) => row.yearsVaping)
   ).filter((value) => value > 0);
 
-  const labels = ['Cigarettes/Day', 'Years Smoked', 'Years Vaping'];
+  const labels = ['Cigarettes per day', 'Years smoked', 'Years vaping'];
   const series = [
     {
       name: 'Mean',
@@ -918,8 +916,9 @@ async function lifestyleStatistics(branch, startDate, endDate, options = {}) {
     labels,
     values: series[0].values,
     series,
-    total: result.rows.length,
-    chartVariant: 'grouped-bar',
+    total: null,
+    unit: 'Mixed measures: cigarettes per day and years',
+    chartVariant: 'data-table',
   };
 }
 
@@ -971,7 +970,7 @@ async function oralFindingsPercentages(branch, startDate, endDate, options = {})
           BOOL_OR(
             LOWER(TRIM(COALESCE(ofr.status::text, ''))) IN ('true', 't', '1', 'yes', 'present', 'positive', 'active')
           ),
-          false
+          NULL
         ) AS finding_present
       FROM filtered_population fp
       INNER JOIN "oralFindingCatalog" ofc ON COALESCE(ofc."isActive", true) = true
@@ -986,7 +985,8 @@ async function oralFindingsPercentages(branch, startDate, endDate, options = {})
     SELECT
       finding_name,
       COUNT(*) FILTER (WHERE finding_present = true)::int AS yes_count,
-      COUNT(*) FILTER (WHERE finding_present = false)::int AS no_count
+      COUNT(*) FILTER (WHERE finding_present = false)::int AS no_count,
+      COUNT(*) FILTER (WHERE finding_present IS NOT NULL)::int AS assessed_count
     FROM patient_finding_flags
     GROUP BY finding_name
     ORDER BY yes_count DESC, finding_name ASC
@@ -1003,9 +1003,10 @@ async function oralFindingsPercentages(branch, startDate, endDate, options = {})
   result.rows.forEach((row, index) => {
     const findingName = String(row.finding_name || '').trim() || `Finding ${index + 1}`;
     const yesCount = parseInt(row.yes_count || 0);
-    const noCount = Math.max(totalPopulation - yesCount, 0);
-    const yesPercentage = roundNumber((yesCount / totalPopulation) * 100, 2);
-    const noPercentage = roundNumber((noCount / totalPopulation) * 100, 2);
+    const assessedCount = parseInt(row.assessed_count || 0);
+    const noCount = parseInt(row.no_count || 0);
+    const yesPercentage = assessedCount ? roundNumber((yesCount / assessedCount) * 100, 2) : 0;
+    const noPercentage = assessedCount ? roundNumber((noCount / assessedCount) * 100, 2) : 0;
 
     labels.push(findingName);
     values.push(yesPercentage);
@@ -1024,6 +1025,7 @@ async function oralFindingsPercentages(branch, startDate, endDate, options = {})
       no: noPercentage,
       yesCount,
       noCount,
+      assessedCount,
     };
   });
 
@@ -1207,11 +1209,12 @@ async function mostConsumedMedicine(branch, startDate, endDate, options = {}) {
 
 /**
  * Top consumed supply items by issued unit count.
- * Uses SupplyTransactionLog when available, otherwise falls back to SupplyEntity links.
+ * Requires SupplyTransactionLog to preserve the selected-period issue history.
  */
 async function mostConsumedSupply(branch, startDate, endDate, options = {}) {
   const supplyLogCheck = await db.query(`SELECT to_regclass('"SupplyTransactionLog"') AS table_ref`);
   const hasSupplyLog = Boolean(supplyLogCheck.rows[0]?.table_ref);
+  if (!hasSupplyLog) throw new Error('SUPPLY_ISSUE_HISTORY_UNAVAILABLE');
   const lf = inventoryLocationFilter(branch, 'sb', 3);
 
   let result;
@@ -1229,19 +1232,6 @@ async function mostConsumedSupply(branch, startDate, endDate, options = {}) {
       ORDER BY count DESC, mi.item_name ASC
       LIMIT 10
     `, [startDate, endDate, ...lf.params]);
-  } else {
-    result = await db.query(`
-      SELECT mi.item_name AS item, COUNT(se.id)::int AS count
-      FROM "SupplyEntity" se
-      INNER JOIN "SupplyBatch" sb ON sb.id = se."batchId"
-      INNER JOIN "MedicalItems" mi ON mi.id = sb."supplyItemId"
-      WHERE se."transactionId" IS NOT NULL
-        AND sb.updated_at BETWEEN $1 AND $2
-        ${lf.clause}
-      GROUP BY mi.item_name
-      ORDER BY count DESC, mi.item_name ASC
-      LIMIT 10
-    `, [startDate, endDate, ...lf.params]);
   }
 
   const labels = result.rows.map((row) => row.item);
@@ -1251,12 +1241,12 @@ async function mostConsumedSupply(branch, startDate, endDate, options = {}) {
     labels,
     values,
     total,
-    source: hasSupplyLog ? 'SupplyTransactionLog' : 'SupplyEntityFallback',
+    source: 'SupplyTransactionLog',
   };
 }
 
 /**
- * Periodic inventory consumption trend (medicine + supply) for stacked-area visualization.
+ * Periodic inventory consumption trend with separate medicine and supply counts.
  */
 async function inventoryConsumptionTrends(branch, startDate, endDate, options = {}) {
   const groupBy = VALID_GROUP_BY.includes(options.groupBy) ? options.groupBy : 'monthly';
@@ -1285,6 +1275,7 @@ async function inventoryConsumptionTrends(branch, startDate, endDate, options = 
 
   const supplyLogCheck = await db.query(`SELECT to_regclass('"SupplyTransactionLog"') AS table_ref`);
   const hasSupplyLog = Boolean(supplyLogCheck.rows[0]?.table_ref);
+  if (!hasSupplyLog) throw new Error('SUPPLY_ISSUE_HISTORY_UNAVAILABLE');
   const supplyByPeriod = new Map();
 
   if (hasSupplyLog) {
@@ -1319,17 +1310,16 @@ async function inventoryConsumptionTrends(branch, startDate, endDate, options = 
     { name: 'Supply', values: supplySeriesValues },
   ];
 
-  const total = series
-    .flatMap((entry) => entry.values)
-    .reduce((sum, value) => sum + value, 0);
-
   return {
     labels,
     values: medicineSeriesValues,
     series,
-    total,
+    // Medicine and supply entities are different item types; a combined total
+    // would imply interchangeable units and is therefore intentionally omitted.
+    total: null,
+    unit: 'issued items by item type',
     groupBy,
-    chartVariant: 'stacked-area',
+    chartVariant: 'grouped-bar',
   };
 }
 
@@ -1366,6 +1356,7 @@ async function inventoryReportSummary(branch, startDate, endDate, options = {}) 
 
   const supplyLogCheck = await db.query(`SELECT to_regclass('"SupplyTransactionLog"') AS table_ref`);
   const hasSupplyLog = Boolean(supplyLogCheck.rows[0]?.table_ref);
+  if (!hasSupplyLog) throw new Error('SUPPLY_ISSUE_HISTORY_UNAVAILABLE');
   let consumedSupply = 0;
 
   if (hasSupplyLog) {
@@ -1379,23 +1370,13 @@ async function inventoryReportSummary(branch, startDate, endDate, options = {}) 
         ${inventoryLocationFilter(branch, 'sb', 3).clause}
     `, [startDate, endDate, ...inventoryLocationFilter(branch, 'sb', 3).params]);
     consumedSupply = parseInt(supplyConsumptionResult.rows[0]?.count || 0);
-  } else {
-    const fallbackSupplyConsumption = await db.query(`
-      SELECT COUNT(se.id)::int AS count
-      FROM "SupplyEntity" se
-      INNER JOIN "SupplyBatch" sb ON sb.id = se."batchId"
-      WHERE se."transactionId" IS NOT NULL
-        AND sb.updated_at BETWEEN $1 AND $2
-        ${inventoryLocationFilter(branch, 'sb', 3).clause}
-    `, [startDate, endDate, ...inventoryLocationFilter(branch, 'sb', 3).params]);
-    consumedSupply = parseInt(fallbackSupplyConsumption.rows[0]?.count || 0);
   }
 
   const medicineStock = parseInt(medicineStockResult.rows[0]?.count || 0);
   const medicalSupplyStock = parseInt(supplyStockResult.rows[0]?.count || 0);
   const consumedMedicine = parseInt(consumedMedicineResult.rows[0]?.count || 0);
 
-  const labels = ['Current Stock', 'Consumed Units'];
+  const labels = ['Current stock snapshot', 'Units issued in selected period'];
   const medicineSeries = [medicineStock, consumedMedicine];
   const medicalSupplySeries = [medicalSupplyStock, consumedSupply];
   const values = labels.map((_, index) => (
@@ -1409,9 +1390,10 @@ async function inventoryReportSummary(branch, startDate, endDate, options = {}) 
       { name: 'Medicine', values: medicineSeries },
       { name: 'MedicalSupply', values: medicalSupplySeries },
     ],
-    total: values.reduce((sum, value) => sum + value, 0),
-    source: hasSupplyLog ? 'SupplyTransactionLog' : 'SupplyEntityFallback',
-    chartVariant: 'stacked-area',
+    total: null,
+    unit: 'units by item type',
+    source: 'SupplyTransactionLog',
+    chartVariant: 'grouped-bar',
   };
 }
 
@@ -1512,6 +1494,7 @@ async function appointmentsAccommodatedTrends(branch, startDate, endDate, option
 // Shared age-bracket CASE expression (institutional brackets used throughout)
 const AGE_BRACKET_EXPR = `
   CASE
+    WHEN up.date_of_birth IS NULL OR up.date_of_birth > CURRENT_DATE THEN 'Unknown'
     WHEN DATE_PART('year', AGE(up.date_of_birth)) < 17  THEN 'Under 17'
     WHEN DATE_PART('year', AGE(up.date_of_birth)) <= 20 THEN '17–20'
     WHEN DATE_PART('year', AGE(up.date_of_birth)) <= 25 THEN '21–25'
@@ -1528,6 +1511,7 @@ const AGE_BRACKET_ORDER = `
     WHEN MIN(DATE_PART('year', AGE(up.date_of_birth))) <= 25 THEN 3
     WHEN MIN(DATE_PART('year', AGE(up.date_of_birth))) <= 30 THEN 4
     WHEN MIN(DATE_PART('year', AGE(up.date_of_birth))) <= 40 THEN 5
+    WHEN MIN(DATE_PART('year', AGE(up.date_of_birth))) IS NULL THEN 7
     ELSE 6
   END
 `;
@@ -1545,7 +1529,7 @@ async function patientsBySex(branch, startDate, endDate, options = {}) {
     SELECT up.sex, COUNT(DISTINCT p.id) as count
     FROM "Patients" p
     INNER JOIN "UsersPersonal" up ON p.id = up.id
-    WHERE up.date_of_birth IS NOT NULL ${bf.clause} ${pf.clause}
+    WHERE TRUE ${bf.clause} ${pf.clause}
     GROUP BY up.sex ORDER BY count DESC
   `, [...baseParams, ...pf.params]);
 
@@ -1696,7 +1680,7 @@ async function patientsByAgeGroup(branch, startDate, endDate, options = {}) {
     SELECT (${AGE_BRACKET_EXPR}) as age_group, COUNT(DISTINCT p.id) as count
     FROM "Patients" p
     INNER JOIN "UsersPersonal" up ON p.id = up.id
-    WHERE up.date_of_birth IS NOT NULL ${bf.clause} ${pf.clause}
+    WHERE TRUE ${bf.clause} ${pf.clause}
     GROUP BY 1
     ORDER BY ${AGE_BRACKET_ORDER}
   `, [...baseParams, ...pf.params]);
@@ -1720,7 +1704,6 @@ async function consultationsByAgeGroup(branch, startDate, endDate, options = {})
     INNER JOIN "Patients" p ON c."patientId" = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
     WHERE c."createdAt" BETWEEN $1 AND $2
-      AND up.date_of_birth IS NOT NULL
       ${bf.clause} ${pf.clause}
     GROUP BY 1
     ORDER BY ${AGE_BRACKET_ORDER}
@@ -1845,13 +1828,12 @@ async function diagnosesByAgeGroup(branch, startDate, endDate, options = {}) {
     INNER JOIN "UsersPersonal" up ON p.id = up.id
     LEFT JOIN "ICDLookup" icd ON cd."icdId" = icd.id
     WHERE co."recordedAt" BETWEEN $1 AND $2
-      AND up.date_of_birth IS NOT NULL
       ${bf.clause} ${pf.clause}
     GROUP BY 1, 2
     ORDER BY ${AGE_BRACKET_ORDER}, count DESC
   `, [...baseParams, ...pf.params]);
 
-  const ageGroups = ['Under 17', '17–20', '21–25', '26–30', '31–40', '41+'].filter(ag =>
+  const ageGroups = ['Under 17', '17–20', '21–25', '26–30', '31–40', '41+', 'Unknown'].filter(ag =>
     result.rows.some(r => r.age_group === ag)
   );
 
@@ -1890,7 +1872,7 @@ async function consultationsByDepartment(branch, startDate, endDate, options = {
   const params = [startDate, endDate];
   let paramIndex = 3;
 
-  const scopedDeptFilter = employeeDepartmentScopedFilterClause(options.department, paramIndex);
+  const scopedDeptFilter = employeeDepartmentScopedFilterClause(options.department, paramIndex, 'pd');
   params.push(...scopedDeptFilter.params);
   paramIndex = scopedDeptFilter.nextIndex;
 
@@ -1901,7 +1883,7 @@ async function consultationsByDepartment(branch, startDate, endDate, options = {
   // Trim and validate sex input
   const cleanedSex = options.sex ? String(options.sex).trim() : '';
   const normalizedSex = normalizeSexFilterValue(cleanedSex);
-  const sexFilter = normalizedSex ? `AND LOWER(up.sex::text) = LOWER($${paramIndex})` : '';
+  const sexFilter = normalizedSex ? `AND LOWER(COALESCE(NULLIF(TRIM(up.sex::text), ''), 'unknown')) = LOWER($${paramIndex})` : '';
   if (normalizedSex) {
     params.push(normalizedSex);
     paramIndex++;
@@ -1913,20 +1895,24 @@ async function consultationsByDepartment(branch, startDate, endDate, options = {
   paramIndex = af.nextIndex;
 
   const result = await db.query(`
-    WITH patient_dept AS (
-      SELECT DISTINCT ON (pul."patientId") pul."patientId", ep.department
-      FROM "patientUpdateLog" pul
-      INNER JOIN "profileRecord" pr ON pr.id = pul.id AND pr.profile_type = 'Employee'
+    WITH latest_approved_profile AS (
+      SELECT DISTINCT ON ("patientId") "patientId", id
+      FROM "patientUpdateLog"
+      WHERE status = 'Approved'
+      ORDER BY "patientId", created_at DESC, id DESC
+    ), patient_dept AS (
+      SELECT latest."patientId", ep.department
+      FROM latest_approved_profile latest
+      INNER JOIN "profileRecord" pr ON pr.id = latest.id AND pr.profile_type = 'Employee'
       INNER JOIN "employee_profile" ep ON ep."profileId" = pr.id
-      WHERE pul.status = 'Approved' AND ep.department IS NOT NULL ${scopedDeptFilter.clause}
-      ORDER BY pul."patientId", pul.created_at DESC
+      WHERE ep.department IS NOT NULL
     )
     SELECT pd.department, COUNT(*) as count
     FROM "Consultation" c
     INNER JOIN "Patients" p ON c."patientId" = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
     INNER JOIN patient_dept pd ON pd."patientId" = p.id
-    WHERE c."createdAt" BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter}
+    WHERE c."createdAt" BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter} ${scopedDeptFilter.clause}
     GROUP BY pd.department ORDER BY count DESC LIMIT 15
   `, params);
 
@@ -1943,7 +1929,7 @@ async function consultationsByProgram(branch, startDate, endDate, options = {}) 
   const params = [startDate, endDate];
   let paramIndex = 3;
 
-  const scopedProgramFilter = studentProgramScopedFilterClause(options.department, paramIndex);
+  const scopedProgramFilter = studentProgramScopedFilterClause(options.department, paramIndex, 'pp');
   params.push(...scopedProgramFilter.params);
   paramIndex = scopedProgramFilter.nextIndex;
 
@@ -1954,7 +1940,7 @@ async function consultationsByProgram(branch, startDate, endDate, options = {}) 
   // Trim and validate sex input
   const cleanedSex = options.sex ? String(options.sex).trim() : '';
   const normalizedSex = normalizeSexFilterValue(cleanedSex);
-  const sexFilter = normalizedSex ? `AND LOWER(up.sex::text) = LOWER($${paramIndex})` : '';
+  const sexFilter = normalizedSex ? `AND LOWER(COALESCE(NULLIF(TRIM(up.sex::text), ''), 'unknown')) = LOWER($${paramIndex})` : '';
   if (normalizedSex) {
     params.push(normalizedSex);
     paramIndex++;
@@ -1966,21 +1952,25 @@ async function consultationsByProgram(branch, startDate, endDate, options = {}) 
   paramIndex = af.nextIndex;
 
   const result = await db.query(`
-    WITH patient_prog AS (
-      SELECT DISTINCT ON (pul."patientId") pul."patientId", spg.label as program
-      FROM "patientUpdateLog" pul
-      INNER JOIN "profileRecord" pr ON pr.id = pul.id AND pr.profile_type = 'Student'
+    WITH latest_approved_profile AS (
+      SELECT DISTINCT ON ("patientId") "patientId", id
+      FROM "patientUpdateLog"
+      WHERE status = 'Approved'
+      ORDER BY "patientId", created_at DESC, id DESC
+    ), patient_prog AS (
+      SELECT latest."patientId", spg.label as program
+      FROM latest_approved_profile latest
+      INNER JOIN "profileRecord" pr ON pr.id = latest.id AND pr.profile_type = 'Student'
       INNER JOIN "student_profile" sp ON sp."profileId" = pr.id
       INNER JOIN "student_programs" spg ON spg.id = sp."programId"
-      WHERE pul.status = 'Approved' AND spg.label IS NOT NULL ${scopedProgramFilter.clause}
-      ORDER BY pul."patientId", pul.created_at DESC
+      WHERE spg.label IS NOT NULL
     )
     SELECT pp.program, COUNT(*) as count
     FROM "Consultation" c
     INNER JOIN "Patients" p ON c."patientId" = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
     INNER JOIN patient_prog pp ON pp."patientId" = p.id
-    WHERE c."createdAt" BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter}
+    WHERE c."createdAt" BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter} ${scopedProgramFilter.clause}
     GROUP BY pp.program ORDER BY count DESC LIMIT 15
   `, params);
 
@@ -1998,7 +1988,7 @@ async function lifestyleRisksByDepartment(branch, startDate, endDate, options = 
   const params = [startDate, endDate];
   let paramIndex = 3;
 
-  const scopedDeptFilter = employeeDepartmentScopedFilterClause(options.department, paramIndex);
+  const scopedDeptFilter = employeeDepartmentScopedFilterClause(options.department, paramIndex, 'pd');
   params.push(...scopedDeptFilter.params);
   paramIndex = scopedDeptFilter.nextIndex;
 
@@ -2009,7 +1999,7 @@ async function lifestyleRisksByDepartment(branch, startDate, endDate, options = 
   // Trim and validate sex input
   const cleanedSex = options.sex ? String(options.sex).trim() : '';
   const normalizedSex = normalizeSexFilterValue(cleanedSex);
-  const sexFilter = normalizedSex ? `AND LOWER(up.sex::text) = LOWER($${paramIndex})` : '';
+  const sexFilter = normalizedSex ? `AND LOWER(COALESCE(NULLIF(TRIM(up.sex::text), ''), 'unknown')) = LOWER($${paramIndex})` : '';
   if (normalizedSex) {
     params.push(normalizedSex);
     paramIndex++;
@@ -2021,13 +2011,17 @@ async function lifestyleRisksByDepartment(branch, startDate, endDate, options = 
   paramIndex = af.nextIndex;
 
   const result = await db.query(`
-    WITH patient_dept AS (
-      SELECT DISTINCT ON (pul."patientId") pul."patientId", ep.department
-      FROM "patientUpdateLog" pul
-      INNER JOIN "profileRecord" pr ON pr.id = pul.id AND pr.profile_type = 'Employee'
+    WITH latest_approved_profile AS (
+      SELECT DISTINCT ON ("patientId") "patientId", id
+      FROM "patientUpdateLog"
+      WHERE status = 'Approved'
+      ORDER BY "patientId", created_at DESC, id DESC
+    ), patient_dept AS (
+      SELECT latest."patientId", ep.department
+      FROM latest_approved_profile latest
+      INNER JOIN "profileRecord" pr ON pr.id = latest.id AND pr.profile_type = 'Employee'
       INNER JOIN "employee_profile" ep ON ep."profileId" = pr.id
-      WHERE pul.status = 'Approved' AND ep.department IS NOT NULL ${scopedDeptFilter.clause}
-      ORDER BY pul."patientId", pul.created_at DESC
+      WHERE ep.department IS NOT NULL
     )
     SELECT pd.department,
       SUM(CASE WHEN l.smoker = true THEN 1 ELSE 0 END) as smokers,
@@ -2038,7 +2032,7 @@ async function lifestyleRisksByDepartment(branch, startDate, endDate, options = 
     INNER JOIN "patientUpdateLog" pul ON l.id = pul.id AND pul.status = 'Approved'
     INNER JOIN "UsersPersonal" up ON pul."patientId" = up.id
     INNER JOIN patient_dept pd ON pd."patientId" = pul."patientId"
-    WHERE pul.created_at BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter}
+    WHERE pul.created_at BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter} ${scopedDeptFilter.clause}
     GROUP BY pd.department ORDER BY total_records DESC LIMIT 15
   `, params);
 
@@ -2063,15 +2057,17 @@ async function sexAgeGroupMatrix(branch, startDate, endDate, options = {}) {
   const baseParams = [...bf.params];
   const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
   const result = await db.query(`
-    SELECT up.sex, (${AGE_BRACKET_EXPR}) as age_group, COUNT(DISTINCT p.id) as count
+    SELECT COALESCE(NULLIF(TRIM(up.sex::text), ''), 'Unknown') AS sex,
+           (${AGE_BRACKET_EXPR}) as age_group,
+           COUNT(DISTINCT p.id) as count
     FROM "Patients" p
     INNER JOIN "UsersPersonal" up ON p.id = up.id
-    WHERE up.date_of_birth IS NOT NULL ${bf.clause} ${pf.clause}
+    WHERE TRUE ${bf.clause} ${pf.clause}
     GROUP BY 1, 2
     ORDER BY up.sex, ${AGE_BRACKET_ORDER}
   `, [...baseParams, ...pf.params]);
 
-  const ageGroups = ['Under 17', '17–20', '21–25', '26–30', '31–40', '41+'].filter(ag =>
+  const ageGroups = ['Under 17', '17–20', '21–25', '26–30', '31–40', '41+', 'Unknown'].filter(ag =>
     result.rows.some(r => r.age_group === ag)
   );
   const sexes = [...new Set(result.rows.map(r => r.sex || 'Unknown'))].sort();
@@ -2102,7 +2098,7 @@ async function diagnosesBySexAndAge(branch, startDate, endDate, options = {}) {
   const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
   const result = await db.query(`
     SELECT COALESCE(icd.title, cd."diagnosisName") as diagnosis,
-           up.sex,
+           COALESCE(NULLIF(TRIM(up.sex::text), ''), 'Unknown') AS sex,
            ${AGE_BRACKET_EXPR} as age_group,
            COUNT(*) as count
     FROM "ConsultationDiagnosis" cd
@@ -2112,9 +2108,8 @@ async function diagnosesBySexAndAge(branch, startDate, endDate, options = {}) {
     INNER JOIN "UsersPersonal" up ON p.id = up.id
     LEFT JOIN "ICDLookup" icd ON cd."icdId" = icd.id
     WHERE co."recordedAt" BETWEEN $1 AND $2
-      AND up.date_of_birth IS NOT NULL
       ${bf.clause} ${pf.clause}
-    GROUP BY 1, up.sex, 3
+    GROUP BY 1, 2, 3
     ORDER BY count DESC
   `, [...baseParams, ...pf.params]);
 
@@ -2130,13 +2125,13 @@ async function diagnosesBySexAndAge(branch, startDate, endDate, options = {}) {
 
   // Build series: one per unique sex+ageGroup combination
   const combinations = [...new Set(
-    result.rows.map(r => `${r.sex || 'Unknown'} ${r.age_group}`)
+    result.rows.map(r => `${r.sex} ${r.age_group}`)
   )].sort();
 
   const matrixMap = {};
   result.rows.forEach(r => {
     if (!topDiagnoses.includes(r.diagnosis)) return;
-    const key = `${r.sex || 'Unknown'} ${r.age_group}`;
+    const key = `${r.sex} ${r.age_group}`;
     if (!matrixMap[key]) matrixMap[key] = {};
     matrixMap[key][r.diagnosis] = parseInt(r.count);
   });
@@ -2381,7 +2376,9 @@ function buildChartContext(dataType, options = {}, result = {}) {
       sex: options.sex || null,
       ageGroup: options.ageGroup || null,
     },
-    total: Number.isFinite(Number(result?.total)) ? Number(result.total) : 0,
+    total: result?.total == null
+      ? null
+      : Number.isFinite(Number(result.total)) ? Number(result.total) : null,
   };
 }
 
@@ -2426,10 +2423,10 @@ async function executeQuery(dataType, branch, startDate, endDate, options = {}) 
   }
 
   // Include groupBy and department in cache key when present
-  const groupSuffix = options.groupBy ? `:g=${options.groupBy}` : '';
-  const deptSuffix = options.department ? `:d=${options.department}` : '';
-  const sexSuffix = options.sex ? `:sx=${options.sex}` : '';
-  const ageGroupSuffix = options.ageGroup ? `:ag=${options.ageGroup}` : '';
+  const groupSuffix = options.groupBy ? `:g=${encodeURIComponent(options.groupBy)}` : '';
+  const deptSuffix = options.department ? `:d=${encodeURIComponent(options.department)}` : '';
+  const sexSuffix = options.sex ? `:sx=${encodeURIComponent(options.sex)}` : '';
+  const ageGroupSuffix = options.ageGroup ? `:ag=${encodeURIComponent(options.ageGroup)}` : '';
   const cacheKey = getCacheKey(dataType, branch, startDate, endDate) + groupSuffix + deptSuffix + sexSuffix + ageGroupSuffix;
   const cached = await getCachedResult(cacheKey);
   if (cached) return cached;
@@ -2462,7 +2459,10 @@ async function executeBatchQueries(dataTypes, branch, startDate, endDate, option
       const data = await executeQuery(dataType, branch, startDate, endDate, options);
       results[dataType] = { success: true, data };
     } catch (err) {
-      results[dataType] = { success: false, error: err.message };
+      const publicError = err.message === 'SUPPLY_ISSUE_HISTORY_UNAVAILABLE'
+        ? err.message
+        : 'QUERY_FAILED';
+      results[dataType] = { success: false, error: publicError };
     }
   });
   await Promise.all(promises);
@@ -2526,7 +2526,7 @@ async function getFilterOptions(branch = 'Both') {
     )
   ).sort((a, b) => a.localeCompare(b));
 
-  const sexFilterOptions = ['Male', 'Female'];
+  const sexFilterOptions = ['Male', 'Female', 'Unknown'];
   const ageGroupOptions = [...AGE_GROUP_CANONICAL];
 
   const data = {
@@ -2568,7 +2568,12 @@ async function fetchRecordedDepartmentsAndPrograms(branch = 'Both') {
       SELECT DISTINCT ep.department
       FROM "employee_profile" ep
       INNER JOIN "profileRecord" pr ON ep."profileId" = pr.id AND pr.profile_type = 'Employee'
-      INNER JOIN "patientUpdateLog" pul ON pul.id = pr.id AND pul.status = 'Approved'
+      INNER JOIN (
+        SELECT DISTINCT ON ("patientId") id, "patientId"
+        FROM "patientUpdateLog"
+        WHERE status = 'Approved'
+        ORDER BY "patientId", created_at DESC, id DESC
+      ) pul ON pul.id = pr.id
       INNER JOIN "UsersPersonal" up ON up.id = pul."patientId"
       WHERE ep.department IS NOT NULL AND ep.department <> ''
         AND ($1 = 'Both' OR up.branch::text = $1)
@@ -2579,7 +2584,12 @@ async function fetchRecordedDepartmentsAndPrograms(branch = 'Both') {
       SELECT DISTINCT spg.label AS program
       FROM "student_profile" sp
       INNER JOIN "profileRecord" pr ON sp."profileId" = pr.id AND pr.profile_type = 'Student'
-      INNER JOIN "patientUpdateLog" pul ON pul.id = pr.id AND pul.status = 'Approved'
+      INNER JOIN (
+        SELECT DISTINCT ON ("patientId") id, "patientId"
+        FROM "patientUpdateLog"
+        WHERE status = 'Approved'
+        ORDER BY "patientId", created_at DESC, id DESC
+      ) pul ON pul.id = pr.id
       INNER JOIN "UsersPersonal" up ON up.id = pul."patientId"
       INNER JOIN "student_programs" spg ON spg.id = sp."programId"
       WHERE spg.label IS NOT NULL AND spg.label <> ''

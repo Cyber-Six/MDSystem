@@ -1,4 +1,4 @@
-jest.mock('../../../../../config/query.js', () => ({ query: jest.fn() }));
+jest.mock('../../../../../config/query.js', () => ({ query: jest.fn(), setSystemAuditLog: jest.fn() }));
 jest.mock('../../../../../services/authorization/permit.js', () => ({
   permissions: { is_admin: 'ADMIN' }, MODULE_PERMISSION_MAP: {}, MODULE_LABELS: {}, PERMISSION_GROUP_DEFINITIONS: {},
 }));
@@ -26,6 +26,7 @@ test('lists staff accounts and normalizes permission, name, branch, and status f
   expect(response.count).toBe(2);
   expect(response.staff[0]).toMatchObject({ id: '3', name: 'Ada B. Lovelace', role: 'Nurse', branch: 'Manila', status: 'Active', permissions: { count: 1 } });
   expect(response.staff[1]).toMatchObject({ id: '4', name: 'staff2@example.test', branch: 'Both', status: 'Suspended', lastLogin: null });
+  expect(db.query.mock.calls[0][0]).toContain('LEFT JOIN "UsersPersonal" up ON up.id = uc.id');
   expect(db.query.mock.calls[0][1]).toEqual(['Active', 'Manila']);
 });
 
@@ -35,4 +36,20 @@ test('accepts serialized permission maps and reports malformed stored maps', asy
   expect(staff[0].permissions.permissions[0]).toMatchObject({ key: 'is_admin', enabled: true, branch: 'Both' });
   db.query.mockResolvedValueOnce({ rows: [{ id: 2, email: 'b@test', is_active: true, label_branch_map: '{bad json' }] });
   await expect(Query._listStaffAccounts(null, {}, { user: {}, res: {} })).rejects.toThrow();
+});
+
+test('audits staff activity log reads and excludes access events from the feed', async () => {
+  db.query
+    .mockResolvedValueOnce({ rows: [{ id: '5', email: 'staff@example.test' }] })
+    .mockResolvedValueOnce({ rows: [{ total_count: 0 }] })
+    .mockResolvedValueOnce({ rows: [] });
+  db.setSystemAuditLog.mockResolvedValueOnce(1);
+  const page = await Query._getSystemAuditLog(null, { medicalId: '5', page: 2, pageSize: 20, actionKeyword: 'approve' }, { user: { id: 1 }, res: {} });
+  expect(page).toMatchObject({ entries: [], totalCount: 0, page: 2, pageSize: 20 });
+  expect(db.query.mock.calls[1][0]).toContain("<> 'AUDIT_LOG_ACCESS'");
+  expect(db.query.mock.calls[2][0]).toContain("<> 'AUDIT_LOG_ACCESS'");
+  expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+    eventType: 'AUDIT_LOG_ACCESS', actorId: 1, targetId: '5', action: 'VIEW_STAFF_ACTIVITY_LOG',
+    details: expect.stringContaining('"actionKeyword":"approve"'),
+  }));
 });

@@ -36,7 +36,7 @@ const AnalyticsSummaryCards = memo(({ results }) => {
     const diag = results.get('top-diagnoses');
     if (diag?.success) {
       items.push({
-        label: 'Diagnoses Recorded',
+        label: 'Diagnoses in Top 10',
         value: diag.data.total,
         color: 'success',
         icon: 'diagnosis',
@@ -47,7 +47,7 @@ const AnalyticsSummaryCards = memo(({ results }) => {
     const immun = results.get('immunization-coverage');
     if (immun?.success) {
       items.push({
-        label: 'Patients Immunized',
+        label: 'Top 10 Vaccine Patient Counts',
         value: immun.data.total,
         color: 'warning',
         icon: 'shield',

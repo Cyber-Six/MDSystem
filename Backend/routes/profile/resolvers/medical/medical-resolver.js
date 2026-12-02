@@ -4,6 +4,7 @@ const Wrapper = require("../wrapper/wrapper.js");
 const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
 const permit = require("../../../../services/authorization/permit.js");
 const logger = require("../../../../utils/logger.js");
+const { setSystemAuditLog } = require("../../../../config/query.js");
 
 dotenv.config({ path: path.resolve(__dirname, "../../env") });
 
@@ -31,7 +32,13 @@ const Query = {
       logger.warn(`Unauthorized access attempt by staff ${user.id} to view personal record of user ${userId}`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
-    return await Wrapper.Query._getUserPersonalRecord(_, { userId }, { user, res });
+    const record = await Wrapper.Query._getUserPersonalRecord(_, { userId }, { user, res });
+    await setSystemAuditLog({
+      eventType: 'PATIENT_RECORD_ACCESS', actorId: user.id, actorType: 'Staff',
+      targetId: Number(userId), action: 'VIEW_PERSONAL_PROFILE',
+      details: JSON.stringify({ section: 'personal_profile' }), changedBy: 'Medical',
+    });
+    return record;
   },
 
   getUserPersonalRecordLogStatus: async (_, { userId }, { user, res }) => { // getting the update status of the logged in user

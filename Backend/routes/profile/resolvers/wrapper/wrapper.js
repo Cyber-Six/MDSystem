@@ -2,7 +2,7 @@ const db  = require("../../../../config/query.js");
 const { validatePersonalInput } = require('../../personal-input');
 const { validateIdentifier } = require('../../identifier');
 
-const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
+const { throwGraphQLError, GraphQLError } = require("../../../../utils/graphql-helper.js");
 const logger = require("../../../../utils/logger.js");
 const path = require("path");
 const dotenv = require("dotenv");
@@ -292,6 +292,7 @@ const Mutation = {
       await client.query('BEGIN');
       const { rows } = await client.query(query, [status, userId]);
       if (rows.length === 0) {
+        await client.query('ROLLBACK');
         return null;
       }
 
@@ -301,10 +302,14 @@ const Mutation = {
         await applyUpdatePersonalRecord(_, { userId, input: rows[0], client }, { res, db });
         }
 
+      await db.setSystemAuditLog({ client, eventType: 'RECORD_REQUEST', actorId: user.id, actorType: 'Staff', targetId: userId, action: `SET_PERSONAL_RECORD_${String(status).toUpperCase()}`, details: JSON.stringify({ recordLogId: rows[0].id }), changedBy: 'Medical' });
+      await client.query('COMMIT');
+
       return rows[0].status;
     } catch (err) {
       await client.query('ROLLBACK');
       logger.error("Error in _setPersonalRecordLog:", err);
+      if (GraphQLError && err instanceof GraphQLError) throw err;
       throwGraphQLError(res).message("Database error").status(500).throw();
     } finally {
       client.release();
@@ -348,15 +353,23 @@ const Mutation = {
       RETURNING status;
     `;
 
+    const client = await db.connect();
     try {
-      const { rows } = await db.query(query, [userId]);
+      await client.query('BEGIN');
+      const { rows } = await client.query(query, [userId]);
       if (rows.length === 0) {
         throwGraphQLError(res).message("No pending log found to cancel").status(404).throw();
       }
+      await db.setSystemAuditLog({ client, eventType: 'RECORD_REQUEST', actorId: user.id, actorType: 'Patient', targetId: userId, action: 'CANCEL_PERSONAL_RECORD_UPDATE', details: JSON.stringify({ status: rows[0].status }), changedBy: 'Patient' });
+      await client.query('COMMIT');
       return rows[0].status;
     } catch (err) {
+      await client.query('ROLLBACK');
       logger.error("Error in _cancelPersonalRecordLog:", err);
+      if (GraphQLError && err instanceof GraphQLError) throw err;
       throwGraphQLError(res).message("Database error").status(500).throw();
+    } finally {
+      client.release();
     }
   },
 
@@ -388,15 +401,32 @@ const Mutation = {
       RETURNING *;
     `;
 
+    const client = await db.connect();
     try {
-      const { rows } = await db.query(query, values);
+      await client.query('BEGIN');
+      const { rows } = await client.query(query, values);
       if (rows.length === 0) {
         throwGraphQLError(res).message("No record found to update").status(404).throw();
       }
+      await db.setSystemAuditLog({
+        client,
+        eventType: 'RECORD_REQUEST',
+        actorId: user.id,
+        actorType: 'Staff',
+        targetId: userId,
+        action: 'EDIT_PERSONAL_RECORD_UPDATE',
+        details: JSON.stringify({ recordLogId: id, changedFields: Object.keys(input).filter(key => input[key] !== null && input[key] !== undefined) }),
+        changedBy: 'Medical',
+      });
+      await client.query('COMMIT');
       return rows[0];
     } catch (err) {
+      await client.query('ROLLBACK');
       logger.error("Error in _StaffUpdatePersonalRecordLog:", err);
+      if (GraphQLError && err instanceof GraphQLError) throw err;
       throwGraphQLError(res).message("Database error").status(500).throw();
+    } finally {
+      client.release();
     }
   },
 

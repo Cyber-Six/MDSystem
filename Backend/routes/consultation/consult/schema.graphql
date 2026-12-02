@@ -87,6 +87,58 @@ input ConsultationOutcomeInput{
   diagnoses: [ConsultationDiagnosisInput!]!
 }
 
+input CompleteConsultationOutcomeInput {
+  remarks: String
+  vitalSignsId: ID
+  dentalRecordId: ID
+  complaints: [String!]!
+  peFindings: [String!]!
+  treatments: [String!]!
+  diagnoses: [ConsultationDiagnosisInput!]!
+}
+
+input ConsultationVitalSignsInput {
+  height_cm: Float
+  weight_kg: Float
+  blood_pressure: String!
+  heart_rate: Int!
+  temperature: Float
+  notes: String
+}
+
+enum ConsultationDentalLegend {
+  PRESENT
+  DUE_FILLING_DECAYED
+  DUE_EXTRACTION
+  ROOT_FRAGMENT
+  MISSING
+  FILLED
+  GOLD_CROWN
+  JACKET_CROWN
+  ABUTMENT
+  PONTIC
+  FIXED_BRIDGE
+  REMOVABLE_DENTURE
+  FULL_DENTURE
+}
+
+input ConsultationToothPlacementInput {
+  toothIndex: Int!
+  legend: ConsultationDentalLegend!
+}
+
+input ConsultationOralFindingInput {
+  oralFindingId: ID!
+  status: String!
+  notes: String
+}
+
+input ConsultationDentalRecordInput {
+  notes: String
+  ToothPlacements: [ConsultationToothPlacementInput!]!
+  oralFindings: [ConsultationOralFindingInput!]!
+}
+
 type ConsultationComplaints{
   id: ID!
   outcomeId: ID!
@@ -110,7 +162,7 @@ type ConsultationDiagnosis{
   id: ID!
   outcomeId: ID!
   diagnosisName: String!
-  icdId: ID!
+  icdId: ID
   diagnosisType: DIAGNOSIS_TYPE!
   notes: String
 }
@@ -118,7 +170,7 @@ type ConsultationDiagnosis{
 input ConsultationDiagnosisInput{
   outcomeId: ID!
   diagnosisName: String!
-  icdId: ID!
+  icdId: ID
   diagnosisType: DIAGNOSIS_TYPE!
   notes: String
 }
@@ -156,6 +208,7 @@ type Query {
 
 type Mutation {
   createConsultation(input: ConsultationInput): Consultation!
+  createCompleteConsultation(consultation: ConsultationInput!, outcome: CompleteConsultationOutcomeInput!, status: CONSULTATION_STATUS_INPUT!, vitalSigns: ConsultationVitalSignsInput, dentalRecord: ConsultationDentalRecordInput): ConsultationOutcome!
   openConsultation(input: ConsultationOutcomeInput!): ConsultationOutcome!
   # allow only when Consulation.status in [ Created, Completed, Referred, Monitored ]
 

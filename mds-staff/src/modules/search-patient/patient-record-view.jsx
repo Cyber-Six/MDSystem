@@ -24,14 +24,6 @@ const GQL_PATIENT_ACCESS_PROBE = `
   }
 `;
 
-const GQL_CREATE_DENTAL_RECORD = `
-  mutation CreateDentalRecord($patientId: ID!, $input: DentalRecordInput!) {
-    createDentalRecord(patientId: $patientId, input: $input) {
-      id
-    }
-  }
-`;
-
 const GQL_BASIC_RECORD_FALLBACK = `
   query GetPatientBasicRecordFallback($userId: ID!) {
     getPatientBasicInfo(userId: $userId) {
@@ -48,6 +40,8 @@ const GQL_BASIC_RECORD_FALLBACK = `
       year
       department
       role
+      position
+      employmentCategoryOther
       latest_ticket_id
       latest_status
       latest_scope
@@ -64,6 +58,7 @@ const GQL_BASIC_RECORD_FALLBACK = `
       patientId
       status
       scope
+      dentalRecordId
     }
   }
 `;
@@ -140,7 +135,10 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
     (data?.getUserDentalPhotoRecord || []).filter(r => r.status === 'Approved').length,
   );
   const _dentalOffset = Math.max(0, _allDentalRecords.length - _dentalVisitMaxCount);
-  const _candidateDentalRecord = _allDentalRecords[_dentalOffset] || _allDentalRecords[0] || null;
+  const linkedDentalRecord = updateTicket?.dentalRecordId
+    ? _allDentalRecords.find((record) => String(record.id) === String(updateTicket.dentalRecordId)) || null
+    : null;
+  const _candidateDentalRecord = linkedDentalRecord || _allDentalRecords[_dentalOffset] || _allDentalRecords[0] || null;
   // If the candidate dental grade was created BEFORE the most recent approved visit
   // submission, the staff hasn't graded this new record yet — don't show stale data.
   const dentalRecord = (_candidateDentalRecord && _latestApprovedVisitTs &&
@@ -197,6 +195,13 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
     age = String(today.getFullYear() - dob.getFullYear() - (today < new Date(today.getFullYear(), dob.getMonth(), dob.getDate()) ? 1 : 0));
   }
 
+  const employmentCategoryByRole = {
+    NonStaff: 'Teaching',
+    NonStaffOfficer: 'Teaching (Officer)',
+    Staff: 'Non-Teaching',
+    StaffOfficer: 'Non-Teaching (Officer)',
+  };
+
   return {
     id: patientId || '',
     name: (`${basicInfo?.first_name || profile?.first_name || ''} ${basicInfo?.last_name || profile?.last_name || ''}`).trim(),
@@ -235,8 +240,10 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
       lastSchoolAttended: '',
       drugTestDone: '',
       employeeNumber: basicInfo?.identifier || '',
-      position: basicInfo?.role || '',
-      employmentCategory: '',
+      position: basicInfo?.position || basicInfo?.role || '',
+      employmentCategory: basicInfo?.role === 'Other'
+        ? (basicInfo?.employmentCategoryOther || '')
+        : (employmentCategoryByRole[basicInfo?.role] || basicInfo?.role || ''),
       employmentStatus: '',
       branch: basicInfo?.branch || '',
     },
@@ -283,7 +290,7 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
       },
       allergiesList: allergyList.map((a) => ({
         name: allergenMap[a.allergenCatalogId]?.allergen || `Allergen #${a.allergenCatalogId}`,
-        type: allergenMap[a.allergenCatalogId]?.type || '',
+        type: allergenMap[a.allergenCatalogId]?.type || 'Uncategorized',
         severity: a.severity || '',
         status: a.status || '',
       })),
@@ -374,9 +381,8 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
 
 const normalizeMedicineRequestStatus = (status) => {
   if (status === 'Completed' || status === 'Dispensed') return 'Dispensed';
-  if (status === 'Rejected') return 'Rejected';
-  if (status === 'Cancelled' || status === 'Expired') return 'Cancelled';
-  return 'Pending';
+  if (status === 'Rejected' || status === 'Cancelled' || status === 'Expired' || status === 'Approved' || status === 'Pending') return status;
+  return status || 'Unknown';
 };
 
 const formatMedicineRequestDate = (dateValue) => {
@@ -505,6 +511,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
   const [isLoading, setIsLoading] = useState(true);
   const tabsRef = useRef(null);
   const [loadError, setLoadError] = useState(null);
+  const [recordWarnings, setRecordWarnings] = useState([]);
   const [recordData, setRecordData] = useState(null);
   const [profileData, setProfileData] = useState(null);
   const [vitalsData, setVitalsData] = useState(null);
@@ -512,12 +519,15 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
   const [medicineRequests, setMedicineRequests] = useState(() => []);
   const [isLoadingMedicineRequests, setIsLoadingMedicineRequests] = useState(false);
   const [medicineRequestsError, setMedicineRequestsError] = useState('');
+  const [medicineRequestsHasMore, setMedicineRequestsHasMore] = useState(false);
+  const [medicineRequestsOffset, setMedicineRequestsOffset] = useState(0);
   const medicineRequestsFetchIdRef = useRef(0);
 
   // ── Keyboard navigation for tabs (Arrow keys) ────────────────────────────────
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || !tabsRef.current) return;
+      if (!tabsRef.current.contains(document.activeElement)) return;
       e.preventDefault();
       const buttons = Array.from(tabsRef.current.querySelectorAll('button[data-tab-id]'));
       if (buttons.length === 0) return;
@@ -548,6 +558,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
   const canViewConsultation = Boolean(tabPermissions.consultation_allow_view);
   const canEditConsultation = Boolean(tabPermissions.consultation_allow_edit);
   const canViewAppointments = Boolean(tabPermissions.appointment_allow_view_records);
+  const canManageAppointments = Boolean(tabPermissions.appointment_allow_approval);
   const canViewMedicineRequests = Boolean(tabPermissions.inventory_allow_manage_requests);
   const canViewDocuments = Boolean(tabPermissions.document_allow_view);
   const canManageDocuments = Boolean(tabPermissions.document_allow_manage);
@@ -611,6 +622,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
 
     setIsLoading(true);
     setLoadError(null);
+    setRecordWarnings([]);
 
     if (!hasAnyTabPermission) {
       setRecordData(null);
@@ -723,6 +735,13 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
 
         setRecordData(payload);
 
+        const warnings = [];
+        if (emrResult.status === 'rejected' || emrResponse?.errors?.length) warnings.push('Some medical or dental history could not be loaded.');
+        if (canViewPersonal && profileResult.status === 'rejected') warnings.push('Personal profile details could not be loaded.');
+        if (shouldLoadStaffVitals && (vitalsResult.status === 'rejected' || vitalsResult.value?.data?.errors?.length)) warnings.push('Vital signs could not be loaded.');
+        if (shouldLoadStaffDentalDetails && (staffDentalResult.status === 'rejected' || staffDentalResult.value?.data?.errors?.length)) warnings.push('Dental grading details could not be loaded.');
+        setRecordWarnings(warnings);
+
         // Personal profile is optional — set if available
         if (canViewPersonal && profileResult.status === 'fulfilled' && profileResult.value) {
           setProfileData(profileResult.value.data?.data || null);
@@ -761,6 +780,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
           }
 
           setRecordData(fallbackPayload);
+          setRecordWarnings(['The full patient record could not be loaded. Some sections may be missing.']);
           setLoadError(fallbackPayload.getPatientBasicInfo?.access_denied ? SUPERIOR_DETAILS_DENIED_CUE : null);
         } catch (fallbackErr) {
           const fallbackPartial = fallbackErr?.response?.data?.data;
@@ -794,7 +814,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
     canSetDentalRecord,
   ]);
 
-  const loadMedicineRequests = useCallback(async () => {
+  const loadMedicineRequests = useCallback(async (offset = 0, append = false) => {
     const fetchId = ++medicineRequestsFetchIdRef.current;
 
     if (!canViewMedicineRequests) {
@@ -831,12 +851,18 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
     setIsLoadingMedicineRequests(true);
     setMedicineRequestsError('');
     try {
-      const data = await fetchPatientMedicineRequests(String(patientId), 0, 100);
+      const data = await fetchPatientMedicineRequests(String(patientId), offset, 100);
       if (fetchId !== medicineRequestsFetchIdRef.current) return;
-      setMedicineRequests(mapMedicineRequestsForDisplay(data));
+      const page = mapMedicineRequestsForDisplay(data);
+      setMedicineRequests((current) => append ? [...current, ...page] : page);
+      setMedicineRequestsOffset(offset + page.length);
+      setMedicineRequestsHasMore(page.length === 100);
     } catch (err) {
       if (fetchId !== medicineRequestsFetchIdRef.current) return;
-      setMedicineRequests([]);
+      if (!append) {
+        setMedicineRequests([]);
+        setMedicineRequestsHasMore(false);
+      }
       setMedicineRequestsError(err.message || 'Failed to load medicine requests.');
     } finally {
       if (fetchId === medicineRequestsFetchIdRef.current) {
@@ -1001,51 +1027,26 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
         return { ok: false, message: 'Consultation payload is missing. Please try again.' };
       }
 
-      const { consultationInput, consultationOutcomeInput, vitalSignsData, dentalGradingData, patientId: vsPatientId } = entry.backendPayload;
-
-      // If vital signs data was provided and all required fields are valid, create them first
-      let vitalSignsId = null;
-      if (vitalSignsData) {
-        try {
-          const vs = await consultationService.createVitalSignsForConsultation(vsPatientId || patientId, vitalSignsData);
-          vitalSignsId = vs?.id || null;
-        } catch (vsErr) {
-          console.error('Failed to create vital signs during consultation (non-blocking):', vsErr);
-          // Non-blocking: consultation proceeds even if vital signs creation fails
-        }
-      }
-
-      const finalOutcomeInput = vitalSignsId
-        ? { ...consultationOutcomeInput, vitalSignsId }
-        : consultationOutcomeInput;
+      const { consultationInput, consultationOutcomeInput, vitalSignsData, dentalGradingData } = entry.backendPayload;
 
       // Use the service to create and submit consultation
       await consultationService.createAndSubmitConsultation(
         consultationInput,
-        finalOutcomeInput,
-        'Completed'
+        consultationOutcomeInput,
+        'Completed',
+        vitalSignsData,
+        dentalGradingData,
       );
-
-      // If dental grading data was provided, save the dental record (non-blocking)
-      if (dentalGradingData) {
-        try {
-          await axiosRequest.post('/staff/emr', {
-            query: GQL_CREATE_DENTAL_RECORD,
-            variables: {
-              patientId: String(vsPatientId || patientId),
-              input: dentalGradingData,
-            },
-          });
-        } catch (dentalErr) {
-          console.error('Failed to create dental record during consultation (non-blocking):', dentalErr);
-        }
-      }
 
       // Fetch updated consultations from backend using the service
       consultationService.clearConsultationCache(patientId); // Clear cache for fresh data
-      const consultationsWithDetails = await consultationService.getCachedConsultationsWithDetails(patientId);
-
-      setConsultations(consultationsWithDetails);
+      try {
+        const consultationsWithDetails = await consultationService.getCachedConsultationsWithDetails(patientId);
+        setConsultations(consultationsWithDetails);
+      } catch (refreshErr) {
+        setRecordWarnings((warnings) => [...warnings, 'The consultation was saved, but the history could not be refreshed.']);
+        console.warn('Consultation saved but history refresh failed:', refreshErr?.message);
+      }
       // Stay on consultation tab instead of redirecting to history
       return { ok: true };
     } catch (err) {
@@ -1140,7 +1141,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
           />
         );
       case 'appointments':
-        return <PatientAppointmentsTab patient={patient} />;
+        return <PatientAppointmentsTab patient={patient} canManageAppointments={canManageAppointments} />;
       case 'medicines':
         return (
           <PatientMedicineRequestsTab
@@ -1149,6 +1150,8 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
             isLoading={isLoadingMedicineRequests}
             error={medicineRequestsError}
             onRefresh={loadMedicineRequests}
+            hasMore={medicineRequestsHasMore}
+            onLoadMore={() => loadMedicineRequests(medicineRequestsOffset, true)}
           />
         );
       case 'documents':
@@ -1162,6 +1165,11 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
 
   return (
     <div className="space-y-3">
+      {recordWarnings.length > 0 && (
+        <div role="status" className="rounded-md border border-warning-200 dark:border-warning-800 bg-warning-50 dark:bg-warning-900/20 px-3 py-2 text-sm text-warning-800 dark:text-warning-300">
+          {recordWarnings.join(' ')}
+        </div>
+      )}
       {!embedded && (
         <Link to="/search" className="inline-flex items-center gap-1 text-sm text-secondary-600 dark:text-neutral-400 hover:text-secondary-800 dark:hover:text-white transition-colors">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>

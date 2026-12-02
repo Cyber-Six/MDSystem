@@ -3,13 +3,13 @@ export const GQL_FULL_RECORD = `
     getPatientBasicInfo(userId: $userId) {
       id identifier branch sex
       first_name last_name middle_name suffix
-      profile_type program year department role
+      profile_type program year department role employmentCategoryOther position
       credentials_status
       latest_ticket_id latest_status latest_scope latest_updated_at
       medical_status appointment_status medicine_status healthchat_status document_status
       access_denied
     }
-    getUserUpdateTicket(userId: $userId) { id patientId status scope }
+    getUserUpdateTicket(userId: $userId) { id patientId status scope dentalRecordId }
     getUserMedicalHistory(userId: $userId, limit: 1) {
       id created_at
       conditions { id conditionId description diagnosedDate relationship }

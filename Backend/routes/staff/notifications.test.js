@@ -12,7 +12,7 @@ jest.mock('../../services/authorization/permit', () => ({
   permissions: { is_admin: 'is_admin', notification_allow_send_to_patients: 'notification_allow_send_to_patients' },
   isMedicalPermitted: jest.fn(),
 }));
-jest.mock('../../config/query', () => ({ verifyUserIdentities: jest.fn(), getUserIdentitiesDetailed: jest.fn(), getPatientBranches: jest.fn() }));
+jest.mock('../../config/query', () => ({ verifyUserIdentities: jest.fn(), getUserIdentitiesDetailed: jest.fn(), getPatientBranches: jest.fn(), setSystemAuditLog: jest.fn().mockResolvedValue(1) }));
 jest.mock('../../config/sockets/notification-acknowledgement', () => ({ acknowledgeNotification: jest.fn(), getNotificationStatus: jest.fn(), getSentNotifications: jest.fn(), getReceivedNotifications: jest.fn() }));
 
 const router = require('./notifications');
@@ -170,6 +170,7 @@ test('acknowledgement validates user and notification and reports missing, succe
   acknowledgements.acknowledgeNotification.mockResolvedValueOnce(false);
   await run(request({ body: { notificationId: 'n1' } }), res); expect(res.status).toHaveBeenLastCalledWith(404);
   await run(request({ body: { notificationId: 'n1' } }), res); expect(res.json).toHaveBeenLastCalledWith({ success: true, message: 'Notification acknowledged' });
+  expect(queries.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({ actorId: 12, targetId: 12, action: 'ACKNOWLEDGE_NOTIFICATION' }));
   acknowledgements.acknowledgeNotification.mockRejectedValueOnce(new Error('redis down'));
   await run(request({ body: { notificationId: 'n1' } }), res); expect(res.status).toHaveBeenLastCalledWith(500);
 });

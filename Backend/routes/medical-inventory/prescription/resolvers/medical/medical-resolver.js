@@ -28,7 +28,10 @@ const Query = {
 const Mutation = {
   issuePrescription: async (_, { input }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const isPermitted = await permit.isMedicalPermittedPatientBased (user.id, permit.permissions.inventory_allow_prescribe, input.patientId, false);
+    const permission = input.requestId != null
+      ? permit.permissions.inventory_allow_dispense
+      : permit.permissions.inventory_allow_prescribe;
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permission, input.patientId, false);
     if (!isPermitted) {
       logger.warn("Unauthorized prescription issue attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -39,7 +42,7 @@ const Mutation = {
         throwGraphQLError(res).message("Each item must include a valid batchId and positive quantity").status(400).throw();
       }
     }
-    const locations = await permit.getAuthorizedInventoryLocations(user.id, permit.permissions.inventory_allow_prescribe);
+    const locations = await permit.getAuthorizedInventoryLocations(user.id, permission);
     if (!locations.length) throwGraphQLError(res).message("Unauthorized").status(401).throw();
 
     return Wrapper.Mutation._issuePrescription(_, { input, issuedBy: user.id, locations }, { user, res });

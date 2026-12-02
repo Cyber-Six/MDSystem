@@ -1,5 +1,5 @@
 jest.mock('../../../../config/query.js', () => ({
-  query: jest.fn(), queryClient: jest.fn(), connect: jest.fn(), findEmailByUserId: jest.fn(),
+  query: jest.fn(), queryClient: jest.fn((client, ...args) => client.query(...args)), connect: jest.fn(), findEmailByUserId: jest.fn(), setSystemAuditLog: jest.fn().mockResolvedValue(1),
 }));
 jest.mock('../../../emr/wrapper/query.js', () => ({ _getUserUpdateTicket: jest.fn() }));
 jest.mock('../../../../utils/validator.js', () => ({

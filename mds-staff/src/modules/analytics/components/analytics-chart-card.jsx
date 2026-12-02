@@ -2,6 +2,7 @@ import React, { memo, useState, useCallback, useEffect, useMemo } from 'react';
 import {
   AnalyticsBarChart,
   AnalyticsLineChart,
+  AnalyticsMultiLineChart,
   AnalyticsStackedAreaChart,
   AnalyticsBoxPlotChart,
   AnalyticsPieChart,
@@ -23,7 +24,7 @@ const MIXED_UNIT_BOX_PLOTS = new Set(['vital-signs-box-plot']);
  * Analytics Chart Card
  * Consistent card wrapper for each analytics chart with title, total, and loading states.
  */
-const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, branch, startDate, endDate, groupBy, department, sex }) => {
+const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, branch, startDate, endDate, groupBy, department, sex, canExport }) => {
   const chartType = CHART_TYPE_MAP[dataType] || data?.data?.chartVariant || 'bar';
   const isOralFindingsPrevalence = dataType === 'oral-findings-percentages';
   const isPercentageMetric = String(data?.data?.unit || '').toLowerCase() === 'percentage';
@@ -106,6 +107,15 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
     : [];
 
   const stackedAreaSeries = Array.isArray(data?.data?.series) ? data.data.series : [];
+  const multiLineData = data?.data?.labels?.map((label, index) => ({
+    name: label,
+    Systolic: data.data.values?.[index] ?? null,
+    Diastolic: data.data.diastolicValues?.[index] ?? null,
+  })) || [];
+  const multiLineSeries = [
+    { key: 'Systolic', name: 'Systolic (mmHg)' },
+    { key: 'Diastolic', name: 'Diastolic (mmHg)' },
+  ];
   const boxPlotData = Array.isArray(data?.data?.boxPlot) ? data.data.boxPlot : [];
   const chartAriaLabel = `${title || 'Analytics chart'} visualization`;
 
@@ -116,7 +126,8 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
     return [`${percentage}%`, `Percentage of patients with ${finding}`];
   }, []);
 
-  const total = Number(data?.data?.total ?? 0) || 0;
+  const hasTotal = data?.data?.total !== null && data?.data?.total !== undefined;
+  const total = hasTotal ? Number(data.data.total) || 0 : null;
 
   return (
     <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
@@ -125,7 +136,7 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
             <h3 className="text-xs font-semibold text-secondary-800 dark:text-white leading-none truncate">{title}</h3>
-            {!loading && !error && (
+            {!loading && !error && total !== null && (
               <span className="text-[10px] text-secondary-400 dark:text-neutral-500 flex-shrink-0">
                 {total.toLocaleString()}
               </span>
@@ -133,7 +144,7 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
           </div>
         </div>
         {/* Per-card export (single metric PDF) */}
-        {!loading && !error && data?.data && (
+        {canExport && !loading && !error && data?.data && (
           <button
             onClick={handleExport}
             disabled={exporting}
@@ -158,7 +169,7 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
       )}
 
       {/* Card Body */}
-      <div className="p-3" role="img" aria-label={chartAriaLabel}>
+      <div className="p-3">
         {loading ? (
           <div className="flex items-center justify-center h-[280px]">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500"></div>
@@ -180,10 +191,40 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
           />
         ) : chartType === 'line' ? (
           <AnalyticsLineChart data={fullChartData} dark={dark} />
+        ) : chartType === 'multi-line' ? (
+          <AnalyticsMultiLineChart data={multiLineData} series={multiLineSeries} dark={dark} />
         ) : chartType === 'stacked-area' ? (
           <AnalyticsStackedAreaChart data={stackedAreaData} series={stackedAreaSeries} dark={dark} />
         ) : chartType === 'box-plot' ? (
           <AnalyticsBoxPlotChart data={boxPlotData} perRowScale={MIXED_UNIT_BOX_PLOTS.has(dataType)} />
+        ) : chartType === 'data-table' ? (
+          <div className="max-h-[280px] overflow-auto">
+            <p className="mb-2 text-[11px] text-secondary-500 dark:text-neutral-400">
+              {data?.data?.unit || 'Tabular values'}; compare measures within each row.
+            </p>
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr>
+                  <th scope="col" className="sticky top-0 bg-white dark:bg-neutral-800 px-2 py-2 text-left border-b border-neutral-200 dark:border-neutral-700">Measure</th>
+                  {(data?.data?.series || []).map((entry) => (
+                    <th key={entry.name} scope="col" className="sticky top-0 bg-white dark:bg-neutral-800 px-2 py-2 text-right border-b border-neutral-200 dark:border-neutral-700">{entry.name}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(data?.data?.labels || []).map((label, index) => (
+                  <tr key={label}>
+                    <th scope="row" className="px-2 py-2 text-left font-medium border-b border-neutral-100 dark:border-neutral-700">{label}</th>
+                    {(data?.data?.series || []).map((entry) => (
+                      <td key={entry.name} className="px-2 py-2 text-right tabular-nums border-b border-neutral-100 dark:border-neutral-700">
+                        {Number(entry.values?.[index] || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : chartType === 'heatmap' || chartType === 'grouped-bar' ? (
           <AnalyticsHeatmap data={data?.data} dark={dark} variant={chartType} />
         ) : (

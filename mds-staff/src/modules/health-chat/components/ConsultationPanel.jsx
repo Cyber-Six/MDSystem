@@ -160,6 +160,7 @@ const ConsultationPanel = ({
 
     if (validComplaints.length === 0) { setError('Add at least one chief complaint.'); return; }
     if (!icdServiceUnavailable && selectedDiagnoses.length === 0) { setError('Select at least one ICD diagnosis.'); return; }
+    if (icdServiceUnavailable && selectedDiagnoses.length === 0 && !manualDiagnosis.trim()) { setError('Enter a diagnosis.'); return; }
     if (!clinicalNotes.trim()) { setError('Clinical notes are required.'); return; }
 
     try {
@@ -183,7 +184,7 @@ const ConsultationPanel = ({
       // If ICD unavailable, use manual diagnosis
       const diagnosesForBackend = normalizedDiagnoses.length > 0
         ? normalizedDiagnoses
-        : (manualDiagnosis.trim() ? [{ outcomeId: "0", diagnosisName: manualDiagnosis.trim(), icdId: 0, diagnosisType: 'Primary', notes: null }] : []);
+        : (manualDiagnosis.trim() ? [{ outcomeId: "0", diagnosisName: manualDiagnosis.trim(), icdId: null, diagnosisType: 'Primary', notes: null }] : []);
 
       // 3. Open consultation with outcome
       await consultationService.openConsultation({

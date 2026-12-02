@@ -725,6 +725,7 @@ type UpdateTicket {
   patientId: ID!
   status: UpdateStatus!
   scope: UpdateScope
+  dentalRecordId: ID
   vitalSignsId: ID
   first_name: String
   last_name: String

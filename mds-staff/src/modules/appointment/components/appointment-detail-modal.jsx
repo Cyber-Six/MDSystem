@@ -35,6 +35,7 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
   const [viewingFile, setViewingFile] = useState(null); // { blobUrl, contentType, reqId }
   const [loadingReqId, setLoadingReqId] = useState(null);
   const [fileError, setFileError] = useState(null); // { reqId, message }
+  const [actionError, setActionError] = useState('');
 
   const handleViewFile = useCallback(async (req) => {
     if (!req.filename) return;
@@ -94,11 +95,11 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
     requirements = [],
   } = appointment;
 
-  const canConfirm = status === 'Pending';
-  const canReject = status === 'Pending';
-  const canRecordAttendance = status === 'Scheduled';
-  const canCancelByMedical = status === 'Scheduled' || status === 'InProgress';
-  const canMarkComplete = status === 'InProgress';
+  const canConfirm = status === 'Pending' && Boolean(onConfirm);
+  const canReject = status === 'Pending' && Boolean(onCancel);
+  const canRecordAttendance = status === 'Scheduled' && Boolean(onMarkDone);
+  const canCancelByMedical = (status === 'Scheduled' || status === 'InProgress') && Boolean(onCancel);
+  const canMarkComplete = status === 'InProgress' && Boolean(onMarkComplete);
 
   const handledByLabel = {
     Scheduled:          'Approved By',
@@ -110,29 +111,45 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
     CancelledByMedical: 'Cancelled By',
   }[status] ?? 'Handled By';
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (!cancelReason.trim()) return;
-    if (status === 'Pending') {
-      onCancel?.(patientId, cancelReason, undefined, id);
-    } else if (status === 'Scheduled' || status === 'InProgress') {
-      onCancel?.(patientId, cancelReason, 'CancelledByMedical', id);
+    try {
+      if (status === 'Pending') {
+        await onCancel?.(patientId, cancelReason, undefined, id);
+      } else if (status === 'Scheduled' || status === 'InProgress') {
+        await onCancel?.(patientId, cancelReason, 'CancelledByMedical', id);
+      }
+      onClose();
+    } catch (error) {
+      setActionError(error?.message || 'Could not update this appointment. Please try again.');
     }
-    onClose();
   };
 
-  const handleConfirm = () => {
-    onConfirm?.(patientId, id);
-    onClose();
+  const handleConfirm = async () => {
+    try {
+      await onConfirm?.(patientId, id);
+      onClose();
+    } catch (error) {
+      setActionError(error?.message || 'Could not update this appointment. Please try again.');
+    }
   };
 
-  const handleRecordAttendance = () => {
-    onMarkDone?.(id);
-    onClose();
+  const handleRecordAttendance = async () => {
+    try {
+      await onMarkDone?.(id);
+      onClose();
+    } catch (error) {
+      setActionError(error?.message || 'Could not update this appointment. Please try again.');
+    }
   };
 
-  const handleMarkComplete = () => {
-    onMarkComplete?.(patientId, id);
-    onClose();
+  const handleMarkComplete = async () => {
+    try {
+      await onMarkComplete?.(patientId, id);
+      onClose();
+    } catch (error) {
+      setActionError(error?.message || 'Could not update this appointment. Please try again.');
+    }
   };
 
   const statusColors = STATUS_COLORS;
@@ -231,6 +248,7 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
 
         {/* Content */}
         <div className="p-4 space-y-4">
+          {actionError && <p role="alert" className="rounded-md border border-error-200 dark:border-error-800 bg-error-50 dark:bg-error-900/20 px-3 py-2 text-sm text-error-700 dark:text-error-400">{actionError}</p>}
           {/* Appointment Details */}
           <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
             <div className="bg-neutral-50 dark:bg-neutral-800/50 px-3 py-2 border-b border-neutral-200 dark:border-neutral-700">

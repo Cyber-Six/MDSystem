@@ -60,6 +60,7 @@ services:
       - ./schemas/migrations/20261130_prescription_template.psql:/schema/prescription_template.psql:ro
       - ./schemas/migrations/20261129_healthchat_document_reference.psql:/schema/healthchat_document_reference.psql:ro
       - ./schemas/migrations/20261129_healthchat_document_unique_index.psql:/schema/healthchat_document_unique_index.psql:ro
+      - ./schemas/migrations/20261201_manual_consultation_diagnosis.psql:/schema/manual_consultation_diagnosis.psql:ro
       - schema-state:/state
     entrypoint: ["sh", "-ec"]
     command:
@@ -82,6 +83,7 @@ services:
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/prescription_template.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/healthchat_document_reference.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/healthchat_document_unique_index.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/manual_consultation_diagnosis.psql
         touch /state/initialized
     networks: [backend]
 

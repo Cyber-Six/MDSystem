@@ -745,31 +745,27 @@ export const createVitalSignsForConsultation = async (patientId, input) => {
 /**
  * Create and submit a complete consultation
  */
-export const createAndSubmitConsultation = async (consultationInput, outcomeInput, status = 'Completed') => {
-  // Step 1: Create consultation
-  const newConsultation = await createConsultation(consultationInput);
-
-  if (!newConsultation) {
-    throw new Error('Failed to create consultation');
-  }
-
-  // Step 2: Open consultation with outcome data
-  const outcomeInputWithId = {
-    ...outcomeInput,
-    consultationId: newConsultation.id,
-  };
-
-  const outcome = await openConsultation(outcomeInputWithId);
-
-  if (!outcome) {
-    throw new Error('Failed to open consultation');
-  }
-
-  // Step 3: Submit consultation
-  await submitConsultation(newConsultation.id, status);
-
-  return {
-    consultation: newConsultation,
-    outcome: outcome,
-  };
+export const createAndSubmitConsultation = async (consultationInput, outcomeInput, status = 'Completed', vitalSigns = null, dentalRecord = null) => {
+  const { consultationId, ...outcome } = outcomeInput;
+  const data = await sendGraphQL(`
+    mutation CreateCompleteConsultation(
+      $consultation: ConsultationInput!
+      $outcome: ConsultationOutcomeInput!
+      $status: CONSULTATION_STATUS_INPUT!
+      $vitalSigns: ConsultationVitalSignsInput
+      $dentalRecord: ConsultationDentalRecordInput
+    ) {
+      createCompleteConsultation(consultation: $consultation, outcome: $outcome, status: $status, vitalSigns: $vitalSigns, dentalRecord: $dentalRecord) {
+        id
+        consultationId
+        recordedBy
+        recordedAt
+        complaints { id outcomeId complaint }
+        peFindings { id outcomeId finding }
+        treatments { id outcomeId treatment }
+        diagnoses { id outcomeId diagnosisName icdId diagnosisType notes }
+      }
+    }
+  `, { consultation: consultationInput, outcome, status, vitalSigns, dentalRecord });
+  return data.createCompleteConsultation;
 };

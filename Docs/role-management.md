@@ -6,6 +6,8 @@ GraphQL API for managing medical staff roles, permissions, access control, and a
 
 **Endpoint:** `POST /rolemanagement/admin` (requires JWT auth)
 
+Role Management uses a separate IP rate-limit bucket from staff authentication. Its default is 60 requests per 60 seconds, configurable with `ROLE_MANAGEMENT_RATE_LIMIT_MAX_REQUESTS` and `ROLE_MANAGEMENT_RATE_LIMIT_WINDOW`. Staff sharing an IP share this limit. Authentication and admin authorization remain required.
+
 ---
 
 ## Schema Change Notes

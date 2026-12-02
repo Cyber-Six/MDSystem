@@ -36,32 +36,111 @@ function actionStyle(action) {
   return 'bg-neutral-100 dark:bg-neutral-800 text-secondary-600 dark:text-neutral-400';
 }
 
-function parsePayload(payload) {
+function parsePayload(payload, depth = 0) {
   if (payload === null || payload === undefined) {
     return null;
   }
 
-  if (typeof payload !== 'string') {
+  if (depth > 8) {
     return payload;
   }
 
-  const normalized = payload.trim();
-  if (!normalized) {
-    return null;
+  if (typeof payload === 'string') {
+    const normalized = payload.trim();
+    if (!normalized) {
+      return null;
+    }
+
+    try {
+      return parsePayload(JSON.parse(normalized), depth + 1);
+    } catch {
+      return payload;
+    }
   }
 
-  try {
-    return JSON.parse(normalized);
-  } catch {
-    return normalized;
+  if (Array.isArray(payload)) {
+    return payload.map((value) => parsePayload(value, depth + 1));
   }
+
+  if (typeof payload === 'object') {
+    return Object.fromEntries(
+      Object.entries(payload).map(([key, value]) => [key, parsePayload(value, depth + 1)]),
+    );
+  }
+
+  return payload;
+}
+
+function humanize(value) {
+  return String(value || 'Unknown').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function PayloadValue({ value, depth = 0 }) {
+  if (value === null || value === undefined || value === '') {
+    return <span className="text-secondary-400 dark:text-neutral-500">None</span>;
+  }
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      return <span className="text-secondary-400 dark:text-neutral-500">None</span>;
+    }
+
+    if (value.every((item) => item === null || ['string', 'number', 'boolean'].includes(typeof item))) {
+      return (
+        <ul className="flex flex-wrap gap-1.5">
+          {value.map((item, index) => (
+            <li key={`${String(item)}-${index}`} className="rounded-md bg-neutral-100 dark:bg-neutral-800 px-2 py-1 text-xs text-secondary-800 dark:text-neutral-100 break-all">
+              {String(item)}
+            </li>
+          ))}
+        </ul>
+      );
+    }
+
+    return (
+      <ul className="space-y-2">
+        {value.map((item, index) => (
+          <li key={index} className="rounded-md border border-neutral-200 dark:border-neutral-700 p-2">
+            <PayloadValue value={item} depth={depth + 1} />
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  if (typeof value === 'object') {
+    const entries = Object.entries(value);
+    if (entries.length === 0) {
+      return <span className="text-secondary-400 dark:text-neutral-500">None</span>;
+    }
+
+    if (depth >= 4) {
+      return <pre className="max-w-full whitespace-pre-wrap break-words text-xs">{JSON.stringify(value, null, 2)}</pre>;
+    }
+
+    return (
+      <dl className="space-y-2 rounded-md border border-neutral-200 dark:border-neutral-700 p-2.5">
+        {entries.map(([key, nestedValue]) => (
+          <div key={key} className="grid grid-cols-1 sm:grid-cols-[120px_minmax(0,1fr)] gap-1 sm:gap-3">
+            <dt className="text-[10px] uppercase tracking-wider text-secondary-500 dark:text-neutral-400">{humanize(key)}</dt>
+            <dd className="min-w-0 text-sm text-secondary-900 dark:text-neutral-100 break-words">
+              <PayloadValue value={nestedValue} depth={depth + 1} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
+
+  return <span className="break-words">{String(value)}</span>;
 }
 
 function detailsRebuilder(record) {
   const rebuiltPayload = parsePayload(record?.payload);
 
   return {
-    title: `${record?.action || 'UNKNOWN_ACTION'} · ${record?.event_type || 'UNKNOWN_EVENT'}`,
+    title: humanize(record?.action),
+    payload: rebuiltPayload,
     metadata: [
       { label: 'Timestamp', value: formatAuditTimestamp(record?.timestamp) },
       { label: 'Action', value: record?.action || 'UNKNOWN_ACTION' },
@@ -186,7 +265,7 @@ const ActivityLog = ({ staffId }) => {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-end gap-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/40 p-3 sm:p-4">
         <div>
           <label className="block text-[10px] text-secondary-500 dark:text-neutral-400 mb-1">Action Keyword</label>
           <input
@@ -286,8 +365,9 @@ const ActivityLog = ({ staffId }) => {
         </div>
       ) : (
         <>
-          <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
-            <table className="w-full table-fixed text-sm">
+          <p className="text-sm text-secondary-500 dark:text-neutral-400">Select an activity to see its details.</p>
+          <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-x-auto">
+            <table className="w-full min-w-[680px] table-fixed text-sm">
               <thead>
                 <tr className="bg-neutral-50 dark:bg-neutral-800/50 border-b border-neutral-200 dark:border-neutral-700">
                   <th className="w-[32%] text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Timestamp</th>
@@ -301,6 +381,10 @@ const ActivityLog = ({ staffId }) => {
                   <tr
                     key={`${log.timestamp || 'row'}-${log.action || 'action'}-${idx}`}
                     onClick={() => setSelectedRecord(log)}
+                    onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedRecord(log); } }}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`View ${humanize(log.action)} details`}
                     className="border-b border-neutral-100 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors cursor-pointer"
                     title="View log details"
                   >
@@ -308,12 +392,12 @@ const ActivityLog = ({ staffId }) => {
                       {formatAuditTimestamp(log.timestamp)}
                     </td>
                     <td className="py-2 px-3 align-top">
-                      <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded block w-full max-w-full whitespace-normal leading-tight break-all ${actionStyle(log.action)}`}>
-                        {log.action || 'UNKNOWN_ACTION'}
+                      <span className={`text-xs font-medium px-2 py-1 rounded inline-block whitespace-normal leading-snug ${actionStyle(log.action)}`}>
+                        {humanize(log.action)}
                       </span>
                     </td>
-                    <td className="py-2 px-3 text-xs text-secondary-600 dark:text-neutral-300 whitespace-normal leading-tight break-all align-top">
-                      {log.event_type || 'UNKNOWN_EVENT'}
+                    <td className="py-2 px-3 text-xs text-secondary-600 dark:text-neutral-300 whitespace-normal leading-snug align-top">
+                      {humanize(log.event_type)}
                     </td>
                     <td className="py-2 px-3 text-xs text-secondary-500 dark:text-neutral-400 whitespace-normal leading-tight break-all align-top">
                       {log.target_initials || '----'}
@@ -359,12 +443,13 @@ const ActivityLog = ({ staffId }) => {
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/50" onClick={() => setSelectedRecord(null)} />
 
-          <div className="relative w-full max-w-2xl bg-white dark:bg-neutral-900 rounded-xl shadow-2xl max-h-[85vh] flex flex-col">
+          <div role="dialog" aria-modal="true" aria-labelledby="activity-details-title" className="relative w-full max-w-3xl bg-white dark:bg-neutral-900 rounded-xl shadow-2xl max-h-[85vh] flex flex-col">
             <div className="px-5 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-secondary-900 dark:text-white">{selectedDetails.title}</h3>
+              <div><p className="text-xs text-secondary-500 dark:text-neutral-400">Activity details</p><h3 id="activity-details-title" className="text-lg font-semibold text-secondary-900 dark:text-white">{selectedDetails.title}</h3></div>
               <button
                 type="button"
                 onClick={() => setSelectedRecord(null)}
+                aria-label="Close activity details"
                 className="p-1 rounded hover:bg-neutral-100 dark:hover:bg-neutral-800"
               >
                 <svg className="w-4 h-4 text-secondary-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -391,12 +476,16 @@ const ActivityLog = ({ staffId }) => {
 
               <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
                 <div className="px-3 py-2 bg-neutral-50 dark:bg-neutral-800/70 border-b border-neutral-200 dark:border-neutral-700">
-                  <p className="text-[10px] uppercase tracking-wider text-secondary-500 dark:text-neutral-400">Payload</p>
+                  <p className="text-sm font-semibold text-secondary-700 dark:text-neutral-200">Additional details</p>
                 </div>
-
-                <pre className="text-xs p-3 whitespace-pre-wrap break-words text-secondary-800 dark:text-neutral-100">
-                  {selectedDetails.payloadText}
-                </pre>
+                {selectedDetails.payload && typeof selectedDetails.payload === 'object' && !Array.isArray(selectedDetails.payload) ? (
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4">
+                    {Object.entries(selectedDetails.payload).map(([key, value]) => (
+                      <div key={key} className="min-w-0"><dt className="text-xs font-medium text-secondary-500 dark:text-neutral-400">{humanize(key)}</dt><dd className="mt-1 text-sm text-secondary-900 dark:text-neutral-100"><PayloadValue value={value} /></dd></div>
+                    ))}
+                  </dl>
+                ) : <div className="p-4 text-sm text-secondary-800 dark:text-neutral-100 break-words"><PayloadValue value={selectedDetails.payload} /></div>}
+                <details className="border-t border-neutral-200 dark:border-neutral-700 p-4"><summary className="cursor-pointer text-xs text-secondary-500 dark:text-neutral-400">View raw data</summary><pre className="mt-3 text-xs whitespace-pre-wrap break-words text-secondary-800 dark:text-neutral-100">{selectedDetails.payloadText}</pre></details>
               </div>
             </div>
           </div>

@@ -3,6 +3,7 @@ jest.mock('../wrapper/wrapper.js', () => ({
   Mutation: { _PersonalRecordLog: jest.fn(), _StaffUpdatePersonalRecordLog: jest.fn(), _setPersonalRecordLog: jest.fn(), _reloadCredentialStatus: jest.fn(), _UserBranchIdentifier: jest.fn() }
 }));
 jest.mock('../../../../services/authorization/permit.js', () => ({ permissions: { profile_allow_view: 'VIEW', profile_allow_edit: 'EDIT', profile_allow_approval: 'APPROVE' }, isMedicalPermittedPatientBased: jest.fn() }));
+jest.mock('../../../../config/query.js', () => ({ setSystemAuditLog: jest.fn().mockResolvedValue(1) }));
 jest.mock('../../../../utils/logger.js', () => ({ warn: jest.fn() }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 
