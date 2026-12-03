@@ -126,24 +126,24 @@ const AnnouncementCarousel = () => {
 
         {/* ── Top badges: "Announcement" label + date ───────────────────── */}
         <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">
-          <span className="text-[10px] font-semibold uppercase tracking-widest text-white bg-white/20 backdrop-blur-sm px-2.5 py-1 rounded-full">
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-white bg-black/45 backdrop-blur-sm px-2.5 py-1 rounded-full">
             Announcement
           </span>
-          <span className="text-[10px] text-white/80 bg-black/25 backdrop-blur-sm px-2.5 py-1 rounded-full">
+          <span className="text-[10px] text-white/90 bg-black/45 backdrop-blur-sm px-2.5 py-1 rounded-full">
             {formattedDate}
           </span>
         </div>
 
         {/* ── Bottom text block ─────────────────────────────────────────── */}
-        <div className={`absolute left-0 right-0 bottom-0 px-4 ${hasMultiple ? 'pb-10' : 'pb-4'}`}>
+        <div className={`absolute left-0 right-0 bottom-0 ${hasMultiple ? 'px-14 pb-10' : 'px-4 pb-4'}`}>
           <h3
-            className="text-sm sm:text-base font-bold text-white leading-tight line-clamp-1 mb-1"
+            className="m-0 text-sm sm:text-base font-bold text-white leading-tight line-clamp-1 mb-1"
             style={{ textShadow: '0 1px 6px rgba(0,0,0,0.9)' }}
           >
             {currentAnnouncement.label || 'Announcement'}
           </h3>
           <p
-            className="text-xs text-white/80 line-clamp-2 leading-snug"
+            className="m-0 text-xs text-white/80 line-clamp-2 leading-snug"
             style={{ textShadow: '0 1px 4px rgba(0,0,0,0.8)' }}
           >
             {currentAnnouncement.description || ''}
@@ -157,12 +157,12 @@ const AnnouncementCarousel = () => {
         </div>
 
         {/* ── Navigation arrows ─────────────────────────────────────────── */}
-        {/* Mobile: opacity-60 always visible. Desktop (sm+): hidden until hover. */}
+        {/* Touch screens: always visible. Mouse: shown on hover or keyboard focus. */}
         {hasMultiple && (
           <>
             <button
               onClick={handlePrevious}
-              className="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-black/30 hover:bg-black/55 backdrop-blur-sm flex items-center justify-center text-white opacity-60 sm:opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+              className="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-sm flex items-center justify-center text-white opacity-90 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200"
               aria-label="Previous announcement"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -171,7 +171,7 @@ const AnnouncementCarousel = () => {
             </button>
             <button
               onClick={handleNext}
-              className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-black/30 hover:bg-black/55 backdrop-blur-sm flex items-center justify-center text-white opacity-60 sm:opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+              className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-sm flex items-center justify-center text-white opacity-90 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200"
               aria-label="Next announcement"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

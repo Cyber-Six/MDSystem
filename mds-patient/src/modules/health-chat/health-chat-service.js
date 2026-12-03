@@ -314,7 +314,7 @@ export const getFileUrl = (fileId) => {
 };
 
 /**
- * Extend the active session by 1 day
+ * Extend the active session by resetting the inactivity timer
  * @param {string} chatId - The ticket/chat ID
  */
 export const extendSession = async (chatId) => {

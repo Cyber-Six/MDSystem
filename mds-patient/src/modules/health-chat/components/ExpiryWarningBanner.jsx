@@ -4,8 +4,8 @@ import { Clock, RefreshCw, X } from 'lucide-react';
 /**
  * ExpiryWarningBanner
  *
- * Shown inside the chat when the session is expiring within 24 hours.
- * Provides a countdown and an "Extend by 1 day" action.
+ * Shown inside the chat when the session is expiring within 48 hours.
+ * Provides a countdown and an extension action.
  *
  * @param {Date|string} expiresAt     - Session expiry timestamp
  * @param {boolean}     isExtending   - True while the extension request is in-flight
@@ -19,8 +19,9 @@ const ExpiryWarningBanner = ({ expiresAt, isExtending, onExtend }) => {
 
   // Countdown ticker
   useEffect(() => {
+    setShowModal(false);
+    if (!expiresAt) return;
     function update() {
-      if (!expiresAt) return;
       const ms = new Date(expiresAt).getTime() - Date.now();
       setMsLeft(ms);
       if (ms <= 0) { setTimeLeft('expired'); return; }
@@ -34,7 +35,7 @@ const ExpiryWarningBanner = ({ expiresAt, isExtending, onExtend }) => {
   }, [expiresAt]);
 
   if (!expiresAt || dismissedExpiry === expiresAt) return null;
-  if (msLeft === null || msLeft <= 0 || msLeft > 24 * 3_600_000) return null;
+  if (msLeft === null || msLeft <= 0 || msLeft > 48 * 3_600_000) return null;
 
   const handleConfirm = () => {
     setShowModal(false);

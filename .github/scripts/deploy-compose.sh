@@ -40,6 +40,15 @@ printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/mdsystem_deploy_key"
 printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
 chmod 600 "$HOME/.ssh/mdsystem_deploy_key" "$HOME/.ssh/known_hosts"
 
+migration_command='psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'
+remote_migrate="cd '$DEPLOY_PATH' && docker compose exec -T postgres sh -ec '$migration_command'"
+node scripts/apply-health-chat-migrations.js --sql | ssh \
+  -i "$HOME/.ssh/mdsystem_deploy_key" \
+  -o IdentitiesOnly=yes \
+  -o StrictHostKeyChecking=yes \
+  "$DEPLOY_USER@$DEPLOY_HOST" \
+  "$remote_migrate"
+
 remote="cd '$DEPLOY_PATH' && MD_SYSTEM_IMAGE='$IMAGE_NAME' IMAGE_TAG='$IMAGE_TAG' docker compose pull patient staff email-worker && MD_SYSTEM_IMAGE='$IMAGE_NAME' IMAGE_TAG='$IMAGE_TAG' docker compose up -d --no-build --pull never patient staff email-worker && docker compose ps patient staff email-worker && for service in patient staff; do container=\$(MD_SYSTEM_IMAGE='$IMAGE_NAME' IMAGE_TAG='$IMAGE_TAG' docker compose ps -q \"\$service\"); test -n \"\$container\" || { echo \"No running container for \$service\" >&2; exit 1; }; image=\$(docker inspect --format '{{.Image}}' \"\$container\"); actual=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' \"\$image\"); if [ \"\$actual\" != '$SOURCE_REVISION' ]; then echo \"Image revision mismatch for \$service: expected $SOURCE_REVISION, got \$actual\" >&2; exit 1; fi; done"
 ssh \
   -i "$HOME/.ssh/mdsystem_deploy_key" \

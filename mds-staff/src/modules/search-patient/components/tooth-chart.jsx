@@ -113,7 +113,7 @@ function LegendPalette({ selectedLegend, onSelectLegend, compact = false }) {
 }
 
 /* ─── Chart Stats Component ────────────────────────────────────── */
-function ChartStats({ toothStates }) {
+function ChartStats({ toothStates, compact = false }) {
   const markedCount = Object.values(toothStates).filter(s => s !== '✓').length;
   const getCategoryCount = (code) => Object.values(toothStates).filter(s => s === code).length;
 
@@ -149,6 +149,20 @@ function ChartStats({ toothStates }) {
       card: 'bg-blue-50 border-blue-200 dark:bg-blue-900/20 dark:border-blue-800',
     },
   ];
+
+  // One short row of chips, for read-only history views
+  if (compact) {
+    return (
+      <div className="flex flex-wrap justify-center gap-1.5 text-xs">
+        {stats.map(({ label, value, accent, card }) => (
+          <div key={label} className={`flex items-baseline gap-1.5 rounded-md border px-2.5 py-1 ${card}`}>
+            <span className={`text-sm font-bold tabular-nums ${accent}`}>{value}</span>
+            <span className="text-secondary-500 dark:text-neutral-400">{label}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-xs">
@@ -190,6 +204,7 @@ export default function ToothChart({
   initialStates = {},
   isEditing = false,
   onStateChange,
+  compactStats = false,
 }) {
   const [toothStates, setToothStates] = useState(() => initializeDefaultStates(initialStates));
   const [selectedLegend, setSelectedLegend] = useState(null);
@@ -355,8 +370,8 @@ export default function ToothChart({
       </div>
 
       {/* Stats */}
-      <div className="pt-4 border-t border-neutral-200 dark:border-neutral-700">
-        <ChartStats toothStates={toothStates} />
+      <div className={`${compactStats ? 'pt-3' : 'pt-4'} border-t border-neutral-200 dark:border-neutral-700`}>
+        <ChartStats toothStates={toothStates} compact={compactStats} />
       </div>
     </div>
   );

@@ -9,8 +9,6 @@ const {
 } = require("../../../../services/authorization/permit.js");
 const logger = require("../../../../utils/logger.js");
 const {
-  calculateExpiryDate,
-  isChatExpired,
   verifyPatientOwnsChat,
   verifyMedicalAssignedToChat,
   checkChatStatus,
@@ -48,7 +46,7 @@ function validateClientRequestId(clientRequestId, res) {
 async function findMessageByClientRequest({ chatId, userId, userType, clientRequestId }) {
   if (!clientRequestId) return null;
   const result = await db.query(
-    `SELECT *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor
+    `SELECT *, to_char(stamp::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor
      FROM "HealthChatPrompt"
      WHERE "consultationVirtualId" = $1 AND "userType" = $2
        AND "userId" = $3 AND "clientRequestId" = $4::uuid
@@ -67,7 +65,7 @@ async function cleanupRetriedStagedFile(message, userId, filename) {
 }
 
 async function persistMessageWithClientRequest({
-  chatId, userId, userType, text, filename, promptType, clientRequestId, isAdmin = false,
+  chatId, userId, userType, text, filename, promptType, clientRequestId, res, isAdmin = false,
 }) {
   const client = await db.connect();
   let copiedFilename = null;
@@ -78,7 +76,7 @@ async function persistMessageWithClientRequest({
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [lockKey]);
 
     const existing = await client.query(
-      `SELECT *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor
+      `SELECT *, to_char(stamp::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor
        FROM "HealthChatPrompt"
        WHERE "consultationVirtualId" = $1 AND "userType" = $2
          AND "userId" = $3 AND "clientRequestId" = $4::uuid
@@ -106,7 +104,12 @@ async function persistMessageWithClientRequest({
         [chatId, isAdmin, userId]
       );
     if (!eligible.rows[0]) {
-      throw Object.assign(new Error('The chat is no longer active or assigned to this user.'), { status: 400 });
+      throwGraphQLError(res).message("The chat is no longer active or assigned to this user.").status(409).throw();
+    }
+
+    const { isActive, status } = await checkChatStatus(chatId, client);
+    if (!isActive) {
+      throwGraphQLError(res).message(`Cannot send message. Chat is ${status || 'not active'}.`).status(409).throw();
     }
 
     const finalFilename = filename && promptType === 'file'
@@ -114,9 +117,9 @@ async function persistMessageWithClientRequest({
       : filename || null;
     const inserted = await client.query(
       `INSERT INTO "HealthChatPrompt"
-       ("consultationVirtualId", "text", "filename", "promptType", "userId", "userType", "clientRequestId", "stagedFilename")
-       VALUES ($1, $2, $3, $4, $5, $6, $7::uuid, $8::uuid)
-       RETURNING *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
+       ("consultationVirtualId", "text", "filename", "promptType", "userId", "userType", "clientRequestId", "stagedFilename", stamp)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::uuid, $8::uuid, clock_timestamp())
+       RETURNING *, to_char(stamp::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
       [chatId, text || null, finalFilename, promptType, userId, userType, clientRequestId, copiedFilename ? filename : null]
     );
     commitAttempted = true;
@@ -169,7 +172,7 @@ async function recordHandoff(client, chatId, actorId, fromId, toId, action) {
     ? `${label(actorId)} took over this conversation from ${label(fromId)}.`
     : `${label(actorId)} transferred this conversation from ${label(fromId)} to ${label(toId)}.`;
   const result = await client.query(
-    `INSERT INTO "HealthChatPrompt" ("consultationVirtualId", "text", "promptType", "userId", "userType") VALUES ($1, $2, 'system', $3, 'Medical') RETURNING *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
+    `INSERT INTO "HealthChatPrompt" ("consultationVirtualId", "text", "promptType", "userId", "userType") VALUES ($1, $2, 'system', $3, 'Medical') RETURNING *, to_char(stamp::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
     [chatId, text, actorId]
   );
   return result.rows[0];
@@ -271,7 +274,7 @@ const Query = {
         throwGraphQLError(res).message("Invalid message cursor").status(400).throw();
       }
       result = await db.query(
-        `SELECT page.*, to_char(page.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || page.id::text AS cursor
+        `SELECT page.*, to_char(page.stamp::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || page.id::text AS cursor
          FROM (
            SELECT * FROM "HealthChatPrompt"
            WHERE "consultationVirtualId" = $1 AND (stamp, id) < ($2::timestamptz, $3::int)
@@ -285,7 +288,7 @@ const Query = {
       // Keep offset for older clients during rollout; new clients use before cursors.
       const safeOffset = Number.isInteger(offset) && offset >= 0 ? offset : 0;
       result = await db.query(
-        `SELECT page.*, to_char(page.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || page.id::text AS cursor
+        `SELECT page.*, to_char(page.stamp::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || page.id::text AS cursor
          FROM (
            SELECT * FROM "HealthChatPrompt"
            WHERE "consultationVirtualId" = $1
@@ -506,7 +509,7 @@ const Query = {
   /**
    * Get a specific ticket (medical view - can see any)
    */
-  _getTicket: async (_, { chatId }, { user, res }) => {
+  _getTicket: async (_, { chatId }, { user, res, patientId }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -514,7 +517,7 @@ const Query = {
     const isAdmin = await isMedicalAdmin(user.id);
 
     // Auto-expire any expired ongoing tickets
-    await autoExpireTickets();
+    await autoExpireTickets(patientId);
 
     const result = await db.query(
       `SELECT *
@@ -565,7 +568,7 @@ const Query = {
       throwGraphQLError(res).message("Invalid message cursor").status(400).throw();
     }
     const result = await db.query(
-      `SELECT page.*, to_char(page.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || page.id::text AS cursor
+      `SELECT page.*, to_char(page.stamp::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || page.id::text AS cursor
        FROM (
          SELECT * FROM "HealthChatPrompt"
          WHERE "consultationVirtualId" = $1
@@ -833,7 +836,7 @@ const Query = {
       result = await db.query(
         `SELECT * FROM (
            SELECT
-             p.*, to_char(p.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || p.id::text AS cursor,
+             p.*, to_char(p.stamp::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || p.id::text AS cursor,
              hc.purpose  AS ticket_purpose,
              hc.status   AS ticket_status,
              hc.session_end AS ticket_session_end,
@@ -861,7 +864,7 @@ const Query = {
       result = await db.query(
         `SELECT * FROM (
            SELECT
-             p.*, to_char(p.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || p.id::text AS cursor,
+             p.*, to_char(p.stamp::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || p.id::text AS cursor,
              hc.purpose  AS ticket_purpose,
              hc.status   AS ticket_status,
              hc.session_end AS ticket_session_end,
@@ -1140,7 +1143,7 @@ const Mutation = {
     let created = true;
     if (clientRequestId) {
       const persisted = await persistMessageWithClientRequest({
-        chatId, userId: user.id, userType: 'Patient', text, filename, promptType, clientRequestId,
+        chatId, userId: user.id, userType: 'Patient', text, filename, promptType, clientRequestId, res,
       });
       result = { rows: [persisted.row], rowCount: 1 };
       created = persisted.created;
@@ -1152,20 +1155,24 @@ const Mutation = {
       }
       result = await db.query(
         `WITH eligible AS (
-           SELECT id FROM "HealthChat"
+           SELECT id FROM "HealthChat" hc
            WHERE id = $1 AND "patientId" = $5 AND status IN ('Open', 'Ongoing')
+             AND (status = 'Open' OR COALESCE(
+               (SELECT MAX(stamp) FROM "HealthChatPrompt" WHERE "consultationVirtualId" = hc.id),
+               session_start
+             ) + INTERVAL '${CHAT_EXPIRY_DAYS * 24} hours' > clock_timestamp())
            FOR UPDATE
          )
          INSERT INTO "HealthChatPrompt"
-         ("consultationVirtualId", "text", "filename", "promptType", "userId", "userType")
-         SELECT eligible.id, $2, $3, $4, $5, 'Patient' FROM eligible
-         RETURNING *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
+         ("consultationVirtualId", "text", "filename", "promptType", "userId", "userType", stamp)
+         SELECT eligible.id, $2, $3, $4, $5, 'Patient', clock_timestamp() FROM eligible
+         RETURNING *, to_char(stamp::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
         [chatId, text || null, finalFilename || null, promptType, user.id]
       );
     }
 
     if (result.rowCount === 0) {
-      throwGraphQLError(res).message("Failed to send message").status(500).throw();
+      throwGraphQLError(res).message("The chat is no longer active or assigned to this user.").status(409).throw();
     }
 
     const message = await formatMessage(result.rows[0]);
@@ -1212,27 +1219,25 @@ const Mutation = {
       throwGraphQLError(res).message("Chat not found").status(404).throw();
     }
 
+    await autoExpireTickets(user.id);
     const result = await db.query(
-      `UPDATE "HealthChat"
-       SET status = 'Closed',
-           session_end = NOW(),
-           closed_by_type = 'Patient'
-       WHERE id = $1 AND "patientId" = $2 AND status IN ('Open', 'Ongoing')
-       RETURNING *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
+      `WITH closed AS (
+         UPDATE "HealthChat"
+         SET status = 'Closed', session_end = clock_timestamp(), closed_by_type = 'Patient'
+         WHERE id = $1 AND "patientId" = $2 AND status IN ('Open', 'Ongoing')
+         RETURNING *
+       ), history AS (
+         INSERT INTO "HealthChatPrompt" ("consultationVirtualId", "text", "promptType", "userId", "userType")
+         SELECT id, 'Patient closed this ticket.', 'system', $2, 'Patient' FROM closed
+         RETURNING "consultationVirtualId"
+       )
+       SELECT closed.* FROM closed JOIN history ON history."consultationVirtualId" = closed.id`,
       [chatId, user.id]
     );
 
     if (result.rowCount === 0) {
       throwGraphQLError(res).message("Cannot close this ticket. It may already be closed or expired.").status(400).throw();
     }
-
-    // Add system message
-    await db.query(
-      `INSERT INTO "HealthChatPrompt"
-       ("consultationVirtualId", "text", "promptType", "userId", "userType")
-       VALUES ($1, 'Patient closed this ticket.', 'system', $2, 'Patient')`,
-      [chatId, user.id]
-    );
 
     const chat = await formatChatRecord(result.rows[0]);
 
@@ -1272,7 +1277,7 @@ const Mutation = {
 
     // Check if ticket is still pending
     const checkResult = await db.query(
-      `SELECT status, id FROM "HealthChat" WHERE id = $1`,
+      `SELECT status, "patientId" FROM "HealthChat" WHERE id = $1`,
       [chatId]
     );
 
@@ -1288,6 +1293,7 @@ const Mutation = {
         .throw();
     }
 
+    await autoExpireTickets(checkResult.rows[0].patientId);
     const client = await db.connect();
     let result;
     try {
@@ -1376,7 +1382,7 @@ const Mutation = {
 
     // Check if ticket is still pending
     const checkResult = await db.query(
-      `SELECT status FROM "HealthChat" WHERE id = $1`,
+      `SELECT status, "patientId" FROM "HealthChat" WHERE id = $1`,
       [chatId]
     );
 
@@ -1391,6 +1397,7 @@ const Mutation = {
         .throw();
     }
 
+    await autoExpireTickets(checkResult.rows[0].patientId);
     const client = await db.connect();
     let result;
     try {
@@ -1524,7 +1531,7 @@ const Mutation = {
     }
 
     // Auto-expire any expired tickets before checking status
-    await autoExpireTickets();
+    await autoExpireTickets(chat.patientId);
 
     // Check chat status
     const { isActive, status } = await checkChatStatus(chatId);
@@ -1543,7 +1550,7 @@ const Mutation = {
     let created = true;
     if (clientRequestId) {
       const persisted = await persistMessageWithClientRequest({
-        chatId, userId: user.id, userType: 'Medical', text, filename, promptType, clientRequestId, isAdmin,
+        chatId, userId: user.id, userType: 'Medical', text, filename, promptType, clientRequestId, res, isAdmin,
       });
       result = { rows: [persisted.row], rowCount: 1 };
       created = persisted.created;
@@ -1555,21 +1562,25 @@ const Mutation = {
       }
       result = await db.query(
         `WITH eligible AS (
-           SELECT id FROM "HealthChat"
+           SELECT id FROM "HealthChat" hc
            WHERE id = $1 AND status = 'Ongoing'
              AND ($6::boolean OR "medicalId" = $5)
+             AND COALESCE(
+               (SELECT MAX(stamp) FROM "HealthChatPrompt" WHERE "consultationVirtualId" = hc.id),
+               session_start
+             ) + INTERVAL '${CHAT_EXPIRY_DAYS * 24} hours' > clock_timestamp()
            FOR UPDATE
          )
          INSERT INTO "HealthChatPrompt"
-         ("consultationVirtualId", "text", "filename", "promptType", "userId", "userType")
-         SELECT eligible.id, $2, $3, $4, $5, 'Medical' FROM eligible
-         RETURNING *, to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
+         ("consultationVirtualId", "text", "filename", "promptType", "userId", "userType", stamp)
+         SELECT eligible.id, $2, $3, $4, $5, 'Medical', clock_timestamp() FROM eligible
+         RETURNING *, to_char(stamp::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
         [chatId, text || null, finalFilename || null, promptType, user.id, isAdmin]
       );
     }
 
     if (result.rowCount === 0) {
-      throwGraphQLError(res).message("Failed to send message").status(500).throw();
+      throwGraphQLError(res).message("The chat is no longer active or assigned to this user.").status(409).throw();
     }
 
     const message = await formatMessage(result.rows[0]);
@@ -1972,70 +1983,76 @@ const Mutation = {
   },
 
   /**
-   * Extend the session by resetting the inactivity timer.
-   * Inserts a system message which becomes the new "last activity" anchor.
-   * Available to both patient (owns the chat) and medical staff (assigned to chat).
-   * Guards: session must be Ongoing AND expiring within 48 hours.
+   * Reset the inactivity timer for an ongoing session in its last 48 hours.
    */
-  _extendSession: async (_, { chatId }, { user, res }) => {
+  _extendSession: async (_, { chatId }, { user, res, extenderUserType }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
 
-    const chatResult = await db.query(
-      `SELECT * FROM "HealthChat" WHERE id = $1 AND status = 'Ongoing'`,
-      [chatId]
-    );
+    const isPatient = extenderUserType === 'Patient';
+    const client = await db.connect();
+    let updatedChat;
+    try {
+      await client.query('BEGIN');
+      const { rows: [chat] } = await client.query(
+        `SELECT * FROM "HealthChat" WHERE id = $1 FOR UPDATE`,
+        [chatId]
+      );
+      if (!chat) {
+        throwGraphQLError(res).message("Chat session not found").status(404).throw();
+      }
+      const participantId = isPatient ? chat.patientId : chat.medicalId;
+      if (participantId == null || Number(participantId) !== Number(user.id)) {
+        throwGraphQLError(res).message("Not authorized to extend this session").status(403).throw();
+      }
 
-    if (chatResult.rowCount === 0) {
-      throwGraphQLError(res).message("Active chat session not found").status(404).throw();
+      let rejection;
+      if (chat.status === 'Expired') {
+        rejection = "This session has expired. The patient can start a new consultation request.";
+      } else if (chat.status !== 'Ongoing') {
+        rejection = "Only ongoing sessions can be extended.";
+      } else {
+        // Read the latest activity after acquiring the same lock used by expiry and message sends.
+        const { rows: [{ remaining_ms }] } = await client.query(
+          `SELECT EXTRACT(EPOCH FROM (
+             COALESCE(MAX(stamp), $2::timestamptz) + INTERVAL '${CHAT_EXPIRY_DAYS * 24} hours'
+             - clock_timestamp()
+           )) * 1000 AS remaining_ms
+           FROM "HealthChatPrompt" WHERE "consultationVirtualId" = $1`,
+          [chatId, chat.session_start]
+        );
+        if (remaining_ms == null || Number(remaining_ms) <= 0) {
+          rejection = "This session has expired. The patient can start a new consultation request.";
+        } else if (Number(remaining_ms) > 48 * 3_600_000) {
+          rejection = "You can extend this session within 48 hours of expiry.";
+        }
+      }
+
+      if (rejection) {
+        await client.query('ROLLBACK');
+        return { success: false, chat: null, message: rejection };
+      }
+
+      await client.query(
+        `INSERT INTO "HealthChatPrompt"
+         ("consultationVirtualId", "text", "promptType", "userId", "userType", stamp)
+         VALUES ($1, 'Chat session extended. Inactivity timer has been reset.', 'system', $2, $3, clock_timestamp())`,
+        [chatId, user.id, extenderUserType]
+      );
+      await db.setSystemAuditLog({
+        client, eventType: 'HEALTHCHAT_ACTIVITY', actorId: user.id, actorType: isPatient ? 'Patient' : 'Staff',
+        targetId: Number(chat.patientId), action: 'EXTEND_HEALTHCHAT_SESSION',
+        details: JSON.stringify({ chatId: Number(chatId), actorType: extenderUserType }), changedBy: extenderUserType,
+      });
+      updatedChat = await formatChatRecord(chat, client);
+      await client.query('COMMIT');
+    } catch (error) {
+      try { await client.query('ROLLBACK'); } catch {}
+      throw error;
+    } finally {
+      client.release();
     }
-
-    const chat = chatResult.rows[0];
-
-    // Authorization: must be the patient or the assigned medical staff
-    const isPatient = Number(chat.patientId) === Number(user.id);
-    const isMedical = Number(chat.medicalId) === Number(user.id);
-    if (!isPatient && !isMedical) {
-      throwGraphQLError(res).message("Not authorized to extend this session").status(403).throw();
-    }
-
-    // Get last message time for inactivity-based expiry calculation
-    const lastMsgResult = await db.query(
-      `SELECT MAX(stamp) AS last_stamp FROM "HealthChatPrompt" WHERE "consultationVirtualId" = $1`,
-      [chatId]
-    );
-    const lastActivityAt = lastMsgResult.rows[0]?.last_stamp || chat.session_start;
-    const expiryDate = calculateExpiryDate(lastActivityAt);
-
-    // Guard: only allow extension when session is within 48 hours of expiry
-    const msUntilExpiry = new Date(expiryDate) - new Date();
-    if (msUntilExpiry > 48 * 60 * 60 * 1000) {
-      throwGraphQLError(res)
-        .message("Session is not close enough to expiry to be extended yet (must be within 48 hours).")
-        .status(400).throw();
-    }
-    if (msUntilExpiry <= 0) {
-      throwGraphQLError(res).message("Session has already expired").status(400).throw();
-    }
-
-    // Insert a system message — this resets the inactivity timer since
-    // expiry is now based on the most recent message timestamp.
-    const extenderUserType = isPatient ? 'Patient' : 'Medical';
-    await db.query(
-      `INSERT INTO "HealthChatPrompt"
-       ("consultationVirtualId", "text", "promptType", "userId", "userType")
-       VALUES ($1, 'Chat session extended. Inactivity timer has been reset.', 'system', $2, $3)`,
-      [chatId, user.id, extenderUserType]
-    );
-
-    await db.setSystemAuditLog({
-      eventType: 'HEALTHCHAT_ACTIVITY', actorId: user.id, actorType: isPatient ? 'Patient' : 'Staff',
-      targetId: Number(chat.patientId), action: 'EXTEND_HEALTHCHAT_SESSION',
-      details: JSON.stringify({ chatId: Number(chatId), actorType: extenderUserType }), changedBy: isPatient ? 'Patient' : 'Medical',
-    });
-
-    const updatedChat = await formatChatRecord(chat);
 
     // Notify the entire chat room (real-time update for both sides)
     emitToAuthorizedHealthChatRoom(chatId, 'healthchat:session-extended', {

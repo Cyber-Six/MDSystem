@@ -2,6 +2,7 @@ import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 import PatientSectionCard from './section-card';
+import HistorySection from './history-section';
 import ToothChart from './tooth-chart';
 import { CODE_TO_ENUM, ENUM_TO_CODE, TOOTH_LAYOUT } from './tooth-chart-constants';
 
@@ -169,11 +170,11 @@ function GradingHistoryEntry({ index, record, catalogs }) {
   const positiveCount = Object.values(oralFindings).filter((v) => v === true).length;
 
   return (
-    <div className="border border-neutral-200 dark:border-neutral-700 rounded-xl overflow-hidden">
+    <div>
       <button
         type="button"
         onClick={() => setOpen((p) => !p)}
-        className="w-full flex items-center justify-between px-4 py-3 bg-neutral-50 dark:bg-neutral-800/50 hover:bg-neutral-100 dark:hover:bg-neutral-700/50 transition-colors text-left"
+        className="w-full flex items-center justify-between px-3 py-2.5 bg-neutral-50 dark:bg-neutral-800/50 hover:bg-neutral-100 dark:hover:bg-neutral-700/50 transition-colors text-left"
       >
         <div className="flex items-center gap-2 flex-wrap">
           {index === 0 && (
@@ -203,13 +204,13 @@ function GradingHistoryEntry({ index, record, catalogs }) {
       </button>
 
       {open && (
-        <div className="p-4 space-y-4 bg-white dark:bg-neutral-800">
-          <PatientSectionCard title="Tooth Chart">
-            <ToothChart initialStates={toothStates} isEditing={false} />
-          </PatientSectionCard>
+        <div className="bg-white dark:bg-neutral-800">
+          <HistorySection title="Tooth Chart">
+            <ToothChart initialStates={toothStates} isEditing={false} compactStats />
+          </HistorySection>
 
           {catalogs.length > 0 && (
-            <PatientSectionCard
+            <HistorySection
               title="Oral Findings"
               right={
                 positiveCount > 0
@@ -222,14 +223,13 @@ function GradingHistoryEntry({ index, record, catalogs }) {
                 findings={oralFindings}
                 readOnly
               />
-            </PatientSectionCard>
+            </HistorySection>
           )}
 
           {record.notes && (
-            <div>
-              <p className="text-[11px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-1">Notes</p>
-              <p className="text-sm text-secondary-700 dark:text-neutral-300">{record.notes}</p>
-            </div>
+            <HistorySection title="Notes">
+              <p className="m-0 text-sm text-secondary-700 dark:text-neutral-300">{record.notes}</p>
+            </HistorySection>
           )}
         </div>
       )}
@@ -503,7 +503,7 @@ export default function DentalGradingTab({ patient }) {
         ) : history.length === 0 ? (
           <p className="text-sm text-secondary-400 dark:text-neutral-500">No dental grading records yet.</p>
         ) : (
-          <div className="space-y-3">
+          <div className="-m-3 divide-y divide-neutral-200 dark:divide-neutral-700">
             {history.map((record, i) => (
               <GradingHistoryEntry key={record.id} index={i} record={record} catalogs={catalogs} />
             ))}

@@ -194,7 +194,7 @@ const ReviewStep = ({ formData, onEdit, steps = [], recordType, revisionNotes = 
           </ReviewGroup>
         </div>
       </section>}
-      <div className="form-section"><p>Review each section and edit any details that need correction before submitting.</p></div>
+      <p className="m-0 text-sm text-secondary-600 dark:text-neutral-300">Review each section and edit any details that need correction before submitting.</p>
       {formData.profileType === 'Student' && !isRevision && <div>
         <label className={`flex items-start gap-3 rounded-lg border p-4 text-sm text-secondary-800 dark:text-neutral-100 ${reviewConfirmationError ? 'border-red-500 bg-red-50 dark:bg-red-500/10' : 'border-primary-300 bg-primary-50 dark:border-primary-500/50 dark:bg-primary-500/10'}`}>
           <input

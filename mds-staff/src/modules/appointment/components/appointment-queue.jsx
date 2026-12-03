@@ -83,8 +83,11 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
     return () => clearTimeout(timer);
   }, [search]);
 
+  const countsRequest = useRef(0);
+
   /** Fetch fresh status counts from server, respecting current filters */
   const refreshCounts = useCallback(async (date, schedulerId, location) => {
+    const request = ++countsRequest.current;
     try {
       const counts = await getStatusCounts({
         date: date || null,
@@ -95,9 +98,11 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
       for (const tab of TABS) {
         updated[tab.key] = counts[tab.key] || 0;
       }
-      setTabCounts(updated);
+      if (request === countsRequest.current) setTabCounts(updated);
     } catch (err) {
       console.error('Failed to load appointment counts:', err);
+    } finally {
+      if (request === countsRequest.current) setLoadingCounts(false);
     }
   }, []);
 
@@ -210,8 +215,9 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
             searchTerm: debouncedSearch || null,
           }
         );
-        if (cancelled || gen !== fetchGenRef.current) return;
-        setTabCounts(result.counts);
+        if (cancelled) return;
+        if (countsRequest.current === 0) setTabCounts(result.counts);
+        if (gen !== fetchGenRef.current) return;
         setAppointments(result.appointments);
         setHasMore(result.appointments.length === PAGE_SIZE);
       } catch (err) {
@@ -222,8 +228,8 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
       } finally {
         if (!cancelled && gen === fetchGenRef.current) {
           setLoading(false);
-          setLoadingCounts(false);
         }
+        if (!cancelled && countsRequest.current === 0) setLoadingCounts(false);
       }
     };
     run();
@@ -243,9 +249,8 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
       isInitialLoad.current = false;
       return;
     }
-    fetchAppointments(activeTab, filterDate, filterSchedulerId, filterLocation, debouncedSearch);
     refreshCounts(filterDate, filterSchedulerId, filterLocation);
-  }, [filterDate, filterSchedulerId, filterLocation, debouncedSearch, refreshCounts, fetchAppointments]);
+  }, [filterDate, filterSchedulerId, filterLocation, refreshCounts]);
 
   /* Re-fetch appointments when tab changes (after initial mount) */
   useEffect(() => {
@@ -254,7 +259,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
       return;
     }
     fetchAppointments(activeTab, filterDate, filterSchedulerId, filterLocation, debouncedSearch);
-  }, [activeTab, filterDate, filterSchedulerId, filterLocation, fetchAppointments]);
+  }, [activeTab, filterDate, filterSchedulerId, filterLocation, debouncedSearch, fetchAppointments]);
 
   /* Load next page — called automatically by IntersectionObserver */
   const handleLoadMore = useCallback(async () => {
@@ -262,6 +267,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
     if (loadingMoreRef.current || !hasMore) return;
     loadingMoreRef.current = true;
     setLoadingMore(true);
+    const gen = fetchGenRef.current;
     const nextOffset = offset + PAGE_SIZE;
     try {
       const data = await searchByStatus(activeTab, nextOffset, PAGE_SIZE, {
@@ -270,6 +276,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
         location: filterLocation || null,
         searchTerm: debouncedSearch || null,
       });
+      if (gen !== fetchGenRef.current) return;
       setAppointments((prev) => [...prev, ...(data || [])]);
       setHasMore((data?.length ?? 0) === PAGE_SIZE);
       setOffset(nextOffset);
