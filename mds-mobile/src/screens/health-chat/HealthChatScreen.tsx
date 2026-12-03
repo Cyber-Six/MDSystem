@@ -31,6 +31,7 @@ import {
   getCurrentActiveTicket,
   getMostRecentTicket,
   getMyTickets,
+  getMyTicket,
   getTicketMessages,
   createTicket,
   sendMessage,
@@ -40,7 +41,7 @@ import {
   unstageFile,
   extendSession,
 } from '../../services/health-chat-service';
-import { useHealthChatSocket } from '../../hooks/useHealthChatSocket';
+import { useHealthChatSocket, type SessionExtendedEvent } from '../../hooks/useHealthChatSocket';
 import {
   MessageBubble,
   TypingIndicator,
@@ -209,14 +210,15 @@ export const HealthChatScreen: React.FC = () => {
     }
   }, [ticket?.id, isLoadingOlderMessages, hasOlderMessages, messages]);
 
-  // ── Session expiry warning: show if < 24h remaining ───────────────────────
   useEffect(() => {
-    if (!ticket?.expiresAt || ticket.status !== 'Ongoing') {
-      setIsSessionExpiringSoon(false);
-      return;
-    }
-    const msRemaining = new Date(ticket.expiresAt).getTime() - Date.now();
-    setIsSessionExpiringSoon(msRemaining > 0 && msRemaining < 24 * 60 * 60 * 1000);
+    const updateWarning = () => {
+      const remaining = Date.parse(ticket?.expiresAt ?? '') - Date.now();
+      setIsSessionExpiringSoon(ticket?.status === 'Ongoing' && remaining > 0 && remaining <= 48 * 3_600_000);
+    };
+    updateWarning();
+    if (ticket?.status !== 'Ongoing') return;
+    const timer = setInterval(updateWarning, 30_000);
+    return () => clearInterval(timer);
   }, [ticket?.expiresAt, ticket?.status]);
 
   // ── Load previous tickets when landing is visible ─────────────────────────
@@ -237,23 +239,38 @@ export const HealthChatScreen: React.FC = () => {
     } catch {}
   }, []);
 
+  const appendMessage = useCallback((message: TicketMessage) => {
+    setMessages(prev => prev.some(m => String(m.id) === String(message.id))
+      ? prev : [...prev, message].sort(compareChatMessages));
+  }, []);
+
+  const applyExpiry = useCallback((chatId: string, expiresAt: string) => {
+    if (!Number.isFinite(Date.parse(expiresAt))) return;
+    setTicket(prev => String(prev?.id) === String(chatId) && prev?.status === 'Ongoing'
+      && Date.parse(expiresAt) > (Date.parse(prev.expiresAt ?? '') || 0)
+      ? { ...prev, expiresAt }
+      : prev);
+  }, []);
+
+  const applyMessageActivity = useCallback((chatId: string, message: TicketMessage) => {
+    const stamp = Date.parse(message.cursor?.split('|')[0] || message.stamp);
+    if (Number.isFinite(stamp)) {
+      applyExpiry(chatId, new Date(stamp + 3 * 86_400_000).toISOString());
+    }
+  }, [applyExpiry]);
+
   // ── Socket integration ────────────────────────────────────────────────────
   const { isConnected: isSocketConnected, emitTyping } = useHealthChatSocket({
     chatId: ticket?.id ?? null,
     chatStatus: ticket?.status ?? '',
     onNewMessage: useCallback((message: TicketMessage) => {
-      setMessages((prev) => {
-        if (prev.some((m) => String(m.id) === String(message.id))) return prev;
-        return [...prev, message].sort(compareChatMessages);
-      });
-      // Recalculate expiresAt client-side: any new message resets the inactivity timer
-      const newExpiry = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
-      setTicket((prev) =>
-        prev && prev.status === 'Ongoing'
-          ? { ...prev, expiresAt: newExpiry.toISOString() }
-          : prev,
-      );
-    }, []),
+      appendMessage(message);
+      applyMessageActivity(message.consultationVirtualId, message);
+    }, [appendMessage, applyMessageActivity]),
+    onSessionExtended: useCallback(({ chatId, expiresAt, chat }: SessionExtendedEvent) => {
+      applyExpiry(chatId, expiresAt);
+      if (chat?.lastMessage) appendMessage(chat.lastMessage);
+    }, [applyExpiry, appendMessage]),
     onTyping: useCallback((isTyping: boolean) => {
       setIsStaffTyping(isTyping);
     }, []),
@@ -309,24 +326,50 @@ export const HealthChatScreen: React.FC = () => {
     initializeHealthChat();
   }, []);
 
-  // Poll for ticket status when pending (Open) — 15s
   useEffect(() => {
-    if (!ticket?.id || ticket?.status !== 'Open') return;
+    const { id, status, expiresAt } = ticket || {};
+    if (!id || (status !== 'Open' && status !== 'Ongoing')) return;
+    let cancelled = false;
+    let checking = false;
+    let deadlineTimer: ReturnType<typeof setTimeout>;
 
-    const pollInterval = setInterval(async () => {
+    async function refreshTicket() {
+      if (!id || cancelled || checking) return;
+      checking = true;
       try {
-        const updatedTicket = await getCurrentActiveTicket();
-        if (updatedTicket && updatedTicket.status !== 'Open') {
-          setTicket(updatedTicket);
-          if (updatedTicket.id) await loadMessages(updatedTicket.id);
+        const updated = await getMyTicket(id);
+        if (cancelled || !updated) return;
+        setTicket(prev => {
+          if (prev?.id !== id || (prev.status !== 'Open' && prev.status !== 'Ongoing')) return prev;
+          if (updated.status === 'Open' && prev.status === 'Ongoing') return prev;
+          if (updated.status === 'Ongoing' && Date.parse(prev.expiresAt ?? '') > Date.parse(updated.expiresAt ?? '')) return prev;
+          return updated;
+        });
+        if (updated.status !== status || updated.expiresAt !== expiresAt || !isSocketConnected) {
+          await loadMessages(id, { snapToBottom: false });
         }
       } catch (err) {
-        console.error('[HealthChat] Polling failed:', err);
+        console.error('[HealthChat] Ticket refresh failed:', err);
+      } finally {
+        checking = false;
       }
-    }, 15000);
+    }
 
-    return () => clearInterval(pollInterval);
-  }, [ticket?.id, ticket?.status, loadMessages]);
+    const deadline = Date.parse(expiresAt ?? '');
+    if (status === 'Ongoing' && Number.isFinite(deadline)) {
+      const checkDeadline = async () => {
+        await refreshTicket();
+        if (!cancelled) deadlineTimer = setTimeout(checkDeadline, 5_000);
+      };
+      deadlineTimer = setTimeout(checkDeadline, Math.max(0, deadline - Date.now()));
+    }
+    const poll = status === 'Open' || !isSocketConnected ? setInterval(refreshTicket, 15_000) : undefined;
+    return () => {
+      cancelled = true;
+      clearTimeout(deadlineTimer);
+      clearInterval(poll);
+    };
+  }, [ticket?.id, ticket?.status, ticket?.expiresAt, isSocketConnected, loadMessages]);
 
   // ── Handlers ──────────────────────────────────────────────────────────────
   async function initializeHealthChat() {
@@ -411,17 +454,12 @@ export const HealthChatScreen: React.FC = () => {
         pendingMessageRequestsRef.current.file = { signature, id: requestId };
         const result = await sendMessage(ticket.id, text || null, filename, 'file', requestId);
         if (result.success && result.message && activeMessagesChatIdRef.current === ticket.id) {
-          setMessages((prev) => prev.some((message) => String(message.id) === String(result.message!.id))
-            ? prev : [...prev, result.message!].sort(compareChatMessages));
+          appendMessage(result.message);
+          applyMessageActivity(ticket.id, result.message);
           delete pendingMessageRequestsRef.current.file;
           stagedAttachmentRef.current = null;
           setPendingAttachment(null);
           setInputValue('');
-          // Recalculate expiresAt client-side: sending resets the inactivity timer
-          const newExpiry = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
-          setTicket((prev) =>
-            prev ? { ...prev, expiresAt: newExpiry.toISOString() } : null,
-          );
         }
       } else {
         const signature = JSON.stringify([ticket.id, 'text', text]);
@@ -430,15 +468,10 @@ export const HealthChatScreen: React.FC = () => {
         pendingMessageRequestsRef.current.text = { signature, id: requestId };
         const result = await sendMessage(ticket.id, text, null, 'text', requestId);
         if (result.success && result.message && activeMessagesChatIdRef.current === ticket.id) {
-          setMessages((prev) => prev.some((message) => String(message.id) === String(result.message!.id))
-            ? prev : [...prev, result.message!].sort(compareChatMessages));
+          appendMessage(result.message);
+          applyMessageActivity(ticket.id, result.message);
           delete pendingMessageRequestsRef.current.text;
           setInputValue('');
-          // Recalculate expiresAt client-side: sending resets the inactivity timer
-          const newExpiry = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
-          setTicket((prev) =>
-            prev ? { ...prev, expiresAt: newExpiry.toISOString() } : null,
-          );
         }
       }
     } catch (err: any) {
@@ -495,8 +528,8 @@ export const HealthChatScreen: React.FC = () => {
       setIsLoading(true);
       const result = await closeTicket(ticket.id);
       if (result.success) {
-        setTicket((prev) => (prev ? { ...prev, status: 'Closed' } : null));
-        await loadMessages(ticket.id);
+        setTicket(prev => prev?.id === ticket.id ? { ...prev, ...result.chat, status: 'Closed' } : prev);
+        if (activeMessagesChatIdRef.current === ticket.id) await loadMessages(ticket.id);
       }
     } catch (err: any) {
       setError(err.message || 'Failed to close ticket.');
@@ -544,16 +577,14 @@ export const HealthChatScreen: React.FC = () => {
 
   // ── Session extension ─────────────────────────────────────────────────────
   async function handleExtendSession() {
-    if (!ticket?.id) return;
+    if (!ticket?.id || isExtendingSession) return;
     setIsExtendingSession(true);
     setError(null);
     try {
       const result = await extendSession(ticket.id);
       if (result.success && result.chat?.expiresAt) {
-        setTicket((prev) =>
-          prev ? { ...prev, expiresAt: result.chat!.expiresAt } : null,
-        );
-        setIsSessionExpiringSoon(false);
+        applyExpiry(ticket.id, result.chat.expiresAt);
+        if (activeMessagesChatIdRef.current === ticket.id) await loadMessages(ticket.id);
       } else {
         setError(result.message || 'Failed to extend session.');
       }

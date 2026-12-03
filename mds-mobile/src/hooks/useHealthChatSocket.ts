@@ -26,6 +26,12 @@ interface SocketService {
   getSocket(): any;
 }
 
+export interface SessionExtendedEvent {
+  chatId: string;
+  expiresAt: string;
+  chat?: { lastMessage?: TicketMessage };
+}
+
 interface UseHealthChatSocketOptions {
   chatId: string | null;
   chatStatus: string;
@@ -33,6 +39,7 @@ interface UseHealthChatSocketOptions {
   onTyping: (isTyping: boolean) => void;
   onTicketApproved: (chat: Ticket) => void;
   onTicketClosed: (data: any) => void;
+  onSessionExtended?: (data: SessionExtendedEvent) => void;
 }
 
 export function useHealthChatSocket({
@@ -42,6 +49,7 @@ export function useHealthChatSocket({
   onTyping,
   onTicketApproved,
   onTicketClosed,
+  onSessionExtended,
 }: UseHealthChatSocketOptions) {
   const socketRef = useRef<any>(null);
   const connectingRef = useRef<SocketService | null>(null);
@@ -60,13 +68,15 @@ export function useHealthChatSocket({
   const onTypingRef = useRef(onTyping);
   const onTicketApprovedRef = useRef(onTicketApproved);
   const onTicketClosedRef = useRef(onTicketClosed);
+  const onSessionExtendedRef = useRef(onSessionExtended);
 
   useEffect(() => {
     onNewMessageRef.current = onNewMessage;
     onTypingRef.current = onTyping;
     onTicketApprovedRef.current = onTicketApproved;
     onTicketClosedRef.current = onTicketClosed;
-  }, [onNewMessage, onTyping, onTicketApproved, onTicketClosed]);
+    onSessionExtendedRef.current = onSessionExtended;
+  }, [onNewMessage, onTyping, onTicketApproved, onTicketClosed, onSessionExtended]);
 
   const shouldConnect = !!chatId && ['Open', 'Ongoing'].includes(chatStatus);
 
@@ -182,6 +192,12 @@ export function useHealthChatSocket({
       socketService.on('healthchat:ticket-closed', (data: any) => {
         if (String(data.chatId) === String(chatIdRef.current)) {
           onTicketClosedRef.current?.(data);
+        }
+      });
+
+      socketService.on('healthchat:session-extended', (data) => {
+        if (String(data.chatId) === String(chatIdRef.current)) {
+          onSessionExtendedRef.current?.(data);
         }
       });
 
