@@ -7,6 +7,11 @@ import { Sun, Clock, X, ChevronLeft, ChevronRight, Minus, Plus, AlertTriangle } 
  * Color-coded: Green (open) / Amber (>70% booked) / Red (full/suspended) / Blue (event override)
  * SRS §3.4.2
  */
+// Module-level so it is the same array every render. Created inside the component it made
+// `daySlots` recompute every render, which re-ran the popover reposition effect in a loop
+// ("Maximum update depth exceeded").
+const DAY_INDEX_TO_NAME = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
 const AvailabilityCalendar = ({
   selectedDate,
   onSelectDate,
@@ -46,7 +51,7 @@ const AvailabilityCalendar = ({
   const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   // Map day of week index to day name for schedulePerWeek lookup
-  const dayIndexToName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const dayIndexToName = DAY_INDEX_TO_NAME;
 
   const navigateMonth = (delta) => {
     const newMonth = new Date(year, month + delta);
@@ -261,7 +266,7 @@ const AvailabilityCalendar = ({
     let top = showAbove ? rect.top - menuHeight - gap : rect.bottom + gap;
     top = Math.max(edgePadding, Math.min(top, viewportHeight - menuHeight - edgePadding));
 
-    setDropdownPos({ top, left });
+    setDropdownPos((prev) => (prev.top === top && prev.left === left ? prev : { top, left }));
   }, [estimateDropdownHeight]);
 
   const closeInlineEditor = useCallback(() => {
