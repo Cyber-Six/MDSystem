@@ -2,40 +2,44 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSettings } from '../../context/settings-context';
 import TotpSettings from './totp-settings';
 import ChangePasswordSettings from './change-password-settings';
+import { Bell, BellRing, Check, LayoutGrid, Mail, Monitor, Moon, Palette, RotateCcw, Settings as SettingsIcon, ShieldCheck, Sun, TriangleAlert, Volume2 } from 'lucide-react';
 
 /**
  * Unsaved-changes guard dialog
  */
 const DiscardDialog = ({ onDiscard, onApply, onCancel }) => (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-    <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-xl border border-neutral-200 dark:border-neutral-700 w-full max-w-sm mx-4 p-5">
-      <div className="flex items-center gap-3 mb-3">
-        <div className="p-2 rounded-full bg-warning-100 dark:bg-warning-900/30">
-          <svg className="w-5 h-5 text-warning-600 dark:text-warning-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" />
-          </svg>
+  <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+      <div className="mb-5 flex items-start gap-3">
+        <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500 text-white">
+          <TriangleAlert className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1 pt-0.5">
+          <h3 className="m-0 text-base font-bold text-neutral-800 dark:text-neutral-100">Unsaved Changes</h3>
+          <p className="m-0 mt-1 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
+            You have unsaved changes. Would you like to apply them or discard?
+          </p>
         </div>
-        <h3 className="text-sm font-semibold text-secondary-800 dark:text-white">Unsaved Changes</h3>
       </div>
-      <p className="text-sm text-secondary-600 dark:text-neutral-400 mb-5">
-        You have unsaved changes. Would you like to apply them or discard?
-      </p>
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
         <button
+          type="button"
           onClick={onCancel}
-          className="px-4 py-2 text-sm font-medium rounded-lg text-secondary-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
+          className="cursor-pointer rounded-full border-0 bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
         >
           Stay
         </button>
         <button
+          type="button"
           onClick={onDiscard}
-          className="px-4 py-2 text-sm font-medium rounded-lg text-error-600 dark:text-error-400 hover:bg-error-50 dark:hover:bg-error-900/20 transition-colors"
+          className="cursor-pointer rounded-full border border-solid border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 dark:border-red-800/60 dark:bg-neutral-900 dark:text-red-400 dark:hover:bg-red-950/40"
         >
           Discard
         </button>
         <button
+          type="button"
           onClick={onApply}
-          className="px-4 py-2 text-sm font-medium rounded-lg bg-primary-500 text-white hover:bg-primary-600 transition-colors"
+          className="cursor-pointer rounded-full border-0 bg-primary-500 px-4 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600"
         >
           Save &amp; Leave
         </button>
@@ -47,79 +51,72 @@ const DiscardDialog = ({ onDiscard, onApply, onCancel }) => (
 /**
  * Toggle switch component
  */
-const Toggle = ({ checked, onChange, disabled }) => (
+const Toggle = ({ checked, onChange, disabled, label }) => (
   <button
     type="button"
     role="switch"
     aria-checked={checked}
+    aria-label={label}
     disabled={disabled}
     onClick={() => onChange(!checked)}
-    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500/40 ${
-      disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-0 p-0 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 ${
+      disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'
     } ${checked ? 'bg-primary-500' : 'bg-neutral-300 dark:bg-neutral-600'}`}
   >
     <span
-      className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
-        checked ? 'translate-x-[18px]' : 'translate-x-[3px]'
+      className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+        checked ? 'translate-x-[22px]' : 'translate-x-[2px]'
       }`}
     />
   </button>
 );
 
-// Separate style tokens so section header and setting rows can be tuned independently.
-const SECTION_HEADER_STYLES = {
-  container: 'px-5 py-2 border-b border-neutral-100 dark:border-neutral-700/50',
-  icon: 'text-secondary-500 dark:text-neutral-400 flex-shrink-0',
-  textWrap: { display: 'flex', flexDirection: 'column', gap: '6px' },
-  title: 'text-sm font-semibold text-secondary-800 dark:text-white',
-  description: 'text-xs text-secondary-500 dark:text-neutral-400',
-  titleStyle: { lineHeight: 1.25, margin: 0 },
-  descriptionStyle: { lineHeight: 1.35, margin: 0 },
-};
-
-const SETTING_ROW_STYLES = {
-  rowBase: 'flex items-center justify-between gap-4 py-1',
-  labelBase: 'text-sm font-medium text-secondary-700 dark:text-neutral-200',
-  labelIndented: 'text-xs',
-  description: 'text-xs text-secondary-400 dark:text-neutral-500',
-  labelStyle: { lineHeight: 1.2, margin: 0 },
-  descriptionStyle: { marginTop: '2px', lineHeight: 1.25, marginBottom: 0 },
-};
-
 /**
- * Section wrapper
+ * Yellow checkbox with a white tick (same look as the record forms)
  */
-const Section = ({ icon, title, description, children }) => (
-  <div className="bg-white dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-700 overflow-hidden">
-    <div className={SECTION_HEADER_STYLES.container}>
-      <div className="flex items-center gap-2.5">
-        <span className={SECTION_HEADER_STYLES.icon}>{icon}</span>
-        <div style={SECTION_HEADER_STYLES.textWrap}>
-          <h3 style={SECTION_HEADER_STYLES.titleStyle} className={SECTION_HEADER_STYLES.title}>{title}</h3>
-          {description && (
-            <p style={SECTION_HEADER_STYLES.descriptionStyle} className={SECTION_HEADER_STYLES.description}>{description}</p>
-          )}
-        </div>
-      </div>
-    </div>
-    <div className="px-5 py-1 divide-y divide-neutral-100 dark:divide-neutral-700/50">
-      {children}
-    </div>
-  </div>
+const ChannelCheck = ({ checked, onChange, label }) => (
+  <label className="relative inline-flex h-8 w-8 cursor-pointer items-center justify-center">
+    <input type="checkbox" aria-label={label} checked={checked} onChange={onChange} className="peer sr-only" />
+    <span
+      aria-hidden="true"
+      className="grid h-5 w-5 place-items-center rounded-md border-2 border-solid border-neutral-300 bg-white text-transparent transition-colors peer-checked:border-primary-500 peer-checked:bg-primary-500 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500/40 dark:border-neutral-600 dark:bg-neutral-800"
+    >
+      <Check className="h-3.5 w-3.5" strokeWidth={3.5} />
+    </span>
+  </label>
 );
 
 /**
- * Settings row
+ * Card that groups related settings (same structure as the staff Settings page).
  */
-const SettingRow = ({ label, description, children, indent }) => (
-  <div className={`${SETTING_ROW_STYLES.rowBase} ${indent ? 'pl-6' : ''}`}>
-    <div className="flex-1 min-w-0">
-      <p style={SETTING_ROW_STYLES.labelStyle} className={`${SETTING_ROW_STYLES.labelBase} ${indent ? SETTING_ROW_STYLES.labelIndented : ''}`}>{label}</p>
-      {description && (
-        <p className={SETTING_ROW_STYLES.description} style={SETTING_ROW_STYLES.descriptionStyle}>{description}</p>
-      )}
+const Group = ({ icon: Icon, tone, title, description, children, flush = false }) => (
+  <section className="overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+    <div className="flex items-center gap-3 border-0 border-b border-solid border-neutral-200 px-4 py-3.5 dark:border-neutral-700 sm:px-5">
+      <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white shadow-sm ${tone}`}>
+        <Icon className="h-[18px] w-[18px]" />
+      </span>
+      <div className="min-w-0">
+        <h3 className="m-0 text-base font-bold leading-tight text-neutral-800 dark:text-neutral-100">{title}</h3>
+        {description && <p className="m-0 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">{description}</p>}
+      </div>
     </div>
-    <div className="flex-shrink-0">{children}</div>
+    <div className={flush ? '' : 'divide-y divide-neutral-100 px-4 dark:divide-neutral-800 sm:px-5'}>
+      {children}
+    </div>
+  </section>
+);
+
+/**
+ * Settings row: label + description on the left, control on the right.
+ * `stack` puts a wide control under the label on phones.
+ */
+const SettingRow = ({ label, description, children, stack = false, disabled = false }) => (
+  <div className={`flex gap-3 py-3.5 ${stack ? 'flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-4' : 'items-center justify-between gap-4'} ${disabled ? 'opacity-50' : ''}`}>
+    <div className="min-w-0 flex-1">
+      <p className="m-0 text-sm font-semibold leading-tight text-neutral-800 dark:text-neutral-100">{label}</p>
+      {description && <p className="m-0 mt-1 text-xs leading-snug text-neutral-500 dark:text-neutral-400">{description}</p>}
+    </div>
+    <div className={stack ? 'w-full sm:w-auto sm:shrink-0' : 'shrink-0'}>{children}</div>
   </div>
 );
 
@@ -131,6 +128,27 @@ const CHANNEL_MODULE_LABELS = {
   emr:              'EMR Updates',
   general:          'General / Announcements',
 };
+
+// One page per category instead of one long scroll (same as staff Settings)
+const SETTINGS_TABS = [
+  { id: 'notifications', label: 'Notifications', description: 'Choose where you get notified and what is shown.', Icon: Bell },
+  { id: 'sound', label: 'Sound', description: 'Notification sounds and volume.', Icon: Volume2 },
+  { id: 'security', label: 'Security', description: 'Two-factor authentication and password.', Icon: ShieldCheck },
+  { id: 'appearance', label: 'Appearance', description: 'Theme and font size.', Icon: Palette },
+];
+
+const SEGMENT_TRACK = 'grid w-full grid-cols-3 gap-1 rounded-full bg-neutral-100 p-1 dark:bg-neutral-800 sm:inline-grid sm:w-auto';
+const segmentButton = (active) => `flex cursor-pointer items-center justify-center gap-1.5 rounded-full border-0 px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 ${
+  active
+    ? 'bg-primary-500 text-neutral-800 shadow-sm'
+    : 'bg-transparent text-neutral-600 hover:bg-white dark:text-neutral-300 dark:hover:bg-neutral-700'
+}`;
+
+const THEME_OPTIONS = [
+  { value: 'light', label: 'Light', Icon: Sun },
+  { value: 'dark', label: 'Dark', Icon: Moon },
+  { value: 'system', label: 'System', Icon: Monitor },
+];
 
 const FONT_SIZE_OPTIONS = [
   { value: 'small', label: 'Small' },
@@ -181,8 +199,8 @@ const PatientSettings = () => {
   const [showDiscardDialog, setShowDiscardDialog] = useState(false);
   // Track if user has interacted with any control
   const [hasUserInteracted, setHasUserInteracted] = useState(false);
-  // Expanded/collapsed state for By Module channels section
-  const [expandedModuleChannels, setExpandedModuleChannels] = useState(false);
+  // Active settings category (same tabs as the staff Settings page)
+  const [activeTab, setActiveTab] = useState(SETTINGS_TABS[0].id);
   // 'back' = user hit browser back; null = user clicked Cancel in save bar
   const pendingActionRef = useRef(null);
 
@@ -370,302 +388,247 @@ const PatientSettings = () => {
   }, [hasChanges]);
 
   const showSaveBar = hasChanges;
+  const currentTab = SETTINGS_TABS.find((tab) => tab.id === activeTab) || SETTINGS_TABS[0];
+  const allChannelsOff = !draft.channels.web && !draft.channels.email && !draft.channels.emailFallback;
+  const volumePct = Math.round(Math.min(1, Math.max(0, Number.isFinite(draft.soundVolume) ? draft.soundVolume : 1)) * 100);
 
-  return (
-    <div className={`max-w-2xl mx-auto space-y-3 transition-all duration-200 ${hasChanges ? 'pb-24' : 'pb-4'}`}>
-      {/* Header */}
-      <div className="flex items-center justify-between px-0.5">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <h2 style={{ lineHeight: 1.2, margin: 0 }} className="text-lg font-bold text-secondary-800 dark:text-white">Settings</h2>
-          <p style={{ margin: 0 }} className="text-xs text-secondary-500 dark:text-neutral-400">
-            Customize your patient portal experience. Saved to your account.
-          </p>
-        </div>
-        <button
-          onClick={handleReset}
-          className="text-xs text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-200 transition-colors"
-        >
-          Reset to defaults
-        </button>
+  const renderNotificationsTab = () => (
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="min-w-0 space-y-4">
+        <Group icon={Mail} tone="bg-blue-500" title="Channels" description="Where notifications are delivered. Applies to every module unless you change it below.">
+          <SettingRow label="Web notifications" description="Real-time notifications in the portal while you're online">
+            <Toggle label="Web notifications" checked={draft.channels.web} onChange={(v) => setAllModuleChannel('web', v)} />
+          </SettingRow>
+          <SettingRow label="Email notifications" description="Always send an email, whether or not you're online">
+            <Toggle label="Email notifications" checked={draft.channels.email} onChange={(v) => setAllModuleChannel('email', v)} />
+          </SettingRow>
+          <SettingRow label="Email fallback" description="Email only when you're offline or not connected to the portal">
+            <Toggle label="Email fallback" checked={draft.channels.emailFallback} onChange={(v) => setAllModuleChannel('emailFallback', v)} />
+          </SettingRow>
+          {allChannelsOff && (
+            <div className="py-3">
+              <p className="m-0 flex items-start gap-2 rounded-xl border border-solid border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-medium leading-snug text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+                <TriangleAlert aria-hidden="true" className="mt-px h-4 w-4 shrink-0 text-amber-500" />
+                All channels are off, so you won't receive any notifications. Turn on at least one.
+              </p>
+            </div>
+          )}
+        </Group>
+
+        <Group icon={BellRing} tone="bg-purple-500" title="Display" description="How notifications appear inside the portal.">
+          <SettingRow label="Show badges" description="Unread count badges on the sidebar and header icons">
+            <Toggle label="Show badges" checked={draft.showBadges} onChange={(v) => set('showBadges', v)} />
+          </SettingRow>
+          <SettingRow label="Show banners" description="Pop-up banners when a new notification arrives">
+            <Toggle label="Show banners" checked={draft.showBanners} onChange={(v) => set('showBanners', v)} />
+          </SettingRow>
+        </Group>
       </div>
 
-      {/* ── Sound Settings ── */}
-      <Section
-        icon={
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-          </svg>
-        }
-        title="Sound & Audio"
-        description="Control notification sounds for the portal"
-      >
-        <SettingRow
-          label="Enable notification sounds"
-          description="Play a sound when new notifications arrive"
-        >
-          <Toggle checked={draft.soundEnabled} onChange={(v) => set('soundEnabled', v)} />
-        </SettingRow>
-
-        {/* Volume slider */}
-        <SettingRow
-          label="Sound volume"
-          indent
-        >
-          <div className="flex items-center gap-2.5 w-40">
-            {(() => {
-              const volume = Number.isFinite(draft.soundVolume) ? draft.soundVolume : 1;
-              const clamped = Math.min(1, Math.max(0, volume));
-              const pct = Math.round(clamped * 100);
-              return (
-            <input
-              type="range"
-              min="0"
-              max="100"
-              step="1"
-              value={pct}
-              onChange={(e) => set('soundVolume', Number(e.target.value) / 100)}
-              disabled={!draft.soundEnabled}
-              className="settings-volume-slider w-full cursor-pointer disabled:opacity-40"
-            />
-              );
-            })()}
-            <span className="text-sm text-secondary-500 dark:text-neutral-300 w-10 text-right tabular-nums font-medium">
-              {Math.round(draft.soundVolume * 100)}%
-            </span>
-          </div>
-        </SettingRow>
-
-      </Section>
-
-      {/* ── Notification Display ── */}
-      <Section
-        icon={
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-          </svg>
-        }
-        title="Notification Display"
-        description="Configure how notifications appear in the portal"
-      >
-        <SettingRow
-          label="Show badges"
-          description="Display unread count badges on sidebar and header icons"
-        >
-          <Toggle checked={draft.showBadges} onChange={(v) => set('showBadges', v)} />
-        </SettingRow>
-        <SettingRow
-          label="Show banners"
-          description="Show or hide banner notifications"
-        >
-          <Toggle checked={draft.showBanners} onChange={(v) => set('showBanners', v)} />
-        </SettingRow>
-      </Section>
-
-      {/* ── Notification Channels ── */}
-      <Section
-        icon={
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-          </svg>
-        }
-        title="Notification Channels"
-        description="Control how you receive notifications — via web, email, or both"
-      >
-        {/* Global toggles */}
-        <SettingRow
-          label="Web notifications"
-          description="Receive real-time notifications in the portal when you're online"
-        >
-          <Toggle checked={draft.channels.web} onChange={(v) => setAllModuleChannel('web', v)} />
-        </SettingRow>
-        <SettingRow
-          label="Email notifications"
-          description="Always receive email notifications regardless of online status"
-        >
-          <Toggle checked={draft.channels.email} onChange={(v) => setAllModuleChannel('email', v)} />
-        </SettingRow>
-        <SettingRow
-          label="Email fallback"
-          description="Send email notifications as backup when you're offline or not connected to the portal"
-        >
-          <Toggle checked={draft.channels.emailFallback} onChange={(v) => setAllModuleChannel('emailFallback', v)} />
-        </SettingRow>
-
-        {(!draft.channels.web && !draft.channels.email && !draft.channels.emailFallback) && (
-          <div className="py-2 px-3 rounded-lg bg-warning-50 dark:bg-warning-900/20 border border-warning-200 dark:border-warning-800 my-1">
-            <p className="text-xs text-warning-700 dark:text-warning-300 font-medium">
-              All notification channels are disabled. You will not receive any notifications. Enable at least one channel to stay informed.
-            </p>
-          </div>
-        )}
-
-        {/* Per-module channel overrides — collapsible dropdown */}
-        <button
-          type="button"
-          onClick={() => setExpandedModuleChannels(!expandedModuleChannels)}
-          className="w-full flex items-center justify-between py-3 px-0 hover:bg-neutral-50 dark:hover:bg-neutral-700/30 rounded transition-colors"
-        >
-          <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">
-            By Module
-          </p>
-          <svg
-            className={`w-4 h-4 text-secondary-500 dark:text-neutral-400 transition-transform ${
-              expandedModuleChannels ? 'rotate-180' : ''
-            }`}
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-          </svg>
-        </button>
-
-        {/* Module settings — hidden by default */}
-        {expandedModuleChannels && (
-          <div className="pt-2 pb-1 border-t border-neutral-100 dark:border-neutral-700/50">
+      <Group icon={LayoutGrid} tone="bg-green-600" title="Per module" description="Fine-tune channels for each module." flush>
+        <table className="w-full border-collapse text-xs">
+          <thead className="bg-neutral-100/70 dark:bg-neutral-800/60">
+            <tr>
+              <th scope="col" className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400 sm:px-5">Module</th>
+              <th scope="col" className="w-14 px-1 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400 sm:w-20">Web</th>
+              <th scope="col" className="w-14 px-1 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400 sm:w-20">Email</th>
+              <th scope="col" className="w-16 px-1 py-2.5 pr-3 text-center text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400 sm:w-28 sm:pr-5">
+                <span className="sm:hidden">Fallback</span>
+                <span className="hidden sm:inline">Email fallback</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
             {Object.entries(CHANNEL_MODULE_LABELS).map(([key, label]) => (
-              <div key={key} className="py-3 pl-0">
-                <p className="text-xs font-medium text-secondary-700 dark:text-neutral-200 mb-2">{label}</p>
-                <div className="flex items-center gap-4 flex-wrap">
-                  <label className="flex items-center gap-1.5 text-xs text-secondary-500 dark:text-neutral-400 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={draft.moduleChannels[key]?.web ?? true}
-                      onChange={(e) => setModuleChannel(key, 'web', e.target.checked)}
-                      className="rounded border-neutral-300 dark:border-neutral-600 text-primary-500 focus:ring-primary-500/40 h-3.5 w-3.5"
+              <tr key={key} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
+                <th scope="row" className="px-4 py-1.5 text-left text-sm font-medium text-neutral-800 dark:text-neutral-100 sm:px-5">{label}</th>
+                {[
+                  ['web', true],
+                  ['email', false],
+                  ['emailFallback', true],
+                ].map(([channel, fallback]) => (
+                  <td key={channel} className={`px-1 py-1.5 text-center ${channel === 'emailFallback' ? 'pr-3 sm:pr-5' : ''}`}>
+                    <ChannelCheck
+                      label={`${label}: ${channel === 'emailFallback' ? 'email fallback' : channel}`}
+                      checked={draft.moduleChannels[key]?.[channel] ?? fallback}
+                      onChange={(e) => setModuleChannel(key, channel, e.target.checked)}
                     />
-                    Web
-                  </label>
-                  <label className="flex items-center gap-1.5 text-xs text-secondary-500 dark:text-neutral-400 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={draft.moduleChannels[key]?.email ?? false}
-                      onChange={(e) => setModuleChannel(key, 'email', e.target.checked)}
-                      className="rounded border-neutral-300 dark:border-neutral-600 text-primary-500 focus:ring-primary-500/40 h-3.5 w-3.5"
-                    />
-                    Email
-                  </label>
-                  <label className="flex items-center gap-1.5 text-xs text-secondary-500 dark:text-neutral-400 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={draft.moduleChannels[key]?.emailFallback ?? true}
-                      onChange={(e) => setModuleChannel(key, 'emailFallback', e.target.checked)}
-                      className="rounded border-neutral-300 dark:border-neutral-600 text-primary-500 focus:ring-primary-500/40 h-3.5 w-3.5"
-                    />
-                    Email fallback
-                  </label>
-                </div>
-              </div>
+                  </td>
+                ))}
+              </tr>
             ))}
+          </tbody>
+        </table>
+      </Group>
+    </div>
+  );
+
+  const renderSoundTab = () => (
+    <Group icon={Volume2} tone="bg-amber-500" title="Notification sound" description="Control notification sounds for the portal.">
+      <SettingRow label="Enable notification sounds" description="Play a sound when a new notification arrives">
+        <Toggle label="Enable notification sounds" checked={draft.soundEnabled} onChange={(v) => set('soundEnabled', v)} />
+      </SettingRow>
+      <SettingRow label="Volume" description="How loud the notification sound is" stack disabled={!draft.soundEnabled}>
+        <div className="flex w-full items-center gap-3 sm:w-64">
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            aria-label="Sound volume"
+            value={volumePct}
+            onChange={(e) => set('soundVolume', Number(e.target.value) / 100)}
+            disabled={!draft.soundEnabled}
+            style={{ '--fill': `${volumePct}%` }}
+            className="settings-volume-slider w-full disabled:cursor-not-allowed"
+          />
+          <span className="w-11 shrink-0 text-right text-sm font-semibold tabular-nums text-neutral-700 dark:text-neutral-200">
+            {volumePct}%
+          </span>
+        </div>
+      </SettingRow>
+    </Group>
+  );
+
+  const renderSecurityTab = () => (
+    <Group icon={ShieldCheck} tone="bg-green-600" title="Account security" description="Protect your account. Changes here apply right away (no Save needed).">
+      <TotpSettings />
+      <ChangePasswordSettings />
+    </Group>
+  );
+
+  const renderAppearanceTab = () => (
+    <Group icon={Palette} tone="bg-purple-500" title="Display" description="Theme changes preview instantly; Save to keep them.">
+      <SettingRow label="Color theme" description="Light, dark, or follow your device" stack>
+        <div className={SEGMENT_TRACK}>
+          {THEME_OPTIONS.map(({ value, label, Icon }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={draft.themeMode === value}
+              onClick={() => set('themeMode', value)}
+              className={segmentButton(draft.themeMode === value)}
+            >
+              <Icon aria-hidden="true" className="h-3.5 w-3.5" />
+              {label}
+            </button>
+          ))}
+        </div>
+      </SettingRow>
+      <SettingRow label="Font size" description="Base text size across the portal" stack>
+        <div className={SEGMENT_TRACK}>
+          {FONT_SIZE_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              aria-pressed={draft.fontSize === opt.value}
+              onClick={() => set('fontSize', opt.value)}
+              className={segmentButton(draft.fontSize === opt.value)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </SettingRow>
+    </Group>
+  );
+
+  const tabContent = {
+    notifications: renderNotificationsTab,
+    sound: renderSoundTab,
+    security: renderSecurityTab,
+    appearance: renderAppearanceTab,
+  }[currentTab.id];
+
+  return (
+    <div className={`space-y-4 transition-all duration-200 sm:space-y-5 ${hasChanges ? 'pb-28 sm:pb-24' : 'pb-4'}`}>
+      {/* Header Banner (same style as the other pages) */}
+      <header className="relative overflow-hidden rounded-2xl bg-primary-500 px-5 py-5 sm:px-7 sm:py-6">
+        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
+        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
+        <div className="relative flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+              <SettingsIcon aria-hidden="true" className="h-3 w-3" />
+              Your preferences
+            </p>
+            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Settings</h1>
+            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Customize your patient portal. Saved to your account.</p>
           </div>
-        )}
-      </Section>
+          <div className="flex shrink-0 items-center gap-4">
+            <div aria-hidden="true" className="mr-2 hidden items-center gap-3 lg:flex">
+              <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><Bell className="h-6 w-6" /></span>
+              <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-primary-600 shadow-md"><SettingsIcon className="h-8 w-8" /></span>
+              <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white text-green-500 shadow-md"><ShieldCheck className="h-6 w-6" /></span>
+            </div>
+          </div>
+        </div>
+      </header>
 
-      {/* ── Security ── */}
-      <Section
-        icon={
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-          </svg>
-        }
-        title="Security"
-        description="Manage two-factor authentication for your account"
-      >
-        <TotpSettings />
-        <ChangePasswordSettings />
-      </Section>
-
-      {/* ── Appearance ── */}
-      <Section
-        icon={
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
-          </svg>
-        }
-        title="Appearance"
-        description="Adjust the look and feel of your patient portal"
-      >
-        {/* Theme */}
-        <SettingRow
-          label="Color theme"
-          description="Choose light, dark, or follow your system preference"
-        >
-          <div className="flex items-center rounded-lg border border-neutral-200 dark:border-neutral-600 overflow-hidden">
-            {[
-              { value: 'light', label: 'Light', icon: (
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
-                </svg>
-              )},
-              { value: 'dark', label: 'Dark', icon: (
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-                </svg>
-              )},
-              { value: 'system', label: 'System', icon: (
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                </svg>
-              )},
-            ].map((opt) => (
+      {/* Category tabs + reset */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <nav aria-label="Settings categories" className="grid grid-cols-4 gap-1 rounded-2xl border border-solid border-neutral-200 bg-white p-1.5 dark:border-neutral-700 dark:bg-neutral-900 sm:inline-flex">
+          {SETTINGS_TABS.map(({ id, label, Icon }) => {
+            const active = currentTab.id === id;
+            return (
               <button
-                key={opt.value}
-                onClick={() => set('themeMode', opt.value)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors ${
-                  draft.themeMode === opt.value
-                    ? 'bg-primary-500 text-white'
-                    : 'text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700'
+                key={id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setActiveTab(id)}
+                className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-0 px-1 py-2 text-[11px] font-semibold transition-colors sm:flex-row sm:gap-2 sm:px-4 sm:text-sm ${
+                  active
+                    ? 'bg-primary-500 text-neutral-800 shadow-sm'
+                    : 'bg-transparent text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
                 }`}
               >
-                {opt.icon}
-                {opt.label}
+                <Icon aria-hidden="true" className="h-4 w-4" />
+                {label}
               </button>
-            ))}
-          </div>
-        </SettingRow>
-        <SettingRow
-          label="Font size"
-          description="Adjust the base font size across the portal"
-        >
-          <div className="flex items-center rounded-lg border border-neutral-200 dark:border-neutral-600 overflow-hidden">
-            {FONT_SIZE_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                onClick={() => set('fontSize', opt.value)}
-                className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                  draft.fontSize === opt.value
-                    ? 'bg-primary-500 text-white'
-                    : 'text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </SettingRow>
-      </Section>
+            );
+          })}
+        </nav>
+        <div className="flex items-center justify-between gap-3 sm:justify-end">
+          <p className="m-0 text-xs text-neutral-500 dark:text-neutral-400 sm:hidden">{currentTab.description}</p>
+          <button
+            type="button"
+            onClick={handleReset}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-solid border-neutral-200 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800 sm:text-sm"
+          >
+            <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+            Reset to defaults
+          </button>
+        </div>
+      </div>
+
+      {/* Active category */}
+      <div className="min-w-0">
+        {tabContent()}
+      </div>
 
       {/* ── Save Bar ── */}
-      <div className={`sticky bottom-2 z-30 bg-white/95 dark:bg-neutral-800/95 backdrop-blur-md rounded-xl border border-primary-300 dark:border-primary-700 shadow-xl ring-1 ring-black/5 dark:ring-white/5 transition-all duration-300 ${
-        showSaveBar 
-          ? 'opacity-100 scale-y-100 translate-y-0' 
-          : 'opacity-0 scale-y-95 translate-y-full pointer-events-none'
+      <div className={`sticky bottom-3 z-30 rounded-2xl border border-solid border-primary-300 bg-white/95 shadow-xl ring-1 ring-black/5 backdrop-blur-md transition-all duration-300 dark:border-primary-500/40 dark:bg-neutral-900/95 dark:ring-white/5 ${
+        showSaveBar
+          ? 'translate-y-0 scale-y-100 opacity-100'
+          : 'pointer-events-none translate-y-full scale-y-95 opacity-0'
       }`}>
-        <div className="flex items-center justify-between gap-4 px-5 py-2.5">
-          <div className="flex min-h-10 items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-warning-500 animate-pulse" />
-            <p style={{ margin: 0, lineHeight: 1.2 }} className="text-xs font-medium text-warning-600 dark:text-warning-400">You have unsaved changes</p>
+        <div className="flex flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />
+            <p className="m-0 text-sm font-semibold leading-tight text-amber-700 dark:text-amber-300">You have unsaved changes</p>
           </div>
-          <div className="ml-auto flex items-center gap-2 self-center">
+          <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={handleCancelBar}
-              className="h-10 px-4 text-sm font-medium rounded-lg text-secondary-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
+              className="flex-1 cursor-pointer rounded-full border-0 bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 sm:flex-none"
             >
               Cancel
             </button>
             <button
+              type="button"
               onClick={handleSave}
-              className="h-10 px-5 text-sm font-semibold rounded-lg transition-colors bg-primary-500 text-white hover:bg-primary-600 shadow-sm"
+              className="flex-1 cursor-pointer rounded-full border-0 bg-primary-500 px-5 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 sm:flex-none"
             >
               Save Changes
             </button>

@@ -7,6 +7,7 @@ import {
 } from '../../services/documents-service';
 import { axiosRequest, bannerService } from '../../packages-core-adapter';
 import { usePatientNotifications } from '../notification/notification-context';
+import { Check, CheckCircle2, ChevronDown, CircleAlert, ClipboardList, Clock, Download, Eye, FileCheck, FileText, FolderOpen, Inbox, Loader2, RefreshCw, Send, Upload, UploadCloud, X } from 'lucide-react';
 
 const TYPE_LABELS = {
   prescription: 'Prescription',
@@ -16,25 +17,107 @@ const TYPE_LABELS = {
 };
 
 const TYPE_STYLES = {
-  prescription: 'bg-primary-100 dark:bg-primary-900/20 text-primary-700 dark:text-primary-400 border-primary-200 dark:border-primary-800',
-  'medical-certificate': 'bg-accent-100 dark:bg-accent-900/20 text-accent-700 dark:text-accent-400 border-accent-200 dark:border-accent-800',
-  'diagnosis-report': 'bg-success-100 dark:bg-success-900/20 text-success-700 dark:text-success-400 border-success-200 dark:border-success-800',
+  prescription: 'bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300',
+  'medical-certificate': 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
+  'diagnosis-report': 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300',
+  'staff-report': 'bg-purple-100 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300',
+};
+
+// Solid icon tile colour per document type
+const TYPE_TILES = {
+  prescription: 'bg-primary-500',
+  'medical-certificate': 'bg-blue-500',
+  'diagnosis-report': 'bg-green-600',
+  'staff-report': 'bg-purple-500',
 };
 
 const STATUS_STYLES = {
-  Requested: 'bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400',
-  Pending: 'bg-warning-100 dark:bg-warning-900/30 text-warning-700 dark:text-warning-400',
-  Recorded: 'bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400',
-  Rejected: 'bg-error-100 dark:bg-error-900/30 text-error-700 dark:text-error-400',
+  Requested: 'bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300',
+  Pending: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  Recorded: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300',
+  Rejected: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
 };
 
 function StatusBadge({ status }) {
   const style = STATUS_STYLES[status] || STATUS_STYLES.Requested;
   const label = status === 'Recorded' ? 'Approved' : status;
   return (
-    <span className={`inline-flex items-center px-2 py-1 rounded text-[11px] font-medium ${style}`}>
+    <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[11px] font-semibold ${style}`}>
       {label}
     </span>
+  );
+}
+
+/**
+ * Status filter dropdown — shows the selected status with its count,
+ * opens a menu with every status. Closes on outside click or Escape.
+ */
+function StatusDropdown({ options, value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  const current = options.find((o) => o.id === value) || options[0];
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('touchstart', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('touchstart', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative w-fit self-end sm:self-auto">
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`Request status: ${current.label}`}
+        onClick={() => setOpen((v) => !v)}
+        className={`flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-solid bg-white px-3.5 text-sm transition-colors dark:bg-neutral-900 ${
+          open
+            ? 'border-primary-500 ring-2 ring-primary-500/20'
+            : 'border-neutral-300 hover:border-primary-500 dark:border-neutral-600'
+        }`}
+      >
+        <span className="text-neutral-500 dark:text-neutral-400">Status</span>
+        <span className="font-semibold text-neutral-800 dark:text-neutral-100">{current.label}</span>
+        <ChevronDown aria-hidden="true" className={`ml-1 h-4 w-4 shrink-0 text-neutral-500 transition-transform dark:text-neutral-400 ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <ul
+          role="listbox"
+          aria-label="Request status"
+          className="absolute right-0 z-30 m-0 mt-2 min-w-[10rem] list-none space-y-0.5 rounded-xl border border-solid border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+        >
+          {options.map(({ id, label }) => {
+            const selected = id === value;
+            return (
+              <li key={id} role="option" aria-selected={selected}>
+                <button
+                  type="button"
+                  onClick={() => { onChange(id); setOpen(false); }}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border-0 px-3 py-2 text-left text-sm transition-colors ${
+                    selected
+                      ? 'bg-neutral-100 font-semibold text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100'
+                      : 'bg-transparent text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
+                  }`}
+                >
+                  {label}
+                  <Check aria-hidden="true" className={`h-4 w-4 shrink-0 text-primary-500 ${selected ? '' : 'invisible'}`} strokeWidth={3} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -331,365 +414,328 @@ export default function MyDocumentsPage() {
   // For the "My Documents" section, show all documents (issued documents)
   const filtered = documents;
 
+  const FILTER_TABS = [
+    { id: 'requested', label: 'Requested', hint: 'Needs your upload', count: requestedCount, Icon: Upload, tile: 'bg-primary-500' },
+    { id: 'pending', label: 'Pending', hint: 'Waiting for clinic review', count: pendingCount, Icon: Clock, tile: 'bg-amber-500' },
+    { id: 'recorded', label: 'Reviewed', hint: 'Approved or rejected', count: recordedCount, Icon: CheckCircle2, tile: 'bg-green-600' },
+  ];
+  const pillBtn = 'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border-0 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+  const nothingYet = !loading && !loadingRequests && requestedDocs.length === 0 && documents.length === 0;
+
   return (
-    <div className="max-w-4xl mx-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="text-3xl font-bold text-secondary-900 dark:text-white mb-2">Document Requests</h1>
-          <p className="text-base text-secondary-600 dark:text-neutral-400">
-            Track and manage your healthcare provider's document requests
-          </p>
-        </div>
-        <button
-          onClick={loadRequestedDocuments}
-          disabled={loadingRequests}
-          className="px-3 py-2 text-sm font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/20 hover:bg-primary-100 dark:hover:bg-primary-900/40 rounded-lg transition-colors disabled:opacity-50 inline-flex items-center gap-2"
-        >
-          <svg className={`w-4 h-4 ${loadingRequests ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-          Refresh
-        </button>
-      </div>
-
-      {/* Tab Navigation */}
-      {requestedDocs.length > 0 && (
-        <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden shadow-sm">
-          <div className="border-b border-neutral-100 dark:border-neutral-700/50">
-            <div className="px-6 py-0 flex items-center gap-0">
-              <button
-                onClick={() => setFilter('requested')}
-                className={`relative px-3 py-4 text-sm font-semibold transition-all whitespace-nowrap ${
-                  filter === 'requested'
-                    ? 'text-primary-700 dark:text-primary-300'
-                    : 'text-secondary-500 dark:text-neutral-500 hover:text-secondary-700 dark:hover:text-neutral-300'
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className={`w-1 h-1 rounded-full transition-all ${filter === 'requested' ? 'bg-primary-600 dark:bg-primary-400 w-2' : 'bg-neutral-300 dark:bg-neutral-600'}`}></span>
-                  Requested
-                  <span className="inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-md bg-neutral-100 dark:bg-neutral-700 text-secondary-700 dark:text-neutral-300">
-                    {requestedCount}
-                  </span>
-                </span>
-                {filter === 'requested' && (
-                  <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-primary-600 to-primary-500 dark:from-primary-400 dark:to-primary-300" />
-                )}
-              </button>
-              <button
-                onClick={() => setFilter('pending')}
-                className={`relative px-3 py-4 text-sm font-semibold transition-all whitespace-nowrap ${
-                  filter === 'pending'
-                    ? 'text-primary-700 dark:text-primary-300'
-                    : 'text-secondary-500 dark:text-neutral-500 hover:text-secondary-700 dark:hover:text-neutral-300'
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className={`w-1 h-1 rounded-full transition-all ${filter === 'pending' ? 'bg-primary-600 dark:bg-primary-400 w-2' : 'bg-neutral-300 dark:bg-neutral-600'}`}></span>
-                  Pending
-                  <span className="inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-md bg-neutral-100 dark:bg-neutral-700 text-secondary-700 dark:text-neutral-300">
-                    {pendingCount}
-                  </span>
-                </span>
-                {filter === 'pending' && (
-                  <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-primary-600 to-primary-500 dark:from-primary-400 dark:to-primary-300" />
-                )}
-              </button>
-              <button
-                onClick={() => setFilter('recorded')}
-                className={`relative px-3 py-4 text-sm font-semibold transition-all whitespace-nowrap ${
-                  filter === 'recorded'
-                    ? 'text-primary-700 dark:text-primary-300'
-                    : 'text-secondary-500 dark:text-neutral-500 hover:text-secondary-700 dark:hover:text-neutral-300'
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className={`w-1 h-1 rounded-full transition-all ${filter === 'recorded' ? 'bg-primary-600 dark:bg-primary-400 w-2' : 'bg-neutral-300 dark:bg-neutral-600'}`}></span>
-                  Reviewed
-                  <span className="inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-md bg-neutral-100 dark:bg-neutral-700 text-secondary-700 dark:text-neutral-300">
-                    {recordedCount}
-                  </span>
-                </span>
-                {filter === 'recorded' && (
-                  <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-primary-600 to-primary-500 dark:from-primary-400 dark:to-primary-300" />
-                )}
-              </button>
+    <div className="space-y-4 sm:space-y-5">
+      {/* Header Banner (same style as the other pages) */}
+      <header className="relative overflow-hidden rounded-2xl bg-primary-500 px-5 py-5 sm:px-7 sm:py-6">
+        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
+        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
+        <div className="relative flex items-start justify-between gap-4 sm:items-center">
+          <div className="min-w-0">
+            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+              <FolderOpen aria-hidden="true" className="h-3 w-3" />
+              Health records
+            </p>
+            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">My Documents</h1>
+            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Track document requests and download your issued documents</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-4">
+            <div aria-hidden="true" className="mr-2 hidden items-center gap-3 lg:flex">
+              <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><Upload className="h-6 w-6" /></span>
+              <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-primary-600 shadow-md"><FileText className="h-8 w-8" /></span>
+              <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white text-green-500 shadow-md"><Download className="h-6 w-6" /></span>
             </div>
-          </div>
-
-          {/* Documents List */}
-          <div className="p-6 space-y-4">
-            {loadingRequests ? (
-              <div className="py-12 text-center">
-                <svg className="w-8 h-8 mx-auto text-primary-500 animate-spin mb-3" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                </svg>
-                <p className="text-sm text-secondary-500 dark:text-neutral-400">Loading documents...</p>
-              </div>
-            ) : filteredRequested.length === 0 ? (
-              <div className="py-12 text-center">
-                <svg className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-                <p className="text-sm font-medium text-secondary-700 dark:text-neutral-300">
-                  {filter === 'requested' && 'No requested documents'}
-                  {filter === 'pending' && 'No pending documents'}
-                  {filter === 'recorded' && 'No reviewed documents'}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-            {filteredRequested.map((doc) => {
-              const progress = uploadProgress[doc.id];
-              const isUploading = uploading === doc.id;
-              const isSubmitting = submitting === doc.id;
-              const stagedFile = stagedFiles[doc.id];
-              const status = doc.submission?.status || 'Requested';
-              const canUpload = status === 'Requested';
-              const needsReview = status === 'Pending';
-              const isApproved = status === 'Recorded';
-
-              return (
-                <div
-                  key={doc.id}
-                  className={`rounded-lg p-5 transition-all shadow-sm hover:shadow-md border ${
-                    isApproved ? 'border-success-200 dark:border-success-700 bg-success-50/50 dark:bg-success-900/15' :
-                    needsReview ? 'border-warning-200 dark:border-warning-700 bg-warning-50/50 dark:bg-warning-900/15' :
-                    'border-primary-200 dark:border-primary-700 bg-primary-50/50 dark:bg-primary-900/15'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3 mb-3">
-                    <div className="flex items-start gap-3 flex-1">
-                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                        isApproved ? 'bg-success-100/80 dark:bg-success-900/30' :
-                        needsReview ? 'bg-warning-100/80 dark:bg-warning-900/30' :
-                        'bg-primary-100/80 dark:bg-primary-900/30'
-                      }`}>
-                        <svg className={`w-5 h-5 ${
-                          isApproved ? 'text-success-700 dark:text-success-400' :
-                          needsReview ? 'text-warning-700 dark:text-warning-400' :
-                          'text-primary-700 dark:text-primary-400'
-                        }`} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-                          {isApproved ? (
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                          ) : (
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                          )}
-                        </svg>
-                      </div>
-                      <div className="flex-1">
-                        <h3 className="text-base font-bold text-secondary-900 dark:text-white mb-1">
-                          {doc.label}
-                        </h3>
-                        {doc.submission?.recordedBy && (
-                          <p className="text-xs text-secondary-600 dark:text-neutral-400 font-medium">
-                            {status === 'Requested' || status === 'Pending' ? 'Requested' : 'Reviewed'} by {doc.submission.recordedBy.name}
-                          </p>
-                        )}
-                        {doc.submission?.submittedAt && needsReview && (
-                          <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5">
-                            Submitted: {formatDate(doc.submission.submittedAt)}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <StatusBadge status={status} />
-                  </div>
-
-                  {/* Notes - show when staff added notes (for any status) */}
-                  {status === 'Requested' && doc.rejectedSubmissions?.[0]?.notes && (
-                    <div className="mt-4 p-4 rounded-md bg-error-50 dark:bg-error-900/20 text-sm text-error-800 dark:text-error-200">
-                      Previous rejection: {doc.rejectedSubmissions[0].notes}
-                    </div>
-                  )}
-                  {doc.submission?.notes && (
-                    <div className={`mt-4 p-4 rounded-md border-l-4 text-sm ${
-                      status === 'Requested' ? 'bg-primary-50 dark:bg-primary-900/20 border-l-primary-400 dark:border-l-primary-500' :
-                      isApproved ? 'bg-success-50 dark:bg-success-900/20 border-l-success-400 dark:border-l-success-500' :
-                      'bg-neutral-50 dark:bg-neutral-800 border-l-neutral-400 dark:border-l-neutral-500'
-                    }`}>
-                      <p className={`font-semibold mb-2 ${
-                        status === 'Requested' ? 'text-primary-800 dark:text-primary-300' :
-                        isApproved ? 'text-success-800 dark:text-success-300' : 
-                        'text-secondary-800 dark:text-neutral-300'
-                      }`}>
-                        {status === 'Requested' ? 'Request Details' :
-                         isApproved ? 'Staff Notes' : 
-                         'Additional Notes'}
-                      </p>
-                      <p className={`leading-relaxed ${
-                        status === 'Requested' ? 'text-primary-700 dark:text-primary-200' :
-                        isApproved ? 'text-success-700 dark:text-success-200' : 
-                        'text-secondary-700 dark:text-neutral-200'
-                      }`}>
-                        {doc.submission.notes}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Status Messages - only show if no notes */}
-                  {needsReview && !doc.submission?.notes && (
-                    <div className="mt-4 p-4 bg-warning-50/70 dark:bg-warning-900/20 border border-warning-200 dark:border-warning-700/50 rounded-md text-sm text-warning-800 dark:text-warning-200 font-medium">
-                      Under review — you'll be notified once approved
-                    </div>
-                  )}
-                  {isApproved && !doc.submission?.notes && (
-                    <div className="mt-4 p-4 bg-success-50/70 dark:bg-success-900/20 border border-success-200 dark:border-success-700/50 rounded-md text-sm text-success-800 dark:text-success-200 font-medium">
-                      Approved and recorded — no action required
-                    </div>
-                  )}
-
-                  {/* Upload Area - only show if status is Requested */}
-                  {canUpload && (
-                    <div className="relative">
-                      {stagedFile ? (
-                        // File is staged - show file info with Submit/Cancel buttons
-                        <div className="p-4 border-2 border-success-300 dark:border-success-700 bg-success-50 dark:bg-success-900/10 rounded-lg">
-                          <div className="flex items-center gap-3 mb-3">
-                            <div className="w-10 h-10 rounded-lg bg-success-100 dark:bg-success-900/30 flex items-center justify-center flex-shrink-0">
-                              <svg className="w-5 h-5 text-success-600 dark:text-success-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                              </svg>
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-medium text-success-800 dark:text-success-200 truncate">
-                                {stagedFile.file.name}
-                              </p>
-                              <p className="text-xs text-success-600 dark:text-success-400">
-                                {(stagedFile.file.size / 1024).toFixed(1)} KB • Ready to submit
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => handleSubmit(doc.id)}
-                              disabled={isSubmitting}
-                              className="flex-1 px-4 py-2 text-sm font-medium text-white bg-success-600 hover:bg-success-700 rounded-lg transition-colors disabled:opacity-50 inline-flex items-center justify-center gap-2"
-                            >
-                              {isSubmitting ? (
-                                <>
-                                  <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                                  </svg>
-                                  Submitting...
-                                </>
-                              ) : (
-                                <>
-                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                                  </svg>
-                                  Submit Document
-                                </>
-                              )}
-                            </button>
-                            <button
-                              onClick={() => handleCancelStaged(doc.id)}
-                              disabled={isSubmitting}
-                              className="px-4 py-2 text-sm font-medium text-neutral-600 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-700 hover:bg-neutral-200 dark:hover:bg-neutral-600 rounded-lg transition-colors disabled:opacity-50"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        // No file staged - show upload area
-                        <>
-                          <input
-                            type="file"
-                            id={`file-upload-${doc.id}`}
-                            accept="image/*,application/pdf"
-                            onChange={(e) => handleFileSelect(doc.id, e.target.files[0])}
-                            disabled={isUploading}
-                            className="hidden"
-                          />
-                          <label
-                            htmlFor={`file-upload-${doc.id}`}
-                            className={`block w-full px-6 py-8 border-2 border-dashed rounded-lg text-center cursor-pointer transition-all ${
-                              isUploading
-                                ? 'border-neutral-300 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700/20 cursor-not-allowed opacity-60'
-                                : 'border-primary-300 dark:border-primary-700 bg-white dark:bg-neutral-700/50 hover:bg-primary-50/40 dark:hover:bg-primary-900/20 hover:border-primary-400 dark:hover:border-primary-600 hover:shadow-sm'
-                            }`}
-                          >
-                            {isUploading ? (
-                              <div className="space-y-2">
-                                <svg className="w-8 h-8 mx-auto text-primary-500 dark:text-primary-400 animate-spin" fill="none" viewBox="0 0 24 24">
-                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                                </svg>
-                                <p className="text-sm font-medium text-primary-700 dark:text-primary-400">
-                                  Uploading... {progress || 0}%
-                                </p>
-                              </div>
-                            ) : (
-                              <div className="space-y-3">
-                                <svg className="w-10 h-10 mx-auto text-primary-600 dark:text-primary-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                                </svg>
-                                <div>
-                                  <p className="text-sm font-bold text-secondary-900 dark:text-white">
-                                    Upload your document
-                                  </p>
-                                  <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1">
-                                    or drag and drop — PDF or image
-                                  </p>
-                                </div>
-                              </div>
-                            )}
-                          </label>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={loadRequestedDocuments}
+              disabled={loadingRequests}
+              aria-label="Refresh documents"
+              className={`${pillBtn} h-10 bg-white px-3 text-sm text-neutral-800 shadow-sm hover:bg-white/90 sm:px-4`}
+            >
+              <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loadingRequests ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
           </div>
         </div>
-      )}
+      </header>
 
       {/* Error */}
       {error && (
-        <div className="flex items-center gap-2 p-3 bg-error-50 dark:bg-error-900/20 border border-error-200 dark:border-error-800 rounded-lg text-sm text-error-700 dark:text-error-400">
-          <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
+        <div className="flex items-center gap-2.5 rounded-xl border border-solid border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-300">
+          <CircleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
           {error}
         </div>
+      )}
+
+      {/* Document Requests */}
+      {requestedDocs.length > 0 && (
+        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3">
+              <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary-500 text-white shadow-sm">
+                <ClipboardList className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="m-0 text-lg font-bold leading-tight text-neutral-800 dark:text-neutral-100 sm:text-xl">Document Requests</h2>
+                <p className="m-0 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400 sm:text-sm">Documents your clinic asked you to upload</p>
+              </div>
+            </div>
+
+            {/* Status filter dropdown */}
+            <StatusDropdown options={FILTER_TABS} value={filter} onChange={setFilter} />
+          </div>
+
+          {/* Documents List */}
+          {loadingRequests ? (
+            <div className="py-12 text-center text-neutral-500 dark:text-neutral-400">
+              <Loader2 aria-hidden="true" className="mx-auto mb-3 h-8 w-8 animate-spin text-primary-500" />
+              <p className="m-0 text-sm">Loading documents...</p>
+            </div>
+          ) : filteredRequested.length === 0 ? (
+            <div className="rounded-xl border-2 border-dashed border-neutral-200 px-4 py-8 text-center dark:border-neutral-700">
+              <span aria-hidden="true" className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-green-100 text-green-600 dark:bg-green-500/15 dark:text-green-400">
+                <CheckCircle2 className="h-6 w-6" />
+              </span>
+              <p className="m-0 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+                {filter === 'requested' && 'No requested documents'}
+                {filter === 'pending' && 'No pending documents'}
+                {filter === 'recorded' && 'No reviewed documents'}
+              </p>
+              <p className="m-0 mt-1 text-xs text-neutral-500 dark:text-neutral-400">You're all caught up here.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredRequested.map((doc) => {
+                const progress = uploadProgress[doc.id];
+                const isUploading = uploading === doc.id;
+                const isSubmitting = submitting === doc.id;
+                const stagedFile = stagedFiles[doc.id];
+                const status = doc.submission?.status || 'Requested';
+                const canUpload = status === 'Requested';
+                const needsReview = status === 'Pending';
+                const isApproved = status === 'Recorded';
+                const isRejected = status === 'Rejected';
+                const tone = isApproved
+                  ? { card: 'border-green-200 dark:border-green-800/60', tile: 'bg-green-600', Icon: Check }
+                  : isRejected
+                    ? { card: 'border-red-200 dark:border-red-800/60', tile: 'bg-red-500', Icon: X }
+                    : needsReview
+                      ? { card: 'border-amber-200 dark:border-amber-800/60', tile: 'bg-amber-500', Icon: Clock }
+                      : { card: 'border-primary-200 dark:border-primary-500/30', tile: 'bg-primary-500', Icon: FileText };
+                const ToneIcon = tone.Icon;
+
+                return (
+                  <div key={doc.id} className={`rounded-2xl border border-solid bg-white p-4 dark:bg-neutral-900 sm:p-5 ${tone.card}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-sm ${tone.tile}`}>
+                          <ToneIcon className="h-5 w-5" strokeWidth={isApproved || isRejected ? 3 : 2} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="m-0 break-words text-base font-bold text-neutral-800 dark:text-neutral-100">
+                            {doc.label}
+                          </h3>
+                          {doc.submission?.recordedBy && (
+                            <p className="m-0 mt-0.5 text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                              {status === 'Requested' || status === 'Pending' ? 'Requested' : 'Reviewed'} by {doc.submission.recordedBy.name}
+                            </p>
+                          )}
+                          {doc.submission?.submittedAt && needsReview && (
+                            <p className="m-0 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+                              Submitted: {formatDate(doc.submission.submittedAt)}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <StatusBadge status={status} />
+                    </div>
+
+                    {/* Notes - show when staff added notes (for any status) */}
+                    {status === 'Requested' && doc.rejectedSubmissions?.[0]?.notes && (
+                      <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-solid border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-200">
+                        <CircleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+                        <span>Previous rejection: {doc.rejectedSubmissions[0].notes}</span>
+                      </div>
+                    )}
+                    {doc.submission?.notes && (
+                      <div className={`mt-4 rounded-xl border border-solid p-3 text-sm ${
+                        status === 'Requested' ? 'border-primary-200 bg-primary-50 dark:border-primary-500/30 dark:bg-primary-500/10' :
+                        isApproved ? 'border-green-200 bg-green-50 dark:border-green-800/60 dark:bg-green-950/40' :
+                        'border-neutral-200 bg-neutral-100/70 dark:border-neutral-700 dark:bg-neutral-800/60'
+                      }`}>
+                        <p className={`m-0 mb-1 text-[10px] font-semibold uppercase tracking-wider ${
+                          status === 'Requested' ? 'text-primary-700 dark:text-primary-400' :
+                          isApproved ? 'text-green-700 dark:text-green-400' :
+                          'text-neutral-500 dark:text-neutral-400'
+                        }`}>
+                          {status === 'Requested' ? 'Request Details' :
+                           isApproved ? 'Staff Notes' :
+                           'Additional Notes'}
+                        </p>
+                        <p className="m-0 whitespace-pre-wrap break-words leading-relaxed text-neutral-800 dark:text-neutral-100">
+                          {doc.submission.notes}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Status Messages - only show if no notes */}
+                    {needsReview && !doc.submission?.notes && (
+                      <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-solid border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+                        <Clock aria-hidden="true" className="h-4 w-4 shrink-0 text-amber-500" />
+                        Under review — you'll be notified once approved
+                      </div>
+                    )}
+                    {isApproved && !doc.submission?.notes && (
+                      <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-solid border-green-200 bg-green-50 p-3 text-sm font-medium text-green-800 dark:border-green-800/60 dark:bg-green-950/40 dark:text-green-200">
+                        <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-green-600 dark:text-green-400" />
+                        Approved and recorded — no action required
+                      </div>
+                    )}
+
+                    {/* Upload Area - only show if status is Requested */}
+                    {canUpload && (
+                      <div className="relative mt-4">
+                        {stagedFile ? (
+                          // File is staged - show file info with Submit/Cancel buttons
+                          <div className="rounded-xl border border-solid border-green-200 bg-green-50 p-3 dark:border-green-800/60 dark:bg-green-950/40 sm:p-4">
+                            <div className="mb-3 flex items-center gap-3">
+                              <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-600 text-white">
+                                <FileCheck className="h-5 w-5" />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className="m-0 truncate text-sm font-semibold text-neutral-800 dark:text-neutral-100">
+                                  {stagedFile.file.name}
+                                </p>
+                                <p className="m-0 text-xs text-green-700 dark:text-green-400">
+                                  {(stagedFile.file.size / 1024).toFixed(1)} KB • Ready to submit
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => handleCancelStaged(doc.id)}
+                                disabled={isSubmitting}
+                                className={`${pillBtn} flex-1 bg-white px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700`}
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                onClick={() => handleSubmit(doc.id)}
+                                disabled={isSubmitting}
+                                className={`${pillBtn} flex-[2] bg-primary-500 px-4 py-2.5 text-sm text-neutral-800 hover:bg-primary-600`}
+                              >
+                                {isSubmitting ? (
+                                  <>
+                                    <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                                    Submitting...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Send aria-hidden="true" className="h-4 w-4" />
+                                    Submit Document
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          // No file staged - show upload area
+                          <>
+                            <input
+                              type="file"
+                              id={`file-upload-${doc.id}`}
+                              accept="image/*,application/pdf"
+                              onChange={(e) => handleFileSelect(doc.id, e.target.files[0])}
+                              disabled={isUploading}
+                              className="hidden"
+                            />
+                            <label
+                              htmlFor={`file-upload-${doc.id}`}
+                              className={`block w-full rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors sm:py-8 ${
+                                isUploading
+                                  ? 'cursor-not-allowed border-neutral-300 bg-neutral-50 opacity-60 dark:border-neutral-600 dark:bg-neutral-800/40'
+                                  : 'cursor-pointer border-primary-300 bg-primary-50/40 hover:border-primary-500 hover:bg-primary-50 dark:border-primary-500/40 dark:bg-primary-500/5 dark:hover:bg-primary-500/10'
+                              }`}
+                            >
+                              {isUploading ? (
+                                <div className="space-y-2">
+                                  <Loader2 aria-hidden="true" className="mx-auto h-8 w-8 animate-spin text-primary-500" />
+                                  <p className="m-0 text-sm font-semibold text-primary-700 dark:text-primary-400">
+                                    Uploading... {progress || 0}%
+                                  </p>
+                                </div>
+                              ) : (
+                                <div className="space-y-3">
+                                  <span aria-hidden="true" className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-primary-500 text-white shadow-sm">
+                                    <UploadCloud className="h-6 w-6" />
+                                  </span>
+                                  <div>
+                                    <p className="m-0 text-sm font-bold text-neutral-800 dark:text-neutral-100">
+                                      Upload your document
+                                    </p>
+                                    <p className="m-0 mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                                      Tap to choose a file — PDF or image
+                                    </p>
+                                  </div>
+                                </div>
+                              )}
+                            </label>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
       )}
 
       {/* Loading */}
       {loading && (
         <div className="space-y-3">
           {[1, 2, 3].map(i => (
-            <div key={i} className="h-20 bg-neutral-100 dark:bg-neutral-700 rounded-lg animate-pulse" />
+            <div key={i} className="h-20 animate-pulse rounded-2xl bg-neutral-200/70 dark:bg-neutral-800" />
           ))}
         </div>
       )}
 
+      {/* Nothing at all yet */}
+      {nothingYet && (
+        <section className="rounded-2xl border border-solid border-neutral-200 bg-white px-5 py-12 text-center dark:border-neutral-700 dark:bg-neutral-900">
+          <span aria-hidden="true" className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-blue-500 text-white shadow-sm">
+            <FolderOpen className="h-7 w-7" />
+          </span>
+          <h2 className="m-0 text-lg font-bold text-neutral-800 dark:text-neutral-100">No documents yet</h2>
+          <p className="m-0 mx-auto mt-1 max-w-sm text-sm text-neutral-500 dark:text-neutral-400">
+            Document requests from the clinic and documents issued to you will show up here.
+          </p>
+        </section>
+      )}
+
       {/* My Documents Header - Only show if there are documents */}
       {documents.length > 0 && (
-        <div className="mt-8">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h2 className="text-xl font-bold text-secondary-900 dark:text-white">Issued Documents</h2>
-              <p className="text-sm text-secondary-500 dark:text-neutral-400 mt-1">
-                View and download your medical documents issued by your healthcare provider
-              </p>
+        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-500 text-white shadow-sm">
+                <FileText className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="m-0 text-lg font-bold leading-tight text-neutral-800 dark:text-neutral-100 sm:text-xl">Issued Documents</h2>
+                <p className="m-0 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400 sm:text-sm">
+                  View and download documents issued by your healthcare provider
+                </p>
+              </div>
             </div>
             <button
+              type="button"
               onClick={loadDocuments}
               disabled={loading}
-              className="px-3 py-2 text-sm font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/20 hover:bg-primary-100 dark:hover:bg-primary-900/40 rounded-lg transition-colors disabled:opacity-50 inline-flex items-center gap-2"
+              aria-label="Refresh issued documents"
+              className={`${pillBtn} h-9 shrink-0 bg-neutral-100 px-3 text-sm text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700`}
             >
-              <svg className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              Refresh
+              <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Refresh</span>
             </button>
           </div>
 
@@ -698,55 +744,51 @@ export default function MyDocumentsPage() {
             {filtered.map(doc => (
               <div
                 key={doc.id}
-                className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg p-4 flex items-center gap-4 hover:border-primary-300 dark:hover:border-primary-700 transition-colors"
+                className="flex flex-col gap-3 rounded-2xl border border-solid border-neutral-200 p-4 transition-colors hover:border-primary-300 dark:border-neutral-700 dark:hover:border-primary-500/40 sm:flex-row sm:items-center sm:gap-4"
               >
-                {/* Icon */}
-                <div className="w-10 h-10 rounded-lg bg-primary-50 dark:bg-primary-900/20 flex items-center justify-center flex-shrink-0">
-                  <svg className="w-5 h-5 text-primary-600 dark:text-primary-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                </div>
+                <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+                  {/* Icon */}
+                  <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white ${TYPE_TILES[doc.templateType] || 'bg-neutral-500'}`}>
+                    <FileText className="h-5 w-5" />
+                  </span>
 
-                {/* Info */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium border ${TYPE_STYLES[doc.templateType] || 'bg-neutral-100 dark:bg-neutral-700 text-secondary-600 dark:text-neutral-400 border-neutral-200 dark:border-neutral-600'}`}>
-                      {TYPE_LABELS[doc.templateType] || doc.templateType}
-                    </span>
-                    {doc.description && (
-                      <span className="text-xs text-secondary-400 dark:text-neutral-500 truncate">{doc.description}</span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-3 text-xs text-secondary-500 dark:text-neutral-400">
-                    <span>Issued: {formatDateTime(doc.createdAt)}</span>
-                    {doc.issuedBy?.name && <span>By: {doc.issuedBy.name}</span>}
-                    {doc.expiredAt && <span className="text-warning-600 dark:text-warning-400">Expires: {formatDate(doc.expiredAt)}</span>}
+                  {/* Info */}
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1 flex flex-wrap items-center gap-2">
+                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${TYPE_STYLES[doc.templateType] || 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300'}`}>
+                        {TYPE_LABELS[doc.templateType] || doc.templateType}
+                      </span>
+                      {doc.description && (
+                        <span className="min-w-0 truncate text-xs text-neutral-500 dark:text-neutral-400">{doc.description}</span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+                      <span>Issued: {formatDateTime(doc.createdAt)}</span>
+                      {doc.issuedBy?.name && <span>By: {doc.issuedBy.name}</span>}
+                      {doc.expiredAt && <span className="font-medium text-amber-600 dark:text-amber-400">Expires: {formatDate(doc.expiredAt)}</span>}
+                    </div>
                   </div>
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center gap-2 flex-shrink-0">
+                <div className="flex shrink-0 items-center gap-2">
                   <button
                     onClick={() => handleView(doc)}
                     disabled={downloading === doc.id}
-                    className="px-3 py-1.5 text-xs font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/20 hover:bg-primary-100 dark:hover:bg-primary-900/40 rounded-lg transition-colors disabled:opacity-50"
+                    className={`${pillBtn} flex-1 bg-neutral-100 px-4 py-2 text-xs text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 sm:flex-none`}
                   >
+                    <Eye aria-hidden="true" className="h-3.5 w-3.5" />
                     View
                   </button>
                   <button
                     onClick={() => handleDownload(doc)}
                     disabled={downloading === doc.id}
-                    className="px-3 py-1.5 text-xs font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors disabled:opacity-50 inline-flex items-center gap-1"
+                    className={`${pillBtn} flex-1 bg-primary-500 px-4 py-2 text-xs text-neutral-800 hover:bg-primary-600 sm:flex-none`}
                   >
                     {downloading === doc.id ? (
-                      <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                      </svg>
+                      <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                      </svg>
+                      <Download aria-hidden="true" className="h-3.5 w-3.5" />
                     )}
                     Download
                   </button>
@@ -754,7 +796,7 @@ export default function MyDocumentsPage() {
               </div>
             ))}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

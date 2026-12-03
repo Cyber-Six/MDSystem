@@ -189,15 +189,12 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
           aria-label="User menu"
           aria-expanded={isOpen}
         >
-          {/* Yellow on desktop; white on phones, where the top bar itself is yellow */}
-          <picture>
-            <source media="(min-width: 768px)" srcSet={`${avatarUrl}&background=F1C526&color=fff`} />
-            <img
-              src={`${avatarUrl}&background=ffffff&color=4b5563`}
-              alt="User Avatar"
-              className="block w-8 h-8 rounded-full"
-            />
-          </picture>
+          {/* Yellow with white initials; white ring on phones, where the top bar is also yellow */}
+          <img
+            src={`${avatarUrl}&background=F1C526&color=fff`}
+            alt="User Avatar"
+            className="block w-8 h-8 rounded-full ring-2 ring-white md:ring-0"
+          />
         </button>
 
         {/* Dropdown Menu with Sliding Panels */}
@@ -218,7 +215,7 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
               {/* User Info Header */}
               <div className="px-3 py-2 border-b border-gray-200 dark:border-neutral-700">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-full bg-white border border-solid border-gray-300 text-gray-600 md:bg-primary-500 md:border-primary-500 md:text-white flex items-center justify-center font-bold text-sm flex-shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-primary-500 text-white flex items-center justify-center font-bold text-sm flex-shrink-0">
                     {(userData.name?.charAt(0) || userData.email?.charAt(0) || 'U').toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0 flex flex-col" style={{ gap: '3px' }}>
