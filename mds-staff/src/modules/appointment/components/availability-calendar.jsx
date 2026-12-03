@@ -538,7 +538,8 @@ const AvailabilityCalendar = ({
   // Shared button styles for the day popover
   const popoverPrimaryClass = 'w-full cursor-pointer rounded-md bg-primary-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50';
   const popoverSecondaryClass = 'w-full cursor-pointer rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-secondary-700 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-700';
-  const popoverDangerClass = 'w-full cursor-pointer rounded-md border border-error-200 bg-error-50 px-3 py-1.5 text-xs font-medium text-error-700 transition-colors hover:bg-error-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-error-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-error-800 dark:bg-error-900/20 dark:text-error-300 dark:hover:bg-error-900/30';
+  const popoverDeleteClass = 'w-full cursor-pointer rounded-md bg-error-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-error-700 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-error-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50';
+  const popoverDangerClass = 'w-full cursor-pointer rounded-md border border-error-300 bg-error-50 px-3 py-1.5 text-xs font-semibold text-error-700 transition-colors hover:bg-error-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-error-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-error-800 dark:bg-error-900/20 dark:text-error-300 dark:hover:bg-error-900/30';
 
   // Every status keeps its own color (background, day number, dot), as before the redesign.
   const STATUS_STYLES = {
@@ -827,10 +828,10 @@ const AvailabilityCalendar = ({
                     </button>
                   ) : isCustom ? (
                     <div className="grid grid-cols-2 gap-1.5">
-                      <button type="button" onClick={handleDisableCurrentDate} disabled={saving || isDisabled} className={popoverSecondaryClass}>
+                      <button type="button" onClick={handleDisableCurrentDate} disabled={saving || isDisabled} className={popoverDangerClass}>
                         {isDisabled ? 'Disabled' : 'Disable'}
                       </button>
-                      <button type="button" onClick={handleDeleteCustomDate} disabled={saving} className={popoverDangerClass}>
+                      <button type="button" onClick={handleDeleteCustomDate} disabled={saving} className={popoverDeleteClass}>
                         {saving ? 'Deleting…' : 'Delete custom date'}
                       </button>
                     </div>
@@ -839,7 +840,7 @@ const AvailabilityCalendar = ({
                       {saving ? 'Applying…' : 'Re-enable date'}
                     </button>
                   ) : (
-                    <button type="button" onClick={handleDisableCurrentDate} disabled={saving} className={popoverSecondaryClass}>
+                    <button type="button" onClick={handleDisableCurrentDate} disabled={saving} className={popoverDangerClass}>
                       {saving ? 'Applying…' : 'Disable this date'}
                     </button>
                   )}
