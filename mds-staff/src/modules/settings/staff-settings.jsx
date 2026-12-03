@@ -1,5 +1,10 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSettings } from '../../context/settings-context';
+import { applyThemeClass, resolveIsDark } from '../../context/theme-dom';
+import { Bell, Monitor, Moon, Palette, ShieldCheck, Sun, Volume2 } from 'lucide-react';
+import ModuleHeader from '../../components/ui/ModuleHeader';
+import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
 import TotpSettings from './totp-settings';
 import ChangePasswordSettings from './change-password-settings';
 import { AVAILABLE_SOUNDS, playNotificationSound } from '../../utils/notification-sound';
@@ -8,7 +13,7 @@ import { AVAILABLE_SOUNDS, playNotificationSound } from '../../utils/notificatio
  * Unsaved-changes guard dialog
  */
 const DiscardDialog = ({ onDiscard, onApply, onCancel }) => (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+  <div data-tutorial-dialog="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
     <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-xl border border-neutral-200 dark:border-neutral-700 w-full max-w-sm mx-4 p-5">
       <div className="flex items-center gap-3 mb-3">
         <div className="p-2 rounded-full bg-warning-100 dark:bg-warning-900/30">
@@ -72,15 +77,15 @@ const Toggle = ({ checked, onChange, disabled }) => (
 // ONE place. Do not re-add per-element margin/lineHeight inline styles here.
 // `.text-stack--heading` (3px) is for headings; plain `.text-stack` (2px) is for rows.
 const SECTION_HEADER_STYLES = {
-  container: 'px-5 py-2.5 border-b border-neutral-100 dark:border-neutral-700/50',
-  icon: 'flex items-center justify-center w-5 h-5 text-secondary-500 dark:text-neutral-400 flex-shrink-0',
+  container: 'px-4 py-2.5 border-b border-neutral-200 dark:border-neutral-700',
+  icon: 'flex items-center justify-center w-4 h-4 text-secondary-400 dark:text-neutral-500 flex-shrink-0 [&>svg]:w-4 [&>svg]:h-4',
   textWrap: 'text-stack text-stack--heading',
-  title: 'text-sm font-semibold text-secondary-800 dark:text-white leading-tight',
-  description: 'text-xs text-secondary-500 dark:text-neutral-400',
+  title: 'm-0 text-[11px] font-semibold uppercase tracking-wide text-secondary-500 dark:text-neutral-400',
+  description: 'm-0 mt-0.5 text-xs text-secondary-500 dark:text-neutral-400',
 };
 
 const SETTING_ROW_STYLES = {
-  rowBase: 'flex items-center justify-between gap-4 py-2',
+  rowBase: 'flex items-center justify-between gap-4 py-2.5',
   textWrap: 'flex-1 text-stack',
   labelBase: 'text-sm font-medium text-secondary-700 dark:text-neutral-200 leading-tight',
   labelIndented: 'text-xs',
@@ -88,69 +93,37 @@ const SETTING_ROW_STYLES = {
 };
 
 /**
- * Section wrapper
+ * Card that groups related settings on a page.
  */
-const Section = ({ icon, title, description, children }) => (
-  <div className="bg-white dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-700 overflow-hidden">
+const Group = ({ title, description, children, tutorial, flush = false }) => (
+  <section className="overflow-hidden rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
     <div className={SECTION_HEADER_STYLES.container}>
-      <div className="flex items-center gap-2.5">
-        <span className={SECTION_HEADER_STYLES.icon}>{icon}</span>
-        <div className={SECTION_HEADER_STYLES.textWrap}>
-          <h3 className={SECTION_HEADER_STYLES.title}>{title}</h3>
-          {description && (
-            <p className={SECTION_HEADER_STYLES.description}>{description}</p>
-          )}
-        </div>
-      </div>
+      <h3 className={SECTION_HEADER_STYLES.title}>{title}</h3>
+      {description && <p className={SECTION_HEADER_STYLES.description}>{description}</p>}
     </div>
-    <div className="px-5 py-1 divide-y divide-neutral-100 dark:divide-neutral-700/50">
+    <div {...tutorial} className={flush ? '' : 'divide-y divide-neutral-100 px-4 dark:divide-neutral-700/50'}>
       {children}
     </div>
-  </div>
+  </section>
 );
 
 /**
- * Settings row
+ * Settings row: label + description on the left, control on the right.
  */
-const SettingRow = ({ label, description, children, indent }) => (
-  <div className={`${SETTING_ROW_STYLES.rowBase} ${indent ? 'pl-6' : ''}`}>
+const SettingRow = ({ label, description, children, tutorial, disabled = false }) => (
+  <div {...tutorial} className={`${SETTING_ROW_STYLES.rowBase} ${disabled ? 'opacity-50' : ''}`}>
     <div className={SETTING_ROW_STYLES.textWrap}>
-      <p className={`${SETTING_ROW_STYLES.labelBase} ${indent ? SETTING_ROW_STYLES.labelIndented : ''}`}>{label}</p>
-      {description && (
-        <p className={SETTING_ROW_STYLES.description}>{description}</p>
-      )}
+      <p className={SETTING_ROW_STYLES.labelBase}>{label}</p>
+      {description && <p className={SETTING_ROW_STYLES.description}>{description}</p>}
     </div>
     <div className="flex-shrink-0">{children}</div>
   </div>
 );
 
-/**
- * Collapsible "By Module" header button.
- * Uses <span> (not <p>) so the global `p { margin-bottom: 1rem; line-height: 1.75 }`
- * can't push the label up and misalign it with the chevron.
- */
-const ModuleToggleButton = ({ expanded, onToggle }) => (
-  <button
-    type="button"
-    onClick={onToggle}
-    aria-expanded={expanded}
-    className="w-full flex items-center justify-between py-2.5 px-0 hover:bg-neutral-50 dark:hover:bg-neutral-700/30 rounded transition-colors"
-  >
-    <span className="text-xs font-medium leading-none text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">
-      By Module
-    </span>
-    <svg
-      className={`w-4 h-4 flex-shrink-0 text-secondary-500 dark:text-neutral-400 transition-transform ${
-        expanded ? 'rotate-180' : ''
-      }`}
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-    >
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-    </svg>
-  </button>
-);
+/** Shared table styles for the per-module tables */
+const TABLE_HEAD_CELL = 'px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-secondary-500 dark:text-neutral-400';
+const TABLE_CELL = 'px-4 py-2';
+const TABLE_CHECKBOX = 'h-4 w-4 cursor-pointer rounded border-neutral-300 text-primary-500 accent-primary-500 focus:ring-primary-500/40 disabled:cursor-not-allowed dark:border-neutral-600';
 
 const MODULE_LABELS = {
   appointments: 'Appointments',
@@ -171,12 +144,43 @@ const CHANNEL_MODULE_LABELS = {
   general:          'General / Announcements',
 };
 
+// One page per category instead of one long scroll
+const SETTINGS_TABS = [
+  { id: 'notifications', label: 'Notifications', description: 'Choose where you get notified and what is shown.', Icon: Bell },
+  { id: 'sound', label: 'Sound', description: 'Notification sounds, volume, and per-module sounds.', Icon: Volume2 },
+  { id: 'security', label: 'Security', description: 'Two-factor authentication and password.', Icon: ShieldCheck },
+  { id: 'appearance', label: 'Appearance', description: 'Theme, font size, and sidebar.', Icon: Palette },
+];
+const SETTINGS_TAB_STORAGE_KEY = 'mds_staff_settings_tab';
+const isSettingsTab = (value) => SETTINGS_TABS.some((tab) => tab.id === value);
+
+// Compact control tokens shared by the selects / preview buttons
+const CONTROL_SELECT = 'h-8 rounded-md border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700 py-0 pl-2.5 pr-7 text-xs leading-none text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-40';
+const CONTROL_ICON_BUTTON = 'grid h-8 w-8 shrink-0 place-items-center rounded-md border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors';
+const SEGMENT_TRACK = 'flex items-center gap-0.5 rounded-md bg-neutral-100 p-0.5 dark:bg-neutral-700/50';
+const segmentButton = (active) => `flex h-6 cursor-pointer items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 ${
+  active
+    ? 'bg-primary-500 text-white shadow-sm'
+    : 'text-secondary-500 hover:text-secondary-700 dark:text-neutral-400 dark:hover:text-neutral-200'
+}`;
+
+const THEME_OPTIONS = [
+  { value: 'light', label: 'Light', Icon: Sun },
+  { value: 'dark', label: 'Dark', Icon: Moon },
+  { value: 'system', label: 'System', Icon: Monitor },
+];
+
+const PlayIcon = () => (
+  <svg className="h-3 w-3" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M8 5v14l11-7z" />
+  </svg>
+);
+
 const FONT_SIZE_OPTIONS = [
   { value: 'small', label: 'Small' },
   { value: 'default', label: 'Default' },
   { value: 'large', label: 'Large' },
 ];
-const THEME_SWITCH_ANIMATION_MS = 260;
 
 // Deep equality checker — handles nested objects and arrays reliably.
 const deepEqual = (a, b) => {
@@ -220,9 +224,13 @@ const StaffSettings = () => {
   const [showDiscardDialog, setShowDiscardDialog] = useState(false);
   // Track if user has interacted with any control
   const [hasUserInteracted, setHasUserInteracted] = useState(false);
-  // Expanded/collapsed state for By Module sections
-  const [expandedSoundModules, setExpandedSoundModules] = useState(false);
-  const [expandedModuleChannels, setExpandedModuleChannels] = useState(false);
+  // Active settings page (remembered per browser)
+  const [activeTab, setActiveTab] = useState(() => (
+    readPersistedViewState(SETTINGS_TAB_STORAGE_KEY, SETTINGS_TABS[0].id, isSettingsTab)
+  ));
+  useEffect(() => {
+    writePersistedViewState(SETTINGS_TAB_STORAGE_KEY, activeTab);
+  }, [activeTab]);
   // 'back' = user hit browser back; null = user clicked Cancel in save bar
   const pendingActionRef = useRef(null);
 
@@ -249,32 +257,11 @@ const StaffSettings = () => {
   // Live theme preview — applies draft.themeMode immediately without saving.
   // On unmount (navigating away without saving) the DOM is restored to the saved theme.
   useEffect(() => {
-    let cleanupTimer = 0;
-
-    const applyTheme = (mode) => {
-      const root = document.documentElement;
-      const nextIsDark = mode === 'dark'
-        || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-
-      if (cleanupTimer) {
-        window.clearTimeout(cleanupTimer);
-      }
-
-      root.classList.add('theme-switching');
-      root.classList.toggle('dark', nextIsDark);
-
-      cleanupTimer = window.setTimeout(() => {
-        root.classList.remove('theme-switching');
-      }, THEME_SWITCH_ANIMATION_MS);
-    };
-
-    applyTheme(draft.themeMode);
+    applyThemeClass(resolveIsDark(draft.themeMode));
 
     return () => {
-      if (cleanupTimer) {
-        window.clearTimeout(cleanupTimer);
-      }
-      applyTheme(savedThemeModeRef.current);
+      // Navigating away without saving restores the saved theme.
+      applyThemeClass(resolveIsDark(savedThemeModeRef.current));
     };
   }, [draft.themeMode]);
 
@@ -430,54 +417,95 @@ const StaffSettings = () => {
   }, [hasChanges]);
 
   const showSaveBar = hasChanges;
+  const currentTab = SETTINGS_TABS.find((tab) => tab.id === activeTab) || SETTINGS_TABS[0];
+  const allChannelsOff = !draft.channels.web && !draft.channels.email && !draft.channels.emailFallback;
+  const volumePct = Math.round(Math.min(1, Math.max(0, Number.isFinite(draft.soundVolume) ? draft.soundVolume : 1)) * 100);
 
-  return (
-    <div className={`max-w-2xl mx-auto space-y-3 transition-all duration-200 ${hasChanges ? 'pb-24' : 'pb-4'}`}>
-      {/* Header */}
-      <div className="flex items-center justify-between px-0.5">
-        <div className="text-stack text-stack--heading">
-          <h2 className="text-lg font-bold text-secondary-800 dark:text-white leading-tight">Settings</h2>
-          <p className="text-xs text-secondary-500 dark:text-neutral-400">
-            Customize your staff portal experience. Saved to your account.
-          </p>
-        </div>
-        <button
-          onClick={handleReset}
-          className="text-xs text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-200 transition-colors"
-        >
-          Reset to defaults
-        </button>
+  const renderNotificationsTab = () => (
+    <div className="grid items-start gap-3 xl:grid-cols-2">
+      <div className="min-w-0 space-y-3">
+      <Group title="Channels" description="Where notifications are delivered. Applies to every module unless you override it below.">
+        <SettingRow tutorial={tutorialStep("notification-channels", "Notification Channels", "Choose whether to receive live notifications in the portal. Email delivery can be configured below.")} label="Web notifications" description="Real-time notifications in the portal while you're online">
+          <Toggle checked={draft.channels.web} onChange={(v) => setAllModuleChannel('web', v)} />
+        </SettingRow>
+        <SettingRow label="Email notifications" description="Always send an email, whether or not you're online">
+          <Toggle checked={draft.channels.email} onChange={(v) => setAllModuleChannel('email', v)} />
+        </SettingRow>
+        <SettingRow label="Email fallback" description="Email only when you're offline or not connected to the portal">
+          <Toggle checked={draft.channels.emailFallback} onChange={(v) => setAllModuleChannel('emailFallback', v)} />
+        </SettingRow>
+        {allChannelsOff && (
+          <div className="py-2.5">
+            <p className="m-0 rounded-md border border-warning-200 bg-warning-50 px-3 py-2 text-xs font-medium leading-snug text-warning-700 dark:border-warning-800 dark:bg-warning-900/20 dark:text-warning-300">
+              All channels are off, so you won't receive any notifications. Turn on at least one.
+            </p>
+          </div>
+        )}
+      </Group>
+
+      <Group title="Display" description="How notifications appear inside the portal.">
+        <SettingRow tutorial={tutorialStep("notification-display", "Notification Display", "Turn on badges to see unread counts in the sidebar and header.")} label="Show badges" description="Unread count badges on the sidebar and header icons">
+          <Toggle checked={draft.showBadges} onChange={(v) => set('showBadges', v)} />
+        </SettingRow>
+        <SettingRow label="Show banners" description="Pop-up banners when a new notification arrives">
+          <Toggle checked={draft.showBanners} onChange={(v) => set('showBanners', v)} />
+        </SettingRow>
+      </Group>
       </div>
 
-      {/* ── Sound Settings ── */}
-      <Section
-        icon={
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-          </svg>
-        }
-        title="Sound & Audio"
-        description="Control notification sounds for the portal"
-      >
-        <SettingRow
-          label="Enable notification sounds"
-          description="Play a sound when new notifications arrive"
-        >
+      <Group title="Per module" description="Fine-tune channels for each module." flush>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[420px] border-collapse text-xs">
+            <thead className="bg-neutral-50 dark:bg-neutral-900/30">
+              <tr>
+                <th scope="col" className={`${TABLE_HEAD_CELL} text-left`}>Module</th>
+                <th scope="col" className={`${TABLE_HEAD_CELL} w-20 text-center`}>Web</th>
+                <th scope="col" className={`${TABLE_HEAD_CELL} w-20 text-center`}>Email</th>
+                <th scope="col" className={`${TABLE_HEAD_CELL} w-28 text-center`}>Email fallback</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-100 dark:divide-neutral-700/50">
+              {Object.entries(CHANNEL_MODULE_LABELS).map(([key, label]) => (
+                <tr key={key} className="hover:bg-neutral-50 dark:hover:bg-neutral-700/20">
+                  <th scope="row" className={`${TABLE_CELL} text-left font-medium text-secondary-700 dark:text-neutral-200`}>{label}</th>
+                  {[
+                    ['web', true],
+                    ['email', false],
+                    ['emailFallback', true],
+                  ].map(([channel, fallback]) => (
+                    <td key={channel} className={`${TABLE_CELL} text-center`}>
+                      <input
+                        type="checkbox"
+                        aria-label={`${label}: ${channel === 'emailFallback' ? 'email fallback' : channel}`}
+                        checked={draft.moduleChannels[key]?.[channel] ?? fallback}
+                        onChange={(e) => setModuleChannel(key, channel, e.target.checked)}
+                        className={TABLE_CHECKBOX}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Group>
+    </div>
+  );
+
+  const renderSoundTab = () => (
+    <div className="grid items-start gap-3 xl:grid-cols-2">
+      <Group title="Notification sound">
+        <SettingRow label="Enable notification sounds" description="Play a sound when a new notification arrives">
           <Toggle checked={draft.soundEnabled} onChange={(v) => set('soundEnabled', v)} />
         </SettingRow>
-
-        {/* Sound picker */}
-        <SettingRow
-          label="Notification sound"
-          description="Choose a sound or drop your own file into public/sounds/"
-          indent
-        >
+        <SettingRow tutorial={tutorialStep("sound", "Sound & Audio", "With notification sounds enabled, choose a sound and use the play button to preview it.")} label="Default sound" description="Choose the sound that plays for new notifications" disabled={!draft.soundEnabled}>
           <div className="flex items-center gap-1.5">
             <select
+              aria-label="Default notification sound"
               value={draft.notificationSound}
               onChange={(e) => set('notificationSound', e.target.value)}
               disabled={!draft.soundEnabled}
-              className="text-sm px-2 py-1 rounded-md border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-700 dark:text-neutral-200 disabled:opacity-40 max-w-[160px]"
+              className={`${CONTROL_SELECT} w-48 max-w-full`}
             >
               {AVAILABLE_SOUNDS.map((s) => (
                 <option key={s.id} value={s.id}>{s.label}</option>
@@ -486,318 +514,209 @@ const StaffSettings = () => {
             <button
               type="button"
               title="Preview sound"
+              aria-label="Preview sound"
               disabled={!draft.soundEnabled}
               onClick={() => playNotificationSound(draft.soundVolume, draft.notificationSound)}
-              className="p-1.5 rounded-md border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className={CONTROL_ICON_BUTTON}
             >
-              <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M8 5v14l11-7z" />
-              </svg>
+              <PlayIcon />
             </button>
           </div>
         </SettingRow>
-
-        {/* Volume slider */}
-        <SettingRow
-          label="Sound volume"
-          indent
-        >
-          <div className="flex items-center gap-2.5 w-40">
-            {(() => {
-              const volume = Number.isFinite(draft.soundVolume) ? draft.soundVolume : 1;
-              const clamped = Math.min(1, Math.max(0, volume));
-              const pct = Math.round(clamped * 100);
-              return (
+        <SettingRow label="Volume" disabled={!draft.soundEnabled}>
+          <div className="flex w-56 items-center gap-3">
             <input
               type="range"
               min="0"
               max="100"
               step="1"
-              value={pct}
+              aria-label="Sound volume"
+              value={volumePct}
               onChange={(e) => set('soundVolume', Number(e.target.value) / 100)}
               disabled={!draft.soundEnabled}
-              className="settings-volume-slider w-full cursor-pointer disabled:opacity-40"
+              style={{ '--fill': `${volumePct}%` }}
+              className="settings-volume-slider w-full"
             />
-              );
-            })()}
-            <span className="text-sm text-secondary-500 dark:text-neutral-300 w-10 text-right tabular-nums font-medium">
-              {Math.round(draft.soundVolume * 100)}%
+            <span className="w-10 text-right text-xs font-medium tabular-nums text-secondary-500 dark:text-neutral-300">
+              {volumePct}%
             </span>
           </div>
         </SettingRow>
+      </Group>
 
-        {/* Per-module toggles + sound pickers — collapsible dropdown */}
-        <ModuleToggleButton
-          expanded={expandedSoundModules}
-          onToggle={() => setExpandedSoundModules(!expandedSoundModules)}
-        />
+      <Group title="Per module" description="Turn sounds on or off and pick a sound for each module." flush>
+        <div className={`overflow-x-auto ${draft.soundEnabled ? '' : 'opacity-50'}`}>
+          <table className="w-full min-w-[420px] border-collapse text-xs">
+            <thead className="bg-neutral-50 dark:bg-neutral-900/30">
+              <tr>
+                <th scope="col" className={`${TABLE_HEAD_CELL} text-left`}>Module</th>
+                <th scope="col" className={`${TABLE_HEAD_CELL} w-16 text-center`}>On</th>
+                <th scope="col" className={`${TABLE_HEAD_CELL} text-left`}>Sound</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-100 dark:divide-neutral-700/50">
+              {Object.entries(MODULE_LABELS).map(([key, label]) => {
+                const moduleOn = draft.soundEnabled && draft.soundByModule[key];
+                return (
+                  <tr key={key} className="hover:bg-neutral-50 dark:hover:bg-neutral-700/20">
+                    <th scope="row" className={`${TABLE_CELL} text-left font-medium text-secondary-700 dark:text-neutral-200`}>{label}</th>
+                    <td className={`${TABLE_CELL} text-center`}>
+                      <span className="inline-flex align-middle">
+                        <Toggle
+                          checked={draft.soundByModule[key]}
+                          onChange={(v) => setModuleSound(key, v)}
+                          disabled={!draft.soundEnabled}
+                        />
+                      </span>
+                    </td>
+                    <td className={TABLE_CELL}>
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          aria-label={`${label} sound`}
+                          value={draft.soundFileByModule[key]}
+                          onChange={(e) => setModuleSoundFile(key, e.target.value)}
+                          disabled={!moduleOn}
+                          className={`${CONTROL_SELECT} w-44 max-w-full`}
+                        >
+                          <option value="synthesis">System Chime</option>
+                          {AVAILABLE_SOUNDS.filter((s) => s.id !== 'synthesis').map((s) => (
+                            <option key={s.id} value={s.id}>{s.label}</option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          title={`Preview ${label} sound`}
+                          aria-label={`Preview ${label} sound`}
+                          disabled={!moduleOn}
+                          onClick={() => playNotificationSound(
+                            draft.soundVolume,
+                            draft.soundFileByModule[key],
+                            draft.notificationSound,
+                          )}
+                          className={CONTROL_ICON_BUTTON}
+                        >
+                          <PlayIcon />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Group>
+    </div>
+  );
 
-        {/* Sound module toggles — hidden by default */}
-        {expandedSoundModules && (
-          <div className="pt-2 pb-1 border-t border-neutral-100 dark:border-neutral-700/50">
-            {Object.entries(MODULE_LABELS).map(([key, label]) => (
-              <SettingRow key={key} label={label}>
-                <div className="flex items-center gap-1.5">
-                  <Toggle
-                    checked={draft.soundByModule[key]}
-                    onChange={(v) => setModuleSound(key, v)}
-                    disabled={!draft.soundEnabled}
-                  />
-                  <select
-                    value={draft.soundFileByModule[key]}
-                    onChange={(e) => setModuleSoundFile(key, e.target.value)}
-                    disabled={!draft.soundEnabled || !draft.soundByModule[key]}
-                    className="text-xs px-1.5 py-1 rounded-md border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-700 dark:text-neutral-200 disabled:opacity-40 max-w-[120px]"
-                  >
-                    <option value="synthesis">System Chime</option>
-                    {AVAILABLE_SOUNDS.filter((s) => s.id !== 'synthesis').map((s) => (
-                      <option key={s.id} value={s.id}>{s.label}</option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    title={`Preview ${label} sound`}
-                    disabled={!draft.soundEnabled || !draft.soundByModule[key]}
-                    onClick={() => playNotificationSound(
-                      draft.soundVolume,
-                      draft.soundFileByModule[key],
-                      draft.notificationSound,
-                    )}
-                    className="p-1 rounded-md border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                  >
-                    <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M8 5v14l11-7z" />
-                    </svg>
-                  </button>
-                </div>
-              </SettingRow>
-            ))}
-          </div>
+  const renderSecurityTab = () => (
+    <Group tutorial={tutorialStep("security", "Security", "Use the available controls to update your password and manage account security.")} title="Account security" description="Protect your account. Changes here apply immediately (no Save needed).">
+      <TotpSettings />
+      <ChangePasswordSettings />
+    </Group>
+  );
+
+  const renderAppearanceTab = () => (
+    <Group title="Display" description="Theme changes preview instantly; Save to keep them.">
+      <SettingRow tutorial={tutorialStep("appearance", "Appearance", "Choose Light, Dark, or System to follow your device’s theme.")} label="Color theme" description="Light, dark, or follow your system">
+        <div className={SEGMENT_TRACK}>
+          {THEME_OPTIONS.map(({ value, label, Icon }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={draft.themeMode === value}
+              onClick={() => set('themeMode', value)}
+              className={segmentButton(draft.themeMode === value)}
+            >
+              <Icon aria-hidden="true" className="h-3.5 w-3.5" />
+              {label}
+            </button>
+          ))}
+        </div>
+      </SettingRow>
+      <SettingRow label="Font size" description="Base text size across the portal">
+        <div className={SEGMENT_TRACK}>
+          {FONT_SIZE_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              aria-pressed={draft.fontSize === opt.value}
+              onClick={() => set('fontSize', opt.value)}
+              className={segmentButton(draft.fontSize === opt.value)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </SettingRow>
+      <SettingRow label="Minimized sidebar" description="Keep the sidebar collapsed by default">
+        <Toggle checked={draft.compactSidebar} onChange={(v) => set('compactSidebar', v)} />
+      </SettingRow>
+    </Group>
+  );
+
+  const tabContent = {
+    notifications: renderNotificationsTab,
+    sound: renderSoundTab,
+    security: renderSecurityTab,
+    appearance: renderAppearanceTab,
+  }[currentTab.id];
+
+  return (
+    <div data-tutorial-page="settings" data-tutorial-view="settings" className={`flex w-full flex-col gap-3 transition-all duration-200 ${hasChanges ? 'pb-24' : 'pb-4'}`}>
+      <ModuleHeader
+        title="Settings"
+        description={currentTab.description}
+        tabs={SETTINGS_TABS.map(({ id, label, Icon }) => ({
+          key: id,
+          label,
+          icon: <Icon aria-hidden="true" className="h-4 w-4" />,
+        }))}
+        activeKey={currentTab.id}
+        onChange={setActiveTab}
+        tabsTutorial={tutorialStep("categories", "Settings categories", "Choose Notifications, Sound, Security, or Appearance to review the settings for that area.")}
+        ariaLabel="Settings categories"
+        actions={(
+          <button
+            type="button"
+            onClick={handleReset}
+            className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-neutral-200 bg-neutral-50 px-3 text-sm font-medium text-secondary-700 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600"
+          >
+            Reset to defaults
+          </button>
         )}
-      </Section>
+      />
 
-      {/* ── Notification Display ── */}
-      <Section
-        icon={
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-          </svg>
-        }
-        title="Notification Display"
-        description="Configure how notifications appear in the portal"
-      >
-        <SettingRow
-          label="Show badges"
-          description="Display unread count badges on sidebar and header icons"
-        >
-          <Toggle checked={draft.showBadges} onChange={(v) => set('showBadges', v)} />
-        </SettingRow>
-        <SettingRow
-          label="Show banners"
-          description="Show or hide banner notifications"
-        >
-          <Toggle checked={draft.showBanners} onChange={(v) => set('showBanners', v)} />
-        </SettingRow>
-      </Section>
-
-      {/* ── Notification Channels ── */}
-      <Section
-        icon={
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-          </svg>
-        }
-        title="Notification Channels"
-        description="Control how you receive notifications — via web, email, or both"
-      >
-        {/* Global toggles */}
-        <SettingRow
-          label="Web notifications"
-          description="Receive real-time notifications in the portal when you're online"
-        >
-          <Toggle checked={draft.channels.web} onChange={(v) => setAllModuleChannel('web', v)} />
-        </SettingRow>
-        <SettingRow
-          label="Email notifications"
-          description="Always receive email notifications regardless of online status"
-        >
-          <Toggle checked={draft.channels.email} onChange={(v) => setAllModuleChannel('email', v)} />
-        </SettingRow>
-        <SettingRow
-          label="Email fallback"
-          description="Send email notifications as backup when you're offline or not connected to the portal"
-        >
-          <Toggle checked={draft.channels.emailFallback} onChange={(v) => setAllModuleChannel('emailFallback', v)} />
-        </SettingRow>
-
-        {(!draft.channels.web && !draft.channels.email && !draft.channels.emailFallback) && (
-          <div className="py-2 px-3 rounded-lg bg-warning-50 dark:bg-warning-900/20 border border-warning-200 dark:border-warning-800 my-1">
-            <p className="text-xs text-warning-700 dark:text-warning-300 font-medium m-0 leading-snug">
-              All notification channels are disabled. You will not receive any notifications. Enable at least one channel to stay informed.
-            </p>
-          </div>
-        )}
-
-        {/* Per-module channel overrides — collapsible dropdown */}
-        <ModuleToggleButton
-          expanded={expandedModuleChannels}
-          onToggle={() => setExpandedModuleChannels(!expandedModuleChannels)}
-        />
-
-        {/* Module settings — hidden by default */}
-        {expandedModuleChannels && (
-          <div className="pt-2 pb-1 border-t border-neutral-100 dark:border-neutral-700/50">
-            {Object.entries(CHANNEL_MODULE_LABELS).map(([key, label]) => (
-              <div key={key} className="py-2 pl-0">
-                <p className="text-xs font-medium text-secondary-700 dark:text-neutral-200 leading-tight mb-1.5">{label}</p>
-                <div className="flex items-center gap-4 flex-wrap">
-                  <label className="flex items-center gap-1.5 text-xs text-secondary-500 dark:text-neutral-400 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={draft.moduleChannels[key]?.web ?? true}
-                      onChange={(e) => setModuleChannel(key, 'web', e.target.checked)}
-                      className="rounded border-neutral-300 dark:border-neutral-600 text-primary-500 focus:ring-primary-500/40 h-3.5 w-3.5"
-                    />
-                    Web
-                  </label>
-                  <label className="flex items-center gap-1.5 text-xs text-secondary-500 dark:text-neutral-400 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={draft.moduleChannels[key]?.email ?? false}
-                      onChange={(e) => setModuleChannel(key, 'email', e.target.checked)}
-                      className="rounded border-neutral-300 dark:border-neutral-600 text-primary-500 focus:ring-primary-500/40 h-3.5 w-3.5"
-                    />
-                    Email
-                  </label>
-                  <label className="flex items-center gap-1.5 text-xs text-secondary-500 dark:text-neutral-400 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={draft.moduleChannels[key]?.emailFallback ?? true}
-                      onChange={(e) => setModuleChannel(key, 'emailFallback', e.target.checked)}
-                      className="rounded border-neutral-300 dark:border-neutral-600 text-primary-500 focus:ring-primary-500/40 h-3.5 w-3.5"
-                    />
-                    Email fallback
-                  </label>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Section>
-
-      {/* ── Security ── */}
-      <Section
-        icon={
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-          </svg>
-        }
-        title="Security"
-        description="Manage two-factor authentication for your account"
-      >
-        <TotpSettings />
-        <ChangePasswordSettings />
-      </Section>
-
-      {/* ── Appearance ── */}
-      <Section
-        icon={
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
-          </svg>
-        }
-        title="Appearance"
-        description="Adjust the look and feel of the portal"
-      >
-        {/* Theme */}
-        <SettingRow
-          label="Color theme"
-          description="Choose light, dark, or follow your system preference"
-        >
-          <div className="flex items-center rounded-lg border border-neutral-200 dark:border-neutral-600 overflow-hidden">
-            {[
-              { value: 'light', label: 'Light', icon: (
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
-                </svg>
-              )},
-              { value: 'dark', label: 'Dark', icon: (
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-                </svg>
-              )},
-              { value: 'system', label: 'System', icon: (
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                </svg>
-              )},
-            ].map((opt) => (
-              <button
-                key={opt.value}
-                onClick={() => set('themeMode', opt.value)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors ${
-                  draft.themeMode === opt.value
-                    ? 'bg-primary-500 text-white'
-                    : 'text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700'
-                }`}
-              >
-                {opt.icon}
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </SettingRow>
-        <SettingRow
-          label="Font size"
-          description="Adjust the base font size across the portal"
-        >
-          <div className="flex items-center rounded-lg border border-neutral-200 dark:border-neutral-600 overflow-hidden">
-            {FONT_SIZE_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                onClick={() => set('fontSize', opt.value)}
-                className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                  draft.fontSize === opt.value
-                    ? 'bg-primary-500 text-white'
-                    : 'text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </SettingRow>
-        <SettingRow
-          label="Minimized sidebar"
-          description="Keep the sidebar collapsed by default"
-        >
-          <Toggle checked={draft.compactSidebar} onChange={(v) => set('compactSidebar', v)} />
-        </SettingRow>
-      </Section>
+      {/* Active category — the header tab and top-bar breadcrumb already name it */}
+      <div className="min-w-0">
+        {tabContent()}
+      </div>
 
       {/* ── Save Bar ── */}
-      <div className={`sticky bottom-2 z-30 bg-white/95 dark:bg-neutral-800/95 backdrop-blur-md rounded-xl border border-primary-300 dark:border-primary-700 shadow-xl ring-1 ring-black/5 dark:ring-white/5 transition-all duration-300 ${
-        showSaveBar 
-          ? 'opacity-100 scale-y-100 translate-y-0' 
+      <div className={`sticky bottom-2 z-30 bg-white/95 dark:bg-neutral-800/95 backdrop-blur-md rounded-lg border border-primary-300 dark:border-primary-700 shadow-xl ring-1 ring-black/5 dark:ring-white/5 transition-all duration-300 ${
+        showSaveBar
+          ? 'opacity-100 scale-y-100 translate-y-0'
           : 'opacity-0 scale-y-95 translate-y-full pointer-events-none'
       }`}>
-        <div className="flex items-center justify-between gap-4 px-5 py-2.5">
-          <div className="flex min-h-10 items-center gap-2">
+        <div className="flex items-center justify-between gap-4 px-4 py-2">
+          <div className="flex min-h-8 items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-warning-500 animate-pulse" />
             <p className="text-xs font-medium text-warning-600 dark:text-warning-400 m-0 leading-tight">You have unsaved changes</p>
           </div>
           <div className="ml-auto flex items-center gap-2 self-center">
             <button
+              type="button"
               onClick={handleCancelBar}
-              className="h-10 px-4 text-sm font-medium rounded-lg text-secondary-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
+              className="h-8 px-3 text-xs font-medium rounded-md border border-neutral-200 dark:border-neutral-600 text-secondary-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
             >
               Cancel
             </button>
             <button
+              type="button"
               onClick={handleSave}
-              className="h-10 px-5 text-sm font-semibold rounded-lg transition-colors bg-primary-500 text-white hover:bg-primary-600 shadow-sm"
+              className="h-8 px-3 text-xs font-semibold rounded-md transition-colors bg-primary-500 text-white hover:bg-primary-600 shadow-sm"
             >
-              Save Changes
+              Save changes
             </button>
           </div>
         </div>

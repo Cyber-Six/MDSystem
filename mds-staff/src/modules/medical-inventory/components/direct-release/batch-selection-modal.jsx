@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState, useMemo } from 'react';
 import { formatBatchDisplay, formatDateDisplay } from '../../medical-inventory-service';
 
@@ -63,12 +64,12 @@ const BatchSelectionModal = ({ medicine, batches, onSelect, onCancel }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div data-tutorial-view="inventory-batch-selection" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
         {/* Modal Header */}
         <div className="sticky top-0 bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-700 dark:to-neutral-700 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-bold text-secondary-900 dark:text-white">
+            <h2 {...tutorialStep("overview", "Select a batch", "Choose the batch to use and check its available quantity and expiry before adding it.")} className="text-sm font-bold text-secondary-900 dark:text-white">
               Select Batch
             </h2>
             <p className="text-[11px] text-secondary-500 dark:text-neutral-400 leading-none mt-0.5">

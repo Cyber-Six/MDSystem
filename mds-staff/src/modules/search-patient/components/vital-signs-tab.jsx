@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 import { useSettings } from '../../../context/settings-context';
@@ -159,7 +160,7 @@ function MiniLineChart({ data, dataKeys, height = 150, xDataKey = 'x', xTickForm
   };
 
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={height} initialDimension={{ width: 320, height }}>
       <LineChart data={data} margin={CHART_MARGIN}>
         <CartesianGrid stroke={chartTheme.gridStroke} strokeDasharray={GRID_STYLE.strokeDasharray} />
         <XAxis
@@ -521,8 +522,8 @@ export default function VitalSignsTab({ patient }) {
         )}
 
         {showForm && (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+          <form data-tutorial-view="record-vital-signs-form" onSubmit={handleSubmit} className="space-y-4">
+            <div {...tutorialStep("measurements", "Enter measurements", "Check the units and enter the readings you collected. Review the measurements and any notes before saving.")} className="grid grid-cols-2 md:grid-cols-3 gap-3">
               <InputField label="Height (cm)" value={form.height_cm} onChange={handleChange('height_cm')} placeholder="e.g. 170" type="number" step="0.1" />
               <InputField label="Weight (kg)" value={form.weight_kg} onChange={handleChange('weight_kg')} placeholder="e.g. 65" type="number" step="0.1" />
               <InputField label="Blood Pressure *" value={form.blood_pressure} onChange={handleChange('blood_pressure')} placeholder="e.g. 120/80" />

@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { fetchAvailableMedicineWithQuantities } from '../../prescription-service';
 import { issuePrescription } from '../../prescription-service';
@@ -474,13 +475,13 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
 
       {/* Notes Viewing Modal */}
       {viewNotesData && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div data-tutorial-view="inventory-release-notes" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-2xl max-w-md w-full">
             {/* Modal Header */}
             <div className="bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-700 dark:to-neutral-700 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-bold text-secondary-900 dark:text-white">Release Notes</h2>
-                <p className="text-[11px] text-secondary-500 dark:text-neutral-400 leading-none mt-0.5">
+                <h2 {...tutorialStep("notes", "Release notes", "Record any notes needed for the release before confirming it.")} className="text-sm font-bold text-secondary-900 dark:text-white">Release Notes</h2>
+                <p className="text-[11px] text-secondary-500 dark:text-neutral-400 leading-none mt-0.5 mb-0">
                   {viewNotesData.medicineName} • {viewNotesData.patientName}
                 </p>
               </div>
@@ -497,7 +498,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
             {/* Modal Body */}
             <div className="p-4">
               <div className="bg-neutral-50 dark:bg-neutral-700/50 rounded-lg p-3 border border-neutral-200 dark:border-neutral-600">
-                <p className="text-sm text-secondary-800 dark:text-neutral-300 whitespace-pre-wrap break-words">
+                <p className="text-sm text-secondary-800 dark:text-neutral-300 whitespace-pre-wrap break-words m-0">
                   {viewNotesData.notes}
                 </p>
               </div>
@@ -519,30 +520,29 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
       {/* Step 1: Patient Selection */}
       <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
         {/* Card Header */}
-        <div className="bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-700 dark:to-neutral-700 px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
+        <div className="bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-700 dark:to-neutral-700 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
           <div>
-            <h3 className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Search Patient</h3>
-            <p className="text-[10px] text-secondary-500 dark:text-neutral-400 mt-0.5">Find patient by name, email, or ID</p>
+            <h3 {...tutorialStep("patient", "Search Patient", "Select the patient receiving the medicine. Verify their identity before continuing.")} className="text-sm font-semibold text-secondary-900 dark:text-white leading-none m-0">Search Patient</h3>
+            <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">Find patient by name, email, or ID</p>
           </div>
         </div>
 
         {/* Card Body */}
-        <div className="p-3">
+        <div className="p-4">
           {!selectedPatient ? (
             <div className="space-y-2.5">
-              <div className="relative">
-                <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-secondary-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
+              <label className="flex items-center gap-2 rounded-md border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700 px-2.5 text-secondary-400 dark:text-neutral-500 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 has-[:disabled]:opacity-50">
+                <span className="sr-only">Search patient</span>
+                <svg className="w-3.5 h-3.5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                 <input
                   type="text"
                   placeholder={isProfileLoading ? 'Loading profile...' : 'Search patient by name, email, or ID...'}
                   disabled={isProfileLoading || !profile?.branch || !patientSearchBranch}
                   value={searchInput}
                   onChange={(e) => updateSearchInput(e.target.value)}
-                  className="w-full pl-9 pr-3 py-1.5 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white placeholder-neutral-500 dark:placeholder-neutral-400 text-xs focus:outline-none focus:ring-2 focus:ring-neutral-400 dark:focus:ring-neutral-500 focus:border-neutral-400 dark:focus:border-neutral-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="min-w-0 flex-1 border-0 rounded-none bg-transparent px-0 py-1 text-xs text-secondary-800 dark:text-white placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-0 focus:shadow-none disabled:cursor-not-allowed"
                 />
-              </div>
+              </label>
 
               {searchResults.length > 0 && (
                 <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden max-h-64 overflow-y-auto divide-y divide-neutral-200 dark:divide-neutral-700">
@@ -563,7 +563,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
                             .toUpperCase()}
                         </div>
                         <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                          <p className="text-xs font-semibold text-secondary-800 dark:text-white truncate group-hover:text-primary-600 dark:group-hover:text-primary-400" style={{ lineHeight: 1.2, margin: 0 }}>
+                          <p className="text-xs font-semibold text-secondary-800 dark:text-white truncate group-hover:text-primary-600 dark:group-hover:text-primary-400 m-0" style={{ lineHeight: 1.2, margin: 0 }}>
                             {patient.name}
                           </p>
                           <div className="text-xs text-neutral-500 dark:text-neutral-400 truncate" style={{ lineHeight: 1.2, margin: 0 }}>
@@ -585,7 +585,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
                   <svg className="w-8 h-8 mx-auto text-neutral-300 dark:text-neutral-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4m0 4v.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
-                  <p className="text-xs text-neutral-600 dark:text-neutral-400">No patients found</p>
+                  <p className="text-xs text-neutral-600 dark:text-neutral-400 m-0">No patients found</p>
                 </div>
               )}
 
@@ -593,7 +593,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
                 <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
                   <div className="px-3 py-1 bg-white dark:bg-neutral-800 flex items-center gap-1.5">
                     <div className="w-6 h-6 rounded-full border-2 border-neutral-300 dark:border-neutral-500 border-t-neutral-600 dark:border-t-neutral-300 animate-spin flex-shrink-0" />
-                    <p className="text-xs text-neutral-600 dark:text-neutral-400" style={{ lineHeight: 1.2, margin: 0 }}>Searching...</p>
+                    <p className="text-xs text-neutral-600 dark:text-neutral-400 m-0" style={{ lineHeight: 1.2, margin: 0 }}>Searching...</p>
                   </div>
                 </div>
               )}
@@ -607,8 +607,8 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
                   </svg>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-primary-900 dark:text-primary-100">{selectedPatient.name}</p>
-                  <p className="text-xs text-primary-600 dark:text-primary-300">ID: {selectedPatient.identifier || selectedPatient.id}</p>
+                  <p className="text-xs font-bold text-primary-900 dark:text-primary-100 m-0">{selectedPatient.name}</p>
+                  <p className="text-xs text-primary-600 dark:text-primary-300 m-0">ID: {selectedPatient.identifier || selectedPatient.id}</p>
                 </div>
               </div>
               <button
@@ -630,24 +630,24 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
       {selectedPatient && (
         <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
           {/* Card Header */}
-          <div className="bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-700 dark:to-neutral-700 px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
+          <div className="bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-700 dark:to-neutral-700 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
             <div className="flex items-center gap-2">
               <div className="flex-shrink-0 w-6 h-6 rounded-full bg-accent-500 text-white flex items-center justify-center text-[11px] font-bold">
                 2
               </div>
               <div>
-                  <h3 className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Select Medicines</h3>
-                  <p className="text-[10px] text-secondary-500 dark:text-neutral-400 mt-0.5">{availableMedicines.length} available for this location</p>
+                  <h3 {...tutorialStep("medicine", "Select Medicines", "Choose the requested medicines, then check the batches and quantities before adding them.")} className="text-sm font-semibold text-secondary-900 dark:text-white leading-none m-0">Select Medicines</h3>
+                  <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">{availableMedicines.length} available for this location</p>
               </div>
             </div>
           </div>
 
           {/* Card Body */}
-          <div className="p-3">
+          <div className="p-4">
             {loadingMedicines ? (
               <div className="flex items-center justify-center gap-2 py-6">
                 <div className="w-4 h-4 border-2 border-primary-200 border-t-primary-500 rounded-full animate-spin" />
-                <p className="text-sm text-neutral-600 dark:text-neutral-400">Loading medicines...</p>
+                <p className="text-sm text-neutral-600 dark:text-neutral-400 m-0">Loading medicines...</p>
               </div>
             ) : availableMedicines.length > 0 ? (
               <div className="space-y-1.5 max-h-72 overflow-y-auto">
@@ -657,7 +657,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
                     className="flex items-center justify-between px-3 py-2 bg-neutral-50 dark:bg-neutral-700/30 border border-neutral-200 dark:border-neutral-700 rounded-lg hover:border-primary-300 dark:hover:border-primary-700 transition-colors group"
                   >
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-semibold text-secondary-800 dark:text-white truncate">
+                      <p className="text-xs font-semibold text-secondary-800 dark:text-white truncate m-0">
                         {medicine.item_name}
                       </p>
                       <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
@@ -695,7 +695,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
                 <svg className="w-8 h-8 mx-auto text-neutral-300 dark:text-neutral-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                 </svg>
-                <p className="text-xs text-neutral-600 dark:text-neutral-400">No medicines available</p>
+                <p className="text-xs text-neutral-600 dark:text-neutral-400 m-0">No medicines available</p>
               </div>
             )}
           </div>
@@ -706,14 +706,14 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
       {releaseItems.length > 0 && (
         <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
           {/* Card Header */}
-          <div className="bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-700 dark:to-neutral-700 px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
+          <div className="bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-700 dark:to-neutral-700 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
             <div className="flex items-center gap-2">
               <div className="flex-shrink-0 w-6 h-6 rounded-full bg-success-500 text-white flex items-center justify-center text-[11px] font-bold">
                 3
               </div>
               <div>
-                <h3 className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Review & Release</h3>
-                <p className="text-[10px] text-secondary-500 dark:text-neutral-400 mt-0.5">{releaseItems.length} item(s) to be released</p>
+                <h3 {...tutorialStep("review", "Review & Release", "Review the list and quantities before releasing the medicine.")} className="text-sm font-semibold text-secondary-900 dark:text-white leading-none m-0">Review & Release</h3>
+                <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">{releaseItems.length} item(s) to be released</p>
               </div>
             </div>
           </div>
@@ -738,13 +738,13 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
                       className="px-3 py-2 grid grid-cols-12 gap-2 items-center hover:bg-neutral-50 dark:hover:bg-neutral-700/30 transition-colors"
                     >
                       <div className="col-span-5">
-                        <p className="text-xs font-semibold text-secondary-800 dark:text-white truncate">
+                        <p className="text-xs font-semibold text-secondary-800 dark:text-white truncate m-0">
                           {item.itemName}
                         </p>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 m-0">
                           {item.dosageValue} {item.dosageUnit}
                         </p>
-                        <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                        <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-0.5 mb-0">
                           Batch: {item.batchNumber}
                           {item.expiryDate && (
                             <>
@@ -768,7 +768,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
                                 : 'border-neutral-300 dark:border-neutral-600 focus:ring-primary-500'
                             }`}
                           />
-                          <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                          <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-0.5 mb-0">
                             Max: {maxQuantity}
                           </p>
                         </div>
@@ -837,16 +837,16 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6v6m0 0v6m0-6h6m0 0h6m-6-6H6m0 0H0" />
           </svg>
           <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-300 mb-1">Ready to Release</p>
-          <p className="text-xs text-neutral-600 dark:text-neutral-400">Search and select a patient to begin the medicine release process</p>
+          <p className="text-xs text-neutral-600 dark:text-neutral-400 m-0">Search and select a patient to begin the medicine release process</p>
         </div>
       )}
 
       {/* Release History Section */}
       <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
         {/* Card Header */}
-        <div className="bg-gradient-to-r from-neutral-50 to-neutral-100 dark:from-neutral-700 dark:to-neutral-700 px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
-          <h3 className="text-sm font-bold text-secondary-900 dark:text-white leading-none m-0">Release History</h3>
-          <p className="text-[10px] text-secondary-500 dark:text-neutral-400 mt-0.5">{history.length} releases this session at this clinic</p>
+        <div className="bg-gradient-to-r from-neutral-50 to-neutral-100 dark:from-neutral-700 dark:to-neutral-700 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
+          <h3 {...tutorialStep("history", "Release History", "Use this list to look up earlier walk-in releases at the selected location.")} className="text-sm font-semibold text-secondary-900 dark:text-white leading-none m-0">Release History</h3>
+          <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">{history.length} releases this session at this clinic</p>
         </div>
 
         {/* Card Body */}
@@ -937,7 +937,7 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
 
             {/* Pagination */}
             <div className="px-3 py-2.5 bg-neutral-50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
-              <p className="text-xs text-neutral-600 dark:text-neutral-400">
+              <p className="text-xs text-neutral-600 dark:text-neutral-400 m-0">
                 Showing {historyPagination.startIdx}–{historyPagination.endIdx} of {historyPagination.totalRecords}
               </p>
               <div className="flex items-center gap-2">
@@ -966,8 +966,8 @@ const DirectRelease = ({ location, isReleasing, onReleasingChange, onRelease, on
             <svg className="w-10 h-10 mx-auto text-neutral-300 dark:text-neutral-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
-            <p className="text-xs text-neutral-600 dark:text-neutral-400 font-medium">No releases yet</p>
-            <p className="text-xs text-neutral-500 dark:text-neutral-500 mt-1">Releases will appear here when you start</p>
+            <p className="text-xs text-neutral-600 dark:text-neutral-400 font-medium m-0">No releases yet</p>
+            <p className="text-xs text-neutral-500 dark:text-neutral-500 mt-1 mb-0">Releases will appear here when you start</p>
           </div>
         )}
       </div>

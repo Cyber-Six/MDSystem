@@ -1,0 +1,58 @@
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import AnnouncementManagement from './announcement-management';
+import { fetchAllAnnouncementsAdmin, fetchAnnouncementById } from '../announcement-service';
+
+jest.mock('../announcement-service', () => ({
+  fetchAllAnnouncementsAdmin: jest.fn(),
+  fetchAnnouncementById: jest.fn(),
+  createAnnouncement: jest.fn(),
+  updateAnnouncement: jest.fn(),
+  deleteAnnouncement: jest.fn(),
+  uploadPubmat: jest.fn(),
+}));
+jest.mock('../../../packages-core-adapter', () => ({ axiosRequest: { get: jest.fn() } }));
+jest.mock('../../../context/permissions-context', () => ({
+  usePermissions: () => ({ branch: 'Both', isAdmin: true }),
+}));
+
+// Expired and inactive: listed for staff, but not served by GET /announcement/:id.
+const hidden = {
+  id: 4,
+  label: 'Old clinic advisory',
+  description: 'Clinic hours changed.',
+  pubmat: null,
+  isActive: false,
+  location: 'Manila',
+  created_at: '2026-01-05T00:00:00.000Z',
+  viewableUntil: '2026-01-06T00:00:00.000Z',
+};
+
+let root;
+let container;
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  container = document.createElement('div');
+  root = createRoot(container);
+  fetchAllAnnouncementsAdmin.mockResolvedValue({ data: [hidden] });
+});
+afterEach(() => {
+  act(() => root.unmount());
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  jest.clearAllMocks();
+});
+
+const click = (selector) => act(async () => container.querySelector(selector).click());
+
+test('expands and edits from the list data without fetching the announcement again', async () => {
+  await act(async () => root.render(<AnnouncementManagement />));
+
+  await click('button[aria-expanded]');
+  expect(container.querySelector('#announcement-details-4').textContent).toContain('Clinic hours changed.');
+
+  await click('button[aria-label="Edit Old clinic advisory"]');
+  expect(container.querySelector('#announcement-title').value).toBe('Old clinic advisory');
+  expect(container.querySelector('#announcement-description').value).toBe('Clinic hours changed.');
+
+  expect(fetchAnnouncementById).not.toHaveBeenCalled();
+});

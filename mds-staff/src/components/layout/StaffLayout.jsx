@@ -2,6 +2,7 @@ import React, { useState, createContext, useEffect } from 'react';
 import StaffSidebar from './StaffSidebar';
 import StaffTopBar from './StaffTopBar';
 import { useSettings } from '../../context/settings-context';
+import { PageCrumbContext } from './page-crumb-context';
 
 /**
  * Context for sidebar state
@@ -17,6 +18,7 @@ export const SidebarContext = createContext({
 const StaffLayout = ({ children }) => {
   const { settings } = useSettings();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [crumb, setCrumb] = useState(null);
   const [sidebarExpanded, setSidebarExpanded] = useState(() => {
     // Check localStorage, default to true on desktop, false on mobile
     const saved = localStorage.getItem('staff_sidebar_expanded');
@@ -53,6 +55,7 @@ const StaffLayout = ({ children }) => {
 
   return (
     <SidebarContext.Provider value={{ sidebarExpanded }}>
+    <PageCrumbContext.Provider value={{ crumb, setCrumb }}>
       <div className="flex h-screen bg-neutral-50 dark:bg-neutral-900">
         {/* Sidebar */}
         <StaffSidebar
@@ -80,6 +83,7 @@ const StaffLayout = ({ children }) => {
           </main>
         </div>
       </div>
+    </PageCrumbContext.Provider>
     </SidebarContext.Provider>
   );
 };

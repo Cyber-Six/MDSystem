@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { axiosRequest } from '../../packages-core-adapter';
@@ -6,6 +7,8 @@ import * as consultationService from './consultation-service';
 import { ENUM_TO_CODE } from './components/tooth-chart-constants';
 import { fetchPatientMedicineRequests } from '../medical-inventory/medicine-request-service';
 import PatientInitialBadge from './components/patient-initial-badge';
+import SegmentedTabs from '../../components/ui/SegmentedTabs';
+import UnderlineTabs from '../../components/ui/UnderlineTabs';
 import { SUPERIOR_DETAILS_DENIED_CUE } from './superior-access';
 
 const GQL_PATIENT_ACCESS_PROBE = `
@@ -77,6 +80,27 @@ const PatientDentalGradeHistoryTab = lazy(() => import('./components/dental-grad
 const PatientMedicalRecordHistoryTab = lazy(() => import('./components/medical-record-history-tab'));
 const VitalSignsTab = lazy(() => import('./components/vital-signs-tab'));
 const DentalGradingTab = lazy(() => import('./components/dental-grading-tab'));
+
+const recordTabGuide = {
+  personal: ['Personal information', 'Check demographic and contact details in Personal Record. Open History to see earlier submissions.'],
+  medical: ['Medical record', 'Review medical history and open Vital Signs if your account can record a new measurement.'],
+  dental: ['Dental record', 'Review the current chart, its history, and any grading tools available to you.'],
+  consultation: ['Consultations', 'Open past visits in History or start a new consultation if you have editing access.'],
+  appointments: ['Appointment history', 'Use this tab to check visits scheduled for this patient and open an appointment for more detail.'],
+  medicines: ['Medicine requests', 'Check the medicines requested for this patient and the status of each request.'],
+  documents: ['Patient documents', 'Use this tab to find uploaded documents and any document management or generation tools available to your role.'],
+  obgyne: ['OB-GYN record', 'Review the patient’s recorded OB-GYN history in this tab.'],
+  'personal-info': ['Current personal record', 'Review the patient’s current profile and contact details.'],
+  'personal-record-history': ['Personal record history', 'Open a submitted version to see how the patient’s profile changed.'],
+  'medical-record': ['Current medical record', 'Review the latest available medical history and health information.'],
+  'medical-record-history': ['Medical record history', 'Review earlier medical record submissions and compare them with the current record.'],
+  'vital-signs': ['Vital signs', 'Open this view to review past measurements or enter a new set of vital signs.'],
+  'dental-record': ['Current dental record', 'Review the current dental chart and associated record information.'],
+  'dental-grade-history': ['Dental grading history', 'Review prior dental grades and chart entries.'],
+  'dental-grading': ['Dental grading', 'Open this workspace to record a new dental assessment.'],
+  'consultation-form': ['New consultation', 'Use this form to record observations, diagnosis, and treatment for the visit.'],
+  'consultation-history': ['Consultation history', 'Open a previous visit to review observations, diagnoses, or prescriptions.'],
+};
 
 function LoadingBlock({ label }) {
   return (
@@ -463,27 +487,21 @@ function buildModuleStatusTags(moduleStatuses) {
     .filter(Boolean);
 }
 
-// ── Helper: Get icon and color for each tab category ──────────────────────────
-const TAB_CONFIG = {
-  personal: { color: 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-900 dark:text-yellow-200', category: 'Profile' },
-  medical: { color: 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-900 dark:text-yellow-200', category: 'Medical' },
-  dental: { color: 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-900 dark:text-yellow-200', category: 'Dental' },
-  consultation: { color: 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-900 dark:text-yellow-200', category: 'Consultation' },
-  obgyne: { color: 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-900 dark:text-yellow-200', category: 'OB-GYN' },
-  appointments: { color: 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-900 dark:text-yellow-200', category: 'Schedule' },
-  medicines: { color: 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-900 dark:text-yellow-200', category: 'Medicines' },
-  documents: { color: 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-900 dark:text-yellow-200', category: 'Documents' },
-};
-
-// ── Helper: Get active sub-tab label ──────────────────────────────────────────
-const getActiveSubTabLabel = (mainTab, subTabState) => {
-  const subTabMap = {
-    personal: { 'personal-info': 'Personal Record', 'personal-record-history': 'History' },
-    medical: { 'medical-record': 'Medical Record', 'medical-record-history': 'History', 'vital-signs': 'Vital Signs' },
-    dental: { 'dental-record': 'Dental Record', 'dental-grade-history': 'History', 'dental-grading': 'Grading' },
-    consultation: { 'consultation-form': 'New Form', 'consultation-history': 'History' },
-  };
-  return subTabMap[mainTab]?.[subTabState] || '';
+// ── Main tab icons (16px outline, same set as module section tabs) ───────────
+const tabIcon = (d) => (
+  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={d} />
+  </svg>
+);
+const TAB_ICONS = {
+  personal: tabIcon('M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z'),
+  medical: tabIcon('M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z'),
+  dental: tabIcon('M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z'),
+  consultation: tabIcon('M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z'),
+  obgyne: tabIcon('M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z'),
+  appointments: tabIcon('M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z'),
+  medicines: tabIcon('M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z'),
+  documents: tabIcon('M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'),
 };
 
 const DEFAULT_TAB_PERMISSIONS = Object.freeze({
@@ -1104,6 +1122,14 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
   // Keep header tags deterministic by relying on API-provided status flags only.
   const moduleStatusTags = buildModuleStatusTags(patient.moduleStatuses);
 
+  const viewId = {
+    personal: personalSubTab,
+    medical: medicalSubTab,
+    dental: dentalSubTab,
+    consultation: consultationSubTab,
+  }[activeTab] || activeTab;
+  const viewGuide = recordTabGuide[viewId];
+
   const renderTab = () => {
     switch (activeTab) {
       case 'personal':
@@ -1149,7 +1175,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
             requests={medicineRequests}
             isLoading={isLoadingMedicineRequests}
             error={medicineRequestsError}
-            onRefresh={loadMedicineRequests}
+            onRefresh={() => loadMedicineRequests(0, false)}
             hasMore={medicineRequestsHasMore}
             onLoadMore={() => loadMedicineRequests(medicineRequestsOffset, true)}
           />
@@ -1164,7 +1190,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
   };
 
   return (
-    <div className="space-y-3">
+    <div data-tutorial-page={embedded ? undefined : "patient"} data-tutorial-view="patient-record" className="space-y-3">
       {recordWarnings.length > 0 && (
         <div role="status" className="rounded-md border border-warning-200 dark:border-warning-800 bg-warning-50 dark:bg-warning-900/20 px-3 py-2 text-sm text-warning-800 dark:text-warning-300">
           {recordWarnings.join(' ')}
@@ -1197,7 +1223,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
         </div>
       )}
 
-      <section className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-3 shadow-sm">
+      <section {...tutorialStep("summary", "Patient summary", "Verify the patient’s identity and check the status badges before opening or changing clinical information.")} className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-3 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <PatientInitialBadge initials={initials} size="lg" />
@@ -1246,144 +1272,80 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
 
       <section className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
         {/* ── Main Tab Bar ──────────────────────────────────────────────────────── */}
-        <div className="px-3 py-3 border-b border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 overflow-x-auto">
-          <div className="flex gap-1.5 min-w-max" role="tablist" ref={tabsRef}>
-            {tabs.map((tab) => {
-              return (
-                <button
-                  key={tab.id}
-                  data-tab-id={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  role="tab"
-                  aria-selected={activeTab === tab.id}
-                  aria-controls={`tabpanel-${tab.id}`}
-                  className={`px-4 py-2 text-sm font-semibold rounded-md transition-all duration-200 whitespace-nowrap ${
-                    activeTab === tab.id
-                      ? 'bg-yellow-400 dark:bg-yellow-500 text-white shadow-sm'
-                      : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200 dark:hover:bg-neutral-600'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+        <div className="px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
+          <SegmentedTabs
+            tutorial={tutorialStep("tabs", "Patient record sections", "Switch between the patient’s permitted record sections using these tabs. Some sections also have history and entry tabs.")} ref={tabsRef}
+            role="tablist"
+            ariaLabel="Patient record sections"
+            tabs={tabs.map((tab) => ({ key: tab.id, label: tab.label, icon: TAB_ICONS[tab.id] }))}
+            activeKey={activeTab}
+            onChange={setActiveTab}
+          />
         </div>
-
-        {/* ── Breadcrumb Navigation ─────────────────────────────────────────────── */}
-        {['personal', 'medical', 'dental', 'consultation'].includes(activeTab) && (
-          <div className="px-4 py-2.5 border-b border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/50">
-            <div className="flex items-center gap-2 text-sm text-neutral-800 dark:text-white">
-              <span className="font-semibold">{TAB_CONFIG[activeTab]?.category}</span>
-              <span className="text-neutral-300 dark:text-neutral-600">›</span>
-              <span className="text-neutral-700 dark:text-neutral-100">{getActiveSubTabLabel(activeTab, 
-                activeTab === 'personal' ? personalSubTab : 
-                activeTab === 'medical' ? medicalSubTab : 
-                activeTab === 'dental' ? dentalSubTab : 
-                consultationSubTab)}</span>
-            </div>
-          </div>
-        )}
 
         {/* ── Sub-Tabs (Nested View) ────────────────────────────────────────────── */}
         {activeTab === 'personal' && (
-          <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/50">
-            <div className="flex gap-2 flex-wrap">
-              {[
-                { id: 'personal-info', label: 'Personal Record' },
-                { id: 'personal-record-history', label: 'History' },
-              ].map((sub) => (
-                <button
-                  key={sub.id}
-                  onClick={() => setPersonalSubTab(sub.id)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-150 ${
-                    personalSubTab === sub.id
-                      ? 'bg-yellow-400 dark:bg-yellow-500 text-white'
-                      : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-800 dark:text-neutral-100 hover:bg-neutral-300 dark:hover:bg-neutral-600'
-                  }`}
-                >
-                  {sub.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <UnderlineTabs
+            className="px-2 border-b border-neutral-200 dark:border-neutral-700"
+            ariaLabel="Personal info views"
+            tabs={[
+              { key: 'personal-info', label: 'Personal Record' },
+              { key: 'personal-record-history', label: 'History' },
+            ]}
+            activeKey={personalSubTab}
+            onChange={setPersonalSubTab}
+          />
         )}
 
         {activeTab === 'medical' && (
-          <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/50">
-            <div className="flex gap-2 flex-wrap">
-              {[
-                { id: 'medical-record', label: 'Medical Record' },
-                { id: 'medical-record-history', label: 'History' },
-                ...(canSetVitalSigns ? [{ id: 'vital-signs', label: 'Vital Signs' }] : []),
-              ].map((sub) => (
-                <button
-                  key={sub.id}
-                  onClick={() => setMedicalSubTab(sub.id)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-150 ${
-                    medicalSubTab === sub.id
-                      ? 'bg-yellow-400 dark:bg-yellow-500 text-white'
-                      : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-800 dark:text-neutral-100 hover:bg-neutral-300 dark:hover:bg-neutral-600'
-                  }`}
-                >
-                  {sub.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <UnderlineTabs
+            className="px-2 border-b border-neutral-200 dark:border-neutral-700"
+            ariaLabel="Medical info views"
+            tabs={[
+              { key: 'medical-record', label: 'Medical Record' },
+              { key: 'medical-record-history', label: 'History' },
+              ...(canSetVitalSigns ? [{ key: 'vital-signs', label: 'Vital Signs' }] : []),
+            ]}
+            activeKey={medicalSubTab}
+            onChange={setMedicalSubTab}
+          />
         )}
 
         {activeTab === 'dental' && (
-          <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/50">
-            <div className="flex gap-2 flex-wrap">
-              {[
-                { id: 'dental-record', label: 'Dental Record' },
-                { id: 'dental-grade-history', label: 'History' },
-                ...(canSetDentalRecord ? [{ id: 'dental-grading', label: 'Grading' }] : []),
-              ].map((sub) => (
-                <button
-                  key={sub.id}
-                  onClick={() => setDentalSubTab(sub.id)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-150 ${
-                    dentalSubTab === sub.id
-                      ? 'bg-yellow-400 dark:bg-yellow-500 text-white'
-                      : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-800 dark:text-neutral-100 hover:bg-neutral-300 dark:hover:bg-neutral-600'
-                  }`}
-                >
-                  {sub.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <UnderlineTabs
+            className="px-2 border-b border-neutral-200 dark:border-neutral-700"
+            ariaLabel="Dental info views"
+            tabs={[
+              { key: 'dental-record', label: 'Dental Record' },
+              { key: 'dental-grade-history', label: 'History' },
+              ...(canSetDentalRecord ? [{ key: 'dental-grading', label: 'Grading' }] : []),
+            ]}
+            activeKey={dentalSubTab}
+            onChange={setDentalSubTab}
+          />
         )}
 
         {activeTab === 'consultation' && (
-          <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/50">
-            <div className="flex gap-2 flex-wrap">
-              {[
-                ...(canEditConsultation ? [{ id: 'consultation-form', label: 'New Consultation' }] : []),
-                { id: 'consultation-history', label: 'History' },
-              ].map((sub) => (
-                <button
-                  key={sub.id}
-                  onClick={() => setConsultationSubTab(sub.id)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-150 ${
-                    consultationSubTab === sub.id
-                      ? 'bg-yellow-400 dark:bg-yellow-500 text-white'
-                      : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-800 dark:text-neutral-100 hover:bg-neutral-300 dark:hover:bg-neutral-600'
-                  }`}
-                >
-                  {sub.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <UnderlineTabs
+            className="px-2 border-b border-neutral-200 dark:border-neutral-700"
+            ariaLabel="Consultation views"
+            tabs={[
+              ...(canEditConsultation ? [{ key: 'consultation-form', label: 'New Consultation' }] : []),
+              { key: 'consultation-history', label: 'History' },
+            ]}
+            activeKey={consultationSubTab}
+            onChange={setConsultationSubTab}
+          />
         )}
 
         {/* ── Tab Content ───────────────────────────────────────────────────────── */}
         <div className="p-4" id={`tabpanel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
           <Suspense fallback={<LoadingBlock label="Loading tab content..." />}>
-            {renderTab()}
+            <div data-tutorial-view={`patient-record-${viewId}`}>
+              <div {...(viewGuide ? tutorialStep('overview', ...viewGuide) : {})}>
+                {renderTab()}
+              </div>
+            </div>
           </Suspense>
         </div>
       </section>

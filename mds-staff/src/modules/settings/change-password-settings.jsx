@@ -465,10 +465,10 @@ const ChangePasswordSettings = () => {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4 py-3">
+      <div className="flex items-center justify-between gap-4 py-2.5">
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-secondary-700 dark:text-neutral-200">Change Password</p>
-          <p className="text-xs text-secondary-400 dark:text-neutral-500 mt-0.5">
+          <p className="m-0 text-sm font-medium leading-tight text-secondary-700 dark:text-neutral-200">Change Password</p>
+          <p className="m-0 mt-0.5 text-xs text-secondary-400 dark:text-neutral-500">
             {totpEnabled
               ? 'Authenticator or email verification required to confirm the change'
               : 'An email verification code will be required to confirm the change'}
@@ -477,7 +477,7 @@ const ChangePasswordSettings = () => {
         <button
           onClick={() => setShowModal(true)}
           disabled={!statusLoaded}
-          className="px-3 py-1.5 text-xs font-medium rounded-lg bg-primary-500 text-white hover:bg-primary-600 transition-colors disabled:opacity-50"
+          className="h-7 px-2.5 text-xs font-medium rounded-md border border-neutral-200 dark:border-neutral-600 text-secondary-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors disabled:opacity-50"
         >
           Change
         </button>

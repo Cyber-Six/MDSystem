@@ -1,5 +1,12 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { memo } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { BRANCHES, PERIOD_PRESETS } from '../analytics-service';
+
+/* Labelled filter pills — same tokens as the Inventory / Notifications / Announcements filters. */
+const pillClass = 'flex h-7 items-center gap-1.5 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 text-xs focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700';
+const pillLabelClass = 'shrink-0 font-medium text-secondary-500 dark:text-neutral-400';
+const pillControlClass = 'min-w-0 cursor-pointer rounded-none border-0 bg-neutral-50 p-0 pr-1 text-xs text-secondary-800 focus:shadow-none focus:outline-none focus:ring-0 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-neutral-700 dark:text-white';
 
 /**
  * Analytics Filter Bar
@@ -24,107 +31,83 @@ const AnalyticsFilterBar = memo(({
   onRefresh,
   loading,
 }) => {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-        {/* Branch Selector */}
-        {(() => {
-          const branchOptions = allowedBranches && allowedBranches.length > 0
-            ? BRANCHES.filter((b) => allowedBranches.includes(b.value))
-            : BRANCHES;
-          const isRestricted = branchOptions.length === 1;
-          return (
-            <select
-              value={branch}
-              onChange={(e) => onBranchChange(e.target.value)}
-              disabled={isRestricted}
-              title="Select branch"
-              className="px-2 py-1 text-xs rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {branchOptions.map((b) => (
-                <option key={b.value} value={b.value}>{b.label}</option>
-              ))}
-            </select>
-          );
-        })()}
+  const branchOptions = allowedBranches && allowedBranches.length > 0
+    ? BRANCHES.filter((b) => allowedBranches.includes(b.value))
+    : BRANCHES;
+  const isBranchRestricted = branchOptions.length === 1;
 
-        {/* Period Selector */}
-        <select
-          value={groupBy}
-          onChange={(e) => onGroupByChange(e.target.value)}
-          title="Select period"
-          className="px-2 py-1 text-xs rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500"
-        >
+  return (
+    <div {...tutorialStep("filters", "Filter the reports", "Choose a branch and date range. Use the other filters to narrow the patient population where available.")} className="flex flex-wrap items-center gap-1.5">
+      <label className={pillClass}>
+        <span className={pillLabelClass}>Branch</span>
+        <select value={branch} onChange={(e) => onBranchChange(e.target.value)} disabled={isBranchRestricted} className={pillControlClass}>
+          {branchOptions.map((b) => (
+            <option key={b.value} value={b.value}>{b.label}</option>
+          ))}
+        </select>
+      </label>
+
+      <label className={pillClass}>
+        <span className={pillLabelClass}>Period</span>
+        <select value={groupBy} onChange={(e) => onGroupByChange(e.target.value)} className={pillControlClass}>
           {PERIOD_PRESETS.map((p) => (
             <option key={p.value} value={p.value}>{p.label}</option>
           ))}
         </select>
+      </label>
 
-        {/* Date Range */}
+      <div className={pillClass}>
+        <span className={pillLabelClass}>Dates</span>
         <input
           type="date"
           value={startDate}
           max={endDate || undefined}
           onChange={(e) => onStartDateChange(e.target.value)}
-          title="Start date"
-          className="px-2 py-1 text-xs rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500"
+          aria-label="Start date"
+          className={pillControlClass}
         />
-        <span className="text-[10px] text-secondary-400 dark:text-neutral-500">–</span>
+        <span aria-hidden="true" className="text-secondary-400 dark:text-neutral-500">–</span>
         <input
           type="date"
           value={endDate}
           min={startDate || undefined}
           onChange={(e) => onEndDateChange(e.target.value)}
-          title="End date"
-          className="px-2 py-1 text-xs rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500"
+          aria-label="End date"
+          className={pillControlClass}
         />
-
-        {/* Sex Filter */}
-        <select
-          value={sex}
-          onChange={(e) => onSexChange(e.target.value)}
-          title="Filter by sex (Male/Female)"
-          className="px-2 py-1 text-xs rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500"
-        >
-          <option value="">All Sex</option>
-          {sexOptions && sexOptions.length > 0 ? (
-            sexOptions.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))
-          ) : null}
-        </select>
-
-        {/* Department & Program Filter */}
-        <select
-          value={department}
-          onChange={(e) => onDepartmentChange(e.target.value)}
-          title="Filter by department or program"
-          className="px-2 py-1 text-xs rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500"
-        >
-          <option value="">All Departments & Programs</option>
-          {departmentOptions && departmentOptions.length > 0 ? (
-            departmentOptions.map((d) => (
-              <option key={d} value={d}>{d}</option>
-            ))
-          ) : null}
-        </select>
-
-        {/* Refresh */}
-        <button
-          onClick={onRefresh}
-          disabled={loading}
-          title="Refresh data"
-          className="inline-flex items-center gap-1 px-2.5 py-1 bg-primary-500 hover:bg-primary-600 disabled:opacity-50 text-white text-xs font-medium rounded-md transition-colors"
-        >
-          {loading ? (
-            <span className="animate-spin h-3 w-3 border-2 border-white border-t-transparent rounded-full" />
-          ) : (
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-          )}
-          Refresh
-        </button>
       </div>
+
+      <label className={pillClass}>
+        <span className={pillLabelClass}>Sex</span>
+        <select value={sex} onChange={(e) => onSexChange(e.target.value)} className={pillControlClass}>
+          <option value="">All</option>
+          {sexOptions.map((s) => (
+            <option key={s} value={s}>{s}</option>
+          ))}
+        </select>
+      </label>
+
+      <label className={`${pillClass} min-w-0 max-w-full`}>
+        <span className={pillLabelClass}>Department</span>
+        <select value={department} onChange={(e) => onDepartmentChange(e.target.value)} className={`${pillControlClass} max-w-[14rem] truncate`}>
+          <option value="">All</option>
+          {departmentOptions.map((d) => (
+            <option key={d} value={d}>{d}</option>
+          ))}
+        </select>
+      </label>
+
+      <button
+        type="button"
+        onClick={onRefresh}
+        disabled={loading}
+        aria-label="Refresh data"
+        title="Refresh data"
+        className="ml-auto grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-md border border-neutral-200 bg-neutral-50 text-secondary-500 transition-colors hover:bg-neutral-100 hover:text-secondary-800 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600 dark:hover:text-white"
+      >
+        <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} />
+      </button>
+    </div>
   );
 });
 

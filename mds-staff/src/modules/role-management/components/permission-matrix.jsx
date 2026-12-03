@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState } from 'react';
 import {
   PERMISSION_MODULES, MAJOR_PERMISSION_SWITCHES, MODULE_PERMISSION_MAP, MODULE_PERMISSION_LABEL_OVERRIDES, PERMISSION_KEY_LABELS,
@@ -67,7 +68,7 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
   const enabledMajorCount = MAJOR_PERMISSION_SWITCHES.filter((sw) => !!permissions[sw.key]).length;
 
   return (
-    <div className="space-y-1.5">
+    <div {...tutorialStep("matrix", "Permission matrix", "Expand a module to see its individual permissions. Review the actions the role needs before saving it.")} className="space-y-1.5">
       <p className="text-[10px] text-secondary-400 dark:text-neutral-500 mb-2">
         {enabledModuleCount} of {PERMISSION_MODULES.length} modules enabled
         {enabledMajorCount > 0 && (
@@ -92,35 +93,35 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
           const isKeyDisabled = readOnly || !isEnabled;
 
           return (
-            <div key={key} className={`flex items-center justify-between py-1 ${rowClassName}`}>
-              <div className="min-w-0 flex-1">
-                <span className={`text-xs ${keyEnabled ? 'text-secondary-700 dark:text-neutral-300' : 'text-secondary-400 dark:text-neutral-500'}`}>
+            <label key={key} className={`flex items-center justify-between gap-3 rounded-md py-1.5 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-700/30 ${isKeyDisabled ? 'cursor-default' : 'cursor-pointer'} ${rowClassName}`}>
+              <span className="min-w-0 flex-1">
+                <span className={`block truncate text-xs ${keyEnabled ? 'font-medium text-secondary-800 dark:text-neutral-200' : 'text-secondary-500 dark:text-neutral-400'}`}>
                   {keyLabel}
                 </span>
-                <span className="text-[9px] text-secondary-300 dark:text-neutral-600 ml-1.5 hidden sm:inline">
+                <span className="hidden truncate font-mono text-[10px] text-secondary-400 dark:text-neutral-500 sm:block">
                   {key}
                 </span>
-              </div>
+              </span>
               <input
                 type="checkbox"
                 checked={keyEnabled}
                 onChange={(event) => !isKeyDisabled && handleToggleKey(key, event.target.checked)}
                 disabled={isKeyDisabled}
-                className={`w-3.5 h-3.5 rounded border-neutral-300 dark:border-neutral-600 text-primary-500 focus:ring-primary-500 flex-shrink-0 ${isKeyDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                className={`h-4 w-4 flex-shrink-0 rounded border-neutral-300 text-primary-500 accent-primary-500 focus:ring-primary-500 dark:border-neutral-600 ${isKeyDisabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
               />
-            </div>
+            </label>
           );
         };
 
         return (
           <div
             key={mod.id}
-            className={`rounded-lg border transition-colors ${
+            className={`overflow-hidden rounded-lg border border-l-[3px] border-neutral-200 bg-white transition-colors dark:border-neutral-700 dark:bg-neutral-800 ${
               isEnabled
                 ? isPartial
-                  ? 'border-warning-200 dark:border-warning-800/50 bg-warning-50/30 dark:bg-warning-900/10'
-                  : 'border-primary-200 dark:border-primary-800/50 bg-primary-50/50 dark:bg-primary-900/10'
-                : 'border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800/30'
+                  ? 'border-l-warning-400'
+                  : 'border-l-primary-500'
+                : 'border-l-neutral-300 dark:border-l-neutral-600'
             }`}
           >
             {/* Module Header Row */}
@@ -137,13 +138,13 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
                     {mod.label}
                   </span>
                   {isPartial && (
-                    <span className="text-[9px] px-1 py-0.5 bg-warning-100 dark:bg-warning-900/30 text-warning-600 dark:text-warning-400 rounded font-medium">
+                    <span className="rounded-full bg-warning-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-warning-700 dark:bg-warning-900/30 dark:text-warning-400">
                       {enabledKeyCount}/{keys.length}
                     </span>
                   )}
                 </div>
                 {mod.description && (
-                  <span className="text-[10px] text-secondary-400 dark:text-neutral-500 block truncate">
+                  <span className="block truncate text-[11px] text-secondary-500 dark:text-neutral-400">
                     {mod.description}
                   </span>
                 )}
@@ -164,7 +165,7 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
 
               {/* Module Toggle */}
               {readOnly ? (
-                <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold leading-none ${
                   isEnabled
                     ? isPartial
                       ? 'text-warning-700 dark:text-warning-400 bg-warning-100 dark:bg-warning-900/30'
@@ -191,11 +192,13 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
 
             {/* Expanded Granular Keys */}
             {isExpanded && keys.length > 0 && (
-              <div className="border-t border-neutral-200/60 dark:border-neutral-700/60 px-3 py-2 space-y-0.5">
-                <p className="text-[9px] text-secondary-400 dark:text-neutral-500 mb-1 pl-7">
+              <div className="border-t border-neutral-100 bg-neutral-50/60 px-3 pb-2 pt-2 dark:border-neutral-700/60 dark:bg-neutral-900/20">
+                <p className="m-0 mb-1 pl-7 text-[11px] text-secondary-500 dark:text-neutral-400">
                   {enabledKeyCount} of {keys.length} permissions enabled
                 </p>
-                {keys.map((key) => renderPermissionRow(key, 'pl-7 pr-0.5'))}
+                <div className="grid gap-x-4 pl-5 lg:grid-cols-2">
+                  {keys.map((key) => renderPermissionRow(key, 'px-2'))}
+                </div>
               </div>
             )}
           </div>

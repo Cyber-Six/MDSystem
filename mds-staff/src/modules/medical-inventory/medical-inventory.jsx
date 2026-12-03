@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { readStockTransactions, saveStockTransactions } from './inventory-history-context.jsx';
@@ -30,6 +31,7 @@ import {
   computeItemStats, LOCATIONS,
 } from './inventory-seed-data';
 import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
+import ModuleHeader from '../../components/ui/ModuleHeader';
 
 const INVENTORY_SECTION_STORAGE_KEY = 'mds_staff_inventory_active_section';
 const INVENTORY_PERSISTABLE_SECTIONS = ['dashboard', 'items', 'dispense', 'direct-release'];
@@ -1072,7 +1074,7 @@ const MedicalInventory = () => {
   ];
 
   return (
-    <div className="space-y-1">
+    <div data-tutorial-page="inventory" data-tutorial-view="inventory" className="space-y-1">
       {/* Feedback */}
       {error && (
         <div className="px-3 py-2 bg-error-50 dark:bg-error-900/30 border border-error-200 dark:border-error-800 text-error-700 dark:text-error-400 text-xs rounded-lg">
@@ -1091,33 +1093,15 @@ const MedicalInventory = () => {
       />
 
       {/* Header + Section Tabs */}
-      <div className="flex items-center justify-between">
-        <div className="text-stack text-stack--heading">
-          <h1 className="text-lg font-bold text-secondary-800 dark:text-white leading-none">Medical Inventory</h1>
-          <p className="text-[11px] text-secondary-500 dark:text-neutral-400">Manage medicines, supplies, batches, and dispense requests</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
-            {sections.map((s) => (
-              <button
-                key={s.key}
-                onClick={() => navigateToSection(s.key)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                  activeSection === s.key || (s.key === 'items' && activeSection === 'detail')
-                    ? 'bg-primary-500 text-white shadow-sm'
-                    : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
-                }`}
-              >
-                {s.icon}
-                {s.label}
-                {s.badge > 0 && (
-                  <span className="ml-1 px-1.5 py-0.5 text-[10px] font-bold bg-error-500 text-white rounded-full">{s.badge}</span>
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+      <ModuleHeader
+        tabsTutorial={tutorialStep("sections", "Inventory workspaces", "Switch between the overview, item management, medicine requests, and walk-in releases. Check the active location before handling stock.")}
+        title="Inventory"
+        description="Manage medicines, supplies, batches, and dispense requests"
+        tabs={sections}
+        activeKey={activeSection === 'detail' ? 'items' : activeSection}
+        onChange={navigateToSection}
+        ariaLabel="Inventory sections"
+      />
 
       {/* Content */}
       {activeSection === 'dashboard' && (
@@ -1179,8 +1163,8 @@ const MedicalInventory = () => {
       )}
 
       {activeSection === 'direct-release' && (
-        <div className="space-y-3">
-          <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-3">
+        <div data-tutorial-view="inventory-direct-release" className="space-y-3">
+          <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-4">
             {allowedLocationsList.length === 0 ? (
               <div className="text-center py-8">
                 <p className="text-neutral-500 dark:text-neutral-400">You do not have access to any inventory locations.</p>
@@ -1188,18 +1172,19 @@ const MedicalInventory = () => {
               </div>
             ) : (
               <>
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                   <div>
                     <h2 className="text-sm font-semibold text-secondary-800 dark:text-white leading-none m-0">Dispense for Walk-in Patients</h2>
-                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">Release medicine to patients without prior request</p>
+                    <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">Release medicine to patients without prior request</p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <label className="text-xs font-medium text-secondary-700 dark:text-neutral-300">Location:</label>
+                  <label className="flex items-center gap-1.5 rounded-md border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700 px-2.5 py-1 text-xs focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500">
+                    <span className="font-medium text-secondary-500 dark:text-neutral-400 shrink-0">Location</span>
                     <select
+                      {...tutorialStep("location", "Release location", "Choose the clinic that will dispense medicine for this walk-in visit.")}
                       value={directReleaseLocation || ''}
                       onChange={(e) => setDirectReleaseLocation(e.target.value)}
                       disabled={isDirectReleaseSubmitting}
-                      className="px-2 py-0.5 border border-neutral-200 dark:border-neutral-600 rounded-md bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white text-xs"
+                      className="border-0 rounded-none bg-neutral-50 dark:bg-neutral-700 p-0 pr-1 text-xs text-secondary-800 dark:text-white cursor-pointer focus:outline-none focus:ring-0 focus:shadow-none"
                     >
                       {allowedLocationsList.map((loc) => (
                         <option key={loc} value={loc}>
@@ -1207,7 +1192,7 @@ const MedicalInventory = () => {
                         </option>
                       ))}
                     </select>
-                  </div>
+                  </label>
                 </div>
 
                 <DirectRelease

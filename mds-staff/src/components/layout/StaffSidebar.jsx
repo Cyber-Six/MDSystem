@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import logo from '@core/assets/MDSystem.png';
@@ -14,7 +15,7 @@ const ALL_NAV_ITEMS = [
   { path: '/inventory', icon: 'inventory', label: 'Inventory', moduleId: 'inventory' },
   { path: '/announcements', icon: 'announcements', label: 'Announcements', moduleId: 'announcements' },
   { path: '/health-chat', icon: 'healthchat', label: 'Health Chat', moduleId: 'healthChat' },
-  { path: '/notifications', icon: 'notifications', label: 'Notice Center', moduleId: 'sendNotification' },
+  { path: '/notifications', icon: 'notifications', label: 'Notifications', moduleId: 'sendNotification' },
   { path: '/analytics', icon: 'analytics', label: 'Analytics', moduleId: 'analytics' },
   { path: '/settings/roles', icon: 'roles', label: 'Management', adminOnly: true },
 ];
@@ -95,7 +96,9 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
     ),
     notifications: (
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+        {/* Paper plane (send) — the old upward plane read as a warning triangle */}
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" />
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="m21.854 2.147-10.94 10.939" />
       </svg>
     ),
   };
@@ -119,7 +122,7 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
       )}
 
       {/* Sidebar */}
-      <aside
+      <aside data-tutorial-shell="" data-tutorial-view="staff-sidebar"
         className={`fixed inset-y-0 left-0 z-50 bg-white dark:bg-neutral-800 border-r border-neutral-200 dark:border-neutral-700 transform transition-all duration-300 ease-in-out flex flex-col ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         } ${isExpanded ? 'w-56' : 'w-16'} md:translate-x-0`}
@@ -157,7 +160,7 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
         </button>
 
         {/* Navigation */}
-        <nav className="flex-1 py-2 overflow-y-auto">
+        <nav {...tutorialStep("navigation", "Staff navigation", "Use the sidebar to move between workspaces. The links reflect the permissions assigned to your staff account.")} className="flex-1 py-2 overflow-y-auto">
           <ul className="flex flex-col gap-0.5 px-2">
             {navItems.map((item) => (
               <li key={item.path}>
@@ -195,7 +198,7 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
 
         {/* Footer - User Info */}
         <div className="border-t border-neutral-200 dark:border-neutral-700 p-2">
-          <div className={`flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700 cursor-pointer justify-center`}>
+          <div className={`flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700 cursor-pointer justify-start`}>
             <div className="w-8 h-8 bg-primary-500 rounded-full flex items-center justify-center text-white text-xs font-medium flex-shrink-0">
               {profile?.firstName?.[0] ?? profile?.email?.[0]?.toUpperCase() ?? 'S'}
             </div>

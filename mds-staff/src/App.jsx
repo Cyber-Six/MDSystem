@@ -6,6 +6,7 @@ import { BannerProvider } from './context/banner-context';
 import Banner from './components/banner/banner';
 import ErrorBoundary from './components/error-boundary';
 import { SettingsProvider } from './context/settings-context';
+import { installSelectEnhancer } from './utils/select-enhancer';
 
 // Lazy-loaded pages for code splitting
 const Auth = lazy(() => import('./pages/Auth.jsx'));
@@ -20,6 +21,8 @@ const PageLoader = () => (
 
 function App() {
   useEffect(clearLegacyPatientHistory, []);
+  // Themed option popup for all native <select>s (UI only; selects are untouched).
+  useEffect(() => installSelectEnhancer(), []);
   return (
     <ErrorBoundary>
       <SettingsProvider>

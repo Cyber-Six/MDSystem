@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React from 'react';
 import { X, AlertTriangle } from 'lucide-react';
 
@@ -41,7 +42,7 @@ const ConfirmModal = ({
   const colorScheme = colors[variant];
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50">
+    <div data-tutorial-view="health-chat-confirm" data-tutorial-dialog="" className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50">
       <div
         className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl max-w-md w-full"
         onClick={(e) => e.stopPropagation()}
@@ -53,7 +54,7 @@ const ConfirmModal = ({
               <AlertTriangle className={`w-5 h-5 ${colorScheme.icon}`} />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-secondary-900 dark:text-white">
+              <h2 {...tutorialStep("overview", "Review the conversation action", "Read the action and its effect on the conversation. Use Cancel to return to the thread.")} className="text-lg font-semibold text-secondary-900 dark:text-white">
                 {title}
               </h2>
             </div>

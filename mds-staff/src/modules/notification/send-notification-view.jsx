@@ -1,5 +1,7 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Check, ChevronDown, CircleAlert, CircleCheck, HeartPulse, LoaderCircle, Plus, Search, Send, Users, X } from 'lucide-react';
+import { Bell, ChevronDown, CircleAlert, CircleCheck, HeartPulse, LoaderCircle, Plus, Search, Send, Users, X } from 'lucide-react';
+import ModuleHeader from '../../components/ui/ModuleHeader';
 import {
   notifyStaffs, notifyPatients, fetchAllStaff, fetchPatientNotificationGroups, sendPatientGroupNotification,
 } from './notification-service';
@@ -11,18 +13,28 @@ const MAX_TITLE_LENGTH = 80;
 const MAX_MESSAGE_LENGTH = 500;
 const SEARCH_DEBOUNCE_MS = 500;
 
-const audiences = [
-  { value: 'staff', label: 'Staff', icon: Users },
-  { value: 'patients', label: 'Patients', icon: HeartPulse },
+// Audience switcher rendered by the shared ModuleHeader (same control as Inventory / Record Requests).
+const audienceTabs = [
+  { key: 'staff', label: 'Staff', icon: <Users aria-hidden="true" className="h-4 w-4" /> },
+  { key: 'patients', label: 'Patients', icon: <HeartPulse aria-hidden="true" className="h-4 w-4" /> },
 ];
+const recipientModes = [['individual', 'Individuals'], ['group', 'Patient group']];
 const groupLabels = { Student: 'Students', Employee: 'Employees' };
 const campusLabels = { Manila: 'Manila', QuezonCity: 'Quezon City', Both: 'Both campuses' };
 
-const cardClass = 'min-w-0 rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-700 dark:bg-neutral-800';
-const mutedClass = 'text-neutral-600 dark:text-neutral-300';
-const focusClass = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-900 dark:focus-visible:outline-primary-300';
-const fieldClass = `w-full rounded-xl border border-neutral-400 bg-white px-3 py-2.5 text-[16px] text-neutral-900 placeholder:text-neutral-600 sm:text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-400 ${focusClass}`;
-const labelClass = 'block text-sm font-semibold text-neutral-900 dark:text-white';
+// Tokens mirror the Record Requests / Inventory cards and filter controls.
+const cardClass = 'min-w-0 rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800';
+const mutedClass = 'text-secondary-500 dark:text-neutral-400';
+const sectionLabelClass = 'm-0 text-[11px] font-semibold uppercase tracking-wide text-secondary-500 dark:text-neutral-400';
+const fieldLabelClass = 'text-xs font-medium text-secondary-600 dark:text-neutral-300';
+const focusClass = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500';
+const linkClass = `rounded text-xs font-semibold text-primary-900 hover:underline dark:text-primary-400 ${focusClass}`;
+const controlClass = 'rounded-md border border-neutral-200 bg-neutral-50 text-secondary-800 dark:border-neutral-600 dark:bg-neutral-700 dark:text-white';
+const fieldClass = `w-full ${controlClass} px-2.5 py-1.5 text-sm placeholder:text-secondary-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:placeholder:text-neutral-500`;
+// Labelled filter pill, same as the Inventory Category / Clinic / Status filters: the border lives on the wrapping label.
+const filterPillClass = 'flex h-7 items-center gap-1.5 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700';
+const filterLabelClass = 'shrink-0 font-medium text-secondary-500 dark:text-neutral-400';
+const filterSelectClass = 'min-w-0 cursor-pointer rounded-none border-0 bg-neutral-50 p-0 pr-1 text-xs text-secondary-800 focus:shadow-none focus:outline-none focus:ring-0 dark:bg-neutral-700 dark:text-white';
 
 function useRecipientSearch(isStaff, query, branch, browseStaff) {
   const [staff, setStaff] = useState(null);
@@ -86,7 +98,7 @@ function useRecipientSearch(isStaff, query, branch, browseStaff) {
 
 function CharacterCount({ id, value, limit }) {
   return (
-    <span id={id} className={`shrink-0 text-xs tabular-nums ${value.length === limit ? 'font-semibold text-primary-950 dark:text-primary-300' : mutedClass}`}>
+    <span id={id} className={`shrink-0 text-[11px] tabular-nums ${value.length === limit ? 'font-semibold text-primary-900 dark:text-primary-400' : mutedClass}`}>
       {value.length}/{limit}<span className="sr-only"> characters used</span>
     </span>
   );
@@ -105,7 +117,7 @@ function SendResult({ result }) {
   return (
     <div aria-live="polite" aria-atomic="true">
       {result && (
-        <div className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${isError
+        <div className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${isError
           ? 'border-error-200 bg-error-50 text-error-900 dark:border-error-800 dark:bg-error-900/30 dark:text-error-200'
           : hasUnconfirmed
             ? 'border-warning-200 bg-warning-50 text-warning-900 dark:border-warning-800 dark:bg-warning-900/30 dark:text-warning-200'
@@ -116,7 +128,7 @@ function SendResult({ result }) {
           <div className="min-w-0 break-words">
             <p className="mb-0 font-semibold">{result.text}</p>
             {!isError && (
-              <p className="mb-0 mt-1">
+              <p className="mb-0 mt-0.5">
                 {counts.delivered} sent in app · {counts.queued} queued
                 {counts?.suppressed > 0 && ` · ${counts.suppressed} opted out`}
                 {hasUnconfirmed && ` · ${counts.unconfirmed} unconfirmed`}
@@ -291,41 +303,45 @@ export default function SendNotificationView() {
     else searchStatus = query ? 'No matches. Try a different search.' : 'No staff are available to select.';
   }
 
-  return (
-    <div className="mx-auto w-full max-w-5xl pb-6 pt-1 sm:pt-3">
-      <header className="mb-6 flex items-start gap-3 sm:mb-8 sm:gap-4">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary-100 text-primary-950 dark:bg-primary-500/15 dark:text-primary-300 sm:h-12 sm:w-12">
-          <Send aria-hidden="true" className="h-5 w-5" />
-        </span>
-        <div className="min-w-0">
-          <h1 className="mb-0 text-2xl font-bold tracking-tight text-neutral-900 dark:text-white sm:text-3xl">Notice Center</h1>
-          <p className={`mb-0 mt-1 text-sm leading-relaxed ${mutedClass}`}>Send a notification to individuals or a patient group.</p>
-        </div>
-      </header>
+  const handleAudienceTab = (value) => {
+    if (isSending || value === selectedAudience) return;
+    changeAudience(value);
+  };
 
-      <form onSubmit={handleSend} className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.57fr)] lg:gap-6">
+  return (
+    <div data-tutorial-page="notifications" data-tutorial-view="notifications" className="flex w-full flex-col gap-3">
+      <ModuleHeader
+        title="Notifications"
+        description="Send targeted notifications to staff or patients"
+        tabs={isAdmin ? audienceTabs : []}
+        activeKey={selectedAudience}
+        onChange={handleAudienceTab}
+        tabsTutorial={tutorialStep("audience", "Notification audience", "Choose staff or patients before selecting recipients.")}
+        ariaLabel="Audience"
+      />
+
+      <form onSubmit={handleSend} className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
         <fieldset disabled={isSending} className={cardClass}>
           <legend className="sr-only">Notification details</legend>
-          <section aria-labelledby="notification-audience" className="p-4 sm:p-6">
-            <h2 id="notification-audience" className="mb-0 text-lg font-semibold text-neutral-900 dark:text-white">Recipients</h2>
-            {isAdmin && (
-              <fieldset className="mt-4 min-w-0">
-                <legend className={labelClass}>Audience</legend>
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:gap-3">
-                  {audiences.map(({ value, label, icon: Icon }) => (
-                    <label key={value} className="relative min-w-0 cursor-pointer">
+
+          {/* Toolbar: recipient mode + search (or group pickers), same shape as the Record Requests filter row */}
+          <div className="flex flex-col items-stretch gap-1.5 border-b border-neutral-200 px-3 py-2 sm:flex-row sm:items-center dark:border-neutral-700">
+            {!isStaff && (
+              <fieldset {...tutorialStep("patient-mode", "Patient recipients", "Choose individual patients or a patient group. For a group, check the campus and the recipient count.")} className="min-w-0 shrink-0">
+                <legend className="sr-only">Send to</legend>
+                <div className="flex h-7 w-fit items-center gap-0.5 rounded-md bg-neutral-100 p-0.5 dark:bg-neutral-700/50">
+                  {recipientModes.map(([value, label]) => (
+                    <label key={value} className="cursor-pointer">
                       <input
                         type="radio"
-                        name="notification-audience"
+                        name="notification-recipient-mode"
                         value={value}
-                        checked={selectedAudience === value}
-                        onChange={() => changeAudience(value)}
+                        checked={recipientMode === value}
+                        onChange={() => changeRecipientMode(value)}
                         className="peer sr-only"
                       />
-                      <span className="flex min-h-11 items-center gap-1.5 rounded-xl border border-neutral-300 px-2 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-50 peer-checked:border-primary-700 peer-checked:bg-primary-50 peer-checked:text-primary-950 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-900 peer-disabled:cursor-not-allowed sm:gap-2 sm:px-3 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-700 dark:peer-checked:border-primary-500/70 dark:peer-checked:bg-primary-500/10 dark:peer-checked:text-primary-200 dark:peer-focus-visible:outline-primary-300">
-                        <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
+                      <span className="flex h-6 items-center whitespace-nowrap rounded px-2.5 text-xs font-medium text-secondary-500 transition-colors hover:text-secondary-700 peer-checked:bg-white peer-checked:text-secondary-800 peer-checked:shadow-sm peer-focus-visible:ring-1 peer-focus-visible:ring-primary-500 peer-disabled:cursor-not-allowed dark:text-neutral-400 dark:hover:text-neutral-300 dark:peer-checked:bg-neutral-600 dark:peer-checked:text-white">
                         {label}
-                        {selectedAudience === value && <Check aria-hidden="true" className="ml-auto h-4 w-4 shrink-0" />}
                       </span>
                     </label>
                   ))}
@@ -333,78 +349,40 @@ export default function SendNotificationView() {
               </fieldset>
             )}
 
-            {!isStaff && (
-              <fieldset className="mt-4 min-w-0">
-                <legend className={labelClass}>Send to</legend>
-                <div className={`mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm ${mutedClass}`}>
-                  {[['individual', 'Individuals'], ['group', 'Patient group']].map(([value, label]) => (
-                    <label key={value} className="inline-flex min-h-9 cursor-pointer items-center gap-2">
-                      <input
-                        type="radio"
-                        name="notification-recipient-mode"
-                        checked={recipientMode === value}
-                        onChange={() => changeRecipientMode(value)}
-                        className={`h-4 w-4 accent-primary-700 dark:accent-primary-400 ${focusClass}`}
-                      />
-                      {label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-
             {isGroup ? (
-              <div className="mt-4">
-                {groupBranches && (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label htmlFor="notification-group" className={labelClass}>Patient group</label>
-                      <select
-                        id="notification-group"
-                        value={groupProfile}
-                        onChange={event => { setGroupProfile(event.target.value); setResult(null); }}
-                        className={`mt-2 ${fieldClass}`}
-                      >
-                        <option value="">Choose a group</option>
-                        {Object.entries(groupLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="notification-campus" className={labelClass}>Campus</label>
-                      <select
-                        id="notification-campus"
-                        value={groupBranch}
-                        onChange={event => { setGroupCampus(event.target.value); setResult(null); }}
-                        className={`mt-2 ${fieldClass}`}
-                      >
-                        {(groupBranches.length > 1 || !groupBranch) && <option value="">Choose a campus</option>}
-                        {groupBranches.map(value => <option key={value} value={value}>{campusLabels[value]}</option>)}
-                      </select>
-                    </div>
-                  </div>
-                )}
-                <p role="status" className={`mb-0 mt-2 text-sm ${mutedClass}`}>
-                  {!groupOptions && 'Loading patient groups…'}
-                  {groupOptions?.error === 'forbidden' && 'Your role does not allow patient group notifications.'}
-                  {groupOptions?.error === 'unavailable' && 'Could not load patient groups.'}
-                  {groupBranches && 'Campus options follow your notification permission in Role Management.'}
-                </p>
-                {groupOptions?.error === 'unavailable' && (
-                  <button type="button" onClick={reloadGroups} className={`mt-1 min-h-9 rounded-md px-1 text-sm font-semibold text-primary-950 underline dark:text-primary-300 ${focusClass}`}>Try again</button>
-                )}
-              </div>
-            ) : (
-              <div className="mt-4">
-                <div className="mb-2 flex min-h-6 flex-wrap items-center justify-between gap-x-2">
-                  <label htmlFor="notification-search" className={labelClass}>Find {isStaff ? 'staff' : 'patients'}</label>
-                  {isStaff && !query && (
-                    <button type="button" aria-expanded={browseStaff} aria-controls="notification-search-results" onClick={() => setBrowseStaff(!browseStaff)} className={`inline-flex min-h-8 items-center gap-1 rounded-md px-1 text-sm font-semibold text-primary-950 hover:underline dark:text-primary-300 ${focusClass}`}>
-                      {browseStaff ? 'Hide staff list' : 'Browse staff'} <ChevronDown aria-hidden="true" className={`h-4 w-4 ${browseStaff ? 'rotate-180' : ''}`} />
-                    </button>
-                  )}
+              groupBranches && (
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <label htmlFor="notification-group" className={filterPillClass}>
+                    <span className={filterLabelClass}>Group</span>
+                    <select
+                      id="notification-group"
+                      value={groupProfile}
+                      onChange={event => { setGroupProfile(event.target.value); setResult(null); }}
+                      className={filterSelectClass}
+                    >
+                      <option value="">Choose a group</option>
+                      {Object.entries(groupLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </label>
+                  <label htmlFor="notification-campus" className={filterPillClass}>
+                    <span className={filterLabelClass}>Campus</span>
+                    <select
+                      id="notification-campus"
+                      value={groupBranch}
+                      onChange={event => { setGroupCampus(event.target.value); setResult(null); }}
+                      className={filterSelectClass}
+                    >
+                      {(groupBranches.length > 1 || !groupBranch) && <option value="">Choose a campus</option>}
+                      {groupBranches.map(value => <option key={value} value={value}>{campusLabels[value]}</option>)}
+                    </select>
+                  </label>
                 </div>
-                <div className="relative">
-                  <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-600 dark:text-neutral-400" />
+              )
+            ) : (
+              <>
+                <label htmlFor="notification-search" className="sr-only">Find {isStaff ? 'staff' : 'patients'}</label>
+                <div className="relative flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 text-secondary-400 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-500">
+                  <Search aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                   <input
                     ref={searchInput}
                     id="notification-search"
@@ -414,56 +392,90 @@ export default function SendNotificationView() {
                     onChange={(event) => updateSearch(event.target.value)}
                     onKeyDown={preventImplicitSend}
                     aria-describedby="notification-search-status"
-                    placeholder={isStaff ? 'Search staff' : 'Search patients'}
-                    className={`${fieldClass} pl-9`}
+                    placeholder={isStaff ? 'Search staff by name, email, or role…' : 'Search patients by name or ID…'}
+                    className="h-full min-w-0 flex-1 border-0 bg-transparent py-0 text-xs text-secondary-800 outline-none placeholder:text-secondary-400 focus:ring-0 dark:text-white dark:placeholder:text-neutral-500"
                   />
                 </div>
+                {isStaff && !query && (
+                  <button
+                    type="button"
+                    aria-expanded={browseStaff}
+                    aria-controls="notification-search-results"
+                    onClick={() => setBrowseStaff(!browseStaff)}
+                    className={`inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 ${controlClass} px-2.5 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-600 ${focusClass}`}
+                  >
+                    {browseStaff ? 'Hide list' : 'Browse staff'}
+                    <ChevronDown aria-hidden="true" className={`h-3.5 w-3.5 text-secondary-400 transition-transform dark:text-neutral-500 ${browseStaff ? 'rotate-180' : ''}`} />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
 
-                <div id="notification-search-results" className="mt-2">
-                  <p id="notification-search-status" role="status" className={`mb-0 text-sm ${mutedClass}`}>{searchStatus}</p>
-                  {showResults && error && (
-                    <button type="button" onClick={() => { retry(); searchInput.current?.focus(); }} className={`mt-1 min-h-9 rounded-md px-1 text-sm font-semibold text-primary-950 underline dark:text-primary-300 ${focusClass}`}>
-                      Try again
-                    </button>
-                  )}
-                  {showResults && !loading && !error && available.length > 0 && (
-                    <ul aria-label="Matching recipients" className="mt-2 max-h-56 divide-y divide-neutral-200 overflow-y-auto rounded-xl border border-neutral-200 dark:divide-neutral-700 dark:border-neutral-700">
-                      {available.map((user) => {
-                        const name = isStaff ? user.name : formatPatientName(user);
-                        const details = isStaff ? [user.role, user.branch, user.email] : [user.identifier, getPatientYearLevelLabel(user), user.branch];
-                        return (
-                          <li key={user.id}>
-                            <button
-                              type="button"
-                              onClick={() => addRecipient(user)}
-                              aria-label={`Add ${name}`}
-                              aria-describedby={`notification-recipient-${user.id}`}
-                              className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-neutral-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-900 dark:hover:bg-neutral-700 dark:focus-visible:outline-primary-300"
-                            >
-                              <span className="min-w-0 break-words">
-                                <span className="block text-sm font-semibold text-neutral-900 dark:text-white">{name}</span>
-                                <span id={`notification-recipient-${user.id}`} className={`block text-xs leading-relaxed ${mutedClass}`}>{details.filter(Boolean).join(' · ')}</span>
-                              </span>
-                              <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-primary-950 dark:text-primary-300">
-                                <Plus aria-hidden="true" className="h-4 w-4" /> Add
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
+          <section aria-labelledby="notification-recipients" className="border-b border-neutral-200 px-3 py-2.5 dark:border-neutral-700">
+            {/* Fixed row height so the card does not change size between Individuals and Patient group */}
+            <div className="flex h-4 items-center justify-between gap-2">
+              <h2 {...tutorialStep("recipients", "Select recipients", "Check the recipients selected for this notice before composing the message.")} id="notification-recipients" className={`${sectionLabelClass} leading-4`}>Recipients</h2>
+              {!isGroup && <span className={`text-xs leading-4 tabular-nums ${mutedClass}`}>{recipientCount} selected</span>}
+            </div>
+
+            {isGroup ? (
+              <div className="mt-1">
+                <p role="status" className={`mb-0 text-xs leading-4 ${mutedClass}`}>
+                  {!groupOptions && 'Loading patient groups…'}
+                  {groupOptions?.error === 'forbidden' && 'Your role does not allow patient group notifications.'}
+                  {groupOptions?.error === 'unavailable' && 'Could not load patient groups.'}
+                  {groupBranches && 'Campus options follow your notification permission in Role Management.'}
+                </p>
+                {groupOptions?.error === 'unavailable' && (
+                  <button type="button" onClick={reloadGroups} className={`mt-1 ${linkClass}`}>Try again</button>
+                )}
+              </div>
+            ) : (
+              <div id="notification-search-results" className="mt-1">
+                <p id="notification-search-status" role="status" className={`mb-0 text-xs leading-4 ${mutedClass}`}>{searchStatus}</p>
+                {showResults && error && (
+                  <button type="button" onClick={() => { retry(); searchInput.current?.focus(); }} className={`mt-1 ${linkClass}`}>
+                    Try again
+                  </button>
+                )}
+                {showResults && !loading && !error && available.length > 0 && (
+                  <ul aria-label="Matching recipients" className="mt-1.5 max-h-56 divide-y divide-neutral-100 overflow-y-auto rounded-md border border-neutral-200 dark:divide-neutral-700 dark:border-neutral-700">
+                    {available.map((user) => {
+                      const name = isStaff ? user.name : formatPatientName(user);
+                      const details = isStaff ? [user.role, user.branch, user.email] : [user.identifier, getPatientYearLevelLabel(user), user.branch];
+                      return (
+                        <li key={user.id}>
+                          <button
+                            type="button"
+                            onClick={() => addRecipient(user)}
+                            aria-label={`Add ${name}`}
+                            aria-describedby={`notification-recipient-${user.id}`}
+                            className="flex w-full cursor-pointer items-center justify-between gap-3 px-2.5 py-1.5 text-left hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary-500 dark:hover:bg-neutral-700"
+                          >
+                            <span className="min-w-0 break-words">
+                              <span className="block text-xs font-medium text-secondary-800 dark:text-white">{name}</span>
+                              <span id={`notification-recipient-${user.id}`} className={`block text-[11px] ${mutedClass}`}>{details.filter(Boolean).join(' · ')}</span>
+                            </span>
+                            <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-primary-900 dark:text-primary-400">
+                              <Plus aria-hidden="true" className="h-3.5 w-3.5" /> Add
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
             )}
 
             {!isGroup && recipientCount > 0 && (
-              <ul aria-label="Selected recipients" className="mt-4 flex flex-wrap gap-2">
+              <ul aria-label="Selected recipients" className="mt-2 flex flex-wrap gap-1.5">
                 {activeRecipients.map(({ id, label }) => (
-                  <li key={id} className="inline-flex max-w-full items-center gap-1 rounded-xl border border-primary-200 bg-primary-50 pl-3 text-sm text-primary-950 dark:border-primary-500/30 dark:bg-primary-500/10 dark:text-primary-200">
-                    <span className="min-w-0 break-words py-1">{label}</span>
-                    <button type="button" onClick={() => removeRecipient(id)} aria-label={`Remove ${label}`} className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl hover:bg-primary-100 dark:hover:bg-primary-500/20 ${focusClass}`}>
-                      <X aria-hidden="true" className="h-4 w-4" />
+                  <li key={id} className="inline-flex max-w-full items-center gap-0.5 rounded-md border border-primary-200 bg-primary-50 pl-2 pr-0.5 text-xs text-primary-950 dark:border-primary-500/30 dark:bg-primary-500/10 dark:text-primary-200">
+                    <span className="min-w-0 break-words py-0.5">{label}</span>
+                    <button type="button" onClick={() => removeRecipient(id)} aria-label={`Remove ${label}`} className={`grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded hover:bg-primary-100 dark:hover:bg-primary-500/20 ${focusClass}`}>
+                      <X aria-hidden="true" className="h-3.5 w-3.5" />
                     </button>
                   </li>
                 ))}
@@ -471,14 +483,15 @@ export default function SendNotificationView() {
             )}
           </section>
 
-          <section aria-labelledby="notification-content" className="space-y-4 border-t border-neutral-200 p-4 dark:border-neutral-700 sm:p-6">
-            <h2 id="notification-content" className="mb-0 text-lg font-semibold text-neutral-900 dark:text-white">Compose message</h2>
+          <section aria-labelledby="notification-content" className="space-y-2.5 px-3 py-2.5">
+            <h2 id="notification-content" className={sectionLabelClass}>Message</h2>
             <div>
-              <div className="mb-2 flex items-baseline justify-between gap-2">
-                <label htmlFor="notification-title" className={labelClass}>Title</label>
+              <div className="mb-1 flex items-baseline justify-between gap-2">
+                <label htmlFor="notification-title" className={fieldLabelClass}>Title</label>
                 <CharacterCount id="notification-title-count" value={title} limit={MAX_TITLE_LENGTH} />
               </div>
               <input
+                {...tutorialStep("compose", "Compose the notice", "Write a brief subject and message that explains the action recipients should take.")}
                 id="notification-title"
                 type="text"
                 autoComplete="off"
@@ -494,8 +507,8 @@ export default function SendNotificationView() {
             </div>
 
             <div>
-              <div className="mb-2 flex items-baseline justify-between gap-2">
-                <label htmlFor="notification-message" className={labelClass}>Message</label>
+              <div className="mb-1 flex items-baseline justify-between gap-2">
+                <label htmlFor="notification-message" className={fieldLabelClass}>Message</label>
                 <CharacterCount id="notification-message-count" value={message} limit={MAX_MESSAGE_LENGTH} />
               </div>
               <textarea
@@ -506,31 +519,33 @@ export default function SendNotificationView() {
                 onChange={(event) => setMessage(event.target.value)}
                 aria-describedby="notification-message-count"
                 placeholder="Write your notification"
-                rows={5}
+                rows={6}
                 className={`${fieldClass} block resize-y`}
               />
             </div>
           </section>
         </fieldset>
 
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-3 lg:sticky lg:top-3">
           <section aria-labelledby="notification-preview" className={cardClass}>
-            <div className="p-4 sm:p-5">
-              <h2 id="notification-preview" className="mb-0 text-lg font-semibold text-neutral-900 dark:text-white">Notification preview</h2>
-              <div className="mt-4 flex min-h-28 items-start gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-900 sm:p-4">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-100 text-primary-950 dark:bg-primary-500/15 dark:text-primary-300">
-                  <Bell aria-hidden="true" className="h-4 w-4" />
+            <div className="border-b border-neutral-200 px-3 py-2 dark:border-neutral-700">
+              <h2 {...tutorialStep("preview", "Preview and send", "Review the recipients and message here before sending.")} id="notification-preview" className={sectionLabelClass}>Preview</h2>
+            </div>
+            <div className="p-3">
+              <div className="flex min-h-20 items-start gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-2.5 dark:border-neutral-700 dark:bg-neutral-900/40">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-primary-100 text-primary-950 dark:bg-primary-500/15 dark:text-primary-300">
+                  <Bell aria-hidden="true" className="h-3.5 w-3.5" />
                 </span>
                 <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                  <p className={`mb-0 text-sm font-semibold ${title.trim() ? 'text-neutral-900 dark:text-white' : mutedClass}`}>{title.trim() || 'Your notification title'}</p>
-                  <p className={`mb-0 mt-1 whitespace-pre-wrap text-sm leading-relaxed ${mutedClass}`}>{message.trim() || 'Your message appears here as you type.'}</p>
+                  <p className={`mb-0 text-sm font-semibold ${title.trim() ? 'text-secondary-800 dark:text-white' : mutedClass}`}>{title.trim() || 'Your notification title'}</p>
+                  <p className={`mb-0 mt-0.5 whitespace-pre-wrap text-xs leading-relaxed ${mutedClass}`}>{message.trim() || 'Your message appears here as you type.'}</p>
                 </div>
               </div>
             </div>
-            <div className="border-t border-neutral-200 p-4 dark:border-neutral-700 sm:p-5">
-              <dl className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <div className="border-t border-neutral-200 px-3 py-2.5 dark:border-neutral-700">
+              <dl className="mb-0 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <dt className={mutedClass}>{isGroup && group ? `${groupLabels[group.profile]} · ${campusLabels[group.branch]}` : audience}</dt>
-                <dd className="font-semibold tabular-nums text-neutral-900 dark:text-white">
+                <dd className="mb-0 font-semibold tabular-nums text-secondary-800 dark:text-white">
                   <span role="status">
                     {isGroup
                       ? group && `${recipientCount.toLocaleString()} eligible ${recipientCount === 1 ? 'recipient' : 'recipients'}`
@@ -541,14 +556,14 @@ export default function SendNotificationView() {
               <button
                 type="submit"
                 disabled={!canSend}
-                className={`mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary-500 px-4 py-2.5 text-sm font-semibold text-neutral-950 hover:bg-primary-400 disabled:cursor-not-allowed disabled:bg-neutral-100 disabled:text-neutral-600 disabled:opacity-100 dark:disabled:bg-neutral-700 dark:disabled:text-neutral-300 ${focusClass}`}
+                className="mt-2.5 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md bg-primary-500 px-3 py-2 text-sm font-semibold text-neutral-950 transition-colors hover:bg-primary-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-not-allowed disabled:bg-neutral-100 disabled:text-secondary-400 dark:focus-visible:ring-offset-neutral-800 dark:disabled:bg-neutral-700 dark:disabled:text-neutral-400"
               >
                 {isSending
                   ? <><LoaderCircle aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" /> Sending…</>
                   : <><Send aria-hidden="true" className="h-4 w-4" /> {isGroup && recipientCount > 0 ? `Send to ${recipientCount.toLocaleString()}` : 'Send notification'}</>}
               </button>
               {!canSend && !isSending && (!isGroup || groupBranches) && (
-                <p className={`mb-0 mt-2 text-sm ${mutedClass}`}>
+                <p className={`mb-0 mt-1.5 text-center text-xs ${mutedClass}`}>
                   {isGroup && recipientCount === 0
                     ? group ? 'This group has no eligible recipients.' : 'Choose a group and campus.'
                     : recipientCount === 0 ? 'Select at least one recipient.' : 'Enter a title and message to send.'}

@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState } from 'react';
 
 /**
@@ -44,12 +45,12 @@ const SplitSupplyModal = ({ batch, allBatches, allowedLocations = [], onClose, o
   const pct = totalAvailable > 0 ? Math.round((qty / totalAvailable) * 100) : 0;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div data-tutorial-view="inventory-split-stock" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl max-w-md w-full">
         {/* Header */}
         <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-bold text-secondary-900 dark:text-white">Split / Transfer Supply</h2>
+            <h2 {...tutorialStep("overview", "Transfer stock", "Choose the destination and enter the portion of this batch to move. Check the remaining quantity before saving.")} className="text-sm font-bold text-secondary-900 dark:text-white">Split / Transfer Supply</h2>
             <p className="text-[11px] text-secondary-500 dark:text-neutral-400 leading-none mt-0.5">Transfer stock from {batch.location} to another clinic</p>
           </div>
           <button onClick={onClose} className="p-2 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-lg transition-colors">
