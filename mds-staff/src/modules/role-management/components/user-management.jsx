@@ -178,6 +178,14 @@ function isConnectivityError(error) {
  * @param {('patients-list'|'active-sessions'|'account-actions')} [tab] - when set, the
  *   parent controls the active view and the built-in tab bar is hidden.
  */
+
+// Section headings, shown on the same row as the Refresh button
+const TAB_HEADINGS = {
+  'patients-list': { title: 'Patient accounts', description: 'Search accounts, review their status, and open a row for account details.' },
+  'active-sessions': { title: 'Active sessions', description: 'Review active devices and revoke access for an individual account.' },
+  'account-actions': { title: 'Account actions', description: 'Review scoped status changes and manage eligible account deletions.' },
+};
+
 const UserManagement = ({ tab } = {}) => {
   const [internalTab, setActiveTab] = useState('patients-list');
   const isControlled = tab !== undefined;
@@ -1482,7 +1490,14 @@ const UserManagement = ({ tab } = {}) => {
 
   return (
     <div className="space-y-3">
-      <div className={`flex flex-wrap items-center gap-3 ${isControlled ? 'justify-end' : 'justify-between'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {isControlled && (
+          // Section heading sits on the same row as Refresh (no empty row above the content)
+          <div className="min-w-0">
+            <h2 className="m-0 text-base font-semibold text-secondary-900 dark:text-white">{TAB_HEADINGS[activeTab]?.title}</h2>
+            <p className="m-0 mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">{TAB_HEADINGS[activeTab]?.description}</p>
+          </div>
+        )}
         {!isControlled && (
         <div role="tablist" aria-label="User management sections" className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
           <button

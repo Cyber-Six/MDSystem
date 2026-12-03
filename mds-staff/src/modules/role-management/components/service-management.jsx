@@ -120,8 +120,8 @@ export default function ServiceManagement() {
 
   return <div className="max-w-7xl space-y-4">
     <div>
-      <h3 className="text-base font-semibold text-secondary-900 dark:text-white">Document labels</h3>
-      <p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">Manage the document types staff can request from patients.</p>
+      <h3 className="m-0 text-base font-semibold text-secondary-900 dark:text-white">Document labels</h3>
+      <p className="m-0 mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Manage the document types staff can request from patients.</p>
     </div>
 
     <form onSubmit={create} className="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 sm:p-4 dark:border-neutral-700 dark:bg-neutral-900/40">

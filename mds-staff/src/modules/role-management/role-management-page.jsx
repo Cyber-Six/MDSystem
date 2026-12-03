@@ -5,6 +5,7 @@ import StaffAccounts from './components/staff-accounts';
 import AdminTransfer from './components/admin-transfer';
 import UserManagement from './components/user-management';
 import ServiceManagementPage from './components/service-management-page';
+import { SERVICE_TABS } from './components/service-tabs';
 import { usePermissions } from '../../context/permissions-context';
 import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
 import ModuleHeader from '../../components/ui/ModuleHeader';
@@ -12,6 +13,7 @@ import ModuleHeader from '../../components/ui/ModuleHeader';
 const ROLE_MANAGEMENT_MODULE_STORAGE_KEY = 'mds_staff_role_management_active_module';
 const ROLE_MANAGEMENT_SECTION_STORAGE_KEY = 'mds_staff_role_management_active_section';
 const USER_MANAGEMENT_TAB_STORAGE_KEY = 'mds_staff_user_management_active_tab';
+const SERVICE_TAB_STORAGE_KEY = 'mds_staff_service_management_active_tab';
 
 const icon = (d) => (
   <svg className="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -36,6 +38,8 @@ const USER_TABS = [
   { key: 'active-sessions', label: 'Active Sessions' },
   { key: 'account-actions', label: 'Account Actions' },
 ];
+
+const SERVICE_SUB_TABS = SERVICE_TABS.map(({ id, label }) => ({ key: id, label }));
 
 const isIn = (list) => (value) => list.some((item) => item.key === value);
 
@@ -81,6 +85,9 @@ const RoleManagementPage = () => {
   const [activeUserTab, setActiveUserTab] = useState(() => (
     readPersistedViewState(USER_MANAGEMENT_TAB_STORAGE_KEY, 'patients-list', isIn(USER_TABS))
   ));
+  const [activeServiceTab, setActiveServiceTab] = useState(() => (
+    readPersistedViewState(SERVICE_TAB_STORAGE_KEY, 'documents', isIn(SERVICE_SUB_TABS))
+  ));
   const { refetch: refetchPermissions, isAdmin, isLoading } = usePermissions();
 
   useEffect(() => {
@@ -90,6 +97,7 @@ const RoleManagementPage = () => {
   useEffect(() => { writePersistedViewState(ROLE_MANAGEMENT_MODULE_STORAGE_KEY, activeModule); }, [activeModule]);
   useEffect(() => { writePersistedViewState(ROLE_MANAGEMENT_SECTION_STORAGE_KEY, activeSection); }, [activeSection]);
   useEffect(() => { writePersistedViewState(USER_MANAGEMENT_TAB_STORAGE_KEY, activeUserTab); }, [activeUserTab]);
+  useEffect(() => { writePersistedViewState(SERVICE_TAB_STORAGE_KEY, activeServiceTab); }, [activeServiceTab]);
 
   // Service Management is admin-only.
   const visibleModules = isAdmin ? MODULES : MODULES.filter((m) => m.key !== 'services');
@@ -128,9 +136,12 @@ const RoleManagementPage = () => {
         )}
 
         {activeModule === 'services' && isAdmin && !isLoading && (
-          <div className="p-5">
-            <ServiceManagementPage />
-          </div>
+          <>
+            <SubTabs tabs={SERVICE_SUB_TABS} activeKey={activeServiceTab} onChange={setActiveServiceTab} label="Service management sections" />
+            <div className="p-5">
+              <ServiceManagementPage tab={activeServiceTab} />
+            </div>
+          </>
         )}
       </div>
     </div>

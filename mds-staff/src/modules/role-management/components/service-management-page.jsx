@@ -2,12 +2,8 @@ import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState } from 'react';
 import ServiceManagement from './service-management';
 import RecordCatalogManagement from './record-catalog-management';
+import { SERVICE_TABS } from './service-tabs';
 
-const tabs = [
-  { id: 'documents', label: 'Document' },
-  { id: 'programs', label: 'Program' },
-  { id: 'catalogs', label: 'Catalog' },
-];
 
 export default function ServiceManagementPage() {
   const [tab, setTab] = useState('documents');

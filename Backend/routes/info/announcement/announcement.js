@@ -101,6 +101,7 @@ router.get("/:id", jwtProtect(""), async (req, res) => {
             an.created_at, an.location, an."viewableUntil"
             FROM "Announcement" an
             WHERE id = $1 AND 
+            an."isActive" = true AND
             ("viewableUntil" IS NULL OR "viewableUntil" > NOW()) AND
             (
               $2 = 'Both'
@@ -259,7 +260,8 @@ router.put("/:id", jwtProtect("medical"), async (req, res) => {
       }
     }
 
-    promotedPubmat = oldPubmat;
+    // An omitted pubmat keeps the current image; null removes it
+    promotedPubmat = pubmat === undefined ? oldPubmat : pubmat || null;
 
     // Promote new pubmat if provided
     if (pubmat && pubmat !== oldPubmat) {
@@ -277,7 +279,7 @@ router.put("/:id", jwtProtect("medical"), async (req, res) => {
       SET
         title = COALESCE($1, title),
         content = COALESCE($2, content),
-        pubmat = COALESCE($3, pubmat),
+        pubmat = $3,
         "isActive" = COALESCE($4, "isActive"),
         location = COALESCE($5, location),
         "viewableUntil" = CASE
@@ -315,9 +317,10 @@ router.put("/:id", jwtProtect("medical"), async (req, res) => {
       } catch (err) {
         await client.query("ROLLBACK");
         logger.error("Failed to delete old pubmat file:", err);
-        // cleanup new pubmat too
-        // The outer old-pubmat condition guarantees a distinct promoted file.
-        await deleteFile("announcement", promotedPubmat);
+        // cleanup new pubmat too, if there is one (none when the image is removed)
+        if (promotedPubmat) {
+          await deleteFile("announcement", promotedPubmat);
+        }
         return res.status(500).json({ error: "FILE_DELETE_ERROR", message: "Failed to delete old pubmat file" });
       }
 
