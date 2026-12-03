@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CalendarDays, ChevronRight, Clock, MessageCircle, Pill, ClipboardList } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, ChevronRight, Clock, ListFilter, MessageCircle, Pill, ClipboardList } from 'lucide-react';
 import { AnnouncementCarousel } from '../anouncement';
 import { fetchPatientDashboardData } from './dashboard-service';
 
@@ -193,6 +193,87 @@ const REQUEST_TABS = [
   { key: 'Record Update', label: 'Record Update' },
 ];
 
+/** Phone-only replacement for the request tabs, so no option is cut off. */
+function RequestDropdown({ options, value, countFor, onChange }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  const current = options.find((o) => o.key === value) || options[0];
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('touchstart', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('touchstart', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const badge = (key, active) => {
+    const count = countFor(key);
+    if (!count) return null;
+    return (
+      <span className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold ${
+        active ? 'bg-primary-500 text-white' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400'
+      }`}>{count}</span>
+    );
+  };
+
+  return (
+    <div ref={rootRef} className="relative shrink-0 sm:hidden">
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`Request type: ${current.label}`}
+        onClick={() => setOpen((v) => !v)}
+        className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-solid bg-white px-2.5 text-xs transition-colors dark:bg-neutral-900 ${
+          open ? 'border-primary-500 ring-2 ring-primary-500/20' : 'border-neutral-300 dark:border-neutral-600'
+        }`}
+      >
+        <ListFilter aria-hidden="true" className="h-4 w-4 shrink-0 text-primary-500" />
+        <span className="font-semibold text-neutral-800 dark:text-neutral-100">{current.label}</span>
+        {badge(current.key, true)}
+        <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-neutral-500 transition-transform dark:text-neutral-400 ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <ul
+          role="listbox"
+          aria-label="Request type"
+          className="absolute right-0 top-full z-30 m-0 mt-2 w-48 list-none space-y-0.5 rounded-xl border border-solid border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+        >
+          {options.map(({ key, label }) => {
+            const selected = key === value;
+            return (
+              <li key={key} role="option" aria-selected={selected}>
+                <button
+                  type="button"
+                  onClick={() => { onChange(key); setOpen(false); }}
+                  className={`flex min-h-[40px] w-full cursor-pointer items-center gap-2 rounded-lg border-0 px-3 text-left text-sm transition-colors ${
+                    selected
+                      ? 'bg-neutral-100 font-semibold text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100'
+                      : 'bg-transparent text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
+                  }`}
+                >
+                  {label}
+                  {badge(key, false)}
+                  <Check aria-hidden="true" className={`ml-auto h-4 w-4 shrink-0 text-primary-500 ${selected ? '' : 'invisible'}`} strokeWidth={3} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+
 const DashboardHome = ({ firstName }) => {
   const navigate = useNavigate();
   const [data, setData] = useState(null);
@@ -289,6 +370,11 @@ const DashboardHome = ({ firstName }) => {
     `contents`, so the cards stack in the order that matters most on a phone:
     upcoming appointment → announcements → requests → chats.
   */
+  // Side cards only appear when they have something to show (skeletons while loading).
+  const showAppointment = loading || upcomingAppts.length > 0;
+  const showChats = loading || activeChats.length > 0;
+  const hasSideColumn = showAppointment || showChats;
+
   return (
     <div className="space-y-4 sm:space-y-5">
 
@@ -311,7 +397,7 @@ const DashboardHome = ({ firstName }) => {
       <div className="flex flex-col gap-4 sm:gap-5 lg:grid lg:grid-cols-3 lg:items-start">
 
         {/* ── Left column ───────────────────────────────────────────────────── */}
-        <div className="contents lg:block lg:col-span-2 lg:space-y-5">
+        <div className={`contents lg:block lg:space-y-5 ${hasSideColumn ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
 
           {/* Announcements */}
           <div className="order-2 lg:order-none">
@@ -319,19 +405,28 @@ const DashboardHome = ({ firstName }) => {
           </div>
 
           {/* Recent requests */}
-          <section id="recent-requests" className={`${CARD} order-3 lg:order-none scroll-mt-4`}>
+          <section id="recent-requests" className={`${CARD} order-3 lg:order-none scroll-mt-4 max-sm:overflow-visible`}>
             <div className={CARD_HEADER}>
               <CardTitle icon={ClipboardList} tone="bg-primary-500">Recent Requests</CardTitle>
-              <span className="text-xs text-neutral-400 dark:text-neutral-500">
+              <span className="hidden sm:inline text-xs text-neutral-400 dark:text-neutral-500">
                 {loading ? '…' : `${filteredRequests.length} item${filteredRequests.length !== 1 ? 's' : ''}`}
               </span>
+              <RequestDropdown
+                options={REQUEST_TABS}
+                value={requestTab}
+                onChange={setRequestTab}
+                countFor={(key) => {
+                  if (loading) return 0;
+                  return key === 'all' ? pendingList.length : pendingList.filter(r => r.type === key).length;
+                }}
+              />
             </div>
 
-            {/* Text tabs; scroll sideways on narrow screens instead of wrapping */}
+            {/* Text tabs on wider screens; phones use the dropdown in the header */}
             <div
               role="tablist"
               aria-label="Request type"
-              className="flex gap-1 overflow-x-auto px-2 border-b border-neutral-200 dark:border-neutral-800 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="hidden sm:flex gap-1 overflow-x-auto px-2 border-b border-neutral-200 dark:border-neutral-800 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {REQUEST_TABS.map(tab => {
                 const count = tab.key === 'all'
@@ -390,9 +485,11 @@ const DashboardHome = ({ firstName }) => {
         </div>
 
         {/* ── Right column ──────────────────────────────────────────────────── */}
+        {hasSideColumn && (
         <div className="contents lg:block lg:space-y-5">
 
           {/* Upcoming appointment */}
+          {showAppointment && (
           <section className={`${CARD} order-1 lg:order-none`}>
             <div className={CARD_HEADER}>
               <CardTitle icon={CalendarDays} tone="bg-blue-600">Upcoming Appointment</CardTitle>
@@ -406,24 +503,14 @@ const DashboardHome = ({ firstName }) => {
                   <SkeletonLine w="w-24" h="h-3" />
                 </div>
               </div>
-            ) : upcomingAppts.length === 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                <p className="m-0 text-sm text-neutral-400 dark:text-neutral-500">No scheduled appointments</p>
-                <Link
-                  to="/appointments"
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-primary-500 px-4 text-xs font-semibold text-white hover:bg-primary-600 active:bg-primary-700 transition-colors"
-                >
-                  <CalendarDays aria-hidden="true" className="w-3.5 h-3.5" />
-                  {appointment ? 'View appointments' : 'Book appointment'}
-                </Link>
-              </div>
             ) : (
               upcomingAppts.map(appt => <AppointmentEntry key={appt.id} appointment={appt} />)
             )}
           </section>
+          )}
 
           {/* Active health chats */}
-          {(loading || activeChats.length > 0) && (
+          {showChats && (
             <section className={`${CARD} order-4 lg:order-none`}>
               <div className={CARD_HEADER}>
                 <CardTitle icon={MessageCircle} tone="bg-purple-600">Active Chats</CardTitle>
@@ -461,6 +548,7 @@ const DashboardHome = ({ firstName }) => {
             </section>
           )}
         </div>
+        )}
       </div>
     </div>
   );

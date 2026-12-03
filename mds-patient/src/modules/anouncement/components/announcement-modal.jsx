@@ -1,4 +1,5 @@
 import React from 'react';
+import { Megaphone, X } from 'lucide-react';
 import AuthenticatedAnnouncementImage from './authenticated-announcement-image';
 import { formatAnnouncementDate, getAnnouncementTimeZone } from '../timezoneUtils';
 
@@ -25,62 +26,57 @@ const AnnouncementModal = ({ announcement, onClose }) => {
       style={{ backgroundColor: 'rgba(0,0,0,0.65)' }}
       onClick={handleBackdropClick}
     >
-      <div className="bg-white dark:bg-neutral-900 rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="announcement-modal-title"
+        className="flex max-h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl dark:bg-neutral-900"
+      >
         {/* Header */}
-        <div className="sticky top-0 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-neutral-800 dark:to-neutral-700 px-6 py-4 border-b border-gray-200 dark:border-neutral-700 flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-gray-800 dark:text-white">
+        <div className="flex shrink-0 items-center gap-3 border-0 border-b border-solid border-neutral-200 px-4 py-3 dark:border-neutral-700 sm:px-5">
+          <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary-500 text-white shadow-sm">
+            <Megaphone className="h-[18px] w-[18px]" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="announcement-modal-title" className="m-0 break-words text-base font-bold leading-tight text-neutral-800 dark:text-neutral-100 sm:text-lg">
               {announcement.label || 'Announcement'}
             </h2>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            <p className="m-0 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
               Posted on {formattedDate}
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-white transition-colors"
+            className="grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-neutral-100 p-0 text-neutral-600 transition-colors hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
             aria-label="Close modal"
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            <X aria-hidden="true" className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="px-6 py-4">
-          <div className="prose dark:prose-invert max-w-none">
-            {announcement.description ? (
-              <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed">
-                {announcement.description}
-              </p>
-            ) : (
-              <p className="text-sm text-gray-500 dark:text-gray-400 italic">
-                No description available
-              </p>
-            )}
-          </div>
-
+        {/* Content: only this part scrolls */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
           {/* Pubmat Image */}
           {announcement.pubmat && (
-            <div className="mt-4">
+            <div className="mb-4 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800">
               <AuthenticatedAnnouncementImage
                 path={`/media/record/announcement/${announcement.pubmat}`}
                 alt={announcement.label || 'Announcement image'}
-                className="w-full max-h-[60vh] object-contain rounded border border-gray-200 dark:border-neutral-700"
+                className="block max-h-[50dvh] w-full object-contain"
               />
             </div>
           )}
-        </div>
 
-        {/* Footer */}
-        <div className="border-t border-gray-200 dark:border-neutral-700 px-6 py-3 bg-gray-50 dark:bg-neutral-800 flex justify-end">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 bg-gray-300 dark:bg-neutral-600 text-gray-800 dark:text-white text-sm font-medium rounded hover:bg-gray-400 dark:hover:bg-neutral-500 transition-colors"
-          >
-            Close
-          </button>
+          {announcement.description ? (
+            <p className="m-0 whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">
+              {announcement.description}
+            </p>
+          ) : (
+            <p className="m-0 text-sm italic text-neutral-500 dark:text-neutral-400">
+              No description available
+            </p>
+          )}
         </div>
       </div>
     </div>

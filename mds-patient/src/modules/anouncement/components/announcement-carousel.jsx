@@ -143,39 +143,37 @@ const AnnouncementCarousel = () => {
               </button>
             </>
           )}
-        </div>
 
-        {/* Text sits below the image so it is always readable */}
-        <div className="border-0 border-t border-solid border-neutral-200 px-4 py-3 dark:border-neutral-700">
-          <div className="flex items-center justify-between gap-3">
-            <div className={`min-w-0 flex-1 ${fade}`}>
-              <h3 className="m-0 line-clamp-1 text-base font-bold leading-tight text-neutral-800 dark:text-neutral-100">
-                {currentAnnouncement.label || 'Announcement'}
-              </h3>
-              <p className="m-0 mt-1 line-clamp-2 text-xs leading-snug text-neutral-500 dark:text-neutral-400 sm:text-sm">
-                {currentAnnouncement.description || ''}
-              </p>
-            </div>
-            <span className="inline-flex min-h-[36px] shrink-0 items-center rounded-full bg-primary-500 px-4 text-xs font-semibold text-white transition-colors group-hover:bg-primary-600">
-              Read more
-            </span>
-          </div>
-
+          {/* Dots sit on the picture; the dark pill keeps them visible on any image */}
           {hasMultiple && (
-            <div className="mt-2.5 flex items-center justify-center gap-1.5">
+            <div className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1.5">
               {announcements.map((_, index) => (
                 <button
                   key={index}
                   type="button"
                   onClick={(e) => handleDotClick(e, index)}
                   className={`h-1.5 cursor-pointer rounded-full border-0 p-0 transition-all duration-300 ${
-                    index === currentIndex ? 'w-5 bg-primary-500' : 'w-1.5 bg-neutral-300 hover:bg-neutral-400 dark:bg-neutral-600'
+                    index === currentIndex ? 'w-5 bg-primary-500' : 'w-1.5 bg-white/70 hover:bg-white'
                   }`}
                   aria-label={`Go to announcement ${index + 1}`}
                 />
               ))}
             </div>
           )}
+        </div>
+
+        {/* Text sits below the image so it is always readable */}
+        <div className="border-0 border-t border-solid border-neutral-200 px-4 py-2.5 dark:border-neutral-700">
+          <div className="flex items-center justify-between gap-3">
+            <div className={`min-w-0 flex-1 ${fade}`}>
+              <h3 className="m-0 line-clamp-1 text-base font-bold leading-tight text-neutral-800 dark:text-neutral-100">
+                {currentAnnouncement.label || 'Announcement'}
+              </h3>
+            </div>
+            <span className="inline-flex min-h-[28px] shrink-0 items-center rounded-full bg-primary-500 px-3 text-[11px] font-semibold text-white transition-colors group-hover:bg-primary-600">
+              Read more
+            </span>
+          </div>
         </div>
       </div>
 
