@@ -6,6 +6,8 @@ import { detectRoleFromHostname } from '@mdsystem/core/utils/role-detection';
 import { formatBatchDisplay } from '../../utils/batch-display-utils';
 import RequestNotificationModal from './components/request-notification-modal';
 import SuccessMessageModal from '../../components/modals/SuccessMessageModal';
+import RequestGuidelines from './components/request-guidelines';
+import { Check, ChevronLeft, ChevronRight, CircleAlert, ClipboardList, History, Inbox, MapPin, PackageCheck, Pill, Send, Sparkles, TriangleAlert, X } from 'lucide-react';
 
 const MedicineRequestPage = () => {
   const { subscribe } = usePatientNotifications();
@@ -622,45 +624,95 @@ const MedicineRequestPage = () => {
     }
   };
 
+  const totalPages = Math.ceil(requests.length / itemsPerPage);
+  const pageRequests = requests.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const pillBtn = 'cursor-pointer rounded-full px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+  const linkBtn = 'max-w-full cursor-pointer truncate bg-transparent p-0 text-left text-sm font-medium text-primary-700 hover:underline dark:text-primary-400';
+
+  const spinner = (cls = 'h-6 w-6') => (
+    <svg className={`animate-spin ${cls}`} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+    </svg>
+  );
+
+  // Pop-up used for staff notes and the full purpose text
+  const renderTextModal = (title, text, onClose) => (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h3 className="m-0 text-lg font-bold text-neutral-800 dark:text-neutral-100">{title}</h3>
+          <button type="button" aria-label="Close" onClick={onClose} className="grid h-8 w-8 cursor-pointer place-items-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-200">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="mb-4 max-h-[300px] overflow-y-auto rounded-xl bg-neutral-100/70 p-4 dark:bg-neutral-800/60">
+          <p className="m-0 whitespace-pre-wrap break-words text-sm text-neutral-700 dark:text-neutral-200">{text}</p>
+        </div>
+        <button type="button" onClick={onClose} className={`${pillBtn} w-full bg-primary-500 text-neutral-800 hover:bg-primary-600`}>Close</button>
+      </div>
+    </div>
+  );
+
+  const purposeCell = (request) => (request.purpose && request.purpose.length > 30 ? (
+    <button type="button" onClick={() => setSelectedPurpose(request.purpose)} className={linkBtn} title={request.purpose}>
+      {request.purpose.substring(0, 30)}...
+    </button>
+  ) : (
+    <span className="text-sm text-neutral-800 dark:text-neutral-100">{request.purpose || '—'}</span>
+  ));
+
+  const notesCell = (request) => (request.notes && (request.status === 'Approved' || request.status === 'Rejected') ? (
+    <button type="button" onClick={() => setSelectedNotes(request.notes)} className={linkBtn} title={request.notes}>
+      {request.notes.length > 30 ? `${request.notes.substring(0, 30)}...` : request.notes}
+    </button>
+  ) : (
+    <span className="text-sm text-neutral-400 dark:text-neutral-600">—</span>
+  ));
+
+  const optionCard = (selected) => (selected
+    ? 'border-primary-400 bg-primary-50 dark:border-primary-500/60 dark:bg-primary-500/10'
+    : 'border-neutral-200 bg-white hover:border-primary-300 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-primary-500/50');
+
   return (
-    <div className="max-w-6xl mx-auto px-4 py-6">
+    <div className="space-y-4 sm:space-y-5">
 
       {/* Request Notification Modal */}
       <RequestNotificationModal request={notificationRequest} onDismiss={handleDismissNotification} batches={availableMedicines} />
 
       {/* Cancel-and-Resubmit Confirmation Modal */}
       {showCancelConfirm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-neutral-900 rounded-xl shadow-2xl max-w-md w-full p-6">
-            <div className="flex items-start gap-4 mb-4">
-              <div className="flex-shrink-0 w-10 h-10 rounded-full bg-yellow-100 dark:bg-yellow-900/40 flex items-center justify-center">
-                <svg className="w-5 h-5 text-yellow-600 dark:text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                </svg>
-              </div>
-              <div>
-                <h3 className="text-base font-semibold text-neutral-900 dark:text-white">You have a pending request</h3>
-                <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1">
-                  You already have a <span className="font-semibold text-yellow-600 dark:text-yellow-400">pending medicine request</span> that has not been processed yet.
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div role="dialog" aria-modal="true" aria-labelledby="pending-request-title" className="w-full max-w-md rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+            <div className="mb-4 flex items-start gap-3">
+              <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500 text-white">
+                <TriangleAlert className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <h3 id="pending-request-title" className="m-0 text-base font-bold text-neutral-800 dark:text-neutral-100">You have a pending request</h3>
+                <p className="m-0 mt-1 text-sm text-neutral-600 dark:text-neutral-300">
+                  You already have a <span className="font-semibold text-amber-700 dark:text-amber-400">pending medicine request</span> that has not been processed yet.
                 </p>
-                <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-2">
+                <p className="m-0 mt-2 text-sm text-neutral-600 dark:text-neutral-300">
                   Would you like to <span className="font-semibold text-red-600 dark:text-red-400">cancel the existing request</span> and submit this new one instead?
                 </p>
-                <p className="text-xs text-neutral-500 dark:text-neutral-500 mt-2">
+                <p className="m-0 mt-2 text-xs text-neutral-500 dark:text-neutral-400">
                   Note: If cancellation fails, please contact clinic staff directly.
                 </p>
               </div>
             </div>
-            <div className="flex gap-3 justify-end mt-6">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
+                type="button"
                 onClick={() => { setShowCancelConfirm(false); setPendingSubmitPayload(null); }}
-                className="px-4 py-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-lg transition-colors"
+                className={`${pillBtn} bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700`}
               >
                 Keep Old Request
               </button>
               <button
+                type="button"
                 onClick={cancelPendingAndResubmit}
-                className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors"
+                className={`${pillBtn} bg-red-600 text-white hover:bg-red-700`}
               >
                 Cancel Old &amp; Submit New
               </button>
@@ -671,345 +723,298 @@ const MedicineRequestPage = () => {
 
       {/* Show loading while fetching user info */}
       {isLoadingUser ? (
-        <div className="text-center py-12">
-          <svg className="animate-spin h-8 w-8 mx-auto mb-4 text-primary-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-          </svg>
-          <p className="text-neutral-600 dark:text-neutral-400">Loading your profile...</p>
+        <div className="py-12 text-center text-neutral-500 dark:text-neutral-400">
+          <span className="mx-auto mb-4 block w-fit text-primary-500">{spinner('h-8 w-8')}</span>
+          <p className="m-0 text-neutral-600 dark:text-neutral-400">Loading your profile...</p>
         </div>
       ) : (
         <>
-      {/* Header Banner */}
-      <div className="rounded-2xl p-6 mb-6 bg-primary-500">
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-12 rounded-xl bg-white/25 flex items-center justify-center flex-shrink-0">
-            <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
-            </svg>
+      {/* Header Banner (same style as Appointment and Record Update) */}
+      <header className="relative overflow-hidden rounded-2xl bg-primary-500 px-5 py-5 sm:px-7 sm:py-6">
+        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
+        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
+        <div className="relative flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+              <Sparkles aria-hidden="true" className="h-3 w-3" />
+              Clinic pharmacy
+            </p>
+            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Medicine Request</h1>
+            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Request medicines from the clinic</p>
           </div>
-          <div>
-            <h1 className="text-3xl font-heading font-bold text-white" style={{ margin: 0 }}>Medicine Request</h1>
-            <p className="text-white/80 text-sm mt-1" style={{ margin: 0 }}>Request medicines from the clinic</p>
+          <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
+            <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-green-500 shadow-md"><Pill className="h-6 w-6" /></span>
+            <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-primary-600 shadow-md"><ClipboardList className="h-8 w-8" /></span>
+            <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><PackageCheck className="h-6 w-6" /></span>
           </div>
         </div>
-      </div>
+      </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3 lg:items-start">
         {/* Request Form */}
-        <div className="lg:col-span-2">
-          <div className="bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-stone-200 dark:border-neutral-700 p-6">
-            <h2 className="text-xl font-semibold text-secondary-900 dark:text-white mb-6" style={{ margin: 0 }}>
-              New Medicine Request
-            </h2>
+        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6 lg:col-span-2">
+          <div className="mb-4 flex items-center gap-3 sm:mb-5">
+            <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-600 text-white shadow-sm">
+              <Pill className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="m-0 text-lg font-bold leading-tight text-neutral-800 dark:text-neutral-100 sm:text-xl">New Medicine Request</h2>
+              <p className="m-0 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400 sm:text-sm">Tell us how you feel and pick up to 2 medicines</p>
+            </div>
+          </div>
 
-            {/* Error Message */}
-            {errorMessage && (
-              <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
-                <p className="text-sm text-red-800 dark:text-red-200 mb-0">{errorMessage}</p>
-              </div>
-            )}
+          {/* Error Message */}
+          {errorMessage && (
+            <div role="alert" className="mb-4 flex items-start gap-2.5 rounded-xl border border-solid border-red-300 bg-red-50 px-3 py-2.5 dark:border-red-700/60 dark:bg-red-950/40">
+              <CircleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+              <p className="m-0 text-sm text-red-800 dark:text-red-200">{errorMessage}</p>
+            </div>
+          )}
 
-            {/* Success Modal */}
-            <SuccessMessageModal
-              isOpen={showSuccessModal}
-              onClose={() => setShowSuccessModal(false)}
-              title={successModalData.title}
-              message={successModalData.message}
-              autoCloseDuration={3000}
-            />
+          {/* Success Modal */}
+          <SuccessMessageModal
+            isOpen={showSuccessModal}
+            onClose={() => setShowSuccessModal(false)}
+            title={successModalData.title}
+            message={successModalData.message}
+            autoCloseDuration={3000}
+          />
 
-            <form onSubmit={handleSubmit} className="space-y-6">
-              {/* Purpose */}
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Purpose */}
+            <div>
+              <label htmlFor="medicine-purpose" className="mb-1.5 flex flex-wrap items-baseline gap-x-1.5 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+                <span>Medical Condition / Purpose<span className="ml-0.5 text-red-500">*</span></span>
+                <span className="text-xs font-normal text-neutral-400">({formData.purpose.length}/250)</span>
+              </label>
+              <textarea
+                id="medicine-purpose"
+                required
+                maxLength={250}
+                value={formData.purpose}
+                onChange={(e) => setFormData({ ...formData, purpose: e.target.value.slice(0, 250) })}
+                rows="2"
+                placeholder="E.g., Headache, Fever, Cold symptoms, etc."
+                className="w-full resize-none rounded-xl border border-solid border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-800 placeholder-neutral-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/40 dark:border-neutral-600 dark:bg-neutral-800 dark:text-white dark:placeholder-neutral-500"
+              />
+            </div>
+
+            {/* Location */}
+            {emailPrefix === 'q' ? (
+              // QuezonCity user: auto-assigned, no choice
               <div>
-                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-2">
-                  Medical Condition / Purpose * <span className="text-xs text-neutral-500">({formData.purpose.length}/250)</span>
-                </label>
-                <textarea
-                  required
-                  maxLength={250}
-                  value={formData.purpose}
-                  onChange={(e) => setFormData({ ...formData, purpose: e.target.value.slice(0, 250) })}
-                  rows="2"
-                  placeholder="E.g., Headache, Fever, Cold symptoms, etc."
-                  className="w-full px-4 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg 
-                           bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white
-                           focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                />
-              </div>
-
-              {/* Location */}
-              {emailPrefix === 'q' ? (
-                // QuezonCity user: auto-assigned, no choice
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-2">
-                    Branch / Location
-                  </label>
-                  <div className="px-4 py-3 bg-neutral-100 dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-600 rounded-lg">
-                    <p className="text-sm font-medium text-neutral-900 dark:text-white">QuezonCity</p>
-                    <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Automatically assigned based on your profile</p>
+                <p className="m-0 mb-1.5 text-sm font-semibold text-neutral-700 dark:text-neutral-300">Branch / Location</p>
+                <div className="flex items-center gap-3 rounded-xl bg-neutral-100/70 px-3 py-2.5 dark:bg-neutral-800/60">
+                  <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white text-primary-600 dark:bg-neutral-900 dark:text-primary-400"><MapPin className="h-4 w-4" /></span>
+                  <div className="min-w-0">
+                    <p className="m-0 text-sm font-semibold text-neutral-800 dark:text-white">QuezonCity</p>
+                    <p className="m-0 text-xs text-neutral-500 dark:text-neutral-400">Automatically assigned based on your profile</p>
                   </div>
                 </div>
-              ) : emailPrefix === 'm' ? (
-                // Makati user: choose between Arlegui or Casal
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-2">
-                    Location / Branch *
-                  </label>
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                    {allowedLocations.map(loc => (
-                      <label key={loc} className="flex items-center space-x-2 cursor-pointer">
+              </div>
+            ) : emailPrefix === 'm' ? (
+              // Makati user: choose between Arlegui or Casal
+              <fieldset className="m-0 border-0 p-0">
+                <legend className="mb-1.5 p-0 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+                  Location / Branch<span className="ml-0.5 text-red-500">*</span>
+                </legend>
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                  {allowedLocations.map(loc => {
+                    const checked = formData.location === loc;
+                    return (
+                      <label key={loc} className={`relative flex cursor-pointer items-center gap-2.5 rounded-xl border border-solid px-3 py-2.5 transition-colors sm:min-w-[9rem] ${optionCard(checked)}`}>
                         <input
                           required
                           type="radio"
                           name="location"
                           value={loc}
-                          checked={formData.location === loc}
+                          checked={checked}
                           onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                          className="w-4 h-4 text-primary-600"
+                          className="peer sr-only"
                         />
-                        <span className="text-sm text-neutral-700 dark:text-neutral-300">{loc}</span>
+                        <span aria-hidden="true" className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border-2 border-solid peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-1 ${checked ? 'border-primary-500 bg-primary-500' : 'border-neutral-300 bg-white dark:border-neutral-600 dark:bg-neutral-800'}`}>
+                          {checked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+                        </span>
+                        <MapPin aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-400" />
+                        <span className="text-sm font-medium text-neutral-800 dark:text-neutral-100">{loc}</span>
                       </label>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
-              ) : null}
+              </fieldset>
+            ) : null}
 
+            {/* Medicine Selection */}
+            <div>
+              <p className="m-0 mb-1.5 flex flex-wrap items-baseline gap-x-1.5 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+                <span>Select Medicines<span className="ml-0.5 text-red-500">*</span></span>
+                <span className="text-xs font-normal text-neutral-400">(Maximum 2 · {formData.items.length}/2 selected)</span>
+                {isLoadingMedicines && <span className="text-xs font-normal text-neutral-500">(Loading...)</span>}
+              </p>
 
+              {isLoadingMedicines ? (
+                <div className="flex flex-col items-center gap-2 rounded-xl bg-neutral-100/70 p-8 text-sm text-neutral-500 dark:bg-neutral-800/60 dark:text-neutral-400">
+                  {spinner()}
+                  Loading available medicines...
+                </div>
+              ) : Object.keys(groupedMedicines).length === 0 ? (
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-neutral-300 px-4 py-8 text-center dark:border-neutral-700">
+                  <span aria-hidden="true" className="grid h-12 w-12 place-items-center rounded-2xl bg-neutral-100 text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500"><Pill className="h-6 w-6" /></span>
+                  <p className="m-0 text-sm text-neutral-500 dark:text-neutral-400">No medicines available at this time. Please try again later.</p>
+                </div>
+              ) : (
+                <div className="grid max-h-[28rem] grid-cols-1 items-start gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
+                  {Object.values(groupedMedicines).map((medicineGroup) => {
+                    const itemCode = medicineGroup.item_code;
+                    const isSelected = formData.items.some(item => item.itemCode === itemCode);
+                    const selectedCount = formData.items.length;
+                    const canSelect = isSelected || selectedCount < 2;
+                    const sortedBatches = canViewBatchDetails
+                      ? [...(medicineGroup.batches || [])].sort((a, b) => {
+                        const dateA = new Date(a.expiryDate || '2099-12-31').getTime();
+                        const dateB = new Date(b.expiryDate || '2099-12-31').getTime();
+                        return dateA - dateB;
+                      })
+                      : [];
 
-              {/* Medicine Selection */}
-              <div>
-                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-3">
-                  Select Medicines (Maximum 2) * {isLoadingMedicines && <span className="text-xs text-neutral-500">(Loading...)</span>}
-                </label>
-                
-                {isLoadingMedicines ? (
-                  <div className="p-8 text-center text-neutral-500">
-                    <svg className="animate-spin h-6 w-6 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    Loading available medicines...
-                  </div>
-                ) : Object.keys(groupedMedicines).length === 0 ? (
-                  <div className="p-6 text-center text-neutral-500 border border-neutral-200 dark:border-neutral-700 rounded-lg">
-                    No medicines available at this time. Please try again later.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-96 overflow-y-auto p-4 border border-neutral-200 dark:border-neutral-700 rounded-lg">
-                    {Object.values(groupedMedicines).map((medicineGroup) => {
-                      const itemCode = medicineGroup.item_code;
-                      const isSelected = formData.items.some(item => item.itemCode === itemCode);
-                      const selectedCount = formData.items.length;
-                      const canSelect = isSelected || selectedCount < 2;
-                      const sortedBatches = canViewBatchDetails
-                        ? [...(medicineGroup.batches || [])].sort((a, b) => {
-                          const dateA = new Date(a.expiryDate || '2099-12-31').getTime();
-                          const dateB = new Date(b.expiryDate || '2099-12-31').getTime();
-                          return dateA - dateB;
-                        })
-                        : [];
-                      
-                      return (
-                        <div key={itemCode} className="border border-neutral-200 dark:border-neutral-700 rounded-lg p-3 space-y-2 hover:border-neutral-300 dark:hover:border-neutral-600 transition-colors">
-                          <label className="flex items-start space-x-2 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              disabled={!canSelect}
-                              onChange={() => {
-                                if (isSelected) {
-                                  handleMedicineToggle(itemCode, medicineGroup);
-                                } else if (canSelect) {
-                                  handleMedicineToggle(itemCode, medicineGroup);
-                                }
-                              }}
-                              className="w-4 h-4 text-primary-600 border-neutral-300 rounded focus:ring-primary-500 mt-0.5 flex-shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
-                            />
-                            <div className="text-sm text-neutral-700 dark:text-neutral-300 flex-1">
-                              <div className="font-semibold text-neutral-800 dark:text-white">{medicineGroup.item_name}</div>
-                              {!canSelect && !isSelected && (
-                                <div className="text-xs text-red-600 dark:text-red-400 mt-0.5">Maximum 2 medicines reached</div>
-                              )}
-                            </div>
-                          </label>
+                    return (
+                      <div key={itemCode} className={`rounded-xl border border-solid px-3 py-2.5 transition-colors ${canSelect ? optionCard(isSelected) : 'border-neutral-200 bg-neutral-50 opacity-60 dark:border-neutral-800 dark:bg-neutral-900'}`}>
+                        <label className={`relative flex items-start gap-2.5 ${canSelect ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            disabled={!canSelect}
+                            onChange={() => {
+                              if (isSelected) {
+                                handleMedicineToggle(itemCode, medicineGroup);
+                              } else if (canSelect) {
+                                handleMedicineToggle(itemCode, medicineGroup);
+                              }
+                            }}
+                            className="peer sr-only"
+                          />
+                          <span aria-hidden="true" className={`mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md border-2 border-solid peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-1 ${isSelected ? 'border-primary-500 bg-primary-500 text-white' : 'border-neutral-300 bg-white dark:border-neutral-600 dark:bg-neutral-800'}`}>
+                            {isSelected && <Check className="h-3 w-3" strokeWidth={3.5} />}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-sm font-semibold text-neutral-800 dark:text-white">{medicineGroup.item_name}</span>
+                            {!canSelect && !isSelected && (
+                              <span className="mt-0.5 block text-xs text-red-600 dark:text-red-400">Maximum 2 medicines reached</span>
+                            )}
+                          </span>
+                        </label>
 
-                          {canViewBatchDetails && (
-                            <div className="text-xs text-neutral-500 dark:text-neutral-400 space-y-0.5 border-t border-neutral-200 dark:border-neutral-700 pt-2 mt-2">
-                              <div className="font-medium text-[10px] uppercase tracking-wider text-neutral-600 dark:text-neutral-500">Available Batches:</div>
-                              {sortedBatches.length > 0 ? (
-                                <ul className="space-y-0.5">
-                                  {sortedBatches.map((batch, idx) => (
-                                    <li key={batch.id} className="text-[11px] text-neutral-600 dark:text-neutral-400 flex items-start gap-1.5">
-                                      <span className="flex-shrink-0">
-                                        {idx === 0 && sortedBatches.length > 1 ? (
-                                          <span title="First to be dispensed (FEFO)" className="px-1 py-0.5 bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-300 rounded text-[9px] font-bold leading-none">FEFO</span>
-                                        ) : idx === 0 && sortedBatches.length === 1 ? (
-                                          <span className="text-neutral-400 dark:text-neutral-600">•</span>
-                                        ) : (
-                                          <span className="text-neutral-400 dark:text-neutral-600">•</span>
-                                        )}
-                                      </span>
-                                      <span className="flex-1">{formatBatchDisplay(batch, { compact: true, showUnit: false })}</span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              ) : (
-                                <div className="text-neutral-400 dark:text-neutral-600 text-[10px]">No batches available</div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Selected Medicines Summary */}
-              {formData.items.length > 0 && (
-                <div className="p-4 bg-primary-50 dark:bg-primary-900/10 border border-primary-200 dark:border-primary-800 rounded-lg">
-                  <h3 className="text-sm font-semibold text-primary-900 dark:text-primary-100 mb-2">Selected Medicines ({formData.items.length}/2)</h3>
-                  <ul className="space-y-1 text-sm text-primary-700 dark:text-primary-300">
-                    {formData.items.map((item) => (
-                      <li key={item.itemCode}>• {getMedicineDisplayText(item.itemCode)}</li>
-                    ))}
-                  </ul>
+                        {canViewBatchDetails && (
+                          <div className="mt-2 space-y-0.5 border-t border-solid border-neutral-200 pt-2 text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
+                            <div className="text-[10px] font-medium uppercase tracking-wider text-neutral-600 dark:text-neutral-500">Available Batches:</div>
+                            {sortedBatches.length > 0 ? (
+                              <ul className="m-0 list-none space-y-0.5 p-0">
+                                {sortedBatches.map((batch, idx) => (
+                                  <li key={batch.id} className="flex items-start gap-1.5 text-[11px] text-neutral-600 dark:text-neutral-400">
+                                    <span className="flex-shrink-0">
+                                      {idx === 0 && sortedBatches.length > 1 ? (
+                                        <span title="First to be dispensed (FEFO)" className="rounded bg-success-100 px-1 py-0.5 text-[9px] font-bold leading-none text-success-700 dark:bg-success-900/30 dark:text-success-300">FEFO</span>
+                                      ) : (
+                                        <span className="text-neutral-400 dark:text-neutral-600">•</span>
+                                      )}
+                                    </span>
+                                    <span className="flex-1">{formatBatchDisplay(batch, { compact: true, showUnit: false })}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <div className="text-[10px] text-neutral-400 dark:text-neutral-600">No batches available</div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
+            </div>
 
-              {/* Submit Button */}
+            {/* Selected Medicines Summary */}
+            {formData.items.length > 0 && (
+              <div className="rounded-xl border border-solid border-primary-200 bg-primary-50 px-3 py-2.5 dark:border-primary-500/30 dark:bg-primary-500/10">
+                <p className="m-0 mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-600 dark:text-neutral-300">Selected Medicines ({formData.items.length}/2)</p>
+                <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+                  {formData.items.map((item) => (
+                    <li key={item.itemCode} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-neutral-800 shadow-sm dark:bg-neutral-800 dark:text-neutral-100">
+                      <Pill aria-hidden="true" className="h-3.5 w-3.5 text-green-600 dark:text-green-400" />
+                      {getMedicineDisplayText(item.itemCode)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Submit Button */}
+            <div className="flex justify-end border-t border-solid border-neutral-100 pt-4 dark:border-neutral-800">
               <button
                 type="submit"
                 disabled={isSubmitting || formData.items.length === 0}
-                className="w-full px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-lg 
-                         transition-all shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed
-                         flex items-center justify-center space-x-2"
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary-500 px-6 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 {isSubmitting ? (
                   <>
-                    <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
+                    {spinner('h-4 w-4')}
                     <span>Submitting...</span>
                   </>
                 ) : (
-                  <span>Submit Medicine Request</span>
+                  <>
+                    <Send aria-hidden="true" className="h-4 w-4" />
+                    <span>Submit Medicine Request</span>
+                  </>
                 )}
               </button>
-            </form>
-          </div>
-        </div>
+            </div>
+          </form>
+        </section>
 
         {/* Info Card */}
-        <div>
-          <div className="bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-lg p-6">
-            <h3 className="text-lg font-semibold text-primary-900 dark:text-primary-100 mb-4" style={{ margin: 0 }}>
-              Request Guidelines
-            </h3>
-            <ul className="space-y-3 text-sm text-primary-700 dark:text-primary-300">
-              <li className="flex items-start space-x-2">
-                <svg className="w-5 h-5 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                </svg>
-                <span>You can request a maximum of 2 different medicines per request</span>
-              </li>
-
-              <li className="flex items-start space-x-2">
-                <svg className="w-5 h-5 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                </svg>
-                <span>Requests must be approved by medical staff before dispensing</span>
-              </li>
-              <li className="flex items-start space-x-2">
-                <svg className="w-5 h-5 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                </svg>
-                <span>You can only have one pending request at a time</span>
-              </li>
-              <li className="flex items-start space-x-2">
-                <svg className="w-5 h-5 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                </svg>
-                <span>Bring your ID when claiming approved medicines</span>
-              </li>
-              <li className="flex items-start space-x-2">
-                <svg className="w-5 h-5 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                </svg>
-                <span>Processing time is typically 1-2 business days</span>
-              </li>
-            </ul>
-          </div>
-        </div>
+        <RequestGuidelines />
       </div>
 
       {/* Request History */}
-      <div className="mt-8 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-stone-200 dark:border-neutral-700 p-6">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-1 h-6 rounded-full bg-primary-500"></div>
-          <h2 className="text-xl font-semibold text-secondary-900 dark:text-white" style={{ margin: 0 }}>
-            Request History
-          </h2>
+      <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+        <div className="mb-4 flex items-center gap-3">
+          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-600 text-white shadow-sm">
+            <History className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="m-0 text-lg font-bold leading-tight text-neutral-800 dark:text-neutral-100 sm:text-xl">Request History</h2>
+            <p className="m-0 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400 sm:text-sm">Your past medicine requests and their status</p>
+          </div>
+          {requests.length > 0 && <span className="shrink-0 rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">{requests.length}</span>}
         </div>
 
         {isLoadingHistory ? (
-          <div className="p-8 text-center text-neutral-500">
-            <svg className="animate-spin h-6 w-6 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-            </svg>
+          <div className="flex flex-col items-center gap-2 p-8 text-sm text-neutral-500 dark:text-neutral-400">
+            {spinner()}
             Loading request history...
           </div>
         ) : requests.length > 0 ? (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full">
+            {/* Desktop: table */}
+            <div className="hidden overflow-x-auto rounded-xl border border-solid border-neutral-200 dark:border-neutral-700 md:block">
+              <table className="w-full border-collapse">
                 <thead>
-                  <tr className="border-b border-neutral-200 dark:border-neutral-700">
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-neutral-700 dark:text-neutral-300">Date</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-neutral-700 dark:text-neutral-300">Purpose</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-neutral-700 dark:text-neutral-300">Items</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-neutral-700 dark:text-neutral-300">Notes</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-neutral-700 dark:text-neutral-300">Status</th>
+                  <tr className="bg-neutral-50 dark:bg-neutral-800/60">
+                    {['Date', 'Purpose', 'Items', 'Notes', 'Status'].map((label) => (
+                      <th key={label} className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">{label}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {requests.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((request) => (
-                    <tr key={request.id} className="border-b border-neutral-100 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800/50">
-                      <td className="py-3 px-4 text-sm text-neutral-900 dark:text-white">{formatDate(request.created_at ?? request.createdAt ?? request.requestDate)}</td>
-                      <td className="py-3 px-4">
-                        {request.purpose && request.purpose.length > 30 ? (
-                          <button
-                            onClick={() => setSelectedPurpose(request.purpose)}
-                            className="text-sm text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 truncate max-w-[200px] hover:underline"
-                            title={request.purpose}
-                          >
-                            {request.purpose.substring(0, 30)}...
-                          </button>
-                        ) : (
-                          <span className="text-sm text-neutral-900 dark:text-white">{request.purpose || '—'}</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-sm text-neutral-900 dark:text-white">
-                        {resolveMedicineNamesForRequest(request.items)}
-                      </td>
-                      <td className="py-3 px-4">
-                        {request.notes && (request.status === 'Approved' || request.status === 'Rejected') ? (
-                          <button
-                            onClick={() => setSelectedNotes(request.notes)}
-                            className="text-sm text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 truncate max-w-[150px] hover:underline"
-                            title={request.notes}
-                          >
-                            {request.notes.length > 30 ? `${request.notes.substring(0, 30)}...` : request.notes}
-                          </button>
-                        ) : (
-                          <span className="text-sm text-neutral-400 dark:text-neutral-600">—</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(request.status)}`}>
+                  {pageRequests.map((request) => (
+                    <tr key={request.id} className="border-t border-solid border-neutral-100 transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/50">
+                      <td className="whitespace-nowrap px-4 py-3 text-sm text-neutral-800 dark:text-neutral-100">{formatDate(request.created_at ?? request.createdAt ?? request.requestDate)}</td>
+                      <td className="max-w-[220px] px-4 py-3">{purposeCell(request)}</td>
+                      <td className="px-4 py-3 text-sm text-neutral-800 dark:text-neutral-100">{resolveMedicineNamesForRequest(request.items)}</td>
+                      <td className="max-w-[180px] px-4 py-3">{notesCell(request)}</td>
+                      <td className="px-4 py-3">
+                        <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${getStatusColor(request.status)}`}>
                           {request.status}
                         </span>
                       </td>
@@ -1019,108 +1024,75 @@ const MedicineRequestPage = () => {
               </table>
             </div>
 
+            {/* Phones: cards */}
+            <ul className="m-0 list-none space-y-2 p-0 md:hidden">
+              {pageRequests.map((request) => (
+                <li key={request.id} className="rounded-xl border border-solid border-neutral-200 px-3 py-2.5 dark:border-neutral-700">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-neutral-500 dark:text-neutral-400">{formatDate(request.created_at ?? request.createdAt ?? request.requestDate)}</span>
+                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusColor(request.status)}`}>{request.status}</span>
+                  </div>
+                  <p className="m-0 mt-1 text-sm font-semibold text-neutral-800 dark:text-neutral-100">{resolveMedicineNamesForRequest(request.items)}</p>
+                  <div className="mt-1.5 space-y-1">
+                    <div className="flex min-w-0 items-baseline gap-2"><span className="w-14 shrink-0 text-xs text-neutral-500 dark:text-neutral-400">Purpose</span><span className="min-w-0">{purposeCell(request)}</span></div>
+                    <div className="flex min-w-0 items-baseline gap-2"><span className="w-14 shrink-0 text-xs text-neutral-500 dark:text-neutral-400">Notes</span><span className="min-w-0">{notesCell(request)}</span></div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
             {/* Pagination */}
-            {Math.ceil(requests.length / itemsPerPage) > 1 && (
-              <div className="mt-4 flex items-center justify-center gap-2">
+            {totalPages > 1 && (
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
                 <button
+                  type="button"
+                  aria-label="Previous page"
                   onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
                   disabled={currentPage === 1}
-                  className="px-3 py-1.5 text-xs font-medium border border-neutral-300 dark:border-neutral-600 rounded-md disabled:opacity-50 disabled:cursor-not-allowed hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+                  className="grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-neutral-100 text-neutral-600 transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
                 >
-                  Previous
+                  <ChevronLeft className="h-4 w-4" />
                 </button>
-                {Array.from({ length: Math.ceil(requests.length / itemsPerPage) }, (_, i) => (
+                {Array.from({ length: totalPages }, (_, i) => (
                   <button
                     key={i + 1}
+                    type="button"
+                    aria-current={currentPage === i + 1 ? 'page' : undefined}
                     onClick={() => setCurrentPage(i + 1)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                    className={`grid h-9 min-w-[2.25rem] cursor-pointer place-items-center rounded-full px-2 text-sm font-semibold transition-colors ${
                       currentPage === i + 1
                         ? 'bg-primary-500 text-white'
-                        : 'border border-neutral-300 dark:border-neutral-600 hover:bg-neutral-50 dark:hover:bg-neutral-700'
+                        : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700'
                     }`}
                   >
                     {i + 1}
                   </button>
                 ))}
                 <button
-                  onClick={() => setCurrentPage(prev => Math.min(Math.ceil(requests.length / itemsPerPage), prev + 1))}
-                  disabled={currentPage === Math.ceil(requests.length / itemsPerPage)}
-                  className="px-3 py-1.5 text-xs font-medium border border-neutral-300 dark:border-neutral-600 rounded-md disabled:opacity-50 disabled:cursor-not-allowed hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+                  type="button"
+                  aria-label="Next page"
+                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                  disabled={currentPage === totalPages}
+                  className="grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-neutral-100 text-neutral-600 transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
                 >
-                  Next
+                  <ChevronRight className="h-4 w-4" />
                 </button>
               </div>
             )}
           </>
         ) : (
-          <div className="text-center py-12">
-            <svg className="mx-auto h-12 w-12 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-            </svg>
-            <p className="mt-4 text-neutral-600 dark:text-neutral-400">No medicine requests yet. Submit your first request above!</p>
+          <div className="flex flex-col items-center gap-3 py-10 text-center">
+            <span aria-hidden="true" className="grid h-14 w-14 place-items-center rounded-2xl bg-neutral-100 text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500"><Inbox className="h-7 w-7" /></span>
+            <p className="m-0 text-sm text-neutral-600 dark:text-neutral-400">No medicine requests yet. Submit your first request above!</p>
           </div>
         )}
-      </div>
+      </section>
 
       {/* Staff Notes Modal */}
-      {selectedNotes && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-xl max-w-md w-full p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-secondary-900 dark:text-white">Staff Notes</h3>
-              <button
-                onClick={() => setSelectedNotes(null)}
-                className="p-1 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors"
-              >
-                <svg className="w-5 h-5 text-neutral-500 dark:text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-            <div className="bg-neutral-50 dark:bg-neutral-700/50 rounded-lg p-4 mb-4 max-h-[300px] overflow-y-auto">
-              <p className="text-sm text-secondary-700 dark:text-neutral-300 whitespace-pre-wrap break-words">
-                {selectedNotes}
-              </p>
-            </div>
-            <button
-              onClick={() => setSelectedNotes(null)}
-              className="w-full px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors text-sm font-medium"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
+      {selectedNotes && renderTextModal('Staff Notes', selectedNotes, () => setSelectedNotes(null))}
 
       {/* Purpose Modal */}
-      {selectedPurpose && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-xl max-w-md w-full p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-secondary-900 dark:text-white">Medical Condition / Purpose</h3>
-              <button
-                onClick={() => setSelectedPurpose(null)}
-                className="p-1 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors"
-              >
-                <svg className="w-5 h-5 text-neutral-500 dark:text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-            <div className="bg-neutral-50 dark:bg-neutral-700/50 rounded-lg p-4 mb-4 max-h-[300px] overflow-y-auto">
-              <p className="text-sm text-secondary-700 dark:text-neutral-300 whitespace-pre-wrap break-words">
-                {selectedPurpose}
-              </p>
-            </div>
-            <button
-              onClick={() => setSelectedPurpose(null)}
-              className="w-full px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors text-sm font-medium"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
+      {selectedPurpose && renderTextModal('Medical Condition / Purpose', selectedPurpose, () => setSelectedPurpose(null))}
         </>
       )}
     </div>
