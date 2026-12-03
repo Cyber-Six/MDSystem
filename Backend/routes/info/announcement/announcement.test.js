@@ -17,6 +17,12 @@ const client = (responses) => ({ query: jest.fn(async (sql) => /^\s*(SELECT|UPDA
 
 beforeEach(() => { jest.clearAllMocks(); db.connect.mockResolvedValue(client([])); db.getUserBranch.mockResolvedValue('Manila'); permit.isMedicalPermitted.mockResolvedValue({ permitted: true }); permit.isMedicalPermittedLocationBased.mockResolvedValue(true); permit.getStaffBranch.mockResolvedValue('Manila'); });
 
+test('single announcement read excludes deactivated announcements', async () => {
+  db.query.mockResolvedValueOnce({ rows: [] }); const response = res(); await route('get', '/:id')({ params: { id: '4' }, user: { id: 3 } }, response);
+  expect(db.query.mock.calls[0][0]).toMatch(/WHERE id = \$1 AND\s+an\."isActive" = true AND/);
+  expect(response.status).toHaveBeenCalledWith(404);
+});
+
 test('patient reads are branch-scoped, return empty/not-found states, and map database errors', async () => {
   db.query.mockResolvedValueOnce({ rows: [] }); let response = res(); await route('get', '/')({ user: { id: 3 } }, response);
   expect(db.query.mock.calls[0][1]).toEqual(['Manila']); expect(response.json).toHaveBeenCalledWith({ success: true, data: [] });
@@ -79,6 +85,32 @@ test('update rolls back missing/unauthorized records and commits successful edit
   expect(missing.query).toHaveBeenLastCalledWith('ROLLBACK'); expect(missing.release).toHaveBeenCalled();
   const success = client([{ rows: [{ pubmat: null, location: 'Manila' }] }, { rowCount: 1, rows: [{ id: 7 }] }]); db.connect.mockResolvedValueOnce(success); response = res(); await update({ user: { id: 2 }, params: { id: '7' }, body: { label: 'Updated', viewableUntil: '2030-01-01' } }, response);
   expect(success.query).toHaveBeenLastCalledWith('COMMIT'); expect(response.status).toHaveBeenCalledWith(200); expect(success.release).toHaveBeenCalled();
+});
+
+test('update removes the image on pubmat null and keeps it when pubmat is omitted', async () => {
+  const update = route('put', '/:id');
+  const run = async (body) => {
+    const db1 = client([{ rows: [{ pubmat: 'old.png', location: 'Manila' }] }, { rowCount: 1, rows: [{ id: 1 }] }]);
+    db.connect.mockResolvedValueOnce(db1); const response = res();
+    await update({ user: { id: 2 }, params: { id: '1' }, body }, response);
+    return { response, savedPubmat: db1.query.mock.calls.find(([sql]) => /^\s*UPDATE/.test(sql))[1][2], sql: db1.query.mock.calls.find(([sql]) => /^\s*UPDATE/.test(sql))[0] };
+  };
+
+  let result = await run({ pubmat: null });
+  expect(result.sql).toMatch(/pubmat = \$3,/);
+  expect(result.savedPubmat).toBeNull();
+  expect(files.deleteFile).toHaveBeenCalledWith('announcement', 'old.png');
+
+  files.deleteFile.mockClear();
+  result = await run({ label: 'Renamed' });
+  expect(result.savedPubmat).toBe('old.png');
+  expect(files.deleteFile).not.toHaveBeenCalled();
+
+  files.deleteFile.mockRejectedValueOnce(new Error('old file locked'));
+  result = await run({ pubmat: null });
+  expect(result.response.status).toHaveBeenCalledWith(500);
+  expect(files.deleteFile).toHaveBeenCalledTimes(1);
+  expect(files.promoteFile).not.toHaveBeenCalled();
 });
 
 test('update validates both locations, handles promotion failure, and rolls back/cleans up replaced files', async () => {
