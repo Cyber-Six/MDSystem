@@ -130,7 +130,7 @@ const RoleManagementPage = () => {
         {activeModule === 'users' && (
           <>
             <SubTabs tabs={USER_TABS} activeKey={activeUserTab} onChange={setActiveUserTab} label="User management sections" idPrefix="user-management-tab" />
-            <div data-tutorial-view="management-users" className="p-5">
+            <div data-tutorial-view="management-users" className="p-3 sm:p-4">
               <UserManagement tab={activeUserTab} />
             </div>
           </>
