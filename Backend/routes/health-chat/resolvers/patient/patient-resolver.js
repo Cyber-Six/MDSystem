@@ -28,7 +28,7 @@ const Mutation = {
   },
 
   extendSession: async (_, args, context) => {
-    return await Wrapper.Mutation._extendSession(_, args, context);
+    return await Wrapper.Mutation._extendSession(_, args, { ...context, extenderUserType: 'Patient' });
   }
 };
 

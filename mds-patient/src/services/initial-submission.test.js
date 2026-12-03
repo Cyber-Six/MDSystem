@@ -55,7 +55,7 @@ it('sends child records without retired notes, then submits last and cleans up a
         { conditionId: '4', diagnosedDate: null, relationship: 'Mother', description: null },
       ] });
       expect(variables.immuInput).toEqual({ immunizations: [{ vaccineTypeId: '8', immunizationDate: '2025-01-02', doseNumber: 2 }] });
-      expect(document.indexOf('submitTicket: submitUpdateTicket')).toBeGreaterThan(document.indexOf('createImmunizationProfile'));
+      expect(document).not.toContain('submitUpdateTicket');
       throw failure;
     }
     if (document.includes('FetchAllCatalogs')) return { immunizationCatalog: [{ id: '8' }] };
@@ -65,6 +65,34 @@ it('sends child records without retired notes, then submits last and cleans up a
   await expect(createInitialMedicalRecord(form())).rejects.toBe(failure);
   const operations = sendGraphQLRequest.mock.calls.map(([document]) => document);
   expect(operations[0]).toContain('createInitialPersonalRecord');
+  expect(operations.some(document => /mutation SubmitUpdateTicket/.test(document))).toBe(false);
   expect(operations.at(-2)).toContain('cancelUpdateTicket');
   expect(operations.at(-1)).toContain('cancelPersonalRecordLog');
+});
+
+it.each([createInitialMedicalRecord, createInitialEmployeeRecord])('submits an initial record only after all section mutations succeed', async submit => {
+  sendGraphQLRequest.mockImplementation(async document => {
+    if (document.includes('GetCurrentUpdateTicket')) return { getUpdateTicket: { id: '12', status: 'Revision' } };
+    if (document.includes('BatchCreateInitialRecords')) {
+      expect(document).not.toContain('submitUpdateTicket');
+      return {};
+    }
+    if (document.includes('mutation SubmitUpdateTicket')) return { submitUpdateTicket: 'RevisionSubmitted' };
+    return {};
+  });
+  await expect(submit(form(), { isRevision: true })).resolves.toMatchObject({ success: true, data: { submitStatus: 'RevisionSubmitted' } });
+  const operations = sendGraphQLRequest.mock.calls.map(([document]) => document);
+  expect(operations.at(-2)).toContain('BatchCreateInitialRecords');
+  expect(operations.at(-1)).toContain('mutation SubmitUpdateTicket');
+});
+
+it.each([createInitialMedicalRecord, createInitialEmployeeRecord])('leaves an initial revision open when a section write fails', async submit => {
+  sendGraphQLRequest.mockImplementation(async document => {
+    if (document.includes('GetCurrentUpdateTicket')) return { getUpdateTicket: { id: '12', status: 'Revision' } };
+    if (document.includes('BatchCreateInitialRecords')) throw new Error('Synthetic section failure');
+    return {};
+  });
+  await expect(submit(form(), { isRevision: true })).rejects.toThrow('Synthetic section failure');
+  const operations = sendGraphQLRequest.mock.calls.map(([document]) => document);
+  expect(operations.some(document => /mutation SubmitUpdateTicket|cancelUpdateTicket|cancelPersonalRecordLog/.test(document))).toBe(false);
 });

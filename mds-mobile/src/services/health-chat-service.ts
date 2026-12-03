@@ -114,7 +114,7 @@ export const getMyTickets = async (
 /**
  * Get a specific ticket by ID
  */
-export const getMyTicket = async (chatId: string): Promise<Ticket> => {
+export const getMyTicket = async (chatId: string): Promise<Ticket | null> => {
   const query = `
     query GetMyTicket($chatId: ID!) {
       getMyTicket(chatId: $chatId) {
@@ -319,7 +319,7 @@ export const getFileUrl = (fileId: string): string => {
 };
 
 /**
- * Extend the active chat session by 1 day.
+ * Extend the active chat session by resetting the inactivity timer.
  * Mirrors mds-patient health-chat-service.js extendSession()
  */
 export const extendSession = async (chatId: string): Promise<{

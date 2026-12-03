@@ -247,3 +247,83 @@ test('ticket approval rolls back the status and system prompt when audit inserti
   expect(client.query).not.toHaveBeenCalledWith('COMMIT');
   expect(client.release).toHaveBeenCalledTimes(1);
 });
+
+const extensionClient = (chat, remainingMs) => ({
+  query: jest.fn(async sql => {
+    if (sql.includes('FOR UPDATE')) return { rows: [chat] };
+    if (sql.includes('remaining_ms')) return { rows: [{ remaining_ms: remainingMs }] };
+    return { rows: [] };
+  }),
+  release: jest.fn(),
+});
+
+test.each([['Patient', 8, 'Patient'], ['Medical', 3, 'Staff']])(
+  '%s extension writes the system message and audit together, then publishes the new deadline',
+  async (extenderUserType, userId, auditActor) => {
+    const sockets = require('../../../../config/sockets');
+    sockets.emitToAuthorizedHealthChatUser.mockResolvedValue();
+    sockets.notifyUser.mockResolvedValue();
+    const chat = { id: 7, patientId: 8, medicalId: 3, status: 'Ongoing' };
+    const client = extensionClient(chat, '86400000');
+    db.connect.mockResolvedValueOnce(client);
+    const updatedChat = { ...chat, expiresAt: new Date('2026-12-06T12:00:00Z') };
+    mockFormatChatRecord.mockResolvedValueOnce(updatedChat);
+
+    const result = await Mutation._extendSession(null, { chatId: 7 }, { user: { id: userId }, res: {}, extenderUserType });
+    expect(result).toMatchObject({ success: true, chat: updatedChat });
+    expect(client.query.mock.calls[1][0]).toContain('FOR UPDATE');
+    expect(client.query.mock.calls[3][1]).toEqual([7, userId, extenderUserType]);
+    expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+    expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({ client, actorType: auditActor }));
+    expect(sockets.emitToAuthorizedHealthChatRoom).toHaveBeenCalledWith(7, 'healthchat:session-extended',
+      expect.objectContaining({ expiresAt: updatedChat.expiresAt, extendedBy: extenderUserType }));
+    expect(sockets.emitToAuthorizedHealthChatRoom.mock.invocationCallOrder[0])
+      .toBeGreaterThan(client.query.mock.invocationCallOrder.at(-1));
+  }
+);
+
+test.each([
+  ['Open', null, 'Only ongoing sessions'],
+  ['Closed', null, 'Only ongoing sessions'],
+  ['Expired', null, 'This session has expired'],
+  ['Ongoing', '0', 'This session has expired'],
+  ['Ongoing', '172800001', 'within 48 hours'],
+])('extension rejects %s with %s ms remaining without changing history', async (status, remainingMs, message) => {
+  const client = extensionClient({ id: 7, patientId: 8, medicalId: 3, status }, remainingMs);
+  db.connect.mockResolvedValueOnce(client);
+  await expect(Mutation._extendSession(null, { chatId: 7 }, { user: { id: 8 }, res: {}, extenderUserType: 'Patient' }))
+    .resolves.toMatchObject({ success: false, chat: null, message: expect.stringContaining(message) });
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(db.setSystemAuditLog).not.toHaveBeenCalled();
+});
+
+test('extension preserves history when authorization or the audit write fails', async () => {
+  const chat = { id: 7, patientId: 8, medicalId: 3, status: 'Ongoing' };
+  const denied = extensionClient(chat, '86400000');
+  const auditFailure = extensionClient(chat, '86400000');
+  db.connect.mockResolvedValueOnce(denied).mockResolvedValueOnce(auditFailure);
+  await expect(Mutation._extendSession(null, { chatId: 7 }, { user: { id: 8 }, res: {}, extenderUserType: 'Medical' }))
+    .rejects.toMatchObject({ status: 403 });
+  expect(denied.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(db.setSystemAuditLog).not.toHaveBeenCalled();
+
+  db.setSystemAuditLog.mockRejectedValueOnce(new Error('audit failed'));
+  await expect(Mutation._extendSession(null, { chatId: 7 }, { user: { id: 8 }, res: {}, extenderUserType: 'Patient' }))
+    .rejects.toThrow('audit failed');
+  expect(auditFailure.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(require('../../../../config/sockets').emitToAuthorizedHealthChatRoom).not.toHaveBeenCalled();
+});
+
+test('patient closure updates the ticket and creates its history without requesting a message cursor on the ticket', async () => {
+  const closed = { id: 7, patientId: 8, status: 'Closed', closedBy: 'Patient' };
+  mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [closed] });
+  mockFormatChatRecord.mockResolvedValueOnce(closed);
+  require('../../../../config/sockets').emitToAuthorizedHealthChatStaffByPatient.mockResolvedValueOnce();
+
+  await expect(Mutation._closeMyTicket(null, { chatId: 7 }, { user: { id: 8 }, res: {} }))
+    .resolves.toMatchObject({ success: true, chat: closed });
+  expect(mockAutoExpireTickets).toHaveBeenCalledWith(8);
+  expect(mockQuery).toHaveBeenCalledTimes(1);
+  expect(mockQuery.mock.calls[0][0]).toContain('INSERT INTO "HealthChatPrompt"');
+  expect(mockQuery.mock.calls[0][0]).not.toContain('AS cursor');
+});

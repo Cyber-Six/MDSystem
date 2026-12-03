@@ -41,6 +41,10 @@ const PatientAppointment = () => {
     toastTimerRef.current = setTimeout(() => setSocketToast(null), 6000);
   }, []);
 
+  const schedulerRequest = useRef(0);
+  const monthRequest = useRef(0);
+  const dateRequest = useRef(0);
+
   // Wizard state
   const [step, setStep] = useState(0);
   const [schedulers, setSchedulers] = useState([]);
@@ -153,29 +157,35 @@ const PatientAppointment = () => {
   // ── Handlers ──────────────────────────────────────────────────────────────
 
   const handleSelectScheduler = async (scheduler) => {
+    const request = ++schedulerRequest.current;
+    ++monthRequest.current;
+    ++dateRequest.current;
     setSelectedScheduler(scheduler);
     setSelectedDate('');
     setSelectedSession('');
     setAvailability(null);
+    setLoadingAvailability(false);
+    setMonthAvailability({});
+    setCustomDates([]);
     setShowPurposeRequiredError(false);
 
     if (scheduler.containsCustomDates) {
       try {
         const dates = await listCustomDates(scheduler.id);
-        setCustomDates(dates);
-      } catch {
-        setCustomDates([]);
+        if (request === schedulerRequest.current) setCustomDates(dates);
+      } catch (err) {
+        if (request === schedulerRequest.current) setError(err.message);
       }
-    } else {
-      setCustomDates([]);
     }
 
+    if (request !== schedulerRequest.current) return;
     setStep(1);
   };
 
   // Load month availability for the calendar view
   const handleMonthChange = useCallback(async (startDate, endDate) => {
     if (!selectedScheduler?.id) return;
+    const request = ++monthRequest.current;
     try {
       const data = await getMonthAvailability(selectedScheduler.id, startDate, endDate);
       const lookup = {};
@@ -192,42 +202,44 @@ const PatientAppointment = () => {
         }
         lookup[dateStr] = entry;
       }
-      setMonthAvailability(lookup);
+      if (request === monthRequest.current) setMonthAvailability(lookup);
     } catch (err) {
       console.error('Failed to load month availability:', err);
     }
   }, [selectedScheduler?.id]);
 
   const handleDateChange = async (dateStr) => {
+    const request = ++dateRequest.current;
     setSelectedDate(dateStr);
     setSelectedSession('');
     setAvailability(null);
 
+    setLoadingAvailability(Boolean(dateStr));
     if (!dateStr) return;
-    setLoadingAvailability(true);
     try {
       const avail = await getScheduleAvailability(selectedScheduler.id, dateStr);
-      setAvailability(avail);
+      if (request === dateRequest.current) setAvailability(avail);
     } catch (err) {
-      setError(err.message);
+      if (request === dateRequest.current) setError(err.message);
     } finally {
-      setLoadingAvailability(false);
+      if (request === dateRequest.current) setLoadingAvailability(false);
     }
   };
 
   const handleAdvanceToRequirements = async () => {
+    const request = dateRequest.current;
     try {
       const reqs = await listRequirements(selectedScheduler.id);
+      if (request !== dateRequest.current) return;
       setRequirements(reqs);
       setUploadedFiles({});
       setStep(reqs.length === 0 ? 3 : 2);
     } catch (err) {
-      setError(err.message);
+      if (request === dateRequest.current) setError(err.message);
     }
   };
 
   const handleSubmit = async () => {
-    const purposeRequired = true;
     const normalizedPurpose = (purpose || '').trim();
 
     if (!normalizedPurpose) {
@@ -280,6 +292,10 @@ const PatientAppointment = () => {
   const handleBack = () => {
     if (step === 3) {
       setShowPurposeRequiredError(false);
+    }
+    if (step === 1) {
+      ++dateRequest.current;
+      ++monthRequest.current;
     }
     if (step > 0) setStep(step - 1);
   };

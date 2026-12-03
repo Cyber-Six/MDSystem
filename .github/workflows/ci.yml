@@ -210,6 +210,7 @@ jobs:
         run: |
           node "$GITHUB_WORKSPACE/scripts/apply-document-label-migration.js"
           node "$GITHUB_WORKSPACE/scripts/apply-prescription-template.js"
+          node "$GITHUB_WORKSPACE/scripts/apply-health-chat-migrations.js"
           node "$GITHUB_WORKSPACE/scripts/compose.js" up -d --no-build --no-deps --force-recreate patient staff email-worker
 
       - name: Reset Pi database, rerun SQL, and start services

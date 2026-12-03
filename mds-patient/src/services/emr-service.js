@@ -342,15 +342,13 @@ export const createInitialMedicalRecord = async (formData, { isRevision = false,
     if (parallelError) throw parallelError.reason;
 
 
-    // ======== REQUEST 3: Batch all create mutations + submit in one request ========
-    // submitUpdateTicket is appended as the last field in the same mutation document
-    // so the server processes it after all creates complete (GraphQL serial execution).
+    // Save all sections first. Submit separately only after every field succeeds.
     console.log('[EMR Service] [3/3] Fetching all catalogs & sending batched mutations...');
     const allCatalogs = catalogs || await fetchAllCatalogs();
     const inputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs);
     const batchResult = await sendBatchedCreateMutations(inputs, formData);
     Object.assign(results, batchResult);
-    results.submitStatus = batchResult.submitTicket;
+    results.submitStatus = await submitUpdateTicket();
     console.log('[EMR Service] Initial medical record creation completed successfully');
     return { success: true, data: results };
 
@@ -442,13 +440,13 @@ export const createInitialEmployeeRecord = async (formData, { isRevision = false
     if (parallelError) throw parallelError.reason;
 
 
-    // ======== REQUEST 3: Batch all create mutations + submit in one request ========
+    // Save all sections before submitting the ticket for review.
     console.log('[EMR Service] [3/3] Fetching all catalogs & sending batched mutations...');
     const allCatalogs = catalogs || await fetchAllCatalogs();
     const inputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs);
     const batchResult = await sendBatchedCreateMutations(inputs, formData);
     Object.assign(results, batchResult);
-    results.submitStatus = batchResult.submitTicket;
+    results.submitStatus = await submitUpdateTicket();
     console.log('[EMR Service] Initial employee medical record creation completed successfully');
     return { success: true, data: results };
 
@@ -1176,10 +1174,6 @@ const sendBatchedCreateMutations = async (inputs, formData) => {
     addMutation('obgynHistory', 'createObgynHistory', 'ObgynHistoryInput', 'obgynHistory', 'obgynInput');
   }
 
-  // Submit ticket as the final field — GraphQL executes mutations serially
-  // so this runs only after all creates above have completed.
-  mutationParts.push('submitTicket: submitUpdateTicket');
-
   const mutation = `
     mutation BatchCreateInitialRecords(${variableDefs.join(', ')}) {
       ${mutationParts.join('\n      ')}
@@ -1187,7 +1181,6 @@ const sendBatchedCreateMutations = async (inputs, formData) => {
   `;
 
   console.log('[EMR Service] Batch mutation:', mutation);
-  console.log('[EMR Service] Batch variables:', JSON.stringify(variables, null, 2));
 
   const data = await sendGraphQLRequest(mutation, variables);
   return data;

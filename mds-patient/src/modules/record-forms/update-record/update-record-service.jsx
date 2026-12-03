@@ -79,7 +79,7 @@ async function sendGraphQLRequest(query, variables = {}, { strict = false } = {}
 
     // Handle GraphQL errors gracefully
     if (response.data.errors && response.data.errors.length > 0) {
-      if (strict) {
+      if (strict || /^\s*mutation\b/.test(query)) {
         const error = new Error('Stored records could not be loaded.');
         // Preserve the GraphQL messages for the form's safe, user-facing error mapper.
         // Do not attach response data, variables, or extensions that may contain PHI or internals.

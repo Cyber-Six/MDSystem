@@ -775,6 +775,16 @@ export const staffUpdatePersonalRecord = async (userId, input) => {
 // ── Student Profile ──────────────────────────────────────────────────────────
 
 export const staffUpdateStudentProfile = async (userId, input) => {
+  if (input.program !== undefined) {
+    const { searchStudentProgram: programs = [] } = await sendGraphQL(
+      `query ResolveStudentProgram($label: String) { searchStudentProgram(label: $label, limit: 100) { id label } }`,
+      { label: input.program },
+    );
+    const match = programs.find(program => program.label.trim().toLowerCase() === String(input.program).trim().toLowerCase());
+    if (!match) throw new Error('Select an existing school program.');
+    const { program, ...fields } = input;
+    input = { ...fields, programId: match.id };
+  }
   const data = await sendGraphQL(
     `mutation UpdateStudentProfile($userId: ID!, $input: StudentProfileUpdateInput!) {
        updateStudentProfile(userId: $userId, input: $input) {
@@ -1051,11 +1061,13 @@ export const submitStaffEdits = async (userId, editedFields, recordData) => {
         contactName: ec['first.contactName'] ?? origFirst.contactName ?? '',
         relationship: ec['first.relationship'] ?? origFirst.relationship ?? '',
         contactNumber: ec['first.contactNumber'] ?? origFirst.contactNumber ?? '',
+        address: ec['first.address'] ?? origFirst.address ?? null,
       },
       secondContact: {
         contactName: ec['second.contactName'] ?? origSecond.contactName ?? '',
         relationship: ec['second.relationship'] ?? origSecond.relationship ?? '',
         contactNumber: ec['second.contactNumber'] ?? origSecond.contactNumber ?? '',
+        address: ec['second.address'] ?? origSecond.address ?? null,
       },
     };
 

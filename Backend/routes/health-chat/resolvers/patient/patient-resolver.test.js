@@ -12,6 +12,8 @@ test.each([
   const parent = {}, args = { id: 8 }, context = { user: { id: 12 } };
   wrapper[group][target].mockResolvedValueOnce({ id: 8 }).mockRejectedValueOnce(new Error('denied'));
   await expect(resolver[group][name](parent, args, context)).resolves.toEqual({ id: 8 });
-  expect(wrapper[group][target]).toHaveBeenCalledWith(parent, args, context);
+  expect(wrapper[group][target]).toHaveBeenCalledWith(parent, args, name === 'extendSession'
+    ? { ...context, extenderUserType: 'Patient' }
+    : context);
   await expect(resolver[group][name](parent, args, context)).rejects.toThrow('denied');
 });
