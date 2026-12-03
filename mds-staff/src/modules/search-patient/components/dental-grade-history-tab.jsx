@@ -206,34 +206,29 @@ function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, app
         onClick={() => setExpanded((p) => !p)}
         className="w-full flex items-center justify-between px-3 py-2.5 bg-neutral-50 dark:bg-neutral-800/60 hover:bg-neutral-100 dark:hover:bg-neutral-700/50 transition-colors text-left"
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-7 h-7 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 flex items-center justify-center text-xs font-bold shrink-0">
+        {/* One line per entry, matching the Grading history rows */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/30 px-1 text-[10px] font-bold text-primary-700 dark:text-primary-400">
             {index + 1}
-          </div>
-          <div className="min-w-0">
-            <p className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">
-              {dateLabel}
-              {timeLabel && (
-                <span className="ml-1.5 text-xs font-normal text-secondary-400 dark:text-neutral-500">{timeLabel}</span>
-              )}
-            </p>
-            {isStandalone && (
-              <span className="text-[11px] text-secondary-400 dark:text-neutral-500">Unlinked dental grade</span>
-            )}
-            <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-              {record && (
-                conditionCount > 0
-                  ? <span className="text-[11px] text-warning-600 dark:text-warning-400 font-medium">{conditionCount} tooth condition{conditionCount !== 1 ? 's' : ''}</span>
-                  : <span className="text-[11px] text-success-600 dark:text-success-400 font-medium">No tooth conditions</span>
-              )}
-              {record && positiveCount > 0 && (
-                <span className="text-[11px] text-error-600 dark:text-error-400">· {positiveCount} positive oral finding{positiveCount !== 1 ? 's' : ''}</span>
-              )}
-              {procedures.length > 0 && (
-                <span className="text-[11px] text-secondary-400 dark:text-neutral-500">· {procedures.length} procedure{procedures.length !== 1 ? 's' : ''}</span>
-              )}
-            </div>
-          </div>
+          </span>
+          <span className="text-sm font-semibold text-secondary-800 dark:text-white">{dateLabel}</span>
+          {timeLabel && <span className="text-xs text-secondary-400 dark:text-neutral-500">{timeLabel}</span>}
+          {isStandalone && (
+            <span className="rounded bg-neutral-200/70 px-1.5 py-0.5 text-[10px] font-medium text-secondary-500 dark:bg-neutral-700 dark:text-neutral-400">
+              Unlinked dental grade
+            </span>
+          )}
+          {record && (
+            conditionCount > 0
+              ? <span className="text-[11px] text-warning-600 dark:text-warning-400 font-medium">· {conditionCount} tooth condition{conditionCount !== 1 ? 's' : ''}</span>
+              : <span className="text-[11px] text-success-600 dark:text-success-400 font-medium">· No tooth conditions</span>
+          )}
+          {record && positiveCount > 0 && (
+            <span className="text-[11px] text-error-600 dark:text-error-400">· {positiveCount} positive oral finding{positiveCount !== 1 ? 's' : ''}</span>
+          )}
+          {procedures.length > 0 && (
+            <span className="text-[11px] text-secondary-400 dark:text-neutral-500">· {procedures.length} procedure{procedures.length !== 1 ? 's' : ''}</span>
+          )}
         </div>
         <svg
           className={`w-4 h-4 text-secondary-400 dark:text-neutral-500 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}
