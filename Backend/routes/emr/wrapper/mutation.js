@@ -19,6 +19,19 @@ const auditActorForUser = (user) => user?.role === "medical"
   ? { actorType: "Staff", changedBy: "Medical" }
   : { actorType: "Patient", changedBy: "Patient" };
 
+// Staff update inputs are partial. UPDATE only supplied columns so omitted
+// booleans and dates are preserved, while explicit null still clears a field.
+const updateExistingFields = async (table, fields, recordId, input, res) => {
+  const supplied = fields.filter(field => input[field] !== undefined);
+  if (!supplied.length) throwGraphQLError(res).status(400).message("No fields to update.").throw();
+  const result = await db.query(
+    `UPDATE "${table}" SET ${supplied.map((field, index) => `"${field}" = $${index + 2}`).join(', ')} WHERE id = $1 RETURNING *;`,
+    [recordId, ...supplied.map(field => input[field])]
+  );
+  if (!result.rows.length) throwGraphQLError(res).status(404).message("Record not found.").throw();
+  return result;
+};
+
 const Mutation = {
   _StaffUpdateTicket: async (_, {args, recordId, scope}, { user, res }) => {
     let newStatus = args.status;
@@ -86,7 +99,7 @@ const Mutation = {
   },
 
   _StudentProfile: async (_, {args, recordId}, { user, res }) => {
-    let identity = await db.getUserIdentity(user.id);
+    let identity = await db.getUserIdentity(user.role === "medical" ? args.userId : user.id);
     if (identity !== "Student") {
       throwGraphQLError(res)
         .status(400)
@@ -103,6 +116,15 @@ const Mutation = {
         [recordId, identity]
       );
 
+      let input = args.input;
+      if (user.role === "medical") {
+        const existing = await client.query(
+          `SELECT "programId", year FROM "student_profile" WHERE "profileId" = $1 FOR UPDATE;`,
+          [recordId]
+        );
+        input = { ...existing.rows[0], ...input };
+      }
+
       const result = await client.query(
         `INSERT INTO "student_profile"
           ("profileId", "programId", year)
@@ -111,7 +133,7 @@ const Mutation = {
            SET "programId" = COALESCE(EXCLUDED."programId", "student_profile"."programId"),
                year = COALESCE(EXCLUDED.year, "student_profile".year)
                RETURNING *;`,
-        [recordId, args.input.programId, args.input.year]
+        [recordId, input.programId, input.year]
       );
       logger.debug("Upserted Student Profile:", result.rows[0]);
 
@@ -136,7 +158,7 @@ const Mutation = {
   },
 
   _EmployeeProfile: async (_, {args, recordId}, { user, res }) => {
-    let identity = await db.getUserIdentity(user.id);
+    let identity = await db.getUserIdentity(user.role === "medical" ? args.userId : user.id);
     // Allow override via environment variable for testing or special cases, but default to strict check
     if (identity !== "Employee") {
       throwGraphQLError(res)
@@ -155,6 +177,15 @@ const Mutation = {
         [recordId, "Employee"]
       );
 
+      let input = args.input;
+      if (user.role === "medical") {
+        const existing = await client.query(
+          `SELECT department, role, position, "employmentCategoryOther" FROM "employee_profile" WHERE "profileId" = $1 FOR UPDATE;`,
+          [recordId]
+        );
+        input = { ...existing.rows[0], ...input };
+      }
+
       const result = await client.query(
         `INSERT INTO "employee_profile"
          ("profileId", department, role, position, "employmentCategoryOther")
@@ -167,10 +198,10 @@ const Mutation = {
                RETURNING *;`,
         [
           recordId,
-          args.input.department,
-          roleForStorage(args.input.role),
-          args.input.position,
-          args.input.role === "Other" ? args.input.employmentCategoryOther?.trim() || null : null,
+          input.department,
+          roleForStorage(input.role),
+          input.position,
+          input.role === "Other" ? input.employmentCategoryOther?.trim() || null : null,
         ]
       );
 
@@ -359,7 +390,9 @@ const Mutation = {
   },
 
   _DentalHistory: async (_, {args, recordId}, { user, res }) => {
-    const result = await db.query(
+    const result = user.role === "medical"
+      ? await updateExistingFields("DentalHistory", ["seenByDentist", "lastDentalCleaning", "purpose", "lastVisitDate"], recordId, args.input, res)
+      : await db.query(
       `INSERT INTO "DentalHistory" 
         ("id","seenByDentist", "lastDentalCleaning", "purpose", "lastVisitDate")
        VALUES ($1, $2, $3, $4, $5)
@@ -389,11 +422,13 @@ const Mutation = {
     });
 
     logger.debug("Upserted Dental History:", result.rows[0]);
-    return {...(args.input), id: recordId, archived_at: null};
+    return {...result.rows[0], id: recordId, archived_at: null};
   },
 
   _ObgynHistory: async (_, {args, recordId}, { user, res }) => {
-    const result = await db.query(
+    const result = user.role === "medical"
+      ? await updateExistingFields("ObGynHistory", ["lastMenstrualPeriod", "hasDysmenorrhea", "notes"], recordId, args.input, res)
+      : await db.query(
       `INSERT INTO "ObGynHistory" 
         ("id", "lastMenstrualPeriod", "hasDysmenorrhea", "notes")
         VALUES ($1, $2, $3, $4) 
@@ -421,11 +456,13 @@ const Mutation = {
     });
 
     logger.debug("Upserted ObGynHistory:", result.rows[0]);
-    return {...(args.input), id: recordId, archived_at: null};
+    return {...result.rows[0], id: recordId, archived_at: null};
   },
 
   _Lifestyle: async (_, {args, recordId}, { user, res }) => {
-    const result = await db.query(
+    const result = user.role === "medical"
+      ? await updateExistingFields("Lifestyle", ["smoker", "numberOfCigarettesPerDay", "yearsSmoked", "alcoholConsumer", "frequencyOfAlcoholConsumption", "vapeUser", "vapeType", "vapeFrequency", "yearsVaping"], recordId, args.input, res)
+      : await db.query(
       `INSERT INTO "Lifestyle" 
         ("id", "smoker", "numberOfCigarettesPerDay", "yearsSmoked", 
         "alcoholConsumer", "frequencyOfAlcoholConsumption", 
@@ -466,7 +503,7 @@ const Mutation = {
       changedBy: "Medical"
     });
 
-    return {...(args.input), id: recordId, archived_at: null};
+    return {...result.rows[0], id: recordId, archived_at: null};
   },
 
   _DentalPhotoRecord: async (_, {args, recordId}, { user, res }) => {

@@ -197,3 +197,39 @@ test('allergen catalog deduplicates repeated names within one request before wri
   expect(client.query.mock.calls.filter(([sql]) => sql.includes('INSERT INTO "AllergenCatalog"'))).toHaveLength(1);
   expect(client.release).toHaveBeenCalled();
 });
+
+test.each([['_StudentProfile', 'Student'], ['_EmployeeProfile', 'Employee']])('%s checks the patient identity when staff edit records', async (method, identity) => {
+  db.getUserIdentity.mockImplementation(async id => id === 7 ? identity : 'Medical');
+  const stored = { programId: '8', year: 'Senior', department: 'Science', role: 'Other', position: 'Analyst', employmentCategoryOther: 'Research officer' };
+  const client = { query: jest.fn().mockResolvedValue({ rows: [stored] }), release: jest.fn() };
+  db.connect.mockResolvedValue(client);
+  await expect(Mutation[method](null, {
+    args: { userId: 7, input: identity === 'Student' ? { year: 'Junior' } : { position: 'Supervisor' } }, recordId: 12,
+  }, { user: { id: 4, role: 'medical' }, res: {} })).resolves.toMatchObject({ id: 12 });
+  expect(db.getUserIdentity).toHaveBeenCalledWith(7);
+  if (identity === 'Student') {
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "student_profile"'), [12, '8', 'Junior']);
+  }
+  if (identity === 'Employee') {
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "employee_profile"'), [12, 'Science', 'Other', 'Supervisor', 'Research officer']);
+  }
+});
+
+test('changing employee category clears its obsolete custom description', async () => {
+  db.getUserIdentity.mockResolvedValue('Employee');
+  const client = { query: jest.fn().mockResolvedValue({ rows: [{ department: 'Science', role: 'Other', position: 'Analyst', employmentCategoryOther: 'Research officer' }] }), release: jest.fn() };
+  db.connect.mockResolvedValue(client);
+  await Mutation._EmployeeProfile(null, { args: { userId: 7, input: { role: 'Teaching' } }, recordId: 12 }, { user: { id: 4, role: 'medical' }, res: {} });
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "employee_profile"'), [12, 'Science', 'NonStaff', 'Analyst', null]);
+});
+
+test.each([
+  ['_DentalHistory', 'DentalHistory', { purpose: null }, { seenByDentist: true, lastVisitDate: '2026-01-01', purpose: null }],
+  ['_ObgynHistory', 'ObGynHistory', { notes: 'Updated note' }, { hasDysmenorrhea: true, lastMenstrualPeriod: '2026-01-01', notes: 'Updated note' }],
+  ['_Lifestyle', 'Lifestyle', { smoker: false }, { smoker: false, alcoholConsumer: true, vapeUser: false }],
+])('%s preserves omitted fields and accepts explicit null/false during staff edits', async (method, table, input, stored) => {
+  db.query.mockResolvedValueOnce({ rows: [stored] });
+  const result = await Mutation[method](null, { args: { input }, recordId: 12 }, { user: { id: 4, role: 'medical' }, res: {} });
+  expect(db.query).toHaveBeenCalledWith(`UPDATE "${table}" SET "${Object.keys(input)[0]}" = $2 WHERE id = $1 RETURNING *;`, [12, Object.values(input)[0]]);
+  expect(result).toMatchObject(stored);
+});
