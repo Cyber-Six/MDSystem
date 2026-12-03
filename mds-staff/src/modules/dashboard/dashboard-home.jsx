@@ -29,7 +29,16 @@ const linkClass = 'rounded text-xs font-medium text-primary-900 hover:underline 
 const rowClass = 'flex items-center justify-between gap-2 px-3 py-2 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary-500 dark:hover:bg-neutral-700/30';
 const emptyRowClass = `px-3 py-4 text-center text-xs ${mutedClass}`;
 
-/* Color is only used when a tile needs attention. */
+/* Flat tint per summary tile. */
+const tileTints = {
+  amber: 'border-amber-300 bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40',
+  blue: 'border-blue-300 bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40',
+  purple: 'border-purple-300 bg-purple-100 dark:border-purple-800 dark:bg-purple-950/40',
+  green: 'border-green-300 bg-green-100 dark:border-green-800 dark:bg-green-950/40',
+  red: 'border-red-300 bg-red-100 dark:border-red-800 dark:bg-red-950/40',
+};
+
+/* The dot and number color change only when a tile needs attention. */
 const attentionTones = {
   warning: { dot: 'bg-warning-500', text: 'text-warning-600 dark:text-warning-400' },
   error: { dot: 'bg-error-500', text: 'text-error-600 dark:text-error-400' },
@@ -213,6 +222,7 @@ const StaffDashboard = () => {
   const statCards = [
     stats.pendingRequests !== null && {
       label: 'Pending requests',
+      tint: 'amber',
       value: stats.pendingRequests,
       detail: stats.pendingRequests > 0
         ? `${pendingBreakdown.emr} EMR · ${pendingBreakdown.appointments} Appt · ${pendingBreakdown.medicine} Rx`
@@ -222,6 +232,7 @@ const StaffDashboard = () => {
     },
     stats.todayAppointments !== null && {
       label: "Today's appointments",
+      tint: 'blue',
       tutorial: tutorialStep("appointments", "Today’s appointments", "Open the appointment queue to review today’s bookings."),
       value: stats.todayAppointments,
       detail: `${stats.todayRemaining ?? 0} remaining`,
@@ -229,11 +240,13 @@ const StaffDashboard = () => {
     },
     stats.activeConsultations !== null && {
       label: 'Active consultations',
+      tint: 'purple',
       value: stats.activeConsultations,
       detail: stats.activeConsultations > 0 ? 'In progress' : 'None in progress',
     },
     stats.lowStockItems !== null && {
       label: 'Low stock items',
+      tint: stats.lowStockItems > 0 ? 'red' : 'green',
       value: stats.lowStockItems,
       detail: stats.lowStockItems > 0 ? 'Needs restocking' : 'All stocked',
       tone: stats.lowStockItems > 0 ? 'error' : null,
@@ -292,16 +305,16 @@ const StaffDashboard = () => {
                 {...stat.tutorial}
                 key={stat.label}
                 {...cardProps}
-                className={`${cardClass} block px-3 py-2.5 ${stat.link ? 'transition-colors hover:border-primary-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:hover:border-primary-600' : ''} ${loading ? 'animate-pulse' : ''}`}
+                className={`block min-w-0 rounded-xl border px-4 py-3.5 ${tileTints[stat.tint]} ${stat.link ? 'transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500' : ''} ${loading ? 'animate-pulse' : ''}`}
               >
                 <span className="flex items-center justify-between gap-2">
-                  <span className={sectionLabelClass}>{stat.label}</span>
+                  <span className="text-xs font-semibold uppercase tracking-wide text-secondary-600 dark:text-neutral-300">{stat.label}</span>
                   {tone && <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${tone.dot}`} />}
                 </span>
-                <span className={`mt-1 block text-xl font-bold leading-tight tabular-nums ${tone ? tone.text : 'text-secondary-800 dark:text-white'}`}>
+                <span className={`mt-1.5 block text-2xl font-bold leading-tight tabular-nums ${tone ? tone.text : 'text-secondary-800 dark:text-white'}`}>
                   {loading || stat.value === null ? '—' : stat.value}
                 </span>
-                <span className={`block truncate text-xs ${mutedClass}`}>{loading ? ' ' : stat.detail}</span>
+                <span className="block truncate text-[13px] text-secondary-600 dark:text-neutral-300">{loading ? ' ' : stat.detail}</span>
               </Card>
             );
           })}
