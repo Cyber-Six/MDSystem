@@ -6,10 +6,18 @@ import { fetchPatientDashboardData } from './dashboard-service';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+// new Date() does not throw on bad input; it returns an Invalid Date
+const toValidDate = (raw) => {
+  if (!raw) return null;
+  // Numeric strings are timestamps in milliseconds
+  const d = new Date(typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
 const fmtDate = (raw) => {
-  if (!raw) return '—';
+  const d = toValidDate(raw);
+  if (!d) return '—';
   try {
-    const d = new Date(raw);
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   } catch {
     return '—';
@@ -17,15 +25,13 @@ const fmtDate = (raw) => {
 };
 
 const fmtDay = (raw) => {
-  if (!raw) return '—';
-  try { return new Date(raw).getDate(); } catch { return '—'; }
+  const d = toValidDate(raw);
+  return d ? d.getDate() : '—';
 };
 
 const fmtMonth = (raw) => {
-  if (!raw) return '';
-  try {
-    return new Date(raw).toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
-  } catch { return ''; }
+  const d = toValidDate(raw);
+  return d ? d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase() : '';
 };
 
 // Status pill helpers

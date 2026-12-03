@@ -1,9 +1,31 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Sidebar from './sidebar';
 import TopBar from './top-bar';
+import { useSettings } from '../../context/settings-context';
 
 const Layout = ({ children, isInactive = false, allowInactiveRecordUpdate = true }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isResizing, setIsResizing] = useState(false);
+
+  // Pause transitions while the window is resized, so crossing the phone/desktop
+  // breakpoint doesn't slide the sidebar or fade the top bar colours.
+  useEffect(() => {
+    let timer;
+    const onResize = () => {
+      setIsResizing(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setIsResizing(false), 200);
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      clearTimeout(timer);
+    };
+  }, []);
+  // Desktop collapse state is the saved "compact sidebar" preference
+  const { settings, updateSettings } = useSettings();
+  const isCollapsed = Boolean(settings.compactSidebar);
+  const toggleCollapse = () => updateSettings((prev) => ({ ...prev, compactSidebar: !prev.compactSidebar }));
 
   const toggleSidebar = () => {
     setSidebarOpen(!sidebarOpen);
@@ -15,17 +37,19 @@ const Layout = ({ children, isInactive = false, allowInactiveRecordUpdate = true
 
   // h-dvh follows the visible height on phones; only <main> scrolls
   return (
-    <div data-app-shell="" className="relative flex h-screen h-dvh overflow-hidden bg-stone-100 dark:bg-neutral-800">
+    <div data-app-shell="" data-resizing={isResizing ? '' : undefined} className="relative flex h-screen h-dvh overflow-hidden bg-stone-100 dark:bg-neutral-800">
       {/* Sidebar */}
       <Sidebar
         isOpen={sidebarOpen}
         onClose={closeSidebar}
         isInactive={isInactive}
         allowInactiveRecordUpdate={allowInactiveRecordUpdate}
+        isCollapsed={isCollapsed}
+        onToggleCollapse={toggleCollapse}
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col overflow-hidden md:ml-32">
+      <div data-app-column="" className={`flex-1 flex flex-col min-w-0 overflow-hidden transition-[margin-left] duration-300 ${isCollapsed ? 'md:ml-16' : 'md:ml-56'}`}>
         {/* Top Bar */}
         <TopBar onMenuClick={toggleSidebar} isSidebarOpen={sidebarOpen} />
 
