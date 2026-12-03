@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ChevronLeft, ChevronRight, Megaphone } from 'lucide-react';
 import { fetchActiveAnnouncements } from '../announcement-service';
 import AnnouncementModal from './announcement-modal';
 import AuthenticatedAnnouncementImage from './authenticated-announcement-image';
@@ -69,17 +70,17 @@ const AnnouncementCarousel = () => {
 
   if (isLoading) {
     return (
-      <div className="w-full h-48 sm:h-56 lg:h-64 rounded-xl bg-neutral-200 dark:bg-neutral-700 animate-pulse" />
+      <div className="h-80 w-full animate-pulse rounded-2xl bg-neutral-200 dark:bg-neutral-800 sm:h-96" />
     );
   }
 
   if (error || announcements.length === 0) {
     return (
-      <div className="w-full h-32 rounded-xl border border-dashed border-neutral-300 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-800 flex flex-col items-center justify-center gap-2">
-        <svg className="w-7 h-7 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
-        </svg>
-        <p className="text-xs text-neutral-400">{error || 'No announcements at this time'}</p>
+      <div className="flex h-36 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-neutral-200 dark:border-neutral-700">
+        <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-xl bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300">
+          <Megaphone className="h-5 w-5" />
+        </span>
+        <p className="m-0 text-xs text-neutral-500 dark:text-neutral-400">{error || 'No announcements at this time'}</p>
       </div>
     );
   }
@@ -89,115 +90,93 @@ const AnnouncementCarousel = () => {
   const formattedDate = formatAnnouncementDate(currentAnnouncement.created_at, clientTimeZone, {
     month: 'short', day: 'numeric', year: 'numeric',
   }) || 'Unknown date';
+  const arrowCls = 'absolute top-1/2 z-10 grid h-9 w-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-0 bg-white/90 p-0 text-neutral-800 shadow-md transition-opacity duration-200 hover:bg-white focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0';
+  const fade = `transition-opacity duration-200 ${isTransitioning ? 'opacity-0' : 'opacity-100'}`;
 
   return (
     <>
-      {/*
-        Fixed-height hero carousel.
-        - h-48 (mobile) → h-56 (sm) → h-64 (lg): consistent frame regardless of image ratio.
-        - `group` enables hover-based arrow reveal on desktop.
-        - `select-none` prevents text selection while swiping / clicking.
-      */}
       <div
-        className={`relative w-full h-48 sm:h-56 lg:h-64 rounded-xl overflow-hidden cursor-pointer group select-none transition-opacity duration-200 ${
-          isTransitioning ? 'opacity-0' : 'opacity-100'
-        }`}
+        className="group w-full cursor-pointer select-none overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900"
         onClick={() => setSelectedAnnouncement(currentAnnouncement)}
         role="button"
         tabIndex={0}
         onKeyDown={(e) => e.key === 'Enter' && setSelectedAnnouncement(currentAnnouncement)}
         aria-label={`View announcement: ${currentAnnouncement.label || 'Announcement'}`}
       >
-        {/* ── Background layer ─────────────────────────────────────────── */}
-        {/* Gradient fallback always rendered underneath the image */}
-        <div className="absolute inset-0 bg-gradient-to-br from-primary-500 via-primary-600 to-accent-500" />
-
-        {/* Pubmat image — covers the full frame, maintains aspect via object-cover */}
-        {currentAnnouncement.pubmat && (
-          <AuthenticatedAnnouncementImage
-            path={`/media/record/announcement/${currentAnnouncement.pubmat}`}
-            alt={currentAnnouncement.label || 'Announcement image'}
-            className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-          />
-        )}
-
-        {/* ── Overlay: dark gradient from bottom, soft vignette on top ── */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/10" />
-
-        {/* ── Top badges: "Announcement" label + date ───────────────────── */}
-        <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">
-          <span className="text-[10px] font-semibold uppercase tracking-widest text-white bg-black/45 backdrop-blur-sm px-2.5 py-1 rounded-full">
-            Announcement
-          </span>
-          <span className="text-[10px] text-white/90 bg-black/45 backdrop-blur-sm px-2.5 py-1 rounded-full">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 border-0 border-b border-solid border-neutral-200 px-4 py-3 dark:border-neutral-700">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary-500 text-white shadow-sm">
+              <Megaphone className="h-[18px] w-[18px]" />
+            </span>
+            <h2 className="m-0 text-base font-bold leading-tight text-neutral-800 dark:text-neutral-100">Announcements</h2>
+          </div>
+          <span className="shrink-0 rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
             {formattedDate}
           </span>
         </div>
 
-        {/* ── Bottom text block ─────────────────────────────────────────── */}
-        <div className={`absolute left-0 right-0 bottom-0 ${hasMultiple ? 'px-14 pb-10' : 'px-4 pb-4'}`}>
-          <h3
-            className="m-0 text-sm sm:text-base font-bold text-white leading-tight line-clamp-1 mb-1"
-            style={{ textShadow: '0 1px 6px rgba(0,0,0,0.9)' }}
-          >
-            {currentAnnouncement.label || 'Announcement'}
-          </h3>
-          <p
-            className="m-0 text-xs text-white/80 line-clamp-2 leading-snug"
-            style={{ textShadow: '0 1px 4px rgba(0,0,0,0.8)' }}
-          >
-            {currentAnnouncement.description || ''}
-          </p>
-          <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-white/60 mt-1.5 group-hover:text-white transition-colors duration-200">
-            Read more
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          </span>
+        {/* Image — shown whole, so posters are never cropped */}
+        <div className="relative h-52 bg-neutral-100 dark:bg-neutral-800 sm:h-64 lg:h-72">
+          {currentAnnouncement.pubmat ? (
+            <div className={`absolute inset-0 ${fade}`}>
+              <AuthenticatedAnnouncementImage
+                path={`/media/record/announcement/${currentAnnouncement.pubmat}`}
+                alt={currentAnnouncement.label || 'Announcement image'}
+                className="h-full w-full object-contain"
+              />
+            </div>
+          ) : (
+            <div className="absolute inset-0 grid place-items-center bg-primary-100 text-primary-600 dark:bg-primary-500/10">
+              <Megaphone aria-hidden="true" className="h-12 w-12" />
+            </div>
+          )}
+
+          {/* Touch screens: always visible. Mouse: shown on hover or keyboard focus. */}
+          {hasMultiple && (
+            <>
+              <button type="button" onClick={handlePrevious} className={`${arrowCls} left-2`} aria-label="Previous announcement">
+                <ChevronLeft aria-hidden="true" className="h-5 w-5" />
+              </button>
+              <button type="button" onClick={handleNext} className={`${arrowCls} right-2`} aria-label="Next announcement">
+                <ChevronRight aria-hidden="true" className="h-5 w-5" />
+              </button>
+            </>
+          )}
         </div>
 
-        {/* ── Navigation arrows ─────────────────────────────────────────── */}
-        {/* Touch screens: always visible. Mouse: shown on hover or keyboard focus. */}
-        {hasMultiple && (
-          <>
-            <button
-              onClick={handlePrevious}
-              className="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-sm flex items-center justify-center text-white opacity-90 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200"
-              aria-label="Previous announcement"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
-            <button
-              onClick={handleNext}
-              className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-sm flex items-center justify-center text-white opacity-90 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200"
-              aria-label="Next announcement"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
-          </>
-        )}
-
-        {/* ── Dot indicators ────────────────────────────────────────────── */}
-        {hasMultiple && (
-          <div className="absolute bottom-3 left-0 right-0 z-10 flex items-center justify-center gap-1.5">
-            {announcements.map((_, index) => (
-              <button
-                key={index}
-                onClick={(e) => handleDotClick(e, index)}
-                className={`rounded-full transition-all duration-300 ${
-                  index === currentIndex
-                    ? 'w-5 h-1.5 bg-white shadow'
-                    : 'w-1.5 h-1.5 bg-white/40 hover:bg-white/70'
-                }`}
-                aria-label={`Go to announcement ${index + 1}`}
-              />
-            ))}
+        {/* Text sits below the image so it is always readable */}
+        <div className="border-0 border-t border-solid border-neutral-200 px-4 py-3 dark:border-neutral-700">
+          <div className="flex items-center justify-between gap-3">
+            <div className={`min-w-0 flex-1 ${fade}`}>
+              <h3 className="m-0 line-clamp-1 text-base font-bold leading-tight text-neutral-800 dark:text-neutral-100">
+                {currentAnnouncement.label || 'Announcement'}
+              </h3>
+              <p className="m-0 mt-1 line-clamp-2 text-xs leading-snug text-neutral-500 dark:text-neutral-400 sm:text-sm">
+                {currentAnnouncement.description || ''}
+              </p>
+            </div>
+            <span className="inline-flex min-h-[36px] shrink-0 items-center rounded-full bg-primary-500 px-4 text-xs font-semibold text-white transition-colors group-hover:bg-primary-600">
+              Read more
+            </span>
           </div>
-        )}
+
+          {hasMultiple && (
+            <div className="mt-2.5 flex items-center justify-center gap-1.5">
+              {announcements.map((_, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={(e) => handleDotClick(e, index)}
+                  className={`h-1.5 cursor-pointer rounded-full border-0 p-0 transition-all duration-300 ${
+                    index === currentIndex ? 'w-5 bg-primary-500' : 'w-1.5 bg-neutral-300 hover:bg-neutral-400 dark:bg-neutral-600'
+                  }`}
+                  aria-label={`Go to announcement ${index + 1}`}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Announcement Detail Modal */}

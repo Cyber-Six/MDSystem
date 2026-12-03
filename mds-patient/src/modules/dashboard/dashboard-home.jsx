@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CalendarDays, ChevronRight, Clock, MessageCircle, Pill } from 'lucide-react';
+import { CalendarDays, ChevronRight, Clock, MessageCircle, Pill, ClipboardList } from 'lucide-react';
 import { AnnouncementCarousel } from '../anouncement';
 import { fetchPatientDashboardData } from './dashboard-service';
 
@@ -37,30 +37,30 @@ const fmtMonth = (raw) => {
 // Status pill helpers
 const STATUS_META = {
   // Appointment
-  Pending:            { label: 'Pending',             cls: 'bg-amber-500/15 text-amber-400 border border-amber-500/30' },
-  Scheduled:          { label: 'Scheduled',           cls: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' },
-  InProgress:         { label: 'In Progress',         cls: 'bg-blue-500/15 text-blue-400 border border-blue-500/30' },
-  Rejected:           { label: 'Rejected',            cls: 'bg-red-500/15 text-red-400 border border-red-500/30' },
-  Completed:          { label: 'Completed',           cls: 'bg-neutral-500/20 text-neutral-400 border border-neutral-500/30' },
-  CancelledByPatient: { label: 'Cancelled',           cls: 'bg-red-500/15 text-red-400 border border-red-500/30' },
-  CancelledByMedical: { label: 'Cancelled',           cls: 'bg-red-500/15 text-red-400 border border-red-500/30' },
-  Expired:            { label: 'Expired',             cls: 'bg-neutral-500/20 text-neutral-400 border border-neutral-500/30' },
+  Pending:            { label: 'Pending',             cls: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' },
+  Scheduled:          { label: 'Scheduled',           cls: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
+  InProgress:         { label: 'In Progress',         cls: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300' },
+  Rejected:           { label: 'Rejected',            cls: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' },
+  Completed:          { label: 'Completed',           cls: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300' },
+  CancelledByPatient: { label: 'Cancelled',           cls: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' },
+  CancelledByMedical: { label: 'Cancelled',           cls: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' },
+  Expired:            { label: 'Expired',             cls: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300' },
   // Medicine / Record
-  Approved:           { label: 'Approved',            cls: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' },
-  Revision:           { label: 'Revision',            cls: 'bg-orange-500/15 text-orange-400 border border-orange-500/30' },
-  RevisionSubmitted:  { label: 'Rev. Submitted',      cls: 'bg-blue-500/15 text-blue-400 border border-blue-500/30' },
-  PendingVerification:{ label: 'Pending Verif.',      cls: 'bg-amber-500/15 text-amber-400 border border-amber-500/30' },
-  Cancelled:          { label: 'Cancelled',           cls: 'bg-red-500/15 text-red-400 border border-red-500/30' },
+  Approved:           { label: 'Approved',            cls: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
+  Revision:           { label: 'Revision',            cls: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300' },
+  RevisionSubmitted:  { label: 'Rev. Submitted',      cls: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300' },
+  PendingVerification:{ label: 'Pending Verif.',      cls: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' },
+  Cancelled:          { label: 'Cancelled',           cls: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' },
   // Health chat
-  Open:               { label: 'Open',                cls: 'bg-blue-500/15 text-blue-400 border border-blue-500/30' },
-  Ongoing:            { label: 'Ongoing',             cls: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' },
-  Closed:             { label: 'Closed',              cls: 'bg-neutral-500/20 text-neutral-400 border border-neutral-500/30' },
+  Open:               { label: 'Open',                cls: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300' },
+  Ongoing:            { label: 'Ongoing',             cls: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
+  Closed:             { label: 'Closed',              cls: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300' },
 };
 
 const StatusPill = ({ status }) => {
-  const meta = STATUS_META[status] ?? { label: status, cls: 'bg-neutral-500/20 text-neutral-400 border border-neutral-500/30' };
+  const meta = STATUS_META[status] ?? { label: status, cls: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300' };
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold tracking-wide ${meta.cls}`}>
+    <span className={`inline-flex shrink-0 items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${meta.cls}`}>
       {meta.label}
     </span>
   );
@@ -90,10 +90,20 @@ const fetchDashboardData = async () => {
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 // Shared card + heading styles, so every section looks the same
-const CARD = 'rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800';
-const CARD_HEADER = 'flex items-center justify-between gap-3 px-4 py-3 border-b border-neutral-200 dark:border-neutral-800';
-const CARD_TITLE = 'm-0 text-xs font-semibold uppercase tracking-wide text-neutral-600 dark:text-neutral-300';
-const HEADER_LINK = 'inline-flex min-h-[32px] items-center text-xs font-semibold text-primary-600 dark:text-primary-400 hover:text-primary-500 dark:hover:text-primary-300 transition-colors';
+const CARD = 'rounded-2xl bg-white dark:bg-neutral-900 border border-solid border-neutral-200 dark:border-neutral-700 overflow-hidden';
+const CARD_HEADER = 'flex items-center justify-between gap-3 px-4 py-3 border-0 border-b border-solid border-neutral-200 dark:border-neutral-700';
+const CARD_TITLE = 'm-0 text-base font-bold leading-tight text-neutral-800 dark:text-neutral-100';
+const HEADER_LINK = 'inline-flex shrink-0 min-h-[32px] items-center text-xs font-semibold text-primary-600 dark:text-primary-400 hover:text-primary-500 dark:hover:text-primary-300 transition-colors';
+
+// Card heading with a solid icon tile, like the other pages
+const CardTitle = ({ icon: Icon, tone, children }) => (
+  <div className="flex min-w-0 items-center gap-2.5">
+    <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white shadow-sm ${tone}`}>
+      <Icon className="h-[18px] w-[18px]" />
+    </span>
+    <h2 className={CARD_TITLE}>{children}</h2>
+  </div>
+);
 
 const SkeletonLine = ({ w = 'w-full', h = 'h-4' }) => (
   <div className={`${w} ${h} rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse`} />
@@ -311,7 +321,7 @@ const DashboardHome = ({ firstName }) => {
           {/* Recent requests */}
           <section id="recent-requests" className={`${CARD} order-3 lg:order-none scroll-mt-4`}>
             <div className={CARD_HEADER}>
-              <h2 className={CARD_TITLE}>Recent Requests</h2>
+              <CardTitle icon={ClipboardList} tone="bg-primary-500">Recent Requests</CardTitle>
               <span className="text-xs text-neutral-400 dark:text-neutral-500">
                 {loading ? '…' : `${filteredRequests.length} item${filteredRequests.length !== 1 ? 's' : ''}`}
               </span>
@@ -383,10 +393,10 @@ const DashboardHome = ({ firstName }) => {
         <div className="contents lg:block lg:space-y-5">
 
           {/* Upcoming appointment */}
-          <section className={`${CARD} order-1 lg:order-none overflow-hidden`}>
+          <section className={`${CARD} order-1 lg:order-none`}>
             <div className={CARD_HEADER}>
-              <h2 className={CARD_TITLE}>Upcoming Appointment</h2>
-              <Link to="/appointments" className={HEADER_LINK}>View all →</Link>
+              <CardTitle icon={CalendarDays} tone="bg-blue-600">Upcoming Appointment</CardTitle>
+              <Link to="/appointments" className={HEADER_LINK}>View all</Link>
             </div>
             {loading ? (
               <div className="flex items-center gap-3 px-4 py-3">
@@ -401,7 +411,7 @@ const DashboardHome = ({ firstName }) => {
                 <p className="m-0 text-sm text-neutral-400 dark:text-neutral-500">No scheduled appointments</p>
                 <Link
                   to="/appointments"
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-primary-500 px-3 text-xs font-semibold text-white hover:bg-primary-600 active:bg-primary-700 transition-colors"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-primary-500 px-4 text-xs font-semibold text-white hover:bg-primary-600 active:bg-primary-700 transition-colors"
                 >
                   <CalendarDays aria-hidden="true" className="w-3.5 h-3.5" />
                   {appointment ? 'View appointments' : 'Book appointment'}
@@ -414,10 +424,10 @@ const DashboardHome = ({ firstName }) => {
 
           {/* Active health chats */}
           {(loading || activeChats.length > 0) && (
-            <section className={`${CARD} order-4 lg:order-none overflow-hidden`}>
+            <section className={`${CARD} order-4 lg:order-none`}>
               <div className={CARD_HEADER}>
-                <h2 className={CARD_TITLE}>Active Chats</h2>
-                <Link to="/health-chat" className={HEADER_LINK}>Open →</Link>
+                <CardTitle icon={MessageCircle} tone="bg-purple-600">Active Chats</CardTitle>
+                <Link to="/health-chat" className={HEADER_LINK}>Open</Link>
               </div>
               {loading ? (
                 <div className="space-y-4 px-4 py-4">

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { Bell, CalendarDays, FileText, Megaphone, MessageCircle, Pill } from 'lucide-react';
 import UserMenu from '@core/components/user-menu/user-menu';
 import { usePatientNotifications } from '../../modules/notification/notification-context';
 import { useSettings } from '../../context/settings-context';
@@ -15,11 +16,19 @@ function formatRelativeTime(iso) {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
+// Icon and colour per notification type
+const NOTIF_TYPES = {
+  appointment: { Icon: CalendarDays, tile: 'bg-blue-600' },
+  medicine: { Icon: Pill, tile: 'bg-green-600' },
+  chat: { Icon: MessageCircle, tile: 'bg-purple-600' },
+  record: { Icon: FileText, tile: 'bg-orange-500' },
+  general: { Icon: Megaphone, tile: 'bg-primary-500' },
+};
+
 const TopBar = ({ onMenuClick, isSidebarOpen }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const [showNotifications, setShowNotifications] = useState(false);
-  const [activeNotifTab, setActiveNotifTab] = useState('general');
   const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll } = usePatientNotifications();
   const { settings, updateSettings } = useSettings();
   const displayUnreadCount = settings.showBadges ? unreadCount : 0;
@@ -132,14 +141,25 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
 
             {/* Notifications Dropdown */}
             {showNotifications && (
-              <div className="fixed sm:absolute top-16 right-2 sm:right-0 sm:top-auto sm:mt-2 w-[calc(100vw-16px)] sm:w-96 max-h-[calc(100vh-100px)] bg-white dark:bg-neutral-900 rounded-lg shadow-lg border border-gray-200 dark:border-neutral-700 overflow-hidden z-50 flex flex-col">
+              <div className="fixed right-2 top-16 z-50 flex max-h-[calc(100vh-100px)] w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:absolute sm:right-0 sm:top-auto sm:mt-2 sm:w-96">
                 {/* Header */}
-                <div className="px-4 py-3 border-b border-gray-200 dark:border-neutral-700 flex items-center justify-between bg-gray-50 dark:bg-neutral-800/80 shrink-0">
-                  <h3 className="font-semibold text-gray-900 dark:text-gray-100">Notifications</h3>
+                <div className="flex shrink-0 items-center justify-between gap-3 border-0 border-b border-solid border-neutral-200 px-4 py-3 dark:border-neutral-700">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary-500 text-white shadow-sm">
+                      <Bell className="h-[18px] w-[18px]" />
+                    </span>
+                    <h3 className="m-0 text-base font-bold leading-tight text-neutral-800 dark:text-neutral-100">Notifications</h3>
+                    {displayUnreadCount > 0 && (
+                      <span className="rounded-full bg-primary-100 px-2 py-0.5 text-[11px] font-bold leading-none text-primary-700 dark:bg-primary-500/15 dark:text-primary-300">
+                        {displayUnreadCount} new
+                      </span>
+                    )}
+                  </div>
                   {displayUnreadCount > 0 && (
                     <button
+                      type="button"
                       onClick={markAllAsRead}
-                      className="text-xs text-primary-600 dark:text-primary-400 hover:underline"
+                      className="shrink-0 cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-primary-600 transition-colors hover:text-primary-500 dark:text-primary-400"
                     >
                       Mark all read
                     </button>
@@ -148,12 +168,13 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
 
                 {/* Notifications-disabled banner */}
                 {!settings.channels?.web && (
-                  <div className="px-4 py-2.5 bg-warning-50 dark:bg-warning-900/20 border-b border-warning-200 dark:border-warning-800 shrink-0">
-                    <p className="text-xs text-warning-700 dark:text-warning-300 font-medium">
+                  <div className="shrink-0 border-0 border-b border-solid border-amber-200 bg-amber-50 px-4 py-2.5 dark:border-amber-800/60 dark:bg-amber-950/30">
+                    <p className="m-0 text-xs font-medium text-amber-800 dark:text-amber-200">
                       Web notifications are disabled.{' '}
                       <button
+                        type="button"
                         onClick={() => { setShowNotifications(false); navigate('/settings'); }}
-                        className="underline hover:text-warning-900 dark:hover:text-warning-100"
+                        className="cursor-pointer border-0 bg-transparent p-0 font-semibold underline"
                       >
                         Enable in Settings
                       </button>
@@ -161,160 +182,54 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
                   </div>
                 )}
 
-                {/* Tabs */}
-                <div className="flex border-b border-gray-200 dark:border-neutral-700 shrink-0 bg-white dark:bg-neutral-900">
-                  {/* General tab */}
-                  <button
-                    onClick={() => setActiveNotifTab('general')}
-                    className={`flex-1 flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium transition-colors border-b-2 ${
-                      activeNotifTab === 'general'
-                        ? 'border-primary-500 text-primary-600 dark:text-primary-400 bg-primary-50/50 dark:bg-primary-500/10'
-                        : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-neutral-800/50'
-                    }`}
-                  >
-                    <svg
-                      className={`w-4 h-4 ${
-                        activeNotifTab === 'general' ? 'text-primary-500 dark:text-primary-400' : ''
-                      }`}
-                      fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                    >
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
-                    </svg>
-                    General
-                    {displayUnreadCount > 0 && (
-                      <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-primary-500 text-white leading-none">
-                        {displayUnreadCount}
+                {/* List */}
+                <div className="max-h-96 flex-1 overflow-y-auto">
+                  {notifications.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
+                      <span aria-hidden="true" className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-neutral-100 text-neutral-400 dark:bg-neutral-800">
+                        <Bell className="h-6 w-6" />
                       </span>
-                    )}
-                  </button>
-                </div>
+                      <p className="m-0 text-sm font-semibold text-neutral-700 dark:text-neutral-300">No notifications</p>
+                      <p className="m-0 mt-1 text-xs text-neutral-500 dark:text-neutral-400">You're all caught up!</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-1 p-2">
+                      {notifications.map((notif) => {
+                        const isStaff = notif.type === 'general';
+                        const cfg = NOTIF_TYPES[notif.type] || NOTIF_TYPES.general;
+                        const TypeIcon = cfg.Icon;
 
-                {/* Tab Content */}
-                <div className="max-h-96 overflow-y-auto flex-1">
-
-                  {/* ── General Tab (all notifications including appointments) ── */}
-                  {activeNotifTab === 'general' && (
-                    notifications.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-10 text-center px-4">
-                        <div className="p-3 rounded-full bg-gray-100 dark:bg-neutral-800 mb-2">
-                          <svg className="w-6 h-6 text-gray-600 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                          </svg>
-                        </div>
-                        <p className="text-sm font-medium text-gray-700 dark:text-gray-300">No notifications</p>
-                        <p className="text-xs text-gray-500 dark:text-gray-500 mt-0.5">You're all caught up!</p>
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-gray-100 dark:divide-neutral-700/50">
-                        {notifications.map((notif) => {
-                          const isStaff = notif.type === 'general';
-
-                          // Icon + colour per notification type
-                          const typeConfig = {
-                            appointment: {
-                              icon: (
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                                </svg>
-                              ),
-                              iconBg: 'bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400',
-                              badge: 'System',
-                              badgeCls: 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300',
-                              from: 'MDS System',
-                              fromCls: 'text-blue-600 dark:text-blue-400',
-                            },
-                            medicine: {
-                              icon: (
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                                </svg>
-                              ),
-                              iconBg: 'bg-green-100 dark:bg-green-900/40 text-green-600 dark:text-green-400',
-                              badge: 'System',
-                              badgeCls: 'bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300',
-                              from: 'MDS System',
-                              fromCls: 'text-green-600 dark:text-green-400',
-                            },
-                            chat: {
-                              icon: (
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                                </svg>
-                              ),
-                              iconBg: 'bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400',
-                              badge: 'System',
-                              badgeCls: 'bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300',
-                              from: 'MDS System',
-                              fromCls: 'text-purple-600 dark:text-purple-400',
-                            },
-                            record: {
-                              icon: (
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                </svg>
-                              ),
-                              iconBg: 'bg-orange-100 dark:bg-orange-900/40 text-orange-600 dark:text-orange-400',
-                              badge: 'System',
-                              badgeCls: 'bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300',
-                              from: 'MDS System',
-                              fromCls: 'text-orange-600 dark:text-orange-400',
-                            },
-                            general: {
-                              icon: (
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                                </svg>
-                              ),
-                              iconBg: 'bg-yellow-100 dark:bg-yellow-900/40 text-yellow-600 dark:text-yellow-400',
-                              badge: 'Staff',
-                              badgeCls: 'bg-yellow-100 dark:bg-yellow-900/40 text-yellow-700 dark:text-yellow-300',
-                              from: notif.from != null ? 'MDS Admin' : 'MDS Staff',
-                              fromCls: notif.from != null ? 'text-red-600 dark:text-red-400' : 'text-yellow-600 dark:text-yellow-400',
-                            },
-                          };
-
-                          const cfg = typeConfig[notif.type] || typeConfig.general;
-
-                          return (
-                            <div
-                              key={notif.id}
-                              onClick={() => handleNotifClick(notif)}
-                              className={`px-4 py-3 hover:bg-gray-50 dark:hover:bg-neutral-800/60 cursor-pointer transition-colors ${
-                                notif.unread ? 'bg-primary-50/40 dark:bg-primary-500/10' : ''
-                              }`}
-                            >
-                              <div className="flex items-start gap-3">
-                                {/* Type icon */}
-                                <div className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center mt-0.5 ${cfg.iconBg}`}>
-                                  {cfg.icon}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  {/* Source badge + unread dot */}
-                                  <div className="flex items-center gap-1.5 mb-0.5">
-                                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded leading-none ${cfg.badgeCls}`}>
-                                      {cfg.badge}
-                                    </span>
-                                    {notif.unread && (
-                                      <span className="w-1.5 h-1.5 bg-primary-500 rounded-full flex-shrink-0" />
-                                    )}
-                                  </div>
-                                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{notif.title}</p>
-                                  <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5 line-clamp-2">{notif.message}</p>
-                                  {isStaff && (
-                                    <p className={`text-[11px] font-medium mt-0.5 ${cfg.fromCls}`}>From: {notif.senderName || cfg.from}</p>
-                                  )}
-                                  <div className="flex items-center justify-between mt-1">
-                                    <p className="text-xs text-gray-500 dark:text-gray-500">{formatRelativeTime(notif.time)}</p>
-                                  </div>
-                                </div>
+                        return (
+                          <div
+                            key={notif.id}
+                            onClick={() => handleNotifClick(notif)}
+                            className={`flex cursor-pointer items-start gap-3 rounded-xl p-2.5 transition-colors ${
+                              notif.unread
+                                ? 'bg-primary-50 hover:bg-primary-100 dark:bg-primary-500/10 dark:hover:bg-primary-500/15'
+                                : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                            }`}
+                          >
+                            <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white ${cfg.tile}`}>
+                              <TypeIcon className="h-[18px] w-[18px]" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <p className="m-0 truncate text-sm font-semibold leading-tight text-neutral-800 dark:text-neutral-100">{notif.title}</p>
+                                <span className="shrink-0 text-[11px] text-neutral-500 dark:text-neutral-400">{formatRelativeTime(notif.time)}</span>
                               </div>
+                              <p className="m-0 mt-0.5 line-clamp-2 text-xs leading-snug text-neutral-600 dark:text-neutral-400">{notif.message}</p>
+                              {isStaff && (
+                                <p className="m-0 mt-0.5 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+                                  From: {notif.senderName || (notif.from != null ? 'MDS Admin' : 'MDS Staff')}
+                                </p>
+                              )}
                             </div>
-                          );
-                        })}
-                      </div>
-                    )
+                            {notif.unread && <span aria-label="Unread" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary-500" />}
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
-
                 </div>
               </div>
             )}
