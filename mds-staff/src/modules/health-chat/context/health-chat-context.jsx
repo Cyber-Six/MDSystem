@@ -4,6 +4,7 @@ import {
   getActiveTickets,
   getArchivedTickets,
   getMessages,
+  getTicket,
   getPatientConversations,
   getPatientMessages,
   approveTicket as approveTicketService,
@@ -204,20 +205,13 @@ export function HealthChatProvider({ children }) {
    * Uses getPatientConversations to group by patient (1 patient = 1 row)
    */
   const toTicketLikeItems = useCallback((conversationItems = []) => {
-    const now = Date.now();
     return conversationItems.map((conv) => {
-      const rawStatus = conv.latestTicket?.status;
-      const effectiveStatus =
-        rawStatus === 'Ongoing' && conv.latestTicket?.expiresAt && new Date(conv.latestTicket.expiresAt).getTime() < now
-          ? 'Expired'
-          : rawStatus;
-
       return {
         id: conv.patientId,
         patientId: conv.patientId,
         patient: conv.patient,
         purpose: conv.latestTicket?.purpose,
-        status: effectiveStatus,
+        status: conv.latestTicket?.status,
         medicalId: conv.latestTicket?.medicalId,
         medical: conv.latestTicket?.medical,
         session_start: conv.latestTicket?.session_start,
@@ -382,6 +376,33 @@ export function HealthChatProvider({ children }) {
   const refreshConversationList = useCallback(async () => {
     await refreshMultipleFilters(selectedFilters, { append: false, offsetOverride: 0 });
   }, [refreshMultipleFilters, selectedFilters]);
+
+  useEffect(() => {
+    const deadline = Date.parse(selectedTicket?.expiresAt);
+    if (!activeTicketId || selectedTicket?.status !== 'Ongoing' || !Number.isFinite(deadline)) return;
+    let cancelled = false;
+    let timer;
+
+    async function refreshAtExpiry() {
+      try {
+        const current = await getTicket(activeTicketId);
+        if (cancelled) return;
+        if (!current || current.status !== 'Ongoing' || Date.parse(current.expiresAt) > deadline) {
+          await refreshConversationList();
+          return;
+        }
+      } catch (err) {
+        console.error('[HealthChatContext] Ticket refresh failed:', err);
+      }
+      if (!cancelled) timer = setTimeout(refreshAtExpiry, 5_000);
+    }
+
+    timer = setTimeout(refreshAtExpiry, Math.max(0, deadline - Date.now()));
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [activeTicketId, selectedTicket?.status, selectedTicket?.expiresAt, refreshConversationList]);
 
   const loadMoreConversations = useCallback(async () => {
     if (conversationsLoading || conversationsLoadingMore || !conversationsHasMore) return;
@@ -603,6 +624,41 @@ export function HealthChatProvider({ children }) {
     }
   }, [selectedPatientId, tickets, mergePatientMessages]);
 
+  const updateTicketExpiresAt = useCallback((chatId, expiresAt) => {
+    const id = String(chatId);
+    const deadline = Date.parse(expiresAt);
+    if (!Number.isFinite(deadline)) return;
+
+    const update = ticket => ticket?.status === 'Ongoing'
+      && deadline > (Date.parse(ticket.expiresAt) || 0)
+      ? { ...ticket, expiresAt }
+      : ticket;
+    const updateNested = tickets => tickets?.map(ticket => String(ticket.id) === id ? update(ticket) : ticket);
+    const updateItem = item => {
+      if (!item) return item;
+      const latest = item._isConversation
+        ? (item.tickets?.find(ticket => ticket.status === 'Ongoing') || item.tickets?.[0])
+        : item;
+      const updated = String(latest?.id) === id ? update(item) : item;
+      return { ...updated, tickets: updateNested(item.tickets) };
+    };
+
+    setTickets(prev => prev.map(updateItem));
+    setConversations(prev => prev.map(conv => ({
+      ...conv,
+      latestTicket: String(conv.latestTicket?.id) === id ? update(conv.latestTicket) : conv.latestTicket,
+      tickets: updateNested(conv.tickets),
+    })));
+    setSelectedTicket(updateItem);
+  }, []);
+
+  const applyMessageActivity = useCallback((chatId, message) => {
+    const stamp = Date.parse(message.cursor?.split('|')[0] || message.stamp);
+    if (Number.isFinite(stamp)) {
+      updateTicketExpiresAt(chatId, new Date(stamp + 3 * 86_400_000).toISOString());
+    }
+  }, [updateTicketExpiresAt]);
+
   /**
    * Update conversation list when a new message arrives (for unread indicator + reordering)
    * This updates lastMessage, lastMessageAt, unreadCount on the ticket in the list
@@ -631,13 +687,6 @@ export function HealthChatProvider({ children }) {
         },
         lastMessageAt: message.stamp
       };
-
-      // Reset inactivity expiry timer since a new message counts as activity
-      if (ticket.status === 'Ongoing') {
-        const newExpiry = new Date();
-        newExpiry.setDate(newExpiry.getDate() + 3);
-        updated.expiresAt = newExpiry.toISOString();
-      }
 
       // Increment unread count only if this is a Patient message and staff is NOT viewing this patient
       if (senderType === 'Patient' && !isCurrentlySelected) {
@@ -730,17 +779,8 @@ export function HealthChatProvider({ children }) {
       return newArr;
     });
 
-    // Also update selectedTicket's expiresAt if the message is for the active ticket
-    setSelectedTicket(prev => {
-      if (!prev || prev.status !== 'Ongoing') return prev;
-      const matchesChat = String(prev.id) === String(chatId) ||
-        prev.tickets?.some(sub => String(sub.id) === String(chatId));
-      if (!matchesChat) return prev;
-      const newExpiry = new Date();
-      newExpiry.setDate(newExpiry.getDate() + 3);
-      return { ...prev, expiresAt: newExpiry.toISOString() };
-    });
-  }, [selectedPatientId, markNeedsReply, markConversationAsRead]);
+    applyMessageActivity(chatId, message);
+  }, [selectedPatientId, markNeedsReply, markConversationAsRead, applyMessageActivity]);
 
   /**
    * Update a ticket's status
@@ -1190,22 +1230,6 @@ export function HealthChatProvider({ children }) {
   }, [removeTicket]);
 
   /**
-   * Update the expiresAt for a ticket (called on healthchat:session-extended socket event)
-   */
-  const updateTicketExpiresAt = useCallback((chatId, expiresAt) => {
-    const id = String(chatId);
-    // Update legacy tickets list
-    setTickets(prev => prev.map(t => String(t.id) === id ? { ...t, expiresAt } : t));
-    // Update conversations (nested tickets array)
-    setConversations(prev => prev.map(conv => ({
-      ...conv,
-      tickets: conv.tickets?.map(t => String(t.id) === id ? { ...t, expiresAt } : t),
-    })));
-    // Update selectedTicket if it's the same chat
-    setSelectedTicket(prev => prev && String(prev.id) === id ? { ...prev, expiresAt } : prev);
-  }, []);
-
-  /**
    * Send a message
    */
   const sendMessage = useCallback(async (chatId, text, filename = null, promptType = 'text', clientRequestId) => {
@@ -1217,18 +1241,14 @@ export function HealthChatProvider({ children }) {
         if (selectedPatientId) {
           markNeedsReply(selectedPatientId, false);
         }
-        // Reset inactivity expiry timer client-side (server computes from last message)
-        const newExpiry = new Date();
-        newExpiry.setDate(newExpiry.getDate() + 3);
-        const expiresAt = newExpiry.toISOString();
-        updateTicketExpiresAt(chatId, expiresAt);
+        applyMessageActivity(chatId, result.message);
       }
       return result;
     } catch (err) {
       console.error('[HealthChatContext] Failed to send message:', err);
       throw err;
     }
-  }, [addMessage, selectedPatientId, markNeedsReply, updateTicketExpiresAt]);
+  }, [addMessage, selectedPatientId, markNeedsReply, applyMessageActivity]);
 
   /**
    * Close a ticket
@@ -1269,7 +1289,7 @@ export function HealthChatProvider({ children }) {
   }, [updateTicketStatus, tickets, selectedPatientId, selectedChatId, markTicketClosed, mergePatientMessages]);
 
   /**
-   * Extend session for a ticket (+1 day)
+   * Reset the inactivity timer for an ongoing ticket
    */
   const extendSessionChat = useCallback(async (chatId) => {
     if (!chatId || isExtendingSession) return;
@@ -1295,7 +1315,6 @@ export function HealthChatProvider({ children }) {
     } catch (err) {
       console.error('[HealthChatContext] Failed to extend session:', err);
       setError(err.message || 'Failed to extend session.');
-      throw err;
     } finally {
       setIsExtendingSession(false);
     }

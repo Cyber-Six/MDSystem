@@ -19,22 +19,22 @@ const buildPendingTicketsCacheKey = (offset, limit, location) => `${offset}:${li
  * Send a GraphQL request to the health chat endpoint
  */
 const sendGraphQL = async (query, variables = {}) => {
-  const response = await axiosRequest.post(ENDPOINT, {
-    query,
-    variables
-  });
+  let body;
+  try {
+    ({ data: body } = await axiosRequest.post(ENDPOINT, { query, variables }));
+  } catch (error) {
+    if (error.response?.status >= 500 || !error.response?.data?.errors?.length) throw error;
+    body = error.response.data;
+  }
 
-  if (response.data.errors) {
-    const firstError = response.data.errors[0];
-    const error = new Error(firstError?.message || 'GraphQL error occurred');
-    error.graphQLErrors = response.data.errors;
-    if (response.data.data) {
-      error.data = response.data.data;
-    }
+  if (body.errors?.length) {
+    const error = new Error(body.errors[0]?.message || 'GraphQL error occurred');
+    error.graphQLErrors = body.errors;
+    if (body.data) error.data = body.data;
     throw error;
   }
 
-  return response.data.data;
+  return body.data;
 };
 
 // ==================== QUERIES ====================
@@ -566,7 +566,7 @@ export const getHealthChatStaff = async (chatId) => {
 // ==================== FILE HANDLING ====================
 
 /**
- * Extend an active session by 1 day
+ * Extend an active session by resetting the inactivity timer
  * @param {string} chatId - The ticket/chat ID
  */
 export const extendSession = async (chatId) => {
