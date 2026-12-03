@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CalendarDays, ChevronRight } from 'lucide-react';
+import { CalendarDays, ChevronRight, Clock, MessageCircle, Pill } from 'lucide-react';
 import { AnnouncementCarousel } from '../anouncement';
 import { fetchPatientDashboardData } from './dashboard-service';
 
@@ -99,20 +99,33 @@ const SkeletonLine = ({ w = 'w-full', h = 'h-4' }) => (
   <div className={`${w} ${h} rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse`} />
 );
 
-// Same card shape as the staff dashboard. A tone adds colour only when something needs attention.
-const StatItem = ({ label, value, detail, attention, loading, to, onClick }) => {
+// Each summary card has its own colour (same solid style as the Record Update cards)
+const STAT_TONES = {
+  amber:  { card: 'border-amber-300 bg-amber-100 hover:border-amber-400 dark:border-amber-800 dark:bg-amber-950 dark:hover:border-amber-600', icon: 'bg-amber-500', label: 'text-amber-800 dark:text-amber-300' },
+  blue:   { card: 'border-blue-300 bg-blue-100 hover:border-blue-400 dark:border-blue-800 dark:bg-blue-950 dark:hover:border-blue-600', icon: 'bg-blue-600', label: 'text-blue-800 dark:text-blue-300' },
+  green:  { card: 'border-green-300 bg-green-100 hover:border-green-400 dark:border-green-800 dark:bg-green-950 dark:hover:border-green-600', icon: 'bg-green-600', label: 'text-green-800 dark:text-green-300' },
+  purple: { card: 'border-purple-300 bg-purple-100 hover:border-purple-400 dark:border-purple-800 dark:bg-purple-950 dark:hover:border-purple-600', icon: 'bg-purple-600', label: 'text-purple-800 dark:text-purple-300' },
+};
+
+const StatItem = ({ label, value, detail, attention, loading, to, onClick, tone = 'amber', icon: Icon }) => {
   const highlight = attention && !loading;
-  const cls = `${CARD} block w-full min-w-0 rounded-lg border-solid px-3 py-2.5 text-left transition-colors hover:border-primary-400 dark:hover:border-primary-600 active:bg-neutral-50 dark:active:bg-neutral-800 ${loading ? 'animate-pulse' : ''}`;
+  const t = STAT_TONES[tone];
+  const cls = `block w-full min-w-0 rounded-xl border border-solid px-4 py-4 sm:py-5 text-left transition-colors ${t.card} ${loading ? 'animate-pulse' : ''}`;
   const body = (
     <>
-      <span className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wide leading-tight text-neutral-500 dark:text-neutral-400">{label}</span>
-        {highlight && <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />}
+      <span className="flex items-center gap-2.5">
+        {Icon && (
+          <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white shadow-sm ${t.icon}`}>
+            <Icon className="h-5 w-5" />
+          </span>
+        )}
+        <span className={`min-w-0 flex-1 text-[11px] font-semibold uppercase tracking-wide leading-tight ${t.label}`}>{label}</span>
+        {highlight && <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-red-500" />}
       </span>
-      <span className={`mt-1 block text-xl font-bold leading-tight tabular-nums ${highlight ? 'text-amber-600 dark:text-amber-400' : 'text-neutral-900 dark:text-white'}`}>
+      <span className="mt-3 block text-2xl sm:text-3xl font-bold leading-tight tabular-nums text-neutral-800 dark:text-white">
         {loading ? '—' : value}
       </span>
-      <span className="block truncate text-xs text-neutral-500 dark:text-neutral-400">{loading ? ' ' : detail}</span>
+      <span className="mt-0.5 block truncate text-xs sm:text-sm text-neutral-600 dark:text-neutral-300">{loading ? ' ' : detail}</span>
     </>
   );
   return to
@@ -279,10 +292,10 @@ const DashboardHome = ({ firstName }) => {
 
       {/* ── Stat cards ────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatItem label="Pending requests" value={pendingCount} detail={pendingCount > 0 ? 'Waiting' : 'Nothing waiting'} attention={pendingCount > 0} loading={loading} onClick={scrollToRequests} />
-        <StatItem label="Upcoming visits" value={upcomingCount} detail={upcomingCount > 0 ? 'Scheduled' : 'None scheduled'} loading={loading} to="/appointments" />
-        <StatItem label="Medicine requests" value={medCount} detail={activeMedCount > 0 ? `${activeMedCount} in progress` : 'None in progress'} loading={loading} to="/medicine-request" />
-        <StatItem label="Health chats" value={chatCount} detail={openChatCount > 0 ? `${openChatCount} open` : 'None open'} loading={loading} to="/health-chat" />
+        <StatItem label="Pending requests" value={pendingCount} detail={pendingCount > 0 ? 'Waiting' : 'Nothing waiting'} attention={pendingCount > 0} loading={loading} onClick={scrollToRequests} tone="amber" icon={Clock} />
+        <StatItem label="Upcoming visits" value={upcomingCount} detail={upcomingCount > 0 ? 'Scheduled' : 'None scheduled'} loading={loading} to="/appointments" tone="blue" icon={CalendarDays} />
+        <StatItem label="Medicine requests" value={medCount} detail={activeMedCount > 0 ? `${activeMedCount} in progress` : 'None in progress'} loading={loading} to="/medicine-request" tone="green" icon={Pill} />
+        <StatItem label="Health chats" value={chatCount} detail={openChatCount > 0 ? `${openChatCount} open` : 'None open'} loading={loading} to="/health-chat" tone="purple" icon={MessageCircle} />
       </div>
 
       <div className="flex flex-col gap-4 sm:gap-5 lg:grid lg:grid-cols-3 lg:items-start">
