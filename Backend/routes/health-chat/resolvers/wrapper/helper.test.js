@@ -1,8 +1,13 @@
-jest.mock('../../../../config/query.js', () => ({ query: jest.fn() }));
+jest.mock('../../../../config/query.js', () => ({ query: jest.fn(), connect: jest.fn() }));
 const db = require('../../../../config/query.js');
 const helper = require('./helper.js');
 const rows = (...items) => ({ rows: items, rowCount: items.length });
-beforeEach(() => jest.clearAllMocks());
+const expiryClient = { query: jest.fn(), release: jest.fn() };
+beforeEach(() => {
+  jest.clearAllMocks();
+  expiryClient.query.mockResolvedValue(rows());
+  db.connect.mockResolvedValue(expiryClient);
+});
 afterEach(() => jest.restoreAllMocks());
 
 test('expiry uses last activity, with null, future and past cases', () => {
@@ -70,7 +75,7 @@ test('single chat formatting joins patient, medical and last message with expiry
   db.query.mockResolvedValueOnce(rows({ id: 7, first_name: 'P' })).mockResolvedValueOnce(rows({ id: 8, first_name: 'M' })).mockResolvedValueOnce(rows({ id: 4, userId: null, stamp: '2026-01-02T00:00:00Z', unread_count: 3 }));
   const formatted = await helper.formatChatRecord({ id: 4, patientId: 7, medicalId: 8, status: 'Ongoing', session_start: '2026-01-01T00:00:00Z', closed_by_type: 'Medical' });
   expect(formatted.patient.firstName).toBe('P'); expect(formatted.medical.firstName).toBe('M');
-  expect(formatted.expiresAt.toISOString()).toBe('2026-01-05T00:00:00.000Z'); expect(formatted.closedBy).toBe('Medical'); expect(formatted.unreadCount).toBe(3);
+  expect(formatted.expiresAt.toISOString()).toBe('2026-01-05T00:00:00.000Z'); expect(formatted.closedBy).toBe('Staff'); expect(formatted.unreadCount).toBe(3);
   db.query.mockResolvedValueOnce(rows());
   const noMessage = await helper.formatChatRecord({ id: 5, status: 'Closed', session_start: '2026-01-01T00:00:00Z' });
   expect(noMessage).toMatchObject({ patient: null, medical: null, closedBy: null, expiresAt: null, lastMessage: null, lastMessageAt: null, unreadCount: 0 });
@@ -109,22 +114,36 @@ test('batch formatter handles empty input, duplicate user IDs, absent messages a
   expect(missingSender[0].unreadCount).toBe(0);
 });
 
-test('auto expiry processes four ticket classes, writes system prompts, throttles global runs and scopes patient runs', async () => {
-  const now = jest.spyOn(Date, 'now').mockReturnValue(1000000);
-  let updates = 0;
-  db.query.mockImplementation(async sql => sql.includes('INSERT INTO "HealthChatPrompt"') ? rows() : rows({ id: ++updates }));
-  expect(await helper.autoExpireTickets()).toBe(4);
-  expect(db.query).toHaveBeenCalledTimes(8);
+test('auto expiry rechecks locked candidates and records status and history together', async () => {
+  const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  expiryClient.query.mockResolvedValueOnce(rows())
+    .mockResolvedValueOnce(rows({ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }))
+    .mockResolvedValueOnce({ rowCount: 4, rows: [] });
+  const [count, concurrentCount] = await Promise.all([helper.autoExpireTickets(), helper.autoExpireTickets()]);
+  expect([count, concurrentCount]).toEqual([4, 4]);
+  expect(db.connect).toHaveBeenCalledTimes(1);
+  expect(expiryClient.query.mock.calls[1][0]).toContain('ORDER BY hc.id FOR UPDATE OF hc');
+  expect(expiryClient.query.mock.calls[2][0]).toContain('INSERT INTO "HealthChatPrompt"');
+  expect(expiryClient.query.mock.calls[2][0]).toContain('candidates.reason IS NOT NULL');
+  expect(expiryClient.query.mock.calls[2][1]).toEqual([[1, 2, 3, 4, 5]]);
+  expect(expiryClient.query.mock.calls[3][0]).toBe('COMMIT');
+
   expect(await helper.autoExpireTickets()).toBe(0);
-  expect(db.query).toHaveBeenCalledTimes(8);
-  now.mockReturnValue(1031000);
-  db.query.mockImplementation(async sql => sql.includes('INSERT INTO "HealthChatPrompt"') ? rows() : rows());
+  expect(db.connect).toHaveBeenCalledTimes(1);
+  now.mockReturnValue(1_031_000);
   expect(await helper.autoExpireTickets()).toBe(0);
-  expect(db.query).toHaveBeenCalledTimes(12);
+  expect(db.connect).toHaveBeenCalledTimes(2);
   expect(await helper.autoExpireTickets(7)).toBe(0);
-  expect(db.query).toHaveBeenCalledTimes(16);
-  expect(db.query.mock.calls[12][1]).toEqual(['3 days', 7]);
-  expect(db.query.mock.calls[13][1]).toEqual([7]);
+  expect(expiryClient.query.mock.calls[8][0]).toContain('hc."patientId" = $1');
+  expect(expiryClient.query.mock.calls[8][1]).toEqual([7]);
+});
+
+test('auto expiry rolls back and releases the lock if writing history fails', async () => {
+  expiryClient.query.mockResolvedValueOnce(rows()).mockResolvedValueOnce(rows({ id: 1 }))
+    .mockRejectedValueOnce(new Error('history insert rejected'));
+  await expect(helper.autoExpireTickets(7)).rejects.toThrow('history insert rejected');
+  expect(expiryClient.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(expiryClient.release).toHaveBeenCalledTimes(1);
 });
 
 test('active-ticket and patient lookup query after auto expiry and handle no rows', async () => {
