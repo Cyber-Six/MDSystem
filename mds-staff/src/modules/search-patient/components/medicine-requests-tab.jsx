@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import FilterDropdown from '../../../components/ui/FilterDropdown';
 import PatientSectionCard from './section-card';
 
 const REQ_STATUS_STYLES = {
@@ -59,47 +61,46 @@ export default function PatientMedicineRequestsTab({ patient, requests = [], isL
     <PatientSectionCard
       title="Medicine Requests"
       right={
-        <div className="flex items-center gap-1">
-          <select
+        <div className="flex items-center gap-2">
+          <FilterDropdown
+            label="Status"
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            aria-label="Filter by status"
-            className="px-2 py-1.5 text-xs border border-neutral-300 dark:border-neutral-600 rounded-md bg-white dark:bg-neutral-700 text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500"
-          >
-            {statuses.map((status) => (
-              <option key={status} value={status}>{status === 'All' ? 'All Status' : status}</option>
-            ))}
-          </select>
-          <span className="ml-1 text-xs text-secondary-400 dark:text-neutral-500">{filtered.length} requests</span>
+            onChange={setFilter}
+            options={statuses.map((status) => ({ value: status, label: status }))}
+          />
+          <span className="whitespace-nowrap text-xs text-secondary-400 dark:text-neutral-500">
+            {filtered.length} {filtered.length === 1 ? 'request' : 'requests'}
+          </span>
           {onRefresh && (
             <button
+              type="button"
               onClick={onRefresh}
-              className="ml-1 px-2 py-1 rounded text-xs font-medium text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-700/50"
+              disabled={isLoading}
+              aria-label="Refresh medicine requests"
               title="Refresh medicine requests"
+              className="grid h-7 w-7 cursor-pointer place-items-center rounded-md text-secondary-400 transition-colors hover:bg-neutral-100 hover:text-secondary-700 disabled:opacity-50 dark:text-neutral-500 dark:hover:bg-neutral-700 dark:hover:text-neutral-200"
             >
-              Refresh
+              <RefreshCw aria-hidden="true" className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
           )}
         </div>
       }
     >
       {isLoading && sourceRequests.length === 0 && (
-        <div className="py-3 flex items-center gap-2 text-xs text-secondary-500 dark:text-neutral-400">
-          <svg className="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-          </svg>
+        <div className="flex items-center gap-2 py-3 text-xs text-secondary-500 dark:text-neutral-400">
+          <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
           Loading medicine requests...
         </div>
       )}
 
       {!isLoading && error && (
-        <div className="py-3 flex items-center justify-between gap-3">
-          <p className="text-xs text-error-600 dark:text-error-400">{error}</p>
+        <div className="flex items-center justify-between gap-3 py-3">
+          <p className="m-0 text-xs text-error-600 dark:text-error-400">{error}</p>
           {onRefresh && (
             <button
+              type="button"
               onClick={onRefresh}
-              className="px-2.5 py-1 rounded text-xs font-medium bg-error-100 dark:bg-error-900/30 text-error-700 dark:text-error-400 hover:bg-error-200 dark:hover:bg-error-900/50"
+              className="cursor-pointer rounded-md bg-error-100 px-2.5 py-1 text-xs font-medium text-error-700 hover:bg-error-200 dark:bg-error-900/30 dark:text-error-400 dark:hover:bg-error-900/50"
             >
               Retry
             </button>
@@ -108,94 +109,63 @@ export default function PatientMedicineRequestsTab({ patient, requests = [], isL
       )}
 
       {!isLoading && !error && filtered.length === 0 ? (
-        <p className="text-xs text-secondary-300 dark:text-neutral-600">No medicine requests yet.</p>
+        <p className="m-0 py-4 text-center text-xs text-secondary-400 dark:text-neutral-500">
+          {filter === 'All' ? 'No medicine requests yet.' : `No ${filter.toLowerCase()} requests.`}
+        </p>
       ) : filtered.length > 0 ? (
-        <div className="space-y-2">
-          {filtered.map((req, idx) => {
-            const shownStatus = req.normalizedStatus || normalizeRequestStatus(req.status || req.backendStatus);
-            return (
-              <div
-                key={req.requestId || req.id || idx}
-                className="rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/30 overflow-hidden hover:shadow-sm dark:hover:shadow-2xl/10 transition-shadow"
-              >
-                {/* Header: Medicine name + Status + Date */}
-                <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-neutral-100 dark:border-neutral-700/60">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-base font-semibold text-secondary-800 dark:text-white truncate" style={{ margin: 0, lineHeight: 1.2 }}>
-                      {req.medicine}
+        <>
+          {/* One bordered list, one compact row per request */}
+          <ul className="m-0 list-none divide-y divide-neutral-100 overflow-hidden rounded-md border border-neutral-200 p-0 dark:divide-neutral-700/60 dark:border-neutral-700">
+            {filtered.map((req, idx) => {
+              const shownStatus = req.normalizedStatus || normalizeRequestStatus(req.status || req.backendStatus);
+              const location = req.location === 'QuezonCity' ? 'Quezon City' : req.location;
+              const meta = [
+                req.reason && `Reason: ${req.reason}`,
+                location,
+                req.prescribedBy && `By ${req.prescribedBy}`,
+              ].filter(Boolean).join(' · ');
+
+              return (
+                <li key={req.requestId || req.id || idx} className="px-3 py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <p className="m-0 flex min-w-0 flex-wrap items-baseline gap-x-2">
+                      <span className="break-words text-sm font-semibold text-secondary-800 dark:text-white">{req.medicine}</span>
+                      <span className="text-sm font-semibold tabular-nums text-secondary-800 dark:text-white">
+                        <span className="sr-only">Quantity </span>× {req.quantity ?? 0}
+                      </span>
+                      {req.id && <span className="font-mono text-[11px] text-secondary-400 dark:text-neutral-500">{req.id}</span>}
                     </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {req.date && <span className="text-xs text-secondary-400 dark:text-neutral-500 whitespace-nowrap">{req.date}</span>}
-                    <StatusBadge status={shownStatus} />
-                  </div>
-                </div>
-
-                {/* Content: Qty, Code, and metadata grid */}
-                <div className="px-3.5 py-2.5 space-y-2">
-                  {/* Qty & Code inline */}
-                  <div className="flex items-start gap-4">
-                    <div className="flex flex-col items-start">
-                      <span className="text-xs uppercase tracking-wider text-secondary-400 dark:text-neutral-500">Qty</span>
-                      <p className="text-2xl font-bold text-secondary-800 dark:text-white" style={{ margin: 0, lineHeight: 1 }}>
-                        {req.quantity ?? 0}
-                      </p>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {req.date && <span className="whitespace-nowrap text-xs text-secondary-400 dark:text-neutral-500">{req.date}</span>}
+                      <StatusBadge status={shownStatus} />
                     </div>
-                    {req.id && (
-                      <p className="text-sm font-mono font-semibold text-secondary-700 dark:text-neutral-200 tracking-wider -mt-5" style={{ margin: 0, lineHeight: 1 }}>
-                        {req.id}
-                      </p>
-                    )}
                   </div>
-
-                  {/* Metadata in compact rows */}
-                  <div className="space-y-1">
-                    {req.reason && (
-                      <div className="flex items-start gap-2">
-                        <span className="text-xs font-medium uppercase tracking-wider text-secondary-400 dark:text-neutral-500 whitespace-nowrap">Reason:</span>
-                        <span className="text-sm text-secondary-700 dark:text-neutral-300 truncate">{req.reason}</span>
-                      </div>
-                    )}
-                    {req.notes && (
-                      <div className="flex items-start gap-2">
-                        <span className="text-xs font-medium uppercase tracking-wider text-secondary-400 dark:text-neutral-500 whitespace-nowrap">Notes:</span>
-                        <span className="text-sm text-secondary-700 dark:text-neutral-300 truncate">{req.notes}</span>
-                      </div>
-                    )}
-                    {req.location && (
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-medium uppercase tracking-wider text-secondary-400 dark:text-neutral-500 whitespace-nowrap">Location:</span>
-                        <span className="text-sm font-medium text-secondary-700 dark:text-neutral-200">
-                          {req.location === 'QuezonCity' ? 'Quezon City' : req.location}
-                        </span>
-                      </div>
-                    )}
-                    {req.prescribedBy && (
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-medium uppercase tracking-wider text-secondary-400 dark:text-neutral-500 whitespace-nowrap">By:</span>
-                        <span className="text-sm font-medium text-secondary-700 dark:text-neutral-200">{req.prescribedBy}</span>
-                      </div>
-                    )}
-                    {req.dispensedDate && (
-                      <div className="pt-1 border-t border-neutral-100 dark:border-neutral-700/60">
-                        <p className="text-xs text-success-600 dark:text-success-400 font-medium" style={{ margin: 0 }}>
-                          ✓ Dispensed {req.dispensedDate}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+                  {meta && <p className="m-0 mt-0.5 break-words text-xs text-secondary-500 dark:text-neutral-400">{meta}</p>}
+                  {req.notes && (
+                    <p className="m-0 mt-0.5 break-words text-xs text-secondary-500 dark:text-neutral-400">
+                      <span className="font-medium">Notes:</span> {req.notes}
+                    </p>
+                  )}
+                  {req.dispensedDate && (
+                    <p className="m-0 mt-0.5 text-xs font-medium text-success-600 dark:text-success-400">✓ Dispensed {req.dispensedDate}</p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
           {hasMore && onLoadMore && (
             <div className="pt-2 text-center">
-              <button onClick={onLoadMore} disabled={isLoading} className="px-3 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 text-sm text-primary-700 dark:text-primary-300 disabled:opacity-50">
+              <button
+                type="button"
+                onClick={onLoadMore}
+                disabled={isLoading}
+                className="cursor-pointer rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-secondary-700 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-700"
+              >
                 {isLoading ? 'Loading…' : 'Load more requests'}
               </button>
             </div>
           )}
-        </div>
+        </>
       ) : null}
     </PatientSectionCard>
   );
