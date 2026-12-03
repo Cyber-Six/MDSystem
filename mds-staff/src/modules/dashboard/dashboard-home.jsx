@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Lock, Megaphone, Search } from 'lucide-react';
@@ -66,11 +67,11 @@ const formatShortDate = (value) => {
 const getInitials = (name) => name?.split(' ').filter(Boolean).map((part) => part[0]).join('').slice(0, 2) || '?';
 
 /* ── Card with an uppercase header and an optional link, like the module list cards ── */
-function Panel({ title, linkTo, linkLabel, children }) {
+function Panel({ title, linkTo, linkLabel, tutorial, children }) {
   return (
     <section className={cardClass} aria-label={title}>
       <div className="flex items-center justify-between gap-2 border-b border-neutral-200 px-3 py-2 dark:border-neutral-700">
-        <h2 className={sectionLabelClass}>{title}</h2>
+        <h2 {...tutorial} className={sectionLabelClass}>{title}</h2>
         {linkTo && <Link to={linkTo} className={linkClass}>{linkLabel}</Link>}
       </div>
       {children}
@@ -221,6 +222,7 @@ const StaffDashboard = () => {
     },
     stats.todayAppointments !== null && {
       label: "Today's appointments",
+      tutorial: tutorialStep("appointments", "Today’s appointments", "Open the appointment queue to review today’s bookings."),
       value: stats.todayAppointments,
       detail: `${stats.todayRemaining ?? 0} remaining`,
       link: '/appointments',
@@ -252,12 +254,13 @@ const StaffDashboard = () => {
   const branchLabel = branchLabels[branch];
 
   return (
-    <div className="flex w-full flex-col gap-3">
+    <div {...(!loading && !error ? { "data-tutorial-page": "dashboard", "data-tutorial-view": "dashboard" } : {})} className="flex w-full flex-col gap-3">
       <ModuleHeader
         title="Dashboard"
         description={branchLabel ? `${today} · ${branchLabel}` : today}
         actions={canSearchPatient && (
           <Link
+            {...tutorialStep("quick-actions", "Search patient", "Open patient search to find a record by name or ID.")}
             to="/search"
             className="inline-flex h-7 items-center gap-1 rounded-md bg-primary-500 px-2.5 text-xs font-medium text-white transition-colors hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
           >
@@ -279,13 +282,14 @@ const StaffDashboard = () => {
 
       {/* Stat tiles */}
       {statCards.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div {...tutorialStep("summary", "Dashboard summary", "Use these counts to check work at a glance. Select a linked card to open the workspace behind it.")} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {statCards.map((stat) => {
             const Card = stat.link ? Link : 'div';
             const cardProps = stat.link ? { to: stat.link } : {};
             const tone = stat.tone && !loading ? attentionTones[stat.tone] : null;
             return (
               <Card
+                {...stat.tutorial}
                 key={stat.label}
                 {...cardProps}
                 className={`${cardClass} block px-3 py-2.5 ${stat.link ? 'transition-colors hover:border-primary-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:hover:border-primary-600' : ''} ${loading ? 'animate-pulse' : ''}`}
@@ -310,7 +314,7 @@ const StaffDashboard = () => {
           {hasMainColumn && (
             <div className={`flex min-w-0 flex-col gap-3 ${hasSideColumn ? 'lg:col-span-2' : ''}`}>
               {canViewRequests && (
-                <Panel title="Pending requests" linkTo="/pending" linkLabel="View all">
+                <Panel tutorial={tutorialStep("pending", "Pending requests", "Check outstanding record submissions here and open the full queue to review them.")} title="Pending requests" linkTo="/pending" linkLabel="View all">
                   {loading ? (
                     <p className={`m-0 ${emptyRowClass}`}>Loading…</p>
                   ) : pendingRequests.length === 0 ? (
@@ -339,7 +343,7 @@ const StaffDashboard = () => {
               )}
 
               {canViewPatients && (
-                <Panel title="Recent patients" linkTo="/search" linkLabel="View all">
+                <Panel tutorial={tutorialStep("recent-patients", "Recent patients", "Open a recent patient record here or choose View all to search the patient directory.")} title="Recent patients" linkTo="/search" linkLabel="View all">
                   {loading ? (
                     <p className={`m-0 ${emptyRowClass}`}>Loading…</p>
                   ) : recentPatients.length === 0 ? (
@@ -376,7 +380,7 @@ const StaffDashboard = () => {
               {showAnnouncements && <DashboardAnnouncements />}
 
               {canViewAvailability && (
-                <Panel title="Tomorrow's availability" linkTo="/appointments" linkLabel="Manage slots">
+                <Panel tutorial={tutorialStep("availability", "Tomorrow’s availability", "Check the next day’s configured schedules and choose Manage Slots to change clinic availability.")} title="Tomorrow's availability" linkTo="/appointments" linkLabel="Manage slots">
                   {Object.keys(tomorrowAvailability).length === 0 ? (
                     <p className={`m-0 ${emptyRowClass}`}>{loading ? 'Loading…' : 'No schedulers configured'}</p>
                   ) : (

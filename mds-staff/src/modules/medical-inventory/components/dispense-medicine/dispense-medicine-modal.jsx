@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState, useEffect } from 'react';
 import { fetchAvailableMedicine, issuePrescription } from '../../prescription-service';
 import { getDisplayLocation, formatDateDisplay, formatBatchDisplay } from '../../medical-inventory-service';
@@ -105,12 +106,12 @@ const DispenseMedicineModal = ({ patientId, patientName, allowedLocations = [], 
   const locations = ['All', ...allowedLocations];
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div data-tutorial-view="inventory-dispense-medicine" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="sticky top-0 bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-800 dark:to-neutral-800 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-bold text-secondary-900 dark:text-white">Dispense Medicine</h2>
+            <h2 {...tutorialStep("overview", "Dispense medicine", "Check the location and batch, then enter the amount to dispense.")} className="text-sm font-bold text-secondary-900 dark:text-white">Dispense Medicine</h2>
             <p className="text-[11px] text-secondary-500 dark:text-neutral-400 leading-none mt-0.5">
               Issue medicine to <span className="font-medium">{patientName}</span>
             </p>

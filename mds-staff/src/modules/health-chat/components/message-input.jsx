@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Send, Paperclip, X, Loader2, File, Image, Film, CheckCircle, XCircle, Pill, Plus, Stethoscope, AlertCircle, FileBadge } from 'lucide-react';
 import { useHealthChat } from '../context/health-chat-store';
@@ -314,6 +315,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
 
         {showRejectModal && (
           <div
+            data-tutorial-view="health-chat-rejection" data-tutorial-dialog=""
             className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50"
             onClick={() => {
               if (actionLoading !== 'reject') {
@@ -332,7 +334,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
                     <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400" />
                   </div>
                   <div>
-                    <h2 className="text-lg font-semibold text-secondary-900 dark:text-white">
+                    <h2 {...tutorialStep("reason", "Reject a ticket", "Review the ticket and write the reason that should accompany the rejection.")} className="text-lg font-semibold text-secondary-900 dark:text-white">
                       Reject Ticket
                     </h2>
                   </div>
@@ -559,6 +561,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
 
         {/* Textarea */}
         <textarea
+          {...tutorialStep("message", "Reply to the patient", "Write your reply here. Use the plus menu to find available attachments and clinical tools.")}
           ref={textareaRef}
           value={inputValue}
           onChange={handleInputChange}

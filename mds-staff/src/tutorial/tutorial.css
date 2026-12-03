@@ -1,0 +1,116 @@
+.staff-tutorial {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  background: transparent;
+  color: white;
+}
+
+.staff-tutorial::backdrop {
+  background: transparent;
+}
+
+.staff-tutorial__cutout {
+  position: absolute;
+  inset: 0 auto auto 0;
+  border-radius: 12px;
+  outline: 2px solid rgb(255 255 255 / 85%);
+  box-shadow: 0 0 0 200vmax rgb(7 12 22 / 74%), 0 0 24px rgb(7 12 22 / 45%);
+  pointer-events: none;
+  animation: staff-tutorial-fade 180ms ease-out both;
+}
+
+.staff-tutorial__card {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: min(24rem, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid #40516a;
+  border-radius: 16px;
+  background: #131e30;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 40%);
+}
+
+.staff-tutorial__count {
+  font-size: 0.8125rem;
+  color: #bcd0ed;
+}
+
+.staff-tutorial__card h2 {
+  color: inherit;
+  margin: 4px 0 6px;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.staff-tutorial__card p {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #e2ebf8;
+}
+
+.staff-tutorial__actions,
+.staff-tutorial__navigation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.staff-tutorial__actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.staff-tutorial__actions button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: inherit;
+  font-size: 0.875rem;
+}
+
+.staff-tutorial__actions button:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.staff-tutorial__actions button:focus-visible,
+.staff-tutorial__card h2:focus-visible {
+  outline: 2px solid #b8d7ff;
+  outline-offset: 2px;
+}
+
+.staff-tutorial__actions .staff-tutorial__skip {
+  padding-inline-start: 0;
+  color: #d1e3fa;
+}
+
+.staff-tutorial__actions .staff-tutorial__next {
+  background: #eff6ff;
+  color: #131e30;
+  font-weight: 700;
+}
+
+@keyframes staff-tutorial-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .staff-tutorial__cutout { animation: none; }
+}

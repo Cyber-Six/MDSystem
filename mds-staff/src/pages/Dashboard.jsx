@@ -4,6 +4,7 @@ import StaffLayout from '../components/layout/StaffLayout.jsx';
 import ErrorBoundary from '../components/error-boundary.jsx';
 import { PatientTabsProvider } from '../context/patient-tabs-context.jsx';
 import { PermissionsProvider } from '../context/permissions-context.jsx';
+import TutorialProvider from '../tutorial/TutorialProvider';
 import PermissionRoute from '../components/guards/permission-route.jsx';
 import { StaffNotificationProvider } from '../modules/notification/notification-context.jsx';
 
@@ -37,27 +38,29 @@ const Dashboard = () => {
     <PatientTabsProvider>
       <PermissionsProvider>
         <StaffNotificationProvider>
-        <StaffLayout>
-          <ErrorBoundary>
-            <Suspense fallback={<RouteLoader />}>
-              <Routes>
-                <Route path="/" element={<DashboardHome />} />
-                <Route path="/search" element={<PermissionRoute requireSearchPatientAccess><SearchPatient /></PermissionRoute>} />
-                <Route path="/patient/:patientId" element={<PermissionRoute requireSearchPatientAccess><PatientRecordRoutePage /></PermissionRoute>} />
-                <Route path="/pending" element={<PermissionRoute moduleId="pendingRequests"><PendingRequests /></PermissionRoute>} />
-                <Route path="/appointments" element={<PermissionRoute moduleId="appointments"><StaffAppointment /></PermissionRoute>} />
-                <Route path="/inventory" element={<PermissionRoute moduleId="inventory"><MedicalInventory /></PermissionRoute>} />
-                <Route path="/health-chat" element={<PermissionRoute moduleId="healthChat"><HealthChatView /></PermissionRoute>} />
-                <Route path="/analytics" element={<PermissionRoute moduleId="analytics"><StaffAnalytics /></PermissionRoute>} />
-                <Route path="/announcements" element={<PermissionRoute moduleId="announcements"><AnnouncementManagement /></PermissionRoute>} />
-                <Route path="/notifications" element={<PermissionRoute moduleId="sendNotification"><SendNotificationView /></PermissionRoute>} />
-                <Route path="/settings/roles" element={<PermissionRoute adminOnly><RoleManagementPage /></PermissionRoute>} />
-                <Route path="/settings" element={<StaffSettings />} />
-                <Route path="*" element={<NotFound />} />
-              </Routes>
-            </Suspense>
-          </ErrorBoundary>
-        </StaffLayout>
+          <TutorialProvider>
+            <StaffLayout>
+              <ErrorBoundary>
+                <Suspense fallback={<RouteLoader />}>
+                  <Routes>
+                    <Route path="/" element={<DashboardHome />} />
+                    <Route path="/search" element={<PermissionRoute requireSearchPatientAccess><SearchPatient /></PermissionRoute>} />
+                    <Route path="/patient/:patientId" element={<PermissionRoute requireSearchPatientAccess><PatientRecordRoutePage /></PermissionRoute>} />
+                    <Route path="/pending" element={<PermissionRoute moduleId="pendingRequests"><PendingRequests /></PermissionRoute>} />
+                    <Route path="/appointments" element={<PermissionRoute moduleId="appointments"><StaffAppointment /></PermissionRoute>} />
+                    <Route path="/inventory" element={<PermissionRoute moduleId="inventory"><MedicalInventory /></PermissionRoute>} />
+                    <Route path="/health-chat" element={<PermissionRoute moduleId="healthChat"><HealthChatView /></PermissionRoute>} />
+                    <Route path="/analytics" element={<PermissionRoute moduleId="analytics"><StaffAnalytics /></PermissionRoute>} />
+                    <Route path="/announcements" element={<PermissionRoute moduleId="announcements"><AnnouncementManagement /></PermissionRoute>} />
+                    <Route path="/notifications" element={<PermissionRoute moduleId="sendNotification"><SendNotificationView /></PermissionRoute>} />
+                    <Route path="/settings/roles" element={<PermissionRoute adminOnly><RoleManagementPage /></PermissionRoute>} />
+                    <Route path="/settings" element={<StaffSettings />} />
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                </Suspense>
+              </ErrorBoundary>
+            </StaffLayout>
+          </TutorialProvider>
         </StaffNotificationProvider>
       </PermissionsProvider>
     </PatientTabsProvider>

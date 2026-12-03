@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useEffect, useRef, useMemo, useState, useCallback } from 'react';
 import { Loader2, RefreshCw, Lock, ShieldAlert } from 'lucide-react';
 import { useHealthChat } from '../context/health-chat-store';
@@ -261,7 +262,7 @@ const ChatPanel = ({ emitTyping }) => {
   const allItems = [...purposeSynth, ...itemsWithDividers];
 
   return (
-    <div className="flex-1 flex h-full min-h-0 min-w-0 overflow-hidden">
+    <div data-tutorial-view="health-chat-conversation" className="flex-1 flex h-full min-h-0 min-w-0 overflow-hidden">
     {/* Chat column */}
     <div
       className="flex-1 flex flex-col h-full min-h-0 min-w-0 overflow-hidden bg-white dark:bg-neutral-900"
@@ -271,6 +272,7 @@ const ChatPanel = ({ emitTyping }) => {
 
       {/* Messages - only this div scrolls */}
       <div
+        {...tutorialStep("messages", "Conversation history", "Read earlier messages here. Scroll up for older entries and use the controls near the thread to respond or manage the conversation.")}
         ref={scrollContainerRef}
         onScroll={handleScroll}
         className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden bg-neutral-100 dark:bg-neutral-800"

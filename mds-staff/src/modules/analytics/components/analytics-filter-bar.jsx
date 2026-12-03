@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { memo } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { BRANCHES, PERIOD_PRESETS } from '../analytics-service';
@@ -36,7 +37,7 @@ const AnalyticsFilterBar = memo(({
   const isBranchRestricted = branchOptions.length === 1;
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div {...tutorialStep("filters", "Filter the reports", "Choose a branch and date range. Use the other filters to narrow the patient population where available.")} className="flex flex-wrap items-center gap-1.5">
       <label className={pillClass}>
         <span className={pillLabelClass}>Branch</span>
         <select value={branch} onChange={(e) => onBranchChange(e.target.value)} disabled={isBranchRestricted} className={pillControlClass}>

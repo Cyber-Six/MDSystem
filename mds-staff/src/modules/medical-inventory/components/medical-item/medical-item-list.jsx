@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState, useMemo } from 'react';
 import { CATEGORIES, CATEGORY_COLORS } from '../../inventory-seed-data';
 import { getDisplayLocation } from '../../medical-inventory-service';
@@ -38,7 +39,7 @@ const MedicalItemList = ({ items, loading, error, allowedLocations = [], onSelec
   }, [items, search, filterCategory, filterLocation, filterStatus]);
 
   return (
-    <div className="space-y-2">
+    <div data-tutorial-view="inventory-items" className="space-y-2">
       {/* Filter Bar — matches Record Requests toolbar */}
       <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 px-3 py-2">
         <div className="flex flex-wrap gap-1.5 items-center">
@@ -46,7 +47,7 @@ const MedicalItemList = ({ items, loading, error, allowedLocations = [], onSelec
             <span className="sr-only">Search items</span>
             <svg className="w-3.5 h-3.5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
             <input
-              type="search"
+              {...tutorialStep("overview", "Find stock items", "Search the item catalog and use the location filter to check stock. Open an item to inspect its batches and history.")} type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search items…"

@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useRef, useState } from 'react';
 
 /**
@@ -33,12 +34,12 @@ const AdjustStockModal = ({ batch, onClose, onAdjust }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div data-tutorial-view="inventory-adjust-stock" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl max-w-md w-full">
         {/* Header */}
         <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-bold text-secondary-900 dark:text-white">Adjust Stock</h2>
+            <h2 {...tutorialStep("overview", "Adjust stock", "Check the batch, select the direction of the adjustment, and record the quantity and reason.")} className="text-sm font-bold text-secondary-900 dark:text-white">Adjust Stock</h2>
             <p className="text-[11px] text-secondary-500 dark:text-neutral-400 leading-none mt-0.5">Manual stock correction for batch {batch.batchNumber}</p>
           </div>
           <button onClick={onClose} disabled={isSubmitting} aria-label="Close stock adjustment" className="p-2 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-lg transition-colors">

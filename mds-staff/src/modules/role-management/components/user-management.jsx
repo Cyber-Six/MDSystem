@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   deletePatients,
@@ -1616,8 +1617,8 @@ const UserManagement = ({ tab } = {}) => {
       {activeTab === 'patients-list' && (
         <section id="user-management-panel" role="tabpanel" aria-labelledby="user-management-tab-patients-list" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-2">
-            {!isControlled && <div><h2 className="m-0 text-base font-semibold text-secondary-900 dark:text-white">{TAB_HEADINGS['patients-list'].title}</h2><p className="m-0 mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">{TAB_HEADINGS['patients-list'].description}</p></div>}
-            <p className="m-0 ml-auto text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{userTotal} matched</p>
+            <div><h2 {...tutorialStep("patients", "Patient accounts", "Find an account and check its status. Open a result to review account details and available actions.")} className="text-base font-semibold text-secondary-900 dark:text-white">Patient accounts</h2><p className="mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Search accounts, review their status, and open a row for account details.</p></div>
+            <p className="text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{userTotal} matched</p>
           </div>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(12rem,1fr)_minmax(12rem,1fr)]">
             <div className="space-y-1"><label htmlFor="user-account-search" className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">Search accounts</label>
@@ -1826,8 +1827,8 @@ const UserManagement = ({ tab } = {}) => {
       {activeTab === 'active-sessions' && (
         <section id="user-management-panel" role="tabpanel" aria-labelledby="user-management-tab-active-sessions" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-2">
-            {!isControlled && <div><h2 className="m-0 text-base font-semibold text-secondary-900 dark:text-white">{TAB_HEADINGS['active-sessions'].title}</h2><p className="m-0 mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">{TAB_HEADINGS['active-sessions'].description}</p></div>}
-            <p className="m-0 ml-auto text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{sessionRows.length} users on this page</p>
+            <div><h2 {...tutorialStep("sessions", "Active sessions", "Review devices associated with a patient account and check which session is active before revoking access.")} className="text-base font-semibold text-secondary-900 dark:text-white">Active sessions</h2><p className="mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Review active devices and revoke access for an individual account.</p></div>
+            <p className="text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{sessionRows.length} users on this page</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
@@ -2004,7 +2005,7 @@ const UserManagement = ({ tab } = {}) => {
 
       {activeTab === 'account-actions' && (
         <section id="user-management-panel" role="tabpanel" aria-labelledby="user-management-tab-account-actions" className="space-y-4">
-          {!isControlled && <div><h2 className="m-0 text-base font-semibold text-secondary-900 dark:text-white">{TAB_HEADINGS['account-actions'].title}</h2><p className="m-0 mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">{TAB_HEADINGS['account-actions'].description}</p></div>}
+          <div><h2 {...tutorialStep("actions", "Account actions", "Review the branch, population, and status filters to see which accounts an action would affect.")} className="text-base font-semibold text-secondary-900 dark:text-white">Account actions</h2><p className="mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Review scoped status changes and manage eligible account deletions.</p></div>
           <div className="space-y-4">
               <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-4 dark:border-neutral-700 dark:bg-neutral-800/60 sm:p-5">
                 <div>
@@ -2321,7 +2322,7 @@ const UserManagement = ({ tab } = {}) => {
       )}
 
       {semestralReviewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="semestral-review-title">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" data-tutorial-view="management-semestral-review" aria-labelledby="semestral-review-title">
           <div
             className="absolute inset-0 bg-black/40"
             onClick={() => {
@@ -2334,7 +2335,7 @@ const UserManagement = ({ tab } = {}) => {
 
           <div className="relative w-full max-w-lg rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-xl">
             <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
-              <h3 id="semestral-review-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Review Semestral Action</h3>
+              <h3 {...tutorialStep("overview", "Review semestral action", "Check the affected account scope and counts before deciding whether to apply the action.")} id="semestral-review-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Review Semestral Action</h3>
               <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
                 Please review the impact before applying this bulk credential update.
               </p>
@@ -2379,7 +2380,7 @@ const UserManagement = ({ tab } = {}) => {
       )}
 
       {deletionConfirmModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="patient-delete-confirm-title">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" data-tutorial-view="management-patient-delete" aria-labelledby="patient-delete-confirm-title">
           <div
             className="absolute inset-0 bg-black/40"
             onClick={() => {
@@ -2392,7 +2393,7 @@ const UserManagement = ({ tab } = {}) => {
 
           <div className="relative w-full max-w-lg rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-xl">
             <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
-              <h3 id="patient-delete-confirm-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Confirm Patient Account Deletion</h3>
+              <h3 {...tutorialStep("overview", "Review account deletion", "Verify the account and read the impact in the confirmation before continuing.")} id="patient-delete-confirm-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Confirm Patient Account Deletion</h3>
               <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
                 This action permanently deletes selected patient accounts and all related records.
               </p>
@@ -2444,13 +2445,13 @@ const UserManagement = ({ tab } = {}) => {
       )}
 
       {selectedPatient && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="patient-detail-title">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" data-tutorial-view="management-patient-detail" aria-labelledby="patient-detail-title">
           <div className="absolute inset-0 bg-black/40" onClick={closePatientDetail} aria-hidden="true" />
           <div className="relative w-full max-w-5xl max-h-[85vh] overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-xl">
             <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
               <div className="min-w-0">
                 <div id="patient-detail-title" className="flex flex-col" style={{ gap: '2px' }}>
-                  <h3 className="text-sm font-semibold text-secondary-900 dark:text-white" style={{ lineHeight: 1.2, margin: 0 }}>User Account Controls</h3>
+                  <h3 {...tutorialStep("overview", "User account controls", "Check the account status and choose the account action that matches your intent.")} className="text-sm font-semibold text-secondary-900 dark:text-white" style={{ lineHeight: 1.2, margin: 0 }}>User Account Controls</h3>
                   <p className="text-[11px] font-medium text-secondary-500 dark:text-neutral-400 m-0" style={{ lineHeight: 1.2, margin: 0 }}>Login History</p>
                 </div>
                 <div className="flex items-center gap-3 mt-2.5 pt-2 border-t border-neutral-200 dark:border-neutral-700 min-w-0">
@@ -2677,12 +2678,12 @@ const UserManagement = ({ tab } = {}) => {
       />
 
       {selectedSessionUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="user-session-title">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" data-tutorial-view="management-user-session" aria-labelledby="user-session-title">
           <div className="absolute inset-0 bg-black/40" onClick={closeUserDetail} aria-hidden="true" />
           <div className="relative w-full max-w-5xl max-h-[85vh] overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-xl">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
               <div>
-                <h3 id="user-session-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Active Tickets (Devices)</h3>
+                <h3 {...tutorialStep("overview", "Account devices", "Check the device and activity details to identify the session you intend to revoke.")} id="user-session-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Active Tickets (Devices)</h3>
                 <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0">{selectedSessionUser.name} ({selectedSessionUser.email})</p>
               </div>
 

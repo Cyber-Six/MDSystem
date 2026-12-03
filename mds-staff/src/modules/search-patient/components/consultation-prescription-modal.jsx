@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { X, Plus, Trash2, Loader2, CheckCircle, AlertCircle, FileText, Download } from 'lucide-react';
 import { generatePrescription, downloadDocumentBlob } from '../../../services/prescription-document-service';
@@ -234,13 +235,13 @@ export default function ConsultationPrescriptionModal({ isOpen, onClose, patient
   const patientAge = normalizedPatient.age;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-2 sm:p-4">
+    <div data-tutorial-view="consultation-prescription-modal" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-2 sm:p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-neutral-200 dark:border-neutral-700 bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-800 dark:to-neutral-800 rounded-t-xl">
           <div className="flex items-center gap-2">
             <FileText className="w-5 h-5 text-primary-600 dark:text-primary-400" />
-            <h2 className="text-base font-bold text-secondary-900 dark:text-white">Generate Prescription</h2>
+            <h2 {...tutorialStep("overview", "Generate prescription", "Review the patient and prescriber information, then check the medicines and instructions before generating the prescription.")} className="text-base font-bold text-secondary-900 dark:text-white">Generate Prescription</h2>
           </div>
           <button onClick={onClose} className="p-1.5 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-lg transition-colors">
             <X className="w-4 h-4 text-secondary-500 dark:text-neutral-400" />

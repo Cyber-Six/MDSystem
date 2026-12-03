@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useMemo, useState, useEffect } from 'react';
 import { getExpiryStatus, CATEGORY_COLORS } from '../../inventory-seed-data';
 import ExpiringItemsModal from './expiring-items-modal';
@@ -196,9 +197,9 @@ const InventoryDashboard = ({ items, batches, requests, transactions, allowedLoc
   };
 
   return (
-    <div className="space-y-3">
+    <div data-tutorial-view="inventory-overview" className="space-y-3">
       {/* Stat Cards Row with Dynamic Animations - Reordered: Medical Items, On Hand, Expiring, Pending Dispense */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div {...tutorialStep("overview", "Stock overview", "Check the inventory totals, then review low-stock items and expiring batches below.")} className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {/* 1. Medical Items - with sub-boxes (Medicine / Medical Supply) */}
         <div onClick={() => onNavigate('items')} className="cursor-pointer group bg-white dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-700 p-3 flex flex-col justify-between min-h-[110px] transition-all duration-300 hover:shadow-md hover:border-accent-300 dark:hover:border-accent-600">
           <div className="flex items-center gap-2.5 mb-2">

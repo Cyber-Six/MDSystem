@@ -1,4 +1,6 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useRef, useEffect } from 'react';
+import { useTutorial } from '../../tutorial/TutorialProvider';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useStaffNotifications } from '../../modules/notification/notification-context';
 import { useSettings } from '../../context/settings-context';
@@ -40,6 +42,8 @@ function formatRelativeTime(iso) {
  */
 const StaffTopBar = ({ onMenuClick }) => {
   const location = useLocation();
+  const tutorial = useTutorial();
+  const avatarRef = useRef(null);
   const { crumb } = usePageCrumb();
   const navigate = useNavigate();
   const [showNotifications, setShowNotifications] = useState(false);
@@ -132,11 +136,13 @@ const StaffTopBar = ({ onMenuClick }) => {
   };
 
   return (
-    <header className="h-14 bg-white dark:bg-neutral-800 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between px-4 sticky top-0 z-20">
+    <header data-tutorial-shell="" data-tutorial-view="staff-top-bar" className="h-14 bg-white dark:bg-neutral-800 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between px-4 sticky top-0 z-20">
       {/* Left: Menu + Title */}
       <div className="flex items-center gap-3">
         {/* Mobile Menu Button */}
         <button
+          aria-label="Open staff navigation"
+          {...tutorialStep("menu", "Staff navigation", "Open this menu to move between the workspaces available to you.")}
           onClick={onMenuClick}
           className="md:hidden p-1.5 rounded-md text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700"
         >
@@ -165,6 +171,8 @@ const StaffTopBar = ({ onMenuClick }) => {
         {/* Notifications */}
         <div className="relative" ref={notifRef}>
           <button
+            aria-label="Notifications"
+            {...tutorialStep("notifications", "Notifications", "Open the bell to see updates. Choose a category to narrow the list or open an alert to go to its workspace.")}
             onClick={() => {
               const opening = !showNotifications;
               setShowNotifications(opening);
@@ -598,6 +606,10 @@ const StaffTopBar = ({ onMenuClick }) => {
         {/* User Menu */}
         <div className="relative" ref={userMenuRef}>
           <button
+            ref={avatarRef}
+            aria-label="Profile menu"
+            aria-expanded={showUserMenu}
+            {...tutorialStep("profile", "Profile menu", "Open your profile menu to change the theme, open Settings, or choose Show Tuitorial to revisit this workspace.")}
             onClick={() => setShowUserMenu(!showUserMenu)}
             className="flex items-center gap-2 p-1 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700"
           >
@@ -660,6 +672,19 @@ const StaffTopBar = ({ onMenuClick }) => {
                   <span className="text-secondary-400 dark:text-neutral-500 capitalize">{themeMode}</span>
                 </span>
               </button>
+              {tutorial?.canReplay && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowUserMenu(false);
+                    avatarRef.current?.focus();
+                    tutorial.replayView();
+                  }}
+                  className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                >
+                  Show Tuitorial
+                </button>
+              )}
               <div className="border-t border-neutral-200 dark:border-neutral-700 mt-1 pt-1">
                 <button 
                   onClick={async () => {

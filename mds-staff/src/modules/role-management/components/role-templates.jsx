@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { DEFAULT_ROLE_TEMPLATES, ROLE_COLORS, allModules, clonePermissions, normalizePermissions } from '../role-permissions';
 import { fetchTemplates, createTemplate, updateTemplate, deleteTemplate } from '../staff-service';
@@ -211,7 +212,7 @@ const RoleTemplates = () => {
   return (
     <div className="flex gap-4 h-full">
       {/* Left — Role List */}
-      <div className="w-48 flex-shrink-0">
+      <div {...tutorialStep("role-list", "Role templates", "Choose a role to review or add a role for a new set of responsibilities.")} className="w-48 flex-shrink-0">
         <div className="space-y-1">
           {roles.map((role) => (
             <div key={role.id} className="group relative">
@@ -312,7 +313,7 @@ const RoleTemplates = () => {
 
       {/* Right — Role Detail */}
       {selectedRole && (
-        <div className="flex-1 min-w-0">
+        <div data-tutorial-view="management-role-template-detail" className="flex-1 min-w-0">
           {/* Role Header */}
           <div className="flex items-center justify-between mb-4">
             <div>

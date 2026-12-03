@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect } from 'react';
 import { updateStaffAccount, fetchTemplates, deleteMedicalStaff } from '../staff-service';
 import ActivityLog from './activity-log';
@@ -124,7 +125,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div data-tutorial-view="management-staff-detail" data-tutorial-dialog="" className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
 
@@ -138,7 +139,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold text-secondary-900 dark:text-white truncate" style={{ lineHeight: 1.2, margin: 0 }}>{staff.name}</h3>
+                <h3 {...tutorialStep("overview", "Staff account", "Verify the staff identity and current account status before assigning a role or changing access.")} className="text-sm font-semibold text-secondary-900 dark:text-white truncate" style={{ lineHeight: 1.2, margin: 0 }}>{staff.name}</h3>
                 {isPending ? (
                   <span className="text-[9px] px-1.5 py-0.5 bg-warning-100 dark:bg-warning-900/30 text-warning-600 dark:text-warning-400 rounded font-medium flex-shrink-0">
                     Pending
@@ -234,7 +235,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
               {/* Role Assignment */}
               <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
                 <div className="bg-neutral-50 dark:bg-neutral-800/50 px-3 py-1.5 border-b border-neutral-200 dark:border-neutral-700">
-                  <h4 className="text-xs font-semibold text-secondary-800 dark:text-white uppercase tracking-wide">Role Assignment</h4>
+                  <h4 {...tutorialStep("role", "Role assignment", "Choose the role that reflects the staff member’s responsibilities and review its permissions.")} className="text-xs font-semibold text-secondary-800 dark:text-white uppercase tracking-wide">Role Assignment</h4>
                 </div>
                 <div className="p-3">
                   <label className="text-[10px] font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wider mb-1 block">Assigned Role</label>
@@ -268,7 +269,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
               {/* Account Status */}
               <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
                 <div className="bg-neutral-50 dark:bg-neutral-800/50 px-3 py-1.5 border-b border-neutral-200 dark:border-neutral-700">
-                  <h4 className="text-xs font-semibold text-secondary-800 dark:text-white uppercase tracking-wide">Account Status</h4>
+                  <h4 {...tutorialStep("activation", "Account activation", "Pending staff need a role before you can activate portal access. Review the account settings before saving.")} className="text-xs font-semibold text-secondary-800 dark:text-white uppercase tracking-wide">Account Status</h4>
                 </div>
                 <div className="p-3">
                   {isPending ? (

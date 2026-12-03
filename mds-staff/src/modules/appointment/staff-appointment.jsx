@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import AppointmentQueue from './components/appointment-queue';
 import AvailabilityManager from './components/availability-manager';
@@ -181,7 +182,7 @@ const StaffAppointment = () => {
   ];
 
   return (
-    <div className="space-y-1">
+    <div data-tutorial-page="appointments" data-tutorial-view="appointments" className="space-y-1">
       {/* Feedback banners */}
       {error && (
         <div className="px-3 py-2 bg-error-50 dark:bg-error-900/30 border border-error-200 dark:border-error-800 text-error-700 dark:text-error-400 text-sm rounded-lg">
@@ -220,6 +221,7 @@ const StaffAppointment = () => {
 
       {/* Page Header + Section Switcher */}
       <ModuleHeader
+        tabsTutorial={tutorialStep("sections", "Appointment workspaces", "Open the queue to review bookings. Use Availability Manager to configure slots or Patient Lookup to find a patient when these views are available to you.")}
         title="Appointments"
         description="Manage appointment queue and slot availability"
         tabs={sections}

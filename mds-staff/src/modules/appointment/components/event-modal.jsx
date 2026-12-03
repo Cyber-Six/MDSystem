@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect } from 'react';
 
 /**
@@ -46,12 +47,12 @@ const EventModal = ({ isOpen, onClose, onSave, initialDate, editingEvent }) => {
   const showSlotInputs = formData.effect === 'Reduce' || formData.effect === 'Expand';
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div data-tutorial-view="event-modal" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="px-5 py-4 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-bold text-secondary-900 dark:text-white">
+            <h2 {...tutorialStep("overview", "Calendar event", "Set the date and time for the event and review the chosen availability before saving.")} className="text-xl font-bold text-secondary-900 dark:text-white">
               {isEditing ? 'Edit Event' : 'Create Availability Event'}
             </h2>
             <p className="text-sm text-secondary-500 dark:text-neutral-400 mt-0.5">

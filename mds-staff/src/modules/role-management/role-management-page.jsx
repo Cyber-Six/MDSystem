@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useEffect, useState } from 'react';
 import RoleTemplates from './components/role-templates';
 import StaffAccounts from './components/staff-accounts';
@@ -46,8 +47,8 @@ const isIn = (list) => (value) => list.some((item) => item.key === value);
  * Secondary navigation: lightweight underline tabs at the top of the content card.
  * Visually quieter than the module tabs in the page header, so the two levels don't compete.
  */
-const SubTabs = ({ tabs, activeKey, onChange, label }) => (
-  <div role="group" aria-label={label} className="flex gap-5 overflow-x-auto px-5 border-b border-neutral-200 dark:border-neutral-700">
+const SubTabs = ({ tabs, activeKey, onChange, label, tutorial }) => (
+  <div {...tutorial} role="group" aria-label={label} className="flex gap-5 overflow-x-auto px-5 border-b border-neutral-200 dark:border-neutral-700">
     {tabs.map((tab) => {
       const active = tab.key === activeKey;
       return (
@@ -102,8 +103,9 @@ const RoleManagementPage = () => {
   const visibleModules = isAdmin ? MODULES : MODULES.filter((m) => m.key !== 'services');
 
   return (
-    <div className="space-y-1">
+    <div data-tutorial-page="roles" data-tutorial-view="roles" className="space-y-1">
       <ModuleHeader
+        tabsTutorial={tutorialStep("sections", "Management workspaces", "Use these tabs to manage roles, patient accounts, and available service settings.")}
         title="Management"
         description="Manage staff access, permissions, and patient account sessions"
         tabs={visibleModules}
@@ -115,8 +117,8 @@ const RoleManagementPage = () => {
       <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700">
         {activeModule === 'roles' && (
           <>
-            <SubTabs tabs={ROLE_SECTIONS} activeKey={activeSection} onChange={setActiveSection} label="Role management sections" />
-            <div className="p-5">
+            <SubTabs tutorial={tutorialStep("access", "Manage staff access", "Open Staff Accounts to assign roles, Role Templates to configure permissions, or Admin Transfer to review administrator handover.")} tabs={ROLE_SECTIONS} activeKey={activeSection} onChange={setActiveSection} label="Role management sections" />
+            <div data-tutorial-view={`management-${activeSection}`} className="p-5">
               {activeSection === 'staff' && <StaffAccounts onRoleUpdate={refetchPermissions} />}
               {activeSection === 'roles' && <RoleTemplates onTemplateUpdate={refetchPermissions} />}
               {activeSection === 'transfer' && <AdminTransfer />}
@@ -127,7 +129,7 @@ const RoleManagementPage = () => {
         {activeModule === 'users' && (
           <>
             <SubTabs tabs={USER_TABS} activeKey={activeUserTab} onChange={setActiveUserTab} label="User management sections" />
-            <div className="p-5">
+            <div data-tutorial-view="management-users" className="p-5">
               <UserManagement tab={activeUserTab} />
             </div>
           </>

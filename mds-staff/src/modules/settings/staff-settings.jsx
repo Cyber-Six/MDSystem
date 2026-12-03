@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSettings } from '../../context/settings-context';
 import { applyThemeClass, resolveIsDark } from '../../context/theme-dom';
@@ -12,7 +13,7 @@ import { AVAILABLE_SOUNDS, playNotificationSound } from '../../utils/notificatio
  * Unsaved-changes guard dialog
  */
 const DiscardDialog = ({ onDiscard, onApply, onCancel }) => (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+  <div data-tutorial-dialog="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
     <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-xl border border-neutral-200 dark:border-neutral-700 w-full max-w-sm mx-4 p-5">
       <div className="flex items-center gap-3 mb-3">
         <div className="p-2 rounded-full bg-warning-100 dark:bg-warning-900/30">
@@ -94,13 +95,13 @@ const SETTING_ROW_STYLES = {
 /**
  * Card that groups related settings on a page.
  */
-const Group = ({ title, description, children, flush = false }) => (
+const Group = ({ title, description, children, tutorial, flush = false }) => (
   <section className="overflow-hidden rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
     <div className={SECTION_HEADER_STYLES.container}>
       <h3 className={SECTION_HEADER_STYLES.title}>{title}</h3>
       {description && <p className={SECTION_HEADER_STYLES.description}>{description}</p>}
     </div>
-    <div className={flush ? '' : 'divide-y divide-neutral-100 px-4 dark:divide-neutral-700/50'}>
+    <div {...tutorial} className={flush ? '' : 'divide-y divide-neutral-100 px-4 dark:divide-neutral-700/50'}>
       {children}
     </div>
   </section>
@@ -109,8 +110,8 @@ const Group = ({ title, description, children, flush = false }) => (
 /**
  * Settings row: label + description on the left, control on the right.
  */
-const SettingRow = ({ label, description, children, disabled = false }) => (
-  <div className={`${SETTING_ROW_STYLES.rowBase} ${disabled ? 'opacity-50' : ''}`}>
+const SettingRow = ({ label, description, children, tutorial, disabled = false }) => (
+  <div {...tutorial} className={`${SETTING_ROW_STYLES.rowBase} ${disabled ? 'opacity-50' : ''}`}>
     <div className={SETTING_ROW_STYLES.textWrap}>
       <p className={SETTING_ROW_STYLES.labelBase}>{label}</p>
       {description && <p className={SETTING_ROW_STYLES.description}>{description}</p>}
@@ -424,7 +425,7 @@ const StaffSettings = () => {
     <div className="grid items-start gap-3 xl:grid-cols-2">
       <div className="min-w-0 space-y-3">
       <Group title="Channels" description="Where notifications are delivered. Applies to every module unless you override it below.">
-        <SettingRow label="Web notifications" description="Real-time notifications in the portal while you're online">
+        <SettingRow tutorial={tutorialStep("notification-channels", "Notification Channels", "Choose whether to receive live notifications in the portal. Email delivery can be configured below.")} label="Web notifications" description="Real-time notifications in the portal while you're online">
           <Toggle checked={draft.channels.web} onChange={(v) => setAllModuleChannel('web', v)} />
         </SettingRow>
         <SettingRow label="Email notifications" description="Always send an email, whether or not you're online">
@@ -443,7 +444,7 @@ const StaffSettings = () => {
       </Group>
 
       <Group title="Display" description="How notifications appear inside the portal.">
-        <SettingRow label="Show badges" description="Unread count badges on the sidebar and header icons">
+        <SettingRow tutorial={tutorialStep("notification-display", "Notification Display", "Turn on badges to see unread counts in the sidebar and header.")} label="Show badges" description="Unread count badges on the sidebar and header icons">
           <Toggle checked={draft.showBadges} onChange={(v) => set('showBadges', v)} />
         </SettingRow>
         <SettingRow label="Show banners" description="Pop-up banners when a new notification arrives">
@@ -497,7 +498,7 @@ const StaffSettings = () => {
         <SettingRow label="Enable notification sounds" description="Play a sound when a new notification arrives">
           <Toggle checked={draft.soundEnabled} onChange={(v) => set('soundEnabled', v)} />
         </SettingRow>
-        <SettingRow label="Default sound" description="Add your own sound by dropping a file into public/sounds/" disabled={!draft.soundEnabled}>
+        <SettingRow tutorial={tutorialStep("sound", "Sound & Audio", "With notification sounds enabled, choose a sound and use the play button to preview it.")} label="Default sound" description="Choose the sound that plays for new notifications" disabled={!draft.soundEnabled}>
           <div className="flex items-center gap-1.5">
             <select
               aria-label="Default notification sound"
@@ -609,7 +610,7 @@ const StaffSettings = () => {
   );
 
   const renderSecurityTab = () => (
-    <Group title="Account security" description="Protect your account. Changes here apply immediately (no Save needed).">
+    <Group tutorial={tutorialStep("security", "Security", "Use the available controls to update your password and manage account security.")} title="Account security" description="Protect your account. Changes here apply immediately (no Save needed).">
       <TotpSettings />
       <ChangePasswordSettings />
     </Group>
@@ -617,7 +618,7 @@ const StaffSettings = () => {
 
   const renderAppearanceTab = () => (
     <Group title="Display" description="Theme changes preview instantly; Save to keep them.">
-      <SettingRow label="Color theme" description="Light, dark, or follow your system">
+      <SettingRow tutorial={tutorialStep("appearance", "Appearance", "Choose Light, Dark, or System to follow your device’s theme.")} label="Color theme" description="Light, dark, or follow your system">
         <div className={SEGMENT_TRACK}>
           {THEME_OPTIONS.map(({ value, label, Icon }) => (
             <button
@@ -662,7 +663,7 @@ const StaffSettings = () => {
   }[currentTab.id];
 
   return (
-    <div className={`flex w-full flex-col gap-3 transition-all duration-200 ${hasChanges ? 'pb-24' : 'pb-4'}`}>
+    <div data-tutorial-page="settings" data-tutorial-view="settings" className={`flex w-full flex-col gap-3 transition-all duration-200 ${hasChanges ? 'pb-24' : 'pb-4'}`}>
       <ModuleHeader
         title="Settings"
         description={currentTab.description}
@@ -673,6 +674,7 @@ const StaffSettings = () => {
         }))}
         activeKey={currentTab.id}
         onChange={setActiveTab}
+        tabsTutorial={tutorialStep("categories", "Settings categories", "Choose Notifications, Sound, Security, or Appearance to review the settings for that area.")}
         ariaLabel="Settings categories"
         actions={(
           <button

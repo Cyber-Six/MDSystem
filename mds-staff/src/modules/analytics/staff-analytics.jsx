@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { usePermissions } from '../../context/permissions-context';
 import { useSettings } from '../../context/settings-context';
@@ -433,8 +434,9 @@ const StaffAnalytics = () => {
   const emptyQueries = visibleQueries.filter((queryKey) => !hasMetricData(queryKey, cache.get(queryKey)));
 
   return (
-    <div className="flex w-full flex-col gap-3">
+    <div data-tutorial-page="analytics" data-tutorial-view="analytics" className="flex w-full flex-col gap-3">
       <ModuleHeader
+        tabsTutorial={tutorialStep("category", "Analytics categories", "Choose a category to focus on the reports relevant to your work.")}
         title="Analytics"
         description="Clinic metrics and health insights"
         tabs={SECTIONS.map(({ key, label }) => ({ key, label }))}
@@ -444,7 +446,7 @@ const StaffAnalytics = () => {
         actions={canExport && (
           <button
             type="button"
-            onClick={() => setExportOpen(true)}
+            {...tutorialStep("export", "Export reports", "Open Export to choose which reports to download and check the active filters.")} onClick={() => setExportOpen(true)}
             className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3 text-sm font-medium text-secondary-800 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 dark:text-white dark:hover:bg-neutral-600"
           >
             <Download aria-hidden="true" className="h-4 w-4" />
@@ -484,7 +486,7 @@ const StaffAnalytics = () => {
           />
         </div>
         {subSectionOptions.length > 0 && (
-          <div className="border-t border-neutral-200 px-3 py-2 dark:border-neutral-700">
+          <div data-tutorial-view={activeCategory === 'demographics' ? 'analytics-demographics' : `analytics-${activeSection}`} {...(activeCategory === 'demographics' ? tutorialStep("dimensions", "Demographics dimensions", "Select a dimension to change how the report groups patients.") : tutorialStep("subsections", "Report groups", "Choose a report group to see the metrics available within this section."))} className="border-t border-neutral-200 px-3 py-2 dark:border-neutral-700">
             <SubSectionSwitch
               options={subSectionOptions}
               activeKey={activeSubSection}
@@ -510,9 +512,10 @@ const StaffAnalytics = () => {
       ) : (
         <>
           {chartQueries.length > 0 && (
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-              {chartQueries.map((queryKey) => (
+            <div data-tutorial-view={`analytics-${activeCategory}-results`} className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {chartQueries.map((queryKey, index) => (
                 <AnalyticsChartCard
+                  tutorial={index === 0 && !loading ? tutorialStep("results", "Analytics results", "Review the chart for this report and check the active filters when interpreting the results.") : undefined}
                   key={queryKey}
                   dataType={queryKey}
                   title={resolveMetadataChartTitle(cache.get(queryKey), queryKey)}

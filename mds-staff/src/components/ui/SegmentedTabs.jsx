@@ -22,6 +22,7 @@ const SegmentedTabs = React.forwardRef(({
   role = 'group',
   ariaLabel = 'Sections',
   className = '',
+  tutorial,
 }, ref) => {
   const s = SIZES[size] || SIZES.md;
   const isTablist = role === 'tablist';
@@ -29,6 +30,7 @@ const SegmentedTabs = React.forwardRef(({
   return (
     <div className={`max-w-full overflow-x-auto ${className}`}>
       <div
+        {...tutorial}
         ref={ref}
         role={role}
         aria-label={ariaLabel}

@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useMemo } from 'react';
 
 /**
@@ -87,7 +88,7 @@ const AddMedicineToRequestModal = ({ request, items, batchData, onConfirm, onCan
   const availableQty = selectedBatches.reduce((sum, b) => sum + (b.availableQuantity ?? 0), 0);
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div data-tutorial-view="inventory-add-medicine" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-2xl max-w-md w-full p-6">
         {/* Header */}
         <div className="flex items-center gap-3 mb-4">
@@ -96,7 +97,7 @@ const AddMedicineToRequestModal = ({ request, items, batchData, onConfirm, onCan
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
             </svg>
           </div>
-          <h2 className="text-lg font-bold text-primary-700 dark:text-primary-400">Add Medicine to Request</h2>
+          <h2 {...tutorialStep("overview", "Add medicine to a request", "Search the catalog, choose the medicine, and enter the quantity needed for this request.")} className="text-lg font-bold text-primary-700 dark:text-primary-400">Add Medicine to Request</h2>
         </div>
 
         {/* Content */}

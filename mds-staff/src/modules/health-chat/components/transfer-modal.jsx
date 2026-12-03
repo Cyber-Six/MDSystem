@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect } from 'react';
 import { X, ArrowRightLeft, Loader2, Search } from 'lucide-react';
 import { getHealthChatStaff } from '../health-chat-service';
@@ -68,7 +69,7 @@ const TransferModal = ({ isOpen, onClose, onTransfer, currentMedicalEmail, chatI
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50">
+    <div data-tutorial-view="health-chat-transfer" data-tutorial-dialog="" className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50">
       <div
         className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl max-w-md w-full max-h-[80vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
@@ -80,7 +81,7 @@ const TransferModal = ({ isOpen, onClose, onTransfer, currentMedicalEmail, chatI
               <ArrowRightLeft className="w-5 h-5 text-primary-600 dark:text-primary-400" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-secondary-900 dark:text-white">
+              <h2 {...tutorialStep("overview", "Transfer a conversation", "Choose the staff member to receive this conversation and review the destination before confirming.")} className="text-lg font-semibold text-secondary-900 dark:text-white">
                 Transfer Ticket
               </h2>
               <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">

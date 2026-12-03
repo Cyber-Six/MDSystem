@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { X, Plus, Trash2, Loader2, CheckCircle, AlertCircle, FileText, Download } from 'lucide-react';
 import { generatePrescription, downloadDocumentBlob, attachGeneratedDocumentToChat } from '../prescription-document-service';
@@ -180,7 +181,7 @@ const PrescriptionPanel = ({
   const hasMeds = medications.some(m => m.name.trim());
 
   return (
-    <div
+    <div data-tutorial-view="health-chat-prescription"
       className="flex flex-col h-full bg-white dark:bg-neutral-900 border-l border-neutral-200 dark:border-neutral-700"
       style={{ width: '380px', flexShrink: 0 }}
     >
@@ -191,7 +192,7 @@ const PrescriptionPanel = ({
             <FileText className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-secondary-900 dark:text-white leading-tight">
+            <h2 {...tutorialStep("overview", "Prepare a prescription", "Review patient and prescriber details and check the medicines and instructions before generating the prescription.")} className="text-sm font-semibold text-secondary-900 dark:text-white leading-tight">
               Issue Prescription
             </h2>
             <p className="text-[10px] text-neutral-400 dark:text-neutral-500">

@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { axiosRequest } from '../../packages-core-adapter';
@@ -79,6 +80,27 @@ const PatientDentalGradeHistoryTab = lazy(() => import('./components/dental-grad
 const PatientMedicalRecordHistoryTab = lazy(() => import('./components/medical-record-history-tab'));
 const VitalSignsTab = lazy(() => import('./components/vital-signs-tab'));
 const DentalGradingTab = lazy(() => import('./components/dental-grading-tab'));
+
+const recordTabGuide = {
+  personal: ['Personal information', 'Check demographic and contact details in Personal Record. Open History to see earlier submissions.'],
+  medical: ['Medical record', 'Review medical history and open Vital Signs if your account can record a new measurement.'],
+  dental: ['Dental record', 'Review the current chart, its history, and any grading tools available to you.'],
+  consultation: ['Consultations', 'Open past visits in History or start a new consultation if you have editing access.'],
+  appointments: ['Appointment history', 'Use this tab to check visits scheduled for this patient and open an appointment for more detail.'],
+  medicines: ['Medicine requests', 'Check the medicines requested for this patient and the status of each request.'],
+  documents: ['Patient documents', 'Use this tab to find uploaded documents and any document management or generation tools available to your role.'],
+  obgyne: ['OB-GYN record', 'Review the patient’s recorded OB-GYN history in this tab.'],
+  'personal-info': ['Current personal record', 'Review the patient’s current profile and contact details.'],
+  'personal-record-history': ['Personal record history', 'Open a submitted version to see how the patient’s profile changed.'],
+  'medical-record': ['Current medical record', 'Review the latest available medical history and health information.'],
+  'medical-record-history': ['Medical record history', 'Review earlier medical record submissions and compare them with the current record.'],
+  'vital-signs': ['Vital signs', 'Open this view to review past measurements or enter a new set of vital signs.'],
+  'dental-record': ['Current dental record', 'Review the current dental chart and associated record information.'],
+  'dental-grade-history': ['Dental grading history', 'Review prior dental grades and chart entries.'],
+  'dental-grading': ['Dental grading', 'Open this workspace to record a new dental assessment.'],
+  'consultation-form': ['New consultation', 'Use this form to record observations, diagnosis, and treatment for the visit.'],
+  'consultation-history': ['Consultation history', 'Open a previous visit to review observations, diagnoses, or prescriptions.'],
+};
 
 function LoadingBlock({ label }) {
   return (
@@ -1100,6 +1122,14 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
   // Keep header tags deterministic by relying on API-provided status flags only.
   const moduleStatusTags = buildModuleStatusTags(patient.moduleStatuses);
 
+  const viewId = {
+    personal: personalSubTab,
+    medical: medicalSubTab,
+    dental: dentalSubTab,
+    consultation: consultationSubTab,
+  }[activeTab] || activeTab;
+  const viewGuide = recordTabGuide[viewId];
+
   const renderTab = () => {
     switch (activeTab) {
       case 'personal':
@@ -1160,7 +1190,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
   };
 
   return (
-    <div className="space-y-3">
+    <div data-tutorial-page={embedded ? undefined : "patient"} data-tutorial-view="patient-record" className="space-y-3">
       {recordWarnings.length > 0 && (
         <div role="status" className="rounded-md border border-warning-200 dark:border-warning-800 bg-warning-50 dark:bg-warning-900/20 px-3 py-2 text-sm text-warning-800 dark:text-warning-300">
           {recordWarnings.join(' ')}
@@ -1193,7 +1223,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
         </div>
       )}
 
-      <section className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-3 shadow-sm">
+      <section {...tutorialStep("summary", "Patient summary", "Verify the patient’s identity and check the status badges before opening or changing clinical information.")} className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-3 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <PatientInitialBadge initials={initials} size="lg" />
@@ -1244,7 +1274,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
         {/* ── Main Tab Bar ──────────────────────────────────────────────────────── */}
         <div className="px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
           <SegmentedTabs
-            ref={tabsRef}
+            tutorial={tutorialStep("tabs", "Patient record sections", "Switch between the patient’s permitted record sections using these tabs. Some sections also have history and entry tabs.")} ref={tabsRef}
             role="tablist"
             ariaLabel="Patient record sections"
             tabs={tabs.map((tab) => ({ key: tab.id, label: tab.label, icon: TAB_ICONS[tab.id] }))}
@@ -1311,7 +1341,11 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
         {/* ── Tab Content ───────────────────────────────────────────────────────── */}
         <div className="p-4" id={`tabpanel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
           <Suspense fallback={<LoadingBlock label="Loading tab content..." />}>
-            {renderTab()}
+            <div data-tutorial-view={`patient-record-${viewId}`}>
+              <div {...(viewGuide ? tutorialStep('overview', ...viewGuide) : {})}>
+                {renderTab()}
+              </div>
+            </div>
           </Suspense>
         </div>
       </section>

@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useEffect, useRef, useState } from 'react';
 import { Bell, ChevronDown, CircleAlert, CircleCheck, HeartPulse, LoaderCircle, Plus, Search, Send, Users, X } from 'lucide-react';
 import ModuleHeader from '../../components/ui/ModuleHeader';
@@ -308,13 +309,14 @@ export default function SendNotificationView() {
   };
 
   return (
-    <div className="flex w-full flex-col gap-3">
+    <div data-tutorial-page="notifications" data-tutorial-view="notifications" className="flex w-full flex-col gap-3">
       <ModuleHeader
         title="Notifications"
         description="Send targeted notifications to staff or patients"
         tabs={isAdmin ? audienceTabs : []}
         activeKey={selectedAudience}
         onChange={handleAudienceTab}
+        tabsTutorial={tutorialStep("audience", "Notification audience", "Choose staff or patients before selecting recipients.")}
         ariaLabel="Audience"
       />
 
@@ -325,7 +327,7 @@ export default function SendNotificationView() {
           {/* Toolbar: recipient mode + search (or group pickers), same shape as the Record Requests filter row */}
           <div className="flex flex-col items-stretch gap-1.5 border-b border-neutral-200 px-3 py-2 sm:flex-row sm:items-center dark:border-neutral-700">
             {!isStaff && (
-              <fieldset className="min-w-0 shrink-0">
+              <fieldset {...tutorialStep("patient-mode", "Patient recipients", "Choose individual patients or a patient group. For a group, check the campus and the recipient count.")} className="min-w-0 shrink-0">
                 <legend className="sr-only">Send to</legend>
                 <div className="flex h-7 w-fit items-center gap-0.5 rounded-md bg-neutral-100 p-0.5 dark:bg-neutral-700/50">
                   {recipientModes.map(([value, label]) => (
@@ -413,7 +415,7 @@ export default function SendNotificationView() {
           <section aria-labelledby="notification-recipients" className="border-b border-neutral-200 px-3 py-2.5 dark:border-neutral-700">
             {/* Fixed row height so the card does not change size between Individuals and Patient group */}
             <div className="flex h-4 items-center justify-between gap-2">
-              <h2 id="notification-recipients" className={`${sectionLabelClass} leading-4`}>Recipients</h2>
+              <h2 {...tutorialStep("recipients", "Select recipients", "Check the recipients selected for this notice before composing the message.")} id="notification-recipients" className={`${sectionLabelClass} leading-4`}>Recipients</h2>
               {!isGroup && <span className={`text-xs leading-4 tabular-nums ${mutedClass}`}>{recipientCount} selected</span>}
             </div>
 
@@ -489,6 +491,7 @@ export default function SendNotificationView() {
                 <CharacterCount id="notification-title-count" value={title} limit={MAX_TITLE_LENGTH} />
               </div>
               <input
+                {...tutorialStep("compose", "Compose the notice", "Write a brief subject and message that explains the action recipients should take.")}
                 id="notification-title"
                 type="text"
                 autoComplete="off"
@@ -526,7 +529,7 @@ export default function SendNotificationView() {
         <div className="min-w-0 space-y-3 lg:sticky lg:top-3">
           <section aria-labelledby="notification-preview" className={cardClass}>
             <div className="border-b border-neutral-200 px-3 py-2 dark:border-neutral-700">
-              <h2 id="notification-preview" className={sectionLabelClass}>Preview</h2>
+              <h2 {...tutorialStep("preview", "Preview and send", "Review the recipients and message here before sending.")} id="notification-preview" className={sectionLabelClass}>Preview</h2>
             </div>
             <div className="p-3">
               <div className="flex min-h-20 items-start gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-2.5 dark:border-neutral-700 dark:bg-neutral-900/40">

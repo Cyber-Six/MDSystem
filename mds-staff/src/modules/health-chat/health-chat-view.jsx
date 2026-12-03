@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { RefreshCw, Stethoscope } from 'lucide-react';
@@ -117,7 +118,7 @@ const HealthChatContent = () => {
     : { dot: '#F59E0B', label: 'Connecting…' };
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} className="bg-neutral-100 dark:bg-neutral-800">
+    <div data-tutorial-page="health-chat" data-tutorial-view="health-chat" style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} className="bg-neutral-100 dark:bg-neutral-800">
 
       {/* ── Page header ── */}
       <div
@@ -154,6 +155,7 @@ const HealthChatContent = () => {
 
         {/* Refresh */}
         <button
+          {...tutorialStep("refresh", "Refresh conversations", "If updates are delayed, use Refresh to fetch the latest messages and conversation status.")}
           onClick={refreshMessages}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors
                      text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700
@@ -170,6 +172,7 @@ const HealthChatContent = () => {
 
         {/* Left panel */}
         <div
+          {...tutorialStep("conversations", "Find a conversation", "Use the status filters above the conversation list, then select a patient to open the thread.")}
           className="health-chat-list bg-white dark:bg-neutral-900 border-r border-neutral-200 dark:border-neutral-700"
           style={{
             width: `${listWidth}px`,

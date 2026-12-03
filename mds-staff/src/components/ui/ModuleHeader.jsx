@@ -13,7 +13,7 @@ import SegmentedTabs from './SegmentedTabs';
  * @param {string} ariaLabel - accessible name for the tab group
  * @param {React.ReactNode} actions - optional buttons shown on the right (after the tabs)
  */
-const ModuleHeader = ({ title, description, tabs = [], activeKey, onChange, ariaLabel = 'Sections', actions = null }) => {
+const ModuleHeader = ({ title, description, tabs = [], activeKey, onChange, ariaLabel = 'Sections', actions = null, tabsTutorial }) => {
   const { setCrumb } = usePageCrumb();
   const activeLabel = tabs.find((tab) => tab.key === activeKey)?.label ?? null;
 
@@ -35,7 +35,7 @@ const ModuleHeader = ({ title, description, tabs = [], activeKey, onChange, aria
       // Tabs and actions share one right-aligned group so tabs never drift to the middle.
       <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
         {tabs.length > 0 && (
-          <SegmentedTabs tabs={tabs} activeKey={activeKey} onChange={onChange} ariaLabel={ariaLabel} />
+          <SegmentedTabs tutorial={tabsTutorial} tabs={tabs} activeKey={activeKey} onChange={onChange} ariaLabel={ariaLabel} />
         )}
         {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
       </div>

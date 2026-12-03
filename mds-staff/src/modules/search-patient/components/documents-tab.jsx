@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import PatientSectionCard from './section-card';
 import UnderlineTabs from '../../../components/ui/UnderlineTabs';
@@ -70,7 +71,7 @@ function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) 
   const isImage = fileType?.startsWith('image/') || /\.(jpg|jpeg|png|gif|bmp|webp)$/i.test(fileName || '');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={onClose}>
+    <div data-tutorial-dialog="" data-tutorial-view="record-document-preview" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <div 
         className="relative w-full max-w-4xl max-h-[90vh] bg-white dark:bg-neutral-800 rounded-xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -83,6 +84,7 @@ function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) 
           <div className="flex items-center gap-2">
             <a
               href={fileUrl}
+              {...tutorialStep("download", "Document preview", "Review the document in this window. Use Download to save a copy or close the preview to return to the record.")}
               download={fileName}
               className="px-3 py-1.5 text-xs font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/20 hover:bg-primary-100 dark:hover:bg-primary-900/40 rounded transition-colors"
             >

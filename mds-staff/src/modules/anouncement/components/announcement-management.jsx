@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect } from 'react';
 import { ChevronDown, CircleAlert, ImageIcon, Megaphone, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import ModuleHeader from '../../../components/ui/ModuleHeader';
@@ -67,6 +68,10 @@ function ImageLightbox({ src, onClose }) {
   if (!src) return null;
   return (
     <div
+      data-tutorial-view="announcement-image"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Announcement image preview"
       className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
       style={{ backgroundColor: 'rgba(0,0,0,0.85)' }}
       onClick={onClose}
@@ -75,6 +80,8 @@ function ImageLightbox({ src, onClose }) {
         <img src={src} alt="Enlarged preview" className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl" />
         <button
           type="button"
+          {...tutorialStep("close", "Image preview", "Close the preview to return to the announcement.")}
+          aria-label="Close image preview"
           onClick={onClose}
           className="absolute top-2 right-2 p-1.5 bg-neutral-900/70 hover:bg-neutral-900/90 text-white rounded-full transition-colors"
         >
@@ -368,6 +375,7 @@ const AnnouncementManagement = () => {
         <div
           role="dialog"
           aria-modal="true"
+          data-tutorial-view={isEdit ? "announcement-edit" : "announcement-create"}
           aria-labelledby="announcement-form-title"
           className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-800"
         >
@@ -385,7 +393,7 @@ const AnnouncementManagement = () => {
               <div>
                 <label htmlFor="announcement-title" className={fieldLabelClass}>Title</label>
                 <input
-                  id="announcement-title"
+                  {...tutorialStep("title", "Announcement title", "Use a short title that tells readers what the announcement is about.")} id="announcement-title"
                   type="text"
                   name="label"
                   value={formData.label}
@@ -400,7 +408,7 @@ const AnnouncementManagement = () => {
               <div>
                 <label htmlFor="announcement-description" className={fieldLabelClass}>Description</label>
                 <textarea
-                  id="announcement-description"
+                  {...tutorialStep("description", "Announcement content", "Explain what readers need to know. Include the relevant dates and next action in the message.")} id="announcement-description"
                   name="description"
                   value={formData.description}
                   onChange={handleInputChange}
@@ -485,7 +493,7 @@ const AnnouncementManagement = () => {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="announcement-location" className={fieldLabelClass}>Visibility</label>
-                  <select id="announcement-location" name="location" value={formData.location} onChange={handleInputChange} className={fieldClass}>
+                  <select {...tutorialStep("location", "Branch visibility", "Choose which branch should see the announcement. Available branches depend on your account.")} id="announcement-location" name="location" value={formData.location} onChange={handleInputChange} className={fieldClass}>
                     {locationOptions.map((opt) => (
                       <option key={opt.value} value={opt.value}>{opt.label}</option>
                     ))}
@@ -507,7 +515,7 @@ const AnnouncementManagement = () => {
                     )}
                   </div>
                   <input
-                    id="announcement-until"
+                    {...tutorialStep("expiry", "End publication", "Choose an end date and time for this announcement. Review the active status before saving.")} id="announcement-until"
                     type="datetime-local"
                     name="viewableUntil"
                     value={formData.viewableUntil}
@@ -617,8 +625,7 @@ const AnnouncementManagement = () => {
 
   return (
     <>
-      <ImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
-      <div className="flex w-full flex-col gap-3">
+      <div data-tutorial-page="announcements" data-tutorial-view="announcements" className="flex w-full flex-col gap-3">
         {header}
 
         {/* Global error (form errors are shown inside the modal) */}
@@ -661,7 +668,7 @@ const AnnouncementManagement = () => {
                   ))}
                 </select>
               </label>
-              <button type="button" onClick={openCreateForm} className={`${primaryButtonClass} h-7 py-0 font-medium sm:ml-1`}>
+              <button type="button" {...tutorialStep("create", "Manage announcements", "Choose New Announcement to create a notice. Open an existing entry to review its details or edit it.")} onClick={openCreateForm} className={`${primaryButtonClass} h-7 py-0 font-medium sm:ml-1`}>
                 <Plus aria-hidden="true" className="h-3.5 w-3.5" />
                 New announcement
               </button>
@@ -822,7 +829,7 @@ const AnnouncementManagement = () => {
         >
           <div className="absolute inset-0 bg-black/50" onClick={() => setDeleteConfirm(null)} />
           <div
-            role="alertdialog"
+            data-tutorial-view="announcement-remove" role="alertdialog"
             aria-modal="true"
             aria-labelledby="announcement-delete-title"
             aria-describedby="announcement-delete-text"
@@ -833,7 +840,7 @@ const AnnouncementManagement = () => {
                 <Trash2 aria-hidden="true" className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <h3 id="announcement-delete-title" className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">Delete announcement</h3>
+                <h3 {...tutorialStep("review", "Remove an announcement", "Verify the announcement before confirming removal. Choose Cancel to keep it published.")} id="announcement-delete-title" className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">Delete announcement</h3>
                 <p id="announcement-delete-text" className={`m-0 mt-1 text-xs leading-relaxed ${mutedClass}`}>
                   Delete <span className="font-medium text-secondary-700 dark:text-neutral-200">“{deleteConfirm.label}”</span>? This can’t be undone.
                 </p>
@@ -854,6 +861,7 @@ const AnnouncementManagement = () => {
           </div>
         </div>
       )}
+      <ImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
     </>
   );
 };

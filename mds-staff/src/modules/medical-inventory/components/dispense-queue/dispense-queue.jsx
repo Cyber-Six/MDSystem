@@ -1,3 +1,4 @@
+import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState, useMemo, useEffect } from 'react';
 import { STATUS_BADGES } from '../../inventory-seed-data';
 
@@ -135,10 +136,10 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
   };
 
   return (
-    <div className="space-y-2">
+    <div data-tutorial-view="inventory-dispense-queue" className="space-y-2">
       {/* Focused patient banner */}
       {focusPatientId && (
-        <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 text-xs">
+        <div {...tutorialStep("focused-patient", "Requests for one patient", "Choose Clear to return to the queue for your selected clinic.")} className="flex items-center justify-between px-3 py-2 rounded-lg bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 text-xs">
           <span className="text-primary-700 dark:text-primary-300 font-medium">
             Showing all requests for Patient ID: <span className="font-bold">{focusPatientId}</span>
             {' '}({filtered.length} found across all locations)
@@ -173,7 +174,7 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
       </div>
 
       {/* Filters bar */}
-      <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-2.5">
+      <div {...tutorialStep("overview", "Dispense queue", "Search by patient or item and choose a status to narrow the requests shown below.")} className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-2.5">
         <div className="flex flex-wrap items-center gap-2">
           {/* Search */}
           <div className="relative flex-1 min-w-[180px]">
@@ -383,10 +384,10 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
 
       {/* Purpose Modal */}
       {selectedPurpose && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div data-tutorial-dialog="" data-tutorial-view="inventory-request-purpose" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-xl max-w-md w-full p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-secondary-900 dark:text-white">Medical Condition / Purpose</h3>
+              <h3 {...tutorialStep("review", "Medical Condition / Purpose", "Review the reason the patient gave for requesting medicine.")} className="text-lg font-semibold text-secondary-900 dark:text-white">Medical Condition / Purpose</h3>
               <button
                 onClick={() => setSelectedPurpose(null)}
                 className="p-1 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors"
@@ -413,10 +414,10 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
 
       {/* Staff Notes Modal */}
       {selectedNotes && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div data-tutorial-dialog="" data-tutorial-view="inventory-request-notes" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-xl max-w-md w-full p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-secondary-900 dark:text-white">Staff Notes</h3>
+              <h3 {...tutorialStep("review", "Staff Notes", "Read the staff notes associated with this request.")} className="text-lg font-semibold text-secondary-900 dark:text-white">Staff Notes</h3>
               <button
                 onClick={() => setSelectedNotes(null)}
                 className="p-1 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors"
@@ -443,7 +444,7 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
 
       {/* Cancel Confirmation Modal */}
       {cancelConfirmReq && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div data-tutorial-dialog="" data-tutorial-view="inventory-request-cancel-stock" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-xl max-w-sm w-full p-6">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 rounded-full bg-warning-100 dark:bg-warning-900/30 flex items-center justify-center flex-shrink-0">
@@ -451,7 +452,7 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
                 </svg>
               </div>
-              <h3 className="text-base font-semibold text-secondary-900 dark:text-white">Cancel Reserved Stock?</h3>
+              <h3 {...tutorialStep("review", "Cancel Reserved Stock?", "Check the request and the effect on its reserved stock before confirming cancellation.")} className="text-base font-semibold text-secondary-900 dark:text-white">Cancel Reserved Stock?</h3>
             </div>
             <p className="text-sm text-secondary-600 dark:text-neutral-300 mb-2">
               This will cancel request <span className="font-medium">#{cancelConfirmReq.id}</span> for <span className="font-medium">{cancelConfirmReq.patientName}</span>.
