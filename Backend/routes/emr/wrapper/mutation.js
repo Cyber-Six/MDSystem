@@ -15,9 +15,11 @@ const { Mutation: { _reloadCredentialStatus: reloadCredentialStatus } } =
 
 const { validateUpdateTicket } = require("../resolvers/record-validator.js");
 
-const auditActorForUser = (user) => user?.role === "medical"
-  ? { actorType: "Staff", changedBy: "Medical" }
-  : { actorType: "Patient", changedBy: "Patient" };
+const patientAccountId = (user, args) => user.role === "medical" ? args.userId : user.id;
+
+const auditForRecord = (user, args) => user.role === "medical"
+  ? { actorType: "Staff", changedBy: "Medical", targetId: args.userId }
+  : { actorType: "Patient", changedBy: "Patient", targetId: user.id };
 
 const Mutation = {
   _StaffUpdateTicket: async (_, {args, recordId, scope}, { user, res }) => {
@@ -66,9 +68,9 @@ const Mutation = {
         eventType: "TICKET_STATUS_UPDATE",
         actorId: user.id,
         actorType: "Staff",
-        targetId: recordId,
+        targetId: args.userId,
         action: "UPDATE_TICKET_STATUS",
-        details: JSON.stringify({ newStatus, scope }),
+        details: JSON.stringify({ ticketId: recordId, newStatus, scope }),
         changedBy: "Medical"
       });
 
@@ -86,7 +88,7 @@ const Mutation = {
   },
 
   _StudentProfile: async (_, {args, recordId}, { user, res }) => {
-    let identity = await db.getUserIdentity(user.id);
+    let identity = await db.getUserIdentity(patientAccountId(user, args));
     if (identity !== "Student") {
       throwGraphQLError(res)
         .status(400)
@@ -119,10 +121,9 @@ const Mutation = {
         client,
         eventType: "PROFILE_UPDATE",
         actorId: user.id,
-        ...auditActorForUser(user),
-        targetId: recordId,
+        ...auditForRecord(user, args),
         action: "UPSERT_STUDENT_PROFILE",
-        details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
+        details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}) }),
       });
 
       await client.query('COMMIT');
@@ -136,7 +137,7 @@ const Mutation = {
   },
 
   _EmployeeProfile: async (_, {args, recordId}, { user, res }) => {
-    let identity = await db.getUserIdentity(user.id);
+    let identity = await db.getUserIdentity(patientAccountId(user, args));
     // Allow override via environment variable for testing or special cases, but default to strict check
     if (identity !== "Employee") {
       throwGraphQLError(res)
@@ -178,10 +179,9 @@ const Mutation = {
         client,
         eventType: "PROFILE_UPDATE",
         actorId: user.id,
-        ...auditActorForUser(user),
-        targetId: recordId,
+        ...auditForRecord(user, args),
         action: "UPSERT_EMPLOYEE_PROFILE",
-        details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
+        details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}) }),
       });
 
       await client.query('COMMIT');
@@ -230,11 +230,9 @@ const Mutation = {
         client,
         eventType: "VITAL_SIGNS_UPDATE",
         actorId: user.id,
-        actorType: "Staff",
-        targetId: recordId,
+        ...auditForRecord(user, args),
         action: "UPSERT_VITAL_SIGNS",
-        details: JSON.stringify({ changedFields: Object.keys(args.input || {}), recordId: result.rows[0].vitalSignsId }),
-        changedBy: "Medical"
+        details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}), recordId: result.rows[0].vitalSignsId })
       });
 
       await client.query('COMMIT');
@@ -323,11 +321,9 @@ const Mutation = {
         client,
         eventType: "DENTAL_RECORD_UPDATE",
         actorId: user.id,
-        actorType: "Staff",
-        targetId: recordId,
+        ...auditForRecord(user, args),
         action: "UPSERT_DENTAL_RECORD",
-        details: JSON.stringify({ changedSections: ['notes', 'toothPlacements', 'oralFindings'], toothPlacementCount: args.input.ToothPlacements?.length || 0, oralFindingCount: args.input.oralFindings?.length || 0 }),
-        changedBy: "Medical"
+        details: JSON.stringify({ ticketId: recordId, changedSections: ['notes', 'toothPlacements', 'oralFindings'], toothPlacementCount: args.input.ToothPlacements?.length || 0, oralFindingCount: args.input.oralFindings?.length || 0 })
       });
 
       await client.query('COMMIT');
@@ -381,11 +377,9 @@ const Mutation = {
     await db.setSystemAuditLog({
       eventType: "DENTAL_HISTORY_UPDATE",
       actorId: user.id,
-      actorType: "Staff",
-      targetId: recordId,
+      ...auditForRecord(user, args),
       action: "UPSERT_DENTAL_HISTORY",
-      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
-      changedBy: "Medical"
+      details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}) })
     });
 
     logger.debug("Upserted Dental History:", result.rows[0]);
@@ -413,11 +407,9 @@ const Mutation = {
     await db.setSystemAuditLog({
       eventType: "OBGYN_HISTORY_UPDATE",
       actorId: user.id,
-      actorType: "Staff",
-      targetId: recordId,
+      ...auditForRecord(user, args),
       action: "UPSERT_OBGYN_HISTORY",
-      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
-      changedBy: "Medical"
+      details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}) })
     });
 
     logger.debug("Upserted ObGynHistory:", result.rows[0]);
@@ -459,11 +451,9 @@ const Mutation = {
     await db.setSystemAuditLog({
       eventType: "LIFESTYLE_UPDATE",
       actorId: user.id,
-      actorType: "Staff",
-      targetId: recordId,
+      ...auditForRecord(user, args),
       action: "UPSERT_LIFESTYLE",
-      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
-      changedBy: "Medical"
+      details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}) })
     });
 
     return {...(args.input), id: recordId, archived_at: null};
@@ -504,11 +494,9 @@ const Mutation = {
     await db.setSystemAuditLog({
       eventType: "DENTAL_PHOTO_UPDATE",
       actorId: user.id,
-      actorType: "Staff",
-      targetId: recordId,
+      ...auditForRecord(user, args),
       action: "UPSERT_DENTAL_PHOTO",
-      details: JSON.stringify({ upperTeeth: upperUUID, lowerTeeth: lowerUUID }),
-      changedBy: "Medical"
+      details: JSON.stringify({ ticketId: recordId, upperTeeth: upperUUID, lowerTeeth: lowerUUID })
     });
 
     const record = result.rows[0];
@@ -563,11 +551,9 @@ const Mutation = {
     await db.setSystemAuditLog({
       eventType: "ORAL_APPLIANCE_UPDATE",
       actorId: user.id,
-      actorType: "Staff",
-      targetId: recordId,
+      ...auditForRecord(user, args),
       action: "UPSERT_ORAL_APPLIANCE",
-      details: JSON.stringify({ changedFields: Object.keys(args.input || {}), itemCount: args.input.appliances?.length || 0 }),
-      changedBy: "Medical"
+      details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}), itemCount: args.input.appliances?.length || 0 })
     });
 
     logger.warn("Inserted Oral Appliances:", inserted);
@@ -599,11 +585,9 @@ const Mutation = {
     await db.setSystemAuditLog({
       eventType: "EMERGENCY_CONTACT_UPDATE",
       actorId: user.id,
-      actorType: "Staff",
-      targetId: recordId,
+      ...auditForRecord(user, args),
       action: "UPSERT_EMERGENCY_CONTACT",
-      details: JSON.stringify({ changedFields: ['firstContact', 'secondContact'] }),
-      changedBy: "Medical"
+      details: JSON.stringify({ ticketId: recordId, changedFields: ['firstContact', 'secondContact'] })
     });
 
     return {
@@ -682,11 +666,9 @@ const Mutation = {
       await db.setSystemAuditLog({
         eventType: "VISUAL_ACUITY_UPDATE",
         actorId: user.id,
-        actorType: "Staff",
-        targetId: recordId,
+        ...auditForRecord(user, args),
         action: "UPSERT_VISUAL_ACUITY",
-        details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
-        changedBy: "Medical"
+        details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}) })
       });
 
       // Return the proper shape expected by GraphQL
@@ -696,7 +678,7 @@ const Mutation = {
         acuity: acuityRecord
       };
     } catch (err) {
-      if (err.code === '23503') { // foreign key violation
+      if (err.code === '23503' && err.constraint === 'VisualAcuityRecord_acuityId_fkey') {
         throwGraphQLError(res)
           .status(400)
           .message(`Invalid acuityId: ${args.input.acuity.acuityId}`)
