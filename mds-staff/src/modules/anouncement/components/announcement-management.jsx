@@ -3,7 +3,6 @@ import { ChevronDown, CircleAlert, ImageIcon, Megaphone, Pencil, Plus, Search, T
 import ModuleHeader from '../../../components/ui/ModuleHeader';
 import {
   fetchAllAnnouncementsAdmin,
-  fetchAnnouncementById,
   createAnnouncement,
   updateAnnouncement,
   deleteAnnouncement,
@@ -21,7 +20,6 @@ import {
   toUTC,
 } from '../timezoneUtils';
 
-const ANNOUNCEMENT_DETAILS_CACHE_TTL_MS = 5 * 60 * 1000;
 const AUTH_IMAGE_SRC_CACHE = new Map();
 const AUTH_IMAGE_FETCH_CACHE = new Map();
 
@@ -126,8 +124,6 @@ const AnnouncementManagement = () => {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [expandedAnnouncementId, setExpandedAnnouncementId] = useState(null);
-  const [detailsLoadingId, setDetailsLoadingId] = useState(null);
-  const [announcementDetailsCache, setAnnouncementDetailsCache] = useState({});
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [stagedFileId, setStagedFileId] = useState(null);
@@ -137,7 +133,6 @@ const AnnouncementManagement = () => {
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [lightboxSrc, setLightboxSrc] = useState(null);
   const fileInputRef = React.useRef(null);
-  const detailsRequestCacheRef = React.useRef({});
   const effectiveBranch = staffBranch || 'Both';
   const clientTimeZone = getAnnouncementTimeZone();
   const [searchQuery, setSearchQuery] = useState('');
@@ -177,25 +172,6 @@ const AnnouncementManagement = () => {
       setIsLoading(true);
       const { data } = await fetchAllAnnouncementsAdmin();
       setAnnouncements(data);
-      setAnnouncementDetailsCache((previousCache) => {
-        const nextCache = { ...previousCache };
-        data.forEach((announcement) => {
-          const existingEntry = nextCache[announcement.id];
-          if (existingEntry) {
-            nextCache[announcement.id] = {
-              ...existingEntry,
-              data: mergeAnnouncementDetails(announcement, existingEntry.data),
-            };
-          } else {
-            nextCache[announcement.id] = {
-              data: mergeAnnouncementDetails(announcement, announcement),
-              fetchedAt: 0,
-              hasFullDetails: false,
-            };
-          }
-        });
-        return nextCache;
-      });
       setError(null);
       setIsPermissionDenied(false);
     } catch (err) {
@@ -208,59 +184,6 @@ const AnnouncementManagement = () => {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const mergeAnnouncementDetails = (baseAnnouncement, detailedAnnouncement) => ({
-    id: detailedAnnouncement?.id ?? baseAnnouncement?.id,
-    label: detailedAnnouncement?.label ?? baseAnnouncement?.label ?? '',
-    description: detailedAnnouncement?.description ?? baseAnnouncement?.description ?? '',
-    pubmat: detailedAnnouncement?.pubmat ?? baseAnnouncement?.pubmat ?? null,
-    isActive: detailedAnnouncement?.isActive ?? baseAnnouncement?.isActive ?? true,
-    location: detailedAnnouncement?.location ?? baseAnnouncement?.location ?? 'Both',
-    created_at: detailedAnnouncement?.created_at ?? baseAnnouncement?.created_at ?? null,
-    viewableUntil: detailedAnnouncement?.viewableUntil ?? baseAnnouncement?.viewableUntil ?? null,
-  });
-
-  const isDetailsCacheStale = (cacheEntry) => {
-    if (!cacheEntry?.fetchedAt) return true;
-    return (Date.now() - cacheEntry.fetchedAt) > ANNOUNCEMENT_DETAILS_CACHE_TTL_MS;
-  };
-
-  const setAnnouncementDetailsCacheEntry = (announcementId, details, options = {}) => {
-    const { hasFullDetails = true, fetchedAt = Date.now() } = options;
-    setAnnouncementDetailsCache((previousCache) => ({
-      ...previousCache,
-      [announcementId]: { data: details, fetchedAt, hasFullDetails },
-    }));
-  };
-
-  const ensureAnnouncementDetails = async (announcementSummary, options = {}) => {
-    const { forceRefresh = false } = options;
-    if (!announcementSummary?.id) return announcementSummary;
-    const announcementId = announcementSummary.id;
-    const pendingRequest = detailsRequestCacheRef.current[announcementId];
-    if (pendingRequest) return pendingRequest;
-    const cacheEntry = announcementDetailsCache[announcementId];
-    const requiresFetch = forceRefresh || !cacheEntry || !cacheEntry.hasFullDetails || isDetailsCacheStale(cacheEntry);
-    if (!requiresFetch) return cacheEntry.data;
-    const detailsRequestPromise = (async () => {
-      setDetailsLoadingId(announcementId);
-      try {
-        const fetchedAnnouncement = await fetchAnnouncementById(announcementId);
-        const mergedAnnouncement = mergeAnnouncementDetails(announcementSummary, fetchedAnnouncement);
-        setAnnouncementDetailsCacheEntry(announcementId, mergedAnnouncement, { hasFullDetails: true });
-        return mergedAnnouncement;
-      } catch (err) {
-        const fallbackAnnouncement = mergeAnnouncementDetails(announcementSummary, cacheEntry?.data);
-        setAnnouncementDetailsCacheEntry(announcementId, fallbackAnnouncement, { hasFullDetails: true });
-        return fallbackAnnouncement;
-      } finally {
-        delete detailsRequestCacheRef.current[announcementId];
-        setDetailsLoadingId((currentId) => (currentId === announcementId ? null : currentId));
-      }
-    })();
-    detailsRequestCacheRef.current[announcementId] = detailsRequestPromise;
-    return detailsRequestPromise;
   };
 
   const handleInputChange = (e) => {
@@ -318,29 +241,23 @@ const AnnouncementManagement = () => {
     setExistingPubmat(null);
   };
 
-  const handleEdit = async (announcement) => {
-    try {
-      const detailedAnnouncement = await ensureAnnouncementDetails(announcement);
-      setFormData({
-        label: detailedAnnouncement.label || '',
-        description: detailedAnnouncement.description || '',
-        isActive: detailedAnnouncement.isActive !== false,
-        location: detailedAnnouncement.location || 'Both',
-        viewableUntil: detailedAnnouncement.viewableUntil ? toLocal(detailedAnnouncement.viewableUntil, clientTimeZone) : '',
-      });
-      setEditingId(detailedAnnouncement.id);
-      setStagedFileId(null);
-      setImagePreview(null);
-      setExistingPubmat(detailedAnnouncement.pubmat || null);
-      setIsFormOpen(false);
-      setExpandedAnnouncementId(detailedAnnouncement.id);
-    } catch (err) {
-      console.error('Error in handleEdit:', err);
-      setError('Failed to open edit form. Please try again.');
-    }
+  const handleEdit = (announcement) => {
+    setFormData({
+      label: announcement.label || '',
+      description: announcement.description || '',
+      isActive: announcement.isActive !== false,
+      location: announcement.location || 'Both',
+      viewableUntil: announcement.viewableUntil ? toLocal(announcement.viewableUntil, clientTimeZone) : '',
+    });
+    setEditingId(announcement.id);
+    setStagedFileId(null);
+    setImagePreview(null);
+    setExistingPubmat(announcement.pubmat || null);
+    setIsFormOpen(false);
+    setExpandedAnnouncementId(announcement.id);
   };
 
-  const toggleExpandedAnnouncement = async (announcement) => {
+  const toggleExpandedAnnouncement = (announcement) => {
     if (!announcement?.id) return;
     if (expandedAnnouncementId === announcement.id) {
       if (editingId === announcement.id) {
@@ -360,7 +277,6 @@ const AnnouncementManagement = () => {
     }
     setIsFormOpen(false);
     setExpandedAnnouncementId(announcement.id);
-    await ensureAnnouncementDetails(announcement);
   };
 
   const handleSubmit = async (e) => {
@@ -379,15 +295,10 @@ const AnnouncementManagement = () => {
         return;
       }
       const payload = { ...formData, pubmat: stagedFileId || existingPubmat || null, viewableUntil: normalizedViewableUntil };
-      let savedAnnouncement;
       if (editedAnnouncementId) {
-        savedAnnouncement = await updateAnnouncement(editedAnnouncementId, payload);
+        await updateAnnouncement(editedAnnouncementId, payload);
       } else {
-        savedAnnouncement = await createAnnouncement(payload);
-      }
-      if (savedAnnouncement?.id) {
-        const normalizedDetails = mergeAnnouncementDetails(savedAnnouncement, savedAnnouncement);
-        setAnnouncementDetailsCacheEntry(savedAnnouncement.id, normalizedDetails, { hasFullDetails: true });
+        await createAnnouncement(payload);
       }
       resetForm();
       setIsFormOpen(false);
@@ -697,11 +608,10 @@ const AnnouncementManagement = () => {
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredAnnouncements = visibleAnnouncements.filter((announcement) => {
-    const details = announcementDetailsCache[announcement.id]?.data || announcement;
-    const isActive = details.isActive !== false;
+    const isActive = announcement.isActive !== false;
     if (statusFilter !== 'all' && (statusFilter === 'active') !== isActive) return false;
-    if (visibilityFilter !== 'all' && (details.location || 'Both') !== visibilityFilter) return false;
-    return !normalizedQuery || [details.label, details.description].some((value) => value?.toLowerCase().includes(normalizedQuery));
+    if (visibilityFilter !== 'all' && (announcement.location || 'Both') !== visibilityFilter) return false;
+    return !normalizedQuery || [announcement.label, announcement.description].some((value) => value?.toLowerCase().includes(normalizedQuery));
   });
   const hasFilters = Boolean(normalizedQuery) || statusFilter !== 'all' || visibilityFilter !== 'all';
 
@@ -772,14 +682,11 @@ const AnnouncementManagement = () => {
           ) : (
             <ul className="m-0 list-none divide-y divide-neutral-100 p-0 dark:divide-neutral-700/60">
               {filteredAnnouncements.map((announcement) => {
-                const cachedDetails = announcementDetailsCache[announcement.id]?.data;
-                const announcementDetails = cachedDetails || announcement;
                 const isExpanded = expandedAnnouncementId === announcement.id;
-                const isLoadingExpandedDetails = detailsLoadingId === announcement.id;
-                const isActive = announcementDetails.isActive !== false;
-                const locationLabel = getLocationLabel(announcementDetails.location);
-                const untilLabel = announcementDetails.viewableUntil
-                  ? formatAnnouncementDateTime(announcementDetails.viewableUntil, clientTimeZone)
+                const isActive = announcement.isActive !== false;
+                const locationLabel = getLocationLabel(announcement.location);
+                const untilLabel = announcement.viewableUntil
+                  ? formatAnnouncementDateTime(announcement.viewableUntil, clientTimeZone)
                   : 'Indefinite';
                 const detailsId = `announcement-details-${announcement.id}`;
 
@@ -795,7 +702,7 @@ const AnnouncementManagement = () => {
                         className={`min-w-0 flex-1 cursor-pointer rounded text-left ${focusClass}`}
                       >
                         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                          <span className="truncate text-sm font-semibold text-secondary-800 dark:text-white">{announcementDetails.label}</span>
+                          <span className="truncate text-sm font-semibold text-secondary-800 dark:text-white">{announcement.label}</span>
                           <span className={`${badgeClass} ${isActive
                             ? 'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400'
                             : 'bg-neutral-100 text-secondary-500 dark:bg-neutral-700 dark:text-neutral-400'}`}>
@@ -806,12 +713,12 @@ const AnnouncementManagement = () => {
                           </span>
                         </span>
                         <span className={`mt-0.5 block truncate text-xs ${mutedClass}`}>
-                          {announcementDetails.description || 'No description provided.'}
+                          {announcement.description || 'No description provided.'}
                         </span>
                       </button>
 
                       <span className={`hidden shrink-0 text-xs tabular-nums md:block ${mutedClass}`}>
-                        {announcementDetails.viewableUntil ? `Until ${untilLabel}` : 'No end date'}
+                        {announcement.viewableUntil ? `Until ${untilLabel}` : 'No end date'}
                       </span>
 
                       <div className="flex shrink-0 items-center gap-0.5">
@@ -819,7 +726,7 @@ const AnnouncementManagement = () => {
                           type="button"
                           onClick={() => handleEdit(announcement)}
                           disabled={isSaving}
-                          aria-label={`Edit ${announcementDetails.label}`}
+                          aria-label={`Edit ${announcement.label}`}
                           title="Edit"
                           className={iconButtonClass}
                         >
@@ -829,7 +736,7 @@ const AnnouncementManagement = () => {
                           type="button"
                           onClick={() => handleDelete(announcement.id)}
                           disabled={isSaving}
-                          aria-label={`Delete ${announcementDetails.label}`}
+                          aria-label={`Delete ${announcement.label}`}
                           title="Delete"
                           className={`${iconButtonClass} hover:bg-error-50 hover:text-error-600 dark:hover:bg-error-900/20 dark:hover:text-error-400`}
                         >
@@ -850,48 +757,41 @@ const AnnouncementManagement = () => {
                     {/* Expanded details */}
                     {isExpanded && (
                       <div id={detailsId} className="px-3 pb-3 pt-1">
-                        {isLoadingExpandedDetails ? (
-                          <div className={`flex items-center gap-2 py-1 text-xs ${mutedClass}`}>
-                            <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary-500 border-t-transparent" />
-                            Loading announcement details…
-                          </div>
-                        ) : (
-                          <div className="flex flex-col gap-3 sm:flex-row">
-                            <div className="min-w-0 flex-1 space-y-3">
-                              <dl className="m-0 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                                <MetaField label="Visibility" value={locationLabel} />
-                                <MetaField label="Status" value={isActive ? 'Active' : 'Inactive'} />
-                                <MetaField
-                                  label="Posted"
-                                  value={formatAnnouncementDate(announcementDetails.created_at, clientTimeZone, {
-                                    month: 'long', day: 'numeric', year: 'numeric',
-                                  }) || 'Unknown'}
-                                />
-                                <MetaField label="Viewable until" value={untilLabel} />
-                              </dl>
-                              <div>
-                                <p className={`m-0 ${metaLabelClass}`}>Description</p>
-                                <p className="m-0 mt-0.5 whitespace-pre-wrap text-xs leading-relaxed text-secondary-700 dark:text-neutral-300">
-                                  {announcementDetails.description || (
-                                    <span className={`italic ${mutedClass}`}>No description available.</span>
-                                  )}
-                                </p>
-                              </div>
+                        <div className="flex flex-col gap-3 sm:flex-row">
+                          <div className="min-w-0 flex-1 space-y-3">
+                            <dl className="m-0 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                              <MetaField label="Visibility" value={locationLabel} />
+                              <MetaField label="Status" value={isActive ? 'Active' : 'Inactive'} />
+                              <MetaField
+                                label="Posted"
+                                value={formatAnnouncementDate(announcement.created_at, clientTimeZone, {
+                                  month: 'long', day: 'numeric', year: 'numeric',
+                                }) || 'Unknown'}
+                              />
+                              <MetaField label="Viewable until" value={untilLabel} />
+                            </dl>
+                            <div>
+                              <p className={`m-0 ${metaLabelClass}`}>Description</p>
+                              <p className="m-0 mt-0.5 whitespace-pre-wrap text-xs leading-relaxed text-secondary-700 dark:text-neutral-300">
+                                {announcement.description || (
+                                  <span className={`italic ${mutedClass}`}>No description available.</span>
+                                )}
+                              </p>
                             </div>
-
-                            {announcementDetails.pubmat && (
-                              <div className="w-full shrink-0 sm:w-48">
-                                <p className={`m-0 mb-1 ${metaLabelClass}`}>Pubmat</p>
-                                <AuthImage
-                                  path={`/media/record/announcement/${announcementDetails.pubmat}`}
-                                  alt={announcementDetails.label || 'Announcement image'}
-                                  className="h-32 w-full cursor-zoom-in rounded-md border border-neutral-200 bg-neutral-100 object-contain dark:border-neutral-700 dark:bg-neutral-900/40"
-                                  onClick={(e) => setLightboxSrc(e.currentTarget.src)}
-                                />
-                              </div>
-                            )}
                           </div>
-                        )}
+
+                          {announcement.pubmat && (
+                            <div className="w-full shrink-0 sm:w-48">
+                              <p className={`m-0 mb-1 ${metaLabelClass}`}>Pubmat</p>
+                              <AuthImage
+                                path={`/media/record/announcement/${announcement.pubmat}`}
+                                alt={announcement.label || 'Announcement image'}
+                                className="h-32 w-full cursor-zoom-in rounded-md border border-neutral-200 bg-neutral-100 object-contain dark:border-neutral-700 dark:bg-neutral-900/40"
+                                onClick={(e) => setLightboxSrc(e.currentTarget.src)}
+                              />
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
                   </li>

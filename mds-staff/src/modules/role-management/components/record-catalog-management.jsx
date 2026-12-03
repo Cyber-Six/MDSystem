@@ -120,8 +120,8 @@ export default function RecordCatalogManagement({ catalogType = 'catalogs' }) {
 
   return <section className="max-w-7xl space-y-4">
     <div className="flex flex-wrap items-end justify-between gap-3">
-      <div><h3 className="text-base font-semibold text-secondary-900 dark:text-white">{catalogType === 'programs' ? 'School programs' : 'Record catalogs'}</h3>
-        <p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">{catalogType === 'programs' ? 'Manage the programs patients can select in their school information.' : 'Manage the other choices available in patient medical and dental records.'} Entries linked to records cannot be deleted.</p>
+      <div><h3 className="m-0 text-base font-semibold text-secondary-900 dark:text-white">{catalogType === 'programs' ? 'School programs' : 'Record catalogs'}</h3>
+        <p className="m-0 mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">{catalogType === 'programs' ? 'Manage the programs patients can select in their school information.' : 'Manage the other choices available in patient medical and dental records.'} Entries linked to records cannot be deleted.</p>
       </div>
       {choices.length > 1 && <div className="w-full sm:w-64"><label htmlFor="record-catalog" className="mb-1 block text-xs font-medium text-secondary-700 dark:text-neutral-200">Catalog</label><select id="record-catalog" value={kind} disabled={busy} onChange={e => setKind(e.target.value)} className={field}>{choices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>}
     </div>

@@ -1145,7 +1145,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
             requests={medicineRequests}
             isLoading={isLoadingMedicineRequests}
             error={medicineRequestsError}
-            onRefresh={loadMedicineRequests}
+            onRefresh={() => loadMedicineRequests(0, false)}
             hasMore={medicineRequestsHasMore}
             onLoadMore={() => loadMedicineRequests(medicineRequestsOffset, true)}
           />
