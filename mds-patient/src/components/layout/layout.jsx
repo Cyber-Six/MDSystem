@@ -13,8 +13,9 @@ const Layout = ({ children, isInactive = false, allowInactiveRecordUpdate = true
     setSidebarOpen(false);
   };
 
+  // h-dvh follows the visible height on phones; only <main> scrolls
   return (
-    <div className="flex h-screen bg-stone-100 dark:bg-neutral-800">
+    <div data-app-shell="" className="relative flex h-screen h-dvh overflow-hidden bg-stone-100 dark:bg-neutral-800">
       {/* Sidebar */}
       <Sidebar
         isOpen={sidebarOpen}
@@ -29,7 +30,7 @@ const Layout = ({ children, isInactive = false, allowInactiveRecordUpdate = true
         <TopBar onMenuClick={toggleSidebar} isSidebarOpen={sidebarOpen} />
 
         {/* Page Content */}
-        <main className="flex-1 overflow-y-auto">
+        <main className="relative flex-1 overflow-y-auto overscroll-contain">
           <div className="container mx-auto px-4 py-6 max-w-7xl">
             {children}
           </div>

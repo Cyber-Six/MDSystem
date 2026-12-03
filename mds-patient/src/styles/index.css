@@ -679,3 +679,9 @@ html.theme-switching *::after {
     animation: none;
   }
 }
+
+/* The app frame scrolls inside <main>, so the page itself never gets a second scrollbar */
+html:has([data-app-shell]),
+html:has([data-app-shell]) body {
+  overflow: hidden;
+}

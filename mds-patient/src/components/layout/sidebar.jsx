@@ -71,20 +71,21 @@ const Sidebar = ({
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 bg-primary-500 dark:bg-neutral-900 transform transition-all duration-300 ease-in-out shadow-2xl w-72 md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 bg-primary-500 dark:bg-neutral-900 transform transition-all duration-300 ease-in-out shadow-2xl md:shadow-none md:border-r md:border-gray-200 md:dark:border-neutral-700 w-72 md:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         } md:w-32`}
       >
         <div className="flex flex-col h-full">
           {/* Logo Section */}
-          <div className="flex items-center justify-center border-b border-neutral-800/10 dark:border-white/10 bg-primary-500 dark:bg-neutral-900" style={{height: '60px'}}>
+          {/* Same height and border as the top bar so the two lines meet */}
+          <div className="flex h-[56px] shrink-0 items-center justify-center border-b border-neutral-800/10 dark:border-white/10 md:border-gray-200 md:dark:border-neutral-700 bg-primary-500 dark:bg-neutral-900">
             <button
               type="button"
               onClick={handleLogoClick}
               aria-label="Go to Dashboard"
               className="flex items-center justify-center p-0 bg-transparent border-0 cursor-pointer"
             >
-              <img src={logo} alt="MDSystem" className="h-12 w-12" />
+              <img src={logo} alt="MDSystem" className="h-10 w-10" />
             </button>
           </div>
 
