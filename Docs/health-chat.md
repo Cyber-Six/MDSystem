@@ -111,6 +111,10 @@ Messages within tickets.
 | userType              | ENUM               | Patient, Medical            |
 | stamp                 | TIMESTAMP          | Message timestamp           |
 
+### Existing databases
+
+For a Compose database, run `node scripts/apply-health-chat-migrations.js` before starting updated patient and staff services. Fresh setup and the deployment workflows run the same additive migrations. The retry columns are required by both send endpoints.
+
 ### Ticket Lifecycle
 
 The application serializes ticket creation, and the database enforces at most one `Open` or `Ongoing` ticket per patient after `schemas/migrations/20261129_healthchat_active_ticket_unique.psql` has been applied. The migration aborts without changing data if duplicate active tickets exist; resolve those records before retrying it.
@@ -125,10 +129,10 @@ The application serializes ticket creation, and the database enforces at most on
 
 ### Expiry Logic
 
-- **Session Duration**: 3 days from `session_start`
-- **Auto-Expiry**: Triggered when last message is older than 3 days
-- **Cooldown**: Auto-expiry runs maximum once per 30 seconds globally
-- **Extensions**: Can extend by 1 day when within 48 hours of expiry
+- An ongoing session expires 72 hours after its latest message or extension. The approval timestamp is the fallback for older sessions with no messages.
+- Pending requests expire after 72 hours without activity, when the patient account becomes inactive, or when a legacy request has no recorded messages.
+- Global expiry sweeps run at most once per 30 seconds per server. Patient-scoped reads check immediately.
+- The patient or assigned staff can reset the inactivity timer during the last 48 hours of an ongoing session. Expired tickets are read-only. The patient can submit a new request.
 
 ---
 
@@ -656,7 +660,7 @@ takeoverOngoingTicket(chatId: ID!): TicketResult!
 
 #### extendSession
 
-Extend session by 1 day.
+Reset an ongoing session’s 72-hour inactivity timer.
 
 ```graphql
 extendSession(chatId: ID!): TicketResult!
@@ -664,23 +668,7 @@ extendSession(chatId: ID!): TicketResult!
 
 **Authorization**: Patient OR assigned medical staff
 
-**Validation**:
-
-- Session must be Ongoing
-- Must be within 48 hours of expiry
-- Must not already be expired
-
-**Atomic Transaction**:
-
-```sql
-BEGIN;
-UPDATE HealthChat SET session_start = session_start + INTERVAL '1 day' WHERE id=?;
-INSERT INTO HealthChatPrompt VALUES (?, 'Chat session extended by 1 day.', 'system', ?);
-COMMIT;
-```
-
-**Real-time**: Notifies both parties
-
+The mutation returns `success: false` with a message when the session is outside the extension window or its status prevents an extension. It locks the ticket, checks the latest activity, and writes the extension message and audit entry in one transaction. After commit, both participants receive the updated deadline.
 ---
 
 #### expireOldTickets
@@ -1190,46 +1178,12 @@ return await formatChatRecord(result);
 | `_deleteArchivedTicket`  | DELETE messages + DELETE ticket                       | **Prevents orphaned tickets** |
 | `_transferTicket`        | UPDATE medicalId + INSERT message                     | Ensures transfer is logged          |
 | `_takeoverOngoingTicket` | UPDATE medicalId + INSERT message                     | Ensures takeover is logged          |
-| `_extendSession`         | UPDATE session_start + INSERT message                 | Ensures extension is logged         |
+| `_extendSession`         | Lock ticket + INSERT system message and audit entry    | Serializes extension and expiry     |
 | `autoExpireTickets`      | UPDATE multiple tickets + INSERT messages for each    | **Prevents partial expiry**   |
 
-### Critical Fix: autoExpireTickets
+### Atomic expiry
 
-**Before** (BUGGY):
-
-```javascript
-// Update all expired tickets
-const result = await db.query('UPDATE HealthChat SET status=Expired...');
-
-// Loop and insert messages
-for (const row of result.rows) {
-  await db.query('INSERT INTO HealthChatPrompt...'); // ❌ Could fail partway
-}
-```
-
-**After** (FIXED):
-
-```javascript
-const client = await pool.connect();
-try {
-  await client.query('BEGIN');
-
-  const result = await client.query('UPDATE HealthChat SET status=Expired...');
-
-  for (const row of result.rows) {
-    await client.query('INSERT INTO HealthChatPrompt...'); // ✅ All or nothing
-  }
-
-  await client.query('COMMIT');
-} catch (error) {
-  await client.query('ROLLBACK'); // Rollback ALL changes
-  throw error;
-} finally {
-  client.release();
-}
-```
-
-If ANY insert fails, ALL ticket updates are rolled back.
+The expiry sweep locks candidate tickets in ID order and checks activity again before writing. It updates the status and inserts its system message in the same transaction. A message or extension that commits before the lock check can keep the session active.
 
 ---
 
@@ -1237,19 +1191,19 @@ If ANY insert fails, ALL ticket updates are rolled back.
 
 ### Core Helpers (`helper.js`)
 
-#### calculateExpiryDate(sessionStart)
+#### calculateExpiryDate(lastActivityAt)
 
-Calculate expiry date from session start.
+Calculate the expiry date from the latest activity.
 
 ```javascript
-calculateExpiryDate(sessionStart) => Date
+calculateExpiryDate(lastActivityAt) => Date
 ```
 
-**Logic**: `sessionStart + CHAT_EXPIRY_DAYS (3 days)`
+**Logic**: `lastActivityAt + 72 hours`
 
 ---
 
-#### isChatExpired(sessionStart)
+#### isChatExpired(lastActivityAt)
 
 Check if a chat has expired.
 
@@ -1422,17 +1376,7 @@ autoExpireTickets(patientId = null) => Promise<number>
 
 **Cooldown**: 30 seconds (skipped if patientId provided)
 
-**Logic**:
-
-```sql
-UPDATE HealthChat
-SET status = 'Expired',
-    session_end = NOW(),
-    closed_by_type = 'System'
-WHERE status = 'Ongoing'
-  AND (SELECT MAX(stamp) FROM HealthChatPrompt WHERE consultationVirtualId = HealthChat.id)
-      < NOW() - INTERVAL '3 days'
-```
+The sweep checks for inactive sessions and stale or inactive pending requests. Each expired ticket receives a system message that records the reason.
 
 **Returns**: Number of tickets expired
 
@@ -1907,9 +1851,9 @@ mutation {
 # {
 #   "success": true,
 #   "chat": {
-#     "expiresAt": "2026-04-08T10:30:00Z"  # Extended by 1 day
+#     "expiresAt": "2026-04-08T10:30:00Z"
 #   },
-#   "message": "Session extended by 1 day."
+#   "message": "Session extended. Inactivity timer has been reset."
 # }
 ```
 

@@ -46,10 +46,22 @@ test('future timeframe includes today and its upper bound but excludes past and 
 test('requirement validation accepts exact sets and rejects unexpected or missing IDs', async () => {
   const response = errorResponse();
   db.query.mockResolvedValueOnce({ rows: [] }); expect(await helper.validateSatisfiedAllRequirements(1, null, response)).toBe(true);
-  db.query.mockResolvedValueOnce({ rows: [] }); await expect(helper.validateSatisfiedAllRequirements(1, [{ scheduleRequirementId: 2 }], response)).rejects.toThrow('No requirements expected');
-  db.query.mockResolvedValueOnce({ rows: [{ id: 1 }, { id: 2 }] }); await expect(helper.validateSatisfiedAllRequirements(1, [{ scheduleRequirementId: 1 }], response)).rejects.toThrow('Missing required IDs: 2');
-  db.query.mockResolvedValueOnce({ rows: [{ id: 1 }] }); await expect(helper.validateSatisfiedAllRequirements(1, [{ scheduleRequirementId: 1 }, { scheduleRequirementId: 3 }], response)).rejects.toThrow('Unexpected IDs provided: 3');
-  db.query.mockResolvedValueOnce({ rows: [{ id: 1 }] }); expect(await helper.validateSatisfiedAllRequirements(1, [{ scheduleRequirementId: 1 }], response)).toBe(true);
+  db.query.mockResolvedValueOnce({ rows: [] }); await expect(helper.validateSatisfiedAllRequirements(1, [{ scheduleRequirementId: 2, filename: 'staged-file' }], response)).rejects.toThrow('No requirements expected');
+  db.query.mockResolvedValueOnce({ rows: [{ id: 1 }, { id: 2 }] }); await expect(helper.validateSatisfiedAllRequirements(1, [{ scheduleRequirementId: 1, filename: 'staged-file' }], response)).rejects.toThrow('Missing required IDs: 2');
+  db.query.mockResolvedValueOnce({ rows: [{ id: 1 }] }); await expect(helper.validateSatisfiedAllRequirements(1, [{ scheduleRequirementId: 1, filename: 'staged-file' }, { scheduleRequirementId: 3, filename: 'staged-file' }], response)).rejects.toThrow('Unexpected IDs provided: 3');
+  db.query.mockResolvedValueOnce({ rows: [{ id: 1 }] }); expect(await helper.validateSatisfiedAllRequirements(1, [{ scheduleRequirementId: 1, filename: 'staged-file' }], response)).toBe(true);
+});
+
+test('validates only active requirements and rejects blank uploads and duplicate entries', async () => {
+  const response = errorResponse();
+  db.query.mockResolvedValue({ rows: [{ id: 1 }] });
+  await expect(helper.validateSatisfiedAllRequirements(1, [{ scheduleRequirementId: 1, filename: 'staged-file' }], response)).resolves.toBe(true);
+  expect(db.query).toHaveBeenCalledWith(expect.stringContaining('sr."isActive" = true'), [1]);
+  await expect(helper.validateSatisfiedAllRequirements(1, [{ scheduleRequirementId: 1, filename: '' }], response)).rejects.toThrow('Upload a file');
+  await expect(helper.validateSatisfiedAllRequirements(1, [
+    { scheduleRequirementId: 1, filename: 'first' },
+    { scheduleRequirementId: '1', filename: 'second' },
+  ], response)).rejects.toThrow('only be submitted once');
 });
 
 test('bulk inserts validate input and generate parameterized dates and whitelist rows', async () => {

@@ -151,17 +151,21 @@ async function validateSatisfiedAllRequirements(scheduleId, requirements, res) {
   const result = await db.query(
     `SELECT sr.id
      FROM "scheduleRequirement" sr
-     WHERE sr."slotId" = $1;`,
+     WHERE sr."slotId" = $1 AND sr."isActive" = true;`,
     [scheduleId]
   );
 
   const requiredIds = result.rows.map(r => String(r.id));
 
   // Extract provided IDs from array of patientScheduleRequirement objects
-  const providedIds = (requirements || [])
-    .map(r => r.scheduleRequirementId)
-    .filter(id => id != null)
-    .map(id => String(id));
+  const provided = requirements || [];
+  if (provided.some(item => typeof item.filename !== "string" || !item.filename.trim())) {
+    throwGraphQLError(res).message("Upload a file for each appointment requirement.").status(400).throw();
+  }
+  const providedIds = provided.map(item => String(item.scheduleRequirementId));
+  if (new Set(providedIds).size !== providedIds.length) {
+    throwGraphQLError(res).message("Each appointment requirement can only be submitted once.").status(400).throw();
+  }
 
   // Case: no requirements defined in DB
   if (requiredIds.length === 0) {

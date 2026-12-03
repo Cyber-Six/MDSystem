@@ -121,6 +121,7 @@ services:
       - ${E2E_SCHEMA_SQL:?set E2E_SCHEMA_SQL}:/schema/schema.psql:ro
       - ${E2E_POST_BUILD_SQL:?set E2E_POST_BUILD_SQL}:/schema/post_build_setup.sql:ro
       - ${E2E_STARTUP_SQL:?set E2E_STARTUP_SQL}:/schema/startup.sql:ro
+      - ../schemas/migrations:/schema/migrations:ro
     entrypoint: ["sh", "-ec"]
     command:
       - |
@@ -128,6 +129,10 @@ services:
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/schema.psql
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/post_build_setup.sql
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -v ADMIN_EMAIL="$$ADMIN_EMAIL" -v ADMIN_PASSWORD_HASH="$$ADMIN_PASSWORD_HASH" -f /schema/startup.sql
+        psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261129_healthchat_document_reference.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261129_healthchat_document_unique_index.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261129_healthchat_message_request_id.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261129_healthchat_message_request_id_index.psql
     labels: { com.mdsystem.resource: e2e }
 
   patient:

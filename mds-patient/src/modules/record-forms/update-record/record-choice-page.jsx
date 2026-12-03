@@ -1,137 +1,202 @@
 import React from 'react';
+import { ArrowRight, Ban, CircleAlert, CircleCheck, CircleX, ClipboardPlus, Clock3, HeartPulse, Layers, LoaderCircle, Lock, PencilLine, Sparkles, TimerOff } from 'lucide-react';
 import RecordChoiceInfoSection from './record-choice-info-section';
+import ToothIcon from './tooth-icon';
+
+// Strip colours per status tone
+const tones = {
+  primary: { box: 'border-primary-300 bg-primary-50 dark:border-primary-700/60 dark:bg-primary-500/10', chip: 'bg-primary-500 text-neutral-900' },
+  amber: { box: 'border-amber-300 bg-amber-50 dark:border-amber-700/60 dark:bg-amber-950/40', chip: 'bg-amber-500 text-white' },
+  green: { box: 'border-green-300 bg-green-50 dark:border-green-700/60 dark:bg-green-950/40', chip: 'bg-green-500 text-white' },
+  red: { box: 'border-red-300 bg-red-50 dark:border-red-700/60 dark:bg-red-950/40', chip: 'bg-red-500 text-white' },
+  neutral: { box: 'border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900', chip: 'bg-neutral-400 text-white' },
+};
+
+const statusDetails = {
+  InProgress: { title: 'Update in progress', message: 'Your request is still being prepared. A new update cannot be started yet.', tone: 'primary', Icon: Clock3 },
+  Pending: { title: 'Awaiting staff review', message: 'Your update was submitted successfully. Staff will review it before another update can begin.', tone: 'primary', Icon: Clock3 },
+  Revision: { title: 'Corrections requested', message: 'Staff requested changes to this update. Continue the existing revision.', tone: 'amber', Icon: PencilLine },
+  RevisionSubmitted: { title: 'Revision awaiting review', message: 'Your corrections were submitted successfully and are awaiting staff review.', tone: 'primary', Icon: Clock3 },
+  Approved: { title: 'Update approved', message: 'Your latest update was approved. You can start another update if needed.', tone: 'green', Icon: CircleCheck },
+  Rejected: { title: 'Update rejected', message: 'Your latest update was rejected. You can start a new update.', tone: 'red', Icon: CircleX },
+  Cancelled: { title: 'Update cancelled', message: 'Your latest update was cancelled. You can start a new update.', tone: 'neutral', Icon: Ban },
+  Expired: { title: 'Update expired', message: 'Your unfinished update expired. You can start a new update.', tone: 'neutral', Icon: TimerOff },
+};
+
+// Full class names are written out so Tailwind can find them.
+// Solid colours on purpose: Tailwind gradients fade out when another stylesheet
+// (such as a browser extension) redefines their CSS variables.
+const choices = [
+  {
+    id: 'medical',
+    title: 'Medical Update',
+    description: 'Your medical history and health information',
+    bestFor: 'Medical appointments and check-ups (OJT, sports events, outside activities)',
+    Icon: HeartPulse,
+    card: 'border-blue-300 bg-blue-100 hover:border-blue-500 focus-visible:ring-blue-500 dark:border-blue-700 dark:bg-blue-950 dark:hover:border-blue-400',
+    iconBox: 'bg-blue-600',
+    note: 'bg-blue-50 dark:bg-blue-900/60',
+    blob: 'bg-blue-200 dark:bg-blue-900',
+    cta: 'bg-blue-600',
+  },
+  {
+    id: 'dental',
+    title: 'Dental Update',
+    description: 'Your dental history and teeth records',
+    bestFor: 'Dental appointments and routine dental check-ups',
+    Icon: ToothIcon,
+    card: 'border-green-300 bg-green-100 hover:border-green-500 focus-visible:ring-green-500 dark:border-green-700 dark:bg-green-950 dark:hover:border-green-400',
+    iconBox: 'bg-green-600',
+    note: 'bg-green-50 dark:bg-green-900/60',
+    blob: 'bg-green-200 dark:bg-green-900',
+    cta: 'bg-green-700',
+  },
+  {
+    id: 'both',
+    title: 'Both Update',
+    description: 'Medical and dental information in one request',
+    bestFor: 'Every semestral enrollment and student ID validation',
+    tag: 'Each semester',
+    Icon: Layers,
+    card: 'border-purple-300 bg-purple-100 hover:border-purple-500 focus-visible:ring-purple-500 dark:border-purple-700 dark:bg-purple-950 dark:hover:border-purple-400',
+    iconBox: 'bg-purple-600',
+    note: 'bg-purple-50 dark:bg-purple-900/60',
+    blob: 'bg-purple-200 dark:bg-purple-900',
+    cta: 'bg-purple-600',
+  },
+];
+
+const btnPrimary = 'inline-flex shrink-0 cursor-pointer items-center rounded-full bg-primary-500 px-4 py-2 text-xs font-bold text-neutral-900 transition-colors hover:bg-primary-600 disabled:cursor-wait disabled:opacity-60';
 
 const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = null, statusLoading = false, statusError = false, onRetryStatus, onStartRevision, revisionLoading = false }) => {
   const activeStatus = Boolean(activeTicket && !['Approved', 'Rejected', 'Cancelled', 'Expired'].includes(activeTicket.status));
-  const statusDetails = {
-    InProgress: { title: 'Update in progress', message: 'Your request is still being prepared. A new update cannot be started yet.', tone: 'border-primary-400 bg-primary-50 dark:border-primary-700 dark:bg-neutral-800' },
-    Pending: { title: 'Awaiting staff review', message: 'Your update was submitted successfully. Staff will review it before another update can begin.', tone: 'border-primary-400 bg-primary-50 dark:border-primary-700 dark:bg-neutral-800' },
-    Revision: { title: 'Corrections requested', message: 'Staff requested changes to this update. Continue the existing revision.', tone: 'border-amber-400 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/40' },
-    RevisionSubmitted: { title: 'Revision awaiting review', message: 'Your corrections were submitted successfully and are awaiting staff review.', tone: 'border-primary-400 bg-primary-50 dark:border-primary-700 dark:bg-neutral-800' },
-    Approved: { title: 'Update approved', message: 'Your latest update was approved. You can start another update if needed.', tone: 'border-green-400 bg-green-50 dark:border-green-700 dark:bg-green-950/40' },
-    Rejected: { title: 'Update rejected', message: 'Your latest update was rejected. You can start a new update.', tone: 'border-red-400 bg-red-50 dark:border-red-700 dark:bg-red-950/40' },
-    Cancelled: { title: 'Update cancelled', message: 'Your latest update was cancelled. You can start a new update.', tone: 'border-neutral-400 bg-neutral-50 dark:border-neutral-600 dark:bg-neutral-800' },
-    Expired: { title: 'Update expired', message: 'Your unfinished update expired. You can start a new update.', tone: 'border-neutral-400 bg-neutral-50 dark:border-neutral-600 dark:bg-neutral-800' },
-  };
   const status = statusDetails[activeTicket?.status];
-  const choices = [
-    {
-      id: 'medical',
-      title: 'Medical Update',
-      description: 'Update your medical history and health information',
-      icon: (
-        <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-      ),
-      color: 'blue'
-    },
-    {
-      id: 'dental',
-      title: 'Dental Update',
-      description: 'Update your dental history and teeth records',
-      icon: (
-        <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C6.5 6.253 2 10.998 2 17s4.5 10.747 10 10.747c5.5 0 10-4.998 10-10.747 0-3 1-5 1-6.253M12 6.253L7 3m0 0l5-3m-5 3l5 3" />
-        </svg>
-      ),
-      color: 'green'
-    },
-    {
-      id: 'both',
-      title: 'Both Update',
-      description: 'Update both medical and dental information',
-      icon: (
-        <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m7 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-      ),
-      color: 'purple'
-    }
-  ];
+  const tone = tones[statusLoading ? 'neutral' : statusError ? 'red' : status?.tone || 'primary'];
+  const StatusIcon = statusLoading ? LoaderCircle : statusError ? CircleAlert : status?.Icon || CircleAlert;
 
-  const colorStyles = {
-    blue: 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/25 hover:shadow-sm',
-    green: 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-700 hover:bg-green-100 dark:hover:bg-green-900/25 hover:shadow-sm',
-    purple: 'bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-700 hover:bg-purple-100 dark:hover:bg-purple-900/25 hover:shadow-sm'
-  };
-
-  const iconBgStyles = {
-    blue: 'bg-blue-100 dark:bg-blue-900/30',
-    green: 'bg-green-100 dark:bg-green-900/30',
-    purple: 'bg-purple-100 dark:bg-purple-900/30'
-  };
-
-  const iconStyles = {
-    blue: 'text-blue-600 dark:text-blue-400',
-    green: 'text-green-600 dark:text-green-400',
-    purple: 'text-purple-600 dark:text-purple-400'
+  // Why a card is locked (shown on the card itself)
+  const lockReason = (choiceId) => {
+    if (statusLoading) return 'Checking your update status…';
+    if (statusError) return 'Check your update status first';
+    if (activeStatus) return activeTicket.status === 'Revision' ? 'Finish your current revision first' : 'Available after your current request is reviewed';
+    if (disabledChoiceIds.includes(choiceId)) return 'Not available in this mode';
+    return null;
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4">
-      {/* Header Section */}
-      <div className="rounded-2xl p-6 mb-6 bg-primary-500">
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-12 rounded-xl bg-white/25 flex items-center justify-center flex-shrink-0">
-            <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
+    <div className="space-y-4 sm:space-y-5">
+      {/* Hero */}
+      <header className="relative overflow-hidden rounded-2xl bg-primary-500 px-5 py-5 sm:px-7 sm:py-6">
+        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
+        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
+        <div className="relative flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/70 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-neutral-800">
+              <Sparkles aria-hidden="true" className="h-3 w-3" />
+              Keep your records fresh
+            </p>
+            <h1 className="m-0 mt-2 text-2xl sm:text-3xl font-extrabold leading-tight text-neutral-900 dark:text-neutral-900">Choose what to update</h1>
+            <p className="m-0 mt-1 text-sm font-medium text-neutral-800 dark:text-neutral-800">Pick the record you want to update. Staff review every update before it&apos;s saved.</p>
           </div>
-          <div>
-          <h1 className="text-3xl font-heading font-bold text-white" style={{ margin: 0 }}>Choose Update Type</h1>
-            <p className="text-white/80 text-sm mt-1" style={{ margin: 0 }}>Select which records you'd like to update</p>
+          {/* Decoration */}
+          <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
+            <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><HeartPulse className="h-6 w-6" /></span>
+            <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-primary-600 shadow-md"><ClipboardPlus className="h-8 w-8" /></span>
+            <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white text-green-500 shadow-md"><ToothIcon className="h-6 w-6" /></span>
           </div>
         </div>
-      </div>
+      </header>
 
+      {/* Status strip */}
       {(activeTicket || statusLoading || statusError) && (
-        <div role="status" className={`mb-6 rounded-xl border p-4 text-secondary-900 dark:text-neutral-100 ${status?.tone || 'border-primary-400 bg-primary-50 dark:border-primary-700 dark:bg-neutral-800'}`}>
-          {statusLoading ? <p>Checking your update request status...</p> : statusError ? <>
-            <p>We could not check your update request status. Try again before starting another update.</p>
-            <button type="button" onClick={onRetryStatus} className="mt-2 rounded-lg bg-primary-500 px-4 py-2 font-semibold text-neutral-900">Retry</button>
-          </> : <>
-            <p className="font-semibold">{status?.title || 'Update status'} · {activeTicket.scope || 'Record'} record</p>
-            <p className="mt-1 text-sm">{status?.message || 'Please check your update status again before starting another request.'}</p>
-            {activeTicket.status === 'Revision' && <button type="button" onClick={onStartRevision} disabled={revisionLoading} aria-busy={revisionLoading} className="mt-3 rounded-lg bg-primary-500 px-4 py-2 font-semibold text-neutral-900 disabled:cursor-wait disabled:opacity-60">{revisionLoading ? 'Preparing Revision…' : 'Start Revision'}</button>}
-          </>}
+        <div role="status" className={`flex flex-wrap items-center gap-3 rounded-2xl border border-solid px-4 py-3 ${tone.box}`}>
+          <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${tone.chip}`}>
+            <StatusIcon className={`h-5 w-5 ${statusLoading ? 'animate-spin' : ''}`} />
+          </span>
+          {statusLoading ? (
+            <p className="m-0 text-sm font-medium text-neutral-700 dark:text-neutral-200">Checking your update request status…</p>
+          ) : statusError ? (
+            <>
+              <p className="m-0 min-w-0 flex-1 text-sm text-neutral-800 dark:text-neutral-100">We could not check your update request status. Try again before starting another update.</p>
+              <button type="button" onClick={onRetryStatus} className={btnPrimary}>Retry</button>
+            </>
+          ) : (
+            <>
+              <div className="min-w-0 flex-1">
+                <p className="m-0 text-sm font-bold text-neutral-900 dark:text-white">{status?.title || 'Update status'} · {activeTicket.scope || 'Record'} record</p>
+                <p className="m-0 text-xs text-neutral-600 dark:text-neutral-300">{status?.message || 'Please check your update status again before starting another request.'}</p>
+              </div>
+              {activeTicket.status === 'Revision' && (
+                <button type="button" onClick={onStartRevision} disabled={revisionLoading} aria-busy={revisionLoading} className={btnPrimary}>
+                  {revisionLoading ? 'Preparing Revision…' : 'Start Revision'}
+                </button>
+              )}
+            </>
+          )}
         </div>
       )}
-      {/* Choices Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
+
+      {/* Choices */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-4">
         {choices.map((choice) => {
-          const isDisabled = activeStatus || statusLoading || statusError || disabledChoiceIds.includes(choice.id);
-          return isDisabled ? (
-            <div
-              key={choice.id}
-              title="Not available in this mode"
-              className={`p-6 rounded-2xl border-2 shadow-md text-left opacity-40 cursor-not-allowed select-none ${colorStyles[choice.color]}`}
-            >
-              <div className={`w-14 h-14 rounded-xl flex items-center justify-center mb-4 shadow-sm ${iconBgStyles[choice.color]} ${iconStyles[choice.color]}`}>
-                {choice.icon}
+          const reason = lockReason(choice.id);
+          const content = (
+            <>
+              <span aria-hidden="true" className={`absolute -right-6 -top-6 h-16 w-16 rounded-full transition-transform duration-300 motion-reduce:transition-none ${choice.blob} ${reason ? '' : 'group-hover:scale-150'}`} />
+              <div className="relative flex w-full items-center gap-3">
+                <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-white shadow-md ${choice.iconBox} ${reason ? 'opacity-60' : 'transition-transform duration-300 group-hover:-rotate-6 motion-reduce:transition-none motion-reduce:group-hover:rotate-0'}`}>
+                  <choice.Icon className="h-6 w-6" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <h3 className="m-0 text-base font-extrabold leading-tight text-neutral-900 dark:text-white">{choice.title}</h3>
+                    {choice.tag && (
+                      <span className="rounded-full bg-primary-500 px-2 py-0.5 text-[10px] font-bold text-neutral-900">★ {choice.tag}</span>
+                    )}
+                  </div>
+                  <p className="m-0 mt-0.5 hidden text-xs text-neutral-700 dark:text-neutral-200 lg:block">{choice.description}</p>
+                  {/* Small screens: the "best for" hint replaces the description */}
+                  <p className="m-0 mt-0.5 text-xs text-neutral-700 dark:text-neutral-200 lg:hidden">Best for: {choice.bestFor}</p>
+                </div>
+                <span className="shrink-0 lg:hidden">
+                  {reason
+                    ? <Lock aria-hidden="true" className="h-4 w-4 text-neutral-500" />
+                    : <span className={`grid h-8 w-8 place-items-center rounded-full text-white ${choice.cta}`}><ArrowRight aria-hidden="true" className="h-4 w-4" /></span>}
+                </span>
               </div>
-              <h3 className="font-heading font-bold text-base text-gray-900 dark:text-white mb-1">
-                {choice.title}
-              </h3>
-              <p className="text-gray-600 dark:text-gray-400 text-sm leading-relaxed">
-                {choice.description}
+              <p className={`relative m-0 mt-3 hidden rounded-xl px-3 py-2 text-xs text-neutral-700 dark:text-neutral-200 lg:block ${reason ? 'bg-neutral-100 dark:bg-neutral-800' : choice.note}`}>
+                <span className="font-bold text-neutral-900 dark:text-white">Best for:</span> {choice.bestFor}
               </p>
+              <div className="relative mt-auto hidden pt-3 lg:block">
+                {reason ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-200 px-3 py-1.5 text-xs font-bold text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300">
+                    <Lock aria-hidden="true" className="h-3.5 w-3.5" /> Locked
+                  </span>
+                ) : (
+                  <span className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white ${choice.cta}`}>
+                    Start update
+                    <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                  </span>
+                )}
+              </div>
+              {reason && <p className="relative m-0 mt-2 pl-[3.75rem] text-[11px] font-semibold text-neutral-700 dark:text-neutral-300 lg:pl-0">{reason}</p>}
+            </>
+          );
+
+          const base = 'relative flex flex-col overflow-hidden rounded-2xl border-2 border-solid p-4 text-left';
+
+          return reason ? (
+            <div key={choice.id} aria-disabled="true" className={`${base} cursor-not-allowed select-none border-neutral-200 bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900/60`}>
+              {content}
             </div>
           ) : (
             <button
               key={choice.id}
+              type="button"
               onClick={() => onSelect(choice.id)}
-              className={`p-6 rounded-2xl border-2 shadow-md transition-all duration-200 text-left hover:scale-105 ${colorStyles[choice.color]}`}
+              className={`group cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${base} ${choice.card}`}
             >
-              <div className={`w-14 h-14 rounded-xl flex items-center justify-center mb-4 shadow-sm ${iconBgStyles[choice.color]} ${iconStyles[choice.color]}`}>
-                {choice.icon}
-              </div>
-              <h3 className="font-heading font-bold text-base text-gray-900 dark:text-white mb-1">
-                {choice.title}
-              </h3>
-              <p className="text-gray-600 dark:text-gray-400 text-sm leading-relaxed">
-                {choice.description}
-              </p>
+              {content}
             </button>
           );
         })}

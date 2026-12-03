@@ -1,4 +1,5 @@
 import React from 'react';
+import { Pencil } from 'lucide-react';
 
 export const ReviewVisionGrades = ({ eyes, labels = [] }) => (
   <div className="grid grid-cols-1 gap-2 py-2 sm:grid-cols-2" aria-label="Vision grades by eye">
@@ -33,7 +34,7 @@ export const ReviewSectionHeader = ({ title, onEditClick }) => (
   <div className="flex items-center justify-between mb-4 pb-2 border-b-2 border-primary-400">
     <h4 className="text-lg font-heading font-semibold text-secondary-900">{title}</h4>
     {onEditClick && <button type="button" onClick={onEditClick} className="text-sm text-primary-700 hover:text-primary-800 font-semibold flex items-center transition-colors">
-      <span aria-hidden="true" className="mr-1">✎</span>Edit
+      <Pencil aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Edit
     </button>}
   </div>
 );

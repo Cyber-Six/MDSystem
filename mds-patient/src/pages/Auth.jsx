@@ -208,12 +208,12 @@ const Auth = () => {
             {/* Register Link - Show only on main login form */}
             {!isVerificationView && (
               <div className="mt-6 pt-4 pb-[max(env(safe-area-inset-bottom),20px)] border-t border-neutral-200 flex items-center justify-center gap-1.5 text-center">
-                <span className="text-sm sm:text-xs text-neutral-500">
+                <span className="text-sm text-neutral-500">
                   Don't have an account?
                 </span>
                 <button
                   onClick={() => handleViewChange('register')}
-                  className="text-primary-500 font-semibold text-sm sm:text-xs hover:text-primary-600 transition-colors"
+                  className="text-primary-500 font-semibold text-sm hover:text-primary-600 transition-colors"
                 >
                   Register
                 </button>

@@ -47,7 +47,7 @@ function DataRow({ label, value }) {
 }
 
 function EmptyState({ children }) {
-  return <p className="text-xs text-secondary-300 dark:text-neutral-600 py-1">{children}</p>;
+  return <p className="m-0 py-1 text-xs text-secondary-300 dark:text-neutral-600">{children}</p>;
 }
 
 function AllergyGroup({ label, items }) {
@@ -119,14 +119,14 @@ export default function PatientMedicalRecordTab({ patient }) {
           )
         }
       >
-        <div className="grid grid-cols-3 md:grid-cols-6 divide-x divide-neutral-200 dark:divide-neutral-700 -mx-3 -mb-3 border-t border-neutral-100 dark:border-neutral-700/60">
+        <div className="grid grid-cols-3 md:grid-cols-6 divide-x divide-neutral-200 dark:divide-neutral-700 -m-3">
           {vitalItems.map(({ label, value }) => (
             <div key={label} className="px-3 py-3 text-center">
-              <p className="text-[11px] text-secondary-400 dark:text-neutral-500 leading-none mb-1.5">{label}</p>
+              <p className="m-0 mb-1.5 text-[11px] text-secondary-400 dark:text-neutral-500 leading-none">{label}</p>
               {value ? (
-                <p className="text-base font-semibold text-secondary-800 dark:text-white leading-none">{value}</p>
+                <p className="m-0 text-base font-semibold text-secondary-800 dark:text-white leading-none">{value}</p>
               ) : (
-                <p className="text-sm text-secondary-300 dark:text-neutral-600">—</p>
+                <p className="m-0 text-sm leading-none text-secondary-300 dark:text-neutral-600">—</p>
               )}
             </div>
           ))}
@@ -186,20 +186,20 @@ export default function PatientMedicalRecordTab({ patient }) {
           {/* Hospitalizations */}
           <PatientSectionCard title="Hospitalizations">
             {hospitalizations.length > 0 ? (
-              <div className="space-y-2">
+              <div className="divide-y divide-neutral-100 dark:divide-neutral-700/60">
                 {hospitalizations.map((h, i) => (
-                  <div key={i} className="rounded-md border border-neutral-100 dark:border-neutral-700/60 p-3 grid grid-cols-3 gap-3">
+                  <div key={i} className="grid grid-cols-3 gap-3 py-2 first:pt-0 last:pb-0">
                     <div>
-                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-1">Condition</p>
-                      <p className="text-sm font-medium text-secondary-800 dark:text-white">{h.condition || '—'}</p>
+                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Condition</p>
+                      <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{h.condition || '—'}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-1">Admitted</p>
-                      <p className="text-sm font-medium text-secondary-800 dark:text-white">{h.admittedDate || '—'}</p>
+                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Admitted</p>
+                      <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{h.admittedDate || '—'}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-1">Discharged</p>
-                      <p className="text-sm font-medium text-secondary-800 dark:text-white">{h.dischargedDate || '—'}</p>
+                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Discharged</p>
+                      <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{h.dischargedDate || '—'}</p>
                     </div>
                   </div>
                 ))}
@@ -217,7 +217,7 @@ export default function PatientMedicalRecordTab({ patient }) {
           {/* Immunizations */}
           <PatientSectionCard title="Immunizations">
             {immunizations.length > 0 ? (
-              <div className="overflow-x-auto -mx-3 -mb-3">
+              <div className="overflow-x-auto -m-3">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-neutral-50 dark:bg-neutral-700/40">
@@ -245,16 +245,16 @@ export default function PatientMedicalRecordTab({ patient }) {
           {/* Operations / Surgeries */}
           <PatientSectionCard title="Operations / Surgeries">
             {operations.length > 0 ? (
-              <div className="space-y-2">
+              <div className="divide-y divide-neutral-100 dark:divide-neutral-700/60">
                 {operations.map((o, i) => (
-                  <div key={i} className="rounded-md border border-neutral-100 dark:border-neutral-700/60 p-3 grid grid-cols-2 gap-3">
+                  <div key={i} className="grid grid-cols-2 gap-3 py-2 first:pt-0 last:pb-0">
                     <div>
-                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-1">Procedure</p>
-                      <p className="text-sm font-medium text-secondary-800 dark:text-white">{o.procedure || '—'}</p>
+                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Procedure</p>
+                      <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{o.procedure || '—'}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-1">Date</p>
-                      <p className="text-sm font-medium text-secondary-800 dark:text-white">{o.date || '—'}</p>
+                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Date</p>
+                      <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{o.date || '—'}</p>
                     </div>
                   </div>
                 ))}

@@ -154,3 +154,15 @@ test.each([
   expect(assertActiveUpdateTicket).toHaveBeenCalledWith(record, context.res, 'Dental');
   expect(Wrapper._OralApplianceCatalogs).not.toHaveBeenCalled();
 });
+
+test('does not open a second ticket while a revision awaits staff review', async () => {
+  Query.getUpdateTicket = jest.fn().mockResolvedValue({ id: 12, status: 'RevisionSubmitted' });
+  await expect(Mutation.createUpdateTicket(null, { scope: 'Both' }, { user: { id: 6 }, res: {} })).rejects.toThrow('already in progress');
+  expect(db.query).not.toHaveBeenCalled();
+});
+
+test('reports a missing ticket when cancelling instead of throwing a TypeError', async () => {
+  Query.getUpdateTicket = jest.fn().mockResolvedValue(null);
+  await expect(Mutation.cancelUpdateTicket(null, {}, { user: { id: 6 }, res: {} })).rejects.toThrow("not in 'InProgress' or 'Pending'");
+  expect(db.query).not.toHaveBeenCalled();
+});

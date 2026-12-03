@@ -11,7 +11,7 @@ const Query = require("./query.js");
 const Mutation = {
   createUpdateTicket: async (_, { scope }, { user, res }) => {
     const record = await Query.getUpdateTicket(_, {}, { user, res });
-    if (record?.status === "InProgress" || record?.status === "Pending" || record?.status === "Revision") {
+    if (record?.status === "InProgress" || record?.status === "Pending" || record?.status === "Revision" || record?.status === "RevisionSubmitted") {
       throwGraphQLError(res).message("An update ticket is already in progress.").status(400).throw();  
       }
     if (scope !== "Both"){
@@ -62,7 +62,7 @@ const Mutation = {
 
   cancelUpdateTicket: async (_, {}, { user, res }) => {
     const record = await Query.getUpdateTicket(_, {}, { user, res });
-    if (record.status !== "InProgress" && record.status !== "Pending") {
+    if (!record || (record.status !== "InProgress" && record.status !== "Pending")) {
       throwGraphQLError(res)
         .status(400)  
         .message("Cannot cancel update ticket that is not in 'InProgress' or 'Pending' status.")

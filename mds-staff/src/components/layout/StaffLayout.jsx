@@ -1,4 +1,4 @@
-import React, { useState, createContext, useEffect } from 'react';
+import React, { useState, createContext, useEffect, useRef } from 'react';
 import StaffSidebar from './StaffSidebar';
 import StaffTopBar from './StaffTopBar';
 import { useSettings } from '../../context/settings-context';
@@ -19,39 +19,34 @@ const StaffLayout = ({ children }) => {
   const { settings } = useSettings();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [crumb, setCrumb] = useState(null);
-  const [sidebarExpanded, setSidebarExpanded] = useState(() => {
-    // Check localStorage, default to true on desktop, false on mobile
-    const saved = localStorage.getItem('staff_sidebar_expanded');
-    if (saved !== null) return JSON.parse(saved);
-    return window.innerWidth >= 768; // Default: expanded on desktop
-  });
+  const { compactSidebar } = settings;
+  const previousCompactSidebar = useRef(compactSidebar);
+  const [isDesktop, setIsDesktop] = useState(() => window.innerWidth >= 768);
+  const [desktopSidebarExpanded, setDesktopSidebarExpanded] = useState(() =>
+    !compactSidebar && localStorage.getItem('staff_sidebar_expanded') !== 'false'
+  );
+  const sidebarExpanded = isDesktop && desktopSidebarExpanded;
 
-  // Sync compact sidebar setting
   useEffect(() => {
-    if (settings.compactSidebar && sidebarExpanded && window.innerWidth >= 768) {
-      setSidebarExpanded(false);
+    if (previousCompactSidebar.current !== compactSidebar) {
+      previousCompactSidebar.current = compactSidebar;
+      setDesktopSidebarExpanded(!compactSidebar);
     }
-  }, [settings.compactSidebar]);
+  }, [compactSidebar]);
 
-  // Persist sidebar state to localStorage
   useEffect(() => {
-    localStorage.setItem('staff_sidebar_expanded', JSON.stringify(sidebarExpanded));
-  }, [sidebarExpanded]);
+    localStorage.setItem('staff_sidebar_expanded', JSON.stringify(desktopSidebarExpanded));
+  }, [desktopSidebarExpanded]);
 
-  // Auto-collapse sidebar on smaller screens
   useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth < 768) {
-        setSidebarExpanded(false);
-      }
-    };
+    const handleResize = () => setIsDesktop(window.innerWidth >= 768);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
   const closeSidebar = () => setSidebarOpen(false);
-  const toggleSidebarExpand = () => setSidebarExpanded(!sidebarExpanded);
+  const toggleSidebarExpand = () => setDesktopSidebarExpanded(expanded => !expanded);
 
   return (
     <SidebarContext.Provider value={{ sidebarExpanded }}>

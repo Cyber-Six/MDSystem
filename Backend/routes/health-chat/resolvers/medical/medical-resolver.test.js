@@ -117,14 +117,28 @@ test('transfer verifies origin and target permissions and their branch scope', a
   expect(Wrapper.Mutation._transferTicket.mock.calls[0][1]).toEqual({ chatId: 3, toMedicalId: 6 });
 });
 
-test('admin takeover requires admin status while maintenance operations delegate', async () => {
+test('admin takeover requires admin status and expiry delegates', async () => {
   const context = ctx();
   await expect(Mutation.takeoverOngoingTicket(null, args, context)).rejects.toThrow('Access denied');
   permit.isMedicalAdmin.mockResolvedValueOnce(true); Wrapper.Mutation._takeoverOngoingTicket.mockResolvedValueOnce({ id: 3 });
   expect(await Mutation.takeoverOngoingTicket(null, args, context)).toEqual({ id: 3 });
-  for (const name of ['expireOldTickets', 'extendSession']) {
-    const result = { name }; Wrapper.Mutation[`_${name}`].mockResolvedValueOnce(result);
-    expect(await Mutation[name](null, args, context)).toBe(result);
-    expect(Wrapper.Mutation[`_${name}`]).toHaveBeenLastCalledWith(null, args, context);
-  }
+  Wrapper.Mutation._expireOldTickets.mockResolvedValueOnce(2);
+  await expect(Mutation.expireOldTickets(null, args, context)).resolves.toBe(2);
+  expect(Wrapper.Mutation._expireOldTickets).toHaveBeenCalledWith(null, args, context);
+});
+
+test('staff extension checks chat permission and branch scope before locking the ticket', async () => {
+  const context = ctx();
+  permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(false);
+  await expect(Mutation.extendSession(null, args, context)).rejects.toThrow('Access denied');
+  db.query.mockResolvedValueOnce({ rows: [{ branch: 'QuezonCity' }] });
+  await expect(Mutation.extendSession(null, args, context)).rejects.toThrow('Access denied by branch scope');
+  expect(Wrapper.Mutation._extendSession).not.toHaveBeenCalled();
+
+  const result = { success: true };
+  Wrapper.Mutation._extendSession.mockResolvedValueOnce(result);
+  await expect(Mutation.extendSession(null, args, context)).resolves.toBe(result);
+  expect(Wrapper.Mutation._extendSession).toHaveBeenCalledWith(null, { chatId: 3 }, {
+    ...context, extenderUserType: 'Medical',
+  });
 });
