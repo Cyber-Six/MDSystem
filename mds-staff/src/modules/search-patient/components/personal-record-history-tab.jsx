@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 import PatientSectionCard from './section-card';
+import HistorySection from './history-section';
+import EmergencyContacts from './emergency-contacts';
 import { formatBranchLabel } from '../../../utils/branch-utils';
 
 const GQL_PERSONAL_RECORD_LOG = `
@@ -44,11 +46,11 @@ function SnapshotBlock({ index, isCurrent, snapshotDate, children }) {
   const { date, time } = fmtDateTime(snapshotDate);
 
   return (
-    <div className="border border-neutral-200 dark:border-neutral-700 rounded-xl overflow-hidden">
+    <div>
       <button
         type="button"
         onClick={() => setOpen((p) => !p)}
-        className="w-full flex items-center justify-between px-4 py-3 bg-neutral-50 dark:bg-neutral-800/50 hover:bg-neutral-100 dark:hover:bg-neutral-700/50 transition-colors text-left"
+        className="w-full flex items-center justify-between px-3 py-2.5 bg-neutral-50 dark:bg-neutral-800/50 hover:bg-neutral-100 dark:hover:bg-neutral-700/50 transition-colors text-left"
       >
         <div className="flex items-center gap-2 flex-wrap">
           {isCurrent && (
@@ -67,7 +69,7 @@ function SnapshotBlock({ index, isCurrent, snapshotDate, children }) {
         </svg>
       </button>
       {open && (
-        <div className="p-4 space-y-3">
+        <div>
           {children}
         </div>
       )}
@@ -143,88 +145,82 @@ export default function PatientPersonalRecordHistoryTab({ patient }) {
   }
 
   return (
-    <div className="space-y-3">
-      {records.map((r, i) => {
-        const snapshotDate = r.created_at || r.updated_at || null;
-        const dobFormatted = fmt(r.date_of_birth);
+    <PatientSectionCard
+      title="Personal Record History"
+      right={<span className="text-xs text-secondary-400 dark:text-neutral-500">{records.length} record{records.length !== 1 ? 's' : ''}</span>}
+    >
+      <div className="-m-3 divide-y divide-neutral-200 dark:divide-neutral-700">
+        {records.map((r, i) => {
+          const snapshotDate = r.created_at || r.updated_at || null;
+          const dobFormatted = fmt(r.date_of_birth);
 
-        let age = null;
-        if (r.date_of_birth) {
-          const dob = new Date(r.date_of_birth);
-          const today = new Date();
-          age = today.getFullYear() - dob.getFullYear() -
-            (today < new Date(today.getFullYear(), dob.getMonth(), dob.getDate()) ? 1 : 0);
-        }
+          let age = null;
+          if (r.date_of_birth) {
+            const dob = new Date(r.date_of_birth);
+            const today = new Date();
+            age = today.getFullYear() - dob.getFullYear() -
+              (today < new Date(today.getFullYear(), dob.getMonth(), dob.getDate()) ? 1 : 0);
+          }
 
-        return (
-          <SnapshotBlock key={r.id ?? i} index={i} isCurrent={i === 0} snapshotDate={snapshotDate}>
-            <div className="space-y-3">
-              <PatientSectionCard title="Basic Information">
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                  <Field label="First Name"     value={r.first_name} />
-                  <Field label="Middle Name"    value={r.middle_name} />
-                  <Field label="Last Name"      value={r.last_name} />
-                  <Field label="Suffix"         value={r.suffix} />
-                  <Field label="Birth Date"     value={dobFormatted} />
-                  <Field label="Age"            value={age != null ? `${age} years old` : ''} />
-                  <Field label="Sex"            value={r.sex} />
-                  <Field label="Civil Status"   value={r.civil_status} />
-                  <Field label="Nationality"    value={r.nationality} />
-                  <Field label="Religion"       value={r.religion} />
-                  <Field label="Contact Number" value={r.contactNumber} />
-                  <Field label="Email"          value={r.email || patient.email} />
-                </div>
-              </PatientSectionCard>
+          return (
+            <SnapshotBlock key={r.id ?? i} index={i} isCurrent={i === 0} snapshotDate={snapshotDate}>
+              <div>
+                <HistorySection title="Basic Information">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                    <Field label="First Name"     value={r.first_name} />
+                    <Field label="Middle Name"    value={r.middle_name} />
+                    <Field label="Last Name"      value={r.last_name} />
+                    <Field label="Suffix"         value={r.suffix} />
+                    <Field label="Birth Date"     value={dobFormatted} />
+                    <Field label="Age"            value={age != null ? `${age} years old` : ''} />
+                    <Field label="Sex"            value={r.sex} />
+                    <Field label="Civil Status"   value={r.civil_status} />
+                    <Field label="Nationality"    value={r.nationality} />
+                    <Field label="Religion"       value={r.religion} />
+                    <Field label="Contact Number" value={r.contactNumber} />
+                    <Field label="Email"          value={r.email || patient.email} />
+                  </div>
+                </HistorySection>
 
-              <PatientSectionCard title="Address">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Field label="Present Address"  value={r.present_address} />
-                  <Field label="Province Address" value={r.province_address} />
-                </div>
-              </PatientSectionCard>
+                <HistorySection title="Address">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <Field label="Present Address"  value={r.present_address} />
+                    <Field label="Province Address" value={r.province_address} />
+                  </div>
+                </HistorySection>
 
-              <PatientSectionCard title={patient.type === 'Employee' ? 'Employment Information' : 'Academic Information'}>
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-                  {patient.type === 'Employee' ? (
-                    <>
-                      <Field label="Employee Number"      value={patient.personal.employeeNumber || patient.id} />
-                      <Field label="Department"           value={patient.department || patient.program} />
-                      <Field label="Position"             value={patient.personal.position || patient.year} />
-                      <Field label="Employment Category"  value={patient.personal.employmentCategory} />
-                      <Field label="Employment Status"    value={patient.personal.employmentStatus} />
-                      <Field label="Campus Branch"        value={formatBranchLabel(r.branch) || formatBranchLabel(patient.personal.branch)} />
-                    </>
-                  ) : (
-                    <>
-                      <Field label="Student Number" value={patient.personal.studentNumber || patient.id} />
-                      <Field label="Program"        value={patient.program} />
-                      <Field label="Year Level"     value={patient.year} />
-                      {(r.branch || patient.personal.branch) && (
-                        <Field label="Campus Branch" value={formatBranchLabel(r.branch) || formatBranchLabel(patient.personal.branch)} />
-                      )}
-                    </>
-                  )}
-                </div>
-              </PatientSectionCard>
+                <HistorySection title={patient.type === 'Employee' ? 'Employment Information' : 'Academic Information'}>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                    {patient.type === 'Employee' ? (
+                      <>
+                        <Field label="Employee Number"      value={patient.personal.employeeNumber || patient.id} />
+                        <Field label="Department"           value={patient.department || patient.program} />
+                        <Field label="Position"             value={patient.personal.position || patient.year} />
+                        <Field label="Employment Category"  value={patient.personal.employmentCategory} />
+                        <Field label="Employment Status"    value={patient.personal.employmentStatus} />
+                        <Field label="Campus Branch"        value={formatBranchLabel(r.branch) || formatBranchLabel(patient.personal.branch)} />
+                      </>
+                    ) : (
+                      <>
+                        <Field label="Student Number" value={patient.personal.studentNumber || patient.id} />
+                        <Field label="Program"        value={patient.program} />
+                        <Field label="Year Level"     value={patient.year} />
+                        {(r.branch || patient.personal.branch) && (
+                          <Field label="Campus Branch" value={formatBranchLabel(r.branch) || formatBranchLabel(patient.personal.branch)} />
+                        )}
+                      </>
+                    )}
+                  </div>
+                </HistorySection>
 
-              <PatientSectionCard title="Emergency Contacts">
-                <div className="grid md:grid-cols-2 gap-3">
-                  {Object.entries(patient.emergencyContacts).map(([key, contact]) => (
-                    <div key={key} className="p-3 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-700/30">
-                      <p className="text-sm font-semibold text-secondary-800 dark:text-white mb-2">{contact.name || 'N/A'}</p>
-                      <div className="space-y-1 text-xs">
-                        <p className="text-secondary-600 dark:text-neutral-300"><span className="text-secondary-500 dark:text-neutral-400">Relationship:</span> {contact.relationship || 'N/A'}</p>
-                        <p className="text-secondary-600 dark:text-neutral-300"><span className="text-secondary-500 dark:text-neutral-400">Contact:</span> {contact.contact || 'N/A'}</p>
-                        <p className="text-secondary-600 dark:text-neutral-300"><span className="text-secondary-500 dark:text-neutral-400">Address:</span> {contact.address || 'N/A'}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </PatientSectionCard>
-            </div>
-          </SnapshotBlock>
-        );
-      })}
-    </div>
+                <HistorySection title="Emergency Contacts">
+                  <EmergencyContacts contacts={patient.emergencyContacts} />
+                </HistorySection>
+              </div>
+            </SnapshotBlock>
+          );
+        })}
+      </div>
+    </PatientSectionCard>
   );
 }
