@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Plus, Minus, Settings, ChevronDown, Sun, Clock, Calendar, MapPin, Users, Check, X, Trash2 } from 'lucide-react';
+import { Plus, Minus, ChevronDown, Sun, Clock, Calendar, Check, X, Trash2 } from 'lucide-react';
 
 /**
  * Normalize a date value (string, Date, or number) to YYYY-MM-DD format.
@@ -55,6 +55,20 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
  * Redesigned for better UX - compact selector, inline editing, side-by-side layout
  * SRS §3.4.2
  */
+/* Shared tokens — same compact form style as the other staff modules */
+const panelSectionClass = 'm-0 text-[11px] font-semibold uppercase tracking-wide text-secondary-500 dark:text-neutral-400';
+const panelLabelClass = 'mb-1 block text-xs font-medium text-secondary-600 dark:text-neutral-300';
+const panelMutedClass = 'text-secondary-500 dark:text-neutral-400';
+const panelFieldClass = 'w-full rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-sm text-secondary-800 placeholder:text-secondary-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 dark:text-white dark:placeholder:text-neutral-500';
+const panelStepperClass = 'grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-md border border-neutral-200 bg-white text-secondary-600 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700';
+const panelPrimaryButtonClass = 'inline-flex cursor-pointer items-center gap-1 rounded-md bg-primary-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50';
+const panelSecondaryButtonClass = 'inline-flex cursor-pointer items-center gap-1 rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-secondary-700 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-700';
+const SESSION_TINTS = {
+  morning: { card: 'border-amber-300 bg-amber-50/80 dark:border-amber-700 dark:bg-amber-900/30', title: 'text-amber-700 dark:text-amber-300', input: 'border-amber-300 dark:border-amber-700' },
+  afternoon: { card: 'border-sky-300 bg-sky-50/80 dark:border-sky-700 dark:bg-sky-900/30', title: 'text-sky-700 dark:text-sky-300', input: 'border-sky-300 dark:border-sky-700' },
+};
+const toolbarControlClass = 'flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-2.5 text-sm transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700';
+
 const AvailabilityManager = () => {
   const { profile } = useStaffProfile();
   const allowedLocations = useMemo(() => getLocationsByBranch(profile?.branch), [profile?.branch]);
@@ -90,6 +104,8 @@ const AvailabilityManager = () => {
   // Whitelist state
   const [showWhitelistPanel, setShowWhitelistPanel] = useState(false);
   const [whitelistCount, setWhitelistCount] = useState(0);
+  // Right panel tab (UI only): scheduler settings vs custom dates
+  const [panelTab, setPanelTab] = useState('settings');
 
   // Day slot editor state
   const [selectedCalendarDate, setSelectedCalendarDate] = useState(null);
@@ -728,9 +744,11 @@ const AvailabilityManager = () => {
 
   // Check if form has unsaved changes
   const hasChanges = editForm && activeScheduler && JSON.stringify(editForm) !== JSON.stringify(activeScheduler);
+  const showPanelTabs = !isCreatingNew && Boolean(activeScheduler?.id);
+  const activePanelTab = showPanelTabs ? panelTab : 'settings';
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Error */}
       {error && (
         <div className="px-3 py-2 bg-error-50 dark:bg-error-900/30 border border-error-200 dark:border-error-800 text-error-700 dark:text-error-400 text-sm rounded-lg flex justify-between items-center">
@@ -740,12 +758,14 @@ const AvailabilityManager = () => {
       )}
 
       {/* Top Bar: Compact Scheduler Selector + Create Button */}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         {/* Compact Scheduler Dropdown */}
         <div className="relative">
           <button
             onClick={() => setShowDropdown(!showDropdown)}
-            className="flex min-w-[140px] max-w-[240px] items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-2 py-1.5 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-700"
+            aria-haspopup="listbox"
+            aria-expanded={showDropdown}
+            className={`${toolbarControlClass} min-w-[160px] max-w-[260px]`}
           >
             {activeScheduler ? (
               <>
@@ -762,7 +782,7 @@ const AvailabilityManager = () => {
 
           {/* Dropdown Menu - Longer to show more schedulers */}
           {showDropdown && (
-            <div className="absolute left-0 top-full z-30 mt-1 max-h-[400px] min-w-[280px] overflow-y-auto rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-xl">
+            <div className="absolute left-0 top-full z-30 mt-1 max-h-[400px] min-w-[280px] overflow-y-auto rounded-lg border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-800">
               {schedulers.length > 0 ? (
                 schedulers.map((sched) => {
                   const isSelected = activeScheduler?.id === sched.id;
@@ -770,27 +790,23 @@ const AvailabilityManager = () => {
                     <button
                       key={sched.id}
                       onClick={() => handleSelectScheduler(sched)}
-                      className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-700 ${
+                      className={`flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-700 ${
                         isSelected ? 'bg-primary-50 dark:bg-primary-900/20' : ''
                       }`}
                     >
                       <span className={`w-2 h-2 rounded-full flex-shrink-0 ${sched.isActive ? 'bg-success-500' : 'bg-neutral-400'}`} />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className={`truncate text-base font-medium ${isSelected ? 'text-primary-600 dark:text-primary-400' : 'text-secondary-700 dark:text-neutral-300'}`}>
+                          <span className={`truncate text-sm font-medium ${isSelected ? 'text-primary-900 dark:text-primary-300' : 'text-secondary-800 dark:text-neutral-200'}`}>
                             {sched.label}
                           </span>
                           {sched.patientType && (
-                            <span className={`px-1 py-0.5 text-xs font-medium rounded ${
-                              sched.patientType === 'Employee'
-                                ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400'
-                                : 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-                            }`}>
+                            <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-secondary-600 dark:bg-neutral-700 dark:text-neutral-300">
                               {sched.patientType}
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-xs text-secondary-700 dark:text-neutral-300">
+                        <p className="m-0 mt-0.5 text-xs text-secondary-500 dark:text-neutral-400">
                           {sched.location} • AM {sched.morningAllowed} • PM {sched.afternoonAllowed}
                         </p>
                       </div>
@@ -810,31 +826,31 @@ const AvailabilityManager = () => {
         {/* Create New Scheduler Button - Always visible */}
         <button
           onClick={handleCreateNew}
-          className="flex items-center gap-1.5 rounded-lg border border-primary-200 dark:border-primary-800 bg-primary-500 px-2 py-1.5 text-sm font-medium text-white transition-colors hover:bg-primary-600"
+          className="flex h-8 cursor-pointer items-center gap-1 rounded-md bg-primary-500 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">New Scheduler</span>
+          <span className="hidden sm:inline">New scheduler</span>
         </button>
       </div>
 
       {/* No Scheduler State */}
       {!activeScheduler && schedulers.length === 0 && !isCreatingNew && (
-        <div className="rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-8 text-center">
-          <Calendar className="mx-auto mb-3 h-12 w-12 text-secondary-700 dark:text-neutral-300" />
-          <h3 className="mb-2 text-xl font-semibold text-secondary-700 dark:text-neutral-300">No Schedulers</h3>
-          <p className="mb-4 text-base text-secondary-700 dark:text-neutral-300">Create a scheduler to start managing appointments</p>
+        <div className="rounded-lg border border-neutral-200 bg-white px-6 py-12 text-center dark:border-neutral-700 dark:bg-neutral-800">
+          <Calendar className="mx-auto mb-2 h-7 w-7 text-secondary-300 dark:text-neutral-600" />
+          <h3 className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">No schedulers yet</h3>
+          <p className="m-0 mb-3 mt-1 text-xs text-secondary-500 dark:text-neutral-400">Create a scheduler to start managing appointments.</p>
           <button
             onClick={handleCreateNew}
-            className="rounded-lg border border-primary-200 dark:border-primary-800 bg-primary-500 px-4 py-2 text-base font-medium text-white transition-colors hover:bg-primary-600"
+            className={panelPrimaryButtonClass}
           >
-            Create Scheduler
+            Create scheduler
           </button>
         </div>
       )}
 
       {/* Main Content: Calendar (Left) + Settings Panel (Right) */}
       {(activeScheduler || isCreatingNew) && (
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-12">
           {/* Calendar + Custom Dates */}
           <div className="flex flex-col gap-3 lg:col-span-8">
             <div>
@@ -854,336 +870,273 @@ const AvailabilityManager = () => {
                   onRemoveCustomDate={handleRemoveCustomDateFromEditor}
                 />
               ) : (
-                <div className="rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-8 text-center text-secondary-700 dark:text-neutral-300">
-                  <Calendar className="mx-auto mb-3 h-10 w-10 text-secondary-700 dark:text-neutral-300" />
-                  <p className="text-base">Save the scheduler to view calendar</p>
+                <div className="rounded-lg border border-neutral-200 bg-white px-6 py-12 text-center dark:border-neutral-700 dark:bg-neutral-800">
+                  <Calendar className="mx-auto mb-2 h-7 w-7 text-secondary-300 dark:text-neutral-600" />
+                  <p className="m-0 text-xs text-secondary-500 dark:text-neutral-400">Save the scheduler to see its calendar.</p>
                 </div>
               )}
             </div>
-
-            {!isCreatingNew && activeScheduler?.id && (
-              <div className="rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-3.5">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <div className="flex flex-col" style={{ gap: '3px' }}>
-                    <h4 className="m-0 text-base font-semibold leading-[1.2] text-secondary-700 dark:text-neutral-300">Custom Dates</h4>
-                    <p className="m-0 text-xs leading-[1.25] text-secondary-700 dark:text-neutral-300">
-                      Set slot counts per date. Both AM &amp; PM at 0 = Excluded (blocked).
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={toggleCustomDatePicker}
-                    className="rounded-md border border-primary-200 dark:border-primary-800 px-2.5 py-0.5 text-sm font-semibold text-primary-600 dark:text-primary-400 transition-colors hover:bg-primary-50 dark:hover:bg-primary-900/20"
-                  >
-                    {showCustomDatePicker ? 'Close' : '+ Add Date'}
-                  </button>
-                </div>
-
-                {showCustomDatePicker && (
-                  <div className="mb-2.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-2.5">
-                    <div className="mb-1.5">
-                      <label className="mb-0.5 block text-xs font-semibold uppercase tracking-wider text-secondary-700 dark:text-neutral-300">Date</label>
-                      <input
-                        type="date"
-                        min={(() => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`; })()}
-                        value={customDateInput.scheduledDate}
-                        onChange={(e) => setCustomDateInput({ ...customDateInput, scheduledDate: e.target.value })}
-                        className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 py-1.5 text-sm text-secondary-700 dark:text-neutral-300 outline-none focus:border-primary-500"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                      <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-900/30 p-2">
-                        <p className="mb-1 flex items-center gap-1 text-xs font-semibold leading-[1.2] text-amber-700 dark:text-amber-300">
-                          <Sun className="h-3.5 w-3.5" /> Morning
-                        </p>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => stepCustomInputValue('morningAllowed', -1, 25)}
-                            className="rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-900/30 p-0.5 text-secondary-700 dark:text-neutral-300"
-                          >
-                            <Minus className="h-3.5 w-3.5" />
-                          </button>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={customDateInput.morningAllowed}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              if (val === '') { setCustomDateInput({ ...customDateInput, morningAllowed: '' }); return; }
-                              const num = parseInt(val, 10);
-                              if (!isNaN(num) && num >= 0) setCustomDateInput({ ...customDateInput, morningAllowed: num });
-                            }}
-                            onBlur={() => {
-                              if (customDateInput.morningAllowed === '' || customDateInput.morningAllowed == null) {
-                                setCustomDateInput({ ...customDateInput, morningAllowed: 25 });
-                              }
-                            }}
-                            className="h-7 flex-1 rounded-md border border-amber-300 dark:border-amber-700 bg-white/90 dark:bg-neutral-800 px-2 text-center text-sm font-semibold text-secondary-900 dark:text-white outline-none focus:border-primary-500"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => stepCustomInputValue('morningAllowed', 1, 25)}
-                            className="rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-900/30 p-0.5 text-secondary-700 dark:text-neutral-300"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="rounded-lg border border-sky-300 dark:border-sky-700 bg-sky-50/80 dark:bg-sky-900/30 p-2">
-                        <p className="mb-1 flex items-center gap-1 text-xs font-semibold leading-[1.2] text-sky-700 dark:text-sky-300">
-                          <Clock className="h-3.5 w-3.5" /> Afternoon
-                        </p>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => stepCustomInputValue('afternoonAllowed', -1, 25)}
-                            className="rounded-md border border-sky-300 dark:border-sky-700 bg-sky-50/80 dark:bg-sky-900/30 p-0.5 text-secondary-700 dark:text-neutral-300"
-                          >
-                            <Minus className="h-3.5 w-3.5" />
-                          </button>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={customDateInput.afternoonAllowed}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              if (val === '') { setCustomDateInput({ ...customDateInput, afternoonAllowed: '' }); return; }
-                              const num = parseInt(val, 10);
-                              if (!isNaN(num) && num >= 0) setCustomDateInput({ ...customDateInput, afternoonAllowed: num });
-                            }}
-                            onBlur={() => {
-                              if (customDateInput.afternoonAllowed === '' || customDateInput.afternoonAllowed == null) {
-                                setCustomDateInput({ ...customDateInput, afternoonAllowed: 25 });
-                              }
-                            }}
-                            className="h-7 flex-1 rounded-md border border-sky-300 dark:border-sky-700 bg-white/90 dark:bg-neutral-800 px-2 text-center text-sm font-semibold text-secondary-900 dark:text-white outline-none focus:border-primary-500"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => stepCustomInputValue('afternoonAllowed', 1, 25)}
-                            className="rounded-md border border-sky-300 dark:border-sky-700 bg-sky-50/80 dark:bg-sky-900/30 p-0.5 text-secondary-700 dark:text-neutral-300"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {(() => {
-                      const m = getCustomInputValue('morningAllowed', 25);
-                      const a = getCustomInputValue('afternoonAllowed', 25);
-                      const isExclude = m === 0 && a === 0;
-                      return (
-                        <p className={`mt-1.5 rounded-md px-2 py-0.5 text-center text-xs font-semibold leading-[1.2] ${
-                          isExclude
-                            ? 'bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-300'
-                            : 'bg-white dark:bg-neutral-800 text-secondary-700 dark:text-neutral-300'
-                        }`}>
-                          {isExclude ? 'Will be Excluded (blocked)' : 'Will be Included (open)'}
-                        </p>
-                      );
-                    })()}
-
-                    {customDateInput.scheduledDate && isPastDate(customDateInput.scheduledDate) && (
-                      <p className="mt-1.5 text-center text-xs font-semibold leading-[1.2] text-rose-700 dark:text-rose-300">
-                        Cannot add, create, or change past dates
-                      </p>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={handleAddCustomDate}
-                      disabled={!customDateInput.scheduledDate || saving || isPastDate(customDateInput.scheduledDate)}
-                      className="mt-1.5 w-full rounded-lg border border-primary-200 dark:border-primary-800 bg-primary-500 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      + Add Custom Date
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={toggleCustomDatePicker}
-                      className="mt-1 w-full text-xs font-medium text-secondary-700 dark:text-neutral-300 hover:text-secondary-900 dark:hover:text-white"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                )}
-
-                {customDates.length > 0 ? (
-                  <div className="space-y-1.5">
-                    {customDates.map((cd) => {
-                      const normalized = normalizeDate(cd.scheduledDate);
-                      const dateObj = normalized ? new Date(`${normalized}T00:00:00`) : null;
-                      const dateLabel = dateObj && !isNaN(dateObj.getTime())
-                        ? dateObj.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-                        : normalized || 'Unknown';
-                      const isPast = isPastDate(normalized);
-                      const isOpen = !isPast && cd.type !== 'Exclude';
-                      const mSlots = cd.morningAllowed ?? 0;
-                      const aSlots = cd.afternoonAllowed ?? 0;
-
-                      return (
-                        <div
-                          key={cd.id || normalized}
-                          className={`flex items-center justify-between rounded-lg border px-3 py-2 text-sm ${
-                            isPast
-                              ? 'border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 opacity-60'
-                              : 'border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800'
-                          }`}
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span className={`h-2 w-2 rounded-full ${isOpen ? 'bg-sky-50 dark:bg-sky-900/20' : 'bg-rose-50 dark:bg-rose-900/20'}`} />
-                            <span className="truncate font-medium text-secondary-700 dark:text-neutral-300">{dateLabel}</span>
-                            <span className="text-xs text-secondary-700 dark:text-neutral-300">AM {mSlots} / PM {aSlots}</span>
-                            <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                              isPast
-                                ? 'bg-white dark:bg-neutral-800 text-secondary-700 dark:text-neutral-300'
-                                : isOpen
-                                  ? 'bg-white dark:bg-neutral-800 text-secondary-700 dark:text-neutral-300'
-                                  : 'bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-300'
-                            }`}>
-                              {isPast ? 'Past' : isOpen ? 'Open' : 'Blocked'}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveCustomDate(normalized)}
-                            className="rounded p-1 text-secondary-700 dark:text-neutral-300 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-700 hover:text-rose-700 dark:hover:text-rose-300"
-                            title="Delete custom date"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-sm italic leading-[1.25] text-secondary-700 dark:text-neutral-300">No custom dates configured</p>
-                )}
-              </div>
-            )}
           </div>
 
-          {/* Settings Panel */}
-          <div className="lg:col-span-4">
-            <div className="flex h-full flex-col overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800">
-              <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-700 px-4 py-2.5">
-                <div className="flex items-center gap-2.5">
-                  <Settings className="h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" />
-                  <h3 className="m-0 text-base font-semibold leading-[1.2] text-secondary-700 dark:text-neutral-300">
-                    {isCreatingNew ? 'New Scheduler' : 'Scheduler Settings'}
-                  </h3>
-                </div>
-                {hasChanges && !isCreatingNew && (
-                  <span className="rounded bg-amber-50 dark:bg-amber-900/20 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                    Unsaved changes
+          {/* Settings Panel — tabs: Settings / Custom dates */}
+          <div className="lg:col-span-4 lg:sticky lg:top-3">
+            <div className="flex max-h-[calc(100vh-7rem)] flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
+              <div className="flex items-center justify-between gap-2 border-b border-neutral-200 px-3 py-2 dark:border-neutral-700">
+                {showPanelTabs ? (
+                  <div role="tablist" aria-label="Scheduler panel" className="flex h-7 items-center gap-0.5 rounded-md bg-neutral-100 p-0.5 dark:bg-neutral-700/50">
+                    {[
+                      { key: 'settings', label: 'Settings' },
+                      { key: 'custom', label: `Custom dates${customDates.length ? ` (${customDates.length})` : ''}` },
+                    ].map((tab) => (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={activePanelTab === tab.key}
+                        onClick={() => setPanelTab(tab.key)}
+                        className={`flex h-6 cursor-pointer items-center whitespace-nowrap rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 ${
+                          activePanelTab === tab.key
+                            ? 'bg-white text-secondary-800 shadow-sm dark:bg-neutral-600 dark:text-white'
+                            : 'text-secondary-500 hover:text-secondary-700 dark:text-neutral-400 dark:hover:text-neutral-300'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <h3 className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">New scheduler</h3>
+                )}
+                {hasChanges && !isCreatingNew && activePanelTab === 'settings' && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                    Unsaved
                   </span>
                 )}
               </div>
 
-              {editForm && (
-                <>
-                  <div className="flex-1 space-y-4 overflow-y-auto p-4">
-                    <div>
-                      <label className="mb-1.5 block text-sm font-semibold text-secondary-700 dark:text-neutral-300">Scheduler Name *</label>
-                      <input
-                        type="text"
-                        value={editForm.label || ''}
-                        onChange={(e) => setEditForm({ ...editForm, label: e.target.value })}
-                        placeholder="e.g., General Consultation"
-                        className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 py-2 text-sm text-secondary-700 dark:text-neutral-300 outline-none placeholder:text-secondary-700 dark:text-neutral-300 focus:border-primary-500"
-                      />
-                    </div>
+              {activePanelTab === 'custom' ? (
+                <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className={`m-0 text-xs ${panelMutedClass}`}>
+                      Set slot counts for specific dates. AM and PM both at 0 blocks the date.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={toggleCustomDatePicker}
+                      className={`shrink-0 ${showCustomDatePicker ? panelSecondaryButtonClass : panelPrimaryButtonClass}`}
+                    >
+                      {showCustomDatePicker ? 'Close' : (<><Plus className="h-3.5 w-3.5" /> Add date</>)}
+                    </button>
+                  </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                  {showCustomDatePicker && (
+                    <div className="space-y-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-2.5 dark:border-neutral-700 dark:bg-neutral-900/30">
                       <div>
-                        <label className="mb-1.5 block text-sm font-semibold text-secondary-700 dark:text-neutral-300">
-                          <MapPin className="mr-1 inline h-3.5 w-3.5" />
-                          Location
-                        </label>
-                        <select
-                          value={editForm.location || allowedLocations[0] || 'Arlegui'}
-                          onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
-                          className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 py-2 text-sm text-secondary-700 dark:text-neutral-300 outline-none focus:border-primary-500"
-                        >
-                          {allowedLocations.includes('Arlegui') && <option value="Arlegui">Arlegui</option>}
-                          {allowedLocations.includes('Casal') && <option value="Casal">Casal</option>}
-                          {allowedLocations.includes('QuezonCity') && <option value="QuezonCity">Quezon City</option>}
-                        </select>
+                        <label htmlFor="custom-date-input" className={panelLabelClass}>Date</label>
+                        <input
+                          id="custom-date-input"
+                          type="date"
+                          min={(() => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`; })()}
+                          value={customDateInput.scheduledDate}
+                          onChange={(e) => setCustomDateInput({ ...customDateInput, scheduledDate: e.target.value })}
+                          className={panelFieldClass}
+                        />
                       </div>
-                      <div>
-                        <label className="mb-1.5 block text-sm font-semibold text-secondary-700 dark:text-neutral-300">
-                          <Users className="mr-1 inline h-3.5 w-3.5" />
-                          Patient Type
-                        </label>
-                        <select
-                          value={editForm.patientType || ''}
-                          onChange={(e) => setEditForm({ ...editForm, patientType: e.target.value || null })}
-                          className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 py-2 text-sm text-secondary-700 dark:text-neutral-300 outline-none focus:border-primary-500"
-                        >
-                          <option value="">All Types</option>
-                          <option value="Student">Student</option>
-                          <option value="Employee">Employee</option>
-                        </select>
-                      </div>
-                    </div>
 
-                    <div>
-                      <label className="mb-2 block text-sm font-semibold text-secondary-700 dark:text-neutral-300">Available Slots per Session</label>
                       <div className="grid grid-cols-2 gap-2">
-                        <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-900/30 p-2">
-                          <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                            <Sun className="h-3.5 w-3.5" /> Morning
+                        {[
+                          { key: 'morningAllowed', label: 'Morning', Icon: Sun, tint: SESSION_TINTS.morning },
+                          { key: 'afternoonAllowed', label: 'Afternoon', Icon: Clock, tint: SESSION_TINTS.afternoon },
+                        ].map(({ key, label, Icon, tint }) => (
+                          <div key={key} className={`min-w-0 rounded-md border p-1.5 ${tint.card}`}>
+                            <p className={`m-0 mb-1 flex items-center gap-1 text-xs font-semibold ${tint.title}`}>
+                              <Icon aria-hidden="true" className="h-3 w-3" /> {label}
+                            </p>
+                            <div className="flex items-center gap-1">
+                              <button type="button" onClick={() => stepCustomInputValue(key, -1, 25)} aria-label={`Fewer ${label.toLowerCase()} slots`} className={panelStepperClass}>
+                                <Minus className="h-3.5 w-3.5" />
+                              </button>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                aria-label={`${label} slots`}
+                                value={customDateInput[key]}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  if (val === '') { setCustomDateInput({ ...customDateInput, [key]: '' }); return; }
+                                  const num = parseInt(val, 10);
+                                  if (!isNaN(num) && num >= 0) setCustomDateInput({ ...customDateInput, [key]: num });
+                                }}
+                                onBlur={() => {
+                                  if (customDateInput[key] === '' || customDateInput[key] == null) {
+                                    setCustomDateInput({ ...customDateInput, [key]: 25 });
+                                  }
+                                }}
+                                className={`${panelFieldClass} h-7 bg-white/90 py-0 text-center font-semibold tabular-nums dark:bg-neutral-800 ${tint.input}`}
+                              />
+                              <button type="button" onClick={() => stepCustomInputValue(key, 1, 25)} aria-label={`More ${label.toLowerCase()} slots`} className={panelStepperClass}>
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {(() => {
+                        const m = getCustomInputValue('morningAllowed', 25);
+                        const a = getCustomInputValue('afternoonAllowed', 25);
+                        const isExclude = m === 0 && a === 0;
+                        return (
+                          <p className={`m-0 text-xs font-medium ${isExclude ? 'text-rose-700 dark:text-rose-300' : panelMutedClass}`}>
+                            {isExclude ? 'This date will be blocked.' : 'This date will be open with the slots above.'}
                           </p>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={editForm.morningAllowed}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              if (val === '') { setEditForm({ ...editForm, morningAllowed: '' }); return; }
-                              const num = parseInt(val, 10);
-                              if (!isNaN(num) && num >= 0) setEditForm({ ...editForm, morningAllowed: num });
-                            }}
-                            onBlur={() => {
-                              if (editForm.morningAllowed === '' || editForm.morningAllowed == null) {
-                                setEditForm({ ...editForm, morningAllowed: 0 });
-                              }
-                            }}
-                            className="w-full rounded-md border border-amber-300 dark:border-amber-700 bg-white/90 dark:bg-neutral-800 px-2 py-1.5 text-center text-sm font-semibold text-secondary-900 dark:text-white outline-none focus:border-primary-500"
-                          />
+                        );
+                      })()}
+
+                      {customDateInput.scheduledDate && isPastDate(customDateInput.scheduledDate) && (
+                        <p className="m-0 text-xs font-medium text-rose-700 dark:text-rose-300">
+                          Cannot add, create, or change past dates
+                        </p>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={handleAddCustomDate}
+                        disabled={!customDateInput.scheduledDate || saving || isPastDate(customDateInput.scheduledDate)}
+                        className={`w-full justify-center ${panelPrimaryButtonClass}`}
+                      >
+                        Add custom date
+                      </button>
+                    </div>
+                  )}
+
+                  {customDates.length > 0 ? (
+                    <ul className="m-0 list-none divide-y divide-neutral-100 rounded-md border border-neutral-200 p-0 dark:divide-neutral-700/60 dark:border-neutral-700">
+                      {customDates.map((cd) => {
+                        const normalized = normalizeDate(cd.scheduledDate);
+                        const dateObj = normalized ? new Date(`${normalized}T00:00:00`) : null;
+                        const dateLabel = dateObj && !isNaN(dateObj.getTime())
+                          ? dateObj.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+                          : normalized || 'Unknown';
+                        const isPast = isPastDate(normalized);
+                        const isOpen = !isPast && cd.type !== 'Exclude';
+                        const mSlots = cd.morningAllowed ?? 0;
+                        const aSlots = cd.afternoonAllowed ?? 0;
+
+                        return (
+                          <li key={cd.id || normalized} className={`flex items-center justify-between gap-2 px-2.5 py-1.5 ${isPast ? 'opacity-60' : ''}`}>
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${isPast ? 'bg-neutral-400' : isOpen ? 'bg-violet-500' : 'bg-rose-500'}`} />
+                              <span className="min-w-0">
+                                <span className="block truncate text-xs font-medium text-secondary-800 dark:text-white">{dateLabel}</span>
+                                <span className={`block text-[11px] tabular-nums ${panelMutedClass}`}>
+                                  AM {mSlots} · PM {aSlots} · {isPast ? 'Past' : isOpen ? 'Open' : 'Blocked'}
+                                </span>
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveCustomDate(normalized)}
+                              aria-label={`Delete custom date ${dateLabel}`}
+                              title="Delete custom date"
+                              className="grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded-md text-secondary-400 transition-colors hover:bg-error-50 hover:text-error-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:text-neutral-500 dark:hover:bg-error-900/20 dark:hover:text-error-400"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className={`m-0 py-4 text-center text-xs ${panelMutedClass}`}>No custom dates yet</p>
+                  )}
+                </div>
+              ) : editForm && (
+                <>
+                  <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+                    {/* General */}
+                    <section className="space-y-2.5">
+                      <h4 className={panelSectionClass}>General</h4>
+                      <div>
+                        <label htmlFor="scheduler-name" className={panelLabelClass}>Name <span className="text-error-500">*</span></label>
+                        <input
+                          id="scheduler-name"
+                          type="text"
+                          value={editForm.label || ''}
+                          onChange={(e) => setEditForm({ ...editForm, label: e.target.value })}
+                          placeholder="e.g., General Consultation"
+                          className={panelFieldClass}
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label htmlFor="scheduler-location" className={panelLabelClass}>Location</label>
+                          <select
+                            id="scheduler-location"
+                            value={editForm.location || allowedLocations[0] || 'Arlegui'}
+                            onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
+                            className={panelFieldClass}
+                          >
+                            {allowedLocations.includes('Arlegui') && <option value="Arlegui">Arlegui</option>}
+                            {allowedLocations.includes('Casal') && <option value="Casal">Casal</option>}
+                            {allowedLocations.includes('QuezonCity') && <option value="QuezonCity">Quezon City</option>}
+                          </select>
                         </div>
-                        <div className="rounded-lg border border-sky-300 dark:border-sky-700 bg-sky-50/80 dark:bg-sky-900/30 p-2">
-                          <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-sky-700 dark:text-sky-300">
-                            <Clock className="h-3.5 w-3.5" /> Afternoon
-                          </p>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={editForm.afternoonAllowed}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              if (val === '') { setEditForm({ ...editForm, afternoonAllowed: '' }); return; }
-                              const num = parseInt(val, 10);
-                              if (!isNaN(num) && num >= 0) setEditForm({ ...editForm, afternoonAllowed: num });
-                            }}
-                            onBlur={() => {
-                              if (editForm.afternoonAllowed === '' || editForm.afternoonAllowed == null) {
-                                setEditForm({ ...editForm, afternoonAllowed: 0 });
-                              }
-                            }}
-                            className="w-full rounded-md border border-sky-300 dark:border-sky-700 bg-white/90 dark:bg-neutral-800 px-2 py-1.5 text-center text-sm font-semibold text-secondary-900 dark:text-white outline-none focus:border-primary-500"
-                          />
+                        <div>
+                          <label htmlFor="scheduler-patient-type" className={panelLabelClass}>Patients</label>
+                          <select
+                            id="scheduler-patient-type"
+                            value={editForm.patientType || ''}
+                            onChange={(e) => setEditForm({ ...editForm, patientType: e.target.value || null })}
+                            className={panelFieldClass}
+                          >
+                            <option value="">All types</option>
+                            <option value="Student">Student</option>
+                            <option value="Employee">Employee</option>
+                          </select>
                         </div>
                       </div>
-                    </div>
+                    </section>
 
-                    <div>
-                      <label className="mb-2 block text-sm font-semibold text-secondary-700 dark:text-neutral-300">Available Days</label>
-                      <div className="flex flex-wrap gap-1.5">
+                    {/* Capacity */}
+                    <section className="space-y-2.5">
+                      <h4 className={panelSectionClass}>Slots per session</h4>
+                      <div className="grid grid-cols-2 gap-2">
+                        {[
+                          { key: 'morningAllowed', label: 'Morning', Icon: Sun, tint: SESSION_TINTS.morning },
+                          { key: 'afternoonAllowed', label: 'Afternoon', Icon: Clock, tint: SESSION_TINTS.afternoon },
+                        ].map(({ key, label, Icon, tint }) => (
+                          <div key={key} className={`rounded-md border p-1.5 ${tint.card}`}>
+                            <label htmlFor={`scheduler-${key}`} className={`mb-1 flex items-center gap-1 text-xs font-semibold ${tint.title}`}>
+                              <Icon aria-hidden="true" className="h-3 w-3" /> {label}
+                            </label>
+                            <input
+                              id={`scheduler-${key}`}
+                              type="text"
+                              inputMode="numeric"
+                              value={editForm[key]}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === '') { setEditForm({ ...editForm, [key]: '' }); return; }
+                                const num = parseInt(val, 10);
+                                if (!isNaN(num) && num >= 0) setEditForm({ ...editForm, [key]: num });
+                              }}
+                              onBlur={() => {
+                                if (editForm[key] === '' || editForm[key] == null) {
+                                  setEditForm({ ...editForm, [key]: 0 });
+                                }
+                              }}
+                              className={`${panelFieldClass} bg-white/90 text-center font-semibold tabular-nums dark:bg-neutral-800 ${tint.input}`}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+
+                    {/* Days */}
+                    <section className="space-y-2">
+                      <h4 className={panelSectionClass}>Available days</h4>
+                      <div className="grid grid-cols-7 gap-1">
                         {DAYS.map((day) => {
                           const isActiveDay = editForm.schedulePerWeek?.includes(day);
                           const isSunday = day === 'Sunday';
@@ -1191,12 +1144,13 @@ const AvailabilityManager = () => {
                             <button
                               key={day}
                               type="button"
+                              aria-pressed={Boolean(isActiveDay)}
                               onClick={() => toggleDay(day)}
-                              title={isSunday && !isActiveDay ? 'Sunday is disabled by default. Enable it or use Custom Dates below.' : ''}
-                              className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                              title={isSunday && !isActiveDay ? 'Sunday is disabled by default. Enable it or use Custom dates.' : day}
+                              className={`h-7 cursor-pointer rounded-md border text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 ${
                                 isActiveDay
-                                    ? 'bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300'
-                                    : 'bg-white dark:bg-neutral-800 text-secondary-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700'
+                                  ? 'border-primary-500 bg-primary-50 text-primary-900 dark:bg-primary-500/15 dark:text-primary-300'
+                                  : 'border-neutral-200 text-secondary-500 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-400 dark:hover:bg-neutral-700'
                               }`}
                             >
                               {day.slice(0, 3)}
@@ -1204,96 +1158,97 @@ const AvailabilityManager = () => {
                           );
                         })}
                       </div>
-                      <p className="mt-1.5 text-xs text-secondary-700 dark:text-neutral-300">
-                        Sunday is disabled by default. Use Custom Dates for specific Sundays.
+                      <p className={`m-0 text-[11px] ${panelMutedClass}`}>
+                        Sunday is off by default. Use Custom dates for specific Sundays.
                       </p>
-                    </div>
+                    </section>
 
-                    <div className="space-y-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-2.5">
-                      <label className="flex cursor-pointer items-start gap-2">
-                        <input
-                          type="checkbox"
-                          checked={editForm.isActive ?? true}
-                          onChange={(e) => setEditForm({ ...editForm, isActive: e.target.checked })}
-                          className="mt-0.5 h-4 w-4 rounded border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800"
-                        />
-                        <span>
-                          <span className="block text-sm font-semibold text-secondary-700 dark:text-neutral-300">Active</span>
-                          <span className="block text-xs text-secondary-700 dark:text-neutral-300">Open and accepting appointments</span>
-                        </span>
-                      </label>
-
-                      <label className="flex cursor-pointer items-start gap-2">
-                        <input
-                          type="checkbox"
-                          checked={editForm.whitelistOnly ?? false}
-                          onChange={(e) => setEditForm({ ...editForm, whitelistOnly: e.target.checked })}
-                          className="mt-0.5 h-4 w-4 rounded border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800"
-                        />
-                        <span>
-                          <span className="block text-sm font-semibold text-secondary-700 dark:text-neutral-300">Whitelist Only</span>
-                          <span className="block text-xs text-secondary-700 dark:text-neutral-300">Only whitelisted can see this scheduler</span>
-                        </span>
-                      </label>
-
-                      <label className="flex cursor-pointer items-start gap-2">
-                        <input
-                          type="checkbox"
-                          checked={requiredDocsEnabled}
-                          onChange={(e) => setRequiredDocsEnabled(e.target.checked)}
-                          className="mt-0.5 h-4 w-4 rounded border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800"
-                        />
-                        <span>
-                          <span className="block text-sm font-semibold text-secondary-700 dark:text-neutral-300">Required Documents</span>
-                          <span className="block text-xs text-secondary-700 dark:text-neutral-300">Patients must upload documents before booking</span>
-                        </span>
-                      </label>
+                    {/* Access */}
+                    <section className="space-y-2">
+                      <h4 className={panelSectionClass}>Access</h4>
+                      <div className="divide-y divide-neutral-100 rounded-md border border-neutral-200 dark:divide-neutral-700/60 dark:border-neutral-700">
+                        {[
+                          {
+                            id: 'scheduler-active',
+                            title: 'Active',
+                            hint: 'Open and accepting appointments',
+                            checked: editForm.isActive ?? true,
+                            onChange: (checked) => setEditForm({ ...editForm, isActive: checked }),
+                          },
+                          {
+                            id: 'scheduler-whitelist',
+                            title: 'Whitelist only',
+                            hint: 'Only whitelisted patients can see this scheduler',
+                            checked: editForm.whitelistOnly ?? false,
+                            onChange: (checked) => setEditForm({ ...editForm, whitelistOnly: checked }),
+                          },
+                          {
+                            id: 'scheduler-required-docs',
+                            title: 'Required documents',
+                            hint: 'Patients must upload documents before booking',
+                            checked: requiredDocsEnabled,
+                            onChange: (checked) => setRequiredDocsEnabled(checked),
+                          },
+                        ].map((row) => (
+                          <label key={row.id} htmlFor={row.id} className="flex cursor-pointer items-center justify-between gap-3 px-2.5 py-2">
+                            <span className="min-w-0">
+                              <span className="block text-xs font-medium text-secondary-800 dark:text-white">{row.title}</span>
+                              <span className={`block text-[11px] ${panelMutedClass}`}>{row.hint}</span>
+                            </span>
+                            <span className="relative inline-flex shrink-0 items-center">
+                              <input
+                                id={row.id}
+                                type="checkbox"
+                                checked={row.checked}
+                                onChange={(e) => row.onChange(e.target.checked)}
+                                className="peer sr-only"
+                              />
+                              <span className="h-5 w-9 rounded-full bg-neutral-300 transition-colors after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all after:content-[''] peer-checked:bg-primary-500 peer-checked:after:translate-x-4 peer-focus-visible:ring-1 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-1 dark:bg-neutral-600" />
+                            </span>
+                          </label>
+                        ))}
+                      </div>
 
                       {editForm.whitelistOnly && !isCreatingNew && activeScheduler?.id && (
-                        <button
-                          type="button"
-                          onClick={() => setShowWhitelistPanel(true)}
-                          className="w-full rounded-lg border border-primary-200 dark:border-primary-800 px-3 py-2 text-sm font-semibold text-primary-600 dark:text-primary-400 transition-colors hover:bg-primary-50 dark:hover:bg-primary-900/20"
-                        >
-                          Manage Whitelist ({whitelistCount})
+                        <button type="button" onClick={() => setShowWhitelistPanel(true)} className={`w-full justify-center ${panelSecondaryButtonClass}`}>
+                          Manage whitelist ({whitelistCount})
                         </button>
                       )}
 
                       {requiredDocsEnabled && (
-                        <div className="space-y-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-2.5">
-                          <div className="flex items-center gap-2">
+                        <div className="space-y-2 rounded-md border border-neutral-200 p-2.5 dark:border-neutral-700">
+                          <div className="flex items-center gap-1.5">
                             <input
                               type="text"
+                              aria-label="Required document name"
                               value={requirementForm.label}
                               onChange={(e) => setRequirementForm({ ...requirementForm, label: e.target.value })}
                               placeholder="e.g., Medical Certificate"
-                              className="flex-1 rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-2.5 py-1.5 text-sm text-secondary-700 dark:text-neutral-300 outline-none placeholder:text-secondary-700 dark:text-neutral-300 focus:border-primary-500"
+                              className={`${panelFieldClass} flex-1`}
                             />
                             <button
                               type="button"
                               onClick={handleSaveRequirement}
                               disabled={requirementSaving || !requirementForm.label.trim()}
-                              className="rounded-md border border-primary-200 dark:border-primary-800 bg-primary-500 px-2.5 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
+                              className={`shrink-0 ${panelPrimaryButtonClass}`}
                             >
-                              + Add
+                              <Plus className="h-3.5 w-3.5" /> Add
                             </button>
                           </div>
 
                           <div className="max-h-40 space-y-1 overflow-y-auto">
                             {(isCreatingNew ? pendingRequirements : requirements).length === 0 ? (
-                              <p className="py-2 text-center text-xs text-secondary-700 dark:text-neutral-300">No requirements added yet</p>
+                              <p className={`m-0 py-2 text-center text-xs ${panelMutedClass}`}>No requirements added yet</p>
                             ) : (
                               (isCreatingNew ? pendingRequirements : requirements).map((req) => (
-                                <div
-                                  key={req.label}
-                                  className="flex items-center justify-between rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-2 py-1.5"
-                                >
-                                  <span className="truncate text-sm text-secondary-700 dark:text-neutral-300">{req.label}</span>
+                                <div key={req.label} className="flex items-center justify-between gap-2 rounded-md bg-neutral-50 px-2 py-1 dark:bg-neutral-900/30">
+                                  <span className="truncate text-xs text-secondary-700 dark:text-neutral-300">{req.label}</span>
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteRequirement(req.label)}
                                     disabled={saving}
-                                    className="rounded p-1 text-secondary-700 dark:text-neutral-300 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-700 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-50"
+                                    aria-label={`Remove ${req.label}`}
+                                    className="grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded-md text-secondary-400 transition-colors hover:bg-error-50 hover:text-error-600 disabled:opacity-50 dark:text-neutral-500 dark:hover:bg-error-900/20 dark:hover:text-error-400"
                                   >
                                     <X className="h-3.5 w-3.5" />
                                   </button>
@@ -1303,50 +1258,49 @@ const AvailabilityManager = () => {
                           </div>
                         </div>
                       )}
-                    </div>
+                    </section>
 
-                    <div>
-                      <label className="mb-1.5 block text-sm font-semibold text-secondary-700 dark:text-neutral-300">Notes (Optional)</label>
+                    {/* Notes */}
+                    <section className="space-y-2">
+                      <h4 className={panelSectionClass}>Notes <span className="font-normal normal-case tracking-normal">(optional)</span></h4>
                       <textarea
+                        aria-label="Notes"
                         value={editForm.notes || ''}
                         onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
-                        placeholder="Internal notes about this scheduler..."
+                        placeholder="Internal notes about this scheduler…"
                         rows={3}
-                        className="w-full resize-none rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 py-2 text-sm text-secondary-700 dark:text-neutral-300 outline-none placeholder:text-secondary-700 dark:text-neutral-300 focus:border-primary-500"
+                        className={`${panelFieldClass} block resize-y`}
                       />
-                    </div>
+                    </section>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 border-t border-neutral-200 dark:border-neutral-700 px-4 py-3">
+                  <div className="flex items-center justify-between gap-2 border-t border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-800/50">
                     {!isCreatingNew && editForm?.id ? (
                       <button
+                        type="button"
                         onClick={handleDeleteScheduler}
                         disabled={saving}
-                        className="rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-900/20 px-3 py-2 text-sm font-semibold text-rose-700 dark:text-rose-300 transition-colors hover:bg-rose-100 dark:hover:bg-rose-900/30 disabled:opacity-50"
+                        className="cursor-pointer rounded-md px-2 py-1.5 text-xs font-medium text-error-600 transition-colors hover:bg-error-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-error-500 disabled:opacity-50 dark:text-error-400 dark:hover:bg-error-900/20"
                       >
-                        Delete
+                        Delete scheduler
                       </button>
                     ) : (
                       <span />
                     )}
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       {(hasChanges || isCreatingNew) && (
-                        <button
-                          onClick={handleCancelEdit}
-                          disabled={saving}
-                          className="rounded-lg border border-neutral-200 dark:border-neutral-700 px-3 py-2 text-sm font-semibold text-secondary-700 dark:text-neutral-300 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-700 disabled:opacity-50"
-                        >
+                        <button type="button" onClick={handleCancelEdit} disabled={saving} className={panelSecondaryButtonClass}>
                           Cancel
                         </button>
                       )}
-
                       <button
+                        type="button"
                         onClick={handleSaveScheduler}
                         disabled={saving || (!hasChanges && !isCreatingNew)}
-                        className="rounded-lg border border-primary-200 dark:border-primary-800 bg-primary-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
+                        className={hasChanges || isCreatingNew ? panelPrimaryButtonClass : panelSecondaryButtonClass}
                       >
-                        {saving ? 'Saving...' : isCreatingNew ? 'Create' : 'Save Changes'}
+                        {saving ? 'Saving…' : isCreatingNew ? 'Create' : 'Save changes'}
                       </button>
                     </div>
                   </div>
@@ -1368,46 +1322,46 @@ const AvailabilityManager = () => {
 
       {/* Delete Confirmation Modal */}
       {deleteModal && deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4">
-          <div className="w-full max-w-[560px] rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-5">
-            <div className="mb-4 flex items-center gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/30">
-                <Trash2 className="h-5 w-5 text-red-600 dark:text-red-400" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="scheduler-delete-title" className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-4 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800">
+            <div className="mb-2 flex items-center gap-3">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-error-100 dark:bg-error-900/30">
+                <Trash2 className="h-4 w-4 text-error-600 dark:text-error-400" />
               </div>
-              <h3 className="m-0 text-xl font-semibold leading-[1.2] text-secondary-900 dark:text-white">
-                Confirm Deletion
+              <h3 id="scheduler-delete-title" className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">
+                Confirm deletion
               </h3>
             </div>
 
-            <p className="mb-5 text-base leading-[1.5] text-secondary-700 dark:text-neutral-300">
-              Are you sure you want to delete <span className="font-semibold text-secondary-900 dark:text-white">"{deleteTarget.label}"</span>?
+            <p className="m-0 mb-4 text-xs leading-relaxed text-secondary-500 dark:text-neutral-400">
+              Are you sure you want to delete <span className="font-medium text-secondary-800 dark:text-neutral-200">"{deleteTarget.label}"</span>?
               {deleteTarget.type === 'scheduler' && ' This cannot be undone.'}
             </p>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="flex justify-end gap-2">
               <button
                 onClick={() => {
                   setDeleteModal(false);
                   setDeleteTarget(null);
                 }}
                 disabled={saving}
-                className="rounded-lg px-4 py-2.5 text-base font-medium text-secondary-700 dark:text-neutral-300 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-700/60 disabled:opacity-50"
+                className={panelSecondaryButtonClass}
               >
                 Cancel
               </button>
               <button
                 onClick={confirmDelete}
                 disabled={saving}
-                className="flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-base font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-error-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-error-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? (
                   <>
-                    <div className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                    <div className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                     Deleting...
                   </>
                 ) : (
                   <>
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-3.5 w-3.5" />
                     Delete
                   </>
                 )}

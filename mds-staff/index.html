@@ -9,17 +9,18 @@
     <script src="https://www.google.com/recaptcha/api.js?render=explicit" async defer></script>
     <!-- Google Identity Services (OAuth Sign-In) -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <!-- Theme initialization to prevent flash of unstyled content -->
+    <!-- Theme initialization to prevent flash of unstyled content.
+         Reads the mirror key written by settings-context.jsx (the full settings object
+         lives under a per-user, hashed key this inline script cannot derive). Falls back
+         to the OS preference only when no choice has been saved yet. -->
     <script>
       (function() {
-        const themeMode = localStorage.getItem('staff_themeMode') || 'system';
-        if (themeMode === 'dark') {
-          document.documentElement.classList.add('dark');
-        } else if (themeMode === 'system') {
-          if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-            document.documentElement.classList.add('dark');
-          }
-        }
+        var mode;
+        try { mode = localStorage.getItem('staff_themeMode'); } catch (e) { /* storage blocked */ }
+        if (mode !== 'light' && mode !== 'dark' && mode !== 'system') mode = 'system';
+        var isDark = mode === 'dark'
+          || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (isDark) document.documentElement.classList.add('dark');
       })();
     </script>
   </head>

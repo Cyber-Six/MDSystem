@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { tokenService, axiosRequest } from '../packages-core-adapter';
 import { AVAILABLE_SOUNDS } from '../utils/notification-sound';
+import { applyThemeClass, mirrorThemeMode } from './theme-dom';
 
 // ── DB ↔ Frontend format converters ──────────────────────────────────────────
 // Converts between the flat localStorage shape and the nested API shape.
@@ -143,8 +144,6 @@ const DEFAULT_SETTINGS = {
 };
 
 const SETTINGS_STORAGE_PREFIX = 'staff_settings_';
-const THEME_SWITCHING_CLASS = 'theme-switching';
-const THEME_SWITCH_ANIMATION_MS = 260;
 const SETTINGS_BOOTSTRAP_TTL_MS = 10_000;
 
 let settingsBootstrapCache = null;
@@ -450,21 +449,14 @@ export function SettingsProvider({ children }) {
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
 
-    const root = document.documentElement;
-    let cleanupTimer = 0;
-
-    root.classList.add(THEME_SWITCHING_CLASS);
-    root.classList.toggle('dark', isDarkMode);
-
-    cleanupTimer = window.setTimeout(() => {
-      root.classList.remove(THEME_SWITCHING_CLASS);
-    }, THEME_SWITCH_ANIMATION_MS);
-
-    return () => {
-      if (cleanupTimer) window.clearTimeout(cleanupTimer);
-      root.classList.remove(THEME_SWITCHING_CLASS);
-    };
+    return applyThemeClass(isDarkMode);
   }, [isDarkMode]);
+
+  // Keep the boot-script mirror in step with the saved choice (not the resolved value, so
+  // 'system' keeps following the OS on the next load).
+  useEffect(() => {
+    mirrorThemeMode(settings.themeMode);
+  }, [settings.themeMode]);
 
   const updateSettings = useCallback((next) => {
     const updated = typeof next === 'function' ? next(settingsRef.current) : next;

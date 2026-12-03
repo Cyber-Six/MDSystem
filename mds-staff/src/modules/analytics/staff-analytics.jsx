@@ -2,7 +2,10 @@ import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { usePermissions } from '../../context/permissions-context';
 import { useSettings } from '../../context/settings-context';
 import AnalyticsFilterBar from './components/analytics-filter-bar';
+import { Download } from 'lucide-react';
+import ModuleHeader from '../../components/ui/ModuleHeader';
 import AnalyticsChartCard from './components/analytics-chart-card';
+import { hasMetricData } from './components/metric-data';
 import AnalyticsSummaryCards from './components/analytics-summary-cards';
 import AnalyticsExportModal from './components/analytics-export-modal';
 import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
@@ -20,17 +23,19 @@ import {
 
 const ALL_QUERY_KEYS = Object.keys(CHART_TYPE_MAP);
 
-// ── Demographics dimension sub-filter ────────────────────────────────────────
-
+// Demographics dimension sub-filter. 'all' stays as a query bucket (used by the Overview
+// fetch and the export presets) but is no longer offered as its own sub-section.
 const DEMOGRAPHIC_DIMENSIONS = [
   { key: 'all',        label: 'All' },
   { key: 'sex',        label: 'Sex' },
-  { key: 'age',        label: 'Age Groups' },
-  { key: 'studentType', label: 'Student Type' },
+  { key: 'age',        label: 'Age groups' },
+  { key: 'studentType', label: 'Student type' },
   { key: 'department', label: 'Department' },
   { key: 'program',    label: 'Program' },
   { key: 'matrix',     label: 'Cross-dimensional' },
 ];
+const DIMENSION_TABS = DEMOGRAPHIC_DIMENSIONS.filter((dimension) => dimension.key !== 'all');
+const DEFAULT_DIMENSION = 'sex';
 
 const DEMOGRAPHIC_DIMENSION_QUERIES = {
   all:        QUERY_CATEGORIES.demographics?.queries || [],
@@ -42,12 +47,61 @@ const DEMOGRAPHIC_DIMENSION_QUERIES = {
   matrix:     ['sex-age-group-matrix', 'diagnoses-sex-age'],
 };
 
+// Five top-level sections instead of eleven category tabs. Each section maps onto the
+// existing categories, so fetching and caching are unchanged.
+const SECTIONS = [
+  { key: 'overview', label: 'Overview', categories: ['all'] },
+  { key: 'clinical', label: 'Clinical', categories: ['consultations', 'diagnoses', 'vitals', 'clinical', 'lifestyle', 'emr'] },
+  { key: 'appointments', label: 'Appointments', categories: ['appointments'] },
+  { key: 'inventory', label: 'Inventory', categories: ['inventory'] },
+  { key: 'patients', label: 'Patients', categories: ['general', 'demographics'] },
+];
+const SUB_SECTION_LABELS = {
+  vitals: 'Vital signs',
+  clinical: 'Clinical data',
+  lifestyle: 'Lifestyle & allergies',
+  general: 'Population',
+};
+const getSectionForCategory = (category) => (
+  SECTIONS.find((section) => section.categories.includes(category))?.key ?? 'clinical'
+);
+
 const ANALYTICS_CATEGORY_STORAGE_KEY = 'mds_staff_analytics_active_category';
 const ANALYTICS_DIMENSION_STORAGE_KEY = 'mds_staff_analytics_demographic_dimension';
 const ANALYTICS_CATEGORY_KEYS = ['all', ...Object.keys(QUERY_CATEGORIES)];
-const ANALYTICS_DIMENSION_KEYS = DEMOGRAPHIC_DIMENSIONS.map((dimension) => dimension.key);
+const ANALYTICS_DIMENSION_KEYS = DIMENSION_TABS.map((dimension) => dimension.key);
 const isAnalyticsCategory = (value) => ANALYTICS_CATEGORY_KEYS.includes(value);
 const isAnalyticsDimension = (value) => ANALYTICS_DIMENSION_KEYS.includes(value);
+
+/* Neutral segmented switcher for sub-sections (same style as the Notifications recipient toggle). */
+function SubSectionSwitch({ options, activeKey, onChange, ariaLabel }) {
+  return (
+    <div className="max-w-full overflow-x-auto">
+      <div role="group" aria-label={ariaLabel} className="flex h-7 w-fit min-w-max items-center gap-0.5 rounded-md bg-neutral-100 p-0.5 dark:bg-neutral-700/50">
+        {options.map((option) => {
+          const active = option.key === activeKey;
+          return (
+            <button
+              key={option.key}
+              type="button"
+              aria-pressed={active}
+              disabled={option.disabled}
+              title={option.disabled ? 'Unavailable on the current backend' : undefined}
+              onClick={() => onChange(option.key)}
+              className={`flex h-6 cursor-pointer items-center whitespace-nowrap rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-40 ${
+                active
+                  ? 'bg-white text-secondary-800 shadow-sm dark:bg-neutral-600 dark:text-white'
+                  : 'text-secondary-500 hover:text-secondary-700 dark:text-neutral-400 dark:hover:text-neutral-300'
+              }`}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 // ── Default tab (lightest load for RPi) ──────────────────────────────────────
 
@@ -105,7 +159,7 @@ const StaffAnalytics = () => {
     readPersistedViewState(ANALYTICS_CATEGORY_STORAGE_KEY, DEFAULT_CATEGORY, isAnalyticsCategory)
   ));
   const [demographicDimension, setDemographicDimension] = useState(() => (
-    readPersistedViewState(ANALYTICS_DIMENSION_STORAGE_KEY, 'all', isAnalyticsDimension)
+    readPersistedViewState(ANALYTICS_DIMENSION_STORAGE_KEY, DEFAULT_DIMENSION, isAnalyticsDimension)
   ));
 
   // Department / sex filter (global across analytics categories)
@@ -227,8 +281,8 @@ const StaffAnalytics = () => {
   }, [activeCategory, demographicDimension, getSupportedQueriesForCategory, queryCatalogReady]);
 
   const supportedDemographicDimensions = useMemo(() => {
-    if (!queryCatalogReady) return DEMOGRAPHIC_DIMENSIONS;
-    return DEMOGRAPHIC_DIMENSIONS.filter(
+    if (!queryCatalogReady) return DIMENSION_TABS;
+    return DIMENSION_TABS.filter(
       (dimension) => getSupportedQueriesForCategory('demographics', dimension.key).length > 0
     );
   }, [getSupportedQueriesForCategory, queryCatalogReady]);
@@ -296,7 +350,7 @@ const StaffAnalytics = () => {
     if (!queryCatalogReady || activeCategory !== 'demographics') return;
     if (getSupportedQueriesForCategory('demographics', demographicDimension).length > 0) return;
 
-    const fallbackDimension = supportedDemographicDimensions[0]?.key || 'all';
+    const fallbackDimension = supportedDemographicDimensions[0]?.key || DEFAULT_DIMENSION;
     if (fallbackDimension !== demographicDimension) {
       setDemographicDimension(fallbackDimension);
     }
@@ -325,183 +379,178 @@ const StaffAnalytics = () => {
     fetchQueries(queries, { force: true, filters });
   }, [activeCategory, demographicDimension, getSupportedQueriesForCategory, activeFilters, fetchQueries]);
 
-  return (
-    <div className="space-y-1.5">
-      {/* Page Header — title left, category tabs + export right */}
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-secondary-800 dark:text-white leading-none m-0">Analytics</h1>
-          <p className="text-[11px] text-secondary-500 dark:text-neutral-400">
-            View clinic performance metrics and health data insights
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {/* Category Tabs */}
-          <div className="flex gap-0.5 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
-            <button
-              onClick={() => setActiveCategory('all')}
-              className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
-                activeCategory === 'all'
-                  ? 'bg-primary-500 text-white shadow-sm'
-                  : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
-              }`}
-            >
-              All
-            </button>
-            {Object.entries(QUERY_CATEGORIES).map(([key, cat]) => (
-              <button
-                key={key}
-                onClick={() => setActiveCategory(key)}
-                className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
-                  activeCategory === key
-                    ? 'bg-primary-500 text-white shadow-sm'
-                    : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-          {/* Export */}
-          {canExport && <button
-            onClick={() => setExportOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-secondary-700 hover:bg-secondary-800 dark:bg-neutral-600 dark:hover:bg-neutral-500 text-white text-xs font-medium rounded-md transition-colors"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-            Export
-          </button>}
-        </div>
-      </div>
+  // ── Section / sub-section navigation (view layer over activeCategory + dimension) ──
+  const activeSection = getSectionForCategory(activeCategory);
+  const lastCategoryBySectionRef = useRef({});
+  useEffect(() => {
+    lastCategoryBySectionRef.current[getSectionForCategory(activeCategory)] = activeCategory;
+  }, [activeCategory]);
 
-      {/* Filters */}
-      <AnalyticsFilterBar
-        branch={branch}
-        startDate={startDate}
-        endDate={endDate}
-        groupBy={groupBy}
-        sex={selectedSex}
-        department={selectedDepartment}
-        sexOptions={filterOptions.sexes}
-        departmentOptions={filterOptions.departments}
-        allowedBranches={allowedBranches()}
-        onBranchChange={setBranch}
-        onStartDateChange={setStartDate}
-        onEndDateChange={setEndDate}
-        onGroupByChange={(g) => {
-          setGroupBy(g);
-          if (g !== 'custom') {
-            const range = getDateRangeForPeriod(g);
-            setStartDate(range.startDate);
-            setEndDate(range.endDate);
-          }
-        }}
-        onSexChange={setSelectedSex}
-        onDepartmentChange={setSelectedDepartment}
-        onRefresh={handleRefresh}
-        loading={loading}
+  const handleSectionChange = useCallback((sectionKey) => {
+    if (sectionKey === activeSection) return;
+    const section = SECTIONS.find((entry) => entry.key === sectionKey);
+    if (!section) return;
+    setActiveCategory(lastCategoryBySectionRef.current[sectionKey] ?? section.categories[0]);
+  }, [activeSection]);
+
+  const isSubSectionSupported = (category, dimension) => (
+    !queryCatalogReady || getSupportedQueriesForCategory(category, dimension).length > 0
+  );
+
+  const subSectionOptions = (() => {
+    if (activeSection === 'clinical') {
+      return SECTIONS[1].categories.map((category) => ({
+        key: category,
+        label: SUB_SECTION_LABELS[category] ?? QUERY_CATEGORIES[category]?.label ?? category,
+        disabled: !isSubSectionSupported(category),
+      }));
+    }
+    if (activeSection === 'patients') {
+      return [
+        { key: 'general', label: SUB_SECTION_LABELS.general, disabled: !isSubSectionSupported('general') },
+        ...DIMENSION_TABS.map((dimension) => ({
+          key: `dim:${dimension.key}`,
+          label: dimension.label,
+          disabled: !isSubSectionSupported('demographics', dimension.key),
+        })),
+      ];
+    }
+    return [];
+  })();
+
+  const activeSubSection = activeCategory === 'demographics' ? `dim:${demographicDimension}` : activeCategory;
+  const handleSubSectionChange = (key) => {
+    if (key.startsWith('dim:')) {
+      setDemographicDimension(key.slice(4));
+      setActiveCategory('demographics');
+    } else {
+      setActiveCategory(key);
+    }
+  };
+
+  // Charts with nothing to draw are collected into one compact row instead of 280px blank cards.
+  const chartQueries = visibleQueries.filter((queryKey) => hasMetricData(queryKey, cache.get(queryKey)));
+  const emptyQueries = visibleQueries.filter((queryKey) => !hasMetricData(queryKey, cache.get(queryKey)));
+
+  return (
+    <div className="flex w-full flex-col gap-3">
+      <ModuleHeader
+        title="Analytics"
+        description="Clinic metrics and health insights"
+        tabs={SECTIONS.map(({ key, label }) => ({ key, label }))}
+        activeKey={activeSection}
+        onChange={handleSectionChange}
+        ariaLabel="Analytics sections"
+        actions={canExport && (
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3 text-sm font-medium text-secondary-800 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 dark:text-white dark:hover:bg-neutral-600"
+          >
+            <Download aria-hidden="true" className="h-4 w-4" />
+            Export
+          </button>
+        )}
       />
 
-      {/* Demographics dimension sub-filter — only shown on Demographics tab */}
-      {activeCategory === 'demographics' && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[10px] font-medium text-secondary-500 dark:text-neutral-400 mr-0.5">Dimension:</span>
-          {DEMOGRAPHIC_DIMENSIONS.map((dim) => {
-            const isSupported = !queryCatalogReady || getSupportedQueriesForCategory('demographics', dim.key).length > 0;
-
-            return (
-            <button
-              key={dim.key}
-              onClick={() => setDemographicDimension(dim.key)}
-              disabled={!isSupported}
-              title={isSupported ? undefined : 'Unavailable on the current backend'}
-              className={`px-2.5 py-0.5 text-[11px] font-medium rounded-full border transition-colors ${
-                demographicDimension === dim.key
-                  ? 'bg-emerald-500 border-emerald-500 text-white'
-                  : isSupported
-                    ? 'bg-white dark:bg-neutral-700 border-neutral-200 dark:border-neutral-600 text-secondary-500 dark:text-neutral-400 hover:border-emerald-400 hover:text-emerald-600'
-                    : 'bg-neutral-100 dark:bg-neutral-700/40 border-neutral-200 dark:border-neutral-700 text-secondary-300 dark:text-neutral-500 cursor-not-allowed'
-              }`}
-            >
-              {dim.label}
-            </button>
-            );
-          })}
-
-          {/* Department filter dropdown */}
-          {filterOptions.departments.length > 0 && (
-            <>
-              <span className="text-[10px] text-neutral-300 dark:text-neutral-600 mx-1">|</span>
-              <select
-                value={selectedDepartment}
-                onChange={(e) => setSelectedDepartment(e.target.value)}
-                className="text-[11px] px-2 py-0.5 rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-700 dark:text-neutral-300 focus:outline-none focus:ring-1 focus:ring-primary-500"
-              >
-                <option value="">All Departments</option>
-                {filterOptions.departments.map(d => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
-            </>
-          )}
-
-          {/* Sex filter dropdown */}
-          {filterOptions.sexes.length > 0 && (
-            <select
-              value={selectedSex}
-              onChange={(e) => setSelectedSex(e.target.value)}
-              className="text-[11px] px-2 py-0.5 rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-700 dark:text-neutral-300 focus:outline-none focus:ring-1 focus:ring-primary-500"
-            >
-              <option value="">All Sex</option>
-              {filterOptions.sexes.map(s => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          )}
+      {/* Toolbar card: filters, then the sub-section switcher where the section has one */}
+      <div className="min-w-0 rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
+        <div className="px-3 py-2">
+          <AnalyticsFilterBar
+            branch={branch}
+            startDate={startDate}
+            endDate={endDate}
+            groupBy={groupBy}
+            sex={selectedSex}
+            department={selectedDepartment}
+            sexOptions={filterOptions.sexes}
+            departmentOptions={filterOptions.departments}
+            allowedBranches={allowedBranches()}
+            onBranchChange={setBranch}
+            onStartDateChange={setStartDate}
+            onEndDateChange={setEndDate}
+            onGroupByChange={(g) => {
+              setGroupBy(g);
+              if (g !== 'custom') {
+                const range = getDateRangeForPeriod(g);
+                setStartDate(range.startDate);
+                setEndDate(range.endDate);
+              }
+            }}
+            onSexChange={setSelectedSex}
+            onDepartmentChange={setSelectedDepartment}
+            onRefresh={handleRefresh}
+            loading={loading}
+          />
         </div>
-      )}
+        {subSectionOptions.length > 0 && (
+          <div className="border-t border-neutral-200 px-3 py-2 dark:border-neutral-700">
+            <SubSectionSwitch
+              options={subSectionOptions}
+              activeKey={activeSubSection}
+              onChange={handleSubSectionChange}
+              ariaLabel={`${SECTIONS.find((section) => section.key === activeSection)?.label} sub-sections`}
+            />
+          </div>
+        )}
+      </div>
 
-      {/* Summary KPI Cards (only when 'all' category and has data) */}
+      {/* Summary KPI tiles (Overview only, once data is loaded) */}
       {activeCategory === 'all' && cache.size > 0 && (
         <AnalyticsSummaryCards results={cache} />
       )}
 
-      {/* Charts Grid */}
       {initialLoad && loading ? (
-        <div className="flex items-center justify-center py-20">
+        <div className="flex items-center justify-center rounded-lg border border-neutral-200 bg-white py-16 dark:border-neutral-700 dark:bg-neutral-800">
           <div className="text-center">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary-500 mx-auto mb-3"></div>
-            <p className="text-xs text-secondary-500 dark:text-neutral-400">Loading analytics data...</p>
+            <div className="mx-auto mb-2 h-7 w-7 animate-spin rounded-full border-b-2 border-primary-500" />
+            <p className="m-0 text-xs text-secondary-500 dark:text-neutral-400">Loading analytics…</p>
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
-          {visibleQueries.map((queryKey) => (
-            <AnalyticsChartCard
-              key={queryKey}
-              dataType={queryKey}
-              title={resolveMetadataChartTitle(cache.get(queryKey), queryKey)}
-              data={cache.get(queryKey)}
-              loading={loading && !cache.has(queryKey)}
-              error={cache.get(queryKey)?.error}
-              dark={isDarkMode}
-              branch={branch}
-              startDate={startDate}
-              endDate={endDate}
-              groupBy={groupBy}
-              department={selectedDepartment}
-              sex={selectedSex}
-              canExport={canExport}
-            />
-          ))}
-        </div>
+        <>
+          {chartQueries.length > 0 && (
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {chartQueries.map((queryKey) => (
+                <AnalyticsChartCard
+                  key={queryKey}
+                  dataType={queryKey}
+                  title={resolveMetadataChartTitle(cache.get(queryKey), queryKey)}
+                  data={cache.get(queryKey)}
+                  loading={loading && !cache.has(queryKey)}
+                  error={cache.get(queryKey)?.error}
+                  dark={isDarkMode}
+                  branch={branch}
+                  startDate={startDate}
+                  endDate={endDate}
+                  groupBy={groupBy}
+                  department={selectedDepartment}
+                  sex={selectedSex}
+                  canExport={canExport}
+                />
+              ))}
+            </div>
+          )}
+
+          {emptyQueries.length > 0 && (
+            <section aria-label="Metrics without data" className="flex flex-wrap items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-800">
+              <span className="mr-0.5 text-xs text-secondary-500 dark:text-neutral-400">
+                No data for this period:
+              </span>
+              {emptyQueries.map((queryKey) => (
+                <span key={queryKey} className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-secondary-600 dark:bg-neutral-700 dark:text-neutral-300">
+                  {resolveMetadataChartTitle(cache.get(queryKey), queryKey)}
+                </span>
+              ))}
+            </section>
+          )}
+        </>
       )}
 
       {/* Empty state if no queries match */}
       {!loading && visibleQueries.length === 0 && (
-        <div className="text-center py-12">
-          <p className="text-sm text-secondary-500 dark:text-neutral-400">No analytics queries available for this category.</p>
+        <div className="rounded-lg border border-neutral-200 bg-white px-6 py-12 text-center dark:border-neutral-700 dark:bg-neutral-800">
+          <p className="m-0 text-sm text-secondary-500 dark:text-neutral-400">No analytics queries available for this section.</p>
         </div>
       )}
 

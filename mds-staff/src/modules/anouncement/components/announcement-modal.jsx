@@ -1,86 +1,89 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { X } from 'lucide-react';
 import AuthenticatedAnnouncementImage from './authenticated-announcement-image';
-import { formatAnnouncementDate, getAnnouncementTimeZone } from '../timezoneUtils';
+import { formatAnnouncementDate, formatAnnouncementDateTime, getAnnouncementTimeZone } from '../timezoneUtils';
+
+const locationLabels = { Manila: 'Manila', QuezonCity: 'Quezon City' };
 
 /**
  * Announcement Modal Component
- * Displays full announcement details
+ * Compact read-only view of one announcement: image first, then the text.
+ * Same shell as the other staff modals (max-w-lg, small header, rounded-xl).
  */
 const AnnouncementModal = ({ announcement, onClose }) => {
+  const isOpen = Boolean(announcement);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (event) => { if (event.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!announcement) return null;
   const clientTimeZone = getAnnouncementTimeZone();
-
-  const handleBackdropClick = (e) => {
-    if (e.target === e.currentTarget) {
-      onClose();
-    }
-  };
-
-  // Format date
   const formattedDate = formatAnnouncementDate(announcement.created_at, clientTimeZone) || 'Unknown date';
+  const viewableUntil = announcement.viewableUntil
+    ? formatAnnouncementDateTime(announcement.viewableUntil, clientTimeZone)
+    : null;
+  const locationLabel = locationLabels[announcement.location] ?? 'All branches';
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(0,0,0,0.65)' }}
-      onClick={handleBackdropClick}
-    >
-      <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="announcement-view-title"
+        className="relative flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-800"
+      >
         {/* Header */}
-        <div className="sticky top-0 bg-gradient-to-r from-primary-50 to-accent-50 dark:from-neutral-700 dark:to-neutral-800 px-6 py-4 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-secondary-800 dark:text-white">
+        <div className="flex items-start justify-between gap-3 border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-700">
+          <div className="min-w-0">
+            <h2 id="announcement-view-title" className="m-0 break-words text-sm font-semibold text-secondary-800 dark:text-white">
               {announcement.label || 'Announcement'}
             </h2>
-            <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1">
-              Posted on {formattedDate}
+            <p className="m-0 mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-secondary-500 dark:text-neutral-400">
+              <span>Posted {formattedDate}</span>
+              <span aria-hidden="true">·</span>
+              <span>{locationLabel}</span>
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 text-secondary-500 hover:text-secondary-700 dark:text-neutral-400 dark:hover:text-white transition-colors"
-            aria-label="Close modal"
+            aria-label="Close"
+            className="grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-md text-secondary-500 transition-colors hover:bg-neutral-100 hover:text-secondary-800 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:text-neutral-400 dark:hover:bg-neutral-700 dark:hover:text-white"
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            <X aria-hidden="true" className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="px-6 py-4">
-          <div className="prose dark:prose-invert max-w-none">
-            {announcement.description ? (
-              <p className="text-sm text-secondary-700 dark:text-neutral-300 whitespace-pre-wrap leading-relaxed">
-                {announcement.description}
-              </p>
-            ) : (
-              <p className="text-sm text-secondary-500 dark:text-neutral-400 italic">
-                No description available
-              </p>
-            )}
-          </div>
-
-          {/* Pubmat Image */}
+        {/* Content: image first, text below */}
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
           {announcement.pubmat && (
-            <div className="mt-4">
+            <div className="flex justify-center overflow-hidden rounded-md bg-neutral-100 dark:bg-neutral-900/40 [&:not(:has(img))]:hidden">
               <AuthenticatedAnnouncementImage
                 path={`/media/record/announcement/${announcement.pubmat}`}
                 alt={announcement.label || 'Announcement image'}
-                className="w-full max-h-[60vh] object-contain rounded border border-neutral-200 dark:border-neutral-600"
+                className="max-h-[50vh] w-auto max-w-full object-contain"
               />
             </div>
           )}
-        </div>
 
-        {/* Footer */}
-        <div className="border-t border-neutral-200 dark:border-neutral-700 px-6 py-3 bg-neutral-50 dark:bg-neutral-700 flex justify-end">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 bg-neutral-300 dark:bg-neutral-600 text-secondary-800 dark:text-white text-sm font-medium rounded hover:bg-neutral-400 dark:hover:bg-neutral-500 transition-colors"
-          >
-            Close
-          </button>
+          {announcement.description ? (
+            <p className="m-0 whitespace-pre-wrap break-words text-sm leading-relaxed text-secondary-700 dark:text-neutral-300">
+              {announcement.description}
+            </p>
+          ) : (
+            <p className="m-0 text-sm italic text-secondary-500 dark:text-neutral-400">No description available.</p>
+          )}
+
+          {viewableUntil && (
+            <p className="m-0 border-t border-neutral-100 pt-2 text-xs text-secondary-500 dark:border-neutral-700 dark:text-neutral-400">
+              Visible until {viewableUntil}
+            </p>
+          )}
         </div>
       </div>
     </div>

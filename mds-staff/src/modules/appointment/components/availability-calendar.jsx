@@ -482,142 +482,131 @@ const AvailabilityCalendar = ({
   };
 
   const renderSlotEditor = () => {
-    const rowClass = 'grid grid-cols-2 gap-1.5';
-    const morningCardClass = 'min-w-0 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-900/30 p-1.5';
-    const afternoonCardClass = 'min-w-0 rounded-lg border border-sky-300 dark:border-sky-700 bg-sky-50/80 dark:bg-sky-900/30 p-1.5';
+    const sessions = [
+      {
+        key: 'morningAllowed', label: 'Morning', Icon: Sun, ref: morningInputRef,
+        card: 'border-amber-300 bg-amber-50/80 dark:border-amber-700 dark:bg-amber-900/30', title: 'text-amber-700 dark:text-amber-300', input: 'border-amber-300 dark:border-amber-700',
+      },
+      {
+        key: 'afternoonAllowed', label: 'Afternoon', Icon: Clock, ref: afternoonInputRef,
+        card: 'border-sky-300 bg-sky-50/80 dark:border-sky-700 dark:bg-sky-900/30', title: 'text-sky-700 dark:text-sky-300', input: 'border-sky-300 dark:border-sky-700',
+      },
+    ];
+    const stepperButtonClass = 'grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-md border border-neutral-200 bg-neutral-50 text-secondary-600 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600';
 
     return (
-      <div className={rowClass}>
-        <div className={morningCardClass}>
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
-              <Sun className="h-3.5 w-3.5" />
-              Morning
-            </span>
-            <span className="text-[10px] text-secondary-700 dark:text-neutral-300">Slots</span>
+      <div className="grid grid-cols-2 gap-2">
+        {sessions.map(({ key, label, Icon, ref, card, title, input }) => (
+          <div key={key} className={`min-w-0 rounded-md border p-1.5 ${card}`}>
+            <p className={`m-0 mb-1 flex items-center gap-1 text-xs font-semibold ${title}`}>
+              <Icon aria-hidden="true" className="h-3 w-3" />
+              {label}
+            </p>
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={() => stepDraftValue(key, -1)} aria-label={`Fewer ${label.toLowerCase()} slots`} className={stepperButtonClass}>
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <input
+                ref={ref}
+                type="text"
+                inputMode="numeric"
+                aria-label={`${label} slots`}
+                value={editorDraft[key]}
+                onChange={(e) => updateDraftValue(key, e.target.value)}
+                onBlur={() => {
+                  if (editorDraft[key] === '' || editorDraft[key] == null) {
+                    setEditorDraft((prev) => ({ ...prev, [key]: 0 }));
+                  }
+                }}
+                className={`h-7 w-full min-w-0 rounded-md border bg-white/90 px-1.5 text-center text-sm font-semibold tabular-nums text-secondary-800 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500 dark:bg-neutral-800 dark:text-white ${input}`}
+              />
+              <button type="button" onClick={() => stepDraftValue(key, 1)} aria-label={`More ${label.toLowerCase()} slots`} className={stepperButtonClass}>
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
-          <div className="grid grid-cols-[26px_minmax(0,1fr)_26px] items-center gap-1">
-            <button
-              type="button"
-              onClick={() => stepDraftValue('morningAllowed', -1)}
-              className="h-7 w-[26px] rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-900/30 p-0 text-secondary-700 dark:text-neutral-300 transition-colors hover:bg-amber-100 dark:hover:bg-amber-900/40"
-            >
-              <Minus className="h-3.5 w-3.5" />
-            </button>
-            <input
-              ref={morningInputRef}
-              type="text"
-              inputMode="numeric"
-              value={editorDraft.morningAllowed}
-              onChange={(e) => updateDraftValue('morningAllowed', e.target.value)}
-              onBlur={() => {
-                if (editorDraft.morningAllowed === '' || editorDraft.morningAllowed == null) {
-                  setEditorDraft((prev) => ({ ...prev, morningAllowed: 0 }));
-                }
-              }}
-              className="h-7 min-w-0 w-full rounded-md border border-amber-300 dark:border-amber-700 bg-white/90 dark:bg-neutral-800 px-1.5 text-center text-sm font-semibold text-secondary-900 dark:text-white outline-none focus:border-primary-500"
-            />
-            <button
-              type="button"
-              onClick={() => stepDraftValue('morningAllowed', 1)}
-              className="h-7 w-[26px] rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-900/30 p-0 text-secondary-700 dark:text-neutral-300 transition-colors hover:bg-amber-100 dark:hover:bg-amber-900/40"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-
-        <div className={afternoonCardClass}>
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="flex items-center gap-1 text-xs font-semibold text-sky-700 dark:text-sky-300">
-              <Clock className="h-3.5 w-3.5" />
-              Afternoon
-            </span>
-            <span className="text-[10px] text-secondary-700 dark:text-neutral-300">Slots</span>
-          </div>
-          <div className="grid grid-cols-[26px_minmax(0,1fr)_26px] items-center gap-1">
-            <button
-              type="button"
-              onClick={() => stepDraftValue('afternoonAllowed', -1)}
-              className="h-7 w-[26px] rounded-md border border-sky-300 dark:border-sky-700 bg-sky-50/80 dark:bg-sky-900/30 p-0 text-secondary-700 dark:text-neutral-300 transition-colors hover:bg-sky-100 dark:hover:bg-sky-900/40"
-            >
-              <Minus className="h-3.5 w-3.5" />
-            </button>
-            <input
-              ref={afternoonInputRef}
-              type="text"
-              inputMode="numeric"
-              value={editorDraft.afternoonAllowed}
-              onChange={(e) => updateDraftValue('afternoonAllowed', e.target.value)}
-              onBlur={() => {
-                if (editorDraft.afternoonAllowed === '' || editorDraft.afternoonAllowed == null) {
-                  setEditorDraft((prev) => ({ ...prev, afternoonAllowed: 0 }));
-                }
-              }}
-              className="h-7 min-w-0 w-full rounded-md border border-sky-300 dark:border-sky-700 bg-white/90 dark:bg-neutral-800 px-1.5 text-center text-sm font-semibold text-secondary-900 dark:text-white outline-none focus:border-primary-500"
-            />
-            <button
-              type="button"
-              onClick={() => stepDraftValue('afternoonAllowed', 1)}
-              className="h-7 w-[26px] rounded-md border border-sky-300 dark:border-sky-700 bg-sky-50/80 dark:bg-sky-900/30 p-0 text-secondary-700 dark:text-neutral-300 transition-colors hover:bg-sky-100 dark:hover:bg-sky-900/40"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+        ))}
       </div>
     );
   };
 
+  // Shared button styles for the day popover
+  const popoverPrimaryClass = 'w-full cursor-pointer rounded-md bg-primary-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50';
+  const popoverSecondaryClass = 'w-full cursor-pointer rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-secondary-700 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-700';
+  const popoverDangerClass = 'w-full cursor-pointer rounded-md border border-error-200 bg-error-50 px-3 py-1.5 text-xs font-medium text-error-700 transition-colors hover:bg-error-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-error-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-error-800 dark:bg-error-900/20 dark:text-error-300 dark:hover:bg-error-900/30';
+
+  // Every status keeps its own color (background, day number, dot), as before the redesign.
+  const STATUS_STYLES = {
+    open: { cell: 'bg-emerald-50/90 dark:bg-emerald-900/25', hover: 'hover:bg-emerald-100 dark:hover:bg-emerald-900/40', dot: 'bg-emerald-400', number: 'text-emerald-600 dark:text-emerald-300', label: 'Open' },
+    filling: { cell: 'bg-amber-50/90 dark:bg-amber-900/30', hover: 'hover:bg-amber-100 dark:hover:bg-amber-900/40', dot: 'bg-amber-400', number: 'text-amber-600 dark:text-amber-300', label: 'Filling' },
+    full: { cell: 'bg-rose-50/90 dark:bg-rose-900/30', hover: 'hover:bg-rose-100 dark:hover:bg-rose-900/40', dot: 'bg-rose-400', number: 'text-rose-600 dark:text-rose-300', label: 'Full' },
+    disabled: { cell: 'bg-orange-50/90 dark:bg-orange-900/25', hover: 'hover:bg-orange-100 dark:hover:bg-orange-900/40', dot: 'bg-orange-400', number: 'text-orange-600 dark:text-orange-300', label: 'Disabled' },
+    event: { cell: 'bg-sky-50/90 dark:bg-sky-900/30', hover: 'hover:bg-sky-100 dark:hover:bg-sky-900/40', dot: 'bg-sky-400', number: 'text-sky-600 dark:text-sky-300', label: 'Event' },
+    custom: { cell: 'bg-violet-50/90 dark:bg-violet-900/40', hover: 'hover:bg-violet-100 dark:hover:bg-violet-900/50', dot: 'bg-violet-400', number: 'text-violet-600 dark:text-violet-300', label: 'Custom' },
+    none: { cell: 'bg-neutral-100/90 dark:bg-neutral-700/50', hover: 'hover:bg-neutral-200 dark:hover:bg-neutral-700/70', dot: '', number: 'text-secondary-700 dark:text-neutral-300', label: '' },
+  };
+
+  const LEGEND = [
+    { key: 'open', label: 'Open' },
+    { key: 'filling', label: 'Filling (>70%)' },
+    { key: 'full', label: 'Full' },
+    { key: 'disabled', label: 'Disabled' },
+    { key: 'custom', label: 'Custom date' },
+    { key: 'event', label: 'Event' },
+  ];
+
   return (
-    <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800">
-      {/* Month navigation */}
-      <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-700 px-4 py-3">
+    <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
+      {/* Toolbar: month navigation */}
+      <div className="flex items-center gap-2 border-b border-neutral-200 px-3 py-2 dark:border-neutral-700">
         <div className="flex items-center gap-1">
           <button
+            type="button"
             onClick={() => navigateMonth(-1)}
-            className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-1.5 text-secondary-700 dark:text-neutral-300 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-700"
+            aria-label="Previous month"
+            className="grid h-7 w-7 cursor-pointer place-items-center rounded-md border border-neutral-200 bg-neutral-50 text-secondary-600 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
           <button
+            type="button"
             onClick={() => navigateMonth(1)}
-            className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-1.5 text-secondary-700 dark:text-neutral-300 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-700"
+            aria-label="Next month"
+            className="grid h-7 w-7 cursor-pointer place-items-center rounded-md border border-neutral-200 bg-neutral-50 text-secondary-600 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
-        <h3 className="text-base font-bold tracking-wide text-secondary-700 dark:text-neutral-300">
+        <h3 className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">
           {monthNames[month]} {year}
         </h3>
-        {!isCurrentMonth && (
-          <button
-            onClick={goToToday}
-            className="rounded-md border border-primary-200 dark:border-primary-800 px-2.5 py-1 text-xs font-semibold text-primary-600 dark:text-primary-400 transition-colors hover:bg-primary-50 dark:hover:bg-primary-900/20"
-          >
-            Today
-          </button>
-        )}
-        {isCurrentMonth && <div className="w-14" />}
+        <button
+          type="button"
+          onClick={goToToday}
+          disabled={isCurrentMonth}
+          className="ml-auto h-7 cursor-pointer rounded-md border border-neutral-200 bg-neutral-50 px-2.5 text-xs font-medium text-secondary-700 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600"
+        >
+          Today
+        </button>
       </div>
 
       {/* Day labels */}
-      <div className="grid grid-cols-7 border-b border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800">
+      <div className="grid grid-cols-7 border-b border-neutral-200 dark:border-neutral-700">
         {dayLabels.map((label) => (
-          <div key={label} className="py-1.5 text-center text-xs font-semibold uppercase tracking-wider text-secondary-700 dark:text-neutral-300 sm:text-sm">
+          <div key={label} className="py-1.5 text-center text-[11px] font-semibold uppercase tracking-wide text-secondary-500 dark:text-neutral-400">
             <span className="sm:hidden">{label.charAt(0)}</span>
             <span className="hidden sm:inline">{label}</span>
           </div>
         ))}
       </div>
 
-      {/* Calendar grid */}
+      {/* Calendar grid — fixed row height so a whole month fits on screen */}
       <div className="relative grid grid-cols-7">
         {calendarCells.map((cell, idx) => {
           if (cell.isOtherMonth) {
             return (
-              <div key={`other-${idx}`} className="min-h-[72px] border-b border-r border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-1 opacity-40 overflow-hidden sm:p-1.5 md:min-h-0 md:aspect-square">
-                <span className="text-xs text-secondary-700 dark:text-neutral-300 sm:text-sm">{cell.day}</span>
+              <div key={`other-${idx}`} className="min-h-[72px] overflow-hidden border-b border-r border-neutral-100 p-1.5 dark:border-neutral-700/60 md:h-24">
+                <span className="text-xs text-secondary-300 dark:text-neutral-600">{cell.day}</span>
               </div>
             );
           }
@@ -637,76 +626,27 @@ const AvailabilityCalendar = ({
           const canOpen = !isPastDate;
           const utilization = getDayUtilization(slotInfo);
           const dayStatus = getDayStatus(slotInfo);
-
-          const statusBackgroundClass = {
-            open: 'bg-emerald-50/90 dark:bg-emerald-900/25',
-            filling: 'bg-amber-50/90 dark:bg-amber-900/30',
-            disabled: 'bg-amber-50/95 dark:bg-amber-900/30',
-            full: 'bg-rose-50/90 dark:bg-rose-900/30',
-            event: 'bg-sky-50/90 dark:bg-sky-900/30',
-            custom: 'bg-violet-50/90 dark:bg-violet-900/40',
-            none: 'bg-neutral-100/90 dark:bg-neutral-700/50',
-          }[dayStatus];
-
-          const statusHoverClass = {
-            open: 'hover:bg-emerald-100 dark:hover:bg-emerald-900/40',
-            filling: 'hover:bg-amber-100 dark:hover:bg-amber-900/30',
-            disabled: 'hover:bg-amber-100 dark:hover:bg-amber-900/40',
-            full: 'hover:bg-rose-100 dark:hover:bg-rose-900/30',
-            event: 'hover:bg-sky-100 dark:hover:bg-sky-900/30',
-            custom: 'hover:bg-violet-100 dark:hover:bg-violet-900/40',
-            none: 'hover:bg-neutral-200 dark:hover:bg-neutral-700/70',
-          }[dayStatus];
-
-          const statusDotClass = {
-            open: 'bg-emerald-400',
-            filling: 'bg-amber-400',
-            disabled: 'bg-orange-400',
-            full: 'bg-rose-400',
-            event: 'bg-sky-400',
-            custom: 'bg-violet-400',
-            none: '',
-          }[dayStatus];
-
-          const statusTitle = {
-            open: 'Open',
-            filling: 'Filling (>70%)',
-            disabled: 'Disabled',
-            full: 'Full/blocked',
-            event: 'Event override',
-            custom: 'Custom date',
-            none: 'Not scheduled',
-          }[dayStatus];
-
-          const dayNumberColorClass = dayStatus === 'custom'
-            ? 'text-violet-500 dark:text-violet-300'
-            : dayStatus === 'open'
-              ? 'text-emerald-500 dark:text-emerald-300'
-              : dayStatus === 'filling'
-                ? 'text-amber-600 dark:text-amber-300'
-                  : dayStatus === 'disabled'
-                    ? 'text-orange-600 dark:text-orange-300'
-                : dayStatus === 'full'
-                  ? 'text-rose-600 dark:text-rose-300'
-                  : dayStatus === 'event'
-                    ? 'text-sky-600 dark:text-sky-300'
-                    : 'text-secondary-700 dark:text-neutral-300';
+          const status = STATUS_STYLES[dayStatus] || STATUS_STYLES.none;
 
           const barFillPercent = utilization.booked > 0
             ? Math.max(Math.round(utilization.ratio * 100), 4)
             : 0;
-
           const barColorClass = utilization.ratio >= 1
             ? 'bg-rose-500'
             : utilization.ratio >= 0.7
               ? 'bg-amber-500'
               : dayStatus === 'disabled'
                 ? 'bg-orange-500'
-              : dayStatus === 'custom'
-                ? 'bg-violet-500'
-                : dayStatus === 'event'
-                  ? 'bg-sky-500'
-                  : 'bg-emerald-500';
+                : dayStatus === 'custom'
+                  ? 'bg-violet-500'
+                  : dayStatus === 'event'
+                    ? 'bg-sky-500'
+                    : 'bg-emerald-500';
+
+          // Amber = morning, blue = afternoon (same session colors as before)
+          const sessionButtonClass = 'flex w-full cursor-pointer items-center justify-center gap-1 rounded-md border px-1 py-0.5 text-[11px] font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500';
+          const morningSessionClass = 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300 dark:hover:bg-amber-900/30';
+          const afternoonSessionClass = 'border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-700 dark:bg-sky-900/20 dark:text-sky-300 dark:hover:bg-sky-900/30';
 
           return (
             <div
@@ -722,77 +662,72 @@ const AvailabilityCalendar = ({
                 if (!canOpen) return;
                 openActionMenu(cell.dateStr);
               }}
-              className={`group relative min-h-[72px] border-b border-r border-neutral-200 dark:border-neutral-700 px-1.5 pt-1 pb-3 transition-colors overflow-hidden sm:px-2 sm:pt-1.5 sm:pb-3 md:min-h-0 md:aspect-square ${
-                canOpen ? `cursor-pointer ${statusHoverClass}` : 'cursor-not-allowed'
-              } ${isSelected ? 'ring-2 ring-inset ring-primary-500' : ''} ${
-                statusBackgroundClass
-              } ${isPastDate ? 'opacity-50 saturate-50' : ''}`}
+              title={status.label || undefined}
+              className={`group relative min-h-[72px] overflow-hidden border-b border-r border-neutral-100 px-1.5 pb-2 pt-1.5 transition-colors dark:border-neutral-700/60 md:h-24 ${
+                canOpen ? `cursor-pointer ${status.hover}` : 'cursor-not-allowed'
+              } ${status.cell} ${isSelected ? 'ring-2 ring-inset ring-primary-500' : ''} ${isPastDate ? 'opacity-50' : ''}`}
             >
-              <div className="mb-0.5 flex items-start justify-between">
+              <div className="mb-0.5 flex items-center justify-between gap-1">
                 <span
-                  className={`text-sm font-bold leading-none sm:text-base ${
+                  className={`grid h-6 min-w-6 place-items-center rounded-full px-1 text-xs font-semibold tabular-nums ${
                     isToday
-                      ? 'rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-neutral-800 px-1.5 py-0.5 text-amber-700 dark:text-amber-300'
-                      : dayNumberColorClass
+                      ? 'bg-primary-500 text-neutral-950'
+                      : status.number
                   }`}
                 >
                   {cell.day}
                 </span>
-
-                <div className="flex items-center gap-1">
-                  {dayStatus !== 'none' && (
-                    <span className={`h-2.5 w-2.5 rounded-full ${statusDotClass}`} title={statusTitle} />
-                  )}
-                </div>
+                {status.dot && (
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${status.dot}`} />
+                )}
               </div>
 
               {showBadgeCounts && (
-                <div className="mt-0.5 flex flex-col gap-0.5">
+                <div className="flex flex-col gap-0.5">
                   <button
                     type="button"
                     onClick={(e) => {
                       if (!canOpen) return;
                       handleSessionBadgeClick(e, cell.dateStr, 'morning');
                     }}
-                    className="flex w-full items-center justify-center gap-1 rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 px-1.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 transition-colors hover:bg-amber-100 dark:hover:bg-amber-900/30"
+                    className={`${sessionButtonClass} ${morningSessionClass}`}
                     title="Edit morning slots"
                   >
-                    <Sun className="h-3.5 w-3.5" />
-                    <span className="tabular-nums">{`${slotInfo.morningBooked}/${slotInfo.morningAllowed}`}</span>
+                    <Sun aria-hidden="true" className="h-3 w-3 shrink-0" />
+                    <span>{`${slotInfo.morningBooked}/${slotInfo.morningAllowed}`}</span>
                   </button>
-
                   <button
                     type="button"
                     onClick={(e) => {
                       if (!canOpen) return;
                       handleSessionBadgeClick(e, cell.dateStr, 'afternoon');
                     }}
-                    className="flex w-full items-center justify-center gap-1 rounded-md border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-900/20 px-1.5 py-1 text-[11px] font-semibold text-sky-700 dark:text-sky-300 transition-colors hover:bg-sky-100 dark:hover:bg-sky-900/30"
+                    className={`${sessionButtonClass} ${afternoonSessionClass}`}
                     title="Edit afternoon slots"
                   >
-                    <Clock className="h-3.5 w-3.5" />
-                    <span className="tabular-nums">{`${slotInfo.afternoonBooked}/${slotInfo.afternoonAllowed}`}</span>
+                    <Clock aria-hidden="true" className="h-3 w-3 shrink-0" />
+                    <span>{`${slotInfo.afternoonBooked}/${slotInfo.afternoonAllowed}`}</span>
                   </button>
                 </div>
               )}
 
               {slotInfo.isSuspended && (
-                <div className="mt-0.5 flex items-center justify-center gap-1 rounded-md bg-rose-50 dark:bg-rose-900/20 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
-                  <AlertTriangle className="h-3 w-3" />
+                <p className="m-0 mt-0.5 flex items-center gap-1 truncate text-[10px] font-semibold text-rose-700 dark:text-rose-300">
+                  <AlertTriangle className="h-3 w-3 shrink-0" />
                   Suspended
-                </div>
+                </p>
               )}
 
               {slotInfo?.event && !slotInfo?.isSuspended && (
-                <p className="mt-0.5 truncate text-center text-[10px] font-medium text-sky-700 dark:text-sky-300">
+                <p className="m-0 mt-0.5 truncate text-[10px] font-medium text-sky-700 dark:text-sky-300">
                   {slotInfo.event.name}
                 </p>
               )}
 
               {!slotInfo.isUnscheduled && utilization.capacity > 0 && (
-                <div className="absolute bottom-0 left-0 right-0 h-[4px] bg-neutral-300/50 dark:bg-neutral-700/70">
+                <div className="absolute bottom-1 left-1.5 right-1.5 h-1 overflow-hidden rounded-full bg-neutral-200/80 dark:bg-neutral-700">
                   <div
-                    className={`h-full transition-all ${barColorClass}`}
+                    className={`h-full rounded-full transition-all ${barColorClass}`}
                     style={{ width: `${barFillPercent}%` }}
                   />
                 </div>
@@ -804,7 +739,9 @@ const AvailabilityCalendar = ({
         {inlineEditor && (
           <div
             ref={popupRef}
-            className={`fixed z-50 max-w-[calc(100vw-24px)] rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-2 ${inlineEditor.mode === 'slots' ? 'w-[304px]' : 'w-[286px]'}`}
+            role="dialog"
+            aria-label="Edit date"
+            className={`fixed z-50 max-w-[calc(100vw-24px)] rounded-lg border border-neutral-200 bg-white p-3 shadow-xl dark:border-neutral-700 dark:bg-neutral-800 ${inlineEditor.mode === 'slots' ? 'w-[304px]' : 'w-[286px]'}`}
             style={{
               left: `${dropdownPos.left}px`,
               top: `${dropdownPos.top}px`,
@@ -820,15 +757,16 @@ const AvailabilityCalendar = ({
 
               return (
                 <>
-                  <div className="mb-1 flex items-start justify-between">
-                    <div className="flex flex-col" style={{ gap: '3px' }}>
-                      <p className="m-0 text-sm font-bold leading-[1.2] text-secondary-700 dark:text-neutral-300">{formatDateLabel(inlineEditor.dateStr)}</p>
-                      <p className="m-0 text-xs leading-[1.2] text-secondary-500 dark:text-neutral-400">{subtitle}</p>
+                  <div className="mb-2.5 flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">{formatDateLabel(inlineEditor.dateStr)}</p>
+                      <p className="m-0 mt-0.5 text-xs text-secondary-500 dark:text-neutral-400">{subtitle}</p>
                     </div>
                     <button
                       type="button"
                       onClick={closeInlineEditor}
-                      className="rounded-md p-0.5 text-secondary-700 dark:text-neutral-300 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-700 hover:text-secondary-900 dark:hover:text-white"
+                      aria-label="Close"
+                      className="grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded-md text-secondary-500 transition-colors hover:bg-neutral-100 hover:text-secondary-800 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:text-neutral-400 dark:hover:bg-neutral-700 dark:hover:text-white"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -839,7 +777,7 @@ const AvailabilityCalendar = ({
                       {renderSlotEditor()}
 
                       {info.isUnscheduled ? (
-                        <div className="mt-2 grid grid-cols-2 gap-1.5">
+                        <div className="mt-3 grid grid-cols-2 gap-1.5">
                           <button
                             type="button"
                             onClick={() => {
@@ -847,28 +785,23 @@ const AvailabilityCalendar = ({
                               updateDropdownPosition(inlineEditor.dateStr, info, 'actions');
                             }}
                             disabled={saving}
-                            className="rounded-lg border border-neutral-200 dark:border-neutral-700 px-3 py-1.5 text-sm font-semibold text-secondary-700 dark:text-neutral-300 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-700 disabled:opacity-50"
+                            className={popoverSecondaryClass}
                           >
                             Back
                           </button>
-                          <button
-                            type="button"
-                            onClick={handleSaveNewCustomDate}
-                            disabled={saving}
-                            className="rounded-lg border border-primary-200 dark:border-primary-800 bg-primary-500 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-primary-600 disabled:opacity-50"
-                          >
-                            {saving ? 'Saving...' : 'Save'}
+                          <button type="button" onClick={handleSaveNewCustomDate} disabled={saving} className={popoverPrimaryClass}>
+                            {saving ? 'Saving…' : 'Save'}
                           </button>
                         </div>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={handleSaveExistingDate}
-                          disabled={saving}
-                          className="mt-2 w-full rounded-lg border border-primary-200 dark:border-primary-800 bg-primary-500 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-primary-600 disabled:opacity-50"
-                        >
-                          {saving ? 'Saving...' : 'Save'}
-                        </button>
+                        <div className="mt-3 grid grid-cols-2 gap-1.5">
+                          <button type="button" onClick={closeInlineEditor} disabled={saving} className={popoverSecondaryClass}>
+                            Cancel
+                          </button>
+                          <button type="button" onClick={handleSaveExistingDate} disabled={saving} className={popoverPrimaryClass}>
+                            {saving ? 'Saving…' : 'Save'}
+                          </button>
+                        </div>
                       )}
                     </>
                   ) : info.isUnscheduled ? (
@@ -882,51 +815,28 @@ const AvailabilityCalendar = ({
                         setInlineEditor((prev) => prev ? { ...prev, mode: 'slots', focusSlot: null } : prev);
                         updateDropdownPosition(inlineEditor.dateStr, info, 'slots');
                       }}
-                      className="w-full rounded-lg border border-dashed border-neutral-200 dark:border-neutral-700 px-3 py-2.5 text-sm font-semibold text-secondary-700 dark:text-neutral-300 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-700"
+                      className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-md border border-dashed border-neutral-300 px-3 py-2 text-xs font-medium text-secondary-700 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-700"
                     >
+                      <Plus className="h-3.5 w-3.5" />
                       Add custom date
                     </button>
                   ) : isCustom ? (
-                    <div className="mt-2 grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={handleDisableCurrentDate}
-                        disabled={saving || isDisabled}
-                        className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 px-3 py-1.5 text-sm font-semibold text-amber-700 dark:text-amber-300 transition-colors hover:bg-amber-100 dark:hover:bg-amber-900/30 disabled:opacity-50"
-                      >
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button type="button" onClick={handleDisableCurrentDate} disabled={saving || isDisabled} className={popoverSecondaryClass}>
                         {isDisabled ? 'Disabled' : 'Disable'}
                       </button>
-                      <button
-                        type="button"
-                        onClick={handleDeleteCustomDate}
-                        disabled={saving}
-                        className="rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-900/20 px-3 py-1.5 text-sm font-semibold text-rose-700 dark:text-rose-300 transition-colors hover:bg-rose-100 dark:hover:bg-rose-900/30 disabled:opacity-50"
-                      >
-                        {saving ? 'Deleting...' : 'Delete custom date'}
+                      <button type="button" onClick={handleDeleteCustomDate} disabled={saving} className={popoverDangerClass}>
+                        {saving ? 'Deleting…' : 'Delete custom date'}
                       </button>
                     </div>
+                  ) : isDisabledRegular ? (
+                    <button type="button" onClick={handleReEnableRegularDate} disabled={saving} className={popoverPrimaryClass}>
+                      {saving ? 'Applying…' : 'Re-enable date'}
+                    </button>
                   ) : (
-                    <>
-                      {isDisabledRegular ? (
-                        <button
-                          type="button"
-                          onClick={handleReEnableRegularDate}
-                          disabled={saving}
-                          className="w-full rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-900/20 px-3 py-1.5 text-sm font-semibold text-emerald-700 dark:text-emerald-300 transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/30 disabled:opacity-50"
-                        >
-                          {saving ? 'Applying...' : 'Re-enable date'}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleDisableCurrentDate}
-                          disabled={saving}
-                          className="w-full rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 px-3 py-1.5 text-sm font-semibold text-amber-700 dark:text-amber-300 transition-colors hover:bg-amber-100 dark:hover:bg-amber-900/30 disabled:opacity-50"
-                        >
-                          {saving ? 'Applying...' : 'Disable this date'}
-                        </button>
-                      )}
-                    </>
+                    <button type="button" onClick={handleDisableCurrentDate} disabled={saving} className={popoverSecondaryClass}>
+                      {saving ? 'Applying…' : 'Disable this date'}
+                    </button>
                   )}
                 </>
               );
@@ -935,33 +845,19 @@ const AvailabilityCalendar = ({
         )}
       </div>
 
-      {/* Legend */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-4 py-2.5">
-        <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-secondary-700 dark:text-neutral-300">Status</span>
-        <div className="flex items-center gap-1.5 text-xs text-secondary-700 dark:text-neutral-300">
-          <span className="h-2 w-2 rounded-full bg-emerald-500" />
-          Open
-        </div>
-        <div className="flex items-center gap-1.5 text-xs text-secondary-700 dark:text-neutral-300">
-          <span className="h-2 w-2 rounded-full bg-amber-500" />
-          Filling (&gt;70%)
-        </div>
-        <div className="flex items-center gap-1.5 text-xs text-secondary-700 dark:text-neutral-300">
-          <span className="h-2 w-2 rounded-full bg-orange-500" />
-          Disabled
-        </div>
-        <div className="flex items-center gap-1.5 text-xs text-secondary-700 dark:text-neutral-300">
-          <span className="h-2 w-2 rounded-full bg-rose-500" />
-          Full
-        </div>
-        <div className="flex items-center gap-1.5 text-xs text-secondary-700 dark:text-neutral-300">
-          <span className="h-2 w-2 rounded-full bg-sky-500" />
-          Event
-        </div>
-        <div className="flex items-center gap-1.5 text-xs text-secondary-700 dark:text-neutral-300">
-          <span className="h-2 w-2 rounded-full bg-violet-500" />
-          Custom Date
-        </div>
+      {/* Legend — open days are the default and carry no color */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-neutral-200 px-3 py-2 dark:border-neutral-700">
+        {LEGEND.map(({ key, label }) => (
+          <span key={key} className="flex items-center gap-1.5 text-[11px] text-secondary-500 dark:text-neutral-400">
+            <span className={`h-1.5 w-1.5 rounded-full ${STATUS_STYLES[key].dot}`} />
+            {label}
+          </span>
+        ))}
+        <span className="flex items-center gap-1.5 text-[11px] text-secondary-500 dark:text-neutral-400">
+          <span className="h-2 w-2 rounded-full bg-primary-500" />
+          Today
+        </span>
+        <span className="ml-auto hidden text-[11px] text-secondary-400 dark:text-neutral-500 sm:inline">Click a day or a session to edit</span>
       </div>
     </div>
   );

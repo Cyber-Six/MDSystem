@@ -35,6 +35,26 @@ describe('analytics service', () => {
     expect(getDateRangeForPeriod('custom')).toEqual({ startDate: '2026-03-26', endDate: '2026-09-26' });
   });
 
+  it('splits large batches into chunks so the Overview never falls back to per-metric GETs', async () => {
+    const keys = Object.keys(CHART_TYPE_MAP);
+    axiosRequest.post.mockImplementation(async (_url, body) => ({
+      data: {
+        success: true,
+        results: Object.fromEntries(body.dataTypes.map((key) => [key, { success: true, data: { labels: [], values: [] } }])),
+      },
+    }));
+
+    const results = await fetchMultipleQueries(keys, 'Both', '2026-06-03', '2026-12-03', 'monthly');
+
+    expect(axiosRequest.post).toHaveBeenCalledTimes(Math.ceil(keys.length / 20));
+    axiosRequest.post.mock.calls.forEach(([url, body]) => {
+      expect(url).toBe('/analytics/batch');
+      expect(body.dataTypes.length).toBeLessThanOrEqual(20);
+    });
+    expect(axiosRequest.get).not.toHaveBeenCalled();
+    expect(results.size).toBe(keys.length);
+  });
+
   it('fetches available queries and normalized filter choices', async () => {
     axiosRequest.get
       .mockResolvedValueOnce({ data: { queries: ['top-diagnoses'] } })
