@@ -905,7 +905,7 @@ const RecordUpdateForm = ({
                   <h1 className="m-0 truncate text-base font-bold leading-tight sm:text-xl">
                     <span className="hidden sm:inline">Update </span>{effectiveRecordType === 'medical' ? 'Medical Record' : effectiveRecordType === 'dental' ? 'Dental Record' : 'Medical & Dental Record'}
                   </h1>
-                  <p className="m-0 hidden text-sm sm:block">
+                  <p className="m-0 hidden text-sm opacity-90 sm:block">
                     Keep your health information up-to-date
                   </p>
                 </div>

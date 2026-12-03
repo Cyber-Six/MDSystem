@@ -207,7 +207,7 @@ const headerTones = {
 export const StepSectionHeader = ({ icon, title, tone = 'primary' }) => (
   <div className="mb-4 flex items-center gap-3">
     <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl shadow-sm [&>svg]:h-5 [&>svg]:w-5 ${headerTones[tone]}`}>{icon}</span>
-    <h3 className="m-0 text-lg font-bold leading-tight text-neutral-800 dark:text-neutral-100 sm:text-xl">{title}</h3>
+    <h3 className="m-0 text-lg font-semibold leading-tight text-neutral-800 dark:text-neutral-100 sm:text-xl">{title}</h3>
   </div>
 );
 

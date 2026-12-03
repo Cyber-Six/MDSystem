@@ -91,12 +91,12 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
         <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
         <div className="relative flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/70 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-neutral-800">
+            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
               <Sparkles aria-hidden="true" className="h-3 w-3" />
               Keep your records fresh
             </p>
-            <h1 className="m-0 mt-2 text-2xl sm:text-3xl font-extrabold leading-tight text-neutral-900 dark:text-neutral-900">Choose what to update</h1>
-            <p className="m-0 mt-1 text-sm font-medium text-neutral-800 dark:text-neutral-800">Pick the record you want to update. Staff review every update before it&apos;s saved.</p>
+            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Choose what to update</h1>
+            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Pick the record you want to update. Staff review every update before it&apos;s saved.</p>
           </div>
           {/* Decoration */}
           <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
@@ -149,7 +149,7 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <h3 className="m-0 text-base font-extrabold leading-tight text-neutral-900 dark:text-white">{choice.title}</h3>
+                    <h3 className="m-0 text-base font-bold leading-tight text-neutral-800 dark:text-white">{choice.title}</h3>
                     {choice.tag && (
                       <span className="rounded-full bg-primary-500 px-2 py-0.5 text-[10px] font-bold text-neutral-900">★ {choice.tag}</span>
                     )}

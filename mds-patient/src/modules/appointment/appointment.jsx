@@ -373,12 +373,12 @@ const PatientAppointment = () => {
         <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
         <div className="relative flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/70 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-neutral-800">
+            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
               <Sparkles aria-hidden="true" className="h-3 w-3" />
               Book a clinic visit
             </p>
-            <h1 className="m-0 mt-2 text-2xl font-extrabold leading-tight text-neutral-900 dark:text-neutral-900 sm:text-3xl">Appointments</h1>
-            <p className="m-0 mt-1 text-sm font-medium text-neutral-800 dark:text-neutral-800">Schedule and manage your medical and dental appointments</p>
+            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Appointments</h1>
+            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Schedule and manage your medical and dental appointments</p>
           </div>
           <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
             <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><Stethoscope className="h-6 w-6" /></span>
