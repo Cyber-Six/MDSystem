@@ -275,15 +275,6 @@ const StaffTopBar = ({ onMenuClick }) => {
 
             const activeTabMeta = allTabs.find((tab) => tab.key === resolvedTab) || null;
             const activeTabUnread = activeTabMeta?.count || 0;
-            const footerLabel = resolvedTab === 'chat'
-              ? 'View Health Chat \u2192'
-              : resolvedTab === 'medicine'
-              ? 'View Requests \u2192'
-              : resolvedTab === 'appointment'
-              ? 'View Appointments \u2192'
-              : resolvedTab === 'general'
-              ? 'View General \u2192'
-              : 'View Inventory \u2192';
 
             return (
               <div className="absolute right-0 mt-2 w-[400px] max-w-[calc(100vw-1rem)] bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 shadow-lg z-50 flex flex-col overflow-hidden">
@@ -349,7 +340,7 @@ const StaffTopBar = ({ onMenuClick }) => {
                 </div>
 
                 {/* Tab Content */}
-                <div className="max-h-[320px] overflow-y-auto flex-1 bg-white dark:bg-neutral-800">
+                <div className="min-h-[156px] max-h-[320px] overflow-y-auto flex-1 bg-white dark:bg-neutral-800">
 
                   {/* ── No permissions state ── */}
                   {allTabs.length === 1 && resolvedTab === 'general' && generalNotifs.length === 0 && (
@@ -575,27 +566,7 @@ const StaffTopBar = ({ onMenuClick }) => {
                 </div>
 
                 {/* Footer */}
-                <div className="px-4 py-2.5 border-t-[0.5px] border-neutral-200 dark:border-neutral-700 shrink-0 bg-white dark:bg-neutral-800 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowNotifications(false);
-                      if (resolvedTab === 'general') {
-                        markAllAsRead();
-                      } else if (resolvedTab === 'chat') {
-                        navigate('/health-chat');
-                      } else if (resolvedTab === 'medicine') {
-                        navigate('/inventory', { state: { section: 'dispense' } });
-                      } else if (resolvedTab === 'appointment') {
-                        navigate('/appointments');
-                      } else {
-                        navigate('/inventory');
-                      }
-                    }}
-                    className="rounded px-1 text-[11px] font-medium text-primary-900 dark:text-primary-400 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500"
-                  >
-                    {footerLabel}
-                  </button>
+                <div className="px-4 py-2.5 border-t-[0.5px] border-neutral-200 dark:border-neutral-700 shrink-0 bg-white dark:bg-neutral-800 flex items-center justify-end gap-3">
                   <span className="text-[10px] text-neutral-500 dark:text-neutral-400">{activeTabUnread} unread</span>
                 </div>
               </div>
