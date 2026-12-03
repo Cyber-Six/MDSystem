@@ -12,6 +12,10 @@ test.each(["InProgress","Revision"])('rejects processing ticket %s', status => {
   expect(() => assertActiveUpdateTicket({ status }, res)).toThrow('still being processed');
   expect(res.status).toHaveBeenCalledWith(400);
 });
+test('rejects null record', () => {
+  expect(() => assertActiveUpdateTicket(null, res)).toThrow('No update ticket found');
+  expect(res.status).toHaveBeenCalledWith(404);
+});
 test('rejects expired and inactive tickets', () => {
   expect(() => assertActiveUpdateTicket({ status: 'Expired' }, res)).toThrow('has expired');
   expect(() => assertActiveUpdateTicket({ status: 'Completed' }, res)).toThrow('No active update ticket');
