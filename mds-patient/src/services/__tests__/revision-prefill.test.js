@@ -41,14 +41,14 @@ it.each([
   sendGraphQLRequest.mockReset();
   sendGraphQLRequest.mockImplementation(async (document) => {
     if (document.includes('getUpdateTicket')) return { getUpdateTicket: { id: '42', status: 'Revision' } };
-    if (document.includes('submitUpdateTicket')) return { submitTicket: 'RevisionSubmitted' };
+    if (document.includes('submitUpdateTicket')) return { submitUpdateTicket: 'RevisionSubmitted' };
     return {};
   });
   await expect(submit({
     personalInfo, medicalHistory: {}, medicalBackground: {}, dentalHistory: {},
   }, { isRevision: true })).resolves.toMatchObject({ success: true, data: { ticketId: '42', submitStatus: 'RevisionSubmitted' } });
   const mutations = sendGraphQLRequest.mock.calls.map(([document]) => document.match(/\bmutation\s+(\w+)/)?.[1]).filter(Boolean);
-  expect(mutations).toEqual(['CreateInitialPersonalRecord', 'BatchCreateInitialRecords']);
+  expect(mutations).toEqual(['CreateInitialPersonalRecord', 'BatchCreateInitialRecords', 'SubmitUpdateTicket']);
 });
 
 it('loads saved dental photos as previews and keeps their IDs on resubmission', async () => {
@@ -60,7 +60,7 @@ it('loads saved dental photos as previews and keeps their IDs on resubmission', 
     sendGraphQLRequest.mockImplementation(async (document) => {
       if (document.includes('GetRevisionEMRData')) return { dentalPhotoRecord: { upperTeeth: 'prior-upper', lowerTeeth: 'prior-lower' } };
       if (document.includes('getUpdateTicket')) return { getUpdateTicket: { id: '42', status: 'Revision' } };
-      if (document.includes('submitUpdateTicket')) return { submitTicket: 'RevisionSubmitted' };
+      if (document.includes('submitUpdateTicket')) return { submitUpdateTicket: 'RevisionSubmitted' };
       return {};
     });
     const formData = await fetchRevisionPrefill();
@@ -82,7 +82,7 @@ it.each([
   sendGraphQLRequest.mockReset();
   sendGraphQLRequest.mockImplementation(async (document) => {
     if (document.includes('getUpdateTicket')) return { getUpdateTicket: { id: '42', status: 'Revision' } };
-    if (document.includes('submitUpdateTicket')) return { submitTicket: 'RevisionSubmitted' };
+    if (document.includes('submitUpdateTicket')) return { submitUpdateTicket: 'RevisionSubmitted' };
     return {};
   });
   await createInitialMedicalRecord({
