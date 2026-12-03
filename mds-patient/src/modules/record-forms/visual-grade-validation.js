@@ -9,8 +9,6 @@ export const isValidVisualGrade = (value) => {
 };
 
 export const initialVisualGradesValid = (data = {}) => {
-  const keys = data.eyeglasses && data.contactLenses
-    ? ['gradeODEyeglasses', 'gradeOSEyeglasses', 'gradeODContactLenses', 'gradeOSContactLenses']
-    : data.eyeglasses || data.contactLenses ? ['gradeOD', 'gradeOS'] : [];
-  return keys.every(key => isValidVisualGrade(data[key]));
+  return (!data.eyeglasses || [data.gradeODEyeglasses, data.gradeOSEyeglasses].every(isValidVisualGrade)) &&
+    (!data.contactLenses || [data.gradeODContactLenses, data.gradeOSContactLenses].every(isValidVisualGrade));
 };

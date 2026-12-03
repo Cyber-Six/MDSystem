@@ -1,4 +1,4 @@
-import { createInitialMedicalRecord, createInitialEmployeeRecord } from './emr-service';
+import { createInitialMedicalRecord, createInitialEmployeeRecord, mapRevisionDataToFormData } from './emr-service';
 import { sendGraphQLRequest } from '../utils/graphql-client';
 import { axiosRequest } from '../packages-core-adapter';
 
@@ -44,6 +44,34 @@ it.each([
   await expect(submit(fixture, { isRevision })).resolves.toMatchObject({ success: true });
   const [, variables] = sendGraphQLRequest.mock.calls.find(([document]) => document.includes('BatchCreateInitialRecords'));
   expect(variables.obgynInput).toEqual({ lastMenstrualPeriod: '2026-11-12', hasDysmenorrhea: true, notes: 'Duration: 5 days' });
+});
+
+it('round-trips contacts-only grades and omits an unchecked eyeglasses grade', async () => {
+  sendGraphQLRequest.mockImplementation(async document => {
+    if (document.includes('GetCurrentUpdateTicket')) return { getUpdateTicket: { id: '12', status: 'InProgress' } };
+    if (document.includes('FetchAllCatalogs')) return {
+      visualAcuityCatalog: [{ id: '1', code: 'GLASSES' }, { id: '2', code: 'CONTACTS' }],
+    };
+    return {};
+  });
+  const fixture = form();
+  Object.assign(fixture.medicalBackground, {
+    eyeglasses: false, contactLenses: true,
+    gradeOSEyeglasses: 'invalid hidden grade', gradeOSContactLenses: '20/40', gradeODContactLenses: 0,
+  });
+
+  await expect(createInitialMedicalRecord(fixture)).resolves.toMatchObject({ success: true });
+  const [, { vaInput }] = sendGraphQLRequest.mock.calls.find(([document]) => document.includes('BatchCreateInitialRecords'));
+  expect(vaInput.acuity).toMatchObject({ acuityId: '2', left_eye: '20/40', right_eye: '0' });
+  expect(JSON.parse(vaInput.acuity.notes.slice('VA_META::'.length))).toMatchObject({
+    eyeglasses: false, contactLenses: true,
+    grades: { eyeglasses: { os: '', od: '' }, contactLenses: { os: '20/40', od: '0' } },
+  });
+  const { medicalBackground } = mapRevisionDataToFormData({}, { visualAcuity: vaInput });
+  expect(medicalBackground).toMatchObject({
+    eyeglasses: false, contactLenses: true,
+    gradeOSEyeglasses: '', gradeODEyeglasses: '', gradeOSContactLenses: '20/40', gradeODContactLenses: '0',
+  });
 });
 
 it('sends child records without retired notes, then submits last and cleans up after batch failure', async () => {

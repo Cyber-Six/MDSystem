@@ -19,14 +19,13 @@ export const ReviewVisionGrades = ({ eyes, labels = [] }) => (
 );
 
 export const InitialReviewVisionGrades = ({ data = {} }) => {
-  const both = data.eyeglasses && data.contactLenses;
   const labels = [...(data.eyeglasses ? ['Eyeglasses'] : []), ...(data.contactLenses ? ['Contact lenses'] : [])];
   if (!labels.length) return null;
   const eyes = {};
   for (const [eye, suffix] of [['os', 'OS'], ['od', 'OD']]) {
     eyes[eye] = {};
-    if (data.eyeglasses) eyes[eye].Eyeglasses = both ? data[`grade${suffix}Eyeglasses`] : data[`grade${suffix}`];
-    if (data.contactLenses) eyes[eye]['Contact lenses'] = both ? data[`grade${suffix}ContactLenses`] : data[`grade${suffix}`];
+    if (data.eyeglasses) eyes[eye].Eyeglasses = data[`grade${suffix}Eyeglasses`];
+    if (data.contactLenses) eyes[eye]['Contact lenses'] = data[`grade${suffix}ContactLenses`];
   }
   return <ReviewVisionGrades eyes={eyes} labels={labels} />;
 };

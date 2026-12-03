@@ -64,6 +64,57 @@ it('reopens a fresh Student form after rejection without starting another ticket
   }
 });
 
+it.each([
+  ['student', InitialMedicalRecordForm],
+  ['employee', InitialEmployeeRecordForm],
+])('keeps %s lens grades separate as selections change', async (kind, Form) => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  localStorage.setItem('patient_refreshToken', 'synthetic:device:token');
+  saveRecordFormDraft('initial-' + kind, {
+    currentStep: 2,
+    formData: { medicalBackground: { eyeglasses: true, gradeOS: '-1.75', gradeOD: 0 } },
+  });
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const panels = () => Array.from(container.querySelectorAll('.visual-acuity-grade-panel'), panel => [
+    panel.getAttribute('aria-label'),
+    ...Array.from(panel.querySelectorAll('input'), input => input.value),
+  ]);
+  try {
+    sendGraphQLRequest.mockResolvedValue({ getUpdateTicket: null });
+    await act(async () => root.render(<Form isModal />));
+    const accordion = Array.from(container.querySelectorAll('button')).find(button => button.textContent.trim() === 'Visual Acuity');
+    act(() => accordion.click());
+    const [glasses, contacts] = container.querySelectorAll('.visual-acuity-fields input[type="checkbox"]');
+    const glassesPanel = ['Eyeglasses Grade', '-1.75', '0'];
+    expect(panels()).toEqual([glassesPanel]);
+
+    act(() => contacts.click());
+    expect(panels()).toEqual([glassesPanel, ['Contact Lenses Grade', '', '']]);
+    const contactOS = container.querySelector('[aria-label="Contact Lenses Grade"] input');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(contactOS, '20/40');
+      contactOS.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    act(() => contacts.click());
+    expect(panels()).toEqual([glassesPanel]);
+    act(() => contacts.click());
+    act(() => glasses.click());
+    expect(panels()).toEqual([['Contact Lenses Grade', '20/40', '']]);
+    act(() => contacts.click());
+    expect(panels()).toEqual([]);
+    act(() => glasses.click());
+    expect(panels()).toEqual([glassesPanel]);
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    localStorage.clear();
+    sessionStorage.clear();
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+});
+
 it('restores a saved student draft after a page reload and asks for omitted uploads again', async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.setItem('patient_refreshToken', 'synthetic-student:device:token');

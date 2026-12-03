@@ -232,4 +232,31 @@ test.each([
   const result = await Mutation[method](null, { args: { input }, recordId: 12 }, { user: { id: 4, role: 'medical' }, res: {} });
   expect(db.query).toHaveBeenCalledWith(`UPDATE "${table}" SET "${Object.keys(input)[0]}" = $2 WHERE id = $1 RETURNING *;`, [12, Object.values(input)[0]]);
   expect(result).toMatchObject(stored);
+test.each([
+  [{ id: 7, role: 'patient' }, {}, 'Patient', 'Patient'],
+  [{ id: 8, role: 'medical' }, { userId: 7 }, 'Staff', 'Medical'],
+])('audits the patient account and keeps the ticket ID in details', async (user, args, actorType, changedBy) => {
+  db.getUserIdentity.mockResolvedValue('Student');
+  const client = { query: jest.fn().mockResolvedValue({ rows: [{}] }), release: jest.fn() };
+  db.connect.mockResolvedValue(client);
+  await Mutation._StudentProfile(null, { args: { ...args, input: { programId: 2 } }, recordId: 123 }, { user, res: {} });
+  expect(db.getUserIdentity).toHaveBeenCalledWith(7);
+  expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+    client, actorId: user.id, actorType, changedBy, targetId: 7,
+  }));
+  expect(JSON.parse(db.setSystemAuditLog.mock.lastCall[0].details).ticketId).toBe(123);
+});
+
+test.each([
+  ['SystemAuditLog_targetId_fkey', 'audit failure'],
+  ['VisualAcuityRecord_acuityId_fkey', 'Invalid acuityId: 40'],
+])('reports the correct visual acuity failure for %s', async (constraint, message) => {
+  anchor.VisualAcuity = jest.fn();
+  remove.VisualAcuityRecord = jest.fn();
+  const error = Object.assign(new Error('audit failure'), { code: '23503', constraint });
+  db.queryControlled = jest.fn().mockResolvedValue({ rows: [{}] });
+  if (constraint === 'SystemAuditLog_targetId_fkey') db.setSystemAuditLog.mockRejectedValueOnce(error);
+  else db.queryControlled.mockRejectedValueOnce(error);
+  const request = { recordId: 123, args: { input: { acuity: { acuityId: 40, left_eye: '0', right_eye: '0' } } } };
+  await expect(Mutation._VisualAcuityProfile(null, request, { user: { id: 7 }, res: {} })).rejects.toThrow(message);
 });

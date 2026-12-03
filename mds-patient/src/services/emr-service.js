@@ -891,42 +891,28 @@ const buildVisualAcuityPayload = (medicalBackground = {}) => {
   const eyeglasses = !!medicalBackground.eyeglasses;
   const contactLenses = !!medicalBackground.contactLenses;
 
-  const baseOD = normalizeVisualGrade(medicalBackground.gradeOD);
-  const baseOS = normalizeVisualGrade(medicalBackground.gradeOS);
-
-  const eyeglassesOD = normalizeVisualGrade(medicalBackground.gradeODEyeglasses) || (eyeglasses ? baseOD : '');
-  const eyeglassesOS = normalizeVisualGrade(medicalBackground.gradeOSEyeglasses) || (eyeglasses ? baseOS : '');
-  const contactOD = normalizeVisualGrade(medicalBackground.gradeODContactLenses) || (contactLenses && !eyeglasses ? baseOD : '');
-  const contactOS = normalizeVisualGrade(medicalBackground.gradeOSContactLenses) || (contactLenses && !eyeglasses ? baseOS : '');
-
-  const rightEye = eyeglasses
-    ? (eyeglassesOD || contactOD || baseOD || 'N/A')
-    : (contactOD || baseOD || 'N/A');
-  const leftEye = eyeglasses
-    ? (eyeglassesOS || contactOS || baseOS || 'N/A')
-    : (contactOS || baseOS || 'N/A');
-
   const metadata = {
     version: 2,
     eyeglasses,
     contactLenses,
     grades: {
       eyeglasses: {
-        od: eyeglassesOD,
-        os: eyeglassesOS,
+        od: eyeglasses ? normalizeVisualGrade(medicalBackground.gradeODEyeglasses) : '',
+        os: eyeglasses ? normalizeVisualGrade(medicalBackground.gradeOSEyeglasses) : '',
       },
       contactLenses: {
-        od: contactOD,
-        os: contactOS,
+        od: contactLenses ? normalizeVisualGrade(medicalBackground.gradeODContactLenses) : '',
+        os: contactLenses ? normalizeVisualGrade(medicalBackground.gradeOSContactLenses) : '',
       },
     },
   };
+  const primaryGrades = eyeglasses ? metadata.grades.eyeglasses : metadata.grades.contactLenses;
 
   return {
     notes: `Eyeglasses: ${eyeglasses ? 'Yes' : 'No'}, Contact Lenses: ${contactLenses ? 'Yes' : 'No'}`,
     acuityNotes: `${VISUAL_ACUITY_META_PREFIX}${JSON.stringify(metadata)}`,
-    leftEye,
-    rightEye,
+    leftEye: primaryGrades.os || 'N/A',
+    rightEye: primaryGrades.od || 'N/A',
   };
 };
 
@@ -1048,8 +1034,9 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
   // Visual Acuity Profile
   const hasVisualAcuity = formData.medicalBackground.eyeglasses || formData.medicalBackground.contactLenses;
   const visualAcuityPayload = buildVisualAcuityPayload(formData.medicalBackground);
-  // Use the first catalog entry for acuityId — falls back to null (acuity omitted) if catalog is empty
-  const visualAcuityId = visualAcuityCatalog[0]?.id ?? null;
+  const visualAcuityCode = formData.medicalBackground.eyeglasses ? 'GLASSES' : 'CONTACTS';
+  const visualAcuityId = visualAcuityCatalog.find(item => item.code === visualAcuityCode)?.id
+    ?? visualAcuityCatalog[0]?.id ?? null;
   inputs.visualAcuityProfile = {
     notes: hasVisualAcuity
       ? visualAcuityPayload.notes
@@ -1689,13 +1676,13 @@ export const mapRevisionDataToFormData = (profileData, emrData) => {
   const vaAcuityNotesStr = va.acuity?.notes || '';
   const vaMeta = parseVisualAcuityMetaNotes(vaAcuityNotesStr);
   const vaLegacyFlags = parseLegacyVisualAcuityFlags(`${vaNotesStr} ${vaAcuityNotesStr}`);
-  const vaFallbackOD = va.acuity?.right_eye || '';
-  const vaFallbackOS = va.acuity?.left_eye || '';
+  const vaFallbackOD = normalizeVisualGrade(va.acuity?.right_eye);
+  const vaFallbackOS = normalizeVisualGrade(va.acuity?.left_eye);
   const eyeglassesFromMeta = typeof vaMeta?.eyeglasses === 'boolean' ? vaMeta.eyeglasses : null;
   const contactLensesFromMeta = typeof vaMeta?.contactLenses === 'boolean' ? vaMeta.contactLenses : null;
   const hasAcuityValues = !!(vaFallbackOD || vaFallbackOS);
-  const resolvedEyeglasses = (eyeglassesFromMeta ?? vaLegacyFlags.eyeglasses) || hasAcuityValues;
   const resolvedContactLenses = contactLensesFromMeta ?? vaLegacyFlags.contactLenses;
+  const resolvedEyeglasses = eyeglassesFromMeta ?? (vaLegacyFlags.eyeglasses || (!resolvedContactLenses && hasAcuityValues));
   const eyeglassesGrades = vaMeta?.grades?.eyeglasses || {};
   const contactLensGrades = vaMeta?.grades?.contactLenses || {};
 
@@ -1731,12 +1718,10 @@ export const mapRevisionDataToFormData = (profileData, emrData) => {
     yearsVaping:               ls.yearsVaping ?? '',
     eyeglasses:                resolvedEyeglasses,
     contactLenses:             resolvedContactLenses,
-    gradeOD:                   vaFallbackOD,
-    gradeOS:                   vaFallbackOS,
-    gradeODEyeglasses:         normalizeVisualGrade(eyeglassesGrades.od) || (resolvedEyeglasses ? vaFallbackOD : ''),
-    gradeOSEyeglasses:         normalizeVisualGrade(eyeglassesGrades.os) || (resolvedEyeglasses ? vaFallbackOS : ''),
-    gradeODContactLenses:      normalizeVisualGrade(contactLensGrades.od) || (resolvedContactLenses ? vaFallbackOD : ''),
-    gradeOSContactLenses:      normalizeVisualGrade(contactLensGrades.os) || (resolvedContactLenses ? vaFallbackOS : ''),
+    gradeODEyeglasses:         resolvedEyeglasses ? normalizeVisualGrade(eyeglassesGrades.od ?? vaFallbackOD) : '',
+    gradeOSEyeglasses:         resolvedEyeglasses ? normalizeVisualGrade(eyeglassesGrades.os ?? vaFallbackOS) : '',
+    gradeODContactLenses:      resolvedContactLenses ? normalizeVisualGrade(contactLensGrades.od ?? (resolvedEyeglasses ? '' : vaFallbackOD)) : '',
+    gradeOSContactLenses:      resolvedContactLenses ? normalizeVisualGrade(contactLensGrades.os ?? (resolvedEyeglasses ? '' : vaFallbackOS)) : '',
     visualAcuityDate:          va.acuity?.recorded_at
                                  ? new Date(va.acuity.recorded_at).toISOString().split('T')[0]
                                  : '',
