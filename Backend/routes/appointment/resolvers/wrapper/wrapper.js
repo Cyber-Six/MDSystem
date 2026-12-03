@@ -902,10 +902,7 @@ const Mutation = {
         changedBy: "Medical",
       });
 
-      await client.query('COMMIT');
-
-      // Resolve approver name (outside transaction)
-      const staffResult = await db.query(
+      const staffResult = await client.query(
         `SELECT CONCAT(first_name, ' ', last_name) AS name FROM "UsersPersonal" WHERE id = $1 LIMIT 1;`,
         [user.id]
       );
@@ -913,6 +910,7 @@ const Mutation = {
       const row = updateResult.rows[0];
       row.approvedBy = staffResult.rows[0]?.name || String(user.id);
 
+      await client.query('COMMIT');
       return { ...row, requirements: [] };
     } catch (err) {
       await client.query('ROLLBACK');

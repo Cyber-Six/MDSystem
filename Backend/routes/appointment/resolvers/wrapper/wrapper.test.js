@@ -150,6 +150,22 @@ test.each([false, true])('booking uses transactional requirement rows and keeps 
   expect(input.requirements[0].filename).toBe('staged');
 });
 
+test('staff approval rolls back if the approver lookup fails', async () => {
+  const client = {
+    query: jest.fn()
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ rows: [{ status: 'Pending' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 9, patientId: 2 }] })
+      .mockRejectedValueOnce(new Error('read failed')),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValueOnce(client);
+  await expect(Mutation._respondAppointment(null, { slotId: 9, status: 'Scheduled' }, { user: { id: 4 }, res: {} })).rejects.toThrow('read failed');
+  expect(client.query).not.toHaveBeenCalledWith('COMMIT');
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(db.query).not.toHaveBeenCalled();
+});
+
 test('returns actual occupancy if a booking creates the date during an availability lookup', async () => {
   const schedule = { id: 8, morningAllowed: 1 };
   db.query.mockResolvedValueOnce({ rowCount: 0, rows: [] })
