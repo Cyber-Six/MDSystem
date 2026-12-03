@@ -188,34 +188,21 @@ const Query = {
 
     const { morningAllowed, afternoonAllowed } = schedulerResult.rows[0];
 
-    // Step 3: Insert new schedule with defaults (WHERE NOT EXISTS guards against race conditions)
     const newScheduleResult = await db.query(
       `INSERT INTO "ScheduleDateEntity" ("slotId", "scheduledDate", "morningAllowed", "afternoonAllowed")
-       SELECT $1, $2, $3, $4
-       WHERE NOT EXISTS (
-         SELECT 1 FROM "ScheduleDateEntity"
-         WHERE "slotId" = $1 AND "scheduledDate" = $2
-       )
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT ("slotId", "scheduledDate") DO NOTHING
        RETURNING *;`,
       [schedulerId, date, morningAllowed, afternoonAllowed]
     );
 
-    // If insert returned nothing, another request created it first — fetch it
-    const newSchedule = newScheduleResult.rowCount > 0
-      ? newScheduleResult.rows[0]
-      : (await db.query(
-          `SELECT * FROM "ScheduleDateEntity" WHERE "slotId" = $1 AND "scheduledDate" = $2;`,
-          [schedulerId, date]
-        )).rows[0];
+    const schedule = newScheduleResult.rows[0] ?? (await db.query(
+      `SELECT * FROM "ScheduleDateEntity" WHERE "slotId" = $1 AND "scheduledDate" = $2;`,
+      [schedulerId, date]
+    )).rows[0];
+    const counts = await getAppointmentCounts(schedulerId, date);
+    return { ...schedule, ...counts };
 
-    // Step 4: Return with zero counts for a fresh schedule
-    return {
-      ...newSchedule,
-      morningRegistered: 0,
-      afternoonRegistered: 0,
-      morningPending: 0,
-      afternoonPending: 0
-    };
   },
 
   _listAllAppointmentRequirements: async (_, { schedulerId, offset, limit, isActive }, { user, res }) => {
@@ -494,7 +481,8 @@ const Query = {
              SELECT 1 FROM "ScheduleDateEntity" sde
              WHERE sde."slotId" = scd."slotScheduleId"
                AND sde."scheduledDate" = scd."scheduledDate"
-           );`,
+           )
+         ON CONFLICT ("slotId", "scheduledDate") DO NOTHING;`,
         [schedulerId, morningAllowed, afternoonAllowed, startDate, endDate]
       );
 

@@ -149,3 +149,16 @@ test.each([false, true])('booking uses transactional requirement rows and keeps 
   expect(db.query).toHaveBeenCalledTimes(1);
   expect(input.requirements[0].filename).toBe('staged');
 });
+
+test('returns actual occupancy if a booking creates the date during an availability lookup', async () => {
+  const schedule = { id: 8, morningAllowed: 1 };
+  db.query.mockResolvedValueOnce({ rowCount: 0, rows: [] })
+    .mockResolvedValueOnce({ rowCount: 1, rows: [{ morningAllowed: 1, afternoonAllowed: 1 }] })
+    .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+    .mockResolvedValueOnce({ rowCount: 1, rows: [schedule] });
+  helper.getAppointmentCounts.mockResolvedValueOnce({ morningPending: 1 });
+  await expect(Query._listAppointmentSchedule(null,
+    { schedulerId: 2, date: '2026-12-05', skipTimeframe: true },
+    { user: { id: 9 }, res: {} })).resolves.toEqual({ ...schedule, morningPending: 1 });
+  expect(db.query.mock.calls[2][0]).toContain('ON CONFLICT');
+});
