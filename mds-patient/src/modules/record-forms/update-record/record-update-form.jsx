@@ -9,6 +9,8 @@ import MedicalHistoryStep from './medical-history-step';
 import DentalHistoryStep from './dental-history-step';
 import ReviewStep from './review-step';
 import RecordChoicePage from './record-choice-page';
+import ToothIcon from './tooth-icon';
+import { HeartPulse, Layers } from 'lucide-react';
 import { submitUpdateRecord, getUpdateTicketStatus, fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill } from './update-record-service';
 import { axiosRequest } from '../../../packages-core-adapter';
 import { sendGraphQLRequest } from '../../../utils/graphql-client';
@@ -783,7 +785,7 @@ const RecordUpdateForm = ({
   };
 
   return (
-    <div ref={formRef} className="record-form-ui">
+    <div ref={formRef} className="record-form-ui record-update-ui">
       {/* Success Modal */}
       {showSuccessModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
@@ -883,57 +885,57 @@ const RecordUpdateForm = ({
           revisionLoading={isLoadingRevisionPrefill}
         />
       ) : (
-        <div className="max-w-5xl mx-auto px-4">
+        <div>
           {isInactiveMode && (
-            <div className="mb-4 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3">
-              <p className="text-sm font-semibold text-yellow-800">Inactive Account Recovery Mode</p>
-              <p className="text-xs text-yellow-700 mt-1">
+            <div className="mb-4 rounded-2xl border border-solid border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-700/60 dark:bg-amber-950/40">
+              <p className="m-0 text-sm font-bold text-amber-900 dark:text-amber-200">Inactive Account Recovery Mode</p>
+              <p className="m-0 mt-1 text-xs text-amber-800 dark:text-amber-300">
                 Complete your school information, emergency contacts, and medical and dental updates for staff re-checking and approval.
               </p>
             </div>
           )}
-          {/* Header Section */}
-          <div className="record-form-header sticky top-0 z-30 rounded-2xl mb-5 pb-2">
-            <div className="px-4 py-3 sm:px-6 flex flex-wrap items-center justify-between gap-2">
-              <div className="p-2 bg-primary-100 dark:bg-primary-800 rounded-xl">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
+          {/* Header: sticks under the top bar; the page-coloured backing hides content scrolling behind its corners */}
+          <div className="sticky top-0 z-30 -mt-6 bg-stone-100 pb-3 pt-4 dark:bg-neutral-800 sm:pb-4">
+            <div className="record-form-header rounded-2xl">
+              <div className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl shadow-sm md:bg-white md:dark:bg-white ${effectiveRecordType === 'medical' ? 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400 md:dark:text-blue-600' : effectiveRecordType === 'dental' ? 'bg-green-50 text-green-600 dark:bg-green-500/15 dark:text-green-400 md:dark:text-green-600' : 'bg-purple-50 text-purple-600 dark:bg-purple-500/15 dark:text-purple-400 md:dark:text-purple-600'}`}>
+                  {effectiveRecordType === 'medical' ? <HeartPulse className="h-5 w-5" /> : effectiveRecordType === 'dental' ? <ToothIcon className="h-5 w-5" /> : <Layers className="h-5 w-5" />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h1 className="m-0 truncate text-base font-bold leading-tight sm:text-xl">
+                    <span className="hidden sm:inline">Update </span>{effectiveRecordType === 'medical' ? 'Medical Record' : effectiveRecordType === 'dental' ? 'Dental Record' : 'Medical & Dental Record'}
+                  </h1>
+                  <p className="m-0 hidden text-sm sm:block">
+                    Keep your health information up-to-date
+                  </p>
+                </div>
+                {effectiveRecordType && !forceRecordType && !hideRecordChoice && (
+                  <button
+                    type="button"
+                    onClick={handleChangeType}
+                    className="shrink-0 cursor-pointer rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 md:bg-white/80 md:text-neutral-800 md:hover:bg-white md:dark:bg-white/80 md:dark:text-neutral-800 md:dark:hover:bg-white"
+                  >
+                    Cancel
+                  </button>
+                )}
               </div>
-              <div className="flex-1">
-                <h1 className="text-lg sm:text-xl font-bold" style={{ margin: 0 }}>
-                  Update {effectiveRecordType === 'medical' ? 'Medical Record' : effectiveRecordType === 'dental' ? 'Dental Record' : 'Medical & Dental Record'}
-                </h1>
-                <p className="text-sm" style={{ margin: 0 }}>
-                  Keep your health information up-to-date
-                </p>
-              </div>
-              {effectiveRecordType && !forceRecordType && !hideRecordChoice && (
-                <button
-                  type="button"
-                  onClick={handleChangeType}
-                  className="min-h-11 text-sm font-semibold border border-primary-700/20 bg-primary-50 dark:border-primary-400/30 dark:bg-primary-900 px-3 py-2 rounded-lg hover:bg-primary-100 dark:hover:bg-primary-800 transition-colors"
-                >
-                  Cancel
-                </button>
+              <ProgressStepper currentStep={safeCurrentStep} steps={steps} scrollContainerRef={formRef} compact />
+              {revisionStatus?.status === 'Revision' && revisionStatus?.notes && (
+                <div className="mx-4 mb-3 flex items-start gap-3 rounded-xl bg-white/80 px-3 py-2 sm:mx-5">
+                  <svg className="mt-0.5 h-4 w-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+                  </svg>
+                  <div className="min-w-0">
+                    <p className="m-0 text-xs font-bold uppercase tracking-wide">Staff Feedback</p>
+                    <p className="m-0 mt-1 max-h-28 overflow-y-auto whitespace-pre-wrap break-words text-sm">{revisionStatus.notes}</p>
+                  </div>
+                </div>
               )}
             </div>
-            <ProgressStepper currentStep={safeCurrentStep} steps={steps} scrollContainerRef={formRef} compact />
-            {revisionStatus?.status === 'Revision' && revisionStatus?.notes && (
-              <div className="mx-4 sm:mx-6 mb-2 px-3 py-2 border border-primary-200 bg-primary-50 dark:border-primary-700 dark:bg-neutral-800 rounded-xl flex items-start gap-3">
-                <svg className="w-4 h-4 text-secondary-800 dark:text-primary-300 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
-                </svg>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-secondary-900 dark:text-primary-200 uppercase tracking-wide">Staff Feedback</p>
-                  <p className="text-sm text-secondary-800 dark:text-neutral-200 mt-1 whitespace-pre-wrap break-words max-h-28 overflow-y-auto">{revisionStatus.notes}</p>
-                </div>
-              </div>
-            )}
           </div>
 
           {draftRestored && (
-            <p role="status" className="-mt-3 mb-4 text-sm text-secondary-600 dark:text-neutral-300">
+            <p role="status" className="m-0 mb-4 rounded-xl bg-primary-50 px-4 py-2.5 text-sm text-secondary-700 dark:bg-primary-500/10 dark:text-neutral-200">
               <strong className="text-primary-700 dark:text-primary-300">Saved draft restored.</strong> Your entries were recovered from this browser tab.
               {needsPhotoReupload && <span className="block mt-1">Please upload dental photos again if you had added them before refreshing.</span>}
             </p>
@@ -945,15 +947,15 @@ const RecordUpdateForm = ({
           </div>
 
           {/* Navigation Buttons */}
-          <div className="record-form-footer sticky bottom-0 z-10 bg-white dark:bg-neutral-900 rounded-2xl px-4 sm:px-6 py-3 shadow-sm border border-neutral-200 dark:border-neutral-700">
-            <div className="flex justify-between items-center">
+          <div className="record-form-footer sticky bottom-0 z-10 -mb-6 bg-stone-100 pt-3 dark:bg-neutral-800">
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-solid border-neutral-200 bg-white px-3 py-2.5 shadow-sm dark:border-neutral-700 dark:bg-neutral-900 sm:px-4">
               <button
                 onClick={backButtonState.action === 'cancel-to-choice' ? handleCancelToChoice : handleBack}
                 disabled={backButtonState.disabled}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium transition-all duration-200 ${
+                className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition-colors ${
                   backButtonState.disabled
-                    ? 'bg-neutral-100 dark:bg-neutral-700 text-neutral-400 dark:text-neutral-500 cursor-not-allowed'
-                    : 'bg-neutral-100 dark:bg-neutral-700 text-secondary-700 dark:text-neutral-200 hover:bg-neutral-200 dark:hover:bg-neutral-600 hover:text-secondary-800 dark:hover:text-white'
+                    ? 'cursor-not-allowed bg-neutral-100 text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500'
+                    : 'cursor-pointer bg-neutral-100 text-secondary-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700'
                 }`}
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -971,7 +973,7 @@ const RecordUpdateForm = ({
                   <span>Submitting your update…</span>
                 </span>
               ) : (
-                <span className="text-sm text-neutral-500 dark:text-neutral-400">
+                <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 sm:text-sm">
                   Step {steps.length > 0 ? safeCurrentStep + 1 : 0} of {steps.length}
                 </span>
               )}
@@ -979,13 +981,11 @@ const RecordUpdateForm = ({
               <button
                 onClick={safeCurrentStep === steps.length - 1 ? handleSubmit : handleNext}
                 disabled={waitingForProfile || isSubmitting || isStepTransitioning || (safeCurrentStep === steps.length - 1 && reviewHasUnresolvedChoices)}
-                className="flex items-center gap-2 px-6 py-2.5 bg-primary-500 hover:bg-primary-600 text-white font-semibold rounded-lg 
-                         transition-all duration-200
-                         disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-primary-500 px-5 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isSubmitting ? (
                   <>
-                    <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <svg className="animate-spin h-5 w-5 text-neutral-800" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                     </svg>

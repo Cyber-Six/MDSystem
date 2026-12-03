@@ -7,7 +7,7 @@ export const Input = ({ id, label, required, error, reserveErrorSpace = false, c
   return (
     <div className="mb-2">
       {label && (
-        <label htmlFor={controlId} className="block text-xs font-medium text-secondary-700 dark:text-primary-500 mb-1">
+        <label htmlFor={controlId} className="block text-xs font-medium text-secondary-700 dark:text-neutral-300 mb-1">
           {label}
           {required && <span className="text-error-500 ml-1">*</span>}
         </label>
@@ -26,7 +26,7 @@ export const Input = ({ id, label, required, error, reserveErrorSpace = false, c
         {...props}
       />
       {(error || reserveErrorSpace) && (
-        <p className={`mt-0.5 min-h-4 text-xs text-error-600 ${error ? '' : 'invisible'}`}>{error || ' '}</p>
+        <p className={`m-0 mt-0.5 min-h-4 text-xs text-error-600 ${error ? '' : 'invisible'}`}>{error || ' '}</p>
       )}
     </div>
   );
@@ -38,7 +38,7 @@ export const Select = ({ id, label, required, error, options, className = '', ..
   return (
     <div className="mb-2">
       {label && (
-        <label htmlFor={controlId} className="block text-xs font-medium text-secondary-700 dark:text-primary-500 mb-1">
+        <label htmlFor={controlId} className="block text-xs font-medium text-secondary-700 dark:text-neutral-300 mb-1">
           {label}
           {required && <span className="text-error-500 ml-1">*</span>}
         </label>
@@ -62,7 +62,7 @@ export const Select = ({ id, label, required, error, options, className = '', ..
           </option>
         ))}
       </select>
-      {error && <p className="mt-0.5 text-xs text-error-600">{error}</p>}
+      {error && <p className="m-0 mt-0.5 text-xs text-error-600">{error}</p>}
     </div>
   );
 };
@@ -77,8 +77,8 @@ export const Checkbox = ({ label, checked, onChange, ...props }) => (
         onChange={onChange}
         {...props} 
       />
-      <div className="w-5 h-5 border-2 border-neutral-300 dark:border-neutral-600 rounded 
-                     peer-checked:bg-primary-500 peer-checked:border-primary-500
+      <div className="w-5 h-5 border-2 border-solid border-neutral-300 bg-white dark:border-neutral-500 dark:bg-neutral-800 rounded-md
+                     peer-checked:bg-primary-500 dark:peer-checked:bg-primary-500 dark:peer-checked:border-primary-500 peer-checked:border-primary-500
                      transition-all duration-200
                      group-hover:border-primary-400 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500">
       </div>
@@ -92,7 +92,7 @@ export const Checkbox = ({ label, checked, onChange, ...props }) => (
       </svg>
     </div>
     {label && (
-      <span className="ml-2.5 text-sm text-secondary-700 dark:text-neutral-300 group-hover:text-secondary-900 dark:group-hover:text-white">
+      <span className="ml-2.5 text-sm text-secondary-800 dark:text-neutral-200 group-hover:text-secondary-900 dark:group-hover:text-white">
         {label}
       </span>
     )}
@@ -102,7 +102,7 @@ export const Checkbox = ({ label, checked, onChange, ...props }) => (
 export const Textarea = ({ label, required, error, className = '', ...props }) => (
   <div className="mb-4">
     {label && (
-      <label className="block text-sm font-medium text-secondary-700 dark:text-primary-500 mb-1.5">
+      <label className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-1.5">
         {label}
         {required && <span className="text-error-500 ml-1">*</span>}
       </label>
@@ -120,7 +120,7 @@ export const Textarea = ({ label, required, error, className = '', ...props }) =
                  ${className}`}
       {...props}
     />
-    {error && <p className="mt-1.5 text-sm text-error-600">{error}</p>}
+    {error && <p className="m-0 mt-1.5 text-sm text-error-600">{error}</p>}
   </div>
 );
 
@@ -157,39 +157,57 @@ export const AccordionSection = ({
   onToggle,
   children
 }) => (
-  <div className={`border-2 rounded-xl overflow-hidden transition-colors duration-300
-                  ${isOpen 
-                    ? 'border-primary-500 dark:border-primary-500' 
-                    : 'border-neutral-200 dark:border-neutral-700 hover:border-primary-300 dark:hover:border-primary-500/50'}`}>
+  <div className={`overflow-hidden rounded-xl border border-solid transition-colors duration-200
+                  ${isOpen
+                    ? 'border-primary-400 dark:border-primary-500/70'
+                    : 'border-neutral-200 hover:border-primary-300 dark:border-neutral-700 dark:hover:border-primary-500/50'}`}>
     <button
       type="button"
       aria-expanded={isOpen}
       data-record-accordion={id}
       onClick={() => onToggle(id)}
-      className={`w-full min-h-13 flex items-center justify-between px-5 py-4 text-left
-                 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-inset
-                 ${isOpen 
-                   ? 'bg-primary-50 dark:bg-primary-500/10' 
-                   : 'bg-neutral-50 dark:bg-neutral-800 hover:bg-primary-50/50 dark:hover:bg-primary-500/5'}`}
+      className={`flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors duration-200
+                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500
+                 ${isOpen
+                   ? 'bg-primary-50 dark:bg-primary-500/10'
+                   : 'bg-white hover:bg-neutral-50 dark:bg-neutral-900 dark:hover:bg-neutral-800'}`}
     >
-      <div className="flex items-center gap-3">
-        <span aria-hidden="true" className="w-5 h-5 flex items-center justify-center flex-shrink-0">{icon}</span>
-        <span className="font-heading font-semibold text-secondary-800 dark:text-white">{title}</span>
-      </div>
-      <svg 
-        className={`w-5 h-5 text-primary-600 dark:text-primary-500 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`}
-        fill="none" 
-        stroke="currentColor" 
+      {/* Icons take the chip colour so every section looks the same */}
+      <span aria-hidden="true" className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-colors [&>svg]:h-4 [&>svg]:w-4 [&>svg]:text-current
+                  ${isOpen ? 'bg-primary-500 text-white' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-300'}`}>
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1 text-sm font-semibold text-neutral-800 dark:text-neutral-100 sm:text-base">{title}</span>
+      <svg
+        aria-hidden="true"
+        className={`h-5 w-5 shrink-0 transition-transform duration-300 ${isOpen ? 'rotate-180 text-primary-700 dark:text-primary-400' : 'text-neutral-400'}`}
+        fill="none"
+        stroke="currentColor"
         viewBox="0 0 24 24"
       >
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
       </svg>
     </button>
     <RecordDisclosure open={isOpen}>
-      <div className="p-5 bg-white dark:bg-neutral-900">
+      <div className="border-t border-solid border-neutral-100 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900 sm:p-5">
         {children}
       </div>
     </RecordDisclosure>
+  </div>
+);
+
+// Title of a step section: solid icon tile + bold title (same look as the choice page)
+const headerTones = {
+  primary: 'bg-primary-500 text-white',
+  red: 'bg-red-500 text-white',
+  blue: 'bg-blue-600 text-white',
+  green: 'bg-green-600 text-white',
+};
+
+export const StepSectionHeader = ({ icon, title, tone = 'primary' }) => (
+  <div className="mb-4 flex items-center gap-3">
+    <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl shadow-sm [&>svg]:h-5 [&>svg]:w-5 ${headerTones[tone]}`}>{icon}</span>
+    <h3 className="m-0 text-lg font-bold leading-tight text-neutral-800 dark:text-neutral-100 sm:text-xl">{title}</h3>
   </div>
 );
 
@@ -230,10 +248,10 @@ export const RadioButton = ({ label, name, value, checked, onChange, ...props })
         {...props}
       />
       <div className="w-4 h-4 rounded-full border-2 border-neutral-400 dark:border-neutral-500 bg-white dark:bg-neutral-800
-                     peer-checked:border-primary-500 transition-all duration-200
+                     peer-checked:border-primary-500 peer-checked:bg-primary-500 dark:peer-checked:border-primary-500 dark:peer-checked:bg-primary-500 transition-all duration-200
                      group-hover:border-primary-400 dark:group-hover:border-primary-400
                      peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500" />
-      <div className="absolute top-1 left-1 w-2 h-2 rounded-full bg-primary-500 opacity-0 peer-checked:opacity-100 transition-opacity" />
+      <div className="absolute top-1 left-1 w-2 h-2 rounded-full bg-white opacity-0 peer-checked:opacity-100 transition-opacity" />
     </div>
     {label && (
       <span className="text-sm text-secondary-700 dark:text-neutral-300 group-hover:text-secondary-900 dark:group-hover:text-white">
