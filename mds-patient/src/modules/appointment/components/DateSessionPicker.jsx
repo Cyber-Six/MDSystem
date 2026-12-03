@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { Spinner, BackButton } from './shared';
+import { CalendarDays, ChevronLeft, ChevronRight, Moon, Sun } from 'lucide-react';
+import { Spinner, BackButton, NextButton, STEP_CARD, StepNav, StepTitle } from './shared';
 import { SESSION } from '../patient-appointment-service';
 
 const MS_PER_DAY = 86400000;
@@ -169,9 +170,9 @@ const DateSessionPicker = ({
   };
 
   const cellStyle = {
-    available:   'bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/30 cursor-pointer',
-    partial:     'bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/30 cursor-pointer',
-    full:        'bg-red-50 dark:bg-red-900/20 text-red-400 dark:text-red-500',
+    available:   'bg-green-50 text-green-800 hover:bg-green-100 dark:bg-green-900/25 dark:text-green-300 dark:hover:bg-green-900/40',
+    partial:     'bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-900/25 dark:text-amber-300 dark:hover:bg-amber-900/40',
+    full:        'bg-red-50 text-red-400 dark:bg-red-900/20 dark:text-red-400',
     unavailable: 'text-neutral-300 dark:text-neutral-600',
   };
 
@@ -181,42 +182,52 @@ const DateSessionPicker = ({
     full: 'bg-red-500',
   };
 
+  const sessions = [
+    { id: SESSION.MORNING, label: 'Morning', time: '7:30 AM — 11:30 AM', remaining: morningRemaining, Icon: Sun, iconBox: 'bg-amber-500' },
+    { id: SESSION.AFTERNOON, label: 'Afternoon', time: '1:00 PM — 4:00 PM', remaining: afternoonRemaining, Icon: Moon, iconBox: 'bg-blue-600' },
+  ];
+
   return (
-    <div className="bg-white dark:bg-neutral-900 rounded-lg shadow-lg p-6">
-      <h2 className="text-xl font-semibold text-neutral-900 dark:text-white mb-2">Select Date &amp; Session</h2>
-      <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-1">{scheduler.label} — {scheduler.location}</p>
-      <p className="text-xs text-neutral-400 dark:text-neutral-500 mb-6">
-        Available days: {scheduler.schedulePerWeek?.join(', ')} | Bookings up to {schedulingDays} day{schedulingDays !== 1 ? 's' : ''} ahead
+    <section className={STEP_CARD}>
+      <StepTitle
+        icon={CalendarDays}
+        title="Select Date & Session"
+        subtitle={`${scheduler.label} — ${scheduler.location}`}
+      />
+      <p className="m-0 mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-neutral-100 px-3 py-2 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+        <span><span className="font-semibold text-neutral-800 dark:text-neutral-100">Available days:</span> {scheduler.schedulePerWeek?.join(', ')}</span>
+        <span aria-hidden="true" className="hidden sm:inline">·</span>
+        <span>Bookings up to {schedulingDays} day{schedulingDays !== 1 ? 's' : ''} ahead</span>
       </p>
 
       {/* Calendar */}
-      <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 mb-6">
-        <div className="p-4 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
+      <div className="mb-5 overflow-hidden rounded-xl border border-solid border-neutral-200 dark:border-neutral-700">
+        <div className="flex items-center justify-between bg-neutral-50 px-3 py-2.5 dark:bg-neutral-800/60">
           {spansNextMonth ? (
-            <button onClick={handlePrevMonth} disabled={!canGoPrev} className="p-2 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
-              <svg className="w-5 h-5 text-neutral-600 dark:text-neutral-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+            <button type="button" aria-label="Previous month" onClick={handlePrevMonth} disabled={!canGoPrev} className="grid h-9 w-9 cursor-pointer place-items-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-700">
+              <ChevronLeft className="h-5 w-5" />
             </button>
-          ) : <span />}
-          <h3 className="text-base font-semibold text-neutral-800 dark:text-white" style={{ margin: 0 }}>
+          ) : <span className="h-9 w-9" />}
+          <h3 className="m-0 text-base font-bold text-neutral-800 dark:text-neutral-100">
             {MONTH_NAMES[viewMonth]} {viewYear}
           </h3>
           {spansNextMonth ? (
-            <button onClick={handleNextMonth} disabled={!canGoNext} className="p-2 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
-              <svg className="w-5 h-5 text-neutral-600 dark:text-neutral-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <button type="button" aria-label="Next month" onClick={handleNextMonth} disabled={!canGoNext} className="grid h-9 w-9 cursor-pointer place-items-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-700">
+              <ChevronRight className="h-5 w-5" />
             </button>
-          ) : <span />}
+          ) : <span className="h-9 w-9" />}
         </div>
-        <div className="grid grid-cols-7 border-b border-neutral-200 dark:border-neutral-700">
+        <div className="grid grid-cols-7 border-y border-solid border-neutral-200 dark:border-neutral-700">
           {DAY_LABELS.map((label) => (
-            <div key={label} className="text-center py-3 text-xs font-semibold text-neutral-500 dark:text-neutral-400">{label}</div>
+            <div key={label} className="py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">{label}</div>
           ))}
         </div>
-        <div className="grid grid-cols-7">
+        <div className="grid grid-cols-7 gap-1 p-1 sm:gap-1.5 sm:p-2">
           {calendarCells.map((cell, idx) => {
             if (cell.isOtherMonth) {
               return (
-                <div key={`buf-${idx}`} className="p-2 min-h-[64px] border-b border-r border-neutral-100 dark:border-neutral-700/50 flex items-center justify-center">
-                  <span className="text-xs text-neutral-300 dark:text-neutral-600">{cell.day}</span>
+                <div key={`buf-${idx}`} className="flex min-h-[44px] items-center justify-center sm:min-h-[60px]">
+                  <span className="text-xs text-neutral-300 dark:text-neutral-700">{cell.day}</span>
                 </div>
               );
             }
@@ -227,123 +238,107 @@ const DateSessionPicker = ({
             return (
               <div
                 key={cell.dateStr}
+                role={isClickable ? 'button' : undefined}
+                tabIndex={isClickable ? 0 : undefined}
+                aria-pressed={isClickable ? isSelected : undefined}
+                aria-label={isClickable ? `${MONTH_NAMES[viewMonth]} ${cell.day}, ${status === 'partial' ? 'filling up' : 'open'}` : undefined}
                 onClick={() => isClickable && handleDayClick(cell.dateStr)}
-                className={`p-2 min-h-[64px] border-b border-r border-neutral-100 dark:border-neutral-700/50 transition-all relative flex flex-col items-center justify-center ${status === 'full' ? 'cursor-not-allowed' : 'cursor-pointer'}
-                  ${isSelected
-                    ? 'ring-2 ring-primary-500 ring-inset bg-primary-50 dark:bg-primary-900/20'
-                    : cellStyle[status] || cellStyle.unavailable}`}
+                onKeyDown={(e) => { if (isClickable && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); handleDayClick(cell.dateStr); } }}
+                className={`relative flex min-h-[44px] flex-col items-center justify-center rounded-lg transition-colors sm:min-h-[60px]
+                  ${status === 'full' ? 'cursor-not-allowed' : isClickable ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500' : ''}
+                  ${isSelected ? 'bg-primary-500 text-white shadow-sm' : cellStyle[status] || cellStyle.unavailable}`}
               >
-                <span className={`text-sm font-semibold
-                  ${isSelected ? 'text-primary-700 dark:text-primary-400' : ''}
-                  ${isToday && !isSelected ? 'text-primary-600 dark:text-primary-300 font-bold' : ''}`}>
+                <span className={`text-sm font-semibold ${isToday && !isSelected ? 'underline decoration-primary-500 decoration-2 underline-offset-4' : ''}`}>
                   {cell.day}
-                  {isToday && <span className="ml-0.5 text-[8px] align-super">●</span>}
                 </span>
-                {status === 'available' && selectedDate !== cell.dateStr && (
-                  <p className="text-[8px] text-green-600 dark:text-green-400 leading-tight mt-0.5">Open</p>
+                {!isSelected && status === 'available' && (
+                  <span className="mt-0.5 hidden text-[9px] font-medium leading-tight text-green-700 dark:text-green-400 sm:block">Open</span>
                 )}
-                {status === 'partial' && selectedDate !== cell.dateStr && (
-                  <p className="text-[8px] text-amber-600 dark:text-amber-400 leading-tight mt-0.5">Filling up</p>
+                {!isSelected && status === 'partial' && (
+                  <span className="mt-0.5 hidden text-[9px] font-medium leading-tight text-amber-700 dark:text-amber-400 sm:block">Filling up</span>
                 )}
                 {status === 'full' && (
-                  <p className="text-[8px] text-red-500 dark:text-red-400 leading-tight mt-0.5 font-medium">Full</p>
+                  <span className="mt-0.5 hidden text-[9px] font-semibold leading-tight text-red-500 dark:text-red-400 sm:block">Full</span>
                 )}
-                {dotColor[status] && (
-                  <span className={`absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full ${dotColor[status]}`} />
+                {isSelected && <span className="mt-0.5 hidden text-[9px] font-semibold leading-tight sm:block">Selected</span>}
+                {!isSelected && dotColor[status] && (
+                  <span aria-hidden="true" className={`absolute right-1 top-1 h-1.5 w-1.5 rounded-full ${dotColor[status]}`} />
                 )}
               </div>
             );
           })}
         </div>
-        <div className="p-3 border-t border-neutral-200 dark:border-neutral-700 flex flex-wrap gap-4">
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-solid border-neutral-200 px-3 py-2.5 dark:border-neutral-700">
           {[
             { color: 'bg-green-500', label: 'Available' },
             { color: 'bg-amber-500', label: 'Filling up' },
             { color: 'bg-red-500', label: 'Full' },
+            { color: 'bg-primary-500', label: 'Selected' },
             { color: 'bg-neutral-300 dark:bg-neutral-600', label: 'Unavailable' },
           ].map(({ color, label }) => (
-            <div key={label} className="flex items-center gap-2">
-              <span className={`w-2.5 h-2.5 rounded-full ${color}`} />
-              <span className="text-xs text-neutral-500 dark:text-neutral-400">{label}</span>
-            </div>
+            <span key={label} className="flex items-center gap-1.5">
+              <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${color}`} />
+              <span className="text-xs text-neutral-600 dark:text-neutral-400">{label}</span>
+            </span>
           ))}
         </div>
       </div>
 
       {/* Loading */}
       {loadingAvailability && (
-        <div className="flex items-center space-x-2 mb-4">
-          <Spinner />
-          <span className="text-sm text-neutral-500">Checking availability...</span>
+        <div className="mb-4 flex items-center gap-2 text-neutral-500 dark:text-neutral-400">
+          <Spinner className="h-4 w-4" />
+          <span className="text-sm">Checking availability...</span>
         </div>
       )}
 
-      {/* ── Session picker — only this part was changed ── */}
+      {/* Sessions */}
       {availability && selectedDate && isDateAllowed(selectedDate) && getDayStatus(selectedDate) !== 'unavailable' && (
-        <div className="mb-6">
-          <p className="text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-3">
-            Select session for <span className="font-semibold text-neutral-900 dark:text-white">{selectedDate}</span>
+        <div>
+          <p className="m-0 mb-2.5 text-sm font-medium text-neutral-700 dark:text-neutral-300">
+            Select session for <span className="font-bold text-neutral-800 dark:text-neutral-100">{selectedDate}</span>
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-
-            {/* Morning */}
-            <div
-              onClick={() => morningRemaining > 0 && onSessionSelect(SESSION.MORNING)}
-              className={`cursor-pointer bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-6 flex flex-col gap-3 transition-all duration-200
-                ${morningRemaining <= 0 ? 'opacity-50 cursor-not-allowed' : 'hover:border-yellow-400 dark:hover:border-yellow-500 hover:shadow-lg'}
-                ${selectedSession === SESSION.MORNING ? 'border-primary-500 dark:border-primary-400 bg-primary-50 dark:bg-primary-900/20' : ''}`}
-            >
-              <div className="flex items-center gap-4">
-                <div className="w-11 h-11 rounded-md bg-warning-100 dark:bg-warning-900/30 flex items-center justify-center shrink-0">
-                  <svg className="w-5 h-5 text-warning-600 dark:text-warning-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m8.66-13l-.87.5M4.21 17.5l-.87.5M20.66 17.5l-.87-.5M4.21 6.5l-.87-.5M21 12h-1M4 12H3m15.36-6.36l-.7.7M6.34 17.66l-.7.7M17.66 17.66l-.7-.7M6.34 6.34l-.7-.7" />
-                  </svg>
-                </div>
-                <p className={`text-lg font-bold leading-none m-0 transition-colors duration-200 ${morningRemaining > 0 ? 'hover:text-yellow-500' : ''} text-secondary-800 dark:text-white`}>Morning</p>
-              </div>
-              <p className="text-xs text-secondary-500 dark:text-neutral-400 uppercase tracking-wider m-0">7:30 AM — 11:30 AM</p>
-              <p className={`text-sm font-semibold m-0 ${morningRemaining <= 0 ? 'text-red-500' : 'text-green-600 dark:text-green-400'}`}>
-                {morningRemaining <= 0 ? 'Full' : `${morningRemaining} slot${morningRemaining !== 1 ? 's' : ''} remaining`}
-              </p>
-            </div>
-
-            {/* Afternoon */}
-            <div
-              onClick={() => afternoonRemaining > 0 && onSessionSelect(SESSION.AFTERNOON)}
-              className={`cursor-pointer bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-6 flex flex-col gap-3 transition-all duration-200
-                ${afternoonRemaining <= 0 ? 'opacity-50 cursor-not-allowed' : 'hover:border-yellow-400 dark:hover:border-yellow-500 hover:shadow-lg'}
-                ${selectedSession === SESSION.AFTERNOON ? 'border-primary-500 dark:border-primary-400 bg-primary-50 dark:bg-primary-900/20' : ''}`}
-            >
-              <div className="flex items-center gap-4">
-                <div className="w-11 h-11 rounded-md bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center shrink-0">
-                  <svg className="w-5 h-5 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-                  </svg>
-                </div>
-                <p className={`text-lg font-bold leading-none m-0 transition-colors duration-200 ${afternoonRemaining > 0 ? 'hover:text-yellow-500' : ''} text-secondary-800 dark:text-white`}>Afternoon</p>
-              </div>
-              <p className="text-xs text-secondary-500 dark:text-neutral-400 uppercase tracking-wider m-0">1:00 PM — 4:00 PM</p>
-              <p className={`text-sm font-semibold m-0 ${afternoonRemaining <= 0 ? 'text-red-500' : 'text-green-600 dark:text-green-400'}`}>
-                {afternoonRemaining <= 0 ? 'Full' : `${afternoonRemaining} slot${afternoonRemaining !== 1 ? 's' : ''} remaining`}
-              </p>
-            </div>
-
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {sessions.map(({ id, label, time, remaining, Icon, iconBox }) => {
+              const full = remaining <= 0;
+              const selected = selectedSession === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => !full && onSessionSelect(id)}
+                  disabled={full}
+                  aria-pressed={selected}
+                  className={`flex cursor-pointer items-center gap-3 rounded-xl border border-solid p-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50
+                    ${selected
+                      ? 'border-primary-400 bg-primary-50 dark:border-primary-500/60 dark:bg-primary-500/10'
+                      : 'border-neutral-200 bg-white hover:border-primary-300 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-primary-500/50'}`}
+                >
+                  <span aria-hidden="true" className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white shadow-sm ${iconBox}`}>
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-bold leading-tight text-neutral-800 dark:text-neutral-100">{label}</span>
+                    <span className="block text-xs text-neutral-500 dark:text-neutral-400">{time}</span>
+                    <span className={`mt-1 block text-xs font-semibold ${full ? 'text-red-500' : 'text-green-700 dark:text-green-400'}`}>
+                      {full ? 'Full' : `${remaining} slot${remaining !== 1 ? 's' : ''} remaining`}
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 border-solid ${selected ? 'border-primary-500 bg-primary-500' : 'border-neutral-300 dark:border-neutral-600'}`}>
+                    {selected && <span className="h-2 w-2 rounded-full bg-white" />}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* Navigation */}
-      <div className="flex justify-between pt-4 border-t border-neutral-200 dark:border-neutral-700">
+      <StepNav>
         <BackButton onClick={onBack} />
-        <button
-          disabled={!selectedDate || !selectedSession || !isDateAllowed(selectedDate)}
-          onClick={onNext}
-          className="px-6 py-2 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          Next &rarr;
-        </button>
-      </div>
-    </div>
+        <NextButton disabled={!selectedDate || !selectedSession || !isDateAllowed(selectedDate)} onClick={onNext} />
+      </StepNav>
+    </section>
   );
 };
 
