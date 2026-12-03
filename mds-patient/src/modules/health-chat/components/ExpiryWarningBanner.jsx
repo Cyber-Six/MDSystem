@@ -45,86 +45,82 @@ const ExpiryWarningBanner = ({ expiresAt, isExtending, onExtend }) => {
   return (
     <>
       {/* Inline amber banner */}
-      <div className="mx-5 mb-3 flex items-center gap-3 px-4 py-2.5 rounded-xl
-                      bg-amber-50 dark:bg-amber-900/20
-                      border border-amber-200 dark:border-amber-800">
-        <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-        <p className="flex-1 text-xs text-amber-800 dark:text-amber-300 leading-snug">
+      <div className="mx-3 mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-solid border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-800/60 dark:bg-amber-950/30 sm:mx-5 sm:flex-nowrap sm:px-4">
+        <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-500 text-white">
+          <Clock className="h-4 w-4" />
+        </span>
+        <p className="m-0 min-w-0 flex-1 text-xs leading-snug text-amber-800 dark:text-amber-200">
           <span className="font-semibold">Session expires in {timeLeft}.</span>{' '}
           Send a response or extend to keep this conversation active.
         </p>
-        <button
-          onClick={() => setShowModal(true)}
-          disabled={isExtending}
-          className="flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold
-                     bg-amber-500 hover:bg-amber-600 text-white
-                     disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-        >
-          {isExtending
-            ? <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            : <RefreshCw className="w-3.5 h-3.5" />
-          }
-          {isExtending ? 'Extending…' : 'Extend'}
-        </button>
-        <button
-          onClick={() => setDismissedExpiry(expiresAt)}
-          className="p-1 rounded text-amber-500 dark:text-amber-400
-                     hover:text-amber-700 dark:hover:text-amber-200 transition-colors"
-          title="Dismiss"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <button
+            onClick={() => setShowModal(true)}
+            disabled={isExtending}
+            className="flex cursor-pointer items-center gap-1 rounded-full border-0 bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isExtending
+              ? <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              : <RefreshCw className="w-3.5 h-3.5" />
+            }
+            {isExtending ? 'Extending…' : 'Extend'}
+          </button>
+          <button
+            onClick={() => setDismissedExpiry(expiresAt)}
+            className="grid h-7 w-7 cursor-pointer place-items-center rounded-full border-0 bg-transparent text-amber-600 transition-colors hover:bg-amber-100 hover:text-amber-800 dark:text-amber-400 dark:hover:bg-amber-900/40 dark:hover:text-amber-200"
+            title="Dismiss"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Confirm modal */}
       {showModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
           <div
-            className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl max-w-sm w-full"
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-sm rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start gap-3 p-6 border-b border-neutral-200 dark:border-neutral-700">
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-amber-100 dark:bg-amber-900/30 flex-shrink-0">
-                <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-              </div>
-              <div>
-                <h2 className="text-base font-semibold text-secondary-900 dark:text-white">
+            <div className="mb-4 flex items-start gap-3">
+              <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500 text-white">
+                <Clock className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1 pt-0.5">
+                <h2 className="m-0 text-base font-bold text-neutral-800 dark:text-neutral-100">
                   Extend session?
                 </h2>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                <p className="m-0 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
                   Your chat session expires in {timeLeft}.
                 </p>
               </div>
               <button
                 onClick={() => setShowModal(false)}
-                className="ml-auto p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors text-neutral-500"
+                aria-label="Close"
+                className="shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-300"
               >
-                <X className="w-4 h-4" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="p-6">
-              <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                Extending the session resets the inactivity timer. The session will remain
-                active for <strong>3 more days</strong> from now, or until there is no activity
-                from either side for 3 days.
-              </p>
-            </div>
+            <p className="m-0 mb-5 rounded-xl bg-neutral-100/70 p-3 text-sm leading-relaxed text-neutral-600 dark:bg-neutral-800/60 dark:text-neutral-300">
+              Extending the session resets the inactivity timer. The session will remain
+              active for <strong>3 more days</strong> from now, or until there is no activity
+              from either side for 3 days.
+            </p>
 
-            <div className="flex items-center justify-end gap-3 p-6 border-t border-neutral-200 dark:border-neutral-700">
+            <div className="flex items-center gap-2">
               <button
                 onClick={() => setShowModal(false)}
-                className="px-4 py-2 text-sm font-medium rounded-lg transition-colors
-                           text-neutral-700 dark:text-neutral-300
-                           border border-neutral-300 dark:border-neutral-600
-                           hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                className="flex-1 cursor-pointer rounded-full border-0 bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
               >
                 Not now
               </button>
               <button
                 onClick={handleConfirm}
-                className="px-4 py-2 text-sm font-semibold rounded-lg transition-colors
-                           bg-amber-500 hover:bg-amber-600 text-white"
+                className="flex-1 cursor-pointer rounded-full border-0 bg-primary-500 px-4 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600"
               >
                 Extend session
               </button>

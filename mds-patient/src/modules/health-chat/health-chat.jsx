@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, MessageCircleHeart, Stethoscope } from 'lucide-react';
+import { CircleAlert, History, Lightbulb, MessageCircleHeart, Paperclip, Plus, Send, ShieldCheck, Stethoscope } from 'lucide-react';
 import ChatBox from './components/ChatBox';
 import TicketDivider from './components/TicketDivider';
 import TicketStatusBanner from './components/TicketStatusBanner';
@@ -520,62 +520,57 @@ const HealthChat = () => {
   const shouldShowCreateForm = !isInitializing && (!ticket || ['Closed', 'Expired'].includes(ticket?.status));
 
   return (
-    <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 font-sans">
+    <div className="space-y-4 font-sans sm:space-y-5">
 
-      {/* ── Page Header ── */}
-      <div className="relative rounded-2xl overflow-hidden mb-6 bg-primary-500">
-        <div className="flex items-center gap-4 px-7 py-6">
-          <div
-            className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0"
-            style={{ background: 'rgba(255,255,255,0.2)', border: '1.5px solid rgba(255,255,255,0.3)' }}
-          >
-            <MessageCircleHeart className="w-6 h-6 text-white" />
-          </div>
-          <div>
-            <h1 className="font-heading font-bold text-2xl m-0 leading-tight" style={{ color: '#ffffff' }}>
-              Health Chat
-            </h1>
-            <p className="text-sm mt-0.5 m-0" style={{ color: 'rgba(255,255,255,0.75)' }}>
-              Talk to our medical team, anytime
+      {/* ── Page Header (same style as Appointment and Medicine Request) ── */}
+      <header className="relative overflow-hidden rounded-2xl bg-primary-500 px-5 py-5 sm:px-7 sm:py-6">
+        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
+        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
+        <div className="relative flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+              <ShieldCheck aria-hidden="true" className="h-3 w-3" />
+              Private &amp; secure
             </p>
+            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Health Chat</h1>
+            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Talk to our medical team, anytime</p>
+          </div>
+          <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
+            <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><Stethoscope className="h-6 w-6" /></span>
+            <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-primary-600 shadow-md"><MessageCircleHeart className="h-8 w-8" /></span>
+            <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white text-green-500 shadow-md"><ShieldCheck className="h-6 w-6" /></span>
           </div>
         </div>
-      </div>
+      </header>
 
       {/* Main Content */}
-      <div className="grid grid-cols-1 gap-8">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5">
         {/* Loading state during initialization */}
         {isInitializing && (
-          <div className="bg-white dark:bg-neutral-900 rounded-lg shadow-lg p-12">
-            <div className="flex flex-col items-center justify-center text-neutral-500">
-              <div className="w-8 h-8 border-2 border-primary-500 border-t-transparent rounded-full animate-spin mb-4" />
-              <p className="text-sm">Loading health chat...</p>
+          <div className="rounded-2xl border border-solid border-neutral-200 bg-white p-12 dark:border-neutral-700 dark:bg-neutral-900">
+            <div className="flex flex-col items-center justify-center text-neutral-500 dark:text-neutral-400">
+              <div className="mb-4 h-8 w-8 animate-spin rounded-full border-2 border-solid border-primary-500 border-t-transparent" />
+              <p className="m-0 text-sm">Loading health chat...</p>
             </div>
           </div>
         )}
 
         {/* Create Ticket Form - Show when no active ticket or ticket is closed */}
         {shouldShowCreateForm && !showCreateForm && (
-          <div
-            className="rounded-2xl overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800"
-            style={{
-              boxShadow: '0 4px 16px rgba(28,25,23,0.06)'
-            }}
-          >
+          <div className="overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
             {/* Previous conversation preview */}
             {ticket && ['Closed', 'Expired'].includes(ticket.status) && (
-              <div className="p-3 border-b border-neutral-200 dark:border-neutral-700">
-                <p className="text-xs font-medium uppercase tracking-wider text-neutral-400 mb-2">
+              <div className="border-0 border-b border-solid border-neutral-200 p-4 dark:border-neutral-700 sm:p-5">
+                <p className="m-0 mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                  <History aria-hidden="true" className="h-3.5 w-3.5" />
                   Previous conversation
                 </p>
-                <div
-                  className="max-h-52 overflow-y-auto space-y-2 rounded-xl p-3 bg-neutral-50 dark:bg-neutral-800/50 flex flex-col"
-                >
+                <div className="flex max-h-52 flex-col space-y-2 overflow-y-auto rounded-xl bg-neutral-100/70 p-3 dark:bg-neutral-800/60">
                   {messages.map((msg) => (
                     <div key={msg.id} className="flex flex-col">
                       {msg.promptType === 'system' ? (
-                        <div className="flex justify-center py-1.5 px-4">
-                          <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400">
+                        <div className="flex justify-center px-4 py-1.5">
+                          <div className="inline-flex items-center gap-1 rounded-full border border-solid border-neutral-200 bg-white px-2.5 py-1 text-xs text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
                             {msg.text}
                           </div>
                         </div>
@@ -583,21 +578,11 @@ const HealthChat = () => {
                         <>
                           <div className={`flex gap-2 ${msg.userType === 'Patient' ? 'flex-row-reverse' : 'flex-row'} items-end max-w-[85%] ${msg.userType === 'Patient' ? 'self-end' : 'self-start'}`}>
                             {msg.userType === 'Patient' ? (
-                              <div
-                                className="px-3 py-1.5 text-sm leading-relaxed whitespace-pre-wrap text-secondary-900"
-                                style={{
-                                  background: 'linear-gradient(135deg, #f4c430 0%, #DDB322 100%)',
-                                  borderRadius: '18px 18px 4px 18px',
-                                  boxShadow: '0 2px 8px rgba(244,196,48,0.25)'
-                                }}
-                              >
+                              <div className="whitespace-pre-wrap rounded-[18px] rounded-br-[4px] bg-primary-500 px-3 py-1.5 text-sm leading-relaxed text-neutral-800">
                                 {msg.text}
                               </div>
                             ) : (
-                              <div
-                                className="px-3 py-1.5 text-sm leading-relaxed whitespace-pre-wrap bg-white dark:bg-neutral-800 text-secondary-800 dark:text-neutral-100 border-[1.5px] border-neutral-200 dark:border-neutral-700 shadow-sm"
-                                style={{ borderRadius: '18px 18px 18px 4px' }}
-                              >
+                              <div className="whitespace-pre-wrap rounded-[18px] rounded-bl-[4px] border border-solid border-neutral-200 bg-white px-3 py-1.5 text-sm leading-relaxed text-neutral-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100">
                                 {msg.text}
                               </div>
                             )}
@@ -620,30 +605,33 @@ const HealthChat = () => {
             )}
 
             {/* CTA */}
-            <div className="p-7 text-center">
-              <div
-                className="w-14 h-14 rounded-full mx-auto mb-4 flex items-center justify-center"
-                style={{ background: 'rgba(244,196,48,0.12)', border: '1.5px solid rgba(244,196,48,0.25)' }}
-              >
-                <Stethoscope className="w-7 h-7 text-primary-500" />
-              </div>
-              <p className="font-heading font-semibold text-secondary-800 dark:text-white text-lg mb-1">
+            <div className="px-5 py-8 text-center sm:px-7 sm:py-10">
+              <span aria-hidden="true" className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-blue-500 text-white shadow-sm">
+                <Stethoscope className="h-7 w-7" />
+              </span>
+              <h2 className="m-0 mb-1 text-lg font-bold text-neutral-800 dark:text-neutral-100 sm:text-xl">
                 {ticket ? 'Start a new consultation' : 'Need to talk to our medical team?'}
-              </p>
-              <p className="text-sm text-neutral-500 mb-6">
+              </h2>
+              <p className="m-0 mb-5 text-sm text-neutral-500 dark:text-neutral-400">
                 Ask questions, share concerns — we're here to help.
               </p>
+              <div className="mb-6 flex flex-wrap justify-center gap-2">
+                {[
+                  { icon: MessageCircleHeart, label: 'Chat with staff', tone: 'bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300' },
+                  { icon: Paperclip, label: 'Share photos & files', tone: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300' },
+                  { icon: ShieldCheck, label: 'Private & secure', tone: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
+                ].map(({ icon: ChipIcon, label, tone }) => (
+                  <span key={label} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${tone}`}>
+                    <ChipIcon aria-hidden="true" className="h-3.5 w-3.5" />
+                    {label}
+                  </span>
+                ))}
+              </div>
               <button
                 onClick={() => setShowCreateForm(true)}
-                className="inline-flex items-center gap-2.5 px-7 py-3 rounded-full font-medium text-sm
-                           text-secondary-900 transition-all duration-200
-                           hover:brightness-105 active:scale-95"
-                style={{
-                  background: 'linear-gradient(135deg, #f4c430 0%, #DDB322 100%)',
-                  boxShadow: '0 4px 14px rgba(244,196,48,0.35)'
-                }}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border-0 bg-primary-500 px-7 py-3 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 active:scale-95"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="h-4 w-4" />
                 {ticket ? 'New Consultation' : 'Start Health Chat'}
               </button>
             </div>
@@ -652,101 +640,80 @@ const HealthChat = () => {
 
         {/* Create ticket form */}
         {shouldShowCreateForm && showCreateForm && (
-          <div
-            className="rounded-2xl overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800"
-            style={{
-              boxShadow: '0 4px 16px rgba(28,25,23,0.06)'
-            }}
-          >
+          <div className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
             {/* Form header */}
-            <div
-              className="px-6 py-5 border-b border-neutral-200 dark:border-neutral-700"
-            >
-              <h3 className="font-heading font-semibold text-secondary-800 dark:text-white text-base m-0">
-                Tell us what's on your mind
-              </h3>
-              <p className="text-xs text-neutral-400 mt-0.5 m-0">
-                Be as detailed as you'd like — the more context, the better we can help.
-              </p>
+            <div className="mb-4 flex items-center gap-3 sm:mb-5">
+              <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-500 text-white shadow-sm">
+                <MessageCircleHeart className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="m-0 text-lg font-bold leading-tight text-neutral-800 dark:text-neutral-100 sm:text-xl">
+                  Tell us what's on your mind
+                </h2>
+                <p className="m-0 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400 sm:text-sm">
+                  Be as detailed as you'd like — the more context, the better we can help.
+                </p>
+              </div>
             </div>
 
-            <div className="p-6">
-              <form onSubmit={handleCreateTicket}>
-                <div className="mb-5">
-                  <textarea
-                    value={ticketPurpose}
-                    onChange={(e) => setTicketPurpose(e.target.value)}
-                    placeholder="e.g. I've had a headache for 3 days and it's not getting better..."
-                    className="w-full px-4 py-2.5 rounded-xl text-sm text-secondary-800 dark:text-white
-                               placeholder-neutral-400 resize-none transition-all duration-200
-                               focus:outline-none bg-neutral-100 dark:bg-neutral-800
-                               border border-neutral-200 dark:border-neutral-700
-                               focus:border-primary-500 dark:focus:border-primary-400
-                               focus:shadow-lg focus:shadow-primary-500/10"
-                    style={{
-                      minHeight: '90px',
-                    }}
-                    onFocus={e => {
-                      e.target.style.borderColor = '#f4c430';
-                      e.target.style.boxShadow = '0 0 0 3px rgba(244,196,48,0.12)';
-                    }}
-                    onBlur={e => {
-                      e.target.style.borderColor = '';
-                      e.target.style.boxShadow = 'none';
-                    }}
-                    rows={4}
-                    disabled={isLoading}
-                  />
-                  {/* Character feel — helpful hint */}
-                  <p className="text-xs text-neutral-400 mt-2 text-right">
-                    {ticketPurpose.length > 0 ? `${ticketPurpose.length} characters` : 'Tip: include duration, severity, and any relevant history'}
-                  </p>
-                </div>
+            <form onSubmit={handleCreateTicket}>
+              <div className="mb-5">
+                <textarea
+                  value={ticketPurpose}
+                  onChange={(e) => setTicketPurpose(e.target.value)}
+                  placeholder="e.g. I've had a headache for 3 days and it's not getting better..."
+                  className="min-h-[110px] w-full resize-none rounded-xl border border-solid border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-800 placeholder-neutral-400 transition-colors focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:focus:border-primary-400"
+                  rows={4}
+                  disabled={isLoading}
+                />
+                {/* Character feel — helpful hint */}
+                <p className="m-0 mt-2 flex items-center justify-end gap-1.5 text-right text-xs text-neutral-500 dark:text-neutral-400">
+                  {ticketPurpose.length > 0 ? (
+                    `${ticketPurpose.length} characters`
+                  ) : (
+                    <>
+                      <Lightbulb aria-hidden="true" className="h-3.5 w-3.5 text-primary-500" />
+                      Tip: include duration, severity, and any relevant history
+                    </>
+                  )}
+                </p>
+              </div>
 
-                {error && (
-                  <div
-                    className="mb-4 px-4 py-3 rounded-xl flex items-center gap-2.5 text-sm bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400"
-                  >
-                    <span className="w-4 h-4 flex-shrink-0">⚠</span>
-                    {error}
-                  </div>
-                )}
-
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => { setShowCreateForm(false); setTicketPurpose(''); setError(null); }}
-                    disabled={isLoading}
-                    className="flex-1 py-2.5 rounded-full text-sm font-medium text-neutral-600 dark:text-neutral-300
-                               transition-all duration-150 hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-50
-                               border border-neutral-300 dark:border-neutral-700"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isLoading || !ticketPurpose.trim()}
-                    className="flex-[2] py-2.5 rounded-full text-sm font-semibold text-secondary-900
-                               transition-all duration-200 hover:brightness-105 active:scale-95
-                               disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none
-                               flex items-center justify-center gap-2"
-                    style={{
-                      background: 'linear-gradient(135deg, #f4c430 0%, #DDB322 100%)',
-                      boxShadow: ticketPurpose.trim() ? '0 4px 14px rgba(244,196,48,0.35)' : 'none'
-                    }}
-                  >
-                    {isLoading ? (
-                      <>
-                        <div className="w-4 h-4 border-2 border-secondary-800/40 border-t-secondary-800 rounded-full animate-spin" />
-                        Submitting...
-                      </>
-                    ) : (
-                      'Send Request →'
-                    )}
-                  </button>
+              {error && (
+                <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-solid border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-300">
+                  <CircleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  {error}
                 </div>
-              </form>
-            </div>
+              )}
+
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => { setShowCreateForm(false); setTicketPurpose(''); setError(null); }}
+                  disabled={isLoading}
+                  className="flex-1 cursor-pointer rounded-full border-0 bg-neutral-100 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isLoading || !ticketPurpose.trim()}
+                  className="flex flex-[2] cursor-pointer items-center justify-center gap-2 rounded-full border-0 bg-primary-500 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {isLoading ? (
+                    <>
+                      <div className="h-4 w-4 animate-spin rounded-full border-2 border-solid border-neutral-800/40 border-t-neutral-800" />
+                      Submitting...
+                    </>
+                  ) : (
+                    <>
+                      <Send aria-hidden="true" className="h-4 w-4" />
+                      Send Request
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         )}
 
@@ -761,7 +728,7 @@ const HealthChat = () => {
             />
 
             {/* Chat Interface */}
-            <div className="h-[68vh] max-h-[760px] min-h-[420px] rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-700 shadow-lg bg-white dark:bg-neutral-900">
+            <div className="h-[68vh] max-h-[760px] min-h-[420px] overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
               <ChatBox
                 messages={messages}
                 isLoading={isLoading}

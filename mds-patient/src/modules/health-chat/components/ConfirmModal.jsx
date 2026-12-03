@@ -27,66 +27,58 @@ const ConfirmModal = ({
 
   const colors = {
     danger: {
-      icon: 'text-red-600 dark:text-red-400',
-      iconBg: 'bg-red-100 dark:bg-red-900/30',
-      button: 'bg-red-600 hover:bg-red-700 dark:bg-red-700 dark:hover:bg-red-600 text-white'
+      chip: 'bg-red-500',
+      button: 'bg-red-600 hover:bg-red-700 text-white'
     },
     warning: {
-      icon: 'text-amber-600 dark:text-amber-400',
-      iconBg: 'bg-amber-100 dark:bg-amber-900/30',
-      button: 'bg-amber-600 hover:bg-amber-700 dark:bg-amber-700 dark:hover:bg-amber-600 text-white'
+      chip: 'bg-amber-500',
+      button: 'bg-red-600 hover:bg-red-700 text-white'
     }
   };
 
   const colorScheme = colors[variant];
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
       <div
-        className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl max-w-md w-full"
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-md rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between p-6 border-b border-neutral-200 dark:border-neutral-700">
-          <div className="flex items-start gap-3">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${colorScheme.iconBg}`}>
-              <AlertTriangle className={`w-5 h-5 ${colorScheme.icon}`} />
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold text-secondary-900 dark:text-white">
-                {title}
-              </h2>
-            </div>
+        <div className="mb-5 flex items-start gap-3">
+          <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white ${colorScheme.chip}`}>
+            <AlertTriangle className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1 pt-0.5">
+            <h2 className="m-0 text-base font-bold text-neutral-800 dark:text-neutral-100 sm:text-lg">
+              {title}
+            </h2>
+            <p className="m-0 mt-1 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
+              {message}
+            </p>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors text-neutral-500 dark:text-neutral-400"
+            aria-label="Close"
+            className="shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-300"
           >
-            <X className="w-5 h-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Body */}
-        <div className="p-6">
-          <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-            {message}
-          </p>
-        </div>
-
         {/* Footer */}
-        <div className="flex items-center justify-end gap-3 p-6 border-t border-neutral-200 dark:border-neutral-700">
+        <div className="flex items-center gap-2">
           <button
             onClick={onClose}
-            className="px-4 py-2 text-sm font-medium rounded-lg transition-colors
-                       text-neutral-700 dark:text-neutral-300
-                       border border-neutral-300 dark:border-neutral-600
-                       hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="flex-1 cursor-pointer rounded-full border-0 bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
           >
             {cancelText}
           </button>
           <button
             onClick={onConfirm}
-            className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors ${colorScheme.button}`}
+            className={`flex-1 cursor-pointer rounded-full border-0 px-4 py-2.5 text-sm font-semibold transition-colors ${colorScheme.button}`}
           >
             {confirmText}
           </button>
