@@ -80,3 +80,15 @@ export const clearPatientRecordFormDrafts = (sessionStore = getBrowserStorage('s
 };
 
 export const RECORD_FORM_DRAFT_TTL_MS = DRAFT_TTL_MS;
+
+export const restoreInitialVisionDraft = ({ gradeOS, gradeOD, ...data }) => {
+  // The old shared fields can be assigned only when the draft identifies one lens type.
+  if (Boolean(data.eyeglasses) === Boolean(data.contactLenses)) return data;
+
+  const suffix = data.eyeglasses ? 'Eyeglasses' : 'ContactLenses';
+  const left = `gradeOS${suffix}`;
+  const right = `gradeOD${suffix}`;
+  if (String(data[left] ?? '').trim() || String(data[right] ?? '').trim()) return data;
+
+  return { ...data, [left]: gradeOS ?? '', [right]: gradeOD ?? '' };
+};

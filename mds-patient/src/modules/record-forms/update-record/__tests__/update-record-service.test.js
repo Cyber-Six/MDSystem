@@ -17,8 +17,8 @@ test.each(['StudentProfile', 'EmployeeProfile'])('preserves both sets of visual 
     gradeOSEyeglasses: '-1.75', gradeODEyeglasses: '300', gradeOSContactLenses: '20/40', gradeODContactLenses: '0',
   });
   const contactsOnly = changeUpdateVisionField(form, 'eyeglasses', false);
-  expect(getUpdateVisionFields(contactsOnly).gradeOD).toBe('0');
-  const edited = changeUpdateVisionField(contactsOnly, 'gradeOS', '20/30');
+  expect(getUpdateVisionFields(contactsOnly).gradeODContactLenses).toBe('0');
+  const edited = changeUpdateVisionField(contactsOnly, 'gradeOSContactLenses', '20/30');
   const both = changeUpdateVisionField(edited, 'eyeglasses', true);
   expect(updateVisionGradesValid(changeUpdateVisionField(both, 'gradeODContactLenses', '20/15660'))).toBe(false);
   const request = jest.fn().mockResolvedValue({ createVisualAcuityProfile: {} });

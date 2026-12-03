@@ -15,7 +15,7 @@ import { Button } from './form-elements';
 import ValidationWarningModal from '@core/components/modals/validation-warning-modal';
 import { createInitialMedicalRecord, fetchAllCatalogs } from '@core/services/emr-service';
 import { sanitizeFormData, logDataStructure } from '@core/utils/data-transformer';
-import { clearRecordFormDraft, readRecordFormDraft, saveRecordFormDraft } from '../../record-form-draft-storage';
+import { clearRecordFormDraft, readRecordFormDraft, restoreInitialVisionDraft, saveRecordFormDraft } from '../../record-form-draft-storage';
 
 /**
  * Initial Medical Record Form Component
@@ -168,8 +168,6 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
       // Visual Acuity
       eyeglasses: false,
       contactLenses: false,
-      gradeOD: '',
-      gradeOS: '',
       gradeODEyeglasses: '',
       gradeOSEyeglasses: '',
       gradeODContactLenses: '',
@@ -208,7 +206,8 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
         for (const section of ['personalInfo', 'medicalHistory', 'medicalBackground', 'dentalHistory', 'obgyne', 'certification']) {
           const savedSection = savedData[section];
           if (savedSection && typeof savedSection === 'object' && !Array.isArray(savedSection)) {
-            restored[section] = { ...previous[section], ...savedSection };
+            const sectionData = section === 'medicalBackground' ? restoreInitialVisionDraft(savedSection) : savedSection;
+            restored[section] = { ...previous[section], ...sectionData };
           }
         }
         restored.dentalHistory = { ...restored.dentalHistory, upperTeethPhoto: null, lowerTeethPhoto: null };

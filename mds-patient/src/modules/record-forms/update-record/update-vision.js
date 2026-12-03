@@ -41,10 +41,8 @@ export function getUpdateVisionFields({ vision }) {
   const { eyeglasses = false, contactLenses = false, grades } = vision || {};
   const glasses = grades?.eyeglasses;
   const contacts = grades?.contactLenses;
-  const single = eyeglasses ? glasses : contacts;
   return {
     eyeglasses, contactLenses,
-    gradeOS: single?.os ?? '', gradeOD: single?.od ?? '',
     gradeOSEyeglasses: glasses?.os ?? '', gradeODEyeglasses: glasses?.od ?? '',
     gradeOSContactLenses: contacts?.os ?? '', gradeODContactLenses: contacts?.od ?? '',
   };
@@ -81,8 +79,7 @@ export function changeUpdateVisionField(formData, field, value) {
   if (field === 'eyeglasses' || field === 'contactLenses') {
     return { ...formData, vision: { ...vision, [field]: value, legacy: null } };
   }
-  const kind = field.endsWith('Eyeglasses') || (!field.endsWith('ContactLenses') && vision.eyeglasses)
-    ? 'eyeglasses' : 'contactLenses';
+  const kind = field.endsWith('Eyeglasses') ? 'eyeglasses' : 'contactLenses';
   const eye = field.startsWith('gradeOS') ? 'os' : 'od';
   const grades = { ...vision.grades, [kind]: { ...vision.grades?.[kind], [eye]: value } };
   return { ...formData, vision: { ...vision, grades } };
