@@ -1,7 +1,7 @@
 jest.mock('../../../../config/query.js', () => ({ query: jest.fn(), connect: jest.fn(), getUserBranch: jest.fn(), getUserPatientType: jest.fn(), setSystemAuditLog: jest.fn() }));
-jest.mock('../../../../utils/graphql-helper.js', () => ({ throwGraphQLError: jest.fn(() => { const c = { message: jest.fn(), status: jest.fn(), throw: jest.fn() }; c.message.mockReturnValue(c); c.status.mockReturnValue(c); c.throw.mockImplementation(() => { throw new Error(`GraphQL ${c.status.mock.lastCall[0]}: ${c.message.mock.lastCall[0]}`); }); return c; }) }));
+jest.mock('../../../../utils/graphql-helper.js', () => ({ GraphQLError: Error, throwGraphQLError: jest.fn(() => { const c = { message: jest.fn(), status: jest.fn(), throw: jest.fn() }; c.message.mockReturnValue(c); c.status.mockReturnValue(c); c.throw.mockImplementation(() => { throw new Error(`GraphQL ${c.status.mock.lastCall[0]}: ${c.message.mock.lastCall[0]}`); }); return c; }) }));
 jest.mock('../../../../utils/logger.js', () => ({ debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
-jest.mock('../../../../config/multer.js', () => ({ promoteFile: jest.fn(), deleteFile: jest.fn() }));
+jest.mock('../../../../config/multer.js', () => ({ copyStagedFile: jest.fn(), unstageFile: jest.fn(), deleteFile: jest.fn() }));
 jest.mock('./helper.js', () => ({ decodeSchedulingFlags: jest.fn(flags => flags ? ['Monday'] : []), encodeSchedulingFlags: jest.fn(), validateSchedulerDate: jest.fn(), getAppointmentCounts: jest.fn(), isWithinFutureTimeframe: jest.fn(), validateSatisfiedAllRequirements: jest.fn(), insertSlotCustomDates: jest.fn(), insertSchedulerWhitelist: jest.fn() }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 
@@ -109,4 +109,43 @@ test.each([
   expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
   expect(client.query).not.toHaveBeenCalledWith('COMMIT');
   expect(client.release).toHaveBeenCalledTimes(1);
+});
+
+test.each([false, true])('booking uses transactional requirement rows and keeps staged originals on rollback (rollback=%s)', async rollback => {
+  const media = require('../../../../config/multer.js');
+  const input = { schedulerId: 1, date: '2099-01-01', session: 'Morning', requirements: [{ scheduleRequirementId: '3', filename: 'staged' }] };
+  const saved = { id: 17, filename: 'copied' };
+  db.query.mockResolvedValueOnce({ rows: [{ id: 1, location: 'Arlegui' }] });
+  helper.validateSchedulerDate.mockResolvedValueOnce(true);
+  helper.isWithinFutureTimeframe.mockReturnValueOnce(true);
+  media.copyStagedFile.mockResolvedValueOnce('copied');
+  const client = {
+    query: jest.fn(async sql => {
+      if (sql.includes('SELECT ps.status')) return { rowCount: 0, rows: [] };
+      if (sql.includes('SELECT * FROM "ScheduleDateEntity"')) return { rowCount: 1, rows: [{ id: 8, morningAllowed: 1 }] };
+      if (sql.includes('COUNT(*) FILTER')) return { rows: [{ morningUsed: 0, afternoonUsed: 0 }] };
+      if (sql.includes('INSERT INTO "patientSlot"')) return { rows: [{ id: 9 }] };
+      if (sql.includes('INSERT INTO "patientScheduleRequirement"')) return { rows: [saved] };
+      return { rows: [] };
+    }),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValueOnce(client);
+  if (rollback) db.setSystemAuditLog.mockRejectedValueOnce(new Error('audit unavailable'));
+  else media.unstageFile.mockRejectedValueOnce(new Error('staging unavailable'));
+
+  const booking = Mutation._submitAppointment(null, input, { user: { id: 2 }, res: {} });
+  if (rollback) {
+    await expect(booking).rejects.toThrow('audit unavailable');
+    expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+    expect(media.deleteFile).toHaveBeenCalledWith('appointmentRequirement', 'copied');
+    expect(media.unstageFile).not.toHaveBeenCalled();
+  } else {
+    await expect(booking).resolves.toMatchObject({ id: 9, requirements: [saved] });
+    expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+    expect(media.unstageFile).toHaveBeenCalledWith(2, 'staged');
+    expect(media.deleteFile).not.toHaveBeenCalled();
+  }
+  expect(db.query).toHaveBeenCalledTimes(1);
+  expect(input.requirements[0].filename).toBe('staged');
 });

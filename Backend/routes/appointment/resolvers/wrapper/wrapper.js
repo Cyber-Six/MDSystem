@@ -6,7 +6,7 @@ const path = require("path");
 const dotenv = require("dotenv");
 dotenv.config({ path: path.resolve(__dirname, "../../env") });
 
-const { promoteFile, deleteFile } = require("../../../../config/multer.js");
+const { copyStagedFile, unstageFile, deleteFile } = require("../../../../config/multer.js");
 const { encodeSchedulingFlags, decodeSchedulingFlags, validateSchedulerDate,
   getAppointmentCounts, isWithinFutureTimeframe,
   validateSatisfiedAllRequirements,
@@ -617,11 +617,14 @@ const Mutation = {
       // Ensure requirements are satisfied
       await validateSatisfiedAllRequirements(schedulerId, requirements, res);
     } catch (err) {
+      if (err instanceof GraphQLError) throw err;
       logger.error("Error validating appointment submission:", err);
       throwGraphQLError(res).message(err.message || "Failed to submit appointment").status(err.status || 500).throw();
     }
 
     const client = await db.connect();
+    const copiedFiles = [];
+    let appointment;
     try {
       await client.query('BEGIN');
 
@@ -682,11 +685,10 @@ const Mutation = {
         throwGraphQLError(res).message("Afternoon session already full for the selected date").status(400).throw();
       }
 
-      // Promote files before we commit
+      // Keep the staged uploads available if the booking rolls back.
       for (const requirement of requirements) {
-        if (requirement.filename) {
-          requirement.filename = await promoteFile(user.id, requirement.filename, "appointmentRequirement");
-        }
+        const filename = await copyStagedFile(user.id, requirement.filename, "appointmentRequirement");
+        copiedFiles.push(filename);
       }
 
       // Create patientSlot row
@@ -700,23 +702,25 @@ const Mutation = {
       const patientSlotId = psResult.rows[0].id;
 
       // Insert patientScheduleRequirement rows
-      if (requirements && requirements.length > 0) {
+      let savedRequirements = [];
+      if (requirements.length > 0) {
         const values = [];
         const placeholders = requirements.map((req, i) => {
           if (!req.scheduleRequirementId) {
             throw new Error(`Requirement at index ${i} missing scheduleRequirementId`);
           }
           const offset = i * 3;
-          values.push(patientSlotId, req.scheduleRequirementId, req.filename || null);
+          values.push(patientSlotId, req.scheduleRequirementId, copiedFiles[i]);
           return `($${offset + 1}, $${offset + 2}, $${offset + 3})`;
         });
 
-        await client.query(
+        const reqResult = await client.query(
           `INSERT INTO "patientScheduleRequirement" ("patientSlotId", "scheduleRequirementId", "filename")
            VALUES ${placeholders.join(", ")}
            RETURNING *;`,
           values
         );
+        savedRequirements = reqResult.rows;
       }
 
       await db.setSystemAuditLog({
@@ -738,35 +742,34 @@ const Mutation = {
         changedBy: "Patient",
       });
 
+      appointment = { ...psResult.rows[0], requirements: savedRequirements, location: allowedScheduler[0].location };
       await client.query('COMMIT');
-
-      // Fetch inserted requirements to attach to the slot
-      const reqResult = await db.query(
-        `SELECT psr.* FROM "patientScheduleRequirement" psr WHERE psr."patientSlotId" = $1;`,
-        [patientSlotId]
-      );
-
-      return { ...psResult.rows[0], requirements: reqResult.rows, location: allowedScheduler[0].location };
     } catch (err) {
       await client.query('ROLLBACK');
-      if (err instanceof GraphQLError) throw err;
-      // Attempt to clean up promoted files
-      if (requirements && requirements.length > 0) {
-        for (const requirement of requirements) {
-          if (requirement.filename) {
-            try {
-              await deleteFile("appointmentRequirement", requirement.filename);
-            } catch (cleanupErr) {
-              logger.warn("Failed to cleanup file:", cleanupErr.message);
-            }
-          }
+      for (const filename of copiedFiles) {
+        try {
+          await deleteFile("appointmentRequirement", filename);
+        } catch (cleanupErr) {
+          logger.warn("Failed to cleanup file:", cleanupErr.message);
         }
       }
+      if (err instanceof GraphQLError) throw err;
       logger.error("Error submitting appointment:", err);
       throwGraphQLError(res).message(err.message || "Failed to submit appointment").status(err.status || 500).throw();
     } finally {
       client.release();
     }
+
+    // The slot now owns the copied files. Failure to remove a staged upload
+    // cannot undo the booking or make the patient retry a committed request.
+    for (const filename of new Set(requirements.map(item => item.filename))) {
+      try {
+        await unstageFile(user.id, filename);
+      } catch (err) {
+        logger.warn("Failed to remove staged appointment upload:", err.message);
+      }
+    }
+    return appointment;
   },
 
   _cancelAppointment: async (_, { patientId, cancelledBy, slotId }, { user, res }) => {
