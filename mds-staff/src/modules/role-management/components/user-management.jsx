@@ -181,15 +181,38 @@ function isConnectivityError(error) {
 
 // Section headings, shown on the same row as the Refresh button
 const TAB_HEADINGS = {
-  'patients-list': { title: 'Patient accounts', description: 'Search accounts, review their status, and open a row for account details.' },
-  'active-sessions': { title: 'Active sessions', description: 'Review active devices and revoke access for an individual account.' },
-  'account-actions': { title: 'Account actions', description: 'Review scoped status changes and manage eligible account deletions.' },
+  'patients-list': {
+    title: 'Patient accounts',
+    description: 'Search accounts, review their status, and open a row for account details.',
+    step: 'patients',
+    instructions: 'Find an account and check its status. Open a result to review account details and available actions.',
+  },
+  'active-sessions': {
+    title: 'Active sessions',
+    description: 'Review active devices and revoke access for an individual account.',
+    step: 'sessions',
+    instructions: 'Review devices associated with a patient account and check which session is active before revoking access.',
+  },
+  'account-actions': {
+    title: 'Account actions',
+    description: 'Review scoped status changes and manage eligible account deletions.',
+    step: 'actions',
+    instructions: 'Review the branch, population, and status filters to see which accounts an action would affect.',
+  },
 };
 
 const UserManagement = ({ tab } = {}) => {
   const [internalTab, setActiveTab] = useState('patients-list');
   const isControlled = tab !== undefined;
   const activeTab = isControlled ? tab : internalTab;
+  const heading = TAB_HEADINGS[activeTab];
+  const sectionHeading = heading && (
+    <div className="min-w-0">
+      <h2 {...tutorialStep(heading.step, heading.title, heading.instructions)} className="m-0 text-base font-semibold text-secondary-900 dark:text-white">{heading.title}</h2>
+      <p className="m-0 mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">{heading.description}</p>
+    </div>
+  );
+  const panelRole = isControlled ? 'region' : 'tabpanel';
 
   const [users, setUsers] = useState([]);
   const [userTotal, setUserTotal] = useState(0);
@@ -1491,13 +1514,7 @@ const UserManagement = ({ tab } = {}) => {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {isControlled && (
-          // Section heading sits on the same row as Refresh (no empty row above the content)
-          <div className="min-w-0">
-            <h2 className="m-0 text-base font-semibold text-secondary-900 dark:text-white">{TAB_HEADINGS[activeTab]?.title}</h2>
-            <p className="m-0 mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">{TAB_HEADINGS[activeTab]?.description}</p>
-          </div>
-        )}
+        {isControlled && sectionHeading}
         {!isControlled && (
         <div role="tablist" aria-label="User management sections" className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
           <button
@@ -1615,10 +1632,10 @@ const UserManagement = ({ tab } = {}) => {
       )}
 
       {activeTab === 'patients-list' && (
-        <section id="user-management-panel" role="tabpanel" aria-labelledby="user-management-tab-patients-list" className="space-y-4">
+        <section id="user-management-panel" role={panelRole} aria-labelledby="user-management-tab-patients-list" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-2">
-            <div><h2 {...tutorialStep("patients", "Patient accounts", "Find an account and check its status. Open a result to review account details and available actions.")} className="text-base font-semibold text-secondary-900 dark:text-white">Patient accounts</h2><p className="mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Search accounts, review their status, and open a row for account details.</p></div>
-            <p className="text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{userTotal} matched</p>
+            {!isControlled && sectionHeading}
+            <p className="m-0 ml-auto text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{userTotal} matched</p>
           </div>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(12rem,1fr)_minmax(12rem,1fr)]">
             <div className="space-y-1"><label htmlFor="user-account-search" className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">Search accounts</label>
@@ -1825,10 +1842,10 @@ const UserManagement = ({ tab } = {}) => {
       )}
 
       {activeTab === 'active-sessions' && (
-        <section id="user-management-panel" role="tabpanel" aria-labelledby="user-management-tab-active-sessions" className="space-y-4">
+        <section id="user-management-panel" role={panelRole} aria-labelledby="user-management-tab-active-sessions" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-2">
-            <div><h2 {...tutorialStep("sessions", "Active sessions", "Review devices associated with a patient account and check which session is active before revoking access.")} className="text-base font-semibold text-secondary-900 dark:text-white">Active sessions</h2><p className="mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Review active devices and revoke access for an individual account.</p></div>
-            <p className="text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{sessionRows.length} users on this page</p>
+            {!isControlled && sectionHeading}
+            <p className="m-0 ml-auto text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{sessionRows.length} users on this page</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
@@ -2004,8 +2021,8 @@ const UserManagement = ({ tab } = {}) => {
       )}
 
       {activeTab === 'account-actions' && (
-        <section id="user-management-panel" role="tabpanel" aria-labelledby="user-management-tab-account-actions" className="space-y-4">
-          <div><h2 {...tutorialStep("actions", "Account actions", "Review the branch, population, and status filters to see which accounts an action would affect.")} className="text-base font-semibold text-secondary-900 dark:text-white">Account actions</h2><p className="mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Review scoped status changes and manage eligible account deletions.</p></div>
+        <section id="user-management-panel" role={panelRole} aria-labelledby="user-management-tab-account-actions" className="space-y-4">
+          {!isControlled && sectionHeading}
           <div className="space-y-4">
               <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-4 dark:border-neutral-700 dark:bg-neutral-800/60 sm:p-5">
                 <div>

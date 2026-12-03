@@ -5,7 +5,7 @@ import StaffAccounts from './components/staff-accounts';
 import AdminTransfer from './components/admin-transfer';
 import UserManagement from './components/user-management';
 import ServiceManagementPage from './components/service-management-page';
-import { SERVICE_TABS } from './components/service-tabs';
+import { SERVICE_TABS, serviceSectionsTutorial } from './components/service-tabs';
 import { usePermissions } from '../../context/permissions-context';
 import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
 import ModuleHeader from '../../components/ui/ModuleHeader';
@@ -47,13 +47,14 @@ const isIn = (list) => (value) => list.some((item) => item.key === value);
  * Secondary navigation: lightweight underline tabs at the top of the content card.
  * Visually quieter than the module tabs in the page header, so the two levels don't compete.
  */
-const SubTabs = ({ tabs, activeKey, onChange, label, tutorial }) => (
+const SubTabs = ({ tabs, activeKey, onChange, label, idPrefix, tutorial }) => (
   <div {...tutorial} role="group" aria-label={label} className="flex gap-5 overflow-x-auto px-5 border-b border-neutral-200 dark:border-neutral-700">
     {tabs.map((tab) => {
       const active = tab.key === activeKey;
       return (
         <button
           key={tab.key}
+          id={idPrefix ? `${idPrefix}-${tab.key}` : undefined}
           type="button"
           aria-pressed={active}
           onClick={() => onChange(tab.key)}
@@ -128,7 +129,7 @@ const RoleManagementPage = () => {
 
         {activeModule === 'users' && (
           <>
-            <SubTabs tabs={USER_TABS} activeKey={activeUserTab} onChange={setActiveUserTab} label="User management sections" />
+            <SubTabs tabs={USER_TABS} activeKey={activeUserTab} onChange={setActiveUserTab} label="User management sections" idPrefix="user-management-tab" />
             <div data-tutorial-view="management-users" className="p-5">
               <UserManagement tab={activeUserTab} />
             </div>
@@ -136,12 +137,12 @@ const RoleManagementPage = () => {
         )}
 
         {activeModule === 'services' && isAdmin && !isLoading && (
-          <>
-            <SubTabs tabs={SERVICE_SUB_TABS} activeKey={activeServiceTab} onChange={setActiveServiceTab} label="Service management sections" />
+          <div data-tutorial-view="management-services">
+            <SubTabs tabs={SERVICE_SUB_TABS} activeKey={activeServiceTab} onChange={setActiveServiceTab} label="Service management sections" idPrefix="service-tab" tutorial={serviceSectionsTutorial} />
             <div className="p-5">
               <ServiceManagementPage tab={activeServiceTab} />
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>

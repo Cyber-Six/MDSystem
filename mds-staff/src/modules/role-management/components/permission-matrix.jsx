@@ -68,8 +68,8 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
   const enabledMajorCount = MAJOR_PERMISSION_SWITCHES.filter((sw) => !!permissions[sw.key]).length;
 
   return (
-    <div {...tutorialStep("matrix", "Permission matrix", "Expand a module to see its individual permissions. Review the actions the role needs before saving it.")} className="space-y-1.5">
-      <p className="text-[10px] text-secondary-400 dark:text-neutral-500 mb-2">
+    <div {...tutorialStep("matrix", "Permission matrix", "Expand a module to see its individual permissions. Review the actions the role needs before saving it.")} className="space-y-2">
+      <p className="m-0 mb-1 text-xs text-secondary-500 dark:text-neutral-400">
         {enabledModuleCount} of {PERMISSION_MODULES.length} modules enabled
         {enabledMajorCount > 0 && (
           <span className="ml-2 text-warning-500 dark:text-warning-400 font-medium">
