@@ -172,6 +172,73 @@ test('opens a new walkthrough when a module is granted, after the route is allow
   await expect(overlay(page)).toBeHidden();
 });
 
+test('uses one service tab strip and follows the selected service walkthrough', async ({ page }) => {
+  const options = { progress: ['welcome/start', 'roles/sections', 'roles/access', 'management-staff/add-staff'] };
+  const mutations = await mockedStaff(page, options);
+  await page.goto('/settings/roles');
+  await page.getByRole('button', { name: 'Service Management', exact: true }).click();
+
+  const sections = page.getByRole('group', { name: 'Service management sections' });
+  await expect(title(page)).toHaveText('Service management');
+  await overlay(page).getByRole('button', { name: 'Finish' }).click();
+  await expect(title(page)).toHaveText('Document labels');
+  await overlay(page).getByRole('button', { name: 'Finish' }).click();
+  await expect(page.getByRole('tablist', { name: 'Service management sections' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Document', exact: true })).toBeVisible();
+
+  await sections.getByRole('button', { name: 'Program', exact: true }).click();
+  await expect(title(page)).toHaveText('Search or add an entry');
+  await overlay(page).getByRole('button', { name: 'Finish' }).click();
+  await expect(page.getByRole('region', { name: 'Program', exact: true }).getByRole('heading', { name: 'School programs' })).toBeVisible();
+
+  await sections.getByRole('button', { name: 'Catalog', exact: true }).click();
+  await expect(title(page)).toHaveText('Choose a catalog');
+  await overlay(page).getByRole('button', { name: 'Next' }).click();
+  await expect(title(page)).toHaveText('Search or add an entry');
+  await overlay(page).getByRole('button', { name: 'Finish' }).click();
+  await page.reload();
+  await expect(sections.getByRole('button', { name: 'Catalog', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', { name: 'Catalog', exact: true }).getByRole('heading', { name: 'Record catalogs' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Profile menu' }).click();
+  await page.getByRole('button', { name: 'Show Tuitorial' }).click();
+  await expect(title(page)).toHaveText('Management workspaces');
+  await overlay(page).getByRole('button', { name: 'Finish' }).click();
+  await expect(title(page)).toHaveText('Service management');
+  await overlay(page).getByRole('button', { name: 'Finish' }).click();
+  await expect(title(page)).toHaveText('Choose a catalog');
+
+  options.isAdmin = false;
+  await page.reload();
+  await expect(page).toHaveURL('/');
+  await expect(sections).toHaveCount(0);
+  expect(mutations).toEqual([]);
+});
+
+test('highlights the single heading for each user management section', async ({ page }) => {
+  const mutations = await mockedStaff(page, {
+    progress: ['welcome/start', 'roles/sections', 'roles/access', 'management-staff/add-staff'],
+  });
+  await page.goto('/settings/roles');
+  await page.getByRole('button', { name: 'User Management', exact: true }).click();
+
+  const sections = page.getByRole('group', { name: 'User management sections' });
+  const content = page.locator('[data-tutorial-view="management-users"]');
+  for (const [tab, heading, step] of [
+    ['Patients List', 'Patient accounts', 'patients'],
+    ['Active Sessions', 'Active sessions', 'sessions'],
+    ['Account Actions', 'Account actions', 'actions'],
+  ]) {
+    if (tab !== 'Patients List') await sections.getByRole('button', { name: tab, exact: true }).click();
+    await expect(title(page)).toHaveText(heading);
+    await expect(content.getByRole('heading', { name: heading, exact: true, includeHidden: true })).toHaveCount(1);
+    await expect(content.locator(`h2[data-tutorial-step="${step}"]`)).toHaveText(heading);
+    await overlay(page).getByRole('button', { name: 'Finish' }).click();
+    await expect(page.getByRole('region', { name: tab, exact: true })).toBeVisible();
+  }
+  expect(mutations).toEqual([]);
+});
+
 test('introduces a newly permitted action and keeps Escape inside the dialog tour', async ({ page }) => {
   const options = {
     isAdmin: false,
