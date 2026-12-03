@@ -15,6 +15,10 @@ const { Mutation: { _reloadCredentialStatus: reloadCredentialStatus } } =
 
 const { validateUpdateTicket } = require("../resolvers/record-validator.js");
 
+const auditActorForUser = (user) => user?.role === "medical"
+  ? { actorType: "Staff", changedBy: "Medical" }
+  : { actorType: "Patient", changedBy: "Patient" };
+
 const Mutation = {
   _StaffUpdateTicket: async (_, {args, recordId, scope}, { user, res }) => {
     let newStatus = args.status;
@@ -90,39 +94,45 @@ const Mutation = {
         .throw();
       }
 
-    await db.query(
-      `INSERT INTO "profileRecord" (id, profile_type) VALUES ($1, $2)
-        ON CONFLICT (id) DO UPDATE SET profile_type = EXCLUDED.profile_type;`,
-      [recordId, identity]
-    );
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO "profileRecord" (id, profile_type) VALUES ($1, $2)
+          ON CONFLICT (id) DO UPDATE SET profile_type = EXCLUDED.profile_type;`,
+        [recordId, identity]
+      );
 
-    const result = await db.query(
-      `INSERT INTO "student_profile" 
-        ("profileId", "programId", year)
-       VALUES ($1, $2, $3)
-       ON CONFLICT ("profileId") DO UPDATE
-         SET "programId" = COALESCE(EXCLUDED."programId", "student_profile"."programId"),
-             year = COALESCE(EXCLUDED.year, "student_profile".year)
-             RETURNING *;`,
-      [
-        recordId,
-        args.input.programId,
-        args.input.year
-      ]
-    );
-    logger.debug("Upserted Student Profile:", result.rows[0]);
+      const result = await client.query(
+        `INSERT INTO "student_profile"
+          ("profileId", "programId", year)
+         VALUES ($1, $2, $3)
+         ON CONFLICT ("profileId") DO UPDATE
+           SET "programId" = COALESCE(EXCLUDED."programId", "student_profile"."programId"),
+               year = COALESCE(EXCLUDED.year, "student_profile".year)
+               RETURNING *;`,
+        [recordId, args.input.programId, args.input.year]
+      );
+      logger.debug("Upserted Student Profile:", result.rows[0]);
 
-    await db.setSystemAuditLog({
-      eventType: "PROFILE_UPDATE",
-      actorId: user.id,
-      actorType: "Student",
-      targetId: recordId,
-      action: "UPSERT_STUDENT_PROFILE",
-      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
-      changedBy: "Medical"
-    });
+      await db.setSystemAuditLog({
+        client,
+        eventType: "PROFILE_UPDATE",
+        actorId: user.id,
+        ...auditActorForUser(user),
+        targetId: recordId,
+        action: "UPSERT_STUDENT_PROFILE",
+        details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
+      });
 
-    return {...result.rows[0], id: recordId, archived_at: null};
+      await client.query('COMMIT');
+      return {...result.rows[0], id: recordId, archived_at: null};
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   },
 
   _EmployeeProfile: async (_, {args, recordId}, { user, res }) => {
@@ -136,44 +146,53 @@ const Mutation = {
       }
 
     // Always record profile_type as 'Employee' so downstream queries expecting
-    await db.query(
-      `INSERT INTO "profileRecord" (id, profile_type) VALUES ($1, $2)
-        ON CONFLICT (id) DO UPDATE SET profile_type = EXCLUDED.profile_type;`,
-      [recordId, "Employee"]
-    );
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO "profileRecord" (id, profile_type) VALUES ($1, $2)
+          ON CONFLICT (id) DO UPDATE SET profile_type = EXCLUDED.profile_type;`,
+        [recordId, "Employee"]
+      );
 
-    const result = await db.query(
-      `INSERT INTO "employee_profile" 
-       ("profileId", department, role, position, "employmentCategoryOther")
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT ("profileId") DO UPDATE
-         SET department = EXCLUDED.department,
-             role = EXCLUDED.role,
-             position = EXCLUDED.position,
-             "employmentCategoryOther" = EXCLUDED."employmentCategoryOther"
-             RETURNING *;`,
-      [
-        recordId,
-        args.input.department,
-        roleForStorage(args.input.role),
-        args.input.position,
-        args.input.role === "Other" ? args.input.employmentCategoryOther?.trim() || null : null,
-      ]
-    );
+      const result = await client.query(
+        `INSERT INTO "employee_profile"
+         ("profileId", department, role, position, "employmentCategoryOther")
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT ("profileId") DO UPDATE
+           SET department = EXCLUDED.department,
+               role = EXCLUDED.role,
+               position = EXCLUDED.position,
+               "employmentCategoryOther" = EXCLUDED."employmentCategoryOther"
+               RETURNING *;`,
+        [
+          recordId,
+          args.input.department,
+          roleForStorage(args.input.role),
+          args.input.position,
+          args.input.role === "Other" ? args.input.employmentCategoryOther?.trim() || null : null,
+        ]
+      );
 
-    await db.setSystemAuditLog({
-      eventType: "PROFILE_UPDATE",
-      actorId: user.id,
-      actorType: "Employee",
-      targetId: recordId,
-      action: "UPSERT_EMPLOYEE_PROFILE",
-      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
-      changedBy: "Medical"
-    });
+      await db.setSystemAuditLog({
+        client,
+        eventType: "PROFILE_UPDATE",
+        actorId: user.id,
+        ...auditActorForUser(user),
+        targetId: recordId,
+        action: "UPSERT_EMPLOYEE_PROFILE",
+        details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
+      });
 
-    logger.debug("Upserted Employee Profile:", result.rows[0]);
-    //return result.rows[0];
-    return {...(args.input), id: recordId, archived_at: null};
+      await client.query('COMMIT');
+      logger.debug("Upserted Employee Profile:", result.rows[0]);
+      return {...(args.input), id: recordId, archived_at: null};
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   },
 
   _VitalSigns: async (_, { args, recordId }, { user, res }) => {

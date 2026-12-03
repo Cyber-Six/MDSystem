@@ -85,14 +85,18 @@ test('rejects invalid staff ticket statuses before opening a database transactio
 
 test('stores a valid employee role enum and custom category in its text column', async () => {
   db.getUserIdentity.mockResolvedValue('Employee');
-  db.query.mockResolvedValue({ rows: [{ profileId: 12, role: 'Other', employmentCategoryOther: 'Research officer' }] });
+  const client = {
+    query: jest.fn().mockResolvedValue({ rows: [{ profileId: 12, role: 'Other', employmentCategoryOther: 'Research officer' }] }),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValue(client);
 
   const result = await Mutation._EmployeeProfile(null, {
     args: { input: { department: 'Science', role: 'Other', position: 'Analyst', employmentCategoryOther: 'Research officer' } },
     recordId: 12,
   }, { user: { id: 4 }, res: {} });
 
-  expect(db.query).toHaveBeenCalledWith(expect.stringContaining('"employmentCategoryOther"'), [12, 'Science', 'Other', 'Analyst', 'Research officer']);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('"employmentCategoryOther"'), [12, 'Science', 'Other', 'Analyst', 'Research officer']);
   expect(result.employmentCategoryOther).toBe('Research officer');
 });
 
