@@ -18,6 +18,8 @@ If a Pi job fails in `Set up job` with `Failed to resolve action download info`,
 
 The Pi CI and disposable Playwright jobs use npm's local cache. Their Node setup skips the optional GitHub Actions dependency cache, so npm fetches any missing packages from the registry.
 
+The CI job attempts to upload the Playwright core report after cleanup. If the upload fails, CI emits a warning and bases the deployment decision on the required checks. Recover the report from `e2e-results/` in the Pi runner workspace before the next checkout. For `CreateArtifact` timeouts, check outbound HTTPS to GitHub's artifact endpoints from the runner service account. [Required endpoints](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#communication)
+
 ## Run a release
 
 1. In the repository on GitHub, select **Actions → Publish and deploy MDSystem → Run workflow**.
