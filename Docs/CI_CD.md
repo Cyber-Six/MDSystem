@@ -14,6 +14,10 @@ This repository uses GitHub Actions for continuous integration and for a control
 
 The `CI` workflow runs mocked patient and staff GUI smoke tests on a GitHub-hosted Linux runner. Pushes and same-repository pull requests for `development` and `deployment` also run a Docker build and `npm run test:all` on the self-hosted Linux ARM64 runner. That command runs the Jest coverage gate and then the isolated Playwright core suite. The runner needs the Pi-local SQL paths in `e2e.private.env` and access to `/srv/projects/MDSystem`. Confirm the runner can run `docker info` and `docker compose version` without `sudo`. If the job stays queued, check that the runner is online and labeled `self-hosted`, `Linux`, and `ARM64`. Fork pull requests run the coverage gate and GUI smoke tests on a hosted runner. The separate release workflow uses hosted runners to verify and build multi-architecture release images.
 
+If a Pi job fails in `Set up job` with `Failed to resolve action download info`, inspect the runner's `_diag/Worker_` log and run GitHub's connectivity check on the Pi under the runner service account. Check DNS and outbound HTTPS from that account, including any proxy or firewall rules for GitHub's required endpoints. [Runner connectivity check](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/monitor-and-troubleshoot#checking-self-hosted-runner-network-connectivity) · [Required endpoints](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#communication)
+
+The Pi CI and disposable Playwright jobs use npm's local cache. Their Node setup skips the optional GitHub Actions dependency cache, so npm fetches any missing packages from the registry.
+
 ## Run a release
 
 1. In the repository on GitHub, select **Actions → Publish and deploy MDSystem → Run workflow**.
