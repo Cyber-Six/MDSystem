@@ -147,9 +147,15 @@ export default function PatientMedicalRecordTab({ patient }) {
                 {selfConditions.map((c, i) => <ConditionTag key={i}>{c}</ConditionTag>)}
               </div>
             ) : (
-              <EmptyState>None on record</EmptyState>
+              <EmptyState>{history.noSelfConditions ? 'N/A — no applicable conditions' : 'None on record'}</EmptyState>
             )}
 
+            {history.noFamilyConditions && (
+              <>
+                <SubLabel>Family History</SubLabel>
+                <EmptyState>N/A — no applicable conditions</EmptyState>
+              </>
+            )}
             {familyConditions.length > 0 && (
               <>
                 <SubLabel>Family History</SubLabel>

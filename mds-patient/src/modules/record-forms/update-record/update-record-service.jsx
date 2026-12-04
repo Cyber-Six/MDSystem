@@ -203,6 +203,7 @@ async function fetchUpdatePrefill(scope, { approved = false, stageExistingPhotos
     if (scope === 'Medical' || scope === 'Both') {
       query += `
       medicalHistory: getMedicalHistory {
+        noSelfConditions noFamilyConditions
         conditions { conditionId relationship }
       }
       allergyProfile: getAllergyProfile {
@@ -360,6 +361,8 @@ export async function mapRevisionDataToFormData(backendData, { stageExistingPhot
 
   // Medical Conditions
 
+  formData.noSelfConditions = backendData.medicalHistory?.noSelfConditions === true;
+  formData.noFamilyConditions = backendData.medicalHistory?.noFamilyConditions === true;
   if (backendData.medicalHistory?.conditions && Array.isArray(backendData.medicalHistory.conditions) && backendData.medicalHistory.conditions.length > 0) {
     formData.selfConditions = {};
     formData.familyConditions = {};
@@ -821,7 +824,7 @@ export async function createMedicalHistory(formData, request = sendGraphQLReques
       .filter(([, value]) => value?.checked)
       .map(([conditionId, value]) => ({ conditionId: parseInt(conditionId), relationship: value.relationship || 'Family' })),
   ];
-  const input = { conditions };
+  const input = { conditions, noSelfConditions: Boolean(formData.noSelfConditions), noFamilyConditions: Boolean(formData.noFamilyConditions) };
 
   const response = await request(mutation, { input });
 

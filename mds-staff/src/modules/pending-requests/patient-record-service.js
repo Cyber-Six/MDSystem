@@ -189,6 +189,7 @@ export const getUserMedicalHistory = async (userId) => {
   const data = await sendGraphQL(
     `query GetUserMedicalHistory($userId: ID!) {
        getUserMedicalHistory(userId: $userId) {
+         noSelfConditions noFamilyConditions
          id
          conditions {
            id
@@ -587,6 +588,7 @@ export const fetchPatientRecordForReview = async (userId, scope = 'Both', _sex =
   // ── Build a single batched /emr/medical query ─────────────────────────────
   const medicalFields = includeMedical ? `
     medicalHistory: getUserMedicalHistory(${sectionArgs}) {
+      noSelfConditions noFamilyConditions
       id conditions { id conditionId description diagnosedDate relationship } created_at
     }
     lifestyle: getUserLifestyle(${sectionArgs}) {

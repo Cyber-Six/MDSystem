@@ -988,7 +988,11 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
 
   // Medical History — self + family conditions via catalog IDs
   const { conditions: medConditions } = buildMedicalConditionRecords(formData.medicalHistory);
-  inputs.medicalHistory = { conditions: medConditions };
+  inputs.medicalHistory = {
+    conditions: medConditions,
+    noSelfConditions: Boolean(formData.medicalHistory?.noSelfConditions),
+    noFamilyConditions: Boolean(formData.medicalHistory?.noFamilyConditions),
+  };
 
   // Allergy Profile — allergen catalog IDs
   const { allergies, notes: allergyNotes } = buildAllergyRecords(formData.medicalBackground);
@@ -1646,6 +1650,8 @@ export const mapRevisionDataToFormData = (profileData, emrData) => {
     self:           selfConditions,
     family:         familyConditions,
     familyWhoHasIt,
+    noSelfConditions: emr?.medicalHistory?.noSelfConditions === true,
+    noFamilyConditions: emr?.medicalHistory?.noFamilyConditions === true,
   };
 
   // ── Medical Background ───────────────────────────────────
@@ -1810,6 +1816,7 @@ const buildRevisionPrefillEMRQuery = (scope = 'Both') => {
   if (includeMedical) {
     query += `
     medicalHistory: getMedicalHistory {
+        noSelfConditions noFamilyConditions
       conditions { conditionId relationship }
     }
     allergyProfile: getAllergyProfile {

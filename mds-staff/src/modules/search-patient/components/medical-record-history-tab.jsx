@@ -75,6 +75,7 @@ function AllergyGroup({ label, items }) {
 const GQL_MEDICAL_RECORD_HISTORY = `
   query GetMedicalRecordHistory($userId: ID!) {
     getUserMedicalHistory(userId: $userId, limit: 50) {
+      noSelfConditions noFamilyConditions
       id created_at
       conditions { id conditionId description diagnosedDate relationship }
     }
@@ -299,9 +300,15 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
             ))}
           </div>
         ) : (
-          <EmptyState>None on record</EmptyState>
+          <EmptyState>{r.noSelfConditions ? 'N/A — no applicable conditions' : 'None on record'}</EmptyState>
         )}
-        {familyConds.length > 0 && (
+        {r.noFamilyConditions && (
+              <>
+                <SubLabel>Family History</SubLabel>
+                <EmptyState>N/A — no applicable conditions</EmptyState>
+              </>
+            )}
+            {familyConds.length > 0 && (
           <>
             <SubLabel>Family History</SubLabel>
             <div className="divide-y divide-neutral-100 dark:divide-neutral-700/60">

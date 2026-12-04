@@ -287,6 +287,8 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
       },
     },
     medicalHistory: {
+      noSelfConditions: medicalHistory?.noSelfConditions,
+      noFamilyConditions: medicalHistory?.noFamilyConditions,
       self: (medicalHistory?.conditions || [])
         .filter((c) => !c.relationship || c.relationship === 'self')
         .map((c) => c.description || conditionMap[c.conditionId] || `Condition #${c.conditionId}`),

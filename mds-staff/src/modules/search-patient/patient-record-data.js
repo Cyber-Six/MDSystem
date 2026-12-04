@@ -11,6 +11,7 @@ export const GQL_FULL_RECORD = `
     }
     getUserUpdateTicket(userId: $userId) { id patientId status scope dentalRecordId }
     getUserMedicalHistory(userId: $userId, limit: 1) {
+      noSelfConditions noFamilyConditions
       id created_at
       conditions { id conditionId description diagnosedDate relationship }
     }

@@ -691,6 +691,8 @@ input MedicalConditionRecordInput {
 type MedicalHistory {
     id: ID!
     conditions: [MedicalConditionRecord!]!
+    noSelfConditions: Boolean
+    noFamilyConditions: Boolean
     notes: String @deprecated(reason: "Retired profile notes; always null")
     archived_at: Date
     created_at: Date
@@ -698,6 +700,8 @@ type MedicalHistory {
 
 input MedicalHistoryInput {
     conditions: [MedicalConditionRecordInput!]!
+    noSelfConditions: Boolean
+    noFamilyConditions: Boolean
     # Legacy mobile input only. Ignored; no notes column is read or written.
     notes: String
 }

@@ -61,6 +61,7 @@ services:
       - ./schemas/migrations/20261129_healthchat_document_reference.psql:/schema/healthchat_document_reference.psql:ro
       - ./schemas/migrations/20261129_healthchat_document_unique_index.psql:/schema/healthchat_document_unique_index.psql:ro
       - ./schemas/migrations/20261201_manual_consultation_diagnosis.psql:/schema/manual_consultation_diagnosis.psql:ro
+      - ./schemas/migrations/20261205_emr_history_na.psql:/schema/20261205_emr_history_na.psql:ro
       - ./schemas/migrations:/schema/migrations:ro
       - schema-state:/state
     entrypoint: ["sh", "-ec"]
@@ -87,6 +88,7 @@ services:
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261129_healthchat_message_request_id.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261129_healthchat_message_request_id_index.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/manual_consultation_diagnosis.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/20261205_emr_history_na.psql
         touch /state/initialized
     networks: [backend]
 

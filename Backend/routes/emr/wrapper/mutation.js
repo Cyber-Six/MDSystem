@@ -727,7 +727,19 @@ const Mutation = {
   },
 
   _MedicalHistory: async (_, {args, recordId}, { user, res }) => {
+    const { conditions, noSelfConditions, noFamilyConditions } = args.input;
+    if (conditions.some(condition => condition.relationship ? noFamilyConditions : noSelfConditions)) {
+      throwGraphQLError(res).status(400).message('N/A cannot be combined with conditions in the same history.').throw();
+    }
     await anchor.MedicalHistory(recordId);
+    const history = await db.queryControlled(
+      `UPDATE "MedicalHistory"
+       SET "noSelfConditions" = CASE WHEN $2 THEN NULL WHEN $3 THEN TRUE WHEN $4 THEN NULL ELSE "noSelfConditions" END,
+           "noFamilyConditions" = CASE WHEN $5 THEN NULL WHEN $6 THEN TRUE WHEN $7 THEN NULL ELSE "noFamilyConditions" END
+       WHERE id = $1 RETURNING "noSelfConditions", "noFamilyConditions"`,
+      [recordId, conditions.some(condition => !condition.relationship), noSelfConditions === true, noSelfConditions === false,
+        conditions.some(condition => !!condition.relationship), noFamilyConditions === true, noFamilyConditions === false],
+    );
     await remove.MedicalCondition(recordId);
 
     const inserted = [];
@@ -756,6 +768,7 @@ const Mutation = {
     return {
       id: recordId,
       conditions: inserted,
+      ...history.rows[0],
       archived_at: null
     };
   },

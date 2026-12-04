@@ -62,7 +62,11 @@ test.each([
   await expect(Query[method](null, { userId: 7, from, limit: 1, statuses: ['Pending'] }, { user: { id: 7 }, res: {} }))
     .resolves.toEqual([{ ...anchor, [field]: [child] }]);
   const [[profileSql, profileParams], [childSql, childParams]] = db.query.mock.calls;
-  expect(profileSql).toContain(`SELECT ${alias}.id, pul.created_at, pul.status`);
+  expect(profileSql).toContain(`SELECT ${alias}.id,`);
+  expect(profileSql).toContain('pul.created_at, pul.status');
+  if (table === 'MedicalHistory') {
+    expect(profileSql).toContain('mh."noSelfConditions", mh."noFamilyConditions"');
+  }
   expect(profileSql).toContain(`FROM "${table}"`);
   expect(profileParams).toEqual([7, 1, 0, new Date(from), ['Pending']]);
   expect(childSql).toContain(`FROM "${childTable}"`);

@@ -552,7 +552,7 @@ const Query = {
       throwGraphQLError(res).status(401).message("Unauthorized").throw();
       }
     const query = `
-      SELECT mh.id, pul.created_at, pul.status
+      SELECT mh.id, mh."noSelfConditions", mh."noFamilyConditions", pul.created_at, pul.status
       FROM "MedicalHistory" mh
       JOIN "patientUpdateLog" pul ON pul.id = mh.id
       WHERE pul."patientId" = $1 AND pul.created_at >= $4 AND
