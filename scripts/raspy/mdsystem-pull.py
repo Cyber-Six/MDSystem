@@ -290,7 +290,9 @@ def rollback(host, github, state_path, state):
 def poll(host, github, state_path, state, dry_run):
     if checksum((host.project / "compose.yaml").read_bytes()) != state["compose_sha256"]:
         raise RuntimeError("Local compose.yaml changed; review the update and adopt the running release")
-    if set(host.compose("config", "--images", *SERVICES).splitlines()) != {CURRENT_IMAGE}:
+    config = json.loads(host.compose("config", "--format", "json", "--no-env-resolution", *SERVICES))
+    services = config["services"]
+    if any(services.get(service, {}).get("image") != CURRENT_IMAGE for service in SERVICES):
         raise RuntimeError("Set MD_SYSTEM_IMAGE=mdsystem and IMAGE_TAG=raspy-current in .env")
     if not dry_run:
         report(github, state_path, state)

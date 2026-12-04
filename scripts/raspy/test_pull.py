@@ -84,13 +84,21 @@ class DeploymentTests(unittest.TestCase):
                       "compose_sha256": pull.checksum(b"name: mdsystem\n")}
         pull.save_state(self.state_path, self.state)
         self.host = Mock(project=self.project)
-        self.host.compose.return_value = pull.CURRENT_IMAGE
+        self.services = {name: {"image": pull.CURRENT_IMAGE} for name in pull.SERVICES}
+        self.services.update(postgres={"image": "postgres:17-bookworm"}, redis={"image": "redis:7.4-bookworm"})
+        self.host.compose.side_effect = self.compose_config
         self.host.healthy.return_value = True
         self.host.candidate.return_value = "new-image"
         self.github = Mock()
         self.github.head.return_value = NEW
         self.github.release.return_value = RELEASE
         self.github.deployment.return_value = 456
+
+    def compose_config(self, *args):
+        if args == ("config", "--images", *pull.SERVICES):
+            return "\n".join(service["image"] for service in self.services.values())
+        self.assertEqual(args, ("config", "--format", "json", "--no-env-resolution", *pull.SERVICES))
+        return json.dumps({"services": self.services})
 
     def poll(self, dry_run=False):
         pull.poll(self.host, self.github, self.state_path, self.state, dry_run)
@@ -112,6 +120,12 @@ class DeploymentTests(unittest.TestCase):
         self.host.backup.assert_not_called()
         self.host.activate.assert_not_called()
         self.github.deployment.assert_not_called()
+
+    def test_mismatched_app_image_is_rejected_before_polling_github(self):
+        self.services["staff"]["image"] = "mdsystem:local"
+        with self.assertRaisesRegex(RuntimeError, "IMAGE_TAG=raspy-current"):
+            self.poll(dry_run=True)
+        self.github.head.assert_not_called()
 
     def test_head_change_during_prepare_keeps_the_current_image(self):
         self.github.head.side_effect = [NEW, "e" * 40]
