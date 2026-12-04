@@ -607,13 +607,14 @@ export const usePermissions = () => {
 };
 
 /**
- * Force refresh permissions from server
- * Call this after admin changes are made (role updates, permission changes)
+ * Force refresh permissions from server.
  * Usage: const { refetch } = usePermissions(); await refetch();
  */
-export const refetchPermissions = async () => {
+export function useRefetchPermissions() {
   const context = useContext(PermissionsContext);
-  if (context) {
-    await context.refetch();
-  }
-};
+  return async () => {
+    if (context) {
+      await context.refetch();
+    }
+  };
+}
