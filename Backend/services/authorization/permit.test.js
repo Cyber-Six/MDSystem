@@ -2,30 +2,6 @@ jest.mock('../../config/db', () => ({ query: jest.fn(), connect: jest.fn() }));
 jest.mock('../../utils/logger', () => ({ error: jest.fn(), info: jest.fn(), debug: jest.fn(), warn: jest.fn() }));
 
 const permit = require('./permit');
-const db = require('../../config/db');
-
-test('permission template creation writes audit in the same transaction', async () => {
-  const client = { query: jest.fn().mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ id: 8, label: 'Clinician', created_by: 7, created_at: new Date() }] }).mockResolvedValue({ rows: [] }), release: jest.fn() };
-  db.connect.mockResolvedValueOnce(client);
-  client.query.mockResolvedValueOnce({ rows: [{ id: 50 }] });
-  const created = await permit.createPermissionTemplate({ label: 'Clinician', permissionsList: [], createdBy: 7, auditActorId: 7 });
-  expect(created).toMatchObject({ id: '8', label: 'Clinician' });
-  expect(client.query).toHaveBeenCalledWith(
-    expect.stringContaining('INSERT INTO "SystemAuditLog"'),
-    ['ROLE_TEMPLATE_CHANGE', 7, 'Staff', null, 'CREATE_PERMISSION_TEMPLATE',
-      expect.stringContaining('"templateId":"8"'), 'Medical']
-  );
-  expect(client.query.mock.calls.map(([sql]) => sql).filter(sql => ['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql))).toEqual(['BEGIN', 'COMMIT']);
-});
-
-test('permission template creation rolls back when the audit insert fails', async () => {
-  const client = { query: jest.fn().mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ id: 9, label: 'Clinician', created_by: 7, created_at: new Date() }] }).mockResolvedValue({ rows: [] }), release: jest.fn() };
-  db.connect.mockResolvedValueOnce(client);
-  client.query.mockRejectedValueOnce(new Error('audit unavailable'));
-  await expect(permit.createPermissionTemplate({ label: 'Clinician', permissionsList: [], createdBy: 7, auditActorId: 7 })).rejects.toThrow('audit unavailable');
-  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
-  expect(client.release).toHaveBeenCalled();
-});
 
 test('normalizes flat and grouped document permissions with explicit child precedence', () => {
   const result = permit.normalizeTemplatePermissionsInput({

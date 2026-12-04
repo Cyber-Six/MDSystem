@@ -647,6 +647,51 @@ async function getMedicalPermissionBranch(userId, label) {
 }
 // ─── TEMPLATE PERMISSION FUNCTIONS ───────────────────────────────────────────
 
+async function insertTemplatePermissions({ templateId, permissionsList, defaultBranch, client }) {
+  // Prepare permissions to insert (strip admin-only keys)
+  const toInsert = [];
+  for (const perm of permissionsList) {
+    const { key, enabled, branch } = perm;
+
+    // Skip admin-only keys — they cannot be assigned via templates
+    if (ADMIN_ONLY_KEYS.has(key)) continue;
+
+    const permLabel = permissions[key];
+
+    if (!permLabel) {
+      throw new Error(`Invalid permission key: ${key}`);
+    }
+
+    if (enabled === true) {
+      const effectiveBranch = branch || defaultBranch;
+      toInsert.push({ label: permLabel, branch: effectiveBranch });
+    }
+  }
+
+  // Insert template permissions
+  if (toInsert.length > 0) {
+    await assertRoleLabelsExist(toInsert.map((entry) => entry.label), client);
+
+    const values = [];
+    const params = [templateId];
+    let i = params.length + 1;
+
+    for (const { label: permLabel, branch } of toInsert) {
+      values.push(`($${i}, $${i + 1})`);
+      params.push(permLabel, branch);
+      i += 2;
+    }
+
+    await client.query(
+      `INSERT INTO "rolesTemplateMap" ("templateId", "rolesId", branch, created_at)
+       SELECT $1, r.id, v.branch::"UserDesignation", NOW()
+       FROM (VALUES ${values.join(",")}) AS v(label, branch)
+       JOIN "rolesTable" r ON r.label = v.label;`,
+      params
+    );
+  }
+}
+
 /**
  * Create a new permission template with permissions
  * @param {Object} params
@@ -654,90 +699,27 @@ async function getMedicalPermissionBranch(userId, label) {
  * @param {Array} params.permissionsList - Array of { key, enabled, branch }
  * @param {number} params.createdBy - User ID creating the template
  * @param {string} params.defaultBranch - Default branch if not specified
- * @returns {Promise<Object>} Created template with id
+ * @param {Object} params.client - Database client for the template creation transaction
+ * @returns {Promise<Object>} Created template with permissions
  */
-async function createPermissionTemplate({ label, permissionsList, createdBy, defaultBranch = 'Both', auditActorId }) {
-  const client = await db.connect();
+async function createPermissionTemplate({ label, permissionsList, createdBy, defaultBranch = 'Both', auditActorId, client }) {
+  // Insert template
+  const templateResult = await client.query(
+    `INSERT INTO "rolesTemplate" (label, created_by, created_at)
+     VALUES ($1, $2, NOW())
+     RETURNING id;`,
+    [label, createdBy]
+  );
 
-  try {
-    await client.query('BEGIN');
+  const templateId = templateResult.rows[0].id;
 
-    // Insert template
-    const templateResult = await client.query(
-      `INSERT INTO "rolesTemplate" (label, created_by, created_at)
-       VALUES ($1, $2, NOW())
-       RETURNING id, label, created_by, created_at;`,
-      [label, createdBy]
-    );
+  await insertTemplatePermissions({ templateId, permissionsList, defaultBranch, client });
 
-    const template = templateResult.rows[0];
-    const templateId = template.id;
-
-    // Prepare permissions to insert (strip admin-only keys)
-    const toInsert = [];
-    for (const perm of permissionsList) {
-      const { key, enabled, branch } = perm;
-
-      // Skip admin-only keys — they cannot be assigned via templates
-      if (ADMIN_ONLY_KEYS.has(key)) continue;
-
-      const permLabel = permissions[key];
-
-      if (!permLabel) {
-        throw new Error(`Invalid permission key: ${key}`);
-      }
-
-      if (enabled === true) {
-        const effectiveBranch = branch || defaultBranch;
-        toInsert.push({ label: permLabel, branch: effectiveBranch });
-      }
-    }
-
-    // Insert template permissions
-    if (toInsert.length > 0) {
-      await assertRoleLabelsExist(toInsert.map((entry) => entry.label), client);
-
-      const values = [];
-      const params = [templateId];
-      let i = params.length + 1;
-
-      for (const { label: permLabel, branch } of toInsert) {
-        values.push(`($${i}, $${i + 1})`);
-        params.push(permLabel, branch);
-        i += 2;
-      }
-
-      await client.query(
-        `INSERT INTO "rolesTemplateMap" ("templateId", "rolesId", branch, created_at)
-         SELECT $1, r.id, v.branch::"UserDesignation", NOW()
-         FROM (VALUES ${values.join(",")}) AS v(label, branch)
-         JOIN "rolesTable" r ON r.label = v.label;`,
-        params
-      );
-    }
-
-    if (auditActorId != null) {
-      await setSystemAuditLog({ client, eventType: 'ROLE_TEMPLATE_CHANGE', actorId: auditActorId, actorType: 'Staff', targetId: null, action: 'CREATE_PERMISSION_TEMPLATE', details: JSON.stringify({ templateId: String(templateId), label, permissionKeys: permissionsList.filter(item => item.enabled).map(item => item.key) }), changedBy: 'Medical' });
-    }
-
-    await client.query('COMMIT');
-
-    logger.info(`Permission template created: templateId=${templateId}, label="${label}", by userId=${createdBy}`);
-
-    return {
-      id: String(templateId),
-      label: template.label,
-      createdBy: String(template.created_by),
-      createdAt: new Date(template.created_at).toISOString()
-    };
-
-  } catch (error) {
-    await client.query('ROLLBACK');
-    logger.error(`Failed to create permission template: ${error.message}`);
-    throw error;
-  } finally {
-    client.release();
+  if (auditActorId != null) {
+    await setSystemAuditLog({ client, eventType: 'ROLE_TEMPLATE_CHANGE', actorId: auditActorId, actorType: 'Staff', targetId: null, action: 'CREATE_PERMISSION_TEMPLATE', details: JSON.stringify({ templateId: String(templateId), label, permissionKeys: permissionsList.filter(item => item.enabled).map(item => item.key) }), changedBy: 'Medical' });
   }
+
+  return getPermissionTemplate(templateId, client);
 }
 
 /**
@@ -745,12 +727,12 @@ async function createPermissionTemplate({ label, permissionsList, createdBy, def
  * @param {number} templateId
  * @returns {Promise<Object>} Template with permissions array
  */
-async function getPermissionTemplate(templateId) {
+async function getPermissionTemplate(templateId, queryClient = db, { forUpdate = false } = {}) {
   // Get template info
-  const templateResult = await db.query(
+  const templateResult = await queryClient.query(
     `SELECT id, label, created_by, created_at
      FROM "rolesTemplate"
-     WHERE id = $1;`,
+     WHERE id = $1${forUpdate ? ' FOR UPDATE' : ''};`,
     [templateId]
   );
 
@@ -761,7 +743,7 @@ async function getPermissionTemplate(templateId) {
   const template = templateResult.rows[0];
 
   // Get template permissions
-  const permsResult = await db.query(
+  const permsResult = await queryClient.query(
     `SELECT rt.label, rtm.branch
      FROM "rolesTemplateMap" rtm
      JOIN "rolesTable" rt ON rtm."rolesId" = rt.id
@@ -862,112 +844,38 @@ async function listPermissionTemplates() {
  * @param {string} params.label - Optional new label
  * @param {Array} params.permissionsList - Optional new permissions
  * @param {string} params.defaultBranch - Default branch if not specified
+ * @param {string} params.previousLabel - Label from the locked template row
+ * @param {Object} params.client - Database client for the template update transaction
  * @returns {Promise<Object>} Updated template
  */
-async function updatePermissionTemplate({ templateId, label, permissionsList, defaultBranch = 'Both', auditActorId }) {
-  const client = await db.connect();
+async function updatePermissionTemplate({ templateId, label, previousLabel, permissionsList, defaultBranch = 'Both', auditActorId, client }) {
+  // Update label if provided
+  if (label !== undefined && label !== null) {
+    await client.query(
+      `UPDATE "rolesTemplate"
+       SET label = $1
+       WHERE id = $2;`,
+      [label, templateId]
+    );
+  }
 
-  try {
-    await client.query('BEGIN');
-
-    // Check if template is the protected Admin template
-    const templateCheck = await client.query(
-      `SELECT label FROM "rolesTemplate" WHERE id = $1 LIMIT 1`,
+  // Update permissions if provided
+  if (permissionsList && permissionsList.length > 0) {
+    // Delete existing permissions for this template
+    await client.query(
+      `DELETE FROM "rolesTemplateMap"
+       WHERE "templateId" = $1;`,
       [templateId]
     );
 
-    if (templateCheck.rows.length === 0) {
-      await client.query('ROLLBACK');
-      throw new Error(`Template with id ${templateId} not found`);
-    }
-
-    const currentTemplate = templateCheck.rows[0];
-    if (currentTemplate.label === 'Admin') {
-      await client.query('ROLLBACK');
-      throw new Error('The Admin template is protected and cannot be modified');
-    }
-
-    // Update label if provided
-    if (label !== undefined && label !== null) {
-      await client.query(
-        `UPDATE "rolesTemplate"
-         SET label = $1
-         WHERE id = $2;`,
-        [label, templateId]
-      );
-    }
-
-    // Update permissions if provided
-    if (permissionsList && permissionsList.length > 0) {
-      // Delete existing permissions for this template
-      await client.query(
-        `DELETE FROM "rolesTemplateMap"
-         WHERE "templateId" = $1;`,
-        [templateId]
-      );
-
-      // Prepare new permissions to insert (strip admin-only keys)
-      const toInsert = [];
-      for (const perm of permissionsList) {
-        const { key, enabled, branch } = perm;
-
-        // Skip admin-only keys — they cannot be assigned via templates
-        if (ADMIN_ONLY_KEYS.has(key)) continue;
-
-        const permLabel = permissions[key];
-
-        if (!permLabel) {
-          throw new Error(`Invalid permission key: ${key}`);
-        }
-
-        if (enabled === true) {
-          const effectiveBranch = branch || defaultBranch;
-          toInsert.push({ label: permLabel, branch: effectiveBranch });
-        }
-      }
-
-      // Insert new permissions
-      if (toInsert.length > 0) {
-        await assertRoleLabelsExist(toInsert.map((entry) => entry.label), client);
-
-        const values = [];
-        const params = [templateId];
-        let i = params.length + 1;
-
-        for (const { label: permLabel, branch } of toInsert) {
-          values.push(`($${i}, $${i + 1})`);
-          params.push(permLabel, branch);
-          i += 2;
-        }
-
-        await client.query(
-          `INSERT INTO "rolesTemplateMap" ("templateId", "rolesId", branch, created_at)
-           SELECT $1, r.id, v.branch::"UserDesignation", NOW()
-           FROM (VALUES ${values.join(",")}) AS v(label, branch)
-           JOIN "rolesTable" r ON r.label = v.label;`,
-          params
-        );
-      }
-    }
-
-    if (auditActorId != null) {
-      await setSystemAuditLog({ client, eventType: 'ROLE_TEMPLATE_CHANGE', actorId: auditActorId, actorType: 'Staff', targetId: null, action: 'UPDATE_PERMISSION_TEMPLATE', details: JSON.stringify({ templateId: String(templateId), previousLabel: currentTemplate.label, label: label ?? currentTemplate.label, permissionKeys: permissionsList?.filter(item => item.enabled).map(item => item.key) || [] }), changedBy: 'Medical' });
-    }
-
-    await client.query('COMMIT');
-
-    logger.info(`Permission template updated: templateId=${templateId}`);
-
-    // Return updated template
-    return await getPermissionTemplate(templateId);
-
-  } catch (error) {
-    await client.query('ROLLBACK');
-    logger.error(`Failed to update permission template: ${error.message}`);
-    throw error;
-  } finally {
-    client.release();
+    await insertTemplatePermissions({ templateId, permissionsList, defaultBranch, client });
   }
+
+  if (auditActorId != null) {
+    await setSystemAuditLog({ client, eventType: 'ROLE_TEMPLATE_CHANGE', actorId: auditActorId, actorType: 'Staff', targetId: null, action: 'UPDATE_PERMISSION_TEMPLATE', details: JSON.stringify({ templateId: String(templateId), previousLabel, label: label ?? previousLabel, permissionKeys: permissionsList?.filter(item => item.enabled).map(item => item.key) || [] }), changedBy: 'Medical' });
+  }
+
+  return getPermissionTemplate(templateId, client);
 }
 
 /**
@@ -1103,25 +1011,18 @@ async function applyTemplateToStaff({ personnelId, templateId, assignedBy, staff
  * updated template, and ensures is_staff is always set with the correct branch.
  *
  * @param {Object} params
- * @param {number} params.templateId - The template that was updated
- * @param {string} params.roleLabel  - The role label to match staff against
+ * @param {Object} params.template - Updated template with its permissions
  * @param {number} params.assignedBy - The admin user ID performing the update
- * @param {Object} params.client - Optional database client for transaction support
+ * @param {Object} params.client - Database client for the template update transaction
  * @returns {Promise<{ affectedCount: number }>}
  */
-async function propagateTemplatePermissions({ templateId, roleLabel, assignedBy, client }) {
-  // Get the updated template for its current permissions
-  const template = await getPermissionTemplate(templateId);
-  if (!template) {
-    throw new Error(`Template with id ${templateId} not found`);
-  }
-
+async function propagateTemplatePermissions({ template, assignedBy, client }) {
   // Find all staff with this role
-  const staffResult = await db.query(
+  const staffResult = await client.query(
     `SELECT mp.id, mp.designation, mp.is_active
      FROM "MedicalPersonnel" mp
      WHERE mp.role = $1`,
-    [roleLabel]
+    [template.label]
   );
 
   if (staffResult.rows.length === 0) {
@@ -1167,7 +1068,7 @@ async function propagateTemplatePermissions({ templateId, roleLabel, assignedBy,
     });
   }
 
-  logger.info(`Template permissions propagated: templateId=${templateId}, role="${roleLabel}", affectedStaff=${affectedCount}`);
+  logger.info(`Template permissions propagated: templateId=${template.id}, role="${template.label}", affectedStaff=${affectedCount}`);
   return { affectedCount, affectedStaff };
 }
 
