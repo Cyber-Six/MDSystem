@@ -388,6 +388,8 @@ const PatientAppointment = () => {
         </div>
       </header>
 
+      <InfoCard />
+
       {/* Messages */}
       {error && (
         <div role="alert" className="flex items-center gap-3 rounded-2xl border border-solid border-red-300 bg-red-50 px-4 py-3 dark:border-red-700/60 dark:bg-red-950/40">
@@ -500,7 +502,6 @@ const PatientAppointment = () => {
         </>
       )}
 
-      <InfoCard />
     </div>
   );
 };
