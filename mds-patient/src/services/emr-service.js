@@ -250,7 +250,7 @@ const registerInitialProfile = async (identifier, personalInfo, { branch } = {})
     religion:         pi.religion?.trim()         || '',
     contactNumber:    pi.contactNumber?.trim()    || '',
     present_address:  pi.address?.trim()          || '',
-    province_address: pi.provinceAddress?.trim()  || pi.address?.trim() || '',
+    province_address: pi.provinceAddress?.trim() || null,
     branch:           branch                      || 'Manila', // Backend overrides for students based on email
     identifier:       identifier?.trim()          || '',
   };
@@ -825,13 +825,12 @@ const buildMedicationRecords = (medicalBackground) => {
  * Keys are now catalog IDs (not old hardcoded frontend string keys).
  */
 const buildImmunizationRecords = (medicalBackground, catalog) => {
-  const today = new Date().toISOString().split('T')[0];
-  const validIds = new Set(catalog.map(c => c.id));
+  const validIds = new Set(catalog.map(c => String(c.id)));
   const immunizationRecords = Object.entries(medicalBackground?.immunizations || {})
     .filter(([, checked]) => checked)
     .flatMap(([id]) => {
       if (!validIds.has(id)) return [];
-      const date = medicalBackground?.immunizationDates?.[id] || today;
+      const date = medicalBackground?.immunizationDates?.[id] || null;
       const dose = medicalBackground?.immunizationDoses?.[id];
       return [{ vaccineTypeId: id, immunizationDate: date, doseNumber: dose ? parseInt(dose, 10) : 1 }];
     });

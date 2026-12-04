@@ -401,7 +401,6 @@ const RecordUpdateForm = ({
 
     if (stepName === 'Medical History') {
       if (!updateVisionGradesValid(formData)) errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Enter a number from -9999 to 9999 or a ratio with parts from 1 to 9999.' });
-      if ((formData.immunizations || []).some(id => !formData.immunizationDetails?.[id]?.date)) errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please enter the date for each selected immunization.' });
       // Lifestyle habits are always required
       if (!formData.smoker || !formData.alcoholDrinker) {
         errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in all Lifestyle Habits (Smoker, Alcohol Drinker) before proceeding.' });

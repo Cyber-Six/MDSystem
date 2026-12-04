@@ -618,13 +618,13 @@ input OperationProfileInput {
 type immunizationRecord {
   id: ID!
   vaccineTypeId: ID!
-  immunizationDate: Date!
+  immunizationDate: Date
   doseNumber: Int!
   }
 
 input immunizationRecordInput {
   vaccineTypeId: ID!
-  immunizationDate: Date!
+  immunizationDate: Date
   doseNumber: Int!
   }
 

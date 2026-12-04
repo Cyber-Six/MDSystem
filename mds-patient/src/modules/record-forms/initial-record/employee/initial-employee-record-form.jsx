@@ -459,8 +459,6 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
   const validateStep = (step) => {
     const backgroundErrors = step === 2 ? getMedicalBackgroundErrors(formData.medicalBackground) : [];
     if (step === 2) {
-      const selectedWithoutDate = Object.entries(formData.medicalBackground?.immunizations || {}).some(([id, selected]) => selected && !formData.medicalBackground?.immunizationDates?.[id]);
-      if (selectedWithoutDate) backgroundErrors.push({ section: 'Medical Background', sectionIndex: 2, message: 'Please enter the date for each selected immunization.' });
     }
     if (backgroundErrors.length) {
       setValidationErrors(backgroundErrors);

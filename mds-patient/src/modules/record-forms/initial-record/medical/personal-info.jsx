@@ -234,7 +234,6 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
           />
           <Input
             label="Province Address"
-            required
             maxLength={personalInfoLimits.provinceAddress}
             value={data.provinceAddress || ''}
             onChange={(e) => handleChange('provinceAddress', e.target.value)}

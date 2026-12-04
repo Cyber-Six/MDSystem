@@ -288,3 +288,11 @@ it.each([null, { submitUpdateTicket: null }])('rejects final submission GraphQL 
   });
   await expect(submitUpdateRecord({ sex: 'Male' }, 'medical', { skipPersonalUpdate: true, revisionTicketId: '42' })).rejects.toThrow('Stored records could not be loaded');
 });
+
+it('preserves an unknown immunization date without substituting today', async () => {
+  const request = jest.fn().mockResolvedValue({ createImmunizationProfile: {} });
+  await createImmunizationProfile({ immunizations: ['8'] }, request);
+  expect(request.mock.calls[0][1].input.immunizations).toEqual([
+    { vaccineTypeId: 8, immunizationDate: null, doseNumber: 1 },
+  ]);
+});

@@ -1010,7 +1010,7 @@ export async function createImmunizationProfile(formData, request = sendGraphQLR
       // Create immunization object with required fields
       immunizations.push({
         vaccineTypeId: parseInt(vaccineId),
-        immunizationDate: detail.date || new Date().toISOString().split('T')[0], // Use today's date if not provided
+        immunizationDate: detail.date || null,
         doseNumber: detail.doseNumber ? parseInt(detail.doseNumber) : 1 // Default to dose 1 if not provided
       });
     }

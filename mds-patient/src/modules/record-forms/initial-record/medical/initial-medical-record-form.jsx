@@ -302,7 +302,6 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
     if (!pi.contactNumber?.trim()) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Contact number is required' });
     else if (!isValidPhilippinePhone(pi.contactNumber.trim())) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Contact number must be a valid Philippine number (e.g. 09171234567 or +639171234567)' });
     if (!pi.address?.trim()) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Present address is required' });
-    if (!pi.provinceAddress?.trim()) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Province address is required' });
     if (!pi.programId) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Program is required — please select one from the search results' });
     if (!pi.studentNumber?.trim()) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Student number is required' });
     else if (!/^[0-9]+$/.test(pi.studentNumber.trim()) || Number(pi.studentNumber.trim()) > 2147483647) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Student number must contain digits only and be between 0 and 2147483647' });
@@ -497,8 +496,6 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
   const validateStep = (step) => {
     const backgroundErrors = step === 2 ? getMedicalBackgroundErrors(formData.medicalBackground) : [];
     if (step === 2) {
-      const selectedWithoutDate = Object.entries(formData.medicalBackground?.immunizations || {}).some(([id, selected]) => selected && !formData.medicalBackground?.immunizationDates?.[id]);
-      if (selectedWithoutDate) backgroundErrors.push({ section: 'Medical Background', sectionIndex: 2, message: 'Please enter the date for each selected immunization.' });
     }
     if (backgroundErrors.length) {
       setValidationErrors(backgroundErrors);
