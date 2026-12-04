@@ -172,7 +172,7 @@ export const MOCK_PATIENT_RECORDS = {
         { procedure: 'Appendectomy', date: 'Mar 14, 2018' },
       ],
       lifestyle: { smoker: 'No', cigarettesPerDay: '', yearsSmoked: '', alcoholConsumer: 'Yes', alcoholFrequency: '2' },
-      vision: { hasEyeglasses: true, hasContactLenses: false, gradeOD: '-1.25', gradeOS: '-1.00', lastExam: 'Jan 15, 2026' },
+      vision: { hasEyeglasses: true, hasContactLenses: false, grades: [{ label: 'Eyeglasses · Left Eye (OS)', value: '-1.00' }, { label: 'Eyeglasses · Right Eye (OD)', value: '-1.25' }], lastExam: 'Jan 15, 2026' },
     },
     dental: {
       firstTimeDentist: 'No',
@@ -238,7 +238,7 @@ export const MOCK_PATIENT_RECORDS = {
       hospitalizations: [],
       operations: [],
       lifestyle: { smoker: 'No', cigarettesPerDay: '', yearsSmoked: '', alcoholConsumer: 'Yes', alcoholFrequency: '3' },
-      vision: { hasEyeglasses: true, hasContactLenses: false, gradeOD: '-0.75', gradeOS: '-0.50', lastExam: 'Dec 10, 2025' },
+      vision: { hasEyeglasses: true, hasContactLenses: false, grades: [{ label: 'Eyeglasses · Left Eye (OS)', value: '-0.50' }, { label: 'Eyeglasses · Right Eye (OD)', value: '-0.75' }], lastExam: 'Dec 10, 2025' },
     },
     dental: {
       firstTimeDentist: 'No', lastConsultation: 'Jan 12, 2026', lastCleaning: 'Within 1 year', toothExtraction: 'no', dentalFilling: 'no',

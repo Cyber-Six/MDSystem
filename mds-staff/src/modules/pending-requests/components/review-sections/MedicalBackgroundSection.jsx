@@ -1,3 +1,4 @@
+import { readVisionGrades } from '../../../search-patient/visual-acuity';
 import React from 'react';
 import SectionWrapper, { DataRow, EditableField, formatReviewDate, hasReviewValue, ReviewChip, ReviewGroup, ReviewNote } from './SectionWrapper';
 
@@ -17,17 +18,6 @@ const groupedNotes = (items, sharedNote, getName) => {
     groups.set(key, group);
   });
   return [...groups.values()];
-};
-
-const visualDetailsFromNotes = (notes) => {
-  const prefix = 'VA_META::';
-  if (typeof notes !== 'string' || !notes.startsWith(prefix)) return null;
-  try {
-    const details = JSON.parse(notes.slice(prefix.length));
-    return details?.version === 2 ? details : null;
-  } catch {
-    return null;
-  }
 };
 
 /**
@@ -94,7 +84,7 @@ const MedicalBackgroundSection = ({
     lifestyle?.numberOfCigarettesPerDay, lifestyle?.yearsSmoked, lifestyle?.frequencyOfAlcoholConsumption,
     lifestyle?.vapeType, lifestyle?.vapeFrequency].some(hasReviewValue);
   const acuity = visualAcuityProfile?.acuity;
-  const visualDetails = visualDetailsFromNotes(acuity?.notes);
+  const { details: visualDetails } = readVisionGrades(acuity, visualAcuityProfile?.notes);
   const acuityType = getCatalogName(catalogs.visualAcuityCatalog, acuity?.acuityId);
   const showAcuity = [acuityType, acuity?.left_eye, acuity?.right_eye, acuity?.recorded_at, acuity?.notes, visualAcuityProfile?.notes].some(hasReviewValue);
   const showVitals = [...vitalKeys, 'notes', 'created_at'].some((key) => hasReviewValue(vitalSigns?.[key]));

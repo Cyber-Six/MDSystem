@@ -305,10 +305,9 @@ export default function PatientMedicalRecordTab({ patient }) {
           </PatientSectionCard>
 
           {/* Visual Acuity */}
-          {(vision.gradeOD || vision.gradeOS) && (
+          {(vision.grades?.length > 0) && (
             <PatientSectionCard title="Visual Acuity">
-              <DataRow label="Left Eye (OS)"  value={vision.gradeOS} />
-              <DataRow label="Right Eye (OD)" value={vision.gradeOD} />
+              {vision.grades.map(({ label, value }) => <DataRow key={label} label={label} value={value} />)}
               {vision.lastExam && <DataRow label="Recorded" value={vision.lastExam} />}
             </PatientSectionCard>
           )}

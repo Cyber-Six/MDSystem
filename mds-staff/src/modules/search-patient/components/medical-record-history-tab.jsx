@@ -1,3 +1,4 @@
+import { readVisionGrades } from '../visual-acuity';
 import React, { useState, useEffect, useMemo } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 import PatientSectionCard from './section-card';
@@ -472,8 +473,7 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
     if (!acuity) return <EmptyState>None on record</EmptyState>;
     return (
       <>
-        <DataRow label="Left Eye (OS)"  value={acuity.left_eye} />
-        <DataRow label="Right Eye (OD)" value={acuity.right_eye} />
+        {readVisionGrades(acuity, r.notes).rows.map(({ label, value }) => <DataRow key={label} label={label} value={value} />)}
         {acuity.recorded_at && <DataRow label="Recorded" value={fmt(acuity.recorded_at)} />}
         {acuity.notes && <DataRow label="Notes" value={acuity.notes} />}
       </>
