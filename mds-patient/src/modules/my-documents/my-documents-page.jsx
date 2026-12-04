@@ -1,3 +1,4 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   getMyDocuments, 
@@ -238,6 +239,8 @@ export default function MyDocumentsPage() {
   }, [subscribe, loadRequestedDocuments, loadDocuments]);
 
   const uploadFileToStaging = async (file) => {
+    const sizeError = getFileSizeError(file);
+    if (sizeError) throw new Error(sizeError);
     const body = new FormData();
     body.append('file', file);
 

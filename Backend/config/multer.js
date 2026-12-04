@@ -7,7 +7,8 @@ const { incrementMediaStagingCount, decrementMediaStagingCount } = require('./re
 const logger = require('../utils/logger.js');
 
 const MEDIA_PATH_ENV = path.resolve(process.env.MEDIA_PATH);
-const MAX_FILE_SIZE = parseInt(process.env.MEDIA_SIZE_MB, 10) * 1024 * 1024 || 50 * 1024 * 1024;
+const { fileSizeMB } = require('../../packages/core/src/config/upload-limits.json');
+const MAX_FILE_SIZE = fileSizeMB * 1024 * 1024;
 
 const ALLOWED_MIME_TYPES = {
   'image/jpeg': '.jpg',
@@ -44,7 +45,7 @@ const MEDIA_PATH = {
 })();
 
 const storage = multer.memoryStorage();
-const upload = multer({ storage, limits: { fileSize: MAX_FILE_SIZE } });
+const upload = multer({ storage, limits: { fileSize: MAX_FILE_SIZE + 1 } });
 
 function isMediaId(value) {
   return typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);

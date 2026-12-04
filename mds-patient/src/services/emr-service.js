@@ -1,3 +1,4 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 /**
  * EMR Service - Handles all GraphQL mutations and queries for EMR data
  */
@@ -163,6 +164,8 @@ const cancelPersonalRecordLog = async () => {
 const uploadMediaFile = async (file) => {
   if (!file) return null;
 
+  const sizeError = getFileSizeError(file);
+  if (sizeError) throw new Error(sizeError);
   const body = new FormData();
   body.append('file', file);
 

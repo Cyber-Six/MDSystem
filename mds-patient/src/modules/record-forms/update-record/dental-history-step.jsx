@@ -1,3 +1,4 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React, { useState, useEffect } from 'react';
 import { Input, Select, Textarea, AccordionSection, StepSectionHeader } from './form-elements';
 import { Camera, ClipboardList, Wrench } from 'lucide-react';
@@ -16,6 +17,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
     isLoading: true,
     error: null
   });
+  const [photoError, setPhotoError] = useState('');
   const [applianceError, setApplianceError] = useState('');
   const applianceSearch = useCatalogSearch({ catalog: catalogs.oralAppliances, searchFn: searchOralApplianceCatalog, createFn: createOralApplianceCatalog, onItemSelected: item => onCatalogItemSelected('oralAppliances', item) });
   const applianceOptions = [...catalogs.oralAppliances, ...applianceSearch.dynamicItems.filter(item => !catalogs.oralAppliances.some(entry => String(entry.id) === String(item.id)))];
@@ -251,6 +253,8 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
           <div className="space-y-4">
             <p className="m-0 text-sm text-secondary-600 dark:text-neutral-400">Upload photos of your upper and lower teeth.</p>
 
+            {photoError && <p role="alert" className="text-error-600">{photoError}</p>}
+
             {/* Upper Teeth Photo */}
             <div data-missing-record-detail="upper-teeth-photo" className="rounded-xl border-2 border-dashed border-neutral-300 p-4 dark:border-neutral-600 sm:p-5">
               <label className="block text-sm font-semibold text-secondary-800 dark:text-neutral-100 mb-2">
@@ -267,6 +271,12 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => {
                   const file = e.target.files[0];
                   if (file) {
+                    const sizeError = getFileSizeError(file);
+                    setPhotoError(sizeError ?? '');
+                    if (sizeError) {
+                      e.target.value = '';
+                      return;
+                    }
                     const reader = new FileReader();
                     reader.onloadend = () => handleInputChange('upperTeethPhoto', { file, preview: reader.result, name: file.name });
                     reader.readAsDataURL(file);
@@ -294,6 +304,12 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => {
                   const file = e.target.files[0];
                   if (file) {
+                    const sizeError = getFileSizeError(file);
+                    setPhotoError(sizeError ?? '');
+                    if (sizeError) {
+                      e.target.value = '';
+                      return;
+                    }
                     const reader = new FileReader();
                     reader.onloadend = () => handleInputChange('lowerTeethPhoto', { file, preview: reader.result, name: file.name });
                     reader.readAsDataURL(file);

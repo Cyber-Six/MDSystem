@@ -1,4 +1,5 @@
 const express = require('express');
+const { fileSizeMB } = require('../../../packages/core/src/config/upload-limits.json');
 const path = require('path');
 const dotenv = require("dotenv");
 const logger = require('../../utils/logger.js');
@@ -24,7 +25,20 @@ const mediaRouter = express.Router();
 // --------------------
 // POST - Stage upload
 // --------------------
-mediaRouter.post('/stage/', jwtProtect("all"), upload.single('file'), async (req, res) => {
+const parseUpload = upload.single('file');
+function parseStagedFile(req, res, next) {
+  return parseUpload(req, res, (error) => {
+    if (error?.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({
+        error: 'FILE_TOO_LARGE',
+        message: `Choose a file of ${fileSizeMB} MB or smaller.`,
+      });
+    }
+    return next(error);
+  });
+}
+
+mediaRouter.post('/stage/', jwtProtect("all"), parseStagedFile, async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'NO_FILE_UPLOADED' });

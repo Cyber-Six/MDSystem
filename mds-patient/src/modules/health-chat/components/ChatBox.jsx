@@ -1,3 +1,4 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, AlertCircle, X, Lock, RefreshCw, Stethoscope, Clock, Pill, Plus, Paperclip, Loader2 } from 'lucide-react';
 import MessageBubble from './MessageBubble';
@@ -106,8 +107,9 @@ const ChatBox = ({
       setAttachmentError('Unsupported file type.');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setAttachmentError('File too large. Max 10MB.');
+    const sizeError = getFileSizeError(file);
+    if (sizeError) {
+      setAttachmentError(sizeError);
       return;
     }
     setIsFileUploading(true);

@@ -1,9 +1,11 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React from 'react';
 import { Input, Textarea, Checkbox } from './form-elements';
 import useCatalogSearch from '../../use-catalog-search';
 import { searchOralApplianceCatalog, createOralApplianceCatalog } from '@core/services/emr-service';
 
 const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalProcedureCatalog = [], catalogsLoading = false, fieldErrors = {}, onClearFieldError = () => {}, onCatalogItemSelected }) => {
+  const [photoError, setPhotoError] = React.useState('');
   const [applianceError, setApplianceError] = React.useState('');
   const applianceSearch = useCatalogSearch({ catalog: oralApplianceCatalog, searchFn: searchOralApplianceCatalog, createFn: createOralApplianceCatalog, onItemSelected: onCatalogItemSelected });
   const selectAppliance = (item) => {
@@ -53,6 +55,12 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
   const handleFileChange = (field, event) => {
     const file = event.target.files[0];
     if (file) {
+      const sizeError = getFileSizeError(file);
+      setPhotoError(sizeError ?? '');
+      if (sizeError) {
+        event.target.value = '';
+        return;
+      }
       // Create a preview URL for the image
       const reader = new FileReader();
       reader.onloadend = () => {
@@ -294,6 +302,8 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
 
         </div>
       </div>
+
+      {photoError && <p role="alert" className="text-error-600">{photoError}</p>}
 
       {/* ── Dental Photos Card ── */}
       <div className="form-section">

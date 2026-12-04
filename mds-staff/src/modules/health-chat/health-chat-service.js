@@ -1,3 +1,4 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 /**
  * Health Chat Service - Staff Side
  *
@@ -694,6 +695,8 @@ export const getPatientMessages = async (patientId, { before, limit = 50 } = {})
  * Upload a file to staging area
  */
 export const uploadFile = async (file) => {
+  const sizeError = getFileSizeError(file);
+  if (sizeError) throw new Error(sizeError);
   const formData = new FormData();
   formData.append('file', file);
 

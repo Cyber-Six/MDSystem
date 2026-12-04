@@ -1,3 +1,4 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { buildUpdateVisionInput, readUpdateVision, updateVisionGradesValid } from './update-vision';
 /**
  * Update Record Service
@@ -37,6 +38,8 @@ const normalizeMonthOrDateToISODate = (rawDate) => {
  */
 async function uploadMediaFile(file) {
   if (!file) return null;
+  const sizeError = getFileSizeError(file);
+  if (sizeError) throw new Error(sizeError);
   const body = new FormData();
   body.append('file', file);
   const response = await axiosRequest.post('/media/stage/', body, {

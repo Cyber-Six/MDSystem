@@ -1,3 +1,4 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React, { useState } from 'react';
 import { Check, FileText, FileUp } from 'lucide-react';
 import { BackButton, NextButton, Spinner, STEP_CARD, StepNav, StepTitle } from './shared';
@@ -8,7 +9,6 @@ const RequirementsUpload = ({ requirements, uploadedFiles, onFileUpload, onNext,
   const [uploadErrors, setUploadErrors] = useState({});
 
   // File validation constants
-  const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
   const ALLOWED_FILE_TYPES = [
     'image/jpeg',
     'image/png',
@@ -21,9 +21,8 @@ const RequirementsUpload = ({ requirements, uploadedFiles, onFileUpload, onNext,
 
   const validateFile = (file) => {
     // Check file size
-    if (file.size > MAX_FILE_SIZE) {
-      return 'File size must be less than 10MB';
-    }
+    const sizeError = getFileSizeError(file);
+    if (sizeError) return sizeError;
 
     // Check file type
     if (!ALLOWED_FILE_TYPES.includes(file.type)) {

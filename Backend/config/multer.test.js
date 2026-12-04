@@ -22,15 +22,15 @@ afterEach(() => restore());
 test('configures in-memory uploads and media directories', async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
   expect(media.upload).toBe('upload-middleware');
-  expect(media.MAX_FILE_SIZE).toBe(50 * 1024 * 1024);
-  expect(require('multer')).toHaveBeenCalledWith({ storage: 'memory-storage', limits: { fileSize: media.MAX_FILE_SIZE } });
+  expect(media.MAX_FILE_SIZE).toBe(5 * 1024 * 1024);
+  expect(require('multer')).toHaveBeenCalledWith({ storage: 'memory-storage', limits: { fileSize: media.MAX_FILE_SIZE + 1 } });
   expect(fs.mkdir).toHaveBeenCalledTimes(7);
 });
-test('uses configured upload size and handles directory creation failure', async () => {
-  jest.resetModules(); process.env.MEDIA_SIZE_MB = '2';
+test('handles directory creation failure', async () => {
+  jest.resetModules();
   const filesystem = require('fs').promises;
   filesystem.mkdir.mockRejectedValue(new Error('permission denied'));
-  expect(require('./multer').MAX_FILE_SIZE).toBe(2 * 1024 * 1024);
+  require('./multer');
   await Promise.resolve();
   expect(require('../utils/logger').error).toHaveBeenCalledWith('Failed to create media directories', { error: 'permission denied' });
 });
