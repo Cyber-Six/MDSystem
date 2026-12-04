@@ -49,7 +49,7 @@ async function graphql(session, endpoint, query, variables = {}) {
 
 async function login(page, url, email, password, evidence) {
   await page.goto(`${url}/auth/login`);
-  await page.getByRole('button', { name: 'Open login panel' }).click();
+  await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   const readOtp = await prepareOtp(email, process.env.E2E_TEST_OTP || '111111');

@@ -20,7 +20,7 @@ test(`${portal} portal example page check`, async ({ page }) => {
   await page.goto(`${baseUrl.replace(/\/+$/, '')}/auth/login`);
 
   // The login panel starts closed on the current portal UI.
-  const openLoginButton = page.getByRole('button', { name: 'Open login panel' });
+  const openLoginButton = page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ });
   if (await openLoginButton.isVisible().catch(() => false)) {
     await openLoginButton.click();
   }

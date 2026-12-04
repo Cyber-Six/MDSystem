@@ -62,7 +62,7 @@ async function preflight(browser, run) {
     const patient = await page();
     const portal = await patient.goto(`${run.targets.E2E_PATIENT_URL}/auth/login`);
     expect(portal?.ok(), 'Patient portal must be reachable before registration').toBe(true);
-    await expect(patient.getByRole('button', { name: 'Open login panel' })).toBeVisible();
+    await expect(patient.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ })).toBeVisible();
     return { verifiedAt: new Date().toISOString(), permissions: 'verified', schema: 'verified' };
   });
 }

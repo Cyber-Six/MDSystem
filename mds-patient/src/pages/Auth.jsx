@@ -148,15 +148,15 @@ const Auth = () => {
         <nav aria-label="Patient account" className="fixed z-[12] top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] flex flex-wrap gap-2">
           <button
             ref={buttonRef}
-            className={`toggle-btn min-h-12 px-5 rounded-full bg-primary-500 hover:bg-primary-400 text-neutral-950 text-base font-bold shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${shouldPopLoginButton ? 'auth-login-toggle-pop' : ''}`}
+            className={`toggle-btn min-h-[44px] sm:min-h-12 px-5 rounded-full bg-primary-500 hover:bg-primary-400 text-neutral-950 text-base font-bold shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${shouldPopLoginButton ? 'auth-login-toggle-pop' : ''}`}
             onClick={openPanel}
             onAnimationEnd={() => setShouldPopLoginButton(false)}
-            aria-label="Open login panel"
+            aria-expanded={isPanelOpen}
           >
             Sign In
           </button>
           <button
-            className="min-h-12 px-5 rounded-full bg-white hover:bg-neutral-100 text-secondary-900 text-base font-semibold shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="min-h-[44px] sm:min-h-12 px-5 rounded-full bg-white hover:bg-neutral-100 text-secondary-900 text-base font-semibold shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             onClick={() => handleViewChange('register')}
           >
             Create Account
