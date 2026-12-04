@@ -145,27 +145,29 @@ const Auth = () => {
 
       {/* Toggle Button - Appears after the login panel fully closes */}
       {!isPanelOpen && !isPanelClosing && activeView === 'login' && (
-        <button 
-          ref={buttonRef}
-          className={`toggle-btn fixed top-6 right-6 px-6 py-3 !bg-primary-500 hover:!bg-primary-600 text-white font-semibold rounded-full shadow-lg cursor-pointer flex items-center gap-2 z-[12] transition-colors duration-200 hover:shadow-xl active:!bg-primary-700 focus:!ring-0 focus:!outline-none ${shouldPopLoginButton ? 'auth-login-toggle-pop' : ''}`}
-          onClick={openPanel}
-          onAnimationEnd={() => {
-            if (shouldPopLoginButton) {
-              setShouldPopLoginButton(false);
-            }
-          }}
-          aria-label="Open login panel"
-        >
-          Click here to login
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
+        <nav aria-label="Patient account" className="fixed z-[12] top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] flex flex-wrap gap-2">
+          <button
+            ref={buttonRef}
+            className={`toggle-btn min-h-12 px-5 rounded-full bg-primary-500 hover:bg-primary-400 text-neutral-950 text-base font-bold shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${shouldPopLoginButton ? 'auth-login-toggle-pop' : ''}`}
+            onClick={openPanel}
+            onAnimationEnd={() => setShouldPopLoginButton(false)}
+            aria-label="Open login panel"
+          >
+            Sign In
+          </button>
+          <button
+            className="min-h-12 px-5 rounded-full bg-white hover:bg-neutral-100 text-secondary-900 text-base font-semibold shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            onClick={() => handleViewChange('register')}
+          >
+            Create Account
+          </button>
+        </nav>
       )}
 
       {/* Sliding Login Panel */}
       <div
         className={`auth-panel fixed top-0 h-[100dvh] w-full max-w-[420px] bg-white shadow-2xl z-10 overflow-y-auto transition-all duration-400 ease-out ${isPanelOpen && activeView === 'login' ? 'right-0' : '-right-full'}`}
+        inert={!isPanelOpen || activeView !== 'login'}
         onTransitionEnd={handlePanelTransitionEnd}
       >
         <div className="h-full flex flex-col px-5 sm:px-6 md:px-8 py-6 sm:py-8">
@@ -213,7 +215,7 @@ const Auth = () => {
                 </span>
                 <button
                   onClick={() => handleViewChange('register')}
-                  className="text-primary-500 font-semibold text-sm hover:text-primary-600 transition-colors"
+                  className="min-h-11 px-2 text-secondary-900 font-semibold text-base underline underline-offset-4 hover:text-primary-700 transition-colors"
                 >
                   Register
                 </button>
