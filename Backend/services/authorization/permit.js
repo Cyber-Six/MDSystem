@@ -1,5 +1,6 @@
 const logger = require('../../utils/logger.js');
 const db = require('../../config/db.js');
+const { setSystemAuditLog } = require('../../config/query.js');
 const permissions = {
   is_admin: "IS_ADMIN",
   is_staff: "IS_STAFF",
@@ -716,7 +717,7 @@ async function createPermissionTemplate({ label, permissionsList, createdBy, def
     }
 
     if (auditActorId != null) {
-      await db.setSystemAuditLog({ client, eventType: 'ROLE_TEMPLATE_CHANGE', actorId: auditActorId, actorType: 'Staff', targetId: String(templateId), action: 'CREATE_PERMISSION_TEMPLATE', details: JSON.stringify({ templateId: String(templateId), label, permissionKeys: permissionsList.filter(item => item.enabled).map(item => item.key) }), changedBy: 'Medical' });
+      await setSystemAuditLog({ client, eventType: 'ROLE_TEMPLATE_CHANGE', actorId: auditActorId, actorType: 'Staff', targetId: null, action: 'CREATE_PERMISSION_TEMPLATE', details: JSON.stringify({ templateId: String(templateId), label, permissionKeys: permissionsList.filter(item => item.enabled).map(item => item.key) }), changedBy: 'Medical' });
     }
 
     await client.query('COMMIT');
@@ -950,7 +951,7 @@ async function updatePermissionTemplate({ templateId, label, permissionsList, de
     }
 
     if (auditActorId != null) {
-      await db.setSystemAuditLog({ client, eventType: 'ROLE_TEMPLATE_CHANGE', actorId: auditActorId, actorType: 'Staff', targetId: String(templateId), action: 'UPDATE_PERMISSION_TEMPLATE', details: JSON.stringify({ templateId: String(templateId), previousLabel: currentTemplate.label, label: label ?? currentTemplate.label, permissionKeys: permissionsList?.filter(item => item.enabled).map(item => item.key) || [] }), changedBy: 'Medical' });
+      await setSystemAuditLog({ client, eventType: 'ROLE_TEMPLATE_CHANGE', actorId: auditActorId, actorType: 'Staff', targetId: null, action: 'UPDATE_PERMISSION_TEMPLATE', details: JSON.stringify({ templateId: String(templateId), previousLabel: currentTemplate.label, label: label ?? currentTemplate.label, permissionKeys: permissionsList?.filter(item => item.enabled).map(item => item.key) || [] }), changedBy: 'Medical' });
     }
 
     await client.query('COMMIT');
@@ -1013,7 +1014,7 @@ async function deletePermissionTemplate(templateId, { auditActorId } = {}) {
     );
 
     if (result.rows.length > 0 && auditActorId != null) {
-      await db.setSystemAuditLog({ client, eventType: 'ROLE_TEMPLATE_CHANGE', actorId: auditActorId, actorType: 'Staff', targetId: String(templateId), action: 'DELETE_PERMISSION_TEMPLATE', details: JSON.stringify({ templateId: String(templateId), label: template.label }), changedBy: 'Medical' });
+      await setSystemAuditLog({ client, eventType: 'ROLE_TEMPLATE_CHANGE', actorId: auditActorId, actorType: 'Staff', targetId: null, action: 'DELETE_PERMISSION_TEMPLATE', details: JSON.stringify({ templateId: String(templateId), label: template.label }), changedBy: 'Medical' });
     }
 
     await client.query('COMMIT');

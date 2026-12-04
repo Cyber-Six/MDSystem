@@ -252,7 +252,7 @@ async function logTemplateDocumentPermissionChange({
     eventType,
     actorId,
     actorType: 'Staff',
-    targetId: String(templateId),
+    targetId: null,
     action,
     details: JSON.stringify({
       templateId,
