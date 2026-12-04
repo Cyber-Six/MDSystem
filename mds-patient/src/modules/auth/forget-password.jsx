@@ -10,6 +10,8 @@ const ForgetPassword = ({ onBackToLogin }) => {
 
   const [loading, setLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const [linkRequested, setLinkRequested] = useState(false);
+  const requestPending = useRef(false);
   const [error, setError] = useState('');
   const [recaptchaToken, setRecaptchaToken] = useState('');
   const [recaptchaWidgetId, setRecaptchaWidgetId] = useState(null);
@@ -60,15 +62,17 @@ const ForgetPassword = ({ onBackToLogin }) => {
 
   const handleSendResetLink = async (e) => {
     e.preventDefault();
-    setLoading(true);
+    if (requestPending.current) return;
     setError('');
     setSuccessMessage('');
 
-    if (RECAPTCHA_SITE_KEY && !recaptchaToken) {
-      setError('Please complete the reCAPTCHA check.');
-      setLoading(false);
+    if (!recaptchaToken) {
+      setError(RECAPTCHA_SITE_KEY ? 'Please complete the reCAPTCHA check.' : 'Verification is unavailable. Try again later.');
       return;
     }
+
+    requestPending.current = true;
+    setLoading(true);
 
     try {
       await axiosRequest.post('/auth/password/forget-password', {
@@ -76,22 +80,19 @@ const ForgetPassword = ({ onBackToLogin }) => {
         recaptchaToken,
       });
 
-      setSuccessMessage('Password reset link sent! Please check your email.');
-      setFormData({ email: '' });
-      
-      setTimeout(() => {
-        onBackToLogin();
-      }, 2000);
+      setLinkRequested(true);
+      setSuccessMessage('If your account is eligible, a reset link will arrive by email.');
     } catch (err) {
       if (err.response?.data?.error === 'INVALID_INSTITUTION_EMAIL') {
         setError('Email must follow TIP institutional format (@tip.edu.ph).');
       } else if (err.response?.data?.error === 'EMAIL_COOLDOWN_ACTIVE') {
-        setError('Too many attempts. Please try again later.');
+        setError(err.response?.data?.message || 'Too many attempts. Please try again later.');
       } else {
         setError(err.response?.data?.message || 'Failed to send reset link. Please try again.');
       }
-      resetRecaptcha();
     } finally {
+      resetRecaptcha();
+      requestPending.current = false;
       setLoading(false);
     }
   };
@@ -141,7 +142,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
             onChange={handleInputChange}
             placeholder="your.email@tip.edu.ph"
             required
-            disabled={loading || !!successMessage}
+            disabled={loading}
             className="w-full px-3 py-2.5 text-sm bg-neutral-50
                      text-secondary-900
                      border border-neutral-300
@@ -163,7 +164,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
           <button
             type="button"
             onClick={onBackToLogin}
-            disabled={loading || !!successMessage}
+            disabled={loading}
             className="flex-1 px-4 py-2.5 text-sm font-semibold text-primary-500
                      border-2 border-primary-500 bg-white
                      hover:bg-primary-500 hover:text-white
@@ -174,7 +175,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
           </button>
           <button
             type="submit"
-            disabled={loading || !!successMessage}
+            disabled={loading}
             className="flex-1 px-4 py-2.5 text-sm font-semibold text-white
                      bg-primary-500 hover:bg-primary-600 active:bg-primary-700
                     
@@ -191,7 +192,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
                 Sending...
               </>
             ) : (
-              'Send Reset Link'
+              linkRequested ? 'Resend reset link' : 'Send reset link'
             )}
           </button>
         </div>
