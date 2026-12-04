@@ -475,7 +475,6 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
       <>
         {readVisionGrades(acuity, r.notes).rows.map(({ label, value }) => <DataRow key={label} label={label} value={value} />)}
         {acuity.recorded_at && <DataRow label="Recorded" value={fmt(acuity.recorded_at)} />}
-        {acuity.notes && <DataRow label="Notes" value={acuity.notes} />}
       </>
     );
   };

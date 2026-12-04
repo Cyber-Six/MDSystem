@@ -1,4 +1,4 @@
-import { readVisionGrades } from './visual-acuity';
+import { displayableAcuityNote, readVisionGrades } from './visual-acuity';
 
 test('reads both correction types, a zero grade, and a missing eye independently', () => {
   const details = { version: 2, eyeglasses: true, contactLenses: true, grades: {
@@ -18,4 +18,9 @@ test('uses stored eye values for legacy data and malformed metadata', () => {
   expect(readVisionGrades(acuity, 'Contact Lenses: Yes').rows[0]).toEqual({
     label: 'Contact lenses · Left Eye (OS)', value: '1',
   });
+});
+
+test('hides malformed metadata while showing an ordinary patient note', () => {
+  expect(displayableAcuityNote('  VA_META::{broken')).toBe('');
+  expect(displayableAcuityNote('Uses glasses for distance')).toBe('Uses glasses for distance');
 });

@@ -1,4 +1,4 @@
-import { readVisionGrades } from '../../../search-patient/visual-acuity';
+import { displayableAcuityNote, readVisionGrades } from '../../../search-patient/visual-acuity';
 import React from 'react';
 import SectionWrapper, { DataRow, EditableField, formatReviewDate, hasReviewValue, ReviewChip, ReviewGroup, ReviewNote } from './SectionWrapper';
 
@@ -276,15 +276,15 @@ const MedicalBackgroundSection = ({
             />}
             {!visualDetails && <EditableField
               label="Notes"
-              value={getVal('acuityNotes', visualAcuityProfile?.acuity?.notes ?? '')}
-              originalValue={getOriginal('acuityNotes', visualAcuityProfile?.acuity?.notes ?? '')}
+              value={displayableAcuityNote(getVal('acuityNotes', acuity?.notes ?? ''))}
+              originalValue={displayableAcuityNote(getOriginal('acuityNotes', acuity?.notes ?? ''))}
               isEditing={isEditing}
               onChange={(v) => onFieldChange?.('acuityNotes', v)}
               type="textarea"
             />}
           </dl>
         )}
-        <ReviewNote label="Visual Acuity Notes" value={visualDetails?.patientNote ?? visualAcuityProfile?.notes} />
+        <ReviewNote label="Visual Acuity Notes" value={displayableAcuityNote(visualDetails?.patientNote ?? visualAcuityProfile?.notes)} />
       </ReviewGroup>
 
       {/* ── Vital Signs (Height / Weight) ── */}

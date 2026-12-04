@@ -1,12 +1,16 @@
 const metadataPrefix = 'VA_META::';
 
+export function displayableAcuityNote(note) {
+  return typeof note === 'string' && !note.trimStart().startsWith(metadataPrefix) ? note : '';
+}
+
 export function readVisionGrades(acuity, profileNotes) {
   if (!acuity) return { rows: [], details: null };
 
   let details = null;
-  if (typeof acuity.notes === 'string' && acuity.notes.startsWith(metadataPrefix)) {
+  if (typeof acuity.notes === 'string' && acuity.notes.trimStart().startsWith(metadataPrefix)) {
     try {
-      const parsed = JSON.parse(acuity.notes.slice(metadataPrefix.length));
+      const parsed = JSON.parse(acuity.notes.trimStart().slice(metadataPrefix.length));
       if (parsed?.version === 2) details = parsed;
     } catch {
       // The stored eye values are still available if older metadata is malformed.
