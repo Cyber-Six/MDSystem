@@ -42,4 +42,4 @@
 
 1. **Patient notifications** — Evaluate retaining notifications after logout, including storage cost and an email-only alternative. (report 16)
 2. **Appointment history** — Consider exposing past appointments to students. Low priority. (report 17)
-3. **iPhone 15 initial record submission** — Investigate the delay and HTTP 400 alongside an empty staff notification and Record Requests entry. Reproduce with synthetic data and trace both sides of the submission. (report 18)
+3. **iPhone 15 initial record submission** — Investigate the delay and HTTP 400 alongside an empty staff notification and Record Requests entry. Reproduce with synthetic data and trace both sides of the submission. Investigate on malformed syntax, invalid data, or corrupted browser data. Investigate as a core task in a solo chat session (report 18)
