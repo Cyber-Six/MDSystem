@@ -36,7 +36,7 @@ function spotlightBounds(target) {
   return right > left && bottom > top ? { left, right, top, bottom } : null;
 }
 
-export default function TutorialOverlay({ step, index, count, onBack, onNext, onSkip }) {
+export default function TutorialOverlay({ step, index, count, onBack, onNext, onSkip, onSkipAll }) {
   const dialogRef = useRef(null);
   const cutoutRef = useRef(null);
   const cardRef = useRef(null);
@@ -162,6 +162,9 @@ export default function TutorialOverlay({ step, index, count, onBack, onNext, on
               {index + 1 < count && <ArrowRight size={16} aria-hidden="true" />}
             </button>
           </div>
+          <button type="button" className="staff-tutorial__skip staff-tutorial__skip-all" onClick={onSkipAll}>
+            Skip all tutorials
+          </button>
         </div>
       </div>
     </dialog>,

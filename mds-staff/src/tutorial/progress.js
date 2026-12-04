@@ -1,4 +1,5 @@
 const PREFIX = 'mds.staff.tutorial.v1.';
+export const SKIP_ALL_TUTORIALS = 'tutorial/skip-all';
 
 export function tutorialStorageKey(account) {
   return `${PREFIX}${account}`;
