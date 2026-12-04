@@ -144,6 +144,7 @@ const MedicineRequestPage = () => {
     // Only fetch if user location is determined
     if (!assignedLocation && emailPrefix !== 'm') return;
     
+    let current = true;
     const fetchAvailableMedicines = async () => {
       setIsLoadingMedicines(true);
       setErrorMessage('');
@@ -173,6 +174,7 @@ const MedicineRequestPage = () => {
           { endpoint: '/medical-inventory/medicine-request/patient' }
         );
         
+        if (!current) return;
         const medicines = data.getAvailableMedicine || [];
         const dedupedMedicines = Array.from(
           new Map(medicines.map((medicine) => [String(medicine.id), medicine])).values()
@@ -196,14 +198,16 @@ const MedicineRequestPage = () => {
         
         setGroupedMedicines(grouped);
       } catch (error) {
+        if (!current) return;
         console.error('Error fetching medicines:', error);
         setErrorMessage('Failed to load available medicines. Please try again.');
       } finally {
-        setIsLoadingMedicines(false);
+        if (current) setIsLoadingMedicines(false);
       }
     };
 
     fetchAvailableMedicines();
+    return () => { current = false; };
   }, [assignedLocation, formData.location, emailPrefix]);
 
   // Fetch request history
@@ -317,6 +321,13 @@ const MedicineRequestPage = () => {
       setDismissedNotifications([...dismissedNotifications, notificationRequest.id]);
       setNotificationRequest(null);
     }
+  };
+
+  const selectBranch = (location) => {
+    setFormData(previous => ({ ...previous, location, items: [] }));
+    setSelectedMedicinesByCode({});
+    setGroupedMedicines({});
+    setAvailableMedicines([]);
   };
 
   const handleMedicineToggle = (itemCode, medicineGroup) => {
@@ -813,7 +824,7 @@ const MedicineRequestPage = () => {
                 </div>
               </div>
             ) : emailPrefix === 'm' ? (
-              // Makati user: choose between Arlegui or Casal
+              // Manila user: choose between Arlegui or Casal
               <fieldset className="m-0 border-0 p-0">
                 <legend className="mb-1.5 p-0 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
                   Location / Branch<span className="ml-0.5 text-red-500">*</span>
@@ -829,7 +840,7 @@ const MedicineRequestPage = () => {
                           name="location"
                           value={loc}
                           checked={checked}
-                          onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                          onChange={(e) => selectBranch(e.target.value)}
                           className="peer sr-only"
                         />
                         <span aria-hidden="true" className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border-2 border-solid peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-1 ${checked ? 'border-primary-500 bg-primary-500' : 'border-neutral-300 bg-white dark:border-neutral-600 dark:bg-neutral-800'}`}>
