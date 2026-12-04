@@ -41,7 +41,7 @@ const MedicalHistoryForm = ({
   const handleSelfConditionChange = (id, checked) => {
     if (!isValidCatalogId(id)) return;
     const self = { ...data.self, [id]: checked };
-    onChange({ ...data, self });
+    onChange({ ...data, self, noSelfConditions: false });
   };
 
   const handleFamilyConditionChange = (id, checked) => {
@@ -52,7 +52,7 @@ const MedicalHistoryForm = ({
       delete familyWhoHasIt[id];
       onChange({ ...data, family, familyWhoHasIt });
     } else {
-      onChange({ ...data, family });
+      onChange({ ...data, family, noFamilyConditions: false });
     }
   };
 
@@ -119,6 +119,9 @@ const MedicalHistoryForm = ({
           <p className="text-sm text-secondary-600 mb-4">
             Check any conditions that apply to you:
           </p>
+
+          <Checkbox label="N/A — no applicable conditions" checked={!!data.noSelfConditions}
+            onChange={e => onChange({ ...data, noSelfConditions: e.target.checked, self: {} })} />
 
           {catalogsLoading ? (
             <CatalogLoader />
@@ -221,6 +224,9 @@ const MedicalHistoryForm = ({
           <p className="text-sm text-secondary-600 mb-4">
             Check any conditions that apply to your immediate family members and specify who has it:
           </p>
+
+          <Checkbox label="N/A — no applicable conditions" checked={!!data.noFamilyConditions}
+            onChange={e => onChange({ ...data, noFamilyConditions: e.target.checked, family: {}, familyWhoHasIt: {} })} />
 
           {catalogsLoading ? (
             <CatalogLoader />

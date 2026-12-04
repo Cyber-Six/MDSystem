@@ -153,7 +153,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
   // Self conditions - simple checkbox toggle
   const handleSelfConditionChange = (conditionId, checked) => {
     const self = { ...(formData.selfConditions || {}), [conditionId]: checked };
-    handleInputChange('selfConditions', self);
+    onChange({ ...formData, selfConditions: self, noSelfConditions: false });
   };
 
   // Family conditions - checkbox with relationship input
@@ -164,7 +164,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
     } else {
       delete family[conditionId];
     }
-    handleInputChange('familyConditions', family);
+    onChange({ ...formData, familyConditions: family, noFamilyConditions: false });
   };
 
   const handleFamilyRelationshipChange = (conditionId, relationship) => {
@@ -172,7 +172,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
       ...(formData.familyConditions || {}),
       [conditionId]: { ...(formData.familyConditions?.[conditionId] || {}), relationship },
     };
-    handleInputChange('familyConditions', family);
+    onChange({ ...formData, familyConditions: family, noFamilyConditions: false });
   };
 
   const toggleAccordion = (id) => {
@@ -247,6 +247,8 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
           <>
             <div className="space-y-4 mb-8">
               <p className="text-sm text-secondary-600 dark:text-neutral-400 mb-4">Check any conditions that apply to you:</p>
+              <Checkbox label="N/A — no applicable conditions" checked={!!formData.noSelfConditions}
+                onChange={e => onChange({ ...formData, noSelfConditions: e.target.checked, selfConditions: {} })} />
               <ExpandableOptionList items={medicalConditions} isSelected={condition => !!formData.selfConditions?.[condition.id]} className="grid grid-cols-1 gap-x-3 md:grid-cols-2 lg:grid-cols-3" renderItem={(condition) => (
                   <Checkbox
                     key={condition.id}
@@ -1142,7 +1144,9 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
               Check any conditions that apply to your immediate family members and specify the relationship:
             </p>
             
-            <ExpandableOptionList items={medicalConditions} isSelected={condition => !!formData.familyConditions?.[condition.id]?.checked} className="grid grid-cols-1 items-start gap-2 md:grid-cols-2" renderItem={(condition) => (
+            <Checkbox label="N/A — no applicable conditions" checked={!!formData.noFamilyConditions}
+                onChange={e => onChange({ ...formData, noFamilyConditions: e.target.checked, familyConditions: {} })} />
+              <ExpandableOptionList items={medicalConditions} isSelected={condition => !!formData.familyConditions?.[condition.id]?.checked} className="grid grid-cols-1 items-start gap-2 md:grid-cols-2" renderItem={(condition) => (
                 <div
                   key={condition.id}
                   className={optionCardClass(!!formData.familyConditions?.[condition.id]?.checked)}
