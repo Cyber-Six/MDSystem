@@ -4,6 +4,8 @@ The CI workflow runs the mocked hosted GUI smoke job and a disposable database-b
 
 This repository uses GitHub Actions for continuous integration and for a controlled staging-to-production release. The workflow files are in `.github/workflows/`.
 
+For the independent pull deployment on `raspy`, see [MDSystem pull deployments on Raspy](RASPY_PULL.md).
+
 ## Before the first run
 
 1. Push or merge `.github/workflows/ci.yml`, `.github/workflows/playwright-e2e.yml`, and `.github/workflows/publish-and-deploy.yml` to the repository default branch. Until then, GitHub may not list the manually triggered workflows.

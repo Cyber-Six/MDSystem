@@ -232,6 +232,8 @@ test.each([
   const result = await Mutation[method](null, { args: { input }, recordId: 12 }, { user: { id: 4, role: 'medical' }, res: {} });
   expect(db.query).toHaveBeenCalledWith(`UPDATE "${table}" SET "${Object.keys(input)[0]}" = $2 WHERE id = $1 RETURNING *;`, [12, Object.values(input)[0]]);
   expect(result).toMatchObject(stored);
+});
+
 test.each([
   [{ id: 7, role: 'patient' }, {}, 'Patient', 'Patient'],
   [{ id: 8, role: 'medical' }, { userId: 7 }, 'Staff', 'Medical'],

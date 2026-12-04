@@ -3,6 +3,7 @@
 .kiro
 .agents
 .codex
+.deploy
 .e2e-private
 e2e-results
 e2e.private.env
