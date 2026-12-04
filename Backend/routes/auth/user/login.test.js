@@ -110,7 +110,7 @@ test('completion rejects locked accounts and suspended or inactive medical acces
   db.getCredentialLockStateByUserId.mockResolvedValueOnce({ status: 'locked', email: null });
   res = response(); await complete(req({ LoginKey: 'key' }), res);
   expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ email: login.email }));
-  portal.detectPortalFromSubdomain.mockReturnValue('medical'); db.isActiveMedicalPersonnel.mockResolvedValueOnce(false); db.getMedicalPersonnelStatus.mockResolvedValueOnce(false);
+  portal.detectPortalFromSubdomain.mockReturnValue('Medical'); db.isActiveMedicalPersonnel.mockResolvedValueOnce(false); db.getMedicalPersonnelStatus.mockResolvedValueOnce(false);
   res = response(); await complete(req({ LoginKey: 'key' }), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'STAFF_ACCOUNT_SUSPENDED' }));
   db.isActiveMedicalPersonnel.mockResolvedValueOnce(false);
   res = response(); await complete(req({ LoginKey: 'key' }), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'STAFF_ACCOUNT_INACTIVE' }));

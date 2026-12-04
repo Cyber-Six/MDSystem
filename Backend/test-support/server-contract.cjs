@@ -29,7 +29,7 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       restore = withEnvironment({ CORS_ALLOWED_ORIGINS: undefined, CHATBOT_URL: undefined, [portVariable]: undefined, HOST: '127.0.0.1' });
       server = { close: jest.fn(callback => callback()) };
       io = { close: jest.fn() };
-      app = { use: jest.fn(), get: jest.fn(), set: jest.fn(), listen: jest.fn((_port, _host, callback) => { callback(); return server; }) };
+      app = { locals: {}, use: jest.fn(), get: jest.fn(), set: jest.fn(), listen: jest.fn((_port, _host, callback) => { callback(); return server; }) };
       const express = Object.assign(jest.fn(() => app), { json: jest.fn(() => 'json'), static: jest.fn(directory => ({ static: directory })) });
       cors = jest.fn(options => ({ cors: options }));
       redis = { initRedis: jest.fn().mockResolvedValue() };
@@ -68,6 +68,7 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
     test.each([false, true])('starts guarded routes and handles requests (configured=%s)', async configured => {
       if (configured) Object.assign(process.env, { CORS_ALLOWED_ORIGINS: 'https://one.invalid,https://two.invalid', CHATBOT_URL: 'http://chatbot.invalid', [portVariable]: '4000' });
       await load();
+      expect(app.locals.authPortal).toBe(portal === 'staff' ? 'Medical' : 'Patient');
       expect(cors).toHaveBeenCalledWith({ origin: 'test' === process.env.NODE_ENV ? true : (configured ? ['https://one.invalid', 'https://two.invalid'] : false), credentials: true });
       expect(app.listen).toHaveBeenCalledWith(configured ? '4000' : defaultPort, '127.0.0.1', expect.any(Function));
       expect(redis.initRedis).toHaveBeenCalledTimes(1);

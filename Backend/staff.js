@@ -50,6 +50,7 @@ require('./config/sockets/notification-events'); // Register notification socket
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 
 const app = express();
+app.locals.authPortal = 'Medical';
 
 // Middleware
 const corsOrigins = process.env.CORS_ALLOWED_ORIGINS

@@ -47,6 +47,7 @@ const { initPatientDashboardGraphQL } = require('./routes/dashboard/graphql.js')
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 
 const app = express();
+app.locals.authPortal = 'Patient';
 
 // Middleware
 const corsOrigins = process.env.CORS_ALLOWED_ORIGINS

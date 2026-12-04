@@ -279,7 +279,7 @@ router.post("/complete", portalBasedIpRateLimiter(), async (req, res) => {
   }
 
   // ✅ Staff portal gate: only allow users with IS_STAFF permission to complete staff login
-  if (portal === "medical") {
+  if (portal.toLowerCase() === "medical") {
     const isMedical = await query.isActiveMedicalPersonnel(session.user_id);
     if (!isMedical) {
       const isActive = await query.getMedicalPersonnelStatus(session.user_id);
