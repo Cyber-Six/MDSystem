@@ -160,7 +160,7 @@ jobs:
       !cancelled() && (
         (github.event_name == 'workflow_dispatch' && inputs.operation == 'reset-database') ||
         (needs.gui-smoke.result == 'success' && needs.test-and-build.result == 'success' && (
-          github.event_name == 'push' ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/deployment') ||
           (github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy')
         ))
       )
@@ -204,9 +204,7 @@ jobs:
         run: docker image tag "$CI_IMAGE_ID" mdsystem:local
 
       - name: Deploy tested image to Pi (preserve database)
-        if: >-
-          (github.event_name == 'push' && github.ref == 'refs/heads/development') ||
-          (github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy')
+        if: github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy'
         run: |
           node "$GITHUB_WORKSPACE/scripts/apply-document-label-migration.js"
           node "$GITHUB_WORKSPACE/scripts/apply-prescription-template.js"

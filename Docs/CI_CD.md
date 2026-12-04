@@ -37,11 +37,11 @@ If a job fails, open the run in **Actions**, select the failed job, and expand t
 
 ## How releases work
 
-After coverage and the isolated core suite pass, a push to `development` deploys the tested image to the Pi and preserves database data. A push to `deployment` deploys the tested image after deleting the Pi use-case PostgreSQL and schema-state volumes and rerunning SQL setup. CI checks both portals and verifies the running containers' image revision. The separate publish-and-deploy workflow builds release images and requires both environment backend URLs to return HTTP 200 after deployment.
+On pushes to `development`, CI runs its checks and the MDSystem Raspy release workflow verifies and publishes the image that Raspy pulls on its timer. After coverage and the isolated core suite pass on a push to `deployment`, CI deploys the tested image after deleting the Pi use-case PostgreSQL and schema-state volumes and rerunning SQL setup. CI checks both portals and verifies the running containers' image revision. The separate publish-and-deploy workflow builds release images and requires both environment backend URLs to return HTTP 200 after deployment.
 
 ### Manually deploy or reset the Pi use-case environment
 
-In **Actions > CI > Run workflow**, choose any branch containing the updated workflow under **Use workflow from**, then select `deploy` or `reset-database`. Pushes to branches other than `development` and `deployment` do not trigger Pi operations.
+In **Actions > CI > Run workflow**, choose any branch containing the updated workflow under **Use workflow from**, then select `deploy` or `reset-database`. The `deployment` branch is the only push trigger for this workflow's Pi operations.
 
 The `deploy` operation runs GUI smoke and application tests, builds the selected branch's image, and recreates the three application services while preserving database data. The `reset-database` operation reuses the installed `mdsystem:local` image and requires the exact confirmation `DELETE_DATABASE`. It stops the services, deletes the `mdsystem_postgres-data` and `mdsystem_schema-state` volumes, starts PostgreSQL and Redis, reruns the configured SQL setup, then starts the application services. This permanently deletes all PostgreSQL records and schema state. Redis and uploaded media volumes are preserved. Check the configured SQL paths before starting the reset.
 
