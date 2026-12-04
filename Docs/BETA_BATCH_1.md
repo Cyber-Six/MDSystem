@@ -34,9 +34,9 @@
 - [ ] **5.1** Show the recorded left and right grades separately for eyeglasses and contact lenses, including when both are present. (report 19, #634)
 - [ ] **5.2** Remove the visual-acuity Notes field from Search Patient and keep raw grade metadata out of Record Review. (report 21, #635)
 
-### 6. Image uploads
+### 6. File uploads
 
-- [ ] **6.1** Enforce a 5 MB image limit from one configurable source across web upload entry points. Keep the setting in code for this batch. (report 10)
+- [ ] **6.1** Enforce a 5 MB file (files and images) limit from one configurable source across web upload entry points. Keep the setting in code for this batch. (report 10)
 
 ### For Consideration
 
