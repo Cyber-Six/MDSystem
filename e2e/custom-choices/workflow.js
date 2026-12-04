@@ -474,7 +474,7 @@ async function loginForUpdate(page, state) {
     }
     throw new Error(`Patient sign-in rejected (HTTP ${loginResponse.status()}${loginBody.error ? `, ${loginBody.error}` : ''}). Check the configured QA account credentials.`);
   }
-  const inputs = page.locator('input[inputmode="numeric"][maxlength="1"]');
+  const inputs = page.locator('[role="group"][aria-label="Six-digit verification code"] input');
   await expect(inputs).toHaveCount(6);
   const otp = await readOtp();
   expect(otp).toMatch(/^\d{6}$/);

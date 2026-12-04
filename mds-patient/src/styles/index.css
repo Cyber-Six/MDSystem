@@ -723,3 +723,5 @@ html:has([data-app-shell]) body {
    overflow: hidden. */
 [data-app-shell],
 [data-app-column] { overflow: clip; }
+
+@source "../../../packages/core/src/web";

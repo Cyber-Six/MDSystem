@@ -1,3 +1,4 @@
+import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
 import { useState, useEffect, useRef } from 'react';
 import { axiosRequest } from '../../packages-core-adapter.js';
 
@@ -292,20 +293,7 @@ const ChangePasswordModal = ({ totpEnabled, onSuccess, onCancel }) => {
               <label htmlFor="cp-totp" className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-1.5">
                 Authenticator code
               </label>
-              <input
-                id="cp-totp"
-                ref={totpRef}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={6}
-                value={totpToken}
-                onChange={(e) => setTotpToken(e.target.value.replace(/\D/g, ''))}
-                placeholder="000000"
-                disabled={isLoading}
-                autoFocus
-                className="w-full px-4 py-3 text-center text-xl font-mono tracking-[0.5em] bg-neutral-50 dark:bg-neutral-900 text-secondary-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-300 dark:border-[#3a322c] rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
-              />
+              <VerificationCodeInput firstInputRef={totpRef} id="cp-totp" value={totpToken} onChange={setTotpToken} disabled={isLoading} />
             </div>
 
             {error && (
@@ -362,20 +350,7 @@ const ChangePasswordModal = ({ totpEnabled, onSuccess, onCancel }) => {
               <label htmlFor="cp-otp" className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-1.5">
                 Email verification code
               </label>
-              <input
-                id="cp-otp"
-                ref={otpRef}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={6}
-                value={emailOtp}
-                onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, ''))}
-                placeholder="000000"
-                disabled={isLoading}
-                autoFocus
-                className="w-full px-4 py-3 text-center text-xl font-mono tracking-[0.5em] bg-neutral-50 dark:bg-neutral-900 text-secondary-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-300 dark:border-[#3a322c] rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
-              />
+              <VerificationCodeInput firstInputRef={otpRef} id="cp-otp" value={emailOtp} onChange={setEmailOtp} disabled={isLoading} />
             </div>
 
             {error && (

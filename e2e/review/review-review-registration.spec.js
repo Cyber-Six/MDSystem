@@ -29,7 +29,7 @@ test('staff can open a pending patient record for read-only review', async ({ pa
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible();
-  const otpInputs = page.locator('input[inputmode="numeric"][maxlength="1"]');
+  const otpInputs = page.locator('[role="group"][aria-label="Six-digit verification code"] input');
   await expect(otpInputs).toHaveCount(6);
   for (let index = 0; index < 6; index += 1) await otpInputs.nth(index).fill(otp[index]);
   await page.getByRole('button', { name: 'Verify code', exact: true }).click();

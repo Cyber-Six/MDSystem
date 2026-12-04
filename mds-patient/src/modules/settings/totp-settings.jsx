@@ -1,3 +1,4 @@
+import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
 import { useState, useEffect, useRef } from 'react';
 import { axiosRequest } from '../../packages-core-adapter.js';
 
@@ -95,18 +96,7 @@ const SetupModal = ({ qrCode, secret, onVerify, onCancel, error, isLoading }) =>
             <label className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-2">
               Enter the 6-digit code from your app
             </label>
-            <input
-              ref={inputRef}
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={6}
-              value={token}
-              onChange={(e) => setToken(e.target.value.replace(/\D/g, ''))}
-              placeholder="000000"
-              disabled={isLoading}
-              className="w-full px-4 py-3 text-center text-xl font-mono tracking-[0.5em] bg-neutral-50 dark:bg-neutral-900 text-secondary-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-300 dark:border-[#3a322c] rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
-            />
+            <VerificationCodeInput firstInputRef={inputRef} value={token} onChange={setToken} disabled={isLoading} />
 
             {error && (
               <p className="mt-2 text-sm text-error-600 dark:text-error-400 text-center">{error}</p>
@@ -189,18 +179,7 @@ const DisableModal = ({ onConfirm, onCancel, error, isLoading }) => {
             <label className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-2">
               Authenticator code
             </label>
-            <input
-              ref={inputRef}
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={6}
-              value={token}
-              onChange={(e) => setToken(e.target.value.replace(/\D/g, ''))}
-              placeholder="000000"
-              disabled={isLoading}
-              className="w-full px-4 py-3 text-center text-xl font-mono tracking-[0.5em] bg-neutral-50 dark:bg-neutral-900 text-secondary-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-300 dark:border-[#3a322c] rounded-lg focus:outline-none focus:ring-2 focus:ring-error-500 focus:border-transparent disabled:opacity-50"
-            />
+            <VerificationCodeInput firstInputRef={inputRef} value={token} onChange={setToken} disabled={isLoading} />
 
             {error && (
               <p className="mt-2 text-sm text-error-600 dark:text-error-400 text-center">{error}</p>
