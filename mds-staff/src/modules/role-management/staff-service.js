@@ -784,13 +784,17 @@ export const createTemplate = async (label, granularPerms) => {
       defaultBranch: 'Both',
     },
   });
-  const t = data.createPermissionTemplate.template;
-  return t ? {
+  const result = data.createPermissionTemplate;
+  const t = result?.template;
+  if (!result?.ok || !t) {
+    throw new Error(result?.message || 'Failed to create role.');
+  }
+  return {
     id: t.id, label: t.label, createdBy: t.createdBy, createdAt: t.createdAt,
     permissions: templatePermsToGranular(t.permissions),
     permissionGroups: t.permissionGroups || [],
     permissionCount: t.permissionCount,
-  } : null;
+  };
 };
 
 export const updateTemplate = async (templateId, label, granularPerms) => {
@@ -802,15 +806,18 @@ export const updateTemplate = async (templateId, label, granularPerms) => {
   }
   const data = await sendGraphQL(GQL_UPDATE_TEMPLATE, { templateId, input });
   const result = data.updatePermissionTemplate;
-  const t = result.template;
+  const t = result?.template;
+  if (!result?.ok || !t) {
+    throw new Error(result?.message || 'Failed to save role.');
+  }
   return {
     message: result.message,
-    template: t ? {
+    template: {
       id: t.id, label: t.label, createdBy: t.createdBy, createdAt: t.createdAt,
       permissions: templatePermsToGranular(t.permissions),
       permissionGroups: t.permissionGroups || [],
       permissionCount: t.permissionCount,
-    } : null,
+    },
   };
 };
 
