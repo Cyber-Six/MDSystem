@@ -523,7 +523,7 @@ const HealthChat = () => {
     <div className="space-y-4 font-sans sm:space-y-5">
 
       {/* ── Page Header (same style as Appointment and Medicine Request) ── */}
-      <header className="relative overflow-hidden rounded-2xl bg-primary-500 px-5 py-5 sm:px-7 sm:py-6">
+      <header className="sticky top-0 z-10 overflow-hidden rounded-2xl bg-primary-500 px-5 py-3 sm:px-7 sm:py-6">
         <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
         <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
         <div className="relative flex items-center justify-between gap-4">
@@ -558,14 +558,45 @@ const HealthChat = () => {
         {/* Create Ticket Form - Show when no active ticket or ticket is closed */}
         {shouldShowCreateForm && !showCreateForm && (
           <div className="overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+            {/* CTA */}
+            <div className="px-5 py-8 text-center sm:px-7 sm:py-10">
+              <span aria-hidden="true" className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-blue-500 text-white shadow-sm">
+                <Stethoscope className="h-7 w-7" />
+              </span>
+              <h2 className="m-0 mb-1 text-lg font-bold text-neutral-800 dark:text-neutral-100 sm:text-xl">
+                {ticket ? 'Start a new consultation' : 'Need to talk to our medical team?'}
+              </h2>
+              <p className="m-0 mb-5 text-sm text-neutral-500 dark:text-neutral-400">
+                Ask questions, share concerns — we're here to help.
+              </p>
+              <div className="mb-6 flex flex-wrap justify-center gap-2">
+                {[
+                  { icon: MessageCircleHeart, label: 'Chat with staff', tone: 'bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300' },
+                  { icon: Paperclip, label: 'Share photos & files', tone: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300' },
+                  { icon: ShieldCheck, label: 'Private & secure', tone: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
+                ].map(({ icon: ChipIcon, label, tone }) => (
+                  <span key={label} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${tone}`}>
+                    <ChipIcon aria-hidden="true" className="h-3.5 w-3.5" />
+                    {label}
+                  </span>
+                ))}
+              </div>
+              <button
+                onClick={() => setShowCreateForm(true)}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border-0 bg-primary-500 px-7 py-3 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 active:scale-95"
+              >
+                <Plus className="h-4 w-4" />
+                {ticket ? 'New Chat' : 'Start Health Chat'}
+              </button>
+            </div>
             {/* Previous conversation preview */}
             {ticket && ['Closed', 'Expired'].includes(ticket.status) && (
-              <div className="border-0 border-b border-solid border-neutral-200 p-4 dark:border-neutral-700 sm:p-5">
+              <div className="border-0 border-t border-solid border-neutral-200 p-4 dark:border-neutral-700 sm:p-5">
                 <p className="m-0 mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
                   <History aria-hidden="true" className="h-3.5 w-3.5" />
                   Previous conversation
                 </p>
-                <div className="flex max-h-52 flex-col space-y-2 overflow-y-auto rounded-xl bg-neutral-100/70 p-3 dark:bg-neutral-800/60">
+                <div className="flex max-h-52 flex-col space-y-2 overflow-y-auto rounded-xl bg-neutral-100/70 p-3 dark:bg-neutral-800/60" role="region" aria-label="Previous conversation messages" tabIndex={0}>
                   {messages.map((msg) => (
                     <div key={msg.id} className="flex flex-col">
                       {msg.promptType === 'system' ? (
@@ -604,37 +635,6 @@ const HealthChat = () => {
               </div>
             )}
 
-            {/* CTA */}
-            <div className="px-5 py-8 text-center sm:px-7 sm:py-10">
-              <span aria-hidden="true" className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-blue-500 text-white shadow-sm">
-                <Stethoscope className="h-7 w-7" />
-              </span>
-              <h2 className="m-0 mb-1 text-lg font-bold text-neutral-800 dark:text-neutral-100 sm:text-xl">
-                {ticket ? 'Start a new consultation' : 'Need to talk to our medical team?'}
-              </h2>
-              <p className="m-0 mb-5 text-sm text-neutral-500 dark:text-neutral-400">
-                Ask questions, share concerns — we're here to help.
-              </p>
-              <div className="mb-6 flex flex-wrap justify-center gap-2">
-                {[
-                  { icon: MessageCircleHeart, label: 'Chat with staff', tone: 'bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300' },
-                  { icon: Paperclip, label: 'Share photos & files', tone: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300' },
-                  { icon: ShieldCheck, label: 'Private & secure', tone: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
-                ].map(({ icon: ChipIcon, label, tone }) => (
-                  <span key={label} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${tone}`}>
-                    <ChipIcon aria-hidden="true" className="h-3.5 w-3.5" />
-                    {label}
-                  </span>
-                ))}
-              </div>
-              <button
-                onClick={() => setShowCreateForm(true)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border-0 bg-primary-500 px-7 py-3 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 active:scale-95"
-              >
-                <Plus className="h-4 w-4" />
-                {ticket ? 'New Consultation' : 'Start Health Chat'}
-              </button>
-            </div>
           </div>
         )}
 
@@ -728,7 +728,7 @@ const HealthChat = () => {
             />
 
             {/* Chat Interface */}
-            <div className="h-[68vh] max-h-[760px] min-h-[420px] overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+            <div className="h-[min(68dvh,760px)] min-h-[220px] overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
               <ChatBox
                 messages={messages}
                 isLoading={isLoading}
