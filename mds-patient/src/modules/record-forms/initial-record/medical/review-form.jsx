@@ -371,7 +371,7 @@ const ReviewForm = ({ formData, onEdit, certification, onCertificationChange, ca
                 I certify that the above information is <strong>true and correct</strong> to the best of my knowledge.
               </span>
             }
-            checked={certification.verified || false}
+            data-record-field="verified" checked={certification.verified || false}
             disabled={unresolvedSelections.length > 0}
             onChange={(e) => handleCertificationChange('verified', e.target.checked)}
           />

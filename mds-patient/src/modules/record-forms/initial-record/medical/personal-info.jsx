@@ -121,7 +121,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Input
-            label="Surname"
+            label="Surname" data-record-field="surname"
             required
             maxLength={personalInfoLimits.surname}
             value={data.surname || ''}
@@ -130,7 +130,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
             error={fieldErrors.surname}
           />
           <Input
-            label="First Name"
+            label="First Name" data-record-field="firstName"
             required
             maxLength={personalInfoLimits.firstName}
             value={data.firstName || ''}
@@ -139,7 +139,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
             error={fieldErrors.firstName}
           />
           <Input
-            label="Middle Name"
+            label="Middle Name" data-record-field="middleName"
             maxLength={personalInfoLimits.middleName}
             value={data.middleName || ''}
             onChange={(e) => handleChange('middleName', e.target.value)}
@@ -153,7 +153,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
             placeholder="e.g., Jr., Sr., III"
           />
           <Input
-            label="Birthday"
+            label="Birthday" data-record-field="birthday"
             type="date"
             min={birthdayBounds.min}
             max={birthdayBounds.max}
@@ -170,7 +170,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
             placeholder="Auto-calculated"
           />
           <Select
-            label="Gender"
+            label="Gender" data-record-field="gender"
             required
             value={data.gender || ''}
             onChange={(e) => handleChange('gender', e.target.value)}
@@ -181,7 +181,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
             error={fieldErrors.gender}
           />
           <Select
-            label="Civil Status"
+            label="Civil Status" data-record-field="civilStatus"
             required
             value={data.civilStatus || ''}
             onChange={(e) => handleChange('civilStatus', e.target.value)}
@@ -194,7 +194,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
             error={fieldErrors.civilStatus}
           />
           <Input
-            label="Nationality"
+            label="Nationality" data-record-field="nationality"
             required
             maxLength={personalInfoLimits.nationality}
             value={data.nationality || ''}
@@ -203,7 +203,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
             error={fieldErrors.nationality}
           />
           <Input
-            label="Religion"
+            label="Religion" data-record-field="religion"
             maxLength={personalInfoLimits.religion}
             value={data.religion || ''}
             onChange={(e) => handleChange('religion', e.target.value)}
@@ -224,7 +224,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
         </div>
         <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
           <Input
-            label="Present Address"
+            label="Present Address" data-record-field="address"
             required
             maxLength={personalInfoLimits.address}
             value={data.address || ''}
@@ -233,7 +233,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
             error={fieldErrors.address}
           />
           <Input
-            label="Province Address"
+            label="Province Address" data-record-field="provinceAddress"
             maxLength={personalInfoLimits.provinceAddress}
             value={data.provinceAddress || ''}
             onChange={(e) => handleChange('provinceAddress', e.target.value)}
@@ -266,7 +266,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
                 type="text"
                 className={`w-full px-3 py-2 text-sm border rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent placeholder:text-neutral-400 ${fieldErrors.program ? 'border-red-400' : 'border-neutral-300'} ${data.programId ? 'bg-primary-50 border-primary-300' : 'bg-white'}`}
                 placeholder="Type to search for your program..."
-                value={programInput}
+                data-record-field="programId" value={programInput}
                 autoComplete="off"
                 onFocus={() => setProgramFocused(true)}
                 onChange={(e) => handleProgramInputChange(e.target.value)}
@@ -303,7 +303,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
             )}
           </div>
           <Input
-            label="Student Number"
+            label="Student Number" data-record-field="studentNumber"
             required
             maxLength={10}
             inputMode="numeric"
@@ -317,7 +317,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
 
         <div className="mt-2 grid grid-cols-1 gap-3">
           <Select
-            label="Student Category"
+            label="Student Category" data-record-field="studentCategory"
             required
             value={data.studentCategory || ''}
             onChange={(e) => handleChange('studentCategory', e.target.value)}
@@ -349,6 +349,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
               <Input
                 label="Name"
+                data-record-field={index === 0 ? 'emergencyContact1Name' : 'emergencyContact2Name'}
                 required
                 value={data.emergencyContacts[index]?.name || ''}
                 onChange={(e) => handleEmergencyContactChange(index, 'name', e.target.value)}
@@ -357,6 +358,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
               />
               <Input
                 label="Relationship"
+                data-record-field={index === 0 ? 'emergencyContact1Relationship' : 'emergencyContact2Relationship'}
                 required
                 value={data.emergencyContacts[index]?.relationship || ''}
                 onChange={(e) => handleEmergencyContactChange(index, 'relationship', e.target.value)}
@@ -364,7 +366,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
                 error={index === 0 ? fieldErrors.emergencyContact1Relationship : fieldErrors.emergencyContact2Relationship}
               />
               <Input
-                label="Contact Number"
+                label="Contact Number" data-record-field="contactNumber"
                 type="tel"
                 required
                 reserveErrorSpace

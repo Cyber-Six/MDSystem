@@ -365,3 +365,12 @@
   min-height: 1.2em;
   text-align: start;
 }
+
+.record-form-ui .record-validation-target {
+  outline: 2px solid var(--color-error-600, #dc2626);
+  outline-offset: 3px;
+  scroll-margin: 2rem;
+}
+.dark .record-form-ui .record-validation-target {
+  outline-color: var(--color-error-400, #fb7185);
+}

@@ -1,3 +1,4 @@
+import { recordValidationTarget, revealRecordValidationError } from '../../record-validation-focus';
 import { getProcedureDatePayload } from '../../dental-procedure-date';
 import { getMedicalBackgroundErrors } from '../medical-background-validation';
 import { initialVisualGradesValid } from '../../visual-grade-validation';
@@ -39,6 +40,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [validationErrors, setValidationErrors] = useState([]);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [validationNotice, setValidationNotice] = useState(null);
   const [showValidationModal, setShowValidationModal] = useState(false);
   const [dbErrors, setDbErrors] = useState([]);
   const [showDbErrorModal, setShowDbErrorModal] = useState(false);
@@ -461,18 +463,31 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
     return errors;
   };
 
+  const showRecordErrors = (errors) => {
+    const ordered = [...errors].sort((a, b) => (a.sectionIndex ?? Infinity) - (b.sectionIndex ?? Infinity));
+    const first = ordered[0];
+    setValidationErrors(ordered);
+    if (first?.sectionIndex == null || first.sectionIndex < 0 || !recordValidationTarget(first)) {
+      setShowValidationModal(true);
+      return;
+    }
+    setCurrentStep(first.sectionIndex);
+    setFieldErrors(extractFieldErrorsForStep(first.sectionIndex, errors));
+    setValidationNotice(first);
+    setShowValidationModal(false);
+    revealRecordValidationError(formContentRef, first);
+  };
+
   const validateStep = (step) => {
     const backgroundErrors = step === 2 ? getMedicalBackgroundErrors(formData.medicalBackground) : [];
     if (step === 2) {
     }
     if (backgroundErrors.length) {
-      setValidationErrors(backgroundErrors);
-      setShowValidationModal(true);
+      showRecordErrors(backgroundErrors);
       return false;
     }
     if (step === 2 && !initialVisualGradesValid(formData.medicalBackground)) {
-      setValidationErrors([{ section: 'Medical Background', sectionIndex: 2, message: 'Enter a number from -9999 to 9999 or a ratio with parts from 1 to 9999.' }]);
-      setShowValidationModal(true);
+      showRecordErrors([{ section: 'Medical Background', sectionIndex: 2, message: 'Enter a number from -9999 to 9999 or a ratio with parts from 1 to 9999.' }]);
       return false;
     }
     return true;
@@ -480,6 +495,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
 
   // Clear a specific field's error when user starts typing
   const clearFieldError = (fieldName) => {
+    setValidationNotice(current => current && recordValidationTarget(current) === fieldName ? null : current);
     setFieldErrors((prev) => {
       const updated = { ...prev };
       delete updated[fieldName];
@@ -536,8 +552,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
     
     if (errors.length > 0) {
       console.warn('[Employee Record Form] Validation errors:', errors);
-      setValidationErrors(errors);
-      setShowValidationModal(true);
+      showRecordErrors(errors);
       return;
     }
     
@@ -748,6 +763,11 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
           )}
 
           <div className="mb-6">
+            {validationNotice?.sectionIndex === currentStep && (
+              <p role="alert" tabIndex={-1} data-record-validation-summary className="mb-3 text-sm font-semibold text-error-600 dark:text-error-400">
+                {validationNotice.message}
+              </p>
+            )}
             {renderStepContent()}
           </div>
 

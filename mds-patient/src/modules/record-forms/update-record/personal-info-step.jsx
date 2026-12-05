@@ -88,9 +88,9 @@ const PersonalInfoStep = ({ formData, onChange }) => {
       {formData.profileType === 'Employee' ? (
       <div className="form-section rounded-xl">
         <StepSectionHeader icon={<Briefcase />} title="Employment Information" />
-        <Input maxLength={personalInfoLimits.department} label="Department" required placeholder="Enter department" value={formData.employeeDepartment || ''} onChange={(event) => onChange({ ...formData, employeeDepartment: event.target.value })} />
+        <Input maxLength={personalInfoLimits.department} label="Department" data-record-field="department" required placeholder="Enter department" value={formData.employeeDepartment || ''} onChange={(event) => onChange({ ...formData, employeeDepartment: event.target.value })} />
         <Select
-          label="Employment Category"
+          label="Employment Category" data-record-field="employmentCategory"
           required
           value={formData.employeeRole || ''}
           onChange={(event) => onChange({ ...formData, employeeRole: event.target.value, employeeCategoryOther: event.target.value === 'Other' ? formData.employeeCategoryOther || '' : '' })}
@@ -102,8 +102,8 @@ const PersonalInfoStep = ({ formData, onChange }) => {
             { value: 'Other', label: 'Other' },
           ]}
         />
-        {formData.employeeRole === 'Other' && <Input label="Specify Employment Category" required placeholder="Enter your employment category" value={formData.employeeCategoryOther || ''} onChange={(event) => onChange({ ...formData, employeeCategoryOther: event.target.value })} />}
-        <Input maxLength={personalInfoLimits.position} label="Position" placeholder="Enter position" value={formData.employeePosition || ''} onChange={(event) => onChange({ ...formData, employeePosition: event.target.value })} />
+        {formData.employeeRole === 'Other' && <Input label="Specify Employment Category" data-record-field="employmentCategoryOther" required placeholder="Enter your employment category" value={formData.employeeCategoryOther || ''} onChange={(event) => onChange({ ...formData, employeeCategoryOther: event.target.value })} />}
+        <Input maxLength={personalInfoLimits.position} label="Position" data-record-field="position" placeholder="Enter position" value={formData.employeePosition || ''} onChange={(event) => onChange({ ...formData, employeePosition: event.target.value })} />
       </div>
       ) : (
       <>
@@ -124,7 +124,7 @@ const PersonalInfoStep = ({ formData, onChange }) => {
                 dark:bg-neutral-800 dark:border-neutral-600 dark:text-white dark:placeholder:text-neutral-500
                 ${formData.programId ? 'bg-primary-50 dark:bg-primary-500/10 border-primary-300' : 'bg-white border-neutral-300'}`}
               placeholder="Type to search for your program..."
-              value={programInput}
+              data-record-field="programId" value={programInput}
               autoComplete="off"
               onFocus={() => setProgramFocused(true)}
               onChange={(e) => handleProgramInputChange(e.target.value)}
@@ -159,7 +159,7 @@ const PersonalInfoStep = ({ formData, onChange }) => {
         </div>
 
         <Select
-          label="Student Category"
+          label="Student Category" data-record-field="studentCategory"
           required
           options={[
             { value: 'Grade11', label: 'Grade 11' },
@@ -188,21 +188,21 @@ const PersonalInfoStep = ({ formData, onChange }) => {
           <h5 className="m-0 mb-2 text-sm font-bold text-neutral-800 dark:text-neutral-100">Primary Emergency Contact</h5>
           <div className="grid grid-cols-1 gap-x-3 md:grid-cols-3">
             <Input
-              label="Name"
+              label="Name" data-record-field="emergencyContact1Name"
               required
               placeholder="Contact Name"
               value={formData.emergencyContact1Name || ''}
               onChange={(e) => handleInputChange('emergencyContact1Name', e.target.value)}
             />
             <Input
-              label="Relationship"
+              label="Relationship" data-record-field="emergencyContact1Relationship"
               required
               placeholder="e.g., Mother, Father"
               value={formData.emergencyContact1Relationship || ''}
               onChange={(e) => handleInputChange('emergencyContact1Relationship', e.target.value)}
             />
             <Input
-              label="Contact Number"
+              label="Contact Number" data-record-field="emergencyContact1ContactNumber"
               required
               type="tel"
               placeholder="Contact Number"
@@ -227,21 +227,21 @@ const PersonalInfoStep = ({ formData, onChange }) => {
           <h5 className="m-0 mb-2 text-sm font-bold text-neutral-800 dark:text-neutral-100">Secondary Emergency Contact</h5>
           <div className="grid grid-cols-1 gap-x-3 md:grid-cols-3">
             <Input
-              label="Name"
+              label="Name" data-record-field="emergencyContact2Name"
               required
               placeholder="Contact Name"
               value={formData.emergencyContact2Name || ''}
               onChange={(e) => handleInputChange('emergencyContact2Name', e.target.value)}
             />
             <Input
-              label="Relationship"
+              label="Relationship" data-record-field="emergencyContact2Relationship"
               required
               placeholder="e.g., Sibling, Guardian"
               value={formData.emergencyContact2Relationship || ''}
               onChange={(e) => handleInputChange('emergencyContact2Relationship', e.target.value)}
             />
             <Input
-              label="Contact Number"
+              label="Contact Number" data-record-field="emergencyContact2ContactNumber"
               required
               type="tel"
               placeholder="Contact Number"

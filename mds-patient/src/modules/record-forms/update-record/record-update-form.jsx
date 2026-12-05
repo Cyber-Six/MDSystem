@@ -1,3 +1,4 @@
+import { recordValidationTarget, revealRecordValidationError } from '../record-validation-focus';
 import { overlapsUpdateScope, updateScopes } from './record-update-scopes';
 import { usePatientRefresh } from '../../../components/layout/patient-refresh';
 import { getProcedureDateInput, getProcedureDatePayload } from '../dental-procedure-date';
@@ -92,6 +93,7 @@ const RecordUpdateForm = ({
 
   // Validation error tracking
   const [validationErrors, setValidationErrors] = useState([]);
+  const [validationNotice, setValidationNotice] = useState(null);
   const [showValidationModal, setShowValidationModal] = useState(false);
 
   useEffect(() => {
@@ -393,9 +395,7 @@ const RecordUpdateForm = ({
     return errors;
   };
 
-  // Validate required fields before allowing Next
-  const validateCurrentStep = () => {
-    const stepName = steps[safeCurrentStep];
+  const getStepErrors = (stepName) => {
     const errors = [];
 
     if (stepName === 'Personal Info') {
@@ -412,11 +412,14 @@ const RecordUpdateForm = ({
           errors.push({ section: 'Personal Info', sectionIndex: 0, message: 'Please select your student category before proceeding.' });
         }
       }
-      if (!formData.emergencyContact1Name || !formData.emergencyContact1Relationship || !formData.emergencyContact1Number) {
-        errors.push({ section: 'Personal Info', sectionIndex: 0, message: 'Please complete all required Primary Emergency Contact fields.' });
-      }
-      if (!formData.emergencyContact2Name || !formData.emergencyContact2Relationship || !formData.emergencyContact2Number) {
-        errors.push({ section: 'Personal Info', sectionIndex: 0, message: 'Please complete all required Secondary Emergency Contact fields.' });
+      for (const [number, label] of [[1, 'Primary'], [2, 'Secondary']]) {
+        const prefix = 'emergencyContact' + number;
+        for (const [suffix, fieldLabel] of [['Name', 'name'], ['Relationship', 'relationship'], ['Number', 'number']]) {
+          if (!formData[prefix + suffix]?.trim()) {
+            const field = prefix + (suffix === 'Number' ? 'ContactNumber' : suffix);
+            errors.push({ section: 'Personal Info', sectionIndex: 0, field, message: label + ' emergency contact ' + fieldLabel + ' is required.' });
+          }
+        }
       }
     }
 
@@ -438,10 +441,7 @@ const RecordUpdateForm = ({
     }
 
     if (stepName === 'Dental History') {
-      const stepIndexForDental = (effectiveRecordType === 'both' && !skipPersonalStep)
-        ? 2
-        : 1;
-
+      const stepIndexForDental = steps.indexOf('Dental History');
 
       // Dentist visit info is required
       if (formData.seenByDentist === undefined || formData.seenByDentist === null) {
@@ -473,20 +473,30 @@ const RecordUpdateForm = ({
       }
     }
 
-    // If errors exist, show the modal and don't allow navigation
-    if (errors.length > 0) {
-      setValidationErrors(errors);
-      setShowValidationModal(true);
-      scrollToFormTop();
-      return false;
-    }
+    return errors.map(error => ({ ...error, sectionIndex: steps.indexOf(stepName) }));
+  };
 
-    return true;
+  const showRecordErrors = (errors) => {
+    const first = errors[0];
+    setValidationErrors(errors);
+    if (first?.sectionIndex == null || first.sectionIndex < 0 || !recordValidationTarget(first)) {
+      setShowValidationModal(true);
+      return;
+    }
+    setCurrentStep(first.sectionIndex);
+    setValidationNotice(first);
+    setShowValidationModal(false);
+    revealRecordValidationError(formRef, first);
   };
 
   const handleNext = async () => {
     if (stepTransitionRef.current || isSubmitting) return;
-    if (!validateCurrentStep()) return;
+    const errors = getStepErrors(steps[safeCurrentStep]);
+    if (errors.length) {
+      showRecordErrors(errors);
+      return;
+    }
+    setValidationNotice(null);
     if (safeCurrentStep < steps.length - 1) {
       const isStandardUpdate = revisionStatus?.status !== 'Revision';
       if (isStandardUpdate) {
@@ -552,40 +562,28 @@ const RecordUpdateForm = ({
   }, [recordType, safeCurrentStep, steps.length, registerCatalogItem, isCurrentPatientSession]);
 
   const handleEdit = (step) => {
+    setValidationNotice(null);
     setCurrentStep(step);
     scrollToFormTop();
   };
 
   const handleSubmit = async () => {
     if (sessionChanged || !isCurrentPatientSession()) return;
-    const medicalDetailsErrors = steps.includes('Medical History') ? getRequiredMedicalDetailsErrors() : [];
-    if (medicalDetailsErrors.length) {
-      setValidationErrors(medicalDetailsErrors);
-      setShowValidationModal(true);
-      return;
-    }
-    if (steps.includes('Medical History') && !updateVisionGradesValid(formData)) {
-      setValidationErrors([{ section: 'Medical History', sectionIndex: steps.indexOf('Medical History'), message: 'Enter a number from -9999 to 9999 or a ratio with parts from 1 to 9999.' }]);
-      setShowValidationModal(true);
-      return;
-    }
+    const errors = steps.flatMap(step => getStepErrors(step));
     if (formData.profileType === 'Student' && revisionStatus?.status !== 'Revision' && !updateReviewConfirmed) {
-      const reviewStepIndex = steps.indexOf('Review & Submit');
       setReviewConfirmationError(true);
-      setValidationErrors([{ section: 'Review & Submit', sectionIndex: reviewStepIndex, message: 'Review the complete record and confirm it before submitting.' }]);
-      setShowValidationModal(true);
-      scrollToFormTop();
+      errors.push({
+        section: 'Review & Submit',
+        sectionIndex: steps.indexOf('Review & Submit'),
+        field: 'verified',
+        message: 'Review the complete record and confirm it before submitting.',
+      });
+    }
+    if (errors.length) {
+      showRecordErrors(errors);
       return;
     }
     if (reviewHasUnresolvedChoices) return;
-    if (!skipPersonalSubmit && !skipPersonalStep) {
-      const lengthErrors = getPersonalLengthErrors();
-      if (lengthErrors.length) {
-        setValidationErrors(lengthErrors);
-        setShowValidationModal(true);
-        return;
-      }
-    }
     // submitUpdateRecord performs the authoritative ticket check immediately before writes.
     // Avoid a duplicate status request here; backend ticket guards still reject concurrent updates.
     await doSubmit();
@@ -812,7 +810,10 @@ const RecordUpdateForm = ({
   };
 
   return (
-    <div ref={formRef} className="record-form-ui record-update-ui">
+    <div ref={formRef} className="record-form-ui record-update-ui"
+      onInputCapture={event => {
+        if (event.target.classList.contains('record-validation-target')) setValidationNotice(null);
+      }}>
       {/* Success Modal */}
       {showSuccessModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
@@ -894,7 +895,12 @@ const RecordUpdateForm = ({
         currentStep={currentStep}
         onClose={() => setShowValidationModal(false)}
         errors={validationErrors}
-        onGoToSection={(stepIndex) => { setCurrentStep(stepIndex); setShowValidationModal(false); }}
+        onGoToSection={(stepIndex) => {
+          setShowValidationModal(false);
+          const issues = validationErrors.filter(error => error.sectionIndex === stepIndex && recordValidationTarget(error));
+          if (issues.length) showRecordErrors(issues);
+          else setCurrentStep(stepIndex);
+        }}
         variant="error"
         title="Incomplete Form"
         subtitle="Please fix the following issues before proceeding to the next step."
@@ -971,7 +977,12 @@ const RecordUpdateForm = ({
 
           {/* Form Content */}
           <div className="mb-6">
-            {renderStep()}
+            {validationNotice?.sectionIndex === safeCurrentStep && (
+                <p role="alert" tabIndex={-1} data-record-validation-summary className="mb-3 text-sm font-semibold text-error-600 dark:text-error-400">
+                  {validationNotice.message}
+                </p>
+              )}
+              {renderStep()}
           </div>
 
           {/* Navigation Buttons */}

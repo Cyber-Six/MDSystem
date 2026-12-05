@@ -652,7 +652,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Input
-                label="Last Menstrual Period"
+                label="Last Menstrual Period" data-record-field="lastMenstrualPeriod"
                 type="date"
                 value={formData.lastMenstrualPeriod || ''}
                 onChange={(e) => handleInputChange('lastMenstrualPeriod', e.target.value)}

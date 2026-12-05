@@ -5,7 +5,7 @@ export default function DentalProcedureDateInput({ name, value, onChange, showEr
   const id = useId();
   const invalid = showError && !getProcedureDatePayload(value);
   return (
-    <div className="mt-3 flex min-w-0 flex-wrap gap-3" data-record-field="dentalProcedureDate">
+    <div className="mt-3 flex min-w-0 flex-wrap gap-3" data-record-field="dentalProcedureDate" data-invalid={!getProcedureDatePayload(value)}>
       <label className="form-label min-w-0 flex-1">
         Month and year <span className="text-error-600" aria-hidden="true">*</span>
         <input type="month" aria-label={`${name} month and year`} aria-required="true"

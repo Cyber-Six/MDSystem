@@ -204,7 +204,7 @@ const ReviewStep = ({ formData, onEdit, steps = [], recordType, revisionNotes = 
             aria-invalid={reviewConfirmationError}
             aria-describedby={reviewConfirmationError ? 'update-review-confirmation-error' : undefined}
             className="mt-0.5 h-4 w-4 accent-primary-500"
-            checked={isReviewConfirmed}
+            data-record-field="verified" checked={isReviewConfirmed}
             onChange={(event) => onReviewConfirmedChange(event.target.checked)}
           />
           <span><strong>Review required:</strong> I have reviewed my complete update and confirm the information is accurate before submitting.</span>

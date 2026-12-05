@@ -325,7 +325,7 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
         </h3>
 
         <div className="space-y-5">
-        <div className={`border-2 ${fieldErrors.upperTeethPhoto ? 'border-error-500 bg-error-50' : 'border-dashed border-secondary-300'} rounded-lg p-6`}>
+        <div data-record-field="upperTeethPhoto" className={`border-2 ${fieldErrors.upperTeethPhoto ? 'border-error-500 bg-error-50' : 'border-dashed border-secondary-300'} rounded-lg p-6`}>
           <label className="form-label">
             UPLOAD PHOTO OF UPPER TEETH <span className="text-error-500">*</span>
           </label>
@@ -364,7 +364,7 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
         </div>
 
         {/* Upload Lower Teeth Photo */}
-        <div className={`border-2 ${fieldErrors.lowerTeethPhoto ? 'border-error-500 bg-error-50' : 'border-dashed border-secondary-300'} rounded-lg p-6`}>
+        <div data-record-field="lowerTeethPhoto" className={`border-2 ${fieldErrors.lowerTeethPhoto ? 'border-error-500 bg-error-50' : 'border-dashed border-secondary-300'} rounded-lg p-6`}>
           <label className="form-label">
             UPLOAD PHOTO OF LOWER TEETH <span className="text-error-500">*</span>
           </label>

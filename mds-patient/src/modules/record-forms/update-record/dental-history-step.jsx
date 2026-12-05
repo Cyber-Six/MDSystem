@@ -102,7 +102,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="radio"
-                    name="seenByDentist"
+                    name="seenByDentist" data-record-field="firstTimeDentist"
                     value="true"
                     checked={formData.seenByDentist === true}
                     onChange={(e) => handleInputChange('seenByDentist', true)}
@@ -113,7 +113,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="radio"
-                    name="seenByDentist"
+                    name="seenByDentist" data-record-field="firstTimeDentist"
                     value="false"
                     checked={formData.seenByDentist === false}
                     onChange={(e) => handleInputChange('seenByDentist', false)}
@@ -132,7 +132,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                 { value: '7-12', label: '7 to 11 months ago' },
                 { value: '12-24', label: '1 year or more' }
               ]}
-              value={formData.lastDentalCleaning || ''}
+              data-record-field="lastDentalCleaning" value={formData.lastDentalCleaning || ''}
               onChange={(e) => handleInputChange('lastDentalCleaning', e.target.value)}
             />
 
@@ -170,7 +170,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
               <legend className="form-label text-secondary-800 dark:text-neutral-100">Are you wearing any intra-oral appliance? (e.g. braces, dentures) <span className="text-error-500">*</span></legend>
               <div className="flex gap-6">
                 {[true, false].map(value => <label key={String(value)} className="flex items-center cursor-pointer">
-                  <input type="radio" name="hasOralAppliances" checked={formData.hasOralAppliances === value} onChange={() => onChange({ ...formData, hasOralAppliances: value, ...(value ? {} : { oralAppliances: [], oralApplianceNotes: '', oralApplianceOtherDescription: '', oralApplianceOtherArch: 'None' }) })} className="form-checkbox" />
+                  <input type="radio" name="hasOralAppliances" data-record-field="hasIntraOralAppliance" checked={formData.hasOralAppliances === value} onChange={() => onChange({ ...formData, hasOralAppliances: value, ...(value ? {} : { oralAppliances: [], oralApplianceNotes: '', oralApplianceOtherDescription: '', oralApplianceOtherArch: 'None' }) })} className="form-checkbox" />
                   <span className="ml-2 text-sm text-secondary-800 dark:text-neutral-200">{value ? 'Yes' : 'No'}</span>
                 </label>)}
               </div>
@@ -263,7 +263,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
             {photoError && <p role="alert" className="text-error-600">{photoError}</p>}
 
             {/* Upper Teeth Photo */}
-            <div data-missing-record-detail="upper-teeth-photo" className="rounded-xl border-2 border-dashed border-neutral-300 p-4 dark:border-neutral-600 sm:p-5">
+            <div data-record-field="upperTeethPhoto" data-missing-record-detail="upper-teeth-photo" className="rounded-xl border-2 border-dashed border-neutral-300 p-4 dark:border-neutral-600 sm:p-5">
               <label className="block text-sm font-semibold text-secondary-800 dark:text-neutral-100 mb-2">
                 Upload Photo of Upper Teeth *
               </label>
@@ -296,7 +296,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
             </div>
 
             {/* Lower Teeth Photo */}
-            <div data-missing-record-detail="lower-teeth-photo" className="rounded-xl border-2 border-dashed border-neutral-300 p-4 dark:border-neutral-600 sm:p-5">
+            <div data-record-field="lowerTeethPhoto" data-missing-record-detail="lower-teeth-photo" className="rounded-xl border-2 border-dashed border-neutral-300 p-4 dark:border-neutral-600 sm:p-5">
               <label className="block text-sm font-semibold text-secondary-800 dark:text-neutral-100 mb-2">
                 Upload Photo of Lower Teeth *
               </label>
