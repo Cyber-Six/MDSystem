@@ -1,6 +1,7 @@
 const path = require('path');
 const mockRouter = { post: jest.fn(), delete: jest.fn(), get: jest.fn() };
-const mockUpload = { single: jest.fn(() => 'upload-file') };
+const mockParseUpload = jest.fn();
+const mockUpload = { single: jest.fn(() => mockParseUpload) };
 jest.mock('express', () => ({ Router: () => mockRouter }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 jest.mock('../../utils/logger.js', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
@@ -15,7 +16,7 @@ jest.mock('../../config/multer.js', () => ({ upload: mockUpload, MEDIA_PATH: { s
 const media = require('../../config/multer.js');
 const db = require('../../config/query.js');
 require('./media');
-const stage = mockRouter.post.mock.calls[0][3]; const unstage = mockRouter.delete.mock.calls[0][2]; const record = mockRouter.get.mock.calls[0][2];
+const [, , parseStagedFile, stage] = mockRouter.post.mock.calls[0]; const unstage = mockRouter.delete.mock.calls[0][2]; const record = mockRouter.get.mock.calls[0][2];
 const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn(), set: jest.fn(), sendFile: jest.fn() });
 const err = message => new Error(message);
 beforeEach(() => { jest.clearAllMocks(); });
@@ -90,4 +91,31 @@ test('validates category, staged ownership, private records, and send errors', a
   expect(res.status).toHaveBeenCalledWith(404);
   media.checkFileByUuid.mockRejectedValueOnce(err('redis down')); res = response(); await record({ params: { category: 'announcement', fileId: 'x' } }, res);
   expect(res.status).toHaveBeenCalledWith(500); expect(res.json).toHaveBeenLastCalledWith({ error: 'MEDIA_RETRIEVAL_FAILED' });
+});
+
+test('returns 413 when multipart parsing rejects an oversized file', () => {
+  mockParseUpload.mockImplementationOnce((req, res, callback) => callback({ code: 'LIMIT_FILE_SIZE' }));
+  const res = response();
+  const next = jest.fn();
+  parseStagedFile({}, res, next);
+  expect(res.status).toHaveBeenCalledWith(413);
+  expect(res.json).toHaveBeenCalledWith({ error: 'FILE_TOO_LARGE', message: 'Choose a file of 5 MB or smaller.' });
+  expect(next).not.toHaveBeenCalled();
+});
+
+test.each([[5242880, true], [5242881, false]])('handles a fully parsed %s-byte upload', (size, expected) => {
+  mockParseUpload.mockImplementationOnce((req, res, callback) => {
+    req.file = { size };
+    callback();
+  });
+  const res = response();
+  const next = jest.fn();
+  parseStagedFile({}, res, next);
+  if (expected) {
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(res.status).not.toHaveBeenCalled();
+  } else {
+    expect(res.status).toHaveBeenCalledWith(413);
+    expect(next).not.toHaveBeenCalled();
+  }
 });

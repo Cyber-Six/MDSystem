@@ -17,8 +17,8 @@ test.each(['StudentProfile', 'EmployeeProfile'])('preserves both sets of visual 
     gradeOSEyeglasses: '-1.75', gradeODEyeglasses: '300', gradeOSContactLenses: '20/40', gradeODContactLenses: '0',
   });
   const contactsOnly = changeUpdateVisionField(form, 'eyeglasses', false);
-  expect(getUpdateVisionFields(contactsOnly).gradeOD).toBe('0');
-  const edited = changeUpdateVisionField(contactsOnly, 'gradeOS', '20/30');
+  expect(getUpdateVisionFields(contactsOnly).gradeODContactLenses).toBe('0');
+  const edited = changeUpdateVisionField(contactsOnly, 'gradeOSContactLenses', '20/30');
   const both = changeUpdateVisionField(edited, 'eyeglasses', true);
   expect(updateVisionGradesValid(changeUpdateVisionField(both, 'gradeODContactLenses', '20/15660'))).toBe(false);
   const request = jest.fn().mockResolvedValue({ createVisualAcuityProfile: {} });
@@ -276,4 +276,23 @@ test('round-trips multiple appliances and notes through a revision', async () =>
   expect(restored.oralApplianceNotes).toBe('Synthetic note');
   const legacy = await mapRevisionDataToFormData({ oralApplianceProfile: { appliances: [], otherDescription: 'Older custom appliance' } });
   expect(legacy.hasOralAppliances).toBe(true);
+});
+
+it.each([null, { submitUpdateTicket: null }])('rejects final submission GraphQL failures with data %j', async data => {
+  axiosRequest.mockReset().mockImplementation(async config => {
+    const query = config.data.query;
+    if (query.includes('GetUpdateTicketStatus')) return { data: { data: { getUpdateTicket: { id: '42', status: 'Revision', scope: 'Medical' } } } };
+    if (query.includes('SaveRecordUpdate')) return { data: { data: {} } };
+    if (query.includes('SubmitUpdateTicket')) return { data: { data, errors: [{ message: 'Required records are incomplete' }] } };
+    throw new Error('Unexpected request');
+  });
+  await expect(submitUpdateRecord({ sex: 'Male' }, 'medical', { skipPersonalUpdate: true, revisionTicketId: '42' })).rejects.toThrow('Stored records could not be loaded');
+});
+
+it('preserves an unknown immunization date without substituting today', async () => {
+  const request = jest.fn().mockResolvedValue({ createImmunizationProfile: {} });
+  await createImmunizationProfile({ immunizations: ['8'] }, request);
+  expect(request.mock.calls[0][1].input.immunizations).toEqual([
+    { vaccineTypeId: 8, immunizationDate: null, doseNumber: 1 },
+  ]);
 });

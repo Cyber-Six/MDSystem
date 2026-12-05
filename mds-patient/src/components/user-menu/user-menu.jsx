@@ -173,6 +173,8 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
     }
   ];
 
+  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(userData.name)}&bold=true`;
+
   return (
     <>
       <div className="relative" ref={menuRef}>
@@ -187,10 +189,11 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
           aria-label="User menu"
           aria-expanded={isOpen}
         >
+          {/* Yellow with white initials; white ring on phones, where the top bar is also yellow */}
           <img
-            src={`https://ui-avatars.com/api/?name=${encodeURIComponent(userData.name)}&background=F1C526&color=fff`}
+            src={`${avatarUrl}&background=F1C526&color=fff`}
             alt="User Avatar"
-            className="w-8 h-8 rounded-full"
+            className="block w-8 h-8 rounded-full ring-2 ring-white md:ring-0"
           />
         </button>
 
@@ -212,7 +215,7 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
               {/* User Info Header */}
               <div className="px-3 py-2 border-b border-gray-200 dark:border-neutral-700">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-full bg-primary-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-primary-500 text-white flex items-center justify-center font-bold text-sm flex-shrink-0">
                     {(userData.name?.charAt(0) || userData.email?.charAt(0) || 'U').toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0 flex flex-col" style={{ gap: '3px' }}>

@@ -34,7 +34,7 @@ const initialFixture = (gender = 'Female') => ({
     hasOperation: 'Yes', operationConditions: { 501: true }, operationDates: { 501: '2025-03-04' }, operationNotes: 'Surgery note',
     hasMedications: 'Yes', selectedMedications: { 601: true }, medicationReason: 'Pain relief', medicationNotes: 'Medication note',
     smoker: 'yes', smokerSticksPerDay: 0, smokerYears: 0, alcoholDrinker: 'no', vaper: 'yes', vapeType: 'Nicotine', vapeFrequency: 'Weekly',
-    eyeglasses: true, contactLenses: false, gradeOD: 0, gradeOS: -1,
+    eyeglasses: true, contactLenses: false, gradeODEyeglasses: 0, gradeOSEyeglasses: -1,
   },
   dentalHistory: {
     firstTimeDentist: 'no', lastDentalConsultation: '2025-04', lastDentalCleaning: '0 to 6 months ago', hasIntraOralAppliance: 'yes',

@@ -70,13 +70,14 @@ function sleep(ms) {
       }
 
       logger.debug('📧 Preparing to send email',  
-        { jobName: job.name, userEmail, data });
+        { jobName: job.name });
         
       const info = await transporter.sendMail({
         from: { name: 'MDSystem', address: process.env.SMTP_USER },
         to: emailDetails.to,
         subject: emailDetails.subject,
         html: emailDetails.htmlContent,
+        ...(emailDetails.textContent && { text: emailDetails.textContent }),
       });
 
       // ✅ Store OTP only after successful send (for OTP jobs)

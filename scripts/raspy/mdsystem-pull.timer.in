@@ -1,0 +1,10 @@
+[Unit]
+Description=Check GitHub for a verified MDSystem release
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=2min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

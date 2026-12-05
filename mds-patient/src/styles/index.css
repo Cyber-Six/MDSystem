@@ -597,58 +597,83 @@ html.theme-switching *::after {
 }
 
 /* Settings volume slider: custom thumb positioning and visuals so max reaches corner. */
+/* Settings volume slider: thin track that fills yellow up to the value (--fill, set inline),
+   with a white round knob. Same look in Chrome/Edge and Firefox. */
 .settings-volume-slider {
+  --fill: 100%;
+  --track: rgb(212 212 212);
   -webkit-appearance: none;
   appearance: none;
-  height: 16px;
-  border-radius: 9999px;
-  overflow: hidden;
+  height: 20px;
   padding: 0;
-  border: 1px solid rgba(163, 163, 163, 0.75);
+  border: 0;
+  background: transparent;
   box-shadow: none;
-  background: rgba(115, 115, 115, 0.5);
+  cursor: pointer;
+}
+
+.dark .settings-volume-slider {
+  --track: rgb(82 82 82);
 }
 
 .settings-volume-slider:focus,
 .settings-volume-slider:focus-visible {
   outline: none;
   box-shadow: none;
-  border-color: rgba(163, 163, 163, 0.75);
 }
 
 .settings-volume-slider::-webkit-slider-runnable-track {
-  height: 16px;
+  height: 6px;
   border-radius: 9999px;
-  background: transparent;
+  background: linear-gradient(to right, #F1C526 0 var(--fill), var(--track) var(--fill) 100%);
 }
 
 .settings-volume-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   box-sizing: border-box;
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
   border-radius: 9999px;
-  background-color: #EAB308;
-  border: 1px solid #EAB308;
-  box-shadow: none;
-  margin-top: 2px;
+  background: #ffffff;
+  border: 2px solid #F1C526;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.settings-volume-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+.settings-volume-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgb(241 197 38 / 0.35);
 }
 
 .settings-volume-slider::-moz-range-track {
-  height: 16px;
+  height: 6px;
   border-radius: 9999px;
-  background: rgba(115, 115, 115, 0.5);
+  background: var(--track);
+}
+
+.settings-volume-slider::-moz-range-progress {
+  height: 6px;
+  border-radius: 9999px;
+  background: #F1C526;
 }
 
 .settings-volume-slider::-moz-range-thumb {
   box-sizing: border-box;
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   border-radius: 9999px;
-  background-color: #EAB308;
-  border: 1px solid #EAB308;
-  box-shadow: none;
+  background: #ffffff;
+  border: 2px solid #F1C526;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+.settings-volume-slider:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px rgb(241 197 38 / 0.35);
 }
 
 /* Auth: reveal login button only after panel close completes. */
@@ -679,3 +704,71 @@ html.theme-switching *::after {
     animation: none;
   }
 }
+
+/* The app frame scrolls inside <main>, so the page itself never gets a second scrollbar */
+html:has([data-app-shell]),
+html:has([data-app-shell]) body {
+  overflow: hidden;
+}
+
+/* See layout.jsx: no transitions while the window is being resized */
+[data-app-shell][data-resizing] *,
+[data-app-shell][data-resizing] *::before,
+[data-app-shell][data-resizing] *::after {
+  transition: none !important;
+}
+
+/* The shell and content column must never scroll, even by a rounding pixel, or
+   the top bar drifts out of line with the sidebar. Browsers without "clip" keep
+   overflow: hidden. */
+[data-app-shell],
+[data-app-column] { overflow: clip; }
+
+[data-app-shell] {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--patient-viewport-top, 0px);
+  height: 100vh;
+  height: var(--patient-viewport-height, 100dvh);
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+[data-app-shell] > aside {
+  top: env(safe-area-inset-top);
+  bottom: env(safe-area-inset-bottom);
+  left: env(safe-area-inset-left);
+}
+
+@media (max-width: 767px) {
+  main:has([data-active-chat="true"]) { container: patient-chat / size; }
+  main > .container:has(> [data-active-chat="true"]) { height: 100%; }
+
+  [data-active-chat="true"] {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  [data-active-chat="true"] > header { flex: none; }
+  [data-active-chat="true"] > .grid,
+  [data-chat-conversation] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  [data-chat-panel] {
+    flex: 1;
+    min-height: 175px;
+  }
+}
+
+@container patient-chat (max-height: 390px) {
+  main > .container:has(> [data-active-chat="true"]) { padding-block: 0.5rem; }
+
+  /* The conversation header already shows the active status. Keep the pending
+     banner and its Cancel Request action visible for requests awaiting review. */
+  [data-chat-conversation="Ongoing"] > [data-chat-status] { display: none; }
+}
+
+@source "../../../packages/core/src/web";

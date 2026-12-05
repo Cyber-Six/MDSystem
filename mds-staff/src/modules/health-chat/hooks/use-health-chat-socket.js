@@ -327,6 +327,9 @@ export function useHealthChatSocket() {
         socketService.on('healthchat:session-extended', (data) => {
           if (data.chatId && data.expiresAt) {
             updateTicketExpiresAtRef.current(data.chatId, data.expiresAt);
+            if (data.chat?.lastMessage && String(data.chatId) === String(activeRoomRef.current.chatId)) {
+              addMessageRef.current(data.chatId, data.chat.lastMessage);
+            }
           }
         });
 

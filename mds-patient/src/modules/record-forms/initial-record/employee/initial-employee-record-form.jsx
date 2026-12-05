@@ -1,3 +1,5 @@
+import { recordValidationTarget, revealRecordValidationError } from '../../record-validation-focus';
+import { getProcedureDatePayload } from '../../dental-procedure-date';
 import { getMedicalBackgroundErrors } from '../medical-background-validation';
 import { initialVisualGradesValid } from '../../visual-grade-validation';
 import { getDateOfBirthError, getPersonalInfoLengthErrors } from '@mdsystem/core/validation/personal-info';
@@ -14,8 +16,8 @@ import { collectUnresolvedCatalogSelections } from '../review-components';
 import { Button } from '../medical/form-elements';
 import ValidationWarningModal from '@core/components/modals/validation-warning-modal';
 import { createInitialEmployeeRecord, fetchAllCatalogs } from '@core/services/emr-service';
-import { sanitizeFormData, logDataStructure } from '@core/utils/data-transformer';
-import { clearRecordFormDraft, readRecordFormDraft, saveRecordFormDraft } from '../../record-form-draft-storage';
+import { sanitizeFormData } from '@core/utils/data-transformer';
+import { clearRecordFormDraft, readRecordFormDraft, restoreInitialVisionDraft, saveRecordFormDraft } from '../../record-form-draft-storage';
 
 /**
  * Initial Employee Medical Record Form Component
@@ -38,6 +40,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [validationErrors, setValidationErrors] = useState([]);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [validationNotice, setValidationNotice] = useState(null);
   const [showValidationModal, setShowValidationModal] = useState(false);
   const [dbErrors, setDbErrors] = useState([]);
   const [showDbErrorModal, setShowDbErrorModal] = useState(false);
@@ -161,8 +164,6 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
       vapeFrequency: '',
       eyeglasses: false,
       contactLenses: false,
-      gradeOD: '',
-      gradeOS: '',
       gradeODEyeglasses: '',
       gradeOSEyeglasses: '',
       gradeODContactLenses: '',
@@ -201,7 +202,8 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
         for (const section of ['personalInfo', 'medicalHistory', 'medicalBackground', 'dentalHistory', 'obgyne', 'certification']) {
           const savedSection = savedData[section];
           if (savedSection && typeof savedSection === 'object' && !Array.isArray(savedSection)) {
-            restored[section] = { ...previous[section], ...savedSection };
+            const sectionData = section === 'medicalBackground' ? restoreInitialVisionDraft(savedSection) : savedSection;
+            restored[section] = { ...previous[section], ...sectionData };
           }
         }
         restored.dentalHistory = { ...restored.dentalHistory, upperTeethPhoto: null, lowerTeethPhoto: null };
@@ -321,6 +323,9 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
     // ---- Dental History (Step 3) ----
     const dh = data.dentalHistory || {};
     if (!dh.firstTimeDentist) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'First time dentist question is required' });
+    if (Object.entries(dh.selectedDentalProcedures || {}).some(([id, checked]) => checked && !getProcedureDatePayload(dh.procedureDates?.[id]))) {
+      errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Enter the month and year for each selected dental procedure.' });
+    }
     if (!dh.lastDentalCleaning) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Last dental cleaning is required' });
     if (!dh.hasIntraOralAppliance) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Intra-oral appliance question is required (Yes/No)' });
     if (!dh.upperTeethPhoto) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Upper teeth photo is required' });
@@ -384,6 +389,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
       // Dental History (Step 3)
       if (stepIndex === 3) {
         if (msg.includes('first time dentist')) errors.firstTimeDentist = err.message;
+        if (msg.includes('selected dental procedure')) errors.dentalProcedureDate = err.message;
         if (msg.includes('last dental cleaning')) errors.lastDentalCleaning = err.message;
         if (msg.includes('intra-oral appliance')) errors.hasIntraOralAppliance = err.message;
         if (msg.includes('upper teeth photo')) errors.upperTeethPhoto = err.message;
@@ -457,20 +463,31 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
     return errors;
   };
 
+  const showRecordErrors = (errors) => {
+    const ordered = [...errors].sort((a, b) => (a.sectionIndex ?? Infinity) - (b.sectionIndex ?? Infinity));
+    const first = ordered[0];
+    setValidationErrors(ordered);
+    if (first?.sectionIndex == null || first.sectionIndex < 0 || !recordValidationTarget(first)) {
+      setShowValidationModal(true);
+      return;
+    }
+    setCurrentStep(first.sectionIndex);
+    setFieldErrors(extractFieldErrorsForStep(first.sectionIndex, errors));
+    setValidationNotice(first);
+    setShowValidationModal(false);
+    revealRecordValidationError(formContentRef, first);
+  };
+
   const validateStep = (step) => {
     const backgroundErrors = step === 2 ? getMedicalBackgroundErrors(formData.medicalBackground) : [];
     if (step === 2) {
-      const selectedWithoutDate = Object.entries(formData.medicalBackground?.immunizations || {}).some(([id, selected]) => selected && !formData.medicalBackground?.immunizationDates?.[id]);
-      if (selectedWithoutDate) backgroundErrors.push({ section: 'Medical Background', sectionIndex: 2, message: 'Please enter the date for each selected immunization.' });
     }
     if (backgroundErrors.length) {
-      setValidationErrors(backgroundErrors);
-      setShowValidationModal(true);
+      showRecordErrors(backgroundErrors);
       return false;
     }
     if (step === 2 && !initialVisualGradesValid(formData.medicalBackground)) {
-      setValidationErrors([{ section: 'Medical Background', sectionIndex: 2, message: 'Enter a number from -9999 to 9999 or a ratio with parts from 1 to 9999.' }]);
-      setShowValidationModal(true);
+      showRecordErrors([{ section: 'Medical Background', sectionIndex: 2, message: 'Enter a number from -9999 to 9999 or a ratio with parts from 1 to 9999.' }]);
       return false;
     }
     return true;
@@ -478,6 +495,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
 
   // Clear a specific field's error when user starts typing
   const clearFieldError = (fieldName) => {
+    setValidationNotice(current => current && recordValidationTarget(current) === fieldName ? null : current);
     setFieldErrors((prev) => {
       const updated = { ...prev };
       delete updated[fieldName];
@@ -520,9 +538,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
   const handleSubmit = async () => {
     console.log('[Employee Record Form] Submit button clicked');
     
-    logDataStructure(formData, 'Raw Employee Form Data');
     const sanitizedData = sanitizeFormData(formData);
-    logDataStructure(sanitizedData, 'Sanitized Employee Form Data');
 
     const unresolvedChoices = collectUnresolvedCatalogSelections(sanitizedData, catalogs);
     if (unresolvedChoices.length > 0) {
@@ -534,8 +550,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
     
     if (errors.length > 0) {
       console.warn('[Employee Record Form] Validation errors:', errors);
-      setValidationErrors(errors);
-      setShowValidationModal(true);
+      showRecordErrors(errors);
       return;
     }
     
@@ -746,6 +761,11 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
           )}
 
           <div className="mb-6">
+            {validationNotice?.sectionIndex === currentStep && (
+              <p role="alert" tabIndex={-1} data-record-validation-summary className="mb-3 text-sm font-semibold text-error-600 dark:text-error-400">
+                {validationNotice.message}
+              </p>
+            )}
             {renderStepContent()}
           </div>
 

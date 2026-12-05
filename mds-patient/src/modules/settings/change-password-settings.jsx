@@ -1,3 +1,4 @@
+import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
 import { useState, useEffect, useRef } from 'react';
 import { axiosRequest } from '../../packages-core-adapter.js';
 
@@ -292,20 +293,7 @@ const ChangePasswordModal = ({ totpEnabled, onSuccess, onCancel }) => {
               <label htmlFor="cp-totp" className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-1.5">
                 Authenticator code
               </label>
-              <input
-                id="cp-totp"
-                ref={totpRef}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={6}
-                value={totpToken}
-                onChange={(e) => setTotpToken(e.target.value.replace(/\D/g, ''))}
-                placeholder="000000"
-                disabled={isLoading}
-                autoFocus
-                className="w-full px-4 py-3 text-center text-xl font-mono tracking-[0.5em] bg-neutral-50 dark:bg-neutral-900 text-secondary-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-300 dark:border-[#3a322c] rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
-              />
+              <VerificationCodeInput firstInputRef={totpRef} id="cp-totp" value={totpToken} onChange={setTotpToken} disabled={isLoading} />
             </div>
 
             {error && (
@@ -362,20 +350,7 @@ const ChangePasswordModal = ({ totpEnabled, onSuccess, onCancel }) => {
               <label htmlFor="cp-otp" className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-1.5">
                 Email verification code
               </label>
-              <input
-                id="cp-otp"
-                ref={otpRef}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={6}
-                value={emailOtp}
-                onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, ''))}
-                placeholder="000000"
-                disabled={isLoading}
-                autoFocus
-                className="w-full px-4 py-3 text-center text-xl font-mono tracking-[0.5em] bg-neutral-50 dark:bg-neutral-900 text-secondary-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-300 dark:border-[#3a322c] rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
-              />
+              <VerificationCodeInput firstInputRef={otpRef} id="cp-otp" value={emailOtp} onChange={setEmailOtp} disabled={isLoading} />
             </div>
 
             {error && (
@@ -466,10 +441,10 @@ const ChangePasswordSettings = () => {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4 py-3">
+      <div className="flex items-center justify-between gap-4 py-3.5">
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-secondary-700 dark:text-neutral-200">Change Password</p>
-          <p className="text-xs text-secondary-400 dark:text-neutral-500 mt-0.5">
+          <p className="m-0 text-sm font-semibold leading-tight text-neutral-800 dark:text-neutral-100">Change Password</p>
+          <p className="m-0 mt-1 text-xs leading-snug text-neutral-500 dark:text-neutral-400">
             {totpEnabled
               ? 'Authenticator or email verification required to confirm the change'
               : 'An email verification code will be required to confirm the change'}
@@ -478,7 +453,7 @@ const ChangePasswordSettings = () => {
         <button
           onClick={() => setShowModal(true)}
           disabled={!statusLoaded}
-          className="px-3 py-1.5 text-xs font-medium rounded-lg bg-primary-500 text-white hover:bg-primary-600 transition-colors disabled:opacity-50"
+          className="shrink-0 cursor-pointer px-3.5 py-1.5 text-xs font-semibold rounded-full border-0 bg-primary-500 text-neutral-800 hover:bg-primary-600 transition-colors disabled:opacity-50"
         >
           Change
         </button>

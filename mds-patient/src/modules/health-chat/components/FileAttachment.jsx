@@ -83,7 +83,7 @@ export const FilePreview = ({ file, onRemove }) => {
   };
 
   return (
-    <div className="flex items-center gap-2 p-2 bg-neutral-100 dark:bg-neutral-800 rounded-lg">
+    <div className="flex items-center gap-2 rounded-xl border border-solid border-neutral-200 bg-neutral-100 p-2.5 dark:border-neutral-700 dark:bg-neutral-800">
       {getFileIcon()}
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-neutral-700 dark:text-neutral-300 truncate">
@@ -96,7 +96,7 @@ export const FilePreview = ({ file, onRemove }) => {
       <button
         onClick={handleRemove}
         disabled={isRemoving}
-        className="p-1 text-neutral-400 hover:text-red-500 disabled:opacity-50 transition-colors"
+        className="grid h-7 w-7 cursor-pointer place-items-center rounded-full border-0 bg-white text-neutral-500 hover:text-red-500 disabled:opacity-50 transition-colors dark:bg-neutral-900 dark:text-neutral-400"
       >
         {isRemoving ? (
           <Loader2 className="w-4 h-4 animate-spin" />

@@ -4,6 +4,8 @@ The CI workflow runs the mocked hosted GUI smoke job and a disposable database-b
 
 This repository uses GitHub Actions for continuous integration and for a controlled staging-to-production release. The workflow files are in `.github/workflows/`.
 
+For the independent pull deployment on `raspy`, see [MDSystem pull deployments on Raspy](RASPY_PULL.md).
+
 ## Before the first run
 
 1. Push or merge `.github/workflows/ci.yml`, `.github/workflows/playwright-e2e.yml`, and `.github/workflows/publish-and-deploy.yml` to the repository default branch. Until then, GitHub may not list the manually triggered workflows.
@@ -13,6 +15,12 @@ This repository uses GitHub Actions for continuous integration and for a control
 5. Enable GitHub Actions for the repository. The repository workflow permissions can remain read-only because this workflow declares its own `contents: read` and `packages: write` permissions.
 
 The `CI` workflow runs mocked patient and staff GUI smoke tests on a GitHub-hosted Linux runner. Pushes and same-repository pull requests for `development` and `deployment` also run a Docker build and `npm run test:all` on the self-hosted Linux ARM64 runner. That command runs the Jest coverage gate and then the isolated Playwright core suite. The runner needs the Pi-local SQL paths in `e2e.private.env` and access to `/srv/projects/MDSystem`. Confirm the runner can run `docker info` and `docker compose version` without `sudo`. If the job stays queued, check that the runner is online and labeled `self-hosted`, `Linux`, and `ARM64`. Fork pull requests run the coverage gate and GUI smoke tests on a hosted runner. The separate release workflow uses hosted runners to verify and build multi-architecture release images.
+
+If a Pi job fails in `Set up job` with `Failed to resolve action download info`, inspect the runner's `_diag/Worker_` log and run GitHub's connectivity check on the Pi under the runner service account. Check DNS and outbound HTTPS from that account, including any proxy or firewall rules for GitHub's required endpoints. [Runner connectivity check](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/monitor-and-troubleshoot#checking-self-hosted-runner-network-connectivity) · [Required endpoints](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#communication)
+
+The Pi CI and disposable Playwright jobs use npm's local cache. Their Node setup skips the optional GitHub Actions dependency cache, so npm fetches any missing packages from the registry.
+
+The CI job attempts to upload the Playwright core report after cleanup. If the upload fails, CI emits a warning and bases the deployment decision on the required checks. Recover the report from `e2e-results/` in the Pi runner workspace before the next checkout. For `CreateArtifact` timeouts, check outbound HTTPS to GitHub's artifact endpoints from the runner service account. [Required endpoints](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#communication)
 
 ## Run a release
 
@@ -29,11 +37,11 @@ If a job fails, open the run in **Actions**, select the failed job, and expand t
 
 ## How releases work
 
-After coverage and the isolated core suite pass, a push to `development` deploys the tested image to the Pi and preserves database data. A push to `deployment` deploys the tested image after deleting the Pi use-case PostgreSQL and schema-state volumes and rerunning SQL setup. CI checks both portals and verifies the running containers' image revision. The separate publish-and-deploy workflow builds release images and requires both environment backend URLs to return HTTP 200 after deployment.
+On pushes to `development`, CI runs its checks and the MDSystem Raspy release workflow verifies and publishes the image that Raspy pulls on its timer. After coverage and the isolated core suite pass on a push to `deployment`, CI deploys the tested image after deleting the Pi use-case PostgreSQL and schema-state volumes and rerunning SQL setup. CI checks both portals and verifies the running containers' image revision. The separate publish-and-deploy workflow builds release images and requires both environment backend URLs to return HTTP 200 after deployment.
 
 ### Manually deploy or reset the Pi use-case environment
 
-In **Actions > CI > Run workflow**, choose any branch containing the updated workflow under **Use workflow from**, then select `deploy` or `reset-database`. Pushes to branches other than `development` and `deployment` do not trigger Pi operations.
+In **Actions > CI > Run workflow**, choose any branch containing the updated workflow under **Use workflow from**, then select `deploy` or `reset-database`. The `deployment` branch is the only push trigger for this workflow's Pi operations.
 
 The `deploy` operation runs GUI smoke and application tests, builds the selected branch's image, and recreates the three application services while preserving database data. The `reset-database` operation reuses the installed `mdsystem:local` image and requires the exact confirmation `DELETE_DATABASE`. It stops the services, deletes the `mdsystem_postgres-data` and `mdsystem_schema-state` volumes, starts PostgreSQL and Redis, reruns the configured SQL setup, then starts the application services. This permanently deletes all PostgreSQL records and schema state. Redis and uploaded media volumes are preserved. Check the configured SQL paths before starting the reset.
 

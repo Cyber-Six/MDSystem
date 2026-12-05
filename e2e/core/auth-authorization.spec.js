@@ -48,5 +48,5 @@ test('CORE-AUTH-04 branch staff authenticate but cannot access administrator rol
 test('CORE-AUTH-05 unauthenticated staff deep links redirect to login', async ({ page }) => {
   await page.goto(`${staffUrl}/settings/roles`);
   await expect(page).toHaveURL(/\/auth\/login$/);
-  await expect(page.getByRole('button', { name: 'Open login panel' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ })).toBeVisible();
 });

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Check, Info, Pill, X } from 'lucide-react';
 import { sendGraphQLRequest } from '../../../utils/graphql-client';
 
 /**
@@ -110,84 +111,64 @@ const RequestNotificationModal = ({ request, onDismiss, batches, groupedMedicine
   const notes = request.notes || '';
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-2xl max-w-lg w-full p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+      <div role="dialog" aria-modal="true" aria-labelledby="medicine-notification-title" className="w-full max-w-lg rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
         {/* Header */}
-        <div className="flex items-center gap-3 mb-4">
-          {isApproved ? (
-            <>
-              <div className="w-10 h-10 rounded-full bg-success-100 dark:bg-success-900/30 flex items-center justify-center flex-shrink-0">
-                <svg className="w-6 h-6 text-success-600 dark:text-success-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-              <h2 className="text-lg font-bold text-success-700 dark:text-success-400">Request Approved</h2>
-            </>
-          ) : (
-            <>
-              <div className="w-10 h-10 rounded-full bg-error-100 dark:bg-error-900/30 flex items-center justify-center flex-shrink-0">
-                <svg className="w-6 h-6 text-error-600 dark:text-error-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </div>
-              <h2 className="text-lg font-bold text-error-700 dark:text-error-400">Request Rejected</h2>
-            </>
-          )}
+        <div className="mb-4 flex items-center gap-3">
+          <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white ${isApproved ? 'bg-green-600' : 'bg-red-500'}`}>
+            {isApproved ? <Check className="h-5 w-5" strokeWidth={3} /> : <X className="h-5 w-5" strokeWidth={3} />}
+          </span>
+          <h2 id="medicine-notification-title" className="m-0 text-lg font-bold text-neutral-800 dark:text-neutral-100">
+            {isApproved ? 'Request Approved' : 'Request Rejected'}
+          </h2>
         </div>
 
         {/* Content */}
-        <div className="space-y-3 mb-5">
+        <div className="mb-5 space-y-3">
           {/* Status Message */}
-          <p className="text-sm text-secondary-700 dark:text-neutral-300">
+          <p className="m-0 text-sm text-neutral-700 dark:text-neutral-300">
             {isApproved
               ? `Your medicine request for ${itemName} has been approved. You may now proceed to the clinic to collect your medicine.`
               : `Your medicine request for ${itemName} has been rejected.`}
           </p>
 
           {/* Request Details */}
-          <div className="bg-neutral-50 dark:bg-neutral-700/50 rounded-lg p-3 space-y-2">
-            <div className="flex justify-between">
-              <span className="text-[10px] text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Request ID</span>
-              <span className="text-xs font-mono text-secondary-700 dark:text-neutral-300">#{request.id}</span>
+          <div className="space-y-2 rounded-xl bg-neutral-100/70 p-3 dark:bg-neutral-800/60">
+            <div className="flex justify-between gap-3">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Request ID</span>
+              <span className="font-mono text-xs text-neutral-700 dark:text-neutral-300">#{request.id}</span>
             </div>
             <div className="flex flex-col gap-1">
-              <span className="text-[10px] text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Medicine{medicineNames.length > 1 ? 's' : ''}</span>
-              <div className="space-y-1">
-                {medicineNames.length > 0 ? (
-                  medicineNames.map((name, idx) => (
-                    <span key={idx} className="text-xs font-medium text-secondary-700 dark:text-neutral-300 block">
-                      • {name}
-                    </span>
-                  ))
-                ) : (
-                  <span className="text-xs font-medium text-secondary-700 dark:text-neutral-300">{itemName}</span>
-                )}
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Medicine{medicineNames.length > 1 ? 's' : ''}</span>
+              <div className="flex flex-wrap gap-1.5">
+                {(medicineNames.length > 0 ? medicineNames : [itemName]).map((name, idx) => (
+                  <span key={idx} className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-neutral-800 dark:bg-neutral-900 dark:text-neutral-100">
+                    <Pill aria-hidden="true" className="h-3 w-3 text-green-600 dark:text-green-400" />
+                    {name}
+                  </span>
+                ))}
               </div>
             </div>
             <div className="flex flex-col gap-1">
-              <span className="text-[10px] text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Purpose</span>
-              <span className="text-xs text-secondary-700 dark:text-neutral-300 break-words">{purpose}</span>
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Purpose</span>
+              <span className="break-words text-xs text-neutral-700 dark:text-neutral-300">{purpose}</span>
             </div>
           </div>
 
           {/* Notes */}
           {notes && (
-            <div className={`border rounded-lg p-3 ${
+            <div className={`rounded-xl border border-solid p-3 ${
               isApproved
-                ? 'bg-primary-50 dark:bg-primary-900/20 border-primary-200 dark:border-primary-900/50'
-                : 'bg-error-50 dark:bg-error-900/20 border-error-200 dark:border-error-900/50'
+                ? 'border-primary-200 bg-primary-50 dark:border-primary-500/30 dark:bg-primary-500/10'
+                : 'border-red-200 bg-red-50 dark:border-red-800/60 dark:bg-red-950/40'
             }`}>
-              <p className={`text-[10px] uppercase tracking-wider font-medium mb-2 ${
-                isApproved
-                  ? 'text-primary-600 dark:text-primary-400'
-                  : 'text-error-600 dark:text-error-400'
+              <p className={`m-0 mb-1 text-[10px] font-semibold uppercase tracking-wider ${
+                isApproved ? 'text-primary-700 dark:text-primary-400' : 'text-red-600 dark:text-red-400'
               }`}>
                 {isApproved ? 'Staff Notes' : 'Reason'}
               </p>
-              <p className={`text-xs break-words whitespace-pre-wrap ${
-                isApproved
-                  ? 'text-primary-700 dark:text-primary-300'
-                  : 'text-error-700 dark:text-error-300'
+              <p className={`m-0 whitespace-pre-wrap break-words text-sm ${
+                isApproved ? 'text-neutral-800 dark:text-neutral-100' : 'text-red-800 dark:text-red-200'
               }`}>
                 {notes}
               </p>
@@ -196,8 +177,9 @@ const RequestNotificationModal = ({ request, onDismiss, batches, groupedMedicine
 
           {/* Pickup Instructions */}
           {isApproved && (
-            <div className="bg-success-50 dark:bg-success-900/20 border border-success-200 dark:border-success-900/50 rounded-lg p-3">
-              <p className="text-xs text-success-700 dark:text-success-300 mb-0">
+            <div className="flex items-start gap-2.5 rounded-xl border border-solid border-green-200 bg-green-50 p-3 dark:border-green-800/60 dark:bg-green-950/40">
+              <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-green-600 dark:text-green-400" />
+              <p className="m-0 text-xs text-green-800 dark:text-green-200">
                 Please visit the clinic during business hours to collect your medicine. Bring your patient ID for verification.
               </p>
             </div>
@@ -206,8 +188,9 @@ const RequestNotificationModal = ({ request, onDismiss, batches, groupedMedicine
 
         {/* Action Button */}
         <button
+          type="button"
           onClick={onDismiss}
-          className="w-full px-4 py-2 text-sm font-medium text-white bg-primary-500 hover:bg-primary-600 rounded-lg transition-colors"
+          className="w-full cursor-pointer rounded-full bg-primary-500 px-4 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600"
         >
           Got it
         </button>

@@ -178,12 +178,12 @@ export const getUserUpdateTicket = async (userId) => {
  * @param {'Approved'|'Revision'} status
  * @returns {Promise<string>}  new UpdateStatus
  */
-export const staffUpdateTicket = async (userId, status, notes) => {
+export const staffUpdateTicket = async (userId, status, notes, ticketId) => {
   const data = await sendGraphQL(
-    `mutation StaffUpdateTicket($userId: ID!, $status: UpdateStatus!, $notes: String) {
-       staffUpdateTicket(userId: $userId, status: $status, notes: $notes)
+    `mutation StaffUpdateTicket($userId: ID!, $status: UpdateStatus!, $notes: String, $ticketId: ID) {
+       staffUpdateTicket(userId: $userId, status: $status, notes: $notes, ticketId: $ticketId)
      }`,
-    { userId, status, notes: notes || null },
+    { userId, status, notes: notes || null, ...(ticketId == null ? {} : { ticketId }) },
   );
   invalidateRequestCaches();
   return data.staffUpdateTicket;
@@ -220,14 +220,14 @@ export const setPersonalRecordLog = async (userId, status) => {
  * @param {string} userId  — ticket.patientId
  * @returns {Promise<string>}  final UpdateStatus from step 2
  */
-export const approveInitialRecord = async (userId) => {
+export const approveInitialRecord = async (userId, ticketId) => {
   // Step 1 — personal record must be committed first
   await setPersonalRecordLog(userId, TICKET_STATUS.APPROVED);
 
   // Step 2 — EMR ticket approval (medical + dental records)
-  return staffUpdateTicket(userId, TICKET_STATUS.APPROVED);
+  return staffUpdateTicket(userId, TICKET_STATUS.APPROVED, null, ticketId);
 };
 
-export const approveReviewedRecord = (userId, isInitial = true) => isInitial
-  ? approveInitialRecord(userId)
-  : staffUpdateTicket(userId, TICKET_STATUS.APPROVED);
+export const approveReviewedRecord = (userId, isInitial = true, ticketId) => isInitial
+  ? approveInitialRecord(userId, ticketId)
+  : staffUpdateTicket(userId, TICKET_STATUS.APPROVED, null, ticketId);

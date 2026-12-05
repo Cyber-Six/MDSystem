@@ -1,3 +1,4 @@
+import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { axiosRequest, TokenStorage } from '../../packages-core-adapter';
@@ -5,72 +6,6 @@ import { validatePassword, passwordsMatch } from '@mdsystem/core/validation/pass
 import DataConsent from './data-consent';
 
 const RECAPTCHA_SITE_KEY = import.meta.env.VITE_RECAPTCHA_SITE_KEY || '';
-
-const OtpInput = ({ value, onChange, disabled }) => {
-  const inputsRef = useRef([]);
-  const digits = value.padEnd(6, ' ').split('').slice(0, 6);
-
-  const handleChange = (i, e) => {
-    const val = e.target.value.replace(/\D/g, '').slice(-1);
-    const next = [...digits];
-    next[i] = val;
-    onChange(next.join('').replace(/ /g, ''));
-    if (val && i < 5) inputsRef.current[i + 1]?.focus();
-  };
-
-  const handleKeyDown = (i, e) => {
-    if (e.key === 'Backspace') {
-      e.preventDefault();
-      if (digits[i]) {
-        const next = [...digits];
-        next[i] = '';
-        onChange(next.join('').replace(/ /g, ''));
-        if (i > 0) inputsRef.current[i - 1]?.focus();
-      } else if (i > 0) {
-        const next = [...digits];
-        next[i - 1] = '';
-        onChange(next.join('').replace(/ /g, ''));
-        inputsRef.current[i - 1]?.focus();
-      }
-    }
-    if (e.key === 'ArrowLeft' && i > 0) inputsRef.current[i - 1]?.focus();
-    if (e.key === 'ArrowRight' && i < 5) inputsRef.current[i + 1]?.focus();
-  };
-
-  const handlePaste = (e) => {
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-    if (pasted) {
-      onChange(pasted);
-      inputsRef.current[Math.min(pasted.length, 5)]?.focus();
-    }
-    e.preventDefault();
-  };
-
-  return (
-    <div className="flex items-center w-full" style={{ justifyContent: 'space-between' }} onPaste={handlePaste}>
-      {digits.map((d, i) => (
-        <input
-          key={i}
-          ref={(el) => (inputsRef.current[i] = el)}
-          type="text"
-          inputMode="numeric"
-          maxLength={1}
-          value={d.trim()}
-          onChange={(e) => handleChange(i, e)}
-          onKeyDown={(e) => handleKeyDown(i, e)}
-          disabled={disabled}
-          autoFocus={i === 0}
-          className={`w-11 sm:w-12 h-12 sm:h-14 text-center text-lg font-semibold font-mono
-            bg-neutral-50 text-secondary-900
-            border rounded-lg
-            focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
-            transition-all duration-150 disabled:opacity-50
-            ${d.trim() ? 'border-primary-400' : 'border-neutral-300'}`}
-        />
-      ))}
-    </div>
-  );
-};
 
 const Register = ({ onBackToLogin, onStepChange }) => {
   const navigate = useNavigate();
@@ -562,7 +497,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
           <label className="block text-sm sm:text-xs font-medium text-secondary-700 text-left">
             Verification code
           </label>
-          <OtpInput value={otp} onChange={setOtp} disabled={loading} />
+          <VerificationCodeInput autoFocus value={otp} onChange={setOtp} disabled={loading} />
         </div>
 
         <button

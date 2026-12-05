@@ -105,6 +105,9 @@ const Mutation = {
         if (linkedRequest.status !== 'Approved') {
           throwGraphQLError(res).message('Only approved medicine requests can be dispensed').status(400).throw();
         }
+        if (linkedRequest.location && [...batchInfo.values()].some(batch => batch.location !== linkedRequest.location)) {
+          throwGraphQLError(res).message('Dispense the request from its pickup clinic.').status(400).throw();
+        }
         if (linkedRequest.transactionId) {
           throwGraphQLError(res).message('This medicine request has already been dispensed').status(400).throw();
         }
@@ -151,10 +154,10 @@ const Mutation = {
         const prescLocation = batchInfo.get(mergedItems[0].batchId).location;
 
         const reqInsertResult = await client.query(
-          `INSERT INTO "MedicineRequestLog" ("patientId", status, location, purpose, notes, approved_by)
-           VALUES ($1, 'Completed', $2, 'Health Chat Prescription', $3, $4)
+          `INSERT INTO "MedicineRequestLog" ("patientId", status, location, purpose, notes, approved_by, "transactionId")
+           VALUES ($1, 'Completed', $2, 'Health Chat Prescription', $3, $4, $5)
            RETURNING id`,
-          [input.patientId, prescLocation, input.notes || null, issuedBy],
+          [input.patientId, prescLocation, input.notes || null, issuedBy, transaction.id],
         );
         const newRequestId = reqInsertResult.rows[0].id;
 
@@ -172,9 +175,10 @@ const Mutation = {
       if (linkedRequest) {
         await client.query(
           `UPDATE "MedicineRequestLog"
-           SET status = 'Completed', approved_by = COALESCE(approved_by, $1), notes = COALESCE($2, notes)
+           SET status = 'Completed', approved_by = COALESCE(approved_by, $1), notes = COALESCE($2, notes),
+               "transactionId" = $4
            WHERE id = $3`,
-          [issuedBy, input.notes || null, linkedRequest.id],
+          [issuedBy, input.notes || null, linkedRequest.id, transaction.id],
         );
       }
 

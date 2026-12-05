@@ -49,7 +49,7 @@ const sendGraphQLRequest = async (query, variables = {}) => {
  * @param {object} schoolData - School information (program, year, studentNumber, schoolYear, semester, studentCategory)
  * @returns {Promise} Response from server
  */
-export const updateStudentProfile = async (schoolData) => {
+export const updateStudentProfile = async (schoolData, ticketId) => {
 
   // Validation
   if (!schoolData.programId) {
@@ -60,8 +60,8 @@ export const updateStudentProfile = async (schoolData) => {
   }
 
   const mutation = `
-    mutation CreateStudentProfile($input: StudentProfileInput!) {
-      createStudentProfile(input: $input) {
+    mutation CreateStudentProfile($input: StudentProfileInput!, $ticketId: ID) {
+      createStudentProfile(input: $input, ticketId: $ticketId) {
         id
         program
         year
@@ -71,6 +71,7 @@ export const updateStudentProfile = async (schoolData) => {
   `;
 
   const variables = {
+    ...(ticketId == null ? {} : { ticketId }),
     input: {
       programId: schoolData.programId,
       year: mapYearToEnum(schoolData.schoolYear)
@@ -87,7 +88,7 @@ export const updateStudentProfile = async (schoolData) => {
   }
 };
 
-export const updateEmployeeProfile = async (employeeData) => {
+export const updateEmployeeProfile = async (employeeData, ticketId) => {
   if (!employeeData.employeeDepartment || !employeeData.employeeRole) {
     throw new Error('Department and employment category are required');
   }
@@ -95,13 +96,14 @@ export const updateEmployeeProfile = async (employeeData) => {
     throw new Error('Specify the employment category');
   }
   const mutation = `
-    mutation CreateEmployeeProfile($input: EmployeeProfileInput!) {
-      createEmployeeProfile(input: $input) {
+    mutation CreateEmployeeProfile($input: EmployeeProfileInput!, $ticketId: ID) {
+      createEmployeeProfile(input: $input, ticketId: $ticketId) {
         id department role position status
       }
     }
   `;
   const data = await sendGraphQLRequest(mutation, {
+    ...(ticketId == null ? {} : { ticketId }),
     input: {
       department: employeeData.employeeDepartment,
       role: employeeData.employeeRole,
@@ -118,7 +120,7 @@ export const updateEmployeeProfile = async (employeeData) => {
  * @param {object} emergencyData - Emergency contact data (emergencyContact1Name, emergencyContact1Relationship, etc.)
  * @returns {Promise} Response from server
  */
-export const updateEmergencyContact = async (emergencyData) => {
+export const updateEmergencyContact = async (emergencyData, ticketId) => {
 
   // Validation
   if (!emergencyData.emergencyContact1Name || !emergencyData.emergencyContact1Relationship || !emergencyData.emergencyContact1Number) {
@@ -129,8 +131,8 @@ export const updateEmergencyContact = async (emergencyData) => {
   }
 
   const mutation = `
-    mutation CreateEmergencyContact($input: EmergencyContactInput!) {
-      createEmergencyContact(input: $input) {
+    mutation CreateEmergencyContact($input: EmergencyContactInput!, $ticketId: ID) {
+      createEmergencyContact(input: $input, ticketId: $ticketId) {
         id
         firstContact {
           contactName
@@ -149,6 +151,7 @@ export const updateEmergencyContact = async (emergencyData) => {
   `;
 
   const variables = {
+    ...(ticketId == null ? {} : { ticketId }),
     input: {
       firstContact: {
         contactName: emergencyData.emergencyContact1Name,
@@ -184,7 +187,7 @@ export const updateEmergencyContact = async (emergencyData) => {
  * @returns {Promise} Object with both update results
  * @throws {Error} If validation fails or API request fails
  */
-export const updatePersonalInfo = async (formData) => {
+export const updatePersonalInfo = async (formData, ticketId) => {
 
   if (!formData) {
     throw new Error('Form data is required');
@@ -193,10 +196,10 @@ export const updatePersonalInfo = async (formData) => {
   try {
 
     const profileResult = formData.profileType === 'Employee'
-      ? await updateEmployeeProfile(formData)
-      : await updateStudentProfile(formData);
+      ? await updateEmployeeProfile(formData, ticketId)
+      : await updateStudentProfile(formData, ticketId);
 
-    const contactResult = await updateEmergencyContact(formData);
+    const contactResult = await updateEmergencyContact(formData, ticketId);
 
     return {
       success: true,

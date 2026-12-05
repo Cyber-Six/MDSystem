@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_LIMIT_MB, getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   getMyDocuments, 
@@ -134,6 +135,8 @@ export default function MyDocumentsPage() {
   }, [loadDocuments, loadRequestedDocuments]);
 
   const uploadFileToStaging = async (file) => {
+    const sizeError = getFileSizeError(file);
+    if (sizeError) throw new Error(sizeError);
     const body = new FormData();
     body.append('file', file);
 
@@ -613,7 +616,7 @@ export default function MyDocumentsPage() {
                                     Click to upload document
                                   </p>
                                   <p className="text-xs text-secondary-500 dark:text-neutral-400">
-                                    PDF or image files • Max 10MB
+                                    PDF or image files • Max {FILE_UPLOAD_LIMIT_MB} MB
                                   </p>
                                 </div>
                               )}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import PatientSectionCard from './section-card';
+import HistorySection from './history-section';
 import ToothChart from './tooth-chart';
 import { axiosRequest } from '../../../packages-core-adapter';
 import { ENUM_TO_CODE } from './tooth-chart-constants';
@@ -15,7 +16,7 @@ const GQL_DENTAL_RECORD_HISTORY = `
     }
     getUserDentalProcedureProfile(userId: $userId, limit: 50) {
       id notes created_at status
-      procedures { id procedureTypeId procedureDate }
+      procedures { id procedureTypeId procedureDate procedureMonth }
     }
     getUserDentalPhotoRecord(userId: $userId, limit: 50) {
       id upperTeeth lowerTeeth isValid created_at status
@@ -198,41 +199,36 @@ function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, app
   if (!hasAny) return null;
 
   return (
-    <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
+    <div>
       {/* Header row */}
       <button
         type="button"
         onClick={() => setExpanded((p) => !p)}
-        className="w-full flex items-center justify-between px-4 py-3 bg-neutral-50 dark:bg-neutral-800/60 hover:bg-neutral-100 dark:hover:bg-neutral-700/50 transition-colors text-left"
+        className="w-full flex items-center justify-between px-3 py-2.5 bg-neutral-50 dark:bg-neutral-800/60 hover:bg-neutral-100 dark:hover:bg-neutral-700/50 transition-colors text-left"
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-7 h-7 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 flex items-center justify-center text-xs font-bold shrink-0">
+        {/* One line per entry, matching the Grading history rows */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/30 px-1 text-[10px] font-bold text-primary-700 dark:text-primary-400">
             {index + 1}
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-secondary-800 dark:text-white">
-              {dateLabel}
-              {timeLabel && (
-                <span className="ml-1.5 text-xs font-normal text-secondary-400 dark:text-neutral-500">{timeLabel}</span>
-              )}
-            </p>
-            {isStandalone && (
-              <span className="text-[11px] text-secondary-400 dark:text-neutral-500">Unlinked dental grade</span>
-            )}
-            <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-              {record && (
-                conditionCount > 0
-                  ? <span className="text-[11px] text-warning-600 dark:text-warning-400 font-medium">{conditionCount} tooth condition{conditionCount !== 1 ? 's' : ''}</span>
-                  : <span className="text-[11px] text-success-600 dark:text-success-400 font-medium">No tooth conditions</span>
-              )}
-              {record && positiveCount > 0 && (
-                <span className="text-[11px] text-error-600 dark:text-error-400">· {positiveCount} positive oral finding{positiveCount !== 1 ? 's' : ''}</span>
-              )}
-              {procedures.length > 0 && (
-                <span className="text-[11px] text-secondary-400 dark:text-neutral-500">· {procedures.length} procedure{procedures.length !== 1 ? 's' : ''}</span>
-              )}
-            </div>
-          </div>
+          </span>
+          <span className="text-sm font-semibold text-secondary-800 dark:text-white">{dateLabel}</span>
+          {timeLabel && <span className="text-xs text-secondary-400 dark:text-neutral-500">{timeLabel}</span>}
+          {isStandalone && (
+            <span className="rounded bg-neutral-200/70 px-1.5 py-0.5 text-[10px] font-medium text-secondary-500 dark:bg-neutral-700 dark:text-neutral-400">
+              Unlinked dental grade
+            </span>
+          )}
+          {record && (
+            conditionCount > 0
+              ? <span className="text-[11px] text-warning-600 dark:text-warning-400 font-medium">· {conditionCount} tooth condition{conditionCount !== 1 ? 's' : ''}</span>
+              : <span className="text-[11px] text-success-600 dark:text-success-400 font-medium">· No tooth conditions</span>
+          )}
+          {record && positiveCount > 0 && (
+            <span className="text-[11px] text-error-600 dark:text-error-400">· {positiveCount} positive oral finding{positiveCount !== 1 ? 's' : ''}</span>
+          )}
+          {procedures.length > 0 && (
+            <span className="text-[11px] text-secondary-400 dark:text-neutral-500">· {procedures.length} procedure{procedures.length !== 1 ? 's' : ''}</span>
+          )}
         </div>
         <svg
           className={`w-4 h-4 text-secondary-400 dark:text-neutral-500 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}
@@ -244,11 +240,11 @@ function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, app
 
       {/* Expanded detail */}
       {expanded && (
-        <div className="p-4 space-y-3 bg-white dark:bg-neutral-800">
+        <div className="bg-white dark:bg-neutral-800">
 
           {/* ── Dental Visit History ── */}
           {dentalHistoryRecord && (
-            <PatientSectionCard title="Dental Visit History">
+            <HistorySection title="Dental Visit History">
               <div className="divide-y divide-neutral-100 dark:divide-neutral-700/60">
                 <div className="flex items-start gap-3 py-1.5">
                   <span className="text-xs text-secondary-400 dark:text-neutral-500 min-w-[160px] shrink-0 pt-px">Seen by Dentist</span>
@@ -263,12 +259,12 @@ function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, app
                   </span>
                 </div>
               </div>
-            </PatientSectionCard>
+            </HistorySection>
           )}
 
           {/* ── Dental Procedures ── */}
           {procedureProfile && (
-            <PatientSectionCard title="Dental Procedures">
+            <HistorySection title="Dental Procedures">
               {procedures.length > 0 ? (
                 <div className="overflow-x-auto -mx-3 -mb-3">
                   <table className="w-full text-sm">
@@ -282,7 +278,7 @@ function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, app
                       {procedures.map((p, i) => (
                         <tr key={i} className="border-b border-neutral-100 dark:border-neutral-700/60 last:border-0 hover:bg-neutral-50/50 dark:hover:bg-neutral-700/20">
                           <td className="px-3 py-2 text-secondary-800 dark:text-white">{dentalProcedureMap[p.procedureTypeId] || `Procedure #${p.procedureTypeId}`}</td>
-                          <td className="px-3 py-2 text-secondary-500 dark:text-neutral-400">{p.procedureDate ? fmt(p.procedureDate) : '—'}</td>
+                          <td className="px-3 py-2 text-secondary-500 dark:text-neutral-400">{p.procedureDate ? fmt(p.procedureDate) : p.procedureMonth || '—'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -291,12 +287,12 @@ function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, app
               ) : (
                 <p className="text-xs text-secondary-300 dark:text-neutral-600">No dental procedures recorded.</p>
               )}
-            </PatientSectionCard>
+            </HistorySection>
           )}
 
           {/* ── Oral Appliances ── */}
           {applianceProfile && (
-            <PatientSectionCard title="Oral Appliances">
+            <HistorySection title="Oral Appliances">
               {appliances.length > 0 ? (
                 <div className="overflow-x-auto -mx-3 -mb-3">
                   <table className="w-full text-sm">
@@ -330,12 +326,12 @@ function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, app
               ) : (
                 <p className="text-xs text-secondary-300 dark:text-neutral-600">No oral appliances recorded.</p>
               )}
-            </PatientSectionCard>
+            </HistorySection>
           )}
 
           {/* ── Dental Photos ── */}
           {photoRecord && (photoRecord.upperTeeth || photoRecord.lowerTeeth) && (
-            <PatientSectionCard title="Dental Photos">
+            <HistorySection title="Dental Photos">
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <p className="text-[11px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-2">Upper Teeth</p>
@@ -366,33 +362,33 @@ function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, app
                   )}
                 </div>
               </div>
-            </PatientSectionCard>
+            </HistorySection>
           )}
 
           {/* ── Tooth Chart ── */}
           {record && (
-            <PatientSectionCard title="Tooth Chart">
+            <HistorySection title="Tooth Chart">
               <ToothChart
                 key={`${record.id}-chart`}
                 initialStates={toothStates}
                 isEditing={false}
+                compactStats
               />
-            </PatientSectionCard>
+            </HistorySection>
           )}
 
           {/* ── Oral Findings ── */}
           {record && (
-            <PatientSectionCard title="Oral Findings">
+            <HistorySection title="Oral Findings">
               <ReadOnlyOralFindings catalogs={oralFindingCatalogs} oralFindings={oralFindings} />
-            </PatientSectionCard>
+            </HistorySection>
           )}
 
           {/* ── Notes ── */}
           {record?.notes && (
-            <div className="px-1 pt-1">
-              <h4 className="text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider mb-1">Notes</h4>
-              <p className="text-sm text-secondary-700 dark:text-neutral-300">{record.notes}</p>
-            </div>
+            <HistorySection title="Notes">
+              <p className="m-0 text-sm text-secondary-700 dark:text-neutral-300">{record.notes}</p>
+            </HistorySection>
           )}
 
         </div>
@@ -545,7 +541,7 @@ export default function PatientDentalGradeHistoryTab({ patient, canSetDentalReco
         </span>
       }
     >
-      <div className="space-y-2">
+      <div className="-m-3 divide-y divide-neutral-200 dark:divide-neutral-700">
         {visitEntries.map((entry, i) => (
           <RecordEntry
             key={entry.ticketId}

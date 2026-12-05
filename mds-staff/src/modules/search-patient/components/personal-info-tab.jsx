@@ -1,5 +1,6 @@
 import React from 'react';
 import PatientSectionCard from './section-card';
+import EmergencyContacts from './emergency-contacts';
 import { formatBranchLabel } from '../../../utils/branch-utils';
 
 function Field({ label, value }) {
@@ -92,18 +93,7 @@ export default function PatientPersonalInfoTab({ patient }) {
       </PatientSectionCard>
 
       <PatientSectionCard title="Emergency Contacts">
-        <div className="grid md:grid-cols-2 gap-3">
-          {Object.entries(patient.emergencyContacts).map(([key, contact]) => (
-            <div key={key} className="p-3 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-700/30">
-              <p className="text-sm font-semibold text-secondary-800 dark:text-white mb-2">{contact.name || 'N/A'}</p>
-              <div className="space-y-1 text-xs">
-                <p className="text-secondary-600 dark:text-neutral-300"><span className="text-secondary-500 dark:text-neutral-400">Relationship:</span> {contact.relationship || 'N/A'}</p>
-                <p className="text-secondary-600 dark:text-neutral-300"><span className="text-secondary-500 dark:text-neutral-400">Contact:</span> {contact.contact || 'N/A'}</p>
-                <p className="text-secondary-600 dark:text-neutral-300"><span className="text-secondary-500 dark:text-neutral-400">Address:</span> {contact.address || 'N/A'}</p>
-              </div>
-            </div>
-          ))}
-        </div>
+        <EmergencyContacts contacts={patient.emergencyContacts} />
       </PatientSectionCard>
     </div>
   );

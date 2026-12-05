@@ -2,7 +2,7 @@ const { expect } = require('@playwright/test');
 
 async function openLogin(page, baseUrl) {
   await page.goto(`${baseUrl}/auth/login`);
-  const openLoginButton = page.getByRole('button', { name: 'Open login panel' });
+  const openLoginButton = page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ });
   // Both portals start with a closed sliding panel. isVisible() is an immediate
   // snapshot and can skip opening it when the React UI has not rendered yet.
   await expect(openLoginButton).toBeVisible({ timeout: 15_000 });

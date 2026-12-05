@@ -255,19 +255,25 @@ export function SettingsProvider({ children }) {
   // ── Sync from DB after login ──────────────────────────────────────────────
   // Only fires when a refresh token is present (user is logged in).
   // localStorage loads instantly; DB values overlay it once fetched.
-  useEffect(() => {
-    if (!isAuthenticated()) return; // no token — skip to avoid 401/SESSION_EXPIRED
-    let cancelled = false;
-    axiosRequest.get('/settings')
-      .then((res) => {
-        if (cancelled || !res.data?.ok) return;
-        const fromDb = mergeFromBackendPrefs(res.data.preferences);
-        if (!cancelled) { setSettings(fromDb); saveSettings(fromDb); }
-      })
-      .catch(() => { /* network or auth error — localStorage fallback stays */ });
-    return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const reloadSettings = useCallback(async (isCancelled = () => false) => {
+    if (!isAuthenticated()) return;
+    const requestedKey = getUserSettingsKey();
+    try {
+      const res = await axiosRequest.get('/settings');
+      if (!res.data?.ok || isCancelled() || getUserSettingsKey() !== requestedKey) return;
+      const fromDb = mergeFromBackendPrefs(res.data.preferences);
+      setSettings(fromDb);
+      saveSettings(fromDb);
+    } catch {
+      // Keep the locally saved preferences if the request fails.
+    }
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void reloadSettings(() => cancelled);
+    return () => { cancelled = true; };
+  }, [reloadSettings]);
 
   // Reload settings whenever the active user changes (login / logout in the same tab
   // or from another tab). This is triggered by:
@@ -371,6 +377,7 @@ export function SettingsProvider({ children }) {
     resolvedTheme,
     isDarkMode,
     DEFAULT_SETTINGS,
+    reloadSettings,
   };
 
   return (

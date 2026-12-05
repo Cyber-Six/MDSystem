@@ -87,3 +87,19 @@ test('hospitalization search: existing result beyond the first 12 can be selecte
   expect(checkbox?.checked).toBe(true);
   expect(service.createDomainCatalog).not.toHaveBeenCalled();
 });
+
+test.each([Initial, Update])('starts the medical sections collapsed on a phone and keeps the selected section open', async (Component) => {
+  const previous = window.matchMedia;
+  window.matchMedia = () => ({ matches: false });
+  try {
+    await act(async () => root.render(<Component />));
+    const accordions = [...container.querySelectorAll('[data-record-accordion]')];
+    expect(accordions.length).toBeGreaterThan(1);
+    expect(accordions.every(button => button.getAttribute('aria-expanded') === 'false')).toBe(true);
+    click(accordions[0]);
+    await act(async () => root.render(<Component />));
+    expect(accordions[0].getAttribute('aria-expanded')).toBe('true');
+  } finally {
+    window.matchMedia = previous;
+  }
+});

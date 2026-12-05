@@ -138,6 +138,51 @@ test('welcomes active staff once, resumes steps, and replays only the selected w
   expect(mutations).toEqual([]);
 });
 
+test('skip all persists across refresh and views while allowing manual replay and separate accounts', async ({ page }) => {
+  const mutations = await mockedStaff(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto('/settings');
+  await expect(title(page)).toHaveText('Welcome to MDSystem');
+  await overlay(page).getByRole('button', { name: 'Skip all tutorials', exact: true }).click();
+  await expect(overlay(page)).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(overlay(page)).toBeHidden();
+  await page.getByRole('button', { name: 'Sound', exact: true }).click();
+  await expect(page.locator('[data-tutorial-step="sound"]')).toBeVisible();
+  await expect(overlay(page)).toBeHidden();
+
+  await page.getByRole('button', { name: 'Profile menu' }).click();
+  await page.getByRole('button', { name: 'Show Tuitorial' }).click();
+  await expect(title(page)).toHaveText('Settings categories');
+  await overlay(page).getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(title(page)).toHaveText('Sound & Audio');
+  await overlay(page).getByRole('button', { name: 'Skip all tutorials', exact: true }).click();
+  await expect(overlay(page)).toBeHidden();
+  await page.goto('/');
+  await expect(page.locator('[data-tutorial-page="dashboard"]')).toBeVisible();
+  await expect(overlay(page)).toBeHidden();
+  await page.evaluate(() => localStorage.setItem('staff_refreshToken', 'another-staff:fixture:synthetic'));
+  await page.reload();
+  await expect(title(page)).toHaveText('Welcome to MDSystem');
+  expect(mutations).toEqual([]);
+});
+
+test('skip all dismisses automatic tutorials in another tab for the same account', async ({ page, context }) => {
+  await mockedStaff(page, { progress: ['welcome/start'] });
+  await page.goto('/settings');
+  await expect(title(page)).toHaveText('Settings categories');
+  const other = await context.newPage();
+  await mockedStaff(other);
+  await other.goto('/settings');
+  await expect(title(other)).toHaveText('Settings categories');
+  await overlay(other).getByRole('button', { name: 'Skip all tutorials', exact: true }).click();
+  await expect(overlay(page)).toBeHidden();
+  await page.getByRole('button', { name: 'Sound', exact: true }).click();
+  await expect(page.locator('[data-tutorial-step="sound"]')).toBeVisible();
+  await expect(overlay(page)).toBeHidden();
+});
+
 test('starts a new account separately and suppresses the tour after access verification fails', async ({ page }) => {
   const options = { progress: ['welcome/start', 'settings/sound'], active: false };
   await mockedStaff(page, options);

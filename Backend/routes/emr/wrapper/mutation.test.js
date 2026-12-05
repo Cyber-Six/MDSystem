@@ -66,6 +66,33 @@ test.each([
   }
 });
 
+test('preserves the vaccine and dose when the immunization date is unknown', async () => {
+  anchor.Immunization = jest.fn();
+  remove.ImmunizationRecord = jest.fn();
+  const vaccination = { vaccineTypeId: 8, doseNumber: 2, immunizationDate: null };
+  db.queryControlled = jest.fn().mockResolvedValue({ rows: [vaccination] });
+  const result = await Mutation._ImmunizationProfile(null, {
+    recordId: 12, args: { input: { immunizations: [vaccination] } },
+  }, { user: { id: 7 }, res: {} });
+  expect(db.queryControlled).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "ImmunizationRecord"'), [12, 8, null, 2]);
+  expect(result.immunizations).toEqual([vaccination]);
+});
+
+test.each([
+  { procedureDate: '2025-02-29' },
+  { procedureMonth: '2025-13' },
+  { procedureDate: '2025-01-01', procedureMonth: '2025-01' },
+  {},
+])('rejects an invalid dental procedure date before overwriting history', async (date) => {
+  anchor.DentalProcedure = jest.fn();
+  remove.DentalProcedureRecord = jest.fn();
+  await expect(Mutation._DentalProcedureProfile(null, {
+    recordId: 12, args: { input: { procedures: [{ procedureTypeId: 3, ...date }] } },
+  }, { user: { id: 7 }, res: {} })).rejects.toThrow('400:Enter');
+  expect(anchor.DentalProcedure).not.toHaveBeenCalled();
+  expect(remove.DentalProcedureRecord).not.toHaveBeenCalled();
+});
+
 test('retains unchanged photos on a ticket and still requires both on a new record', async () => {
   const photos = { id: 13, upperTeeth: 'upper', lowerTeeth: 'lower' };
   const context = { user: { id: 4 }, res: {} };
@@ -196,4 +223,69 @@ test('allergen catalog deduplicates repeated names within one request before wri
   expect(result).toHaveLength(1);
   expect(client.query.mock.calls.filter(([sql]) => sql.includes('INSERT INTO "AllergenCatalog"'))).toHaveLength(1);
   expect(client.release).toHaveBeenCalled();
+});
+
+test.each([['_StudentProfile', 'Student'], ['_EmployeeProfile', 'Employee']])('%s checks the patient identity when staff edit records', async (method, identity) => {
+  db.getUserIdentity.mockImplementation(async id => id === 7 ? identity : 'Medical');
+  const stored = { programId: '8', year: 'Senior', department: 'Science', role: 'Other', position: 'Analyst', employmentCategoryOther: 'Research officer' };
+  const client = { query: jest.fn().mockResolvedValue({ rows: [stored] }), release: jest.fn() };
+  db.connect.mockResolvedValue(client);
+  await expect(Mutation[method](null, {
+    args: { userId: 7, input: identity === 'Student' ? { year: 'Junior' } : { position: 'Supervisor' } }, recordId: 12,
+  }, { user: { id: 4, role: 'medical' }, res: {} })).resolves.toMatchObject({ id: 12 });
+  expect(db.getUserIdentity).toHaveBeenCalledWith(7);
+  if (identity === 'Student') {
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "student_profile"'), [12, '8', 'Junior']);
+  }
+  if (identity === 'Employee') {
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "employee_profile"'), [12, 'Science', 'Other', 'Supervisor', 'Research officer']);
+  }
+});
+
+test('changing employee category clears its obsolete custom description', async () => {
+  db.getUserIdentity.mockResolvedValue('Employee');
+  const client = { query: jest.fn().mockResolvedValue({ rows: [{ department: 'Science', role: 'Other', position: 'Analyst', employmentCategoryOther: 'Research officer' }] }), release: jest.fn() };
+  db.connect.mockResolvedValue(client);
+  await Mutation._EmployeeProfile(null, { args: { userId: 7, input: { role: 'Teaching' } }, recordId: 12 }, { user: { id: 4, role: 'medical' }, res: {} });
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "employee_profile"'), [12, 'Science', 'NonStaff', 'Analyst', null]);
+});
+
+test.each([
+  ['_DentalHistory', 'DentalHistory', { purpose: null }, { seenByDentist: true, lastVisitDate: '2026-01-01', purpose: null }],
+  ['_ObgynHistory', 'ObGynHistory', { notes: 'Updated note' }, { hasDysmenorrhea: true, lastMenstrualPeriod: '2026-01-01', notes: 'Updated note' }],
+  ['_Lifestyle', 'Lifestyle', { smoker: false }, { smoker: false, alcoholConsumer: true, vapeUser: false }],
+])('%s preserves omitted fields and accepts explicit null/false during staff edits', async (method, table, input, stored) => {
+  db.query.mockResolvedValueOnce({ rows: [stored] });
+  const result = await Mutation[method](null, { args: { input }, recordId: 12 }, { user: { id: 4, role: 'medical' }, res: {} });
+  expect(db.query).toHaveBeenCalledWith(`UPDATE "${table}" SET "${Object.keys(input)[0]}" = $2 WHERE id = $1 RETURNING *;`, [12, Object.values(input)[0]]);
+  expect(result).toMatchObject(stored);
+});
+
+test.each([
+  [{ id: 7, role: 'patient' }, {}, 'Patient', 'Patient'],
+  [{ id: 8, role: 'medical' }, { userId: 7 }, 'Staff', 'Medical'],
+])('audits the patient account and keeps the ticket ID in details', async (user, args, actorType, changedBy) => {
+  db.getUserIdentity.mockResolvedValue('Student');
+  const client = { query: jest.fn().mockResolvedValue({ rows: [{}] }), release: jest.fn() };
+  db.connect.mockResolvedValue(client);
+  await Mutation._StudentProfile(null, { args: { ...args, input: { programId: 2 } }, recordId: 123 }, { user, res: {} });
+  expect(db.getUserIdentity).toHaveBeenCalledWith(7);
+  expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+    client, actorId: user.id, actorType, changedBy, targetId: 7,
+  }));
+  expect(JSON.parse(db.setSystemAuditLog.mock.lastCall[0].details).ticketId).toBe(123);
+});
+
+test.each([
+  ['SystemAuditLog_targetId_fkey', 'audit failure'],
+  ['VisualAcuityRecord_acuityId_fkey', 'Invalid acuityId: 40'],
+])('reports the correct visual acuity failure for %s', async (constraint, message) => {
+  anchor.VisualAcuity = jest.fn();
+  remove.VisualAcuityRecord = jest.fn();
+  const error = Object.assign(new Error('audit failure'), { code: '23503', constraint });
+  db.queryControlled = jest.fn().mockResolvedValue({ rows: [{}] });
+  if (constraint === 'SystemAuditLog_targetId_fkey') db.setSystemAuditLog.mockRejectedValueOnce(error);
+  else db.queryControlled.mockRejectedValueOnce(error);
+  const request = { recordId: 123, args: { input: { acuity: { acuityId: 40, left_eye: '0', right_eye: '0' } } } };
+  await expect(Mutation._VisualAcuityProfile(null, request, { user: { id: 7 }, res: {} })).rejects.toThrow(message);
 });

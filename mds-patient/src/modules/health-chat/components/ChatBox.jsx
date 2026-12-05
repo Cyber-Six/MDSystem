@@ -1,3 +1,4 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, AlertCircle, X, Lock, RefreshCw, Stethoscope, Clock, Pill, Plus, Paperclip, Loader2 } from 'lucide-react';
 import MessageBubble from './MessageBubble';
@@ -16,7 +17,7 @@ const ChatBox = ({
   error,
   inputValue,
   inputRef,
-  messagesEndRef,
+  messagesScrollRef,
   onInputChange,
   onKeyDown,
   onSubmit,
@@ -60,7 +61,6 @@ const ChatBox = ({
   const [attachmentError, setAttachmentError] = useState('');
   const plusMenuRef = useRef(null);
   const localFileInputRef = useRef(null);
-  const messagesScrollRef = useRef(null);
 
   const loadOlderPreservingAnchor = async () => {
     const container = messagesScrollRef.current;
@@ -106,8 +106,9 @@ const ChatBox = ({
       setAttachmentError('Unsupported file type.');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setAttachmentError('File too large. Max 10MB.');
+    const sizeError = getFileSizeError(file);
+    if (sizeError) {
+      setAttachmentError(sizeError);
       return;
     }
     setIsFileUploading(true);
@@ -165,27 +166,23 @@ const ChatBox = ({
 
       {/* ── Header ── */}
       <div
-        className="flex items-center justify-between px-5 py-3.5 flex-shrink-0 bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-700"
+        className="flex items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-3.5 flex-shrink-0 bg-white dark:bg-neutral-900 border-0 border-b border-solid border-neutral-200 dark:border-neutral-700"
       >
         {/* Left: avatar + name + status */}
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <div
-            className="relative w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-            style={{
-              background: 'rgba(244,196,48,0.12)',
-              border: '1.5px solid rgba(244,196,48,0.25)'
-            }}
+            className="relative w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-blue-500 text-white shadow-sm"
           >
-            <Stethoscope className="w-5 h-5 text-primary-500" />
+            <Stethoscope className="w-5 h-5 text-white" />
             {/* Status dot */}
             <span
-              className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-neutral-900 transition-all duration-300"
+              className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-solid border-white dark:border-neutral-900 transition-all duration-300"
               style={{ background: getStatusDot() }}
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <p
-              className="font-heading font-semibold text-sm text-secondary-800 dark:text-white leading-tight m-0"
+              className="truncate font-bold text-sm sm:text-base text-neutral-800 dark:text-neutral-100 leading-tight m-0"
             >
               {displayStaffName}
             </p>
@@ -193,7 +190,7 @@ const ChatBox = ({
               className="text-xs leading-tight m-0 mt-0.5 flex items-center gap-1.5 text-neutral-500 dark:text-neutral-400"
             >
               {isStaffTyping ? (
-                <span className="text-primary-600 font-medium">Typing…</span>
+                <span className="text-primary-600 dark:text-primary-400 font-medium">Typing…</span>
               ) : staffRole && !isFrozen && !isPending ? (
                 staffRole
               ) : (
@@ -204,13 +201,13 @@ const ChatBox = ({
         </div>
 
         {/* Right: refresh + close */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {/* Socket reconnect button */}
           {!isSocketConnected && !isInitializing && isActive && (
             <button
               onClick={onRefresh}
               disabled={isLoading}
-              className="p-2 rounded-lg transition-colors disabled:opacity-50 text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300"
+              className="grid h-9 w-9 cursor-pointer place-items-center rounded-full border-0 bg-neutral-100 transition-colors disabled:opacity-50 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
               title="Refresh messages"
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
@@ -221,13 +218,11 @@ const ChatBox = ({
             <button
               onClick={onOpenCloseModal}
               disabled={isLoading}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium
-                         transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed
-                         text-neutral-600 dark:text-neutral-300
-                         border border-neutral-200 dark:border-neutral-700 bg-transparent
-                         hover:text-red-600 dark:hover:text-red-400
-                         hover:border-red-300 dark:hover:border-red-700
-                         hover:bg-red-50 dark:hover:bg-red-900/30"
+              className="flex cursor-pointer items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold
+                         transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed
+                         text-red-600 dark:text-red-400
+                         border border-solid border-red-200 dark:border-red-800/60 bg-white dark:bg-neutral-900
+                         hover:bg-red-50 dark:hover:bg-red-950/40"
             >
               <X className="w-3.5 h-3.5" />
               Close Ticket
@@ -239,14 +234,14 @@ const ChatBox = ({
       {/* ── Messages area — ONLY this div scrolls ── */}
       <div
         ref={messagesScrollRef}
-        className="flex-1 min-h-0 overflow-y-auto bg-neutral-100 dark:bg-neutral-800"
+        className="flex-1 min-h-0 overflow-y-auto bg-neutral-100/70 dark:bg-neutral-950"
       >
-        <div className="px-5 py-5 space-y-1">
+        <div className="px-3 py-4 sm:px-5 sm:py-5 space-y-1">
 
           {hasOlderMessages && (
             <div className="flex justify-center pb-3">
               <button type="button" onClick={loadOlderPreservingAnchor} disabled={isLoadingOlderMessages}
-                className="text-sm text-secondary-700 dark:text-secondary-300 disabled:opacity-50">
+                className="cursor-pointer rounded-full border-0 bg-white px-3 py-1 text-xs font-semibold text-neutral-600 shadow-sm dark:bg-neutral-800 dark:text-neutral-300 disabled:opacity-50">
                 {isLoadingOlderMessages ? 'Loading older messages…' : 'Load older messages'}
               </button>
             </div>
@@ -256,8 +251,7 @@ const ChatBox = ({
           {messages.length === 0 && isInitializing && !ticketPurpose && (
             <div className="flex flex-col items-center justify-center py-16 text-neutral-400">
               <div
-                className="w-8 h-8 rounded-full border-2 border-t-transparent animate-spin mb-3"
-                style={{ borderColor: '#f4c430', borderTopColor: 'transparent' }}
+                className="w-8 h-8 rounded-full border-2 border-solid border-primary-500 border-t-transparent animate-spin mb-3"
               />
               <p className="text-sm">Loading your conversation…</p>
             </div>
@@ -270,8 +264,7 @@ const ChatBox = ({
               <p className="text-sm mb-4">Service unavailable right now</p>
               <button
                 onClick={onRetry}
-                className="px-5 py-2 rounded-full text-sm font-medium text-secondary-900 transition-all"
-                style={{ background: '#f4c430', boxShadow: '0 2px 8px rgba(244,196,48,0.3)' }}
+                className="cursor-pointer px-5 py-2 rounded-full border-0 bg-primary-500 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600"
               >
                 Retry
               </button>
@@ -281,14 +274,11 @@ const ChatBox = ({
           {/* Ticket purpose as first bubble */}
           {ticketPurpose && (
             <div className="flex justify-end mb-1">
-              <div style={{ maxWidth: '78%' }}>
+              <div className="max-w-[90%] sm:max-w-[78%]">
                 <div
-                  className="px-4 py-3 rounded-2xl rounded-br-sm text-sm leading-relaxed text-secondary-900"
-                  style={{
-                    background: 'linear-gradient(135deg, #f4c430 0%, #DDB322 100%)',
-                    boxShadow: '0 3px 10px rgba(244,196,48,0.3)'
-                  }}
+                  className="px-4 py-3 rounded-[18px] rounded-br-[4px] text-sm leading-relaxed whitespace-pre-wrap break-words bg-primary-500 text-neutral-800"
                 >
+                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-neutral-800/70">Your concern</span>
                   {ticketPurpose}
                 </div>
                 {ticketCreatedAt && (
@@ -333,21 +323,20 @@ const ChatBox = ({
           {/* Error inline */}
           {error && (
             <div
-              className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400"
+              className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm bg-red-50 dark:bg-red-950/40 border border-solid border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-300"
             >
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               {error}
             </div>
           )}
 
-          <div ref={messagesEndRef} />
         </div>
       </div>
 
       {/* ── File preview ── */}
       {attachedFile && (
         <div
-          className="px-5 py-3 flex-shrink-0 border-t border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900"
+          className="px-4 py-3 sm:px-5 flex-shrink-0 border-0 border-t border-solid border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900"
         >
           <FilePreview file={attachedFile} onRemove={onFileRemoved} />
         </div>
@@ -362,10 +351,10 @@ const ChatBox = ({
 
       {/* ── Input area ── */}
       <div
-        className="px-4 py-2.5 flex-shrink-0 bg-white dark:bg-neutral-900 border-t border-neutral-200 dark:border-neutral-700 shadow-lg dark:shadow-dark-sm"
+        className="px-3 py-3 sm:px-4 flex-shrink-0 bg-white dark:bg-neutral-900 border-0 border-t border-solid border-neutral-200 dark:border-neutral-700"
       >
         {attachmentError && (
-          <div className="mb-2 flex items-center gap-2 px-3 py-2 rounded-lg text-xs bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400">
+          <div className="mb-2 flex items-center gap-2 px-3 py-2 rounded-xl text-xs bg-red-50 dark:bg-red-950/40 border border-solid border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-300">
             <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
             {attachmentError}
           </div>
@@ -374,7 +363,7 @@ const ChatBox = ({
         {/* Frozen */}
         {isFrozen && (
           <div
-            className="flex items-center justify-center gap-2 py-2 rounded-xl text-xs text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800"
+            className="flex items-center justify-center gap-2 py-2.5 rounded-full text-sm text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800"
           >
             <Lock className="w-3.5 h-3.5" />
             This conversation is closed
@@ -384,7 +373,7 @@ const ChatBox = ({
         {/* Pending */}
         {isPending && (
           <div
-            className="flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20"
+            className="flex items-center justify-center gap-2 py-2.5 rounded-full text-sm font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30"
           >
             <Clock className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
             Messages unlock after staff approval
@@ -414,8 +403,8 @@ const ChatBox = ({
               {showPlusMenu && (
                 <div
                   className="absolute bottom-full left-0 mb-2 z-50 min-w-[220px] rounded-2xl overflow-hidden
-                             bg-white dark:bg-[rgba(22,22,26,0.97)]
-                             border border-neutral-200 dark:border-white/[0.06]
+                             bg-white dark:bg-neutral-900
+                             border border-solid border-neutral-200 dark:border-neutral-700
                              shadow-xl dark:shadow-[0_8px_32px_rgba(0,0,0,0.45),0_2px_8px_rgba(0,0,0,0.3)]
                              backdrop-blur-md"
                   style={{ animation: 'hc-sheet-up 0.22s cubic-bezier(0.34,1.56,0.64,1) both' }}
@@ -425,8 +414,8 @@ const ChatBox = ({
                     type="button"
                     onClick={() => { localFileInputRef.current?.click(); setShowPlusMenu(false); }}
                     disabled={!canSendMessage || isLoading || !!attachedFile}
-                    className="w-full flex items-center justify-between px-5 py-4
-                               text-neutral-800 dark:text-white
+                    className="w-full flex cursor-pointer items-center justify-between gap-4 border-0 bg-transparent px-5 py-4
+                               text-neutral-800 dark:text-neutral-100
                                hover:bg-neutral-100 dark:hover:bg-white/[0.07]
                                active:bg-neutral-200 dark:active:bg-white/10
                                disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
@@ -434,29 +423,29 @@ const ChatBox = ({
                     <span className="text-[15px] font-medium tracking-[-0.01em]">
                       {isFileUploading ? 'Uploading…' : 'Attach file'}
                     </span>
-                    <span className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-blue-100 dark:bg-[rgba(59,130,246,0.25)]">
+                    <span className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-blue-500 text-white">
                       {isFileUploading
-                        ? <Loader2 className="w-5 h-5 text-blue-600 dark:text-blue-400 animate-spin" />
-                        : <Paperclip className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                        ? <Loader2 className="w-4 h-4 text-white animate-spin" />
+                        : <Paperclip className="w-4 h-4 text-white" />
                       }
                     </span>
                   </button>
 
-                  <div className="mx-4 border-b border-neutral-200 dark:border-white/[0.07]" />
+                  <div className="mx-4 h-px bg-neutral-200 dark:bg-neutral-700" />
 
                   {/* Medicine Request */}
                   <button
                     type="button"
                     onClick={() => { onOpenMedicineRequest?.(); setShowPlusMenu(false); }}
-                    className="w-full flex items-center justify-between px-5 py-4
-                               text-neutral-800 dark:text-white
+                    className="w-full flex cursor-pointer items-center justify-between gap-4 border-0 bg-transparent px-5 py-4
+                               text-neutral-800 dark:text-neutral-100
                                hover:bg-neutral-100 dark:hover:bg-white/[0.07]
                                active:bg-neutral-200 dark:active:bg-white/10
                                transition-colors"
                   >
                     <span className="text-[15px] font-medium tracking-[-0.01em]">Medicine request</span>
-                    <span className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-emerald-100 dark:bg-[rgba(16,185,129,0.25)]">
-                      <Pill className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                    <span className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-green-600 text-white">
+                      <Pill className="w-4 h-4 text-white" />
                     </span>
                   </button>
                 </div>
@@ -467,10 +456,10 @@ const ChatBox = ({
                 onClick={() => setShowPlusMenu(v => !v)}
                 disabled={!canSendMessage || isLoading}
                 aria-label={showPlusMenu ? 'Close chat actions' : 'Open chat actions'}
-                className={`w-11 h-11 flex-shrink-0 rounded-full flex items-center justify-center transition-all duration-200 disabled:opacity-40
+                className={`w-11 h-11 flex-shrink-0 cursor-pointer rounded-full border-0 flex items-center justify-center transition-colors duration-200 disabled:opacity-40 disabled:cursor-not-allowed
                             ${showPlusMenu
-                              ? 'bg-neutral-200 dark:bg-neutral-700 text-secondary-900 dark:text-white'
-                              : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                              ? 'bg-neutral-800 text-white dark:bg-neutral-100 dark:text-neutral-900'
+                              : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700'
                             }`}
               >
                 <Plus
@@ -491,13 +480,13 @@ const ChatBox = ({
                 onPaste={handlePaste}
                 placeholder={getPlaceholder()}
                 disabled={!canSendMessage || isLoading}
-                className="w-full px-3 py-1.5 text-sm rounded-full resize-none leading-snug
-                           text-secondary-800 dark:text-white placeholder-neutral-400 transition-all duration-200
-                           focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed
+                className="block w-full px-4 py-2.5 text-sm rounded-3xl resize-none leading-snug
+                           text-neutral-800 dark:text-neutral-100 placeholder-neutral-400 transition-colors duration-200
+                           focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed
                            bg-neutral-100 dark:bg-neutral-800
-                           border border-neutral-200 dark:border-neutral-700
+                           border border-solid border-neutral-200 dark:border-neutral-700
                            focus:border-primary-500 dark:focus:border-primary-400
-                           focus:shadow-lg focus:shadow-primary-500/10"
+                           focus:ring-2 focus:ring-primary-500/20"
                 style={{
                   maxHeight: '60px',
                   scrollbarWidth: 'none'
@@ -511,24 +500,14 @@ const ChatBox = ({
               type="button"
               onClick={onSubmit}
               disabled={!canSendMessage || isLoading || (!inputValue.trim() && !attachedFile)}
-              className="flex-shrink-0 w-11 h-11 rounded-full flex items-center justify-center
-                         transition-all duration-200 active:scale-95 disabled:cursor-not-allowed
-                         text-secondary-900 dark:text-secondary-900
-                         hover:shadow-lg dark:hover:shadow-dark-md
-                         disabled:opacity-40 disabled:shadow-none"
-              style={{
-                background:
-                  canSendMessage && (inputValue.trim() || attachedFile)
-                    ? 'linear-gradient(135deg, #f4c430 0%, #DDB322 100%)'
-                    : '#e8e5e0',
-                color:
-                  canSendMessage && (inputValue.trim() || attachedFile)
-                    ? '#1c1a17'
-                    : '#a19b93'
-              }}
+              className={`flex-shrink-0 w-11 h-11 cursor-pointer rounded-full border-0 flex items-center justify-center
+                         transition-colors duration-200 active:scale-95 disabled:cursor-not-allowed
+                         ${canSendMessage && (inputValue.trim() || attachedFile)
+                           ? 'bg-primary-500 text-neutral-800 hover:bg-primary-600'
+                           : 'bg-neutral-200 text-neutral-400 dark:bg-neutral-700 dark:text-neutral-500'}`}
               aria-label="Send message"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send className="w-4 h-4" />
             </button>
           </div>
         )}

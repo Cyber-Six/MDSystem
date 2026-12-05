@@ -1,4 +1,4 @@
-jest.mock('../../../../config/query.js', () => ({ query: jest.fn(), isUserValidated: jest.fn(), getUserBranch: jest.fn() }));
+jest.mock('../../../../config/query.js', () => ({ query: jest.fn(), connect: jest.fn(), isUserValidated: jest.fn(), getUserBranch: jest.fn() }));
 jest.mock('./helper.js', () => ({ assertActiveUpdateTicket: jest.fn() }));
 jest.mock('../../wrapper/mutation.js', () => ({}));
 jest.mock('../../../../utils/graphql-helper.js', () => ({ throwGraphQLError: jest.fn(() => { const c = { message: jest.fn(), status: jest.fn(), throw: jest.fn() }; c.message.mockReturnValue(c); c.status.mockReturnValue(c); c.throw.mockImplementation(() => { throw new Error(`${c.status.mock.lastCall[0]}:${c.message.mock.lastCall[0]}`); }); return c; }) }));
@@ -13,35 +13,52 @@ const { assertActiveUpdateTicket } = require('./helper.js');
 const { validateUpdateTicket } = require('../record-validator.js');
 const { emitToRole } = require('../../../../config/sockets');
 
-beforeEach(() => jest.clearAllMocks());
-
-test('creates a full-scope update ticket without requiring existing validation', async () => {
-  Query.getUpdateTicket = jest.fn().mockResolvedValue(null);
-  db.query.mockResolvedValueOnce({ rows: [{ id: 15 }] });
-  await expect(Mutation.createUpdateTicket(null, { scope: 'Both' }, { user: { id: 6 }, res: {} })).resolves.toBe(15);
-  expect(db.query.mock.calls[0][1]).toEqual([6, 'Both']);
-  expect(db.isUserValidated).not.toHaveBeenCalled();
+beforeEach(() => {
+  jest.clearAllMocks();
+  db.query.mockResolvedValue({ rowCount: 1, rows: [] });
 });
 
-test('blocks duplicate tickets and unverified partial scopes', async () => {
-  Query.getUpdateTicket = jest.fn().mockResolvedValue({ status: 'Pending' });
-  await expect(Mutation.createUpdateTicket(null, { scope: 'Profile' }, { user: { id: 6 }, res: {} })).rejects.toThrow('400:An update ticket is already in progress.');
-  Query.getUpdateTicket.mockResolvedValueOnce(null);
-  db.isUserValidated.mockResolvedValueOnce(false);
-  await expect(Mutation.createUpdateTicket(null, { scope: 'Profile' }, { user: { id: 6 }, res: {} })).rejects.toThrow('400:Creating update tickets for partial scopes is not allowed without an existing ticket.');
+const context = { user: { id: 6 }, res: {} };
+
+function mockTicketTransaction(active = [], verified = true) {
+  db.isUserValidated.mockResolvedValue(verified);
+  const client = {
+    query: jest.fn(async sql => {
+      if (sql.includes('SELECT id, "patientId"')) return { rows: active };
+      if (sql.includes('INSERT INTO "patientUpdateLog"')) return { rows: [{ id: 15 }] };
+      return { rows: [] };
+    }),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValue(client);
+  return client;
+}
+
+test.each([
+  ['Medical', 'Dental'], ['Dental', 'Medical'],
+])('allows %s beside %s under the patient lock', async (scope, other) => {
+  const client = mockTicketTransaction([{ scope: other, status: 'Revision' }]);
+  await expect(Mutation.createUpdateTicket(null, { scope }, context)).resolves.toBe(15);
+  expect(client.query.mock.calls[1]).toEqual(['SELECT pg_advisory_xact_lock(hashtext($1))', ['patient-update:6']]);
+  expect(db.isUserValidated).toHaveBeenCalledWith(6, client);
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+  expect(client.release).toHaveBeenCalled();
 });
 
-test('creates verified partial-scope tickets and accepts prior tickets in terminal statuses', async () => {
-  Query.getUpdateTicket = jest.fn().mockResolvedValue({ status: 'Cancelled' });
-  db.isUserValidated.mockResolvedValueOnce(true);
-  db.query.mockResolvedValueOnce({ rows: [{ id: 21 }] });
-  await expect(Mutation.createUpdateTicket(null, { scope: 'Profile' }, { user: { id: 6 }, res: {} })).resolves.toBe(21);
-  expect(db.isUserValidated).toHaveBeenCalledWith(6);
-  for (const status of ['Completed', 'Cancelled', 'Expired']) {
-    Query.getUpdateTicket.mockResolvedValueOnce({ status });
-    db.query.mockResolvedValueOnce({ rows: [{ id: 22 }] });
-    await expect(Mutation.createUpdateTicket(null, { scope: 'Both' }, { user: { id: 6 }, res: {} })).resolves.toBe(22);
-  }
+test.each([
+  ['Medical', 'Medical'], ['Dental', 'Dental'], ['Medical', 'Both'],
+  ['Dental', 'Both'], ['Both', 'Medical'], ['Both', 'Dental'], ['Both', 'Both'],
+])('blocks %s when %s is active', async (scope, other) => {
+  const client = mockTicketTransaction([{ scope: other, status: 'Pending' }]);
+  await expect(Mutation.createUpdateTicket(null, { scope }, context)).rejects.toThrow('already in progress');
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(client.query.mock.calls.some(([sql]) => sql.includes('INSERT'))).toBe(false);
+});
+
+test('requires verification for a partial scope and permits first Both ticket', async () => {
+  mockTicketTransaction([], false);
+  await expect(Mutation.createUpdateTicket(null, { scope: 'Dental' }, context)).rejects.toThrow('partial scopes');
+  await expect(Mutation.createUpdateTicket(null, { scope: 'Both' }, context)).resolves.toBe(15);
 });
 
 test('submits complete tickets, selects pending versus revision status, and notifies staff', async () => {
@@ -51,7 +68,7 @@ test('submits complete tickets, selects pending versus revision status, and noti
   validateUpdateTicket.mockResolvedValue([]);
   db.getUserBranch.mockResolvedValue('Manila');
   await expect(Mutation.submitUpdateTicket(null, {}, context)).resolves.toBe('Pending');
-  expect(db.query).toHaveBeenCalledWith('UPDATE "patientUpdateLog" SET status = $1 WHERE id = $2;', ['Pending', 30]);
+  expect(db.query).toHaveBeenCalledWith('UPDATE "patientUpdateLog" SET status = $1 WHERE id = $2 AND status = $3', ['Pending', 30, 'InProgress']);
   expect(emitToRole).toHaveBeenCalledWith('Manila::staff', 'updateTicket', expect.objectContaining({ ticketId: 30, patientId: 6, status: 'Pending', scope: 'Both' }));
 
   Query.getUpdateTicket.mockResolvedValueOnce({ id: 31, scope: 'Dental', status: 'Revision' });
@@ -61,12 +78,12 @@ test('submits complete tickets, selects pending versus revision status, and noti
   await expect(Mutation.submitUpdateTicket(null, {}, context)).rejects.toThrow('400:Cannot submit update ticket. Required records are missing or incomplete: address, phone');
 });
 
-test('cancels only in-progress or pending tickets and broadcasts successful cancellations', async () => {
+test('cancels drafts silently and notifies staff only for submitted requests', async () => {
   const context = { user: { id: 6 }, res: {} };
   Query.getUpdateTicket = jest.fn().mockResolvedValue({ id: 40, scope: 'Profile', status: 'InProgress' });
   db.getUserBranch.mockResolvedValue('QuezonCity');
   await expect(Mutation.cancelUpdateTicket(null, {}, context)).resolves.toBe('Cancelled');
-  expect(emitToRole).toHaveBeenCalledWith('QuezonCity::staff', 'updateTicket', expect.objectContaining({ ticketId: 40, patientId: 6, scope: 'Profile', status: 'Cancelled' }));
+  expect(emitToRole).not.toHaveBeenCalled();
   Query.getUpdateTicket.mockResolvedValueOnce({ id: 41, scope: 'Both', status: 'Pending' });
   await expect(Mutation.cancelUpdateTicket(null, {}, context)).resolves.toBe('Cancelled');
   Query.getUpdateTicket.mockResolvedValueOnce({ id: 42, scope: 'Both', status: 'Revision' });
@@ -153,4 +170,16 @@ test.each([
   await expect(Mutation.createOralApplianceCatalogs(null, {}, context)).rejects.toThrow('ticket rejected');
   expect(assertActiveUpdateTicket).toHaveBeenCalledWith(record, context.res, 'Dental');
   expect(Wrapper._OralApplianceCatalogs).not.toHaveBeenCalled();
+});
+
+test('does not open another Both ticket while a revision awaits staff review', async () => {
+  const client = mockTicketTransaction([{ scope: 'Medical', status: 'RevisionSubmitted' }]);
+  await expect(Mutation.createUpdateTicket(null, { scope: 'Both' }, context)).rejects.toThrow('already in progress');
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+});
+
+test('reports a missing ticket when cancelling instead of throwing a TypeError', async () => {
+  Query.getUpdateTicket = jest.fn().mockResolvedValue(null);
+  await expect(Mutation.cancelUpdateTicket(null, {}, { user: { id: 6 }, res: {} })).rejects.toThrow("not in 'InProgress' or 'Pending'");
+  expect(db.query).not.toHaveBeenCalled();
 });

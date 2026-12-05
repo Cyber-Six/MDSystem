@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { usePermissions } from '../context/permissions-context';
 import TutorialOverlay from './TutorialOverlay';
-import { readProgress, saveProgress, tutorialStorageKey } from './progress';
+import { readProgress, saveProgress, tutorialStorageKey, SKIP_ALL_TUTORIALS } from './progress';
 import { readTutorialViews, sameTutorialViews, tutorialModule } from './tutorial-dom';
 
 const TutorialContext = createContext(null);
@@ -96,9 +96,10 @@ function TutorialSession({ account, module, pathname, children }) {
 
   const ready = account && module && snapshot.ready && snapshot.account === account && snapshot.pathname === pathname;
   const views = ready ? snapshot.views : [];
-  const showWelcome = ready && !snapshot.blocked && !progress.has(welcome.steps[0].id);
+  const automatic = !progress.has(SKIP_ALL_TUTORIALS);
+  const showWelcome = ready && automatic && !snapshot.blocked && !progress.has(welcome.steps[0].id);
   const currentReplay = replay?.module === module && replay.account === account ? replay : null;
-  const candidates = showWelcome ? [welcome] : views;
+  const candidates = showWelcome ? [welcome] : automatic || currentReplay ? views : [];
   const matchesSession = run?.pathname === pathname && run.account === account
     && (!showWelcome || run.view === welcome.id) && run.replay === currentReplay?.token;
   const active = matchesSession
@@ -150,6 +151,12 @@ function TutorialSession({ account, module, pathname, children }) {
     setRun(null);
   }
 
+  function skipAll() {
+    acknowledge([SKIP_ALL_TUTORIALS]);
+    setReplay(null);
+    setRun(null);
+  }
+
   const canReplay = ready && views.some((view) => view.steps.length > 0);
   function replayView() {
     if (!canReplay) return;
@@ -168,6 +175,7 @@ function TutorialSession({ account, module, pathname, children }) {
           onBack={() => setRun({ ...run, current: steps[index - 1]?.id })}
           onNext={advance}
           onSkip={skip}
+          onSkipAll={skipAll}
         />
       )}
     </TutorialContext.Provider>

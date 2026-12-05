@@ -63,7 +63,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Input
-            label="Surname"
+            label="Surname" data-record-field="surname"
             required
             maxLength={personalInfoLimits.surname}
             value={data.surname || ''}
@@ -72,7 +72,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             error={fieldErrors.surname}
           />
           <Input
-            label="Given Name"
+            label="Given Name" data-record-field="firstName"
             required
             maxLength={personalInfoLimits.firstName}
             value={data.firstName || ''}
@@ -81,21 +81,21 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             error={fieldErrors.firstName}
           />
           <Input
-            label="Middle Name"
+            label="Middle Name" data-record-field="middleName"
             maxLength={personalInfoLimits.middleName}
             value={data.middleName || ''}
             onChange={(e) => handleChange('middleName', e.target.value)}
             placeholder="Enter middle name"
           />
           <Input
-            label="Suffix"
+            label="Suffix" data-record-field="suffix"
             maxLength={personalInfoLimits.suffix}
             value={data.suffix || ''}
             onChange={(e) => handleChange('suffix', e.target.value)}
             placeholder="e.g., Jr., Sr., III"
           />
           <Input
-            label="Employee ID Number"
+            label="Employee ID Number" data-record-field="employeeId"
             required
             maxLength={10}
             inputMode="numeric"
@@ -106,7 +106,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             error={fieldErrors.employeeId}
           />
           <Input
-            label="Birthday"
+            label="Birthday" data-record-field="birthday"
             type="date"
             min={birthdayBounds.min}
             max={birthdayBounds.max}
@@ -123,7 +123,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             placeholder="Auto-calculated"
           />
           <Select
-            label="Gender"
+            label="Gender" data-record-field="gender"
             required
             value={data.gender || ''}
             onChange={(e) => handleChange('gender', e.target.value)}
@@ -134,7 +134,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             error={fieldErrors.gender}
           />
           <Select
-            label="Civil Status"
+            label="Civil Status" data-record-field="civilStatus"
             required
             value={data.civilStatus || ''}
             onChange={(e) => handleChange('civilStatus', e.target.value)}
@@ -147,7 +147,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             error={fieldErrors.civilStatus}
           />
           <Input
-            label="Nationality"
+            label="Nationality" data-record-field="nationality"
             required
             maxLength={personalInfoLimits.nationality}
             value={data.nationality || ''}
@@ -156,7 +156,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             error={fieldErrors.nationality}
           />
           <Input
-            label="Religion"
+            label="Religion" data-record-field="religion"
             maxLength={personalInfoLimits.religion}
             value={data.religion || ''}
             onChange={(e) => handleChange('religion', e.target.value)}
@@ -210,7 +210,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Input
-            label="Department"
+            label="Department" data-record-field="department"
             required
             maxLength={personalInfoLimits.department}
             value={data.department || ''}
@@ -219,7 +219,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             error={fieldErrors.department}
           />
           <Select
-            label="Employment Category"
+            label="Employment Category" data-record-field="employmentCategory"
             required
             value={data.employmentCategory || ''}
             onChange={(e) => handleChange('employmentCategory', e.target.value)}
@@ -228,7 +228,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
           />
           {data.employmentCategory === 'Other' && (
             <Input
-              label="Specify Employment Category"
+              label="Specify Employment Category" data-record-field="employmentCategoryOther"
               required
               value={data.employmentCategoryOther || ''}
               onChange={(e) => handleChange('employmentCategoryOther', e.target.value)}
@@ -237,7 +237,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             />
           )}
           <Input
-            label="Position"
+            label="Position" data-record-field="position"
             maxLength={personalInfoLimits.position}
             value={data.position || ''}
             onChange={(e) => handleChange('position', e.target.value)}
@@ -274,7 +274,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
           <h5 className="font-semibold text-secondary-700 mb-2 text-xs uppercase tracking-wide">Primary Emergency Contact</h5>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
             <Input
-              label="Name"
+              label="Name" data-record-field="emergencyContact1Name"
               required
               value={data.emergencyContacts[0]?.name || ''}
               onChange={(e) => handleEmergencyContactChange(0, 'name', e.target.value)}
@@ -282,7 +282,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
               error={fieldErrors.emergencyContact1Name}
             />
             <Input
-              label="Relationship"
+              label="Relationship" data-record-field="emergencyContact1Relationship"
               required
               value={data.emergencyContacts[0]?.relationship || ''}
               onChange={(e) => handleEmergencyContactChange(0, 'relationship', e.target.value)}
@@ -290,7 +290,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
               error={fieldErrors.emergencyContact1Relationship}
             />
             <Input
-              label="Contact Number"
+              label="Contact Number" data-record-field="emergencyContact1ContactNumber"
               type="tel"
               required
               reserveErrorSpace
@@ -304,7 +304,6 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
           <div className="mt-2">
             <Input
               label="Address"
-              required
               value={data.emergencyContacts[0]?.address || ''}
               onChange={(e) => handleEmergencyContactChange(0, 'address', e.target.value)}
               placeholder="Contact's home address"
@@ -320,21 +319,21 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
           </h5>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
             <Input
-              label="Name"
+              label="Name" data-record-field="emergencyContact2Name"
               value={data.emergencyContacts[1]?.name || ''}
               onChange={(e) => handleEmergencyContactChange(1, 'name', e.target.value)}
               placeholder="Contact Name"
               error={fieldErrors.emergencyContact2Name}
             />
             <Input
-              label="Relationship"
+              label="Relationship" data-record-field="emergencyContact2Relationship"
               value={data.emergencyContacts[1]?.relationship || ''}
               onChange={(e) => handleEmergencyContactChange(1, 'relationship', e.target.value)}
               placeholder="e.g., Sibling, Guardian"
               error={fieldErrors.emergencyContact2Relationship}
             />
             <Input
-              label="Contact Number"
+              label="Contact Number" data-record-field="emergencyContact2ContactNumber"
               type="tel"
               reserveErrorSpace
               maxLength={personalInfoLimits.contactNumber}

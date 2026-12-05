@@ -158,40 +158,20 @@ async function enqueueNotificationEmail(userEmail, title, message, notes = null,
 
 // -------------------- Templates --------------------
 
-function emailVerificationTemplate(otp) {
-  return `
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ddd; border-radius: 10px;">
-      <h2 style="color:#2F4F4F;">MDSystem Email Verification</h2>
-      <p>Use the following One-Time Password (OTP) to verify your email address:</p>
-
-      <div style="text-align:center; margin: 20px 0;">
-        <span style="font-size: 24px; font-weight: bold; letter-spacing: 5px; background:#f0f0f0; padding:10px 20px; border-radius:5px;">
-          ${otp}
-        </span>
+function verificationCodeEmail(otp, title, purpose, expiresInMinutes) {
+  const expiry = `This code expires in ${expiresInMinutes} minutes.`;
+  const ignore = "If you didn't request this, ignore this email.";
+  return {
+    textContent: `${title}\n\nYour MDSystem verification code is: ${otp}\n\nUse this code to ${purpose}. ${expiry}\n\n${ignore}`,
+    htmlContent: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px;">
+        <h2>${title}</h2>
+        <p>Your MDSystem verification code is: <strong>${otp}</strong></p>
+        <p>Use this code to ${purpose}. ${expiry}</p>
+        <p>${ignore}</p>
       </div>
-
-      <p>This OTP will expire in ${EMAIL_VERIF_EXP_MINUTES} minutes.</p>
-      <p style="color:#888;">If you didn't request this, ignore this email.</p>
-    </div>
-  `;
-}
-
-function twoFATemplate(otp) {
-  return `
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ddd; border-radius: 10px;">
-      <h2 style="color:#2F4F4F;">MDSystem Two-Factor Authentication</h2>
-      <p>Use the following One-Time Password (OTP) to complete your login:</p>
-
-      <div style="text-align:center; margin: 20px 0;">
-        <span style="font-size: 24px; font-weight: bold; letter-spacing: 5px; background:#f0f0f0; padding:10px 20px; border-radius:5px;">
-          ${otp}
-        </span>
-      </div>
-
-      <p>This OTP will expire in ${EMAIL_2FA_EXP_MINUTES} minutes.</p>
-      <p style="color:#888;">If you didn't request this, ignore this email.</p>
-    </div>
-  `;
+    `,
+  };
 }
 
 /**
@@ -352,13 +332,15 @@ function adminTransferTemplate(verificationToken, newAdminEmail) {
 function buildEmailTemplate(job_name, userEmail, data) {
   let subject;
   let htmlContent;
+  let textContent;
 
   if (job_name === 'sendEmail2FA' || job_name === 'sendSettingsOTP') {
     subject = 'Your MDSystem 2FA Code';
-    htmlContent = twoFATemplate(data.otp);
+    const purpose = job_name === 'sendSettingsOTP' ? 'confirm your account change' : 'complete your sign-in';
+    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Verification', purpose, EMAIL_2FA_EXP_MINUTES));
   } else if (job_name === 'sendEmailVerification') {
     subject = 'Verify Your MDSystem Email Address';
-    htmlContent = emailVerificationTemplate(data.otp);
+    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Email Verification', 'verify your email address', EMAIL_VERIF_EXP_MINUTES));
   } else if (job_name === 'sendPasswordResetLink') {
     subject = 'Reset Your MDSystem Password';
     htmlContent = passwordResetTemplate(data.resetpwlink, data.portal);
@@ -378,10 +360,10 @@ function buildEmailTemplate(job_name, userEmail, data) {
     htmlContent = adminTransferTemplate(data.verificationToken, data.newAdminEmail);
   } else {
     subject = 'Your MDSystem OTP Verification';
-    htmlContent = emailVerificationTemplate(data.otp); // fallback
+    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Email Verification', 'verify your email address', EMAIL_VERIF_EXP_MINUTES));
   }
 
-  return { to: userEmail, subject, htmlContent };
+  return { to: userEmail, subject, htmlContent, ...(textContent && { textContent }) };
 }
 
 module.exports = {

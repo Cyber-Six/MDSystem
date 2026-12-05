@@ -1,3 +1,4 @@
+import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { usePatientNotifications } from '../notification/notification-context';
 import { getPatientSettings } from '../../context/settings-context';
@@ -14,6 +15,7 @@ import {
   ACTIVE_STATUSES,
 } from './patient-appointment-service';
 
+import { CalendarDays, CircleAlert, CircleCheck, CircleX, Clock, Sparkles, Stethoscope, TimerOff, X } from 'lucide-react';
 import { Spinner } from './components/shared';
 import AppointmentStepper from './components/AppointmentStepper';
 import ActiveAppointmentCard from './components/ActiveAppointmentCard';
@@ -40,6 +42,10 @@ const PatientAppointment = () => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setSocketToast(null), 6000);
   }, []);
+
+  const schedulerRequest = useRef(0);
+  const monthRequest = useRef(0);
+  const dateRequest = useRef(0);
 
   // Wizard state
   const [step, setStep] = useState(0);
@@ -116,6 +122,8 @@ const PatientAppointment = () => {
     loadStatus();
   }, [loadStatus]);
 
+  usePatientRefresh(loadStatus);
+
   // Reload appointment status and show toast when staff responds or records attendance
   useEffect(() => {
     const showAppointmentNotice = () => {
@@ -153,29 +161,35 @@ const PatientAppointment = () => {
   // ── Handlers ──────────────────────────────────────────────────────────────
 
   const handleSelectScheduler = async (scheduler) => {
+    const request = ++schedulerRequest.current;
+    ++monthRequest.current;
+    ++dateRequest.current;
     setSelectedScheduler(scheduler);
     setSelectedDate('');
     setSelectedSession('');
     setAvailability(null);
+    setLoadingAvailability(false);
+    setMonthAvailability({});
+    setCustomDates([]);
     setShowPurposeRequiredError(false);
 
     if (scheduler.containsCustomDates) {
       try {
         const dates = await listCustomDates(scheduler.id);
-        setCustomDates(dates);
-      } catch {
-        setCustomDates([]);
+        if (request === schedulerRequest.current) setCustomDates(dates);
+      } catch (err) {
+        if (request === schedulerRequest.current) setError(err.message);
       }
-    } else {
-      setCustomDates([]);
     }
 
+    if (request !== schedulerRequest.current) return;
     setStep(1);
   };
 
   // Load month availability for the calendar view
   const handleMonthChange = useCallback(async (startDate, endDate) => {
     if (!selectedScheduler?.id) return;
+    const request = ++monthRequest.current;
     try {
       const data = await getMonthAvailability(selectedScheduler.id, startDate, endDate);
       const lookup = {};
@@ -192,42 +206,44 @@ const PatientAppointment = () => {
         }
         lookup[dateStr] = entry;
       }
-      setMonthAvailability(lookup);
+      if (request === monthRequest.current) setMonthAvailability(lookup);
     } catch (err) {
       console.error('Failed to load month availability:', err);
     }
   }, [selectedScheduler?.id]);
 
   const handleDateChange = async (dateStr) => {
+    const request = ++dateRequest.current;
     setSelectedDate(dateStr);
     setSelectedSession('');
     setAvailability(null);
 
+    setLoadingAvailability(Boolean(dateStr));
     if (!dateStr) return;
-    setLoadingAvailability(true);
     try {
       const avail = await getScheduleAvailability(selectedScheduler.id, dateStr);
-      setAvailability(avail);
+      if (request === dateRequest.current) setAvailability(avail);
     } catch (err) {
-      setError(err.message);
+      if (request === dateRequest.current) setError(err.message);
     } finally {
-      setLoadingAvailability(false);
+      if (request === dateRequest.current) setLoadingAvailability(false);
     }
   };
 
   const handleAdvanceToRequirements = async () => {
+    const request = dateRequest.current;
     try {
       const reqs = await listRequirements(selectedScheduler.id);
+      if (request !== dateRequest.current) return;
       setRequirements(reqs);
       setUploadedFiles({});
       setStep(reqs.length === 0 ? 3 : 2);
     } catch (err) {
-      setError(err.message);
+      if (request === dateRequest.current) setError(err.message);
     }
   };
 
   const handleSubmit = async () => {
-    const purposeRequired = true;
     const normalizedPurpose = (purpose || '').trim();
 
     if (!normalizedPurpose) {
@@ -281,6 +297,10 @@ const PatientAppointment = () => {
     if (step === 3) {
       setShowPurposeRequiredError(false);
     }
+    if (step === 1) {
+      ++dateRequest.current;
+      ++monthRequest.current;
+    }
     if (step > 0) setStep(step - 1);
   };
 
@@ -295,7 +315,7 @@ const PatientAppointment = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[40vh]">
+      <div className="flex min-h-[40vh] items-center justify-center text-neutral-500 dark:text-neutral-400">
         <Spinner />
         <span className="ml-3 text-neutral-600 dark:text-neutral-400">Loading appointments...</span>
       </div>
@@ -303,7 +323,7 @@ const PatientAppointment = () => {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4">
+    <div className="space-y-4 sm:space-y-5">
       {/* Socket live notification toast */}
       {socketToast && (
         <div className={`fixed bottom-5 right-5 z-50 flex items-start gap-3 px-4 py-3 rounded-xl shadow-lg border max-w-sm bg-white dark:bg-neutral-800 ${
@@ -350,32 +370,42 @@ const PatientAppointment = () => {
         </div>
       )}
 
-      {/* Header Banner */}
-      <div className="rounded-2xl p-6 mb-6 bg-primary-500">
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-12 rounded-xl bg-white/25 flex items-center justify-center flex-shrink-0">
-            <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
+      {/* Header Banner (same style as Record Update) */}
+      <header className="relative overflow-hidden rounded-2xl bg-primary-500 px-5 py-5 sm:px-7 sm:py-6">
+        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
+        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
+        <div className="relative flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+              <Sparkles aria-hidden="true" className="h-3 w-3" />
+              Book a clinic visit
+            </p>
+            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Appointments</h1>
+            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Schedule and manage your medical and dental appointments</p>
           </div>
-          <div>
-            <h1 className="text-3xl font-heading font-bold text-white" style={{ margin: 0 }}>Appointments</h1>
-            <p className="text-white/80 text-sm mt-1" style={{ margin: 0 }}>Schedule and manage your medical appointments</p>
+          <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
+            <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><Stethoscope className="h-6 w-6" /></span>
+            <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-primary-600 shadow-md"><CalendarDays className="h-8 w-8" /></span>
+            <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white text-green-500 shadow-md"><Clock className="h-6 w-6" /></span>
           </div>
         </div>
-      </div>
+      </header>
+
+      <InfoCard />
 
       {/* Messages */}
       {error && (
-        <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-red-700 dark:text-red-300 flex justify-between items-center">
-          <span>{error}</span>
-          <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700 font-bold ml-4">&times;</button>
+        <div role="alert" className="flex items-center gap-3 rounded-2xl border border-solid border-red-300 bg-red-50 px-4 py-3 dark:border-red-700/60 dark:bg-red-950/40">
+          <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-red-500 text-white"><CircleAlert className="h-4 w-4" /></span>
+          <span className="min-w-0 flex-1 text-sm text-red-800 dark:text-red-200">{error}</span>
+          <button type="button" aria-label="Dismiss" onClick={() => setError(null)} className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full text-red-500 transition-colors hover:bg-red-100 dark:hover:bg-red-900/40"><X className="h-4 w-4" /></button>
         </div>
       )}
       {successMessage && (
-        <div className="mb-4 p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg text-green-700 dark:text-green-300 flex justify-between items-center">
-          <span>{successMessage}</span>
-          <button onClick={() => setSuccessMessage('')} className="text-green-500 hover:text-green-700 font-bold ml-4">&times;</button>
+        <div role="status" className="flex items-center gap-3 rounded-2xl border border-solid border-green-300 bg-green-50 px-4 py-3 dark:border-green-700/60 dark:bg-green-950/40">
+          <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-green-600 text-white"><CircleCheck className="h-4 w-4" /></span>
+          <span className="min-w-0 flex-1 text-sm text-green-800 dark:text-green-200">{successMessage}</span>
+          <button type="button" aria-label="Dismiss" onClick={() => setSuccessMessage('')} className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full text-green-600 transition-colors hover:bg-green-100 dark:hover:bg-green-900/40"><X className="h-4 w-4" /></button>
         </div>
       )}
 
@@ -384,18 +414,16 @@ const PatientAppointment = () => {
         <ActiveAppointmentCard appointment={currentAppointment} onCancel={handleCancel} cancelling={cancelling} />
       ) : rejectionRecord && !startBooking ? (
         /* ── Rejection/Expiration Notice Only ────────────────────────────────── */
-        <div className="bg-white dark:bg-neutral-900 rounded-xl shadow-lg p-6 mb-6">
-          <div className="flex items-start gap-4 mb-4">
-            <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/40 flex items-center justify-center flex-shrink-0">
-              <svg className="w-5 h-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </div>
-            <div>
-              <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-1">
+        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+          <div className="mb-4 flex items-start gap-3">
+            <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-red-500 text-white">
+              {rejectionRecord.status === STATUS.EXPIRED ? <TimerOff className="h-5 w-5" /> : <CircleX className="h-5 w-5" />}
+            </span>
+            <div className="min-w-0">
+              <h3 className="m-0 text-lg font-bold text-neutral-800 dark:text-neutral-100">
                 Appointment {rejectionRecord.status === STATUS.EXPIRED ? 'Expired' : 'Rejected'}
               </h3>
-              <p className="text-sm text-neutral-600 dark:text-neutral-400">
+              <p className="m-0 mt-0.5 text-sm text-neutral-600 dark:text-neutral-400">
                 {rejectionRecord.status === STATUS.EXPIRED
                   ? 'Your appointment request has expired. Please submit a new request.'
                   : 'Your previous appointment request was not approved.'}
@@ -404,24 +432,25 @@ const PatientAppointment = () => {
           </div>
 
           {rejectionRecord?.notes && (
-            <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
-              <p className="text-xs font-semibold text-red-700 dark:text-red-400 uppercase tracking-wide mb-1">Reason</p>
-              <p className="text-sm text-red-800 dark:text-red-300 whitespace-pre-wrap">{rejectionRecord.notes}</p>
+            <div className="mb-4 rounded-xl border border-solid border-red-200 bg-red-50 p-3 dark:border-red-800/60 dark:bg-red-950/40 sm:p-4">
+              <p className="m-0 mb-1 text-xs font-semibold uppercase tracking-wide text-red-700 dark:text-red-400">Reason</p>
+              <p className="m-0 whitespace-pre-wrap text-sm text-red-800 dark:text-red-200">{rejectionRecord.notes}</p>
             </div>
           )}
 
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-neutral-500 dark:text-neutral-400">
+          <div className="flex flex-col gap-3 border-t border-solid border-neutral-100 pt-4 dark:border-neutral-800 sm:flex-row sm:items-center sm:justify-between">
+            <p className="m-0 text-sm text-neutral-500 dark:text-neutral-400">
               You may submit a new appointment request below.
             </p>
             <button
+              type="button"
               onClick={() => setStartBooking(true)}
-              className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-lg transition-all"
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 self-start rounded-full bg-primary-500 px-5 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 sm:self-auto"
             >
               Set an Appointment
             </button>
           </div>
-        </div>
+        </section>
       ) : (
         <>
           {/* ── Booking Wizard ─────────────────────────────────────────────── */}
@@ -476,7 +505,6 @@ const PatientAppointment = () => {
         </>
       )}
 
-      <InfoCard />
     </div>
   );
 };

@@ -222,3 +222,155 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ================================================================
+   Update record form (patient web): same look as the choice page.
+   Scoped to .record-update-ui so the first-time record forms keep their style.
+   ================================================================ */
+.record-form-ui.record-update-ui .record-form-header,
+.dark .record-form-ui.record-update-ui .record-form-header {
+  border-top: 0;
+  background-color: var(--color-primary-500);
+  color: #fff;
+  box-shadow: 0 1px 2px rgb(28 25 23 / 0.08);
+}
+.record-update-ui .record-form-header .record-progress-track,
+.dark .record-update-ui .record-form-header .record-progress-track { background: rgb(255 255 255 / 0.35); }
+.record-update-ui .record-form-header .record-progress [aria-current="step"] .record-progress-track,
+.dark .record-update-ui .record-form-header .record-progress [aria-current="step"] .record-progress-track { background: rgb(255 255 255 / 0.5); }
+.record-update-ui .record-form-header .record-progress-fill,
+.dark .record-update-ui .record-form-header .record-progress-fill { background: #fff; }
+.record-update-ui .record-form-header .record-progress { padding-bottom: 0.75rem; }
+.record-update-ui .record-form-header .record-progress [aria-current="step"] .record-progress-label { font-weight: 600; }
+@media (min-width: 768px) {
+  .record-form-ui.record-update-ui .record-form-header button { color: var(--color-gray-800); }
+}
+
+/* Phones: the top bar is already yellow, so the form header becomes a white card with yellow progress */
+@media (max-width: 767px) {
+  .record-form-ui.record-update-ui .record-form-header {
+    background-color: #fff;
+    border: 1px solid var(--color-gray-200);
+    color: var(--color-gray-800);
+    box-shadow: none;
+  }
+  .dark .record-form-ui.record-update-ui .record-form-header {
+    background-color: var(--color-gray-900);
+    border-color: var(--color-gray-700);
+    color: var(--color-gray-100);
+  }
+  .record-update-ui .record-form-header .record-progress-track,
+  .record-update-ui .record-form-header .record-progress [aria-current="step"] .record-progress-track { background: var(--color-gray-200); }
+  .dark .record-update-ui .record-form-header .record-progress-track,
+  .dark .record-update-ui .record-form-header .record-progress [aria-current="step"] .record-progress-track { background: var(--color-gray-700); }
+  .record-update-ui .record-form-header .record-progress [aria-current="step"] .record-progress-track { background: var(--color-primary-200); }
+  .dark .record-update-ui .record-form-header .record-progress [aria-current="step"] .record-progress-track { background: rgb(241 197 38 / 0.35); }
+  .record-update-ui .record-form-header .record-progress-fill,
+  .dark .record-update-ui .record-form-header .record-progress-fill { background: var(--color-primary-500); }
+}
+
+/* Section cards: plain border, no yellow top line or heavy shadow */
+.record-form-ui.record-update-ui .form-section {
+  border: 1px solid var(--color-gray-200);
+  border-radius: 1rem;
+  box-shadow: none;
+  margin-bottom: 0;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+}
+.dark .record-form-ui.record-update-ui .form-section {
+  background-color: var(--color-gray-900);
+  border-color: var(--color-gray-700);
+}
+
+/* Native checkboxes and radios: brand yellow when checked, with a white tick / dot */
+.record-form-ui.record-update-ui :is(input[type="radio"], input[type="checkbox"]):not(.peer) {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--color-gray-400);
+  border-radius: 0.3rem;
+  background: #fff;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.record-form-ui.record-update-ui input[type="radio"]:not(.peer) { border-radius: 9999px; }
+.dark .record-form-ui.record-update-ui :is(input[type="radio"], input[type="checkbox"]):not(.peer) {
+  border-color: var(--color-gray-500);
+  background: var(--color-gray-800);
+}
+.record-form-ui.record-update-ui :is(input[type="radio"], input[type="checkbox"]):not(.peer):hover { border-color: var(--color-primary-400); }
+.record-form-ui.record-update-ui :is(input[type="radio"], input[type="checkbox"]):not(.peer):checked,
+.dark .record-form-ui.record-update-ui :is(input[type="radio"], input[type="checkbox"]):not(.peer):checked {
+  border-color: var(--color-primary-500);
+  background: var(--color-primary-500);
+}
+.record-form-ui.record-update-ui input[type="radio"]:not(.peer):checked::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 9999px;
+  background: #fff;
+}
+.record-form-ui.record-update-ui input[type="checkbox"]:not(.peer):checked::before {
+  content: "";
+  width: 0.7rem;
+  height: 0.7rem;
+  background: #fff;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.record-form-ui.record-update-ui :is(input[type="radio"], input[type="checkbox"]):not(.peer):focus-visible {
+  outline: 2px solid var(--color-primary-300);
+  outline-offset: 2px;
+}
+.record-form-ui.record-update-ui :is(input[type="radio"], input[type="checkbox"]):not(.peer):disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Checklist option cards (see option-card.js) */
+.record-update-ui .record-option > label,
+.record-update-ui .record-option > div > label { margin-bottom: 0; }
+.record-update-ui .record-option-details { padding-bottom: 0.75rem; }
+@media (min-width: 640px) {
+  .record-update-ui .record-option-details { padding-left: 1.875rem; }
+}
+.record-form-ui.record-update-ui .allergy-option-card { padding: 0 0.75rem; border-radius: 0.75rem; border-color: var(--color-gray-200); }
+.record-form-ui.record-update-ui .allergy-option-card.is-selected { border-color: var(--color-primary-400); background: var(--color-primary-50); }
+.dark .record-form-ui.record-update-ui .allergy-option-card { border-color: var(--color-gray-700); }
+.dark .record-form-ui.record-update-ui .allergy-option-card.is-selected { border-color: rgb(241 197 38 / 0.6); background: rgb(241 197 38 / 0.1); }
+.record-update-ui .allergy-option-card > label { margin-bottom: 0; }
+.record-form-ui.record-update-ui .dental-option-card { border-radius: 0.75rem; }
+.record-form-ui.record-update-ui .dental-option-card.is-selected { border-color: var(--color-primary-400); }
+.dark .record-form-ui.record-update-ui .dental-option-card.is-selected { border-color: rgb(241 197 38 / 0.6); background: rgb(241 197 38 / 0.1); }
+.record-update-ui .dental-option-grid { align-items: start; }
+.record-form-ui.record-update-ui .dental-option-card { padding: 0 0.75rem; }
+.record-update-ui .dental-option-card > label { margin-bottom: 0; }
+.record-update-ui .dental-option-details { padding-bottom: 0.5rem; }
+.dark .record-update-ui .form-section .border-neutral-100 { border-color: var(--color-gray-800); }
+
+
+.record-form-ui :is(input[type="date"], input[type="month"], input[type="time"]) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.record-form-ui :is(input[type="date"], input[type="month"])::-webkit-date-and-time-value {
+  min-height: 1.2em;
+  text-align: start;
+}
+
+.record-form-ui .record-validation-target {
+  outline: 2px solid var(--color-error-600, #dc2626);
+  outline-offset: 3px;
+  scroll-margin: 2rem;
+}
+.dark .record-form-ui .record-validation-target {
+  outline-color: var(--color-error-400, #fb7185);
+}

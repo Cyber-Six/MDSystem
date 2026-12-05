@@ -1,8 +1,8 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { uploadFile } from '../health-chat-service';
 
 export const ACCEPTED_TYPES = 'image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/quicktime';
 const ACCEPTED_MIME_LIST = ACCEPTED_TYPES.split(',');
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 
 /**
  * Stage a raw File object — shared by file picker and clipboard paste.
@@ -12,8 +12,9 @@ export const stageFileObject = async (file, onFileStaged, setIsUploading, onErro
     onError?.('Unsupported file type.');
     return;
   }
-  if (file.size > MAX_FILE_SIZE) {
-    onError?.('File too large. Maximum size is 10MB.');
+  const sizeError = getFileSizeError(file);
+  if (sizeError) {
+    onError?.(sizeError);
     return;
   }
   try {

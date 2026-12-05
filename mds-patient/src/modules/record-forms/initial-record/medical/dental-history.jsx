@@ -1,9 +1,12 @@
+import DentalProcedureDateInput from '../../dental-procedure-date-input';
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React from 'react';
 import { Input, Textarea, Checkbox } from './form-elements';
 import useCatalogSearch from '../../use-catalog-search';
 import { searchOralApplianceCatalog, createOralApplianceCatalog } from '@core/services/emr-service';
 
 const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalProcedureCatalog = [], catalogsLoading = false, fieldErrors = {}, onClearFieldError = () => {}, onCatalogItemSelected }) => {
+  const [photoError, setPhotoError] = React.useState('');
   const [applianceError, setApplianceError] = React.useState('');
   const applianceSearch = useCatalogSearch({ catalog: oralApplianceCatalog, searchFn: searchOralApplianceCatalog, createFn: createOralApplianceCatalog, onItemSelected: onCatalogItemSelected });
   const selectAppliance = (item) => {
@@ -53,6 +56,12 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
   const handleFileChange = (field, event) => {
     const file = event.target.files[0];
     if (file) {
+      const sizeError = getFileSizeError(file);
+      setPhotoError(sizeError ?? '');
+      if (sizeError) {
+        event.target.value = '';
+        return;
+      }
       // Create a preview URL for the image
       const reader = new FileReader();
       reader.onloadend = () => {
@@ -117,8 +126,8 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
           {/* Last Dental Consultation */}
           {data.firstTimeDentist === 'no' && (
             <div>
-              <label className="form-label">IF "NO"... WHEN WAS YOUR LAST DENTAL CONSULTATION ?</label>
               <Input
+                label="When was your last dental consultation?"
                 type="month"
                 placeholder="YYYY-MM"
                 value={data.lastDentalConsultation || ''}
@@ -287,6 +296,12 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
                     checked={data.selectedDentalProcedures?.[procedure.id] || false}
                     onChange={(e) => handleDentalProcedureChange(procedure.id, e.target.checked)}
                   />
+                  {data.selectedDentalProcedures?.[procedure.id] && (
+                    <DentalProcedureDateInput name={procedure.name}
+                      value={data.procedureDates?.[procedure.id]}
+                      showError={Boolean(fieldErrors.dentalProcedureDate)}
+                      onChange={value => handleChange('procedureDates', { ...data.procedureDates, [procedure.id]: value })} />
+                  )}
                 </div>
               ))}
             </div>
@@ -294,6 +309,8 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
 
         </div>
       </div>
+
+      {photoError && <p role="alert" className="text-error-600">{photoError}</p>}
 
       {/* ── Dental Photos Card ── */}
       <div className="form-section">
@@ -308,7 +325,7 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
         </h3>
 
         <div className="space-y-5">
-        <div className={`border-2 ${fieldErrors.upperTeethPhoto ? 'border-error-500 bg-error-50' : 'border-dashed border-secondary-300'} rounded-lg p-6`}>
+        <div data-record-field="upperTeethPhoto" className={`border-2 ${fieldErrors.upperTeethPhoto ? 'border-error-500 bg-error-50' : 'border-dashed border-secondary-300'} rounded-lg p-6`}>
           <label className="form-label">
             UPLOAD PHOTO OF UPPER TEETH <span className="text-error-500">*</span>
           </label>
@@ -347,7 +364,7 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
         </div>
 
         {/* Upload Lower Teeth Photo */}
-        <div className={`border-2 ${fieldErrors.lowerTeethPhoto ? 'border-error-500 bg-error-50' : 'border-dashed border-secondary-300'} rounded-lg p-6`}>
+        <div data-record-field="lowerTeethPhoto" className={`border-2 ${fieldErrors.lowerTeethPhoto ? 'border-error-500 bg-error-50' : 'border-dashed border-secondary-300'} rounded-lg p-6`}>
           <label className="form-label">
             UPLOAD PHOTO OF LOWER TEETH <span className="text-error-500">*</span>
           </label>

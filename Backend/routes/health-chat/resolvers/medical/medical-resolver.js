@@ -159,7 +159,7 @@ const Query = {
 
     await assertDesignationScopeForPatient({ userId: user.id, patientId, res });
 
-    return await Wrapper.Query._getTicket(_, { chatId }, { user, res });
+    return await Wrapper.Query._getTicket(_, { chatId }, { user, res, patientId });
   },
 
   getMessages: async (_, { chatId, offset, limit, before }, { user, res }) => {
@@ -307,8 +307,18 @@ const Mutation = {
     return await Wrapper.Mutation._expireOldTickets(_, args, { user, res });
   },
 
-  extendSession: async (_, args, { user, res }) => {
-    return await Wrapper.Mutation._extendSession(_, args, { user, res });
+  extendSession: async (_, { chatId }, { user, res }) => {
+    const patientId = await getPatientIdFromChatId(chatId);
+    if (!patientId) {
+      throwGraphQLError(res).message("Chat session not found").status(404).throw();
+    }
+    const permitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_access, patientId);
+    if (!permitted) {
+      throwGraphQLError(res).message("Access denied").status(403).throw();
+    }
+    await assertDesignationScopeForPatient({ userId: user.id, patientId, res });
+
+    return await Wrapper.Mutation._extendSession(_, { chatId }, { user, res, extenderUserType: 'Medical' });
   }
 };
 

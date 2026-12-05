@@ -2,7 +2,7 @@ const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
 jest.mock('../../config/sockets', () => ({ emitToRoom: jest.fn() }));
-jest.mock('../../config/multer', () => ({ promoteFile: jest.fn(), deleteFile: jest.fn() }));
+jest.mock('../../config/multer', () => ({ copyStagedFile: jest.fn(), unstageFile: jest.fn(), deleteFile: jest.fn() }));
 jest.mock('../../config/config', () => ({
   db: {
     host: process.env.POSTGRES_HOST,

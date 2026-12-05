@@ -2,7 +2,7 @@ import React, { act, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HealthChatProvider } from './health-chat-context';
 import { useHealthChat } from './health-chat-store';
-import { approveTicket, getPatientMessages, takeoverOngoingTicket } from '../health-chat-service';
+import { approveTicket, getPatientConversations, getPatientMessages, takeoverOngoingTicket } from '../health-chat-service';
 
 jest.mock('../health-chat-service', () => ({
   getPatientConversations: jest.fn(async () => ({
@@ -107,6 +107,34 @@ test('a delayed takeover does not alter the newly selected patient', async () =>
     expect(current.selectedPatientId).toBe(202);
     expect(current.selectedTicket?.patientId).toBe(202);
     expect(current.selectedTicket?.medicalId).not.toBe(77);
+  } finally {
+    await act(async () => { root.unmount(); });
+  }
+});
+
+test('a session extension updates the patient conversation using its active ticket ID', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  localStorage.clear();
+  const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
+  const extendedExpiry = new Date(Date.now() + 48 * 3_600_000).toISOString();
+  const latestTicket = { id: '27', status: 'Ongoing', expiresAt };
+  const history = { id: '26', status: 'Expired', expiresAt: null };
+  getPatientConversations.mockResolvedValueOnce({
+    conversations: [{ patientId: 101, patient: { id: 101 }, latestTicket, tickets: [latestTicket, history] }],
+    total: 1,
+  });
+  getPatientMessages.mockResolvedValue([]);
+  const root = createRoot(document.createElement('div'));
+  try {
+    await act(async () => { root.render(<HealthChatProvider><Probe /></HealthChatProvider>); });
+    await act(async () => { await current.selectChat(101); });
+    await act(async () => { current.updateTicketExpiresAt('27', extendedExpiry); });
+    await act(async () => { current.updateTicketExpiresAt('27', expiresAt); });
+    expect(current.selectedTicket.expiresAt).toBe(extendedExpiry);
+    expect(current.selectedTicket.tickets).toEqual([
+      { ...latestTicket, expiresAt: extendedExpiry }, history,
+    ]);
+    expect(current.conversations[0].latestTicket.expiresAt).toBe(extendedExpiry);
   } finally {
     await act(async () => { root.unmount(); });
   }

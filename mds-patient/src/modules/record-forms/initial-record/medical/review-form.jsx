@@ -1,5 +1,6 @@
 import React from 'react';
 import { Checkbox, Input } from './form-elements';
+import { formatProcedureDateInput } from '../../dental-procedure-date';
 import { InitialReviewVisionGrades, ReviewSectionHeader, ReviewDataRow, ReviewNote, resolveCatalogLabel, formatReviewDate, collectUnresolvedCatalogSelections } from '../review-components';
 
 const ReviewForm = ({ formData, onEdit, certification, onCertificationChange, catalogs = {}, fieldErrors = {}, onClearFieldError = () => {} }) => {
@@ -299,11 +300,14 @@ const ReviewForm = ({ formData, onEdit, certification, onCertificationChange, ca
             <div className="flex flex-wrap gap-2">
               {Object.entries(formData.dentalHistory.selectedDentalProcedures)
                 .filter(([_, v]) => v)
-                .map(([id]) => (
-                  <span key={id} className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-amber-100 text-amber-800 font-medium">
-                    {getCatalogName(catalogs?.dentalProcedureCatalog, id)}
-                  </span>
-                ))}
+                .map(([id]) => {
+                  const date = formatProcedureDateInput(formData.dentalHistory.procedureDates?.[id]);
+                  return (
+                    <span key={id} className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-amber-100 text-amber-800 font-medium">
+                      {getCatalogName(catalogs?.dentalProcedureCatalog, id)}{date && ` (${date})`}
+                    </span>
+                  );
+                })}
             </div>
           </div>
         )}
@@ -371,7 +375,7 @@ const ReviewForm = ({ formData, onEdit, certification, onCertificationChange, ca
                 I certify that the above information is <strong>true and correct</strong> to the best of my knowledge.
               </span>
             }
-            checked={certification.verified || false}
+            data-record-field="verified" checked={certification.verified || false}
             disabled={unresolvedSelections.length > 0}
             onChange={(e) => handleCertificationChange('verified', e.target.checked)}
           />

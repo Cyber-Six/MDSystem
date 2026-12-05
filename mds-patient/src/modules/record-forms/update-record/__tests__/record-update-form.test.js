@@ -51,12 +51,13 @@ describe('approved patient opening an update', () => {
     position: 'Consultant', employmentCategoryOther: 'Research officer',
   };
 
-  it.each(['Pending', 'Revision', 'InProgress'])('shows the %s ticket and blocks new choices', async status => {
+  it.each(['Pending', 'Revision', 'InProgress'])('shows the %s ticket and permits only the other single scope', async status => {
     getUpdateTicketStatus.mockResolvedValue({ id: '42', status, scope: 'Dental' });
     await act(async () => root.render(<RecordUpdateForm />));
     expect(container.textContent).toContain(status === 'Revision' ? 'Corrections requested' : status === 'Pending' ? 'Awaiting staff review' : 'Update in progress');
     expect(container.querySelectorAll('button')).toBeTruthy();
-    expect([...container.querySelectorAll('button')].some(button => button.textContent.includes('Medical Update'))).toBe(false);
+    expect([...container.querySelectorAll('button')].some(button => button.textContent.includes('Medical Update'))).toBe(true);
+    expect([...container.querySelectorAll('button')].some(button => button.textContent.includes('Dental Update'))).toBe(false);
     expect(fetchUpdateRecordPrefill).not.toHaveBeenCalled();
   });
 

@@ -1,0 +1,68 @@
+# MDSystem pull deployments on Raspy
+
+This setup uses the existing `/home/k1taru/MDSystem` Compose project. The **MDSystem Raspy release** workflow runs Jest and Playwright on GitHub-hosted runners and publishes a native ARM64 image and release manifest after a successful push to `development`. The `mdsystem-pull.timer` checks GitHub every two minutes after each pull completes. The existing CI and staging-to-production workflows have their own deployment targets.
+
+## Prepare GitHub
+
+1. Review and merge this workflow and the puller into `development`. Protect `development` with the team's normal review and status checks. Use the **MDSystem Raspy release / verify** check for the new workflow. A successful first-attempt push run publishes the `mdsystem-raspy-<commit>` artifact. Pull requests run verification only.
+2. If Raspy uses Google sign-in or reCAPTCHA, set the repository variables `RASPY_VITE_GOOGLE_CLIENT_ID` and `RASPY_VITE_RECAPTCHA_SITE_KEY` to the public build values used for this site's manual release before the first publication.
+3. Create a fine-grained GitHub token scoped to `Cyber-Six/MDSystem` with **Contents: read**, **Actions: read**, and **Deployments: write**. Run the Docker credential setup separately as `k1taru` if the GHCR package is private. GitHub's container registry uses a classic PAT with `read:packages` for pulling a private package from outside Actions. Keep the GitHub API token and registry credentials separate.
+
+GitHub builds and checks the image on `ubuntu-24.04-arm`. The Pi runs the published digest. The allowlist below controls which trusted GitHub users can authorize a pull through their successful push runs.
+
+## Install on Raspy
+
+Run as `k1taru` from the existing checkout. These commands copy the reviewed puller and units and adopt the current healthy image. The timer is still disabled at this point.
+
+```bash
+cd /home/k1taru/MDSystem
+git switch development
+git pull --ff-only origin development
+bash scripts/raspy/install.sh
+python3 .deploy/tools/mdsystem-pull.py --adopt-running
+```
+
+Adoption requires the running patient, staff, and email-worker containers to share one source-labelled ARM64 image. It uses the `compose.yaml` from that image's source revision as the baseline. It creates the local tag `mdsystem:raspy-current` for the healthy image. Set these two values in `/home/k1taru/MDSystem/.env` after adoption succeeds:
+
+```dotenv
+MD_SYSTEM_IMAGE=mdsystem
+IMAGE_TAG=raspy-current
+```
+
+Create the private token and actor files:
+
+```bash
+umask 077
+nano .deploy/config/github-token
+nano .deploy/config/actors
+chmod 600 .deploy/config/github-token .deploy/config/actors
+```
+
+The token file contains only the raw GitHub token. The actors file contains one approved GitHub login per line, for example `K1taru` if that is the login shown as the actor on the successful release run.
+
+## Verify and enable
+
+1. Confirm the hosted run passed for the exact `development` SHA and published its manifest and ARM64 image. Run `python3 .deploy/tools/mdsystem-pull.py --dry-run` and look for `Verified candidate`. If it says `Already running healthy`, the Pi is already on that SHA. A candidate must differ from the adopted baseline to exercise the artifact and image checks.
+2. Verify the candidate in a disposable staging deployment with synthetic data, a separate Compose project, and unused loopback ports. Use a separate directory and `.env` for staging. A failed verification run must leave the baseline image running. When a candidate is ready to deploy, start one observed pull on Raspy:
+
+   ```bash
+   systemctl --user start mdsystem-pull.service
+   journalctl --user -u mdsystem-pull.service -n 40 --no-pager
+   docker compose ps
+   ```
+
+3. Confirm both portals respond and that **Deployments → `production-raspy`** shows success for the correct SHA. Then enable polling and allow the user service manager to run after logout and reboot:
+
+   ```bash
+   sudo loginctl enable-linger k1taru
+   systemctl --user enable --now mdsystem-pull.timer
+   systemctl --user list-timers --all mdsystem-pull.timer
+   ```
+
+The puller checks the latest `development` SHA, the approving push run, the Actions artifact checksum, and the pulled image digest and source label. It backs up PostgreSQL and media to `~/srv/backups/MDSystem`, updates the three app containers, and checks their image plus both local portals. It restores the previous app image if activation fails. It retains backups on the Pi and reports failure instead of repeatedly attempting the same failed revision.
+
+If the hosted run fails, fix the problem and publish a new `development` commit. The release gate accepts successful first attempts for the exact current commit.
+
+If a release changes `compose.yaml` or the tracked migrations, the puller leaves the current release running. Review the differences and deploy those changes through the existing database upgrade procedure. With the timer stopped, adopt the healthy updated image using `--adopt-running` before resuming automatic pulls. Update the installed copy of the puller by rerunning the installer after reviewing changes to `scripts/raspy/`.
+
+[GitHub deployment history](https://github.com/Cyber-Six/MDSystem/deployments) · [GitHub package access](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)

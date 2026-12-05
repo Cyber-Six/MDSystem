@@ -1,3 +1,4 @@
+import { readVisionGrades } from './visual-acuity';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -286,6 +287,8 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
       },
     },
     medicalHistory: {
+      noSelfConditions: medicalHistory?.noSelfConditions,
+      noFamilyConditions: medicalHistory?.noFamilyConditions,
       self: (medicalHistory?.conditions || [])
         .filter((c) => !c.relationship || c.relationship === 'self')
         .map((c) => c.description || conditionMap[c.conditionId] || `Condition #${c.conditionId}`),
@@ -349,8 +352,7 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
         notes: lifestyleData?.notes || '',
       },
       vision: {
-        gradeOD: visionData?.acuity?.right_eye || '',
-        gradeOS: visionData?.acuity?.left_eye || '',
+        grades: readVisionGrades(visionData?.acuity, visionData?.notes).rows,
         lastExam: visionData?.acuity?.recorded_at ? new Date(visionData.acuity.recorded_at).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: 'numeric' }) : '',
       },
     },
@@ -366,7 +368,7 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
         lastCleaning: dentalHistory?.lastDentalCleaning || '',
         procedures: procedureRecords.map((p) => ({
           name: dentalProcedureMap[p.procedureTypeId] || `Procedure #${p.procedureTypeId}`,
-          date: p.procedureDate ? new Date(p.procedureDate).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: 'numeric' }) : '',
+          date: p.procedureDate ? new Date(p.procedureDate).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: 'numeric' }) : p.procedureMonth || '',
         })),
         appliances: allAppliances.map((a) => ({
           name: applianceTagMap[a.tagId] || `Appliance #${a.tagId}`,

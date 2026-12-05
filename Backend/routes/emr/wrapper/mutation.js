@@ -15,9 +15,24 @@ const { Mutation: { _reloadCredentialStatus: reloadCredentialStatus } } =
 
 const { validateUpdateTicket } = require("../resolvers/record-validator.js");
 
-const auditActorForUser = (user) => user?.role === "medical"
-  ? { actorType: "Staff", changedBy: "Medical" }
-  : { actorType: "Patient", changedBy: "Patient" };
+const patientAccountId = (user, args) => user.role === "medical" ? args.userId : user.id;
+
+const auditForRecord = (user, args) => user.role === "medical"
+  ? { actorType: "Staff", changedBy: "Medical", targetId: args.userId }
+  : { actorType: "Patient", changedBy: "Patient", targetId: user.id };
+
+// Staff update inputs are partial. UPDATE only supplied columns so omitted
+// booleans and dates are preserved, while explicit null still clears a field.
+const updateExistingFields = async (table, fields, recordId, input, res) => {
+  const supplied = fields.filter(field => input[field] !== undefined);
+  if (!supplied.length) throwGraphQLError(res).status(400).message("No fields to update.").throw();
+  const result = await db.query(
+    `UPDATE "${table}" SET ${supplied.map((field, index) => `"${field}" = $${index + 2}`).join(', ')} WHERE id = $1 RETURNING *;`,
+    [recordId, ...supplied.map(field => input[field])]
+  );
+  if (!result.rows.length) throwGraphQLError(res).status(404).message("Record not found.").throw();
+  return result;
+};
 
 const Mutation = {
   _StaffUpdateTicket: async (_, {args, recordId, scope}, { user, res }) => {
@@ -66,9 +81,9 @@ const Mutation = {
         eventType: "TICKET_STATUS_UPDATE",
         actorId: user.id,
         actorType: "Staff",
-        targetId: recordId,
+        targetId: args.userId,
         action: "UPDATE_TICKET_STATUS",
-        details: JSON.stringify({ newStatus, scope }),
+        details: JSON.stringify({ ticketId: recordId, newStatus, scope }),
         changedBy: "Medical"
       });
 
@@ -86,7 +101,7 @@ const Mutation = {
   },
 
   _StudentProfile: async (_, {args, recordId}, { user, res }) => {
-    let identity = await db.getUserIdentity(user.id);
+    let identity = await db.getUserIdentity(patientAccountId(user, args));
     if (identity !== "Student") {
       throwGraphQLError(res)
         .status(400)
@@ -103,6 +118,15 @@ const Mutation = {
         [recordId, identity]
       );
 
+      let input = args.input;
+      if (user.role === "medical") {
+        const existing = await client.query(
+          `SELECT "programId", year FROM "student_profile" WHERE "profileId" = $1 FOR UPDATE;`,
+          [recordId]
+        );
+        input = { ...existing.rows[0], ...input };
+      }
+
       const result = await client.query(
         `INSERT INTO "student_profile"
           ("profileId", "programId", year)
@@ -111,7 +135,7 @@ const Mutation = {
            SET "programId" = COALESCE(EXCLUDED."programId", "student_profile"."programId"),
                year = COALESCE(EXCLUDED.year, "student_profile".year)
                RETURNING *;`,
-        [recordId, args.input.programId, args.input.year]
+        [recordId, input.programId, input.year]
       );
       logger.debug("Upserted Student Profile:", result.rows[0]);
 
@@ -119,10 +143,9 @@ const Mutation = {
         client,
         eventType: "PROFILE_UPDATE",
         actorId: user.id,
-        ...auditActorForUser(user),
-        targetId: recordId,
+        ...auditForRecord(user, args),
         action: "UPSERT_STUDENT_PROFILE",
-        details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
+        details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}) }),
       });
 
       await client.query('COMMIT');
@@ -136,7 +159,7 @@ const Mutation = {
   },
 
   _EmployeeProfile: async (_, {args, recordId}, { user, res }) => {
-    let identity = await db.getUserIdentity(user.id);
+    let identity = await db.getUserIdentity(patientAccountId(user, args));
     // Allow override via environment variable for testing or special cases, but default to strict check
     if (identity !== "Employee") {
       throwGraphQLError(res)
@@ -155,6 +178,15 @@ const Mutation = {
         [recordId, "Employee"]
       );
 
+      let input = args.input;
+      if (user.role === "medical") {
+        const existing = await client.query(
+          `SELECT department, role, position, "employmentCategoryOther" FROM "employee_profile" WHERE "profileId" = $1 FOR UPDATE;`,
+          [recordId]
+        );
+        input = { ...existing.rows[0], ...input };
+      }
+
       const result = await client.query(
         `INSERT INTO "employee_profile"
          ("profileId", department, role, position, "employmentCategoryOther")
@@ -167,10 +199,10 @@ const Mutation = {
                RETURNING *;`,
         [
           recordId,
-          args.input.department,
-          roleForStorage(args.input.role),
-          args.input.position,
-          args.input.role === "Other" ? args.input.employmentCategoryOther?.trim() || null : null,
+          input.department,
+          roleForStorage(input.role),
+          input.position,
+          input.role === "Other" ? input.employmentCategoryOther?.trim() || null : null,
         ]
       );
 
@@ -178,10 +210,9 @@ const Mutation = {
         client,
         eventType: "PROFILE_UPDATE",
         actorId: user.id,
-        ...auditActorForUser(user),
-        targetId: recordId,
+        ...auditForRecord(user, args),
         action: "UPSERT_EMPLOYEE_PROFILE",
-        details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
+        details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}) }),
       });
 
       await client.query('COMMIT');
@@ -230,11 +261,9 @@ const Mutation = {
         client,
         eventType: "VITAL_SIGNS_UPDATE",
         actorId: user.id,
-        actorType: "Staff",
-        targetId: recordId,
+        ...auditForRecord(user, args),
         action: "UPSERT_VITAL_SIGNS",
-        details: JSON.stringify({ changedFields: Object.keys(args.input || {}), recordId: result.rows[0].vitalSignsId }),
-        changedBy: "Medical"
+        details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}), recordId: result.rows[0].vitalSignsId })
       });
 
       await client.query('COMMIT');
@@ -323,11 +352,9 @@ const Mutation = {
         client,
         eventType: "DENTAL_RECORD_UPDATE",
         actorId: user.id,
-        actorType: "Staff",
-        targetId: recordId,
+        ...auditForRecord(user, args),
         action: "UPSERT_DENTAL_RECORD",
-        details: JSON.stringify({ changedSections: ['notes', 'toothPlacements', 'oralFindings'], toothPlacementCount: args.input.ToothPlacements?.length || 0, oralFindingCount: args.input.oralFindings?.length || 0 }),
-        changedBy: "Medical"
+        details: JSON.stringify({ ticketId: recordId, changedSections: ['notes', 'toothPlacements', 'oralFindings'], toothPlacementCount: args.input.ToothPlacements?.length || 0, oralFindingCount: args.input.oralFindings?.length || 0 })
       });
 
       await client.query('COMMIT');
@@ -359,7 +386,9 @@ const Mutation = {
   },
 
   _DentalHistory: async (_, {args, recordId}, { user, res }) => {
-    const result = await db.query(
+    const result = user.role === "medical"
+      ? await updateExistingFields("DentalHistory", ["seenByDentist", "lastDentalCleaning", "purpose", "lastVisitDate"], recordId, args.input, res)
+      : await db.query(
       `INSERT INTO "DentalHistory" 
         ("id","seenByDentist", "lastDentalCleaning", "purpose", "lastVisitDate")
        VALUES ($1, $2, $3, $4, $5)
@@ -381,19 +410,19 @@ const Mutation = {
     await db.setSystemAuditLog({
       eventType: "DENTAL_HISTORY_UPDATE",
       actorId: user.id,
-      actorType: "Staff",
-      targetId: recordId,
+      ...auditForRecord(user, args),
       action: "UPSERT_DENTAL_HISTORY",
-      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
-      changedBy: "Medical"
+      details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}) })
     });
 
     logger.debug("Upserted Dental History:", result.rows[0]);
-    return {...(args.input), id: recordId, archived_at: null};
+    return {...result.rows[0], id: recordId, archived_at: null};
   },
 
   _ObgynHistory: async (_, {args, recordId}, { user, res }) => {
-    const result = await db.query(
+    const result = user.role === "medical"
+      ? await updateExistingFields("ObGynHistory", ["lastMenstrualPeriod", "hasDysmenorrhea", "notes"], recordId, args.input, res)
+      : await db.query(
       `INSERT INTO "ObGynHistory" 
         ("id", "lastMenstrualPeriod", "hasDysmenorrhea", "notes")
         VALUES ($1, $2, $3, $4) 
@@ -413,19 +442,19 @@ const Mutation = {
     await db.setSystemAuditLog({
       eventType: "OBGYN_HISTORY_UPDATE",
       actorId: user.id,
-      actorType: "Staff",
-      targetId: recordId,
+      ...auditForRecord(user, args),
       action: "UPSERT_OBGYN_HISTORY",
-      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
-      changedBy: "Medical"
+      details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}) })
     });
 
     logger.debug("Upserted ObGynHistory:", result.rows[0]);
-    return {...(args.input), id: recordId, archived_at: null};
+    return {...result.rows[0], id: recordId, archived_at: null};
   },
 
   _Lifestyle: async (_, {args, recordId}, { user, res }) => {
-    const result = await db.query(
+    const result = user.role === "medical"
+      ? await updateExistingFields("Lifestyle", ["smoker", "numberOfCigarettesPerDay", "yearsSmoked", "alcoholConsumer", "frequencyOfAlcoholConsumption", "vapeUser", "vapeType", "vapeFrequency", "yearsVaping"], recordId, args.input, res)
+      : await db.query(
       `INSERT INTO "Lifestyle" 
         ("id", "smoker", "numberOfCigarettesPerDay", "yearsSmoked", 
         "alcoholConsumer", "frequencyOfAlcoholConsumption", 
@@ -459,14 +488,12 @@ const Mutation = {
     await db.setSystemAuditLog({
       eventType: "LIFESTYLE_UPDATE",
       actorId: user.id,
-      actorType: "Staff",
-      targetId: recordId,
+      ...auditForRecord(user, args),
       action: "UPSERT_LIFESTYLE",
-      details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
-      changedBy: "Medical"
+      details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}) })
     });
 
-    return {...(args.input), id: recordId, archived_at: null};
+    return {...result.rows[0], id: recordId, archived_at: null};
   },
 
   _DentalPhotoRecord: async (_, {args, recordId}, { user, res }) => {
@@ -504,11 +531,9 @@ const Mutation = {
     await db.setSystemAuditLog({
       eventType: "DENTAL_PHOTO_UPDATE",
       actorId: user.id,
-      actorType: "Staff",
-      targetId: recordId,
+      ...auditForRecord(user, args),
       action: "UPSERT_DENTAL_PHOTO",
-      details: JSON.stringify({ upperTeeth: upperUUID, lowerTeeth: lowerUUID }),
-      changedBy: "Medical"
+      details: JSON.stringify({ ticketId: recordId, upperTeeth: upperUUID, lowerTeeth: lowerUUID })
     });
 
     const record = result.rows[0];
@@ -563,11 +588,9 @@ const Mutation = {
     await db.setSystemAuditLog({
       eventType: "ORAL_APPLIANCE_UPDATE",
       actorId: user.id,
-      actorType: "Staff",
-      targetId: recordId,
+      ...auditForRecord(user, args),
       action: "UPSERT_ORAL_APPLIANCE",
-      details: JSON.stringify({ changedFields: Object.keys(args.input || {}), itemCount: args.input.appliances?.length || 0 }),
-      changedBy: "Medical"
+      details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}), itemCount: args.input.appliances?.length || 0 })
     });
 
     logger.warn("Inserted Oral Appliances:", inserted);
@@ -599,11 +622,9 @@ const Mutation = {
     await db.setSystemAuditLog({
       eventType: "EMERGENCY_CONTACT_UPDATE",
       actorId: user.id,
-      actorType: "Staff",
-      targetId: recordId,
+      ...auditForRecord(user, args),
       action: "UPSERT_EMERGENCY_CONTACT",
-      details: JSON.stringify({ changedFields: ['firstContact', 'secondContact'] }),
-      changedBy: "Medical"
+      details: JSON.stringify({ ticketId: recordId, changedFields: ['firstContact', 'secondContact'] })
     });
 
     return {
@@ -682,11 +703,9 @@ const Mutation = {
       await db.setSystemAuditLog({
         eventType: "VISUAL_ACUITY_UPDATE",
         actorId: user.id,
-        actorType: "Staff",
-        targetId: recordId,
+        ...auditForRecord(user, args),
         action: "UPSERT_VISUAL_ACUITY",
-        details: JSON.stringify({ changedFields: Object.keys(args.input || {}) }),
-        changedBy: "Medical"
+        details: JSON.stringify({ ticketId: recordId, changedFields: Object.keys(args.input || {}) })
       });
 
       // Return the proper shape expected by GraphQL
@@ -696,7 +715,7 @@ const Mutation = {
         acuity: acuityRecord
       };
     } catch (err) {
-      if (err.code === '23503') { // foreign key violation
+      if (err.code === '23503' && err.constraint === 'VisualAcuityRecord_acuityId_fkey') {
         throwGraphQLError(res)
           .status(400)
           .message(`Invalid acuityId: ${args.input.acuity.acuityId}`)
@@ -708,7 +727,19 @@ const Mutation = {
   },
 
   _MedicalHistory: async (_, {args, recordId}, { user, res }) => {
+    const { conditions, noSelfConditions, noFamilyConditions } = args.input;
+    if (conditions.some(condition => condition.relationship ? noFamilyConditions : noSelfConditions)) {
+      throwGraphQLError(res).status(400).message('N/A cannot be combined with conditions in the same history.').throw();
+    }
     await anchor.MedicalHistory(recordId);
+    const history = await db.queryControlled(
+      `UPDATE "MedicalHistory"
+       SET "noSelfConditions" = CASE WHEN $2 THEN NULL WHEN $3 THEN TRUE WHEN $4 THEN NULL ELSE "noSelfConditions" END,
+           "noFamilyConditions" = CASE WHEN $5 THEN NULL WHEN $6 THEN TRUE WHEN $7 THEN NULL ELSE "noFamilyConditions" END
+       WHERE id = $1 RETURNING "noSelfConditions", "noFamilyConditions"`,
+      [recordId, conditions.some(condition => !condition.relationship), noSelfConditions === true, noSelfConditions === false,
+        conditions.some(condition => !!condition.relationship), noFamilyConditions === true, noFamilyConditions === false],
+    );
     await remove.MedicalCondition(recordId);
 
     const inserted = [];
@@ -737,6 +768,7 @@ const Mutation = {
     return {
       id: recordId,
       conditions: inserted,
+      ...history.rows[0],
       archived_at: null
     };
   },
@@ -874,6 +906,20 @@ const Mutation = {
 
   _DentalProcedureProfile: async (_, {args, recordId}, { user, res }) => {
 
+    for (const procedure of args.input.procedures) {
+      const { procedureDate, procedureMonth } = procedure;
+      if ((procedureDate && procedureMonth) || (!procedureDate && !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(procedureMonth ?? ''))) {
+        throwGraphQLError(res).status(400).message('Enter a full date or a valid month and year for each dental procedure.').throw();
+      }
+      if (procedureDate) {
+        const parsed = new Date(procedureDate);
+        const day = String(procedureDate).slice(0, 10);
+        if (!Number.isFinite(parsed.getTime()) ||
+            (typeof procedureDate === 'string' && parsed.toISOString().slice(0, 10) !== day)) {
+          throwGraphQLError(res).status(400).message('Enter a valid date for each dental procedure.').throw();
+        }
+      }
+    }
     await anchor.DentalProcedure(recordId);
     await remove.DentalProcedureRecord(recordId);
 
@@ -890,13 +936,14 @@ const Mutation = {
       try {
         const result = await db.queryControlled(
           `INSERT INTO "DentalProcedureRecord"
-            ("dentalProcedureId", "procedureTypeId", "procedureDate")
-           VALUES ($1, $2, $3)
+            ("dentalProcedureId", "procedureTypeId", "procedureDate", "procedureMonth")
+           VALUES ($1, $2, $3, $4)
            RETURNING *;`,
           [
             recordId,
             procedure.procedureTypeId,
-            procedure.procedureDate
+            procedure.procedureDate ?? null,
+            procedure.procedureMonth ?? null
             ]
           );
 

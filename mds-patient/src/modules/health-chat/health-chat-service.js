@@ -1,3 +1,4 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 /**
  * Health Chat Service - Patient Side
  *
@@ -249,6 +250,8 @@ export const closeTicket = async (chatId) => {
  * @returns {Promise<string>} The file ID (UUID)
  */
 export const uploadFile = async (file) => {
+  const sizeError = getFileSizeError(file);
+  if (sizeError) throw new Error(sizeError);
   const formData = new FormData();
   formData.append('file', file);
 
@@ -314,7 +317,7 @@ export const getFileUrl = (fileId) => {
 };
 
 /**
- * Extend the active session by 1 day
+ * Extend the active session by resetting the inactivity timer
  * @param {string} chatId - The ticket/chat ID
  */
 export const extendSession = async (chatId) => {

@@ -74,3 +74,19 @@ test('returning to the foreground replaces a disconnected socket and joins only 
   expect(hook.result.current.isConnected).toBe(true);
   hook.unmount();
 });
+
+test('delivers extension updates for the selected ticket only', async () => {
+  const socket = createSocketDouble();
+  (createSocketService as jest.Mock).mockReturnValue(socket.service);
+  const onSessionExtended = jest.fn();
+  const hook = renderHook(() => useHealthChatSocket({ ...options(), onSessionExtended }));
+  await act(async () => {});
+  const event = { chatId: 'first', expiresAt: '2026-12-06T01:00:00Z' };
+  await act(async () => {
+    socket.fire('healthchat:session-extended', { ...event, chatId: 'other' });
+    socket.fire('healthchat:session-extended', event);
+  });
+  expect(onSessionExtended).toHaveBeenCalledTimes(1);
+  expect(onSessionExtended).toHaveBeenCalledWith(event);
+  hook.unmount();
+});

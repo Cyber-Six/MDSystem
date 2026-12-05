@@ -49,7 +49,7 @@ async function graphql(session, endpoint, query, variables = {}) {
 
 async function login(page, url, email, password, evidence) {
   await page.goto(`${url}/auth/login`);
-  await page.getByRole('button', { name: 'Open login panel' }).click();
+  await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   const readOtp = await prepareOtp(email, process.env.E2E_TEST_OTP || '111111');
@@ -58,7 +58,7 @@ async function login(page, url, email, password, evidence) {
   const result = await signed;
   const body = await result.json();
   if (!result.ok() || body.ok !== true) throw new Error(`QA authentication failed (HTTP ${result.status()}, ${body.error || 'unknown'}).`);
-  const inputs = page.locator('input[inputmode="numeric"][maxlength="1"]');
+  const inputs = page.locator('input[inputmode="numeric"]');
   await expect(inputs).toHaveCount(6);
   const otp = await readOtp();
   expect(otp).toMatch(/^\d{6}$/);

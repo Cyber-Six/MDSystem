@@ -1,6 +1,7 @@
 import { personalInfoLimits } from '@mdsystem/core/validation/personal-info';
 import React from 'react';
-import { Input, Select } from './form-elements';
+import { Input, Select, StepSectionHeader } from './form-elements';
+import { Briefcase, Check, GraduationCap, PhoneCall } from 'lucide-react';
 import { searchStudentProgram } from '@core/services/emr-service';
 
 const PersonalInfoStep = ({ formData, onChange }) => {
@@ -86,10 +87,10 @@ const PersonalInfoStep = ({ formData, onChange }) => {
     <div className="space-y-4">
       {formData.profileType === 'Employee' ? (
       <div className="form-section rounded-xl">
-        <h3 className="text-xl font-heading font-semibold text-secondary-800 dark:text-white mb-5 pb-4 border-b border-neutral-200 dark:border-neutral-700">Employment Information</h3>
-        <Input maxLength={personalInfoLimits.department} label="Department" required placeholder="Enter department" value={formData.employeeDepartment || ''} onChange={(event) => onChange({ ...formData, employeeDepartment: event.target.value })} />
+        <StepSectionHeader icon={<Briefcase />} title="Employment Information" />
+        <Input maxLength={personalInfoLimits.department} label="Department" data-record-field="department" required placeholder="Enter department" value={formData.employeeDepartment || ''} onChange={(event) => onChange({ ...formData, employeeDepartment: event.target.value })} />
         <Select
-          label="Employment Category"
+          label="Employment Category" data-record-field="employmentCategory"
           required
           value={formData.employeeRole || ''}
           onChange={(event) => onChange({ ...formData, employeeRole: event.target.value, employeeCategoryOther: event.target.value === 'Other' ? formData.employeeCategoryOther || '' : '' })}
@@ -101,26 +102,17 @@ const PersonalInfoStep = ({ formData, onChange }) => {
             { value: 'Other', label: 'Other' },
           ]}
         />
-        {formData.employeeRole === 'Other' && <Input label="Specify Employment Category" required placeholder="Enter your employment category" value={formData.employeeCategoryOther || ''} onChange={(event) => onChange({ ...formData, employeeCategoryOther: event.target.value })} />}
-        <Input maxLength={personalInfoLimits.position} label="Position" placeholder="Enter position" value={formData.employeePosition || ''} onChange={(event) => onChange({ ...formData, employeePosition: event.target.value })} />
+        {formData.employeeRole === 'Other' && <Input label="Specify Employment Category" data-record-field="employmentCategoryOther" required placeholder="Enter your employment category" value={formData.employeeCategoryOther || ''} onChange={(event) => onChange({ ...formData, employeeCategoryOther: event.target.value })} />}
+        <Input maxLength={personalInfoLimits.position} label="Position" data-record-field="position" placeholder="Enter position" value={formData.employeePosition || ''} onChange={(event) => onChange({ ...formData, employeePosition: event.target.value })} />
       </div>
       ) : (
       <>
       {/* School Information Card */}
       <div className="form-section rounded-xl">
-        <div className="flex items-center gap-3 mb-6 pb-4 border-b border-neutral-200 dark:border-neutral-700">
-          <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-500/20 flex items-center justify-center">
-            <svg className="w-5 h-5 text-primary-600 dark:text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-            </svg>
-          </div>
-          <h3 className="text-xl font-heading font-semibold text-secondary-800 dark:text-white" style={{ margin: 0 }}>
-            School Information
-          </h3>
-        </div>
+        <StepSectionHeader icon={<GraduationCap />} title="School Information" />
 
-        <div className="mb-6">
-          <label className="block text-xs font-medium text-secondary-700 dark:text-primary-500 mb-1">
+        <div className="mb-3">
+          <label className="block text-xs font-medium text-secondary-700 dark:text-neutral-300 mb-1">
             Program <span className="text-error-500 ml-1">*</span>
           </label>
           <div ref={programWrapperRef} className="relative">
@@ -132,13 +124,13 @@ const PersonalInfoStep = ({ formData, onChange }) => {
                 dark:bg-neutral-800 dark:border-neutral-600 dark:text-white dark:placeholder:text-neutral-500
                 ${formData.programId ? 'bg-primary-50 dark:bg-primary-500/10 border-primary-300' : 'bg-white border-neutral-300'}`}
               placeholder="Type to search for your program..."
-              value={programInput}
+              data-record-field="programId" value={programInput}
               autoComplete="off"
               onFocus={() => setProgramFocused(true)}
               onChange={(e) => handleProgramInputChange(e.target.value)}
             />
             {formData.programId && (
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-primary-600 font-medium pointer-events-none">✓</span>
+              <Check aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary-700 dark:text-primary-400" />
             )}
             {programFocused && programInput.trim() && (
               <div className="absolute z-10 mt-1 w-full border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 shadow-md max-h-60 overflow-y-auto">
@@ -167,7 +159,7 @@ const PersonalInfoStep = ({ formData, onChange }) => {
         </div>
 
         <Select
-          label="Student Category"
+          label="Student Category" data-record-field="studentCategory"
           required
           options={[
             { value: 'Grade11', label: 'Grade 11' },
@@ -189,40 +181,30 @@ const PersonalInfoStep = ({ formData, onChange }) => {
 
       {/* Emergency Contact Card */}
       <div className="form-section rounded-xl">
-        <div className="flex items-center gap-2.5 mb-4 pb-3 border-b border-neutral-200 dark:border-neutral-700">
-          <div className="w-9 h-9 rounded-lg bg-error-100 dark:bg-error-500/20 flex items-center justify-center">
-            <svg className="w-5 h-5 text-error-600 dark:text-error-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
-          </div>
-          <h3 className="text-lg font-heading font-semibold text-secondary-800 dark:text-white" style={{ margin: 0 }}>
-            Emergency Contact
-          </h3>
-        </div>
+        <StepSectionHeader icon={<PhoneCall />} title="Emergency Contact" tone="red" />
 
         {/* Primary Emergency Contact */}
-        <div className="border border-neutral-200 dark:border-neutral-700 rounded-xl p-4 mb-3 bg-white dark:bg-neutral-800/50">
-          <h5 className="font-semibold text-secondary-700 dark:text-neutral-300 mb-2 text-xs uppercase tracking-wide">Primary Emergency Contact</h5>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+        <div className="mb-3 rounded-xl bg-neutral-100/60 p-3 dark:bg-neutral-800/60 sm:p-4">
+          <h5 className="m-0 mb-2 text-sm font-bold text-neutral-800 dark:text-neutral-100">Primary Emergency Contact</h5>
+          <div className="grid grid-cols-1 gap-x-3 md:grid-cols-3">
             <Input
-              label="Name"
+              label="Name" data-record-field="emergencyContact1Name"
               required
               placeholder="Contact Name"
               value={formData.emergencyContact1Name || ''}
               onChange={(e) => handleInputChange('emergencyContact1Name', e.target.value)}
             />
             <Input
-              label="Relationship"
+              label="Relationship" data-record-field="emergencyContact1Relationship"
               required
               placeholder="e.g., Mother, Father"
               value={formData.emergencyContact1Relationship || ''}
               onChange={(e) => handleInputChange('emergencyContact1Relationship', e.target.value)}
             />
             <Input
-              label="Contact Number"
+              label="Contact Number" data-record-field="emergencyContact1ContactNumber"
               required
               type="tel"
-              reserveErrorSpace
               placeholder="Contact Number"
               maxLength={personalInfoLimits.contactNumber}
               value={formData.emergencyContact1Number || ''}
@@ -230,7 +212,7 @@ const PersonalInfoStep = ({ formData, onChange }) => {
               error={phoneWarnings.ec1 ? 'Contact number cannot exceed 11 digits.' : undefined}
             />
           </div>
-          <div className="mt-2">
+          <div>
             <Input
               label="Address"
               placeholder="Contact's home address"
@@ -241,28 +223,27 @@ const PersonalInfoStep = ({ formData, onChange }) => {
         </div>
 
         {/* Secondary Emergency Contact */}
-        <div className="border border-neutral-200 dark:border-neutral-700 rounded-xl p-4 bg-white dark:bg-neutral-800/50">
-          <h5 className="font-semibold text-secondary-700 dark:text-neutral-300 mb-2 text-xs uppercase tracking-wide">Secondary Emergency Contact</h5>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+        <div className="rounded-xl bg-neutral-100/60 p-3 dark:bg-neutral-800/60 sm:p-4">
+          <h5 className="m-0 mb-2 text-sm font-bold text-neutral-800 dark:text-neutral-100">Secondary Emergency Contact</h5>
+          <div className="grid grid-cols-1 gap-x-3 md:grid-cols-3">
             <Input
-              label="Name"
+              label="Name" data-record-field="emergencyContact2Name"
               required
               placeholder="Contact Name"
               value={formData.emergencyContact2Name || ''}
               onChange={(e) => handleInputChange('emergencyContact2Name', e.target.value)}
             />
             <Input
-              label="Relationship"
+              label="Relationship" data-record-field="emergencyContact2Relationship"
               required
               placeholder="e.g., Sibling, Guardian"
               value={formData.emergencyContact2Relationship || ''}
               onChange={(e) => handleInputChange('emergencyContact2Relationship', e.target.value)}
             />
             <Input
-              label="Contact Number"
+              label="Contact Number" data-record-field="emergencyContact2ContactNumber"
               required
               type="tel"
-              reserveErrorSpace
               placeholder="Contact Number"
               maxLength={personalInfoLimits.contactNumber}
               value={formData.emergencyContact2Number || ''}
@@ -270,7 +251,7 @@ const PersonalInfoStep = ({ formData, onChange }) => {
               error={phoneWarnings.ec2 ? 'Contact number cannot exceed 11 digits.' : undefined}
             />
           </div>
-          <div className="mt-2">
+          <div>
             <Input
               label="Address"
               placeholder="Contact's home address"

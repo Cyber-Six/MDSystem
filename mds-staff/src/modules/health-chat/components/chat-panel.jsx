@@ -186,7 +186,7 @@ const ChatPanel = ({ emitTyping }) => {
 
   // Mirror the same status checks as chat-header.jsx — selectedTicket.status is the reliable source
   // Also treat as expired if expiresAt has already passed (DB job may not have flipped status yet)
-  const isEffectivelyExpired = selectedTicket?.expiresAt && new Date(selectedTicket.expiresAt) < new Date();
+  const isEffectivelyExpired = selectedTicket?.status === 'Ongoing' && Date.parse(selectedTicket.expiresAt) <= Date.now();
   const isExpired  = selectedTicket?.status === 'Expired' || !!isEffectivelyExpired;
   const isClosed   = selectedTicket?.status === 'Closed';
   const isArchived = isExpired || isClosed;
@@ -363,7 +363,7 @@ const ChatPanel = ({ emitTyping }) => {
 
       {/* Expiry warning */}
       <ExpiryWarningBanner
-        expiresAt={selectedTicket?.expiresAt}
+        expiresAt={!isViewOnly && selectedTicket?.status === 'Ongoing' ? selectedTicket.expiresAt : null}
         isExtending={isExtendingSession}
         onExtend={() => activeTicketId && extendSessionChat(activeTicketId)}
       />

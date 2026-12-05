@@ -1,3 +1,4 @@
+import { opensRecordSectionsByDefault } from '../../record-form-breakpoint';
 import VisualAcuityFields from '../../visual-acuity-fields';
 import RecordDisclosure from '../../record-disclosure';
 import AllergyOptionGroup from '../../allergy-option-group';
@@ -73,7 +74,7 @@ const MedicalBackgroundForm = ({
   onClearFieldError = () => {},
   onCatalogItemSelected = () => {},
 }) => {
-  const [activeAccordion, setActiveAccordion] = useState('immunizations');
+  const [activeAccordion, setActiveAccordion] = useState(() => opensRecordSectionsByDefault() ? 'immunizations' : null);
 
   // ── Allergen Others ──
   const allergenOthers = useCatalogSearch({
@@ -545,7 +546,7 @@ const MedicalBackgroundForm = ({
                         <RecordDisclosure open={data.hospitalizationConditions?.[condition.id]}>
                           <div className="ml-6 grid grid-cols-2 gap-2">
                             <Input
-                              label="Admission Date:"
+                              label="Admission Date:" required
                               type="date"
                               data-missing-record-detail={data.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
                                 value={data.hospitalizationDates?.[condition.id]?.admissionDate || ''}
@@ -576,7 +577,7 @@ const MedicalBackgroundForm = ({
                       <RecordDisclosure open={data.hospitalizationConditions?.[condition.id]}>
                         <div className="ml-6 grid grid-cols-2 gap-2">
                           <Input
-                            label="Admission Date:"
+                            label="Admission Date:" required
                             type="date"
                             data-missing-record-detail={data.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
                                 value={data.hospitalizationDates?.[condition.id]?.admissionDate || ''}
@@ -652,7 +653,7 @@ const MedicalBackgroundForm = ({
               </div>
               <div>
                 <Textarea
-                  label="Additional Notes (optional):"
+                  label="Additional Notes"
                   placeholder="Any additional details about the hospitalization..."
                   value={data.hospitalizationNotes || ''}
                   onChange={(e) => handleChange('hospitalizationNotes', e.target.value)}
@@ -726,7 +727,7 @@ const MedicalBackgroundForm = ({
                         <RecordDisclosure open={data.operationConditions?.[procedure.id]}>
                           <div className="ml-6">
                             <Input
-                              label="Date of Operation:"
+                              label="Date of Operation:" required
                               type="date"
                               data-missing-record-detail={data.operationDates?.[procedure.id] ? undefined : 'operation'}
                                 value={data.operationDates?.[procedure.id] || ''}
@@ -751,7 +752,7 @@ const MedicalBackgroundForm = ({
                       <RecordDisclosure open={data.operationConditions?.[procedure.id]}>
                         <div className="ml-6">
                           <Input
-                            label="Date of Operation:"
+                            label="Date of Operation:" required
                             type="date"
                             data-missing-record-detail={data.operationDates?.[procedure.id] ? undefined : 'operation'}
                                 value={data.operationDates?.[procedure.id] || ''}
@@ -821,7 +822,7 @@ const MedicalBackgroundForm = ({
               </div>
               <div>
                 <Textarea
-                  label="Additional Notes (optional):"
+                  label="Additional Notes"
                   placeholder="Any additional details about the operation..."
                   value={data.operationNotes || ''}
                   onChange={(e) => handleChange('operationNotes', e.target.value)}
@@ -971,7 +972,7 @@ const MedicalBackgroundForm = ({
               </div>
               <div>
                 <Textarea
-                  label="Additional notes (optional):"
+                  label="Additional notes"
                   placeholder="Any other medications or details..."
                   value={data.medicationNotes || ''}
                   onChange={(e) => handleChange('medicationNotes', e.target.value)}

@@ -16,6 +16,7 @@ const RoleTemplates = () => {
   const [hasChanges, setHasChanges] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newRoleName, setNewRoleName] = useState('');
+  const [addError, setAddError] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -32,7 +33,7 @@ const RoleTemplates = () => {
       const merged = [...DEFAULT_ROLE_TEMPLATES.filter(t => t.locked)];
       for (const t of apiTemplates) {
         // Skip if it matches a locked default
-        if (merged.find(m => m.id === t.id)) continue;
+        if (merged.some(m => m.id === t.id || (m.locked && m.name === t.label))) continue;
         const defaultMatch = DEFAULT_ROLE_TEMPLATES.find(d => d.label === t.label || d.id === t.id);
         merged.push({
           id: t.id,
@@ -152,24 +153,29 @@ const RoleTemplates = () => {
   };
 
   // ── Add Role ──
-  const handleAddRole = async () => {
-    if (!newRoleName.trim()) return;
-    const id = newRoleName.trim().toLowerCase().replace(/\s+/g, '-');
-    if (roles.find((r) => r.id === id)) return;
+  const handleAddRole = async (event) => {
+    event.preventDefault();
+    const name = newRoleName.trim();
+    if (!name || isSaving) return;
+    if (roles.some(role => role.name === name)) {
+      setAddError('A role with this name already exists.');
+      return;
+    }
     const usedColors = roles.map((r) => r.color);
     const color = ROLE_COLORS.find((c) => !usedColors.includes(c)) || ROLE_COLORS[roles.length % ROLE_COLORS.length];
     const perms = normalizePermissions(allModules(false));
+    setAddError(null);
     setIsSaving(true);
     try {
-      const created = await createTemplate(newRoleName.trim(), perms);
+      const created = await createTemplate(name, perms);
       const newRole = {
-        id: created?.id || id,
-        name: newRoleName.trim(),
+        id: created.id,
+        name: created.label,
         description: 'Custom role — configure permissions below',
         color,
         locked: false,
-        permissions: normalizePermissions(created?.permissions || perms),
-        _backendId: created?.id || null,
+        permissions: normalizePermissions(created.permissions),
+        _backendId: created.id,
       };
       setRoles((prev) => [...prev, newRole]);
       setSelectedRoleId(newRole.id);
@@ -177,8 +183,10 @@ const RoleTemplates = () => {
       setShowAddForm(false);
       setNewRoleName('');
       setHasChanges(false);
+      setEditingName(false);
+      setWorkingName('');
     } catch (err) {
-      console.error('Failed to create template:', err.message);
+      setAddError(err.message || 'Failed to create role.');
     } finally {
       setIsSaving(false);
     }
@@ -272,36 +280,49 @@ const RoleTemplates = () => {
 
         {/* Add Role */}
         {showAddForm ? (
-          <div className="mt-2 space-y-1.5">
+          <form onSubmit={handleAddRole} className="mt-2 space-y-1.5">
+            <label htmlFor="new-role-name" className="block text-xs font-medium text-secondary-600 dark:text-neutral-400">
+              Role name
+            </label>
             <input
+              id="new-role-name"
               type="text"
               value={newRoleName}
-              onChange={(e) => setNewRoleName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleAddRole()}
+              readOnly={isSaving}
+              onChange={(e) => { setNewRoleName(e.target.value); setAddError(null); }}
+              aria-describedby={addError ? 'new-role-error' : undefined}
               placeholder="Role name..."
               autoFocus
               className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-600 rounded-lg text-secondary-800 dark:text-white placeholder-neutral-400 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none"
             />
             <div className="flex gap-1">
               <button
-                onClick={handleAddRole}
-                disabled={!newRoleName.trim()}
+                type="submit"
+                disabled={isSaving || !newRoleName.trim()}
                 className="flex-1 px-2 py-1 text-[10px] font-medium bg-primary-500 text-white rounded-md hover:bg-primary-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
-                Add
+                {isSaving ? 'Adding…' : 'Add'}
               </button>
               <button
-                onClick={() => { setShowAddForm(false); setNewRoleName(''); }}
+                type="button"
+                disabled={isSaving}
+                onClick={() => { setShowAddForm(false); setNewRoleName(''); setAddError(null); }}
                 className="px-2 py-1 text-[10px] font-medium text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300 transition-colors"
               >
                 Cancel
               </button>
             </div>
-          </div>
+            {addError && (
+              <p id="new-role-error" role="alert" className="break-words text-xs text-error-700 dark:text-error-400">
+                {addError}
+              </p>
+            )}
+          </form>
         ) : (
           <button
             onClick={() => setShowAddForm(true)}
-            className="w-full mt-2 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-secondary-500 dark:text-neutral-400 border border-dashed border-neutral-300 dark:border-neutral-600 rounded-lg hover:border-primary-400 hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
+            disabled={isLoading || isSaving}
+            className="w-full mt-2 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-secondary-500 dark:text-neutral-400 border border-dashed border-neutral-300 dark:border-neutral-600 rounded-lg hover:border-primary-400 hover:text-primary-600 dark:hover:text-primary-400 disabled:opacity-40 transition-colors"
           >
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -384,7 +405,7 @@ const RoleTemplates = () => {
 
           {/* Save feedback banner */}
           {saveFeedback && (
-            <div className={`flex items-center gap-2 px-3 py-2 mt-2 rounded-lg text-xs font-medium ${
+            <div role={saveFeedback.type === 'success' ? 'status' : 'alert'} className={`flex items-center gap-2 px-3 py-2 mt-2 rounded-lg text-xs font-medium ${
               saveFeedback.type === 'success'
                 ? 'bg-success-50 dark:bg-success-900/20 text-success-700 dark:text-success-400 border border-success-200 dark:border-success-800'
                 : 'bg-error-50 dark:bg-error-900/20 text-error-700 dark:text-error-400 border border-error-200 dark:border-error-800'

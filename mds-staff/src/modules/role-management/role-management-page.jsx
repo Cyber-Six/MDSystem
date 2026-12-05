@@ -48,7 +48,7 @@ const isIn = (list) => (value) => list.some((item) => item.key === value);
  * Visually quieter than the module tabs in the page header, so the two levels don't compete.
  */
 const SubTabs = ({ tabs, activeKey, onChange, label, idPrefix, tutorial }) => (
-  <div {...tutorial} role="group" aria-label={label} className="flex gap-5 overflow-x-auto px-5 border-b border-neutral-200 dark:border-neutral-700">
+  <div {...tutorial} role="group" aria-label={label} className="flex gap-5 overflow-x-auto overflow-y-hidden px-5 border-b border-neutral-200 dark:border-neutral-700">
     {tabs.map((tab) => {
       const active = tab.key === activeKey;
       return (
@@ -58,7 +58,7 @@ const SubTabs = ({ tabs, activeKey, onChange, label, idPrefix, tutorial }) => (
           type="button"
           aria-pressed={active}
           onClick={() => onChange(tab.key)}
-          className={`-mb-px whitespace-nowrap border-b-2 py-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:text-primary-600 ${
+          className={`whitespace-nowrap border-b-2 py-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:text-primary-600 ${
             active
               ? 'border-primary-500 font-bold text-primary-700 dark:text-primary-400'
               : 'border-transparent font-medium text-secondary-500 hover:text-secondary-700 dark:text-neutral-400 dark:hover:text-neutral-200'
@@ -130,7 +130,7 @@ const RoleManagementPage = () => {
         {activeModule === 'users' && (
           <>
             <SubTabs tabs={USER_TABS} activeKey={activeUserTab} onChange={setActiveUserTab} label="User management sections" idPrefix="user-management-tab" />
-            <div data-tutorial-view="management-users" className="p-5">
+            <div data-tutorial-view="management-users" className="p-3 sm:p-4">
               <UserManagement tab={activeUserTab} />
             </div>
           </>

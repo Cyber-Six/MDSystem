@@ -459,7 +459,7 @@ async function loginForUpdate(page, state) {
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   state.headers = {};
   try {
-  await page.getByRole('button', { name: 'Open login panel' }).click();
+  await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   const readOtp = await prepareOtp(email, process.env.E2E_TEST_OTP || '111111');
@@ -474,7 +474,7 @@ async function loginForUpdate(page, state) {
     }
     throw new Error(`Patient sign-in rejected (HTTP ${loginResponse.status()}${loginBody.error ? `, ${loginBody.error}` : ''}). Check the configured QA account credentials.`);
   }
-  const inputs = page.locator('input[inputmode="numeric"][maxlength="1"]');
+  const inputs = page.locator('input[inputmode="numeric"]');
   await expect(inputs).toHaveCount(6);
   const otp = await readOtp();
   expect(otp).toMatch(/^\d{6}$/);

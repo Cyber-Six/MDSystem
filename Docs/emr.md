@@ -51,9 +51,11 @@ and resolvers for the current contract.
    scope, and editable status, then call the shared mutation wrapper and anchors.
    Each anchor inserts only `id`. Readback selects the anchor ID and ticket
    metadata explicitly. Child rows store conditions/relationships and
-   vaccine IDs/dates/doses. `submitUpdateTicket` executes last. GraphQL can continue
-   after a nullable mutation field fails, so a failed anchor can also produce the
-   subsequent required-record error. Completeness validation remains mandatory.
+   vaccine IDs/dates/doses. After every section succeeds, web sends
+   `submitUpdateTicket` in a separate request. GraphQL can continue after a
+   nullable mutation field fails, so submitting in the section batch could
+   submit stale revision data after an earlier write failed. Completeness
+   validation remains mandatory.
 
 MedicalHistory and Immunization no longer store profile-level notes. Current
 web/mobile submissions, prefill, staff review, and history readback omit them.

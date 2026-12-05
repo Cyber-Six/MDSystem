@@ -55,6 +55,10 @@ test('patient requests medicine, staff dispenses it, and stock and status persis
       await expectStock(staff, 3);
       await patient.reload();
       await expect(patientRequest.getByText('Completed', { exact: true })).toBeVisible();
+      await expect(patientRequest.getByText('E2E Medicine (2 dispensed)', { exact: true })).toBeVisible();
+      await staff.getByRole('button', { name: /^Dispense Queue/ }).click();
+      await staff.getByRole('button', { name: 'Arlegui', exact: true }).click();
+      await expect(staffRequest.getByText('2 dispensed', { exact: true })).toBeVisible();
     });
   } finally {
     await staff.close();

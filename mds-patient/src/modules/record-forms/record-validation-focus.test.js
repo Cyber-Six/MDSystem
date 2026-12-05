@@ -1,0 +1,34 @@
+import { recordValidationTarget, revealRecordValidationError } from './record-validation-focus';
+
+test('opens the hospital section before focusing a missing admission date', () => {
+  const root = document.body.appendChild(document.createElement('div'));
+  root.innerHTML = '<button data-record-accordion="hospitalizations" aria-expanded="false">Hospitalizations</button>'
+    + '<section inert><input type="date" data-missing-record-detail="hospitalization"></section>';
+  const toggle = root.querySelector('button');
+  const input = root.querySelector('input');
+  toggle.addEventListener('click', () => {
+    toggle.setAttribute('aria-expanded', 'true');
+    root.querySelector('section').removeAttribute('inert');
+  });
+
+  const frames = [];
+  const scheduler = jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+  try {
+    revealRecordValidationError({ current: root }, { message: 'Admission date is required.' });
+    while (frames.length) frames.shift()();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(input);
+    expect(input.classList.contains('record-validation-target')).toBe(true);
+  } finally {
+    scheduler.mockRestore();
+    root.remove();
+  }
+});
+
+test.each([
+  ['Please upload a photo of your lower teeth.', 'lowerTeethPhoto'],
+  ['Enter the month and year for each selected dental procedure.', 'dentalProcedureDate'],
+  ['Review the complete record and confirm it before submitting.', 'verified'],
+])('maps %s to %s', (message, field) => {
+  expect(recordValidationTarget({ message })).toBe(field);
+});

@@ -156,3 +156,32 @@ describe('patient record service fetchers', () => {
     await expect(service.fetchPatientRecordForReview('p')).rejects.toThrow('Missing record column');
   });
 });
+
+it('preserves emergency contact addresses when staff edit only a name', async () => {
+  axiosRequest.post.mockResolvedValue({ data: { data: {} } });
+  const result = await service.submitStaffEdits('synthetic', { emergencyContact: { 'first.contactName': 'New name' } }, {
+    emergencyContact: {
+      firstContact: { contactName: 'Old name', relationship: 'Parent', contactNumber: '09000000001', address: 'Synthetic address 1' },
+      secondContact: { contactName: 'Other name', relationship: 'Sibling', contactNumber: '09000000002', address: 'Synthetic address 2' },
+    },
+  });
+  expect(result.success).toBe(true);
+  expect(axiosRequest.post.mock.lastCall[1].variables.input).toMatchObject({
+    firstContact: { contactName: 'New name', address: 'Synthetic address 1' },
+    secondContact: { address: 'Synthetic address 2' },
+  });
+});
+
+it('resolves an edited student program label to its GraphQL catalog ID', async () => {
+  axiosRequest.post.mockResolvedValueOnce({ data: { data: { searchStudentProgram: [{ id: '9', label: 'QA Program' }] } } })
+    .mockResolvedValueOnce({ data: { data: { updateStudentProfile: { id: '12' } } } });
+  await service.staffUpdateStudentProfile('synthetic', { program: 'QA Program', year: 'Junior' });
+  expect(axiosRequest.post.mock.lastCall[1].variables.input).toEqual({ programId: '9', year: 'Junior' });
+});
+
+it('does not send an unknown student program label to the profile mutation', async () => {
+  axiosRequest.post.mockClear();
+  axiosRequest.post.mockResolvedValueOnce({ data: { data: { searchStudentProgram: [] } } });
+  await expect(service.staffUpdateStudentProfile('synthetic', { program: 'Unknown' })).rejects.toThrow('Select an existing school program');
+  expect(axiosRequest.post).toHaveBeenCalledTimes(1);
+});

@@ -34,6 +34,7 @@ test('deployed root query exposes cursor arguments used by patient and staff cli
 
   expect(queryFields.getTicketMessages.args.map(({ name }) => name)).toContain('before');
   expect(queryFields.getMessages.args.map(({ name }) => name)).toContain('before');
+  expect(schema.getType('ChatParticipant').getFields().identifier.type.toString()).toBe('String');
   expect(schema.getType('SendMessageInput').getFields().clientRequestId).toBeDefined();
   const operations = parse(`
     query PatientHistory($chatId: ID!, $before: String) {

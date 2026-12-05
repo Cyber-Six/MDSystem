@@ -1,3 +1,4 @@
+import { displayableAcuityNote, readVisionGrades } from '../../../search-patient/visual-acuity';
 import React from 'react';
 import SectionWrapper, { DataRow, EditableField, formatReviewDate, hasReviewValue, ReviewChip, ReviewGroup, ReviewNote } from './SectionWrapper';
 
@@ -17,17 +18,6 @@ const groupedNotes = (items, sharedNote, getName) => {
     groups.set(key, group);
   });
   return [...groups.values()];
-};
-
-const visualDetailsFromNotes = (notes) => {
-  const prefix = 'VA_META::';
-  if (typeof notes !== 'string' || !notes.startsWith(prefix)) return null;
-  try {
-    const details = JSON.parse(notes.slice(prefix.length));
-    return details?.version === 2 ? details : null;
-  } catch {
-    return null;
-  }
 };
 
 /**
@@ -94,7 +84,7 @@ const MedicalBackgroundSection = ({
     lifestyle?.numberOfCigarettesPerDay, lifestyle?.yearsSmoked, lifestyle?.frequencyOfAlcoholConsumption,
     lifestyle?.vapeType, lifestyle?.vapeFrequency].some(hasReviewValue);
   const acuity = visualAcuityProfile?.acuity;
-  const visualDetails = visualDetailsFromNotes(acuity?.notes);
+  const { details: visualDetails, rows: visionGrades } = readVisionGrades(acuity, visualAcuityProfile?.notes);
   const acuityType = getCatalogName(catalogs.visualAcuityCatalog, acuity?.acuityId);
   const showAcuity = [acuityType, acuity?.left_eye, acuity?.right_eye, acuity?.recorded_at, acuity?.notes, visualAcuityProfile?.notes].some(hasReviewValue);
   const showVitals = [...vitalKeys, 'notes', 'created_at'].some((key) => hasReviewValue(vitalSigns?.[key]));
@@ -251,7 +241,7 @@ const MedicalBackgroundSection = ({
               <>
                 <DataRow label="Eyeglasses" value={visualDetails.eyeglasses} />
                 <DataRow label="Contact Lenses" value={visualDetails.contactLenses} />
-                <div className="grid grid-cols-1 gap-2 py-2 sm:grid-cols-2" aria-label="Vision grades by eye">
+                <div className="grid grid-cols-1 gap-2 py-2 sm:grid-cols-2" role="group" aria-label="Vision grades by eye">
                   <div className="rounded-lg border border-secondary-200 bg-secondary-50/70 px-3 py-2 dark:border-neutral-700 dark:bg-neutral-800/60">
                     <div className="flex items-center justify-between gap-2 border-b border-secondary-200 pb-2 dark:border-neutral-700"><div className="text-xs font-semibold text-secondary-700 dark:text-neutral-200">Left Eye</div><span className="rounded-full bg-secondary-200 px-2 py-0.5 text-[10px] font-bold tracking-wide text-secondary-700 dark:bg-neutral-700 dark:text-neutral-200">OS</span></div>
                     <div className="grid grid-cols-1 gap-2 pt-2">
@@ -269,6 +259,9 @@ const MedicalBackgroundSection = ({
                 </div>
               </>
             )}
+            {!visualDetails && !isEditing && visionGrades.map(({ label, value }) => (
+              <DataRow key={label} label={label} value={value} />
+            ))}
             {isEditing && <DataRow label="Vision Assessment" value={acuityType} />}
             {isEditing && <EditableField
               label="Left Eye (OS)"
@@ -286,15 +279,15 @@ const MedicalBackgroundSection = ({
             />}
             {!visualDetails && <EditableField
               label="Notes"
-              value={getVal('acuityNotes', visualAcuityProfile?.acuity?.notes ?? '')}
-              originalValue={getOriginal('acuityNotes', visualAcuityProfile?.acuity?.notes ?? '')}
+              value={displayableAcuityNote(getVal('acuityNotes', acuity?.notes ?? ''))}
+              originalValue={displayableAcuityNote(getOriginal('acuityNotes', acuity?.notes ?? ''))}
               isEditing={isEditing}
               onChange={(v) => onFieldChange?.('acuityNotes', v)}
               type="textarea"
             />}
           </dl>
         )}
-        <ReviewNote label="Visual Acuity Notes" value={visualDetails?.patientNote ?? visualAcuityProfile?.notes} />
+        <ReviewNote label="Visual Acuity Notes" value={displayableAcuityNote(visualDetails?.patientNote ?? visualAcuityProfile?.notes)} />
       </ReviewGroup>
 
       {/* ── Vital Signs (Height / Weight) ── */}

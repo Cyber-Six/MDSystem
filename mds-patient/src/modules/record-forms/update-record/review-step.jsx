@@ -1,5 +1,6 @@
 import { getUpdateVisionFields } from './update-vision';
 import React, { useEffect } from 'react';
+import { formatProcedureDateInput, getProcedureDateInput } from '../dental-procedure-date';
 import { InitialReviewVisionGrades, ReviewVisionGrades, ReviewSectionHeader, ReviewDataRow, ReviewNote, resolveCatalogLabel, formatReviewDate } from '../initial-record/review-components';
 
 const ReviewGroup = ({ title, children }) => (
@@ -97,7 +98,11 @@ const ReviewStep = ({ formData, onEdit, steps = [], recordType, revisionNotes = 
     'Dysmenorrhea': formData.sex === 'Female' ? formData.dysmenorrhea : undefined,
   };
   const appliances = (formData.oralAppliances || []).map((item, index) => `Appliance ${index + 1}: ${getCatalogName('oralAppliances', item.tagId)}; location: ${item.arch || 'Not provided'}`);
-  const procedures = (formData.dentalProcedures || []).map((item) => `${getCatalogName('dentalProcedures', item.procedureTypeId)}${item.procedureDate ? ' (' + formatReviewDate(item.procedureDate) + ')' : ''}`);
+  const procedures = (formData.dentalProcedures || []).map(item => {
+    const name = getCatalogName('dentalProcedures', item.procedureTypeId);
+    const date = formatProcedureDateInput(item.dateInput || getProcedureDateInput(item));
+    return date ? `${name} (${date})` : name;
+  });
   const activeSelections = [
     ...Object.entries(formData.selfConditions || {}).filter(([, selected]) => selected).map(([id]) => ['medicalConditions', id]),
     ...Object.entries(formData.familyConditions || {}).filter(([, value]) => value?.checked).map(([id]) => ['medicalConditions', id]),
@@ -194,7 +199,7 @@ const ReviewStep = ({ formData, onEdit, steps = [], recordType, revisionNotes = 
           </ReviewGroup>
         </div>
       </section>}
-      <div className="form-section"><p>Review each section and edit any details that need correction before submitting.</p></div>
+      <p className="m-0 text-sm text-secondary-600 dark:text-neutral-300">Review each section and edit any details that need correction before submitting.</p>
       {formData.profileType === 'Student' && !isRevision && <div>
         <label className={`flex items-start gap-3 rounded-lg border p-4 text-sm text-secondary-800 dark:text-neutral-100 ${reviewConfirmationError ? 'border-red-500 bg-red-50 dark:bg-red-500/10' : 'border-primary-300 bg-primary-50 dark:border-primary-500/50 dark:bg-primary-500/10'}`}>
           <input
@@ -204,7 +209,7 @@ const ReviewStep = ({ formData, onEdit, steps = [], recordType, revisionNotes = 
             aria-invalid={reviewConfirmationError}
             aria-describedby={reviewConfirmationError ? 'update-review-confirmation-error' : undefined}
             className="mt-0.5 h-4 w-4 accent-primary-500"
-            checked={isReviewConfirmed}
+            data-record-field="verified" checked={isReviewConfirmed}
             onChange={(event) => onReviewConfirmedChange(event.target.checked)}
           />
           <span><strong>Review required:</strong> I have reviewed my complete update and confirm the information is accurate before submitting.</span>

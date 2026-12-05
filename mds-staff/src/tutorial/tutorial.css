@@ -106,6 +106,10 @@
   font-weight: 700;
 }
 
+.staff-tutorial__skip-all {
+  flex-basis: 100%;
+}
+
 @keyframes staff-tutorial-fade {
   from { opacity: 0; }
   to { opacity: 1; }

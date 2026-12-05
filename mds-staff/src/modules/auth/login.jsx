@@ -1,3 +1,4 @@
+import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { axiosRequest, TokenStorage } from '../../packages-core-adapter.js';
@@ -30,79 +31,6 @@ const ErrorBanner = ({ message }) =>
   ) : null;
 
 // ── 6-box OTP input ───────────────────────────────────────────────────────────
-const OtpInput = ({ value, onChange, disabled }) => {
-  const inputsRef = useRef([]);
-  const digits = value.padEnd(6, ' ').split('').slice(0, 6);
-
-  const handleChange = (i, e) => {
-    const val = e.target.value.replace(/\D/g, '').slice(-1);
-    const next = [...digits];
-    next[i] = val;
-    onChange(next.join('').replace(/ /g, ''));
-    if (val && i < 5) inputsRef.current[i + 1]?.focus();
-  };
-
-  const handleKeyDown = (i, e) => {
-    if (e.key === 'Backspace') {
-      e.preventDefault();
-      if (digits[i]) {
-        // Current field has value, delete it and move to previous
-        const next = [...digits];
-        next[i] = '';
-        onChange(next.join('').replace(/ /g, ''));
-        if (i > 0) inputsRef.current[i - 1]?.focus();
-      } else if (i > 0) {
-        // Current field is empty, delete previous and move to previous
-        const next = [...digits];
-        next[i - 1] = '';
-        onChange(next.join('').replace(/ /g, ''));
-        inputsRef.current[i - 1]?.focus();
-      }
-    }
-    if (e.key === 'ArrowLeft' && i > 0) {
-      inputsRef.current[i - 1]?.focus();
-    }
-    if (e.key === 'ArrowRight' && i < 5) {
-      inputsRef.current[i + 1]?.focus();
-    }
-  };
-
-  const handlePaste = (e) => {
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-    if (pasted) {
-      onChange(pasted);
-      inputsRef.current[Math.min(pasted.length, 5)]?.focus();
-    }
-    e.preventDefault();
-  };
-
-  return (
-    <div className="flex items-center w-full" style={{ justifyContent: 'space-between' }} onPaste={handlePaste}>
-      {digits.map((d, i) => (
-        <input
-          key={i}
-          ref={(el) => (inputsRef.current[i] = el)}
-          type="text"
-          inputMode="numeric"
-          maxLength={1}
-          value={d.trim()}
-          onChange={(e) => handleChange(i, e)}
-          onKeyDown={(e) => handleKeyDown(i, e)}
-          disabled={disabled}
-          autoFocus={i === 0}
-          className={`w-12 h-14 text-center text-lg font-semibold font-mono
-            bg-neutral-50 text-secondary-900
-            border rounded-lg
-            focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
-            transition-all duration-150 disabled:opacity-50
-            ${d.trim() ? 'border-primary-400' : 'border-neutral-300'}`}
-        />
-      ))}
-    </div>
-  );
-};
-
-// ── Step header (icon + title + subtitle) ─────────────────────────────────────
 const StepHeader = ({ icon, title, subtitle, className = '' }) => (
   <div className={`flex flex-col items-center text-center ${className}`} style={{ gap: '10px', marginBottom: '18px' }}>
     <div className="w-16 h-16 rounded-xl bg-primary-100 flex items-center justify-center">
@@ -503,7 +431,7 @@ const Login = ({ onVerificationViewChange }) => {
             <label className="block text-xs font-medium text-secondary-600" style={{ margin: 0, textAlign: 'left' }}>
               Authenticator code
             </label>
-            <OtpInput value={totpCode} onChange={setTotpCode} disabled={isLoading} />
+            <VerificationCodeInput autoFocus value={totpCode} onChange={setTotpCode} disabled={isLoading} />
           </div>
 
           <PrimaryBtn loading={isLoading} loadingLabel="Verifying…" label="Verify code"
@@ -544,7 +472,7 @@ const Login = ({ onVerificationViewChange }) => {
             <label className="block text-xs font-medium text-secondary-600" style={{ margin: 0, textAlign: 'left' }}>
               Verification code
             </label>
-            <OtpInput value={twoFactorCode} onChange={setTwoFactorCode} disabled={isLoading} />
+            <VerificationCodeInput autoFocus value={twoFactorCode} onChange={setTwoFactorCode} disabled={isLoading} />
           </div>
 
           <PrimaryBtn loading={isLoading} loadingLabel="Verifying…" label="Verify code" className="py-2.5" />

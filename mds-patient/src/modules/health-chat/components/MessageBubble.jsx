@@ -59,10 +59,10 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
       {/* Avatar — staff only, hidden on patient side entirely */}
       {!isPatient && (
         <div
-          className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center bg-primary-500/15 border-[1.5px] border-primary-500/30"
+          className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center bg-blue-500"
           style={!isLastInGroup ? { visibility: 'hidden' } : undefined}
         >
-          <Stethoscope className="w-3.5 h-3.5 text-primary-500" />
+          <Stethoscope className="w-3.5 h-3.5 text-white" />
         </div>
       )}
 
@@ -72,23 +72,21 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
       >
         {/* Sender label — only on first bubble of a staff group */}
         {!isPatient && isFirstInGroup && (
-          <span className="text-[10px] font-medium mb-1 px-1 text-neutral-400 dark:text-neutral-500">
+          <span className="text-[10px] font-semibold mb-1 px-1 text-neutral-500 dark:text-neutral-400">
             {getStaffDisplayName(message.sender)}
           </span>
         )}
 
         {/* Bubble — corner radius adapts to position in group */}
         {isPatient ? (
-          // Patient bubble - keeps brand gradient (works in both modes)
+          // Patient bubble - solid brand yellow (works in both modes)
           <div
-            className="px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words text-secondary-900"
+            className="px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words bg-primary-500 text-neutral-800"
             style={{
-              background: 'linear-gradient(135deg, #f4c430 0%, #DDB322 100%)',
               borderRadius: isFirstInGroup && isLastInGroup ? '18px 18px 4px 18px'
                           : isFirstInGroup                  ? '18px 18px 18px 18px'
                           : isLastInGroup                   ? '18px 18px 4px 18px'
-                          :                                   '18px 18px 18px 18px',
-              boxShadow: '0 2px 8px rgba(244,196,48,0.25)'
+                          :                                   '18px 18px 18px 18px'
             }}
           >
             {message.text}
@@ -96,7 +94,7 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
         ) : (
           // Staff bubble - needs dark mode
           <div
-            className="px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words bg-white dark:bg-neutral-800 text-secondary-800 dark:text-neutral-100 border-[1.5px] border-neutral-200 dark:border-neutral-700 shadow-sm"
+            className="px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 border border-solid border-neutral-200 dark:border-neutral-700 shadow-sm"
             style={{
               borderRadius: isFirstInGroup && isLastInGroup ? '18px 18px 18px 4px'
                           : isFirstInGroup                  ? '18px 18px 18px 18px'
@@ -147,10 +145,10 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
         {/* Avatar — staff only */}
         {!isPatient && (
           <div
-            className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center bg-primary-500/15 border-[1.5px] border-primary-500/30"
+            className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center bg-blue-500"
             style={!isLastInGroup ? { visibility: 'hidden' } : undefined}
           >
-            <Stethoscope className="w-3.5 h-3.5 text-primary-500" />
+            <Stethoscope className="w-3.5 h-3.5 text-white" />
           </div>
         )}
 
@@ -158,7 +156,7 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
           className={`flex flex-col min-w-0 max-w-[90%] sm:max-w-[82%] lg:max-w-[76%] ${isPatient ? 'items-end' : 'items-start'}`}
         >
           {!isPatient && isFirstInGroup && (
-            <span className="text-[10px] font-medium mb-1 px-1 text-neutral-400 dark:text-neutral-500">
+            <span className="text-[10px] font-semibold mb-1 px-1 text-neutral-500 dark:text-neutral-400">
               {senderName || 'Medical Staff'}
             </span>
           )}
@@ -176,12 +174,8 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
           ) : isPatient ? (
             // Patient file container
             <div
-              className="rounded-2xl overflow-hidden"
-              style={{
-                background: 'linear-gradient(135deg, #f4c430 0%, #DDB322 100%)',
-                borderBottomRightRadius: '4px',
-                boxShadow: '0 2px 8px rgba(244,196,48,0.25)'
-              }}
+              className="rounded-2xl overflow-hidden bg-primary-500"
+              style={{ borderBottomRightRadius: '4px' }}
             >
               {isImage && (
                 <button onClick={() => setLightboxOpen(true)} className="cursor-zoom-in block">
@@ -189,14 +183,14 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
                 </button>
               )}
               {isPdf && (
-                <button onClick={() => setLightboxOpen(true)} className="flex items-center gap-2 px-4 py-3 text-sm font-medium hover:opacity-80 transition-opacity text-secondary-900">
+                <button onClick={() => setLightboxOpen(true)} className="flex items-center gap-2 px-4 py-3 text-sm font-medium hover:opacity-80 transition-opacity text-neutral-800">
                   {getIcon()}
                   View PDF Document
                 </button>
               )}
               {isVideo && <video src={displayUrl} controls className="max-w-full max-h-56" preload="metadata" />}
               {!isImage && !isPdf && !isVideo && (
-                <button onClick={() => setLightboxOpen(true)} className="flex items-center gap-2 px-4 py-3 text-sm hover:opacity-80 transition-opacity text-secondary-900">
+                <button onClick={() => setLightboxOpen(true)} className="flex items-center gap-2 px-4 py-3 text-sm hover:opacity-80 transition-opacity text-neutral-800">
                   {getIcon()}
                   View Attachment
                 </button>
@@ -204,7 +198,7 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
             </div>
           ) : (
             // Staff file container
-            <div className="rounded-2xl overflow-hidden bg-white dark:bg-neutral-800 border-[1.5px] border-neutral-200 dark:border-neutral-700 shadow-sm"
+            <div className="rounded-2xl overflow-hidden bg-white dark:bg-neutral-800 border border-solid border-neutral-200 dark:border-neutral-700 shadow-sm"
               style={{ borderBottomLeftRadius: '4px' }}
             >
               {isImage && (

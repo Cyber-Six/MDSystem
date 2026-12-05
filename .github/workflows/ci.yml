@@ -87,7 +87,8 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
+          # Use the Pi runner's local npm cache without contacting GitHub's cache service.
+          package-manager-cache: false
 
       - name: Install repository dependencies
         run: npm ci
@@ -129,8 +130,17 @@ jobs:
           E2E_STATE_DIR: ${{ runner.temp }}/mdsystem-e2e-${{ github.run_id }}-${{ github.run_attempt }}
         run: npm run test:all
 
-      - name: Upload disposable Playwright core report
+      - name: Remove registered interrupted E2E projects
         if: always() && (github.event_name == 'push' || github.event_name == 'pull_request')
+        env:
+          E2E_STATE_DIR: ${{ runner.temp }}/mdsystem-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+        run: node scripts/e2e-cleanup.js --registered
+
+      - name: Upload disposable Playwright core report
+        id: upload-core-report
+        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') }}
+        continue-on-error: true
+        timeout-minutes: 3
         uses: actions/upload-artifact@v7
         with:
           name: playwright-core-${{ github.sha }}
@@ -138,11 +148,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Remove registered interrupted E2E projects
-        if: always() && (github.event_name == 'push' || github.event_name == 'pull_request')
-        env:
-          E2E_STATE_DIR: ${{ runner.temp }}/mdsystem-e2e-${{ github.run_id }}-${{ github.run_attempt }}
-        run: node scripts/e2e-cleanup.js --registered
+      - name: Warn when the core report cannot be uploaded
+        if: ${{ !cancelled() && steps.upload-core-report.outcome == 'failure' }}
+        run: echo '::warning::Playwright report upload failed. Check e2e-results/ in the Pi runner workspace.'
 
   deploy-pi:
     name: Apply operation on the Pi
@@ -152,7 +160,7 @@ jobs:
       !cancelled() && (
         (github.event_name == 'workflow_dispatch' && inputs.operation == 'reset-database') ||
         (needs.gui-smoke.result == 'success' && needs.test-and-build.result == 'success' && (
-          github.event_name == 'push' ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/deployment') ||
           (github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy')
         ))
       )
@@ -196,12 +204,11 @@ jobs:
         run: docker image tag "$CI_IMAGE_ID" mdsystem:local
 
       - name: Deploy tested image to Pi (preserve database)
-        if: >-
-          (github.event_name == 'push' && github.ref == 'refs/heads/development') ||
-          (github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy')
+        if: github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy'
         run: |
           node "$GITHUB_WORKSPACE/scripts/apply-document-label-migration.js"
           node "$GITHUB_WORKSPACE/scripts/apply-prescription-template.js"
+          node "$GITHUB_WORKSPACE/scripts/apply-health-chat-migrations.js"
           node "$GITHUB_WORKSPACE/scripts/compose.js" up -d --no-build --no-deps --force-recreate patient staff email-worker
 
       - name: Reset Pi database, rerun SQL, and start services

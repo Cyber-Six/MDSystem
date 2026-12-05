@@ -239,6 +239,7 @@ function summarizeDocumentPermissionChanges(beforePermissions, afterPermissions)
 }
 
 async function logTemplateDocumentPermissionChange({
+  client,
   eventType,
   action,
   actorId,
@@ -249,10 +250,11 @@ async function logTemplateDocumentPermissionChange({
   if (!changeSummary?.changed) return;
 
   await db.setSystemAuditLog({
+    client,
     eventType,
     actorId,
     actorType: 'Staff',
-    targetId: String(templateId),
+    targetId: null,
     action,
     details: JSON.stringify({
       templateId,
@@ -3645,8 +3647,13 @@ const Mutation = {
         .status(400)
         .throw();
     }
+    if (label === 'Admin') {
+      throwGraphQLError(res).message('The Admin role name is reserved.').status(403).throw();
+    }
 
+    const client = await db.connect();
     try {
+      await client.query('BEGIN');
       // Reuse shared template tiering normalization (flat + grouped input).
       const normalizedPermissionsList = normalizeTemplatePermissionsInput({
         permissionsList,
@@ -3660,32 +3667,38 @@ const Mutation = {
         createdBy: user.id,
         defaultBranch,
         auditActorId: user.id,
+        client,
       });
 
-      const hydratedTemplate = await getPermissionTemplate(template.id);
-      const documentChangeSummary = summarizeDocumentPermissionChanges([], hydratedTemplate?.permissions);
+      const documentChangeSummary = summarizeDocumentPermissionChanges([], template.permissions);
       await logTemplateDocumentPermissionChange({
+        client,
         eventType: 'DOCUMENT_PERMISSION_TEMPLATE_CREATED',
         action: 'CREATE_PERMISSION_TEMPLATE',
         actorId: user.id,
         templateId: template.id,
-        templateLabel: hydratedTemplate?.label || label,
+        templateLabel: template.label,
         changeSummary: documentChangeSummary,
       });
+
+      await client.query('COMMIT');
 
       logger.info(`Permission template created: templateId=${template.id}, by adminId=${user.id}`);
 
       return {
         ok: true,
         message: 'Permission template created successfully.',
-        template: hydratedTemplate
+        template
       };
     } catch (error) {
+      await client.query('ROLLBACK');
       logger.error(`Failed to create permission template: ${error.message}`);
       throwGraphQLError(res)
         .message(`Failed to create template: ${error.message}`)
         .status(500)
         .throw();
+    } finally {
+      client.release();
     }
   },
 
@@ -3708,17 +3721,29 @@ const Mutation = {
         .status(400)
         .throw();
     }
-
-    // Verify template exists
-    const existingTemplate = await getPermissionTemplate(templateId);
-    if (!existingTemplate) {
-      throwGraphQLError(res)
-        .message('Permission template not found.')
-        .status(404)
-        .throw();
+    if (label === 'Admin') {
+      throwGraphQLError(res).message('The Admin role name is reserved.').status(403).throw();
     }
 
+    const client = await db.connect();
+    let template;
+    let affectedStaffCount = 0;
+    let affectedStaffForReload = [];
+
     try {
+      await client.query('BEGIN');
+
+      const existingTemplate = await getPermissionTemplate(templateId, client, { forUpdate: true });
+      if (!existingTemplate) {
+        throwGraphQLError(res).message('Permission template not found.').status(404).throw();
+      }
+      if (existingTemplate.label === 'Admin') {
+        throwGraphQLError(res)
+          .message('The Admin template is protected and cannot be modified.')
+          .status(403)
+          .throw();
+      }
+
       // Reuse shared template tiering normalization (flat + grouped input).
       const normalizedPermissionsList = hasPermissionPayload
         ? normalizeTemplatePermissionsInput({
@@ -3728,139 +3753,124 @@ const Mutation = {
         })
         : undefined;
 
-      // Update template (this has its own transaction inside permit.js)
-      const template = await updatePermissionTemplate({
+      template = await updatePermissionTemplate({
         templateId,
         label,
+        previousLabel: existingTemplate.label,
         permissionsList: normalizedPermissionsList,
         defaultBranch,
         auditActorId: user.id,
+        client,
       });
 
-      // ── Propagate changes to all staff with this role (in transaction) ──
+      const finalRoleLabel = template.label;
+      const labelChanged = finalRoleLabel !== existingTemplate.label;
 
-      const client = await db.db().connect();
-      try {
-        await client.query('BEGIN');
-
-        const labelChanged = label !== undefined && label !== null && label !== existingTemplate.label;
-        const finalRoleLabel = label || existingTemplate.label;
-        let affectedStaffCount = 0;
-        let affectedStaffForReload = [];
-
-        // If label changed, update MedicalPersonnel.role for all linked staff first
-        if (labelChanged) {
-          await client.query(
-            `UPDATE "MedicalPersonnel" SET role = $1 WHERE role = $2`,
-            [label, existingTemplate.label]
-          );
-          logger.info(`Staff roles renamed from "${existingTemplate.label}" to "${label}"`);
-        }
-
-        // If permissions changed, propagate to all staff with this role
-        if (normalizedPermissionsList && normalizedPermissionsList.length > 0) {
-          const propagation = await propagateTemplatePermissions({
-            templateId,
-            roleLabel: finalRoleLabel,
-            assignedBy: user.id,
-            client  // Pass client for transaction participation
-          });
-          affectedStaffCount = propagation.affectedCount;
-          affectedStaffForReload = Array.isArray(propagation.affectedStaff)
-            ? propagation.affectedStaff
-            : [];
-        } else if (labelChanged) {
-          // Label-only updates still change the staff-visible role and must trigger reloads.
-          const affectedStaffResult = await client.query(
-            `SELECT id, designation AS branch, is_active
-               FROM "MedicalPersonnel"
-              WHERE role = $1`,
-            [finalRoleLabel]
-          );
-
-          affectedStaffForReload = affectedStaffResult.rows.map((row) => ({
-            userId: String(row.id),
-            branch: row.branch || 'Both',
-            status: row.is_active ? 'Active' : 'Suspended',
-          }));
-          affectedStaffCount = affectedStaffForReload.length;
-        }
-
-        await db.setSystemAuditLog({
-          client,
-          eventType: 'ROLE_MANAGEMENT',
-          actorId: user.id,
-          actorType: 'Staff',
-          targetId: null,
-          action: 'UPDATE_PERMISSION_TEMPLATE',
-          details: JSON.stringify({
-            templateId: Number(templateId),
-            previousLabel: existingTemplate.label,
-            label: finalRoleLabel,
-            changedPermissionKeys: normalizedPermissionsList?.map(({ key }) => key) || [],
-            affectedStaffCount,
-          }),
-          changedBy: 'Medical',
-        });
-
-        await client.query('COMMIT');
-
-        const documentChangeSummary = summarizeDocumentPermissionChanges(
-          existingTemplate?.permissions,
-          template?.permissions,
+      // If label changed, update MedicalPersonnel.role for all linked staff first
+      if (labelChanged) {
+        await client.query(
+          `UPDATE "MedicalPersonnel" SET role = $1 WHERE role = $2`,
+          [finalRoleLabel, existingTemplate.label]
         );
-        await logTemplateDocumentPermissionChange({
-          eventType: 'DOCUMENT_PERMISSION_TEMPLATE_UPDATED',
-          action: 'UPDATE_PERMISSION_TEMPLATE',
-          actorId: user.id,
-          templateId,
-          templateLabel: template?.label || label || existingTemplate?.label,
-          changeSummary: documentChangeSummary,
-        });
-
-        if (affectedStaffForReload.length > 0 && (labelChanged || hasPermissionPayload)) {
-          const timestamp = new Date().toISOString();
-
-          for (const staff of affectedStaffForReload) {
-            const payload = {
-              userId: String(staff.userId),
-              newRole: finalRoleLabel,
-              newBranch: staff.branch || 'Both',
-              newStatus: staff.status || 'Active',
-              reason: 'templatePermissionsChanged',
-              timestamp,
-            };
-
-            emitToUser(payload.userId, 'accountUpdated', payload);
-          }
-
-          logger.info(
-            `accountUpdated emitted for templateId=${templateId} to ${affectedStaffForReload.length} staff (reason=templatePermissionsChanged)`
-          );
-        }
-
-        logger.info(`Permission template updated: templateId=${templateId}, by adminId=${user.id}, affectedStaff=${affectedStaffCount}`);
-
-        return {
-          ok: true,
-          message: affectedStaffCount > 0
-            ? `Permission template updated successfully. Permissions propagated to ${affectedStaffCount} staff member(s).`
-            : 'Permission template updated successfully.',
-          template
-        };
-      } catch (error) {
-        await client.query('ROLLBACK');
-        throw error;
-      } finally {
-        client.release();
+        logger.info(`Staff roles renamed from "${existingTemplate.label}" to "${finalRoleLabel}"`);
       }
+
+      // If permissions changed, propagate to all staff with this role
+      if (hasPermissionPayload) {
+        const propagation = await propagateTemplatePermissions({
+          template,
+          assignedBy: user.id,
+          client,
+        });
+        affectedStaffCount = propagation.affectedCount;
+        affectedStaffForReload = propagation.affectedStaff;
+      } else if (labelChanged) {
+        // Label-only updates still change the staff-visible role and must trigger reloads.
+        const affectedStaffResult = await client.query(
+          `SELECT id, designation AS branch, is_active
+             FROM "MedicalPersonnel"
+            WHERE role = $1`,
+          [finalRoleLabel]
+        );
+
+        affectedStaffForReload = affectedStaffResult.rows.map((row) => ({
+          userId: String(row.id),
+          branch: row.branch || 'Both',
+          status: row.is_active ? 'Active' : 'Suspended',
+        }));
+        affectedStaffCount = affectedStaffForReload.length;
+      }
+
+      await db.setSystemAuditLog({
+        client,
+        eventType: 'ROLE_MANAGEMENT',
+        actorId: user.id,
+        actorType: 'Staff',
+        targetId: null,
+        action: 'UPDATE_PERMISSION_TEMPLATE',
+        details: JSON.stringify({
+          templateId: Number(templateId),
+          previousLabel: existingTemplate.label,
+          label: finalRoleLabel,
+          changedPermissionKeys: normalizedPermissionsList?.map(({ key }) => key) || [],
+          affectedStaffCount,
+        }),
+        changedBy: 'Medical',
+      });
+
+      const documentChangeSummary = summarizeDocumentPermissionChanges(
+        existingTemplate.permissions,
+        template.permissions,
+      );
+      await logTemplateDocumentPermissionChange({
+        client,
+        eventType: 'DOCUMENT_PERMISSION_TEMPLATE_UPDATED',
+        action: 'UPDATE_PERMISSION_TEMPLATE',
+        actorId: user.id,
+        templateId,
+        templateLabel: template.label,
+        changeSummary: documentChangeSummary,
+      });
+
+      await client.query('COMMIT');
     } catch (error) {
+      await client.query('ROLLBACK');
+      if (error?.name === 'GraphQLError') throw error;
       logger.error(`Failed to update permission template: ${error.message}`);
       throwGraphQLError(res)
         .message(`Failed to update template: ${error.message}`)
         .status(500)
         .throw();
+    } finally {
+      client.release();
     }
+
+    const timestamp = new Date().toISOString();
+    for (const staff of affectedStaffForReload) {
+      const payload = {
+        userId: String(staff.userId),
+        newRole: template.label,
+        newBranch: staff.branch || 'Both',
+        newStatus: staff.status || 'Active',
+        reason: 'templatePermissionsChanged',
+        timestamp,
+      };
+      try {
+        emitToUser(payload.userId, 'accountUpdated', payload);
+      } catch (error) {
+        logger.error(`Failed to notify staff of template update: templateId=${templateId}, staffId=${payload.userId}, error=${error.message}`);
+      }
+    }
+
+    logger.info(`Permission template updated: templateId=${templateId}, by adminId=${user.id}, affectedStaff=${affectedStaffCount}`);
+
+    return {
+      ok: true,
+      message: affectedStaffCount > 0
+        ? `Permission template updated successfully. Permissions propagated to ${affectedStaffCount} staff member(s).`
+        : 'Permission template updated successfully.',
+      template,
+    };
   },
 
   _deletePermissionTemplate: async (_, { templateId }, { user, res }) => {

@@ -16,6 +16,6 @@ test(`recorded ${portalName} test template`, async ({ page }) => {
   await page.goto(`${portal.baseUrl.replace(/\/+$/, '')}${portal.startPath}`);
 
   // Paste recorded Playwright actions here, for example:
-  // await page.getByRole('button', { name: 'Open login panel' }).click();
+  // await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
   // await expect(page.getByRole('heading', { name: 'Patient Portal' })).toBeVisible();
 });

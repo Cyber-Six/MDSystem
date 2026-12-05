@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_LIMIT_MB, getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { useState } from 'react';
 import { Mail, Phone, Paperclip, X } from 'lucide-react';
 import Modal from '@core/components/modals/modal';
@@ -24,9 +25,9 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (file) {
-      // Validate file size (max 5MB)
-      if (file.size > 5 * 1024 * 1024) {
-        setErrors(prev => ({ ...prev, file: 'File size must be less than 5MB' }));
+      const sizeError = getFileSizeError(file);
+      if (sizeError) {
+        setErrors(prev => ({ ...prev, file: sizeError }));
         return;
       }
       setAttachedFile(file);
@@ -229,7 +230,7 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
               ">
                 <Paperclip className="w-5 h-5 text-gray-500 dark:text-gray-400" />
                 <span className="text-sm text-gray-700 dark:text-gray-300">
-                  Click to attach a file (max 5MB)
+                  Click to attach a file (max {FILE_UPLOAD_LIMIT_MB} MB)
                 </span>
                 <input
                   type="file"

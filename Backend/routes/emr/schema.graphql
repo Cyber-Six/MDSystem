@@ -618,13 +618,13 @@ input OperationProfileInput {
 type immunizationRecord {
   id: ID!
   vaccineTypeId: ID!
-  immunizationDate: Date!
+  immunizationDate: Date
   doseNumber: Int!
   }
 
 input immunizationRecordInput {
   vaccineTypeId: ID!
-  immunizationDate: Date!
+  immunizationDate: Date
   doseNumber: Int!
   }
 
@@ -648,12 +648,14 @@ input ImmunizationProfileInput {
 type dentalProcedureRecord {
   id: ID!
   procedureTypeId: ID!
-  procedureDate: Date!
+  procedureDate: Date
+  procedureMonth: String
   }
 
 input dentalProcedureRecordInput {
   procedureTypeId: ID!
-  procedureDate: Date!
+  procedureDate: Date
+  procedureMonth: String
   }
 
 type DentalProcedureProfile {
@@ -691,6 +693,8 @@ input MedicalConditionRecordInput {
 type MedicalHistory {
     id: ID!
     conditions: [MedicalConditionRecord!]!
+    noSelfConditions: Boolean
+    noFamilyConditions: Boolean
     notes: String @deprecated(reason: "Retired profile notes; always null")
     archived_at: Date
     created_at: Date
@@ -698,6 +702,8 @@ type MedicalHistory {
 
 input MedicalHistoryInput {
     conditions: [MedicalConditionRecordInput!]!
+    noSelfConditions: Boolean
+    noFamilyConditions: Boolean
     # Legacy mobile input only. Ignored; no notes column is read or written.
     notes: String
 }
@@ -809,7 +815,8 @@ enum DomainType {
 type Query {
   # Miscellaneous 
 
-  getUpdateTicket: UpdateTicket
+  getUpdateTicket(ticketId: ID): UpdateTicket
+  getActiveUpdateTickets: [UpdateTicket!]!
   getUserUpdateTicket(userId: ID!, ticketId: ID): UpdateTicket
 
   getUserIDViaEntityId(entityId: String!, branch: DesignationBranch!): [UserProfile!]
@@ -829,20 +836,20 @@ type Query {
 
 
   # Categories
-  getProfile(approved: Boolean = false): UserProfile
+  getProfile(approved: Boolean = false, ticketId: ID): UserProfile
   getMyProfile: UserProfile
   getUserProfile(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [UserProfile!]
 
-  getDentalPhotoRecord(approved: Boolean = false): DentalPhotoRecord
+  getDentalPhotoRecord(approved: Boolean = false, ticketId: ID): DentalPhotoRecord
   getUserDentalPhotoRecord(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [DentalPhotoRecord!]
 
-  getObgynHistory(approved: Boolean = false): ObgynHistory
+  getObgynHistory(approved: Boolean = false, ticketId: ID): ObgynHistory
   getUserObgynHistory(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [ObgynHistory!] # for medical
   
-  getLifestyle(approved: Boolean = false): Lifestyle
+  getLifestyle(approved: Boolean = false, ticketId: ID): Lifestyle
   getUserLifestyle(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [Lifestyle!]
 
-  getDentalHistory(approved: Boolean = false): DentalHistory
+  getDentalHistory(approved: Boolean = false, ticketId: ID): DentalHistory
   getUserDentalHistory(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [DentalHistory!]
 
   # VitalSigns and DentalRecord queries moved to /staff/emr
@@ -852,34 +859,34 @@ type Query {
   # getVitalSigns: VitalSigns
   # getUserVitalSigns(userId: ID!, from: Date, offset: Int, limit: Int): [VitalSigns!]
 
-  getOralApplianceProfile(pending: Boolean = false, approved: Boolean = false): OralApplianceProfile
+  getOralApplianceProfile(pending: Boolean = false, approved: Boolean = false, ticketId: ID): OralApplianceProfile
   getUserOralApplianceProfile(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [OralApplianceProfile!]
 
-  getEmergencyContact(approved: Boolean): EmergencyContact
+  getEmergencyContact(approved: Boolean, ticketId: ID): EmergencyContact
   getUserEmergencyContact(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [EmergencyContact!]
 
-  getAllergyProfile(pending: Boolean = false, approved: Boolean = false): AllergyProfile
+  getAllergyProfile(pending: Boolean = false, approved: Boolean = false, ticketId: ID): AllergyProfile
   getUserAllergyProfile(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [AllergyProfile!]
 
-  getMedicationProfile(pending: Boolean = false, approved: Boolean = false): MedicationProfile
+  getMedicationProfile(pending: Boolean = false, approved: Boolean = false, ticketId: ID): MedicationProfile
   getUserMedicationProfile(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [MedicationProfile!]
 
-  getDentalProcedureProfile(approved: Boolean = false): DentalProcedureProfile
+  getDentalProcedureProfile(approved: Boolean = false, ticketId: ID): DentalProcedureProfile
   getUserDentalProcedureProfile(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [DentalProcedureProfile!]
 
-  getImmunizationProfile(pending: Boolean = false, approved: Boolean = false): ImmunizationProfile
+  getImmunizationProfile(pending: Boolean = false, approved: Boolean = false, ticketId: ID): ImmunizationProfile
   getUserImmunizationProfile(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [ImmunizationProfile!]
 
-  getOperationProfile(pending: Boolean = false, approved: Boolean = false): OperationProfile
+  getOperationProfile(pending: Boolean = false, approved: Boolean = false, ticketId: ID): OperationProfile
   getUserOperationProfile(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [OperationProfile!]
   
-  getHospitalizationProfile(pending: Boolean = false, approved: Boolean = false): HospitalizationProfile
+  getHospitalizationProfile(pending: Boolean = false, approved: Boolean = false, ticketId: ID): HospitalizationProfile
   getUserHospitalizationProfile(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [HospitalizationProfile!]
 
-  getMedicalHistory(pending: Boolean = false, approved: Boolean = false): MedicalHistory
+  getMedicalHistory(pending: Boolean = false, approved: Boolean = false, ticketId: ID): MedicalHistory
   getUserMedicalHistory(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [MedicalHistory!]
 
-  getVisualAcuityProfile(approved: Boolean = false): VisualAcuityProfile
+  getVisualAcuityProfile(approved: Boolean = false, ticketId: ID): VisualAcuityProfile
   getUserVisualAcuityProfile(userId: ID!, from: Date, offset: Int, limit: Int, ticketId: ID): [VisualAcuityProfile!]
   
 
@@ -914,29 +921,29 @@ type Mutation {
 
   createUpdateTicket(scope: UpdateScope!): ID
 
-  submitUpdateTicket: UpdateStatus
-  cancelUpdateTicket: UpdateStatus
+  submitUpdateTicket(ticketId: ID): UpdateStatus
+  cancelUpdateTicket(ticketId: ID): UpdateStatus
 
-  staffUpdateTicket(userId: ID!, status: UpdateStatus!, notes: String): UpdateStatus
+  staffUpdateTicket(userId: ID!, ticketId: ID, status: UpdateStatus!, notes: String): UpdateStatus
   
 
-  createStudentProfile(input: StudentProfileInput!): StudentProfile # for patients
-  createEmployeeProfile(input: EmployeeProfileInput!): EmployeeProfile
+  createStudentProfile(input: StudentProfileInput!, ticketId: ID): StudentProfile # for patients
+  createEmployeeProfile(input: EmployeeProfileInput!, ticketId: ID): EmployeeProfile
 
-  updateStudentProfile(userId: ID!, input: StudentProfileUpdateInput!): StudentProfile # for medical
-  updateEmployeeProfile(userId: ID!, input: EmployeeProfileUpdateInput!): EmployeeProfile
+  updateStudentProfile(userId: ID!, input: StudentProfileUpdateInput!, ticketId: ID): StudentProfile # for medical
+  updateEmployeeProfile(userId: ID!, input: EmployeeProfileUpdateInput!, ticketId: ID): EmployeeProfile
   # Dental Photos
-  createDentalPhotoRecord(input: DentalPhotoRecordInput!): DentalPhotoRecord
-  updateDentalPhotoRecord(userId: ID!, input: DentalPhotoRecordUpdateInput!): DentalPhotoRecord
+  createDentalPhotoRecord(input: DentalPhotoRecordInput!, ticketId: ID): DentalPhotoRecord
+  updateDentalPhotoRecord(userId: ID!, input: DentalPhotoRecordUpdateInput!, ticketId: ID): DentalPhotoRecord
   # Obgyn History
-  createObgynHistory(input: ObgynHistoryInput!): ObgynHistory
-  updateObgynHistory(userId: ID!, input: ObgynHistoryUpdateInput!): ObgynHistory
+  createObgynHistory(input: ObgynHistoryInput!, ticketId: ID): ObgynHistory
+  updateObgynHistory(userId: ID!, input: ObgynHistoryUpdateInput!, ticketId: ID): ObgynHistory
 
-  createLifestyle(input: LifestyleInput!): Lifestyle
-  updateLifestyle(userId: ID!, input: LifestyleUpdateInput!): Lifestyle
+  createLifestyle(input: LifestyleInput!, ticketId: ID): Lifestyle
+  updateLifestyle(userId: ID!, input: LifestyleUpdateInput!, ticketId: ID): Lifestyle
 
-  createDentalHistory(input: DentalHistoryInput!): DentalHistory
-  updateDentalHistory(userId: ID!, input: DentalHistoryUpdateInput!): DentalHistory
+  createDentalHistory(input: DentalHistoryInput!, ticketId: ID): DentalHistory
+  updateDentalHistory(userId: ID!, input: DentalHistoryUpdateInput!, ticketId: ID): DentalHistory
 
   # MOVED TO /staff/emr - updateDentalRecord and updateVitalSigns are now handled by staff EMR endpoint
   # Staff creates these records at /staff/emr, then links them here by ID
@@ -949,35 +956,35 @@ type Mutation {
   # Link existing DentalRecord to update ticket
   linkDentalRecordToTicket(userId: ID!, dentalRecordId: ID!): Boolean!
 
-  createOralApplianceProfile(input: OralApplianceProfileInput!): OralApplianceProfile
-  updateOralApplianceProfile(userId: ID!, input: OralApplianceProfileInput!): OralApplianceProfile
+  createOralApplianceProfile(input: OralApplianceProfileInput!, ticketId: ID): OralApplianceProfile
+  updateOralApplianceProfile(userId: ID!, input: OralApplianceProfileInput!, ticketId: ID): OralApplianceProfile
 
-  createEmergencyContact(input: EmergencyContactInput!): EmergencyContact
-  updateEmergencyContact(userId: ID!, input: EmergencyContactInput!): EmergencyContact
+  createEmergencyContact(input: EmergencyContactInput!, ticketId: ID): EmergencyContact
+  updateEmergencyContact(userId: ID!, input: EmergencyContactInput!, ticketId: ID): EmergencyContact
 
-  createAllergyProfile(input: AllergyProfileInput!): AllergyProfile
-  updateAllergyProfile(userId: ID!, input: AllergyProfileUpdateInput!): AllergyProfile
+  createAllergyProfile(input: AllergyProfileInput!, ticketId: ID): AllergyProfile
+  updateAllergyProfile(userId: ID!, input: AllergyProfileUpdateInput!, ticketId: ID): AllergyProfile
 
-  createMedicationProfile(input: MedicationProfileInput!): MedicationProfile
-  updateMedicationProfile(userId: ID!, input: MedicationProfileInput!): MedicationProfile
+  createMedicationProfile(input: MedicationProfileInput!, ticketId: ID): MedicationProfile
+  updateMedicationProfile(userId: ID!, input: MedicationProfileInput!, ticketId: ID): MedicationProfile
 
-  createDentalProcedureProfile(input: DentalProcedureProfileInput!): DentalProcedureProfile
-  updateDentalProcedureProfile(userId: ID!, input: DentalProcedureProfileInput!): DentalProcedureProfile
+  createDentalProcedureProfile(input: DentalProcedureProfileInput!, ticketId: ID): DentalProcedureProfile
+  updateDentalProcedureProfile(userId: ID!, input: DentalProcedureProfileInput!, ticketId: ID): DentalProcedureProfile
 
-  createImmunizationProfile(input: ImmunizationProfileInput!): ImmunizationProfile
-  updateImmunizationProfile(userId: ID!, input: ImmunizationProfileInput!): ImmunizationProfile
+  createImmunizationProfile(input: ImmunizationProfileInput!, ticketId: ID): ImmunizationProfile
+  updateImmunizationProfile(userId: ID!, input: ImmunizationProfileInput!, ticketId: ID): ImmunizationProfile
 
-  createOperationProfile(input: OperationProfileInput!): OperationProfile
-  updateOperationProfile(userId: ID!, input: OperationProfileInput!): OperationProfile
+  createOperationProfile(input: OperationProfileInput!, ticketId: ID): OperationProfile
+  updateOperationProfile(userId: ID!, input: OperationProfileInput!, ticketId: ID): OperationProfile
 
-  createHospitalizationProfile(input: HospitalizationProfileInput!): HospitalizationProfile
-  updateHospitalizationProfile(userId: ID!, input: HospitalizationProfileInput!): HospitalizationProfile
+  createHospitalizationProfile(input: HospitalizationProfileInput!, ticketId: ID): HospitalizationProfile
+  updateHospitalizationProfile(userId: ID!, input: HospitalizationProfileInput!, ticketId: ID): HospitalizationProfile
 
-  createMedicalHistory(input: MedicalHistoryInput!): MedicalHistory
-  updateMedicalHistory(userId: ID!, input: MedicalHistoryInput!): MedicalHistory
+  createMedicalHistory(input: MedicalHistoryInput!, ticketId: ID): MedicalHistory
+  updateMedicalHistory(userId: ID!, input: MedicalHistoryInput!, ticketId: ID): MedicalHistory
 
-  createVisualAcuityProfile(input: VisualAcuityProfileInput!): VisualAcuityProfile
-  updateVisualAcuityProfile(userId: ID!, input: VisualAcuityProfileInput!): VisualAcuityProfile
+  createVisualAcuityProfile(input: VisualAcuityProfileInput!, ticketId: ID): VisualAcuityProfile
+  updateVisualAcuityProfile(userId: ID!, input: VisualAcuityProfileInput!, ticketId: ID): VisualAcuityProfile
 
 
   createDomainCatalogs(domain: DomainType!, names: [String!]!): [DomainCatalog!]!

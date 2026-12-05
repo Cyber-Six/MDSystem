@@ -18,7 +18,7 @@ async function openRegistration(page) {
     };
   });
   await page.goto(`${patientUrl.replace(/\/+$/, '')}/auth/login`);
-  await page.getByRole('button', { name: 'Open login panel' }).click();
+  await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
   await page.getByRole('button', { name: 'Register' }).click();
 }
 

@@ -1566,6 +1566,11 @@ const UserManagement = ({ tab } = {}) => {
         )}
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        {isControlled && activeTab !== 'account-actions' && (
+          <p className="m-0 text-xs text-secondary-500 dark:text-neutral-400" aria-live="polite">
+            {activeTab === 'patients-list' ? `${userTotal} matched` : `${sessionRows.length} users on this page`}
+          </p>
+        )}
         {banner?.type === 'cooldown' && cooldownRemainingSeconds > 0 && (
           <p role="status" aria-live="polite" className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs text-secondary-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
             <svg className="h-4 w-4 text-secondary-500 dark:text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
@@ -1632,32 +1637,34 @@ const UserManagement = ({ tab } = {}) => {
       )}
 
       {activeTab === 'patients-list' && (
-        <section id="user-management-panel" role={panelRole} aria-labelledby="user-management-tab-patients-list" className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            {!isControlled && sectionHeading}
-            <p className="m-0 ml-auto text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{userTotal} matched</p>
-          </div>
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(12rem,1fr)_minmax(12rem,1fr)]">
-            <div className="space-y-1"><label htmlFor="user-account-search" className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">Search accounts</label>
+        <section id="user-management-panel" role={panelRole} aria-labelledby="user-management-tab-patients-list" className="space-y-3">
+          {!isControlled && (
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              {sectionHeading}
+              <p className="m-0 ml-auto text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{userTotal} matched</p>
+            </div>
+          )}
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="w-full space-y-1 sm:w-auto sm:min-w-[14rem] sm:max-w-sm sm:flex-1"><label htmlFor="user-account-search" className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">Search accounts</label>
             <input
               id="user-account-search"
               type="text"
               value={userSearch}
               onChange={(event) => setUserSearch(event.target.value)}
               placeholder="Search by name, email, or user ID"
-              className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+              className="h-8 w-full px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
             />
-            </div><div className="space-y-1"><label htmlFor="user-branch-filter" className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">Branch</label>
+            </div><div className="w-full space-y-1 sm:w-44"><label htmlFor="user-branch-filter" className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">Branch</label>
             <select
               id="user-branch-filter"
               value={userBranchFilter}
               onChange={(event) => setUserBranchFilter(event.target.value)}
-              className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+              className="h-8 w-full px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
             >
               {branchOptions.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
-            </select></div><div className="space-y-1"><label htmlFor="user-status-filter" className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">Account status</label>
+            </select></div><div className="w-full space-y-1 sm:w-44"><label htmlFor="user-status-filter" className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">Account status</label>
             <select
               id="user-status-filter"
               value={userStatusFilter}
@@ -1668,17 +1675,14 @@ const UserManagement = ({ tab } = {}) => {
                   setUserShowUnverified(true);
                 }
               }}
-              className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+              className="h-8 w-full px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
             >
               {statusOptions.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="inline-flex min-h-9 cursor-pointer select-none items-center gap-2 text-sm text-secondary-600 dark:text-neutral-300">
+            <label className="inline-flex min-h-8 cursor-pointer select-none items-center gap-2 text-sm text-secondary-600 dark:text-neutral-300">
               <input
                 type="checkbox"
                 checked={userShowUnverified}
@@ -1843,10 +1847,12 @@ const UserManagement = ({ tab } = {}) => {
 
       {activeTab === 'active-sessions' && (
         <section id="user-management-panel" role={panelRole} aria-labelledby="user-management-tab-active-sessions" className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            {!isControlled && sectionHeading}
-            <p className="m-0 ml-auto text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{sessionRows.length} users on this page</p>
-          </div>
+          {!isControlled && (
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              {sectionHeading}
+              <p className="m-0 ml-auto text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{sessionRows.length} users on this page</p>
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
               <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Active Session Token</p>

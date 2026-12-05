@@ -1,6 +1,8 @@
+import { readVisionGrades } from '../visual-acuity';
 import React, { useState, useEffect, useMemo } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 import PatientSectionCard from './section-card';
+import HistorySection from './history-section';
 
 /* ─── copied helpers (identical to medical-record-tab.jsx) ── */
 
@@ -48,7 +50,7 @@ function DataRow({ label, value }) {
 }
 
 function EmptyState({ children }) {
-  return <p className="text-xs text-secondary-300 dark:text-neutral-600 py-1">{children}</p>;
+  return <p className="m-0 py-1 text-xs text-secondary-300 dark:text-neutral-600">{children}</p>;
 }
 
 function AllergyGroup({ label, items }) {
@@ -73,6 +75,7 @@ function AllergyGroup({ label, items }) {
 const GQL_MEDICAL_RECORD_HISTORY = `
   query GetMedicalRecordHistory($userId: ID!) {
     getUserMedicalHistory(userId: $userId, limit: 50) {
+      noSelfConditions noFamilyConditions
       id created_at
       conditions { id conditionId description diagnosedDate relationship }
     }
@@ -139,12 +142,12 @@ function SnapshotBlock({ isCurrent, snapshotDate, children }) {
   const { date, time } = fmtDateTime(snapshotDate);
 
   return (
-    <div className="border border-neutral-200 dark:border-neutral-700 rounded-xl overflow-hidden">
+    <div>
       {/* ── Header ── */}
       <button
         type="button"
         onClick={() => setOpen((p) => !p)}
-        className="w-full flex items-center justify-between px-4 py-3 bg-neutral-50 dark:bg-neutral-800/50 hover:bg-neutral-100 dark:hover:bg-neutral-700/50 transition-colors text-left"
+        className="w-full flex items-center justify-between px-3 py-2.5 bg-neutral-50 dark:bg-neutral-800/50 hover:bg-neutral-100 dark:hover:bg-neutral-700/50 transition-colors text-left"
       >
         <div className="flex items-center gap-2 flex-wrap">
           {isCurrent && (
@@ -164,7 +167,7 @@ function SnapshotBlock({ isCurrent, snapshotDate, children }) {
       </button>
       {/* ── Body ── */}
       {open && (
-        <div className="p-4 space-y-3">
+        <div>
           {children}
         </div>
       )}
@@ -297,9 +300,15 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
             ))}
           </div>
         ) : (
-          <EmptyState>None on record</EmptyState>
+          <EmptyState>{r.noSelfConditions ? 'N/A — no applicable conditions' : 'None on record'}</EmptyState>
         )}
-        {familyConds.length > 0 && (
+        {r.noFamilyConditions && (
+              <>
+                <SubLabel>Family History</SubLabel>
+                <EmptyState>N/A — no applicable conditions</EmptyState>
+              </>
+            )}
+            {familyConds.length > 0 && (
           <>
             <SubLabel>Family History</SubLabel>
             <div className="divide-y divide-neutral-100 dark:divide-neutral-700/60">
@@ -351,20 +360,20 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
     const hosps = r.hospitalizations || [];
     if (hosps.length === 0) return <EmptyState>None on record</EmptyState>;
     return (
-      <div className="space-y-2">
+      <div className="divide-y divide-neutral-100 dark:divide-neutral-700/60">
         {hosps.map((h, j) => (
-          <div key={j} className="rounded-md border border-neutral-100 dark:border-neutral-700/60 p-3 grid grid-cols-3 gap-3">
+          <div key={j} className="grid grid-cols-3 gap-3 py-2 first:pt-0 last:pb-0">
             <div>
-              <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-1">Condition</p>
-              <p className="text-sm font-medium text-secondary-800 dark:text-white">{hospitalizationMap[h.conditionId] || `Condition #${h.conditionId}`}</p>
+              <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Condition</p>
+              <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{hospitalizationMap[h.conditionId] || `Condition #${h.conditionId}`}</p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-1">Admitted</p>
-              <p className="text-sm font-medium text-secondary-800 dark:text-white">{fmt(h.admissionDate)}</p>
+              <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Admitted</p>
+              <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{fmt(h.admissionDate)}</p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-1">Discharged</p>
-              <p className="text-sm font-medium text-secondary-800 dark:text-white">{h.dischargeDate ? fmt(h.dischargeDate) : 'Ongoing'}</p>
+              <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Discharged</p>
+              <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{h.dischargeDate ? fmt(h.dischargeDate) : 'Ongoing'}</p>
             </div>
           </div>
         ))}
@@ -405,16 +414,16 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
     const ops = r.operations || [];
     if (ops.length === 0) return <EmptyState>None on record</EmptyState>;
     return (
-      <div className="space-y-2">
+      <div className="divide-y divide-neutral-100 dark:divide-neutral-700/60">
         {ops.map((o, j) => (
-          <div key={j} className="rounded-md border border-neutral-100 dark:border-neutral-700/60 p-3 grid grid-cols-2 gap-3">
+          <div key={j} className="grid grid-cols-2 gap-3 py-2 first:pt-0 last:pb-0">
             <div>
-              <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-1">Procedure</p>
-              <p className="text-sm font-medium text-secondary-800 dark:text-white">{operationMap[o.procedureId] || `Procedure #${o.procedureId}`}</p>
+              <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Procedure</p>
+              <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{operationMap[o.procedureId] || `Procedure #${o.procedureId}`}</p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-1">Date</p>
-              <p className="text-sm font-medium text-secondary-800 dark:text-white">{fmt(o.operationDate)}</p>
+              <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Date</p>
+              <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{fmt(o.operationDate)}</p>
             </div>
           </div>
         ))}
@@ -471,10 +480,8 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
     if (!acuity) return <EmptyState>None on record</EmptyState>;
     return (
       <>
-        <DataRow label="Left Eye (OS)"  value={acuity.left_eye} />
-        <DataRow label="Right Eye (OD)" value={acuity.right_eye} />
+        {readVisionGrades(acuity, r.notes).rows.map(({ label, value }) => <DataRow key={label} label={label} value={value} />)}
         {acuity.recorded_at && <DataRow label="Recorded" value={fmt(acuity.recorded_at)} />}
-        {acuity.notes && <DataRow label="Notes" value={acuity.notes} />}
       </>
     );
   };
@@ -499,14 +506,14 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
           )
         }
       >
-        <div className="grid grid-cols-3 md:grid-cols-6 divide-x divide-neutral-200 dark:divide-neutral-700 -mx-3 -mb-3 border-t border-neutral-100 dark:border-neutral-700/60">
+        <div className="grid grid-cols-3 md:grid-cols-6 divide-x divide-neutral-200 dark:divide-neutral-700 -m-3">
           {vitalItems.map(({ label, value }) => (
             <div key={label} className="px-3 py-3 text-center">
-              <p className="text-[11px] text-secondary-400 dark:text-neutral-500 leading-none mb-1.5">{label}</p>
+              <p className="m-0 mb-1.5 text-[11px] text-secondary-400 dark:text-neutral-500 leading-none">{label}</p>
               {value ? (
-                <p className="text-base font-semibold text-secondary-800 dark:text-white leading-none">{value}</p>
+                <p className="m-0 text-base font-semibold text-secondary-800 dark:text-white leading-none">{value}</p>
               ) : (
-                <p className="text-sm text-secondary-300 dark:text-neutral-600">—</p>
+                <p className="m-0 text-sm leading-none text-secondary-300 dark:text-neutral-600">—</p>
               )}
             </div>
           ))}
@@ -517,75 +524,84 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
         <PatientSectionCard title="Medical Record History">
           <p className="text-sm text-secondary-400 dark:text-neutral-500">No medical record history found.</p>
         </PatientSectionCard>
-      ) : Array.from({ length: maxCount }, (_, i) => {
-        const mh  = medicalHistory[i]             ?? null;
-        const ap  = allergyProfiles[i]            ?? null;
-        const mp  = medicationProfiles[i]         ?? null;
-        const ip  = immunizationProfiles[i]       ?? null;
-        const hp  = hospitalizationProfiles[i]    ?? null;
-        const op  = operationProfiles[i]          ?? null;
-        const lf  = lifestyleProfiles[i]          ?? null;
-        const vap = visualAcuityProfiles[i]       ?? null;
+      ) : (
+        <PatientSectionCard
+          title="Medical Record History"
+          right={<span className="text-xs text-secondary-400 dark:text-neutral-500">{maxCount} record{maxCount !== 1 ? 's' : ''}</span>}
+        >
+          <div className="-m-3 divide-y divide-neutral-200 dark:divide-neutral-700">
+            {Array.from({ length: maxCount }, (_, i) => {
+              const mh  = medicalHistory[i]             ?? null;
+              const ap  = allergyProfiles[i]            ?? null;
+              const mp  = medicationProfiles[i]         ?? null;
+              const ip  = immunizationProfiles[i]       ?? null;
+              const hp  = hospitalizationProfiles[i]    ?? null;
+              const op  = operationProfiles[i]          ?? null;
+              const lf  = lifestyleProfiles[i]          ?? null;
+              const vap = visualAcuityProfiles[i]       ?? null;
 
-        // Use the first non-null record's created_at as the header date
-        const snapshotDate =
-          [mh, ap, mp, ip, hp, op, lf, vap].find(Boolean)?.created_at ?? null;
+              // Use the first non-null record's created_at as the header date
+              const snapshotDate =
+                [mh, ap, mp, ip, hp, op, lf, vap].find(Boolean)?.created_at ?? null;
 
-        return (
-          <SnapshotBlock key={i} isCurrent={i === 0} snapshotDate={snapshotDate}>
-            {/* Two-column grid (same layout as Medical Record tab) */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
-              {/* ── LEFT COLUMN ── */}
-              <div className="space-y-3">
-                {mh && (
-                  <PatientSectionCard title="Medical History">
-                    {renderMedHistoryEntry(mh)}
-                  </PatientSectionCard>
-                )}
-                {ap && (
-                  <PatientSectionCard title="Allergies">
-                    {renderAllergyEntry(ap)}
-                  </PatientSectionCard>
-                )}
-                {hp && (
-                  <PatientSectionCard title="Hospitalizations">
-                    {renderHospEntry(hp)}
-                  </PatientSectionCard>
-                )}
-              </div>
+              return (
+                <SnapshotBlock key={i} isCurrent={i === 0} snapshotDate={snapshotDate}>
+                  {/* Two-column grid (same layout as Medical Record tab) */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 lg:divide-x divide-neutral-200 dark:divide-neutral-700">
+                    {/* ── LEFT COLUMN ── */}
+                    <div className="min-w-0">
+                      {mh && (
+                        <HistorySection title="Medical History">
+                          {renderMedHistoryEntry(mh)}
+                        </HistorySection>
+                      )}
+                      {ap && (
+                        <HistorySection title="Allergies">
+                          {renderAllergyEntry(ap)}
+                        </HistorySection>
+                      )}
+                      {hp && (
+                        <HistorySection title="Hospitalizations">
+                          {renderHospEntry(hp)}
+                        </HistorySection>
+                      )}
+                    </div>
 
-              {/* ── RIGHT COLUMN ── */}
-              <div className="space-y-3">
-                {ip && (
-                  <PatientSectionCard title="Immunizations">
-                    {renderImmunEntry(ip)}
-                  </PatientSectionCard>
-                )}
-                {op && (
-                  <PatientSectionCard title="Operations / Surgeries">
-                    {renderOpEntry(op)}
-                  </PatientSectionCard>
-                )}
-                {mp && (
-                  <PatientSectionCard title="Maintenance Medications">
-                    {renderMedEntry(mp)}
-                  </PatientSectionCard>
-                )}
-                {lf && (
-                  <PatientSectionCard title="Lifestyle">
-                    {renderLifestyleEntry(lf)}
-                  </PatientSectionCard>
-                )}
-                {vap && vap.acuity && (
-                  <PatientSectionCard title="Visual Acuity">
-                    {renderVisionEntry(vap)}
-                  </PatientSectionCard>
-                )}
-              </div>
-            </div>
-          </SnapshotBlock>
-        );
-      })}
+                    {/* ── RIGHT COLUMN ── */}
+                    <div className="min-w-0">
+                      {ip && (
+                        <HistorySection title="Immunizations">
+                          {renderImmunEntry(ip)}
+                        </HistorySection>
+                      )}
+                      {op && (
+                        <HistorySection title="Operations / Surgeries">
+                          {renderOpEntry(op)}
+                        </HistorySection>
+                      )}
+                      {mp && (
+                        <HistorySection title="Maintenance Medications">
+                          {renderMedEntry(mp)}
+                        </HistorySection>
+                      )}
+                      {lf && (
+                        <HistorySection title="Lifestyle">
+                          {renderLifestyleEntry(lf)}
+                        </HistorySection>
+                      )}
+                      {vap && vap.acuity && (
+                        <HistorySection title="Visual Acuity">
+                          {renderVisionEntry(vap)}
+                        </HistorySection>
+                      )}
+                    </div>
+                  </div>
+                </SnapshotBlock>
+              );
+            })}
+          </div>
+        </PatientSectionCard>
+      )}
     </div>
   );
 }

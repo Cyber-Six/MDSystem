@@ -1,3 +1,4 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Send, Paperclip, X, Loader2, File, Image, Film, CheckCircle, XCircle, Pill, Plus, Stethoscope, AlertCircle, FileBadge } from 'lucide-react';
@@ -6,7 +7,6 @@ import { createMessageRequestId, uploadFile, unstageFile } from '../health-chat-
 
 
 const ACCEPTED_TYPES = 'image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/quicktime';
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 // Maps common image extensions to MIME types for files copied from Windows Explorer (type is often '').
 const EXT_TO_MIME = {
@@ -88,7 +88,8 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
     if (!file) return;
     const allowed = ACCEPTED_TYPES.split(',');
     if (!allowed.includes(file.type)) { setActionError('Unsupported file type.'); return; }
-    if (file.size > MAX_FILE_SIZE) { setActionError('File too large. Max 10MB.'); return; }
+    const sizeError = getFileSizeError(file);
+    if (sizeError) { setActionError(sizeError); return; }
     try {
       setActionError(null);
       setIsUploading(true);

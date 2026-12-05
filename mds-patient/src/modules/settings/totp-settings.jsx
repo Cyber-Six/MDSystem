@@ -1,3 +1,4 @@
+import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
 import { useState, useEffect, useRef } from 'react';
 import { axiosRequest } from '../../packages-core-adapter.js';
 
@@ -95,18 +96,7 @@ const SetupModal = ({ qrCode, secret, onVerify, onCancel, error, isLoading }) =>
             <label className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-2">
               Enter the 6-digit code from your app
             </label>
-            <input
-              ref={inputRef}
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={6}
-              value={token}
-              onChange={(e) => setToken(e.target.value.replace(/\D/g, ''))}
-              placeholder="000000"
-              disabled={isLoading}
-              className="w-full px-4 py-3 text-center text-xl font-mono tracking-[0.5em] bg-neutral-50 dark:bg-neutral-900 text-secondary-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-300 dark:border-[#3a322c] rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
-            />
+            <VerificationCodeInput firstInputRef={inputRef} value={token} onChange={setToken} disabled={isLoading} />
 
             {error && (
               <p className="mt-2 text-sm text-error-600 dark:text-error-400 text-center">{error}</p>
@@ -189,18 +179,7 @@ const DisableModal = ({ onConfirm, onCancel, error, isLoading }) => {
             <label className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-2">
               Authenticator code
             </label>
-            <input
-              ref={inputRef}
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={6}
-              value={token}
-              onChange={(e) => setToken(e.target.value.replace(/\D/g, ''))}
-              placeholder="000000"
-              disabled={isLoading}
-              className="w-full px-4 py-3 text-center text-xl font-mono tracking-[0.5em] bg-neutral-50 dark:bg-neutral-900 text-secondary-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-300 dark:border-[#3a322c] rounded-lg focus:outline-none focus:ring-2 focus:ring-error-500 focus:border-transparent disabled:opacity-50"
-            />
+            <VerificationCodeInput firstInputRef={inputRef} value={token} onChange={setToken} disabled={isLoading} />
 
             {error && (
               <p className="mt-2 text-sm text-error-600 dark:text-error-400 text-center">{error}</p>
@@ -360,10 +339,10 @@ const TotpSettings = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-between gap-4 py-3">
+      <div className="flex items-center justify-between gap-4 py-3.5">
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-secondary-700 dark:text-neutral-200">Authenticator 2FA</p>
-          <p className="text-xs text-secondary-400 dark:text-neutral-500 mt-0.5">Loading status...</p>
+          <p className="m-0 text-sm font-semibold leading-tight text-neutral-800 dark:text-neutral-100">Authenticator 2FA</p>
+          <p className="m-0 mt-1 text-xs leading-snug text-neutral-500 dark:text-neutral-400">Loading status...</p>
         </div>
         <div className="w-5 h-5 animate-spin rounded-full border-2 border-neutral-300 border-t-primary-500" />
       </div>
@@ -372,21 +351,21 @@ const TotpSettings = () => {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4 py-3">
+      <div className="flex items-center justify-between gap-4 py-3.5">
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-secondary-700 dark:text-neutral-200">Authenticator 2FA</p>
-          <p className="text-xs text-secondary-400 dark:text-neutral-500 mt-0.5">
+          <p className="m-0 text-sm font-semibold leading-tight text-neutral-800 dark:text-neutral-100">Authenticator 2FA</p>
+          <p className="m-0 mt-1 text-xs leading-snug text-neutral-500 dark:text-neutral-400">
             {totpEnabled
               ? 'Your account is protected with an authenticator app'
               : 'Add an extra layer of security using an authenticator app'}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
           {/* Status badge */}
-          <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${
+          <span className={`px-2.5 py-1 text-[11px] font-semibold rounded-full ${
             totpEnabled
-              ? 'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400'
-              : 'bg-neutral-100 text-neutral-600 dark:bg-[#2d2723] dark:text-neutral-300'
+              ? 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300'
+              : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'
           }`}>
             {totpEnabled ? 'Enabled' : 'Disabled'}
           </span>
@@ -396,7 +375,7 @@ const TotpSettings = () => {
             <button
               onClick={() => { setError(''); setShowDisable(true); }}
               disabled={actionLoading}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg text-error-600 dark:text-error-400 border border-error-300 dark:border-error-700 hover:bg-error-50 dark:hover:bg-error-900/20 transition-colors disabled:opacity-50"
+              className="cursor-pointer px-3.5 py-1.5 text-xs font-semibold rounded-full bg-white text-red-600 dark:bg-neutral-900 dark:text-red-400 border border-solid border-red-200 dark:border-red-800/60 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors disabled:opacity-50"
             >
               Remove
             </button>
@@ -404,7 +383,7 @@ const TotpSettings = () => {
             <button
               onClick={handleSetup}
               disabled={actionLoading}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg bg-primary-500 text-white hover:bg-primary-600 transition-colors disabled:opacity-50 flex items-center gap-1.5"
+              className="cursor-pointer px-3.5 py-1.5 text-xs font-semibold rounded-full border-0 bg-primary-500 text-neutral-800 hover:bg-primary-600 transition-colors disabled:opacity-50 flex items-center gap-1.5"
             >
               {actionLoading ? (
                 <svg className="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
