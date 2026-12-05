@@ -19,7 +19,7 @@
 
 ### 3. Patient navigation and browser support
 
-- [ ] **3.1** Keep dashboard navigation, headers, and bottom controls visible as mobile browser toolbars change size. Automated Chrome, WebKit, and Firefox checks cover phone-sized navigation, Health Chat, rotation-sized layouts, and simulated keyboard panning. Physical-device toolbar and keyboard behavior in Safari, Chrome, Brave, and Edge remains to be checked. (reports 5, 23, 25, 29)
+- [ ] **3.1** Keep dashboard navigation, headers, and bottom controls visible as mobile browser toolbars change size. The Chrome, WebKit, and Firefox regression suite passed after the short-viewport Health Chat fix. Physical-device toolbar and keyboard checks in Safari, Chrome, Brave, and Edge remain open. (reports 5, 23, 25, 29)
 - [x] **3.2** Support pull-to-refresh across patient web modules and remove the Documents reload button. (report 15)
 - [x] **3.3** Put important appointment information at the top on desktop and mobile. (report 8)
 - [x] **3.4** Keep the Health Chat header visible, put New Chat above history, and allow history to scroll within its own area on desktop and mobile. (reports 9, 24, 27)
@@ -47,6 +47,9 @@
 - A separate disposable PostgreSQL instance verified Arlegui, Casal, and Quezon City submission and staff readback, including rejection of stock held only at a different clinic. It verified one unit issued from one batch and three units issued across two batches on separate requests. Patient history, staff history, stock, prescription transaction, and emitted event payload agreed after each commit.
 - The multipart endpoint accepted a 5,242,880-byte file and rejected a 5,242,881-byte file before staging it.
 - `npm run test:e2e:lifecycle:mocked -- --reporter=list` reported 42 passes and 18 failures. All 18 failing cases also failed on product baseline `872e4305`. The archived comparison used the corrected JSX transform and oral-appliance exports in the synthetic patient harness so the baseline could reach its browser assertions.
+- The follow-up mocked lifecycle run passed 46 tests and failed 14 staff-record tests. Eleven assertions expected allergy details inside the chip where Review displays them in a notes row. Two Pending Requests tests missed the expected review control or update row. One dental review test found the appliance's saved Date Issued missing from the UI.
+- The follow-up staff tutorial run passed all 30 cases. Lifecycle, staff-record, and custom-choice diagnostics passed all 66 checks. The mobile viewport suite passed on Chrome, WebKit, and Firefox after the composer and Send button fix included in `e7e49083`.
+- The live lifecycle run stopped in preflight because this checkout lacked `.env.e2e` and QA portal URLs. All 12 workflow scenarios were left unrun.
 - `npm run test:e2e:core` and `npm run test:e2e:full` both stopped at preflight because this checkout has no `e2e.private.env` for the disposable Compose stack. This host also lacks Docker.
 - For initialized databases, apply `20261205_emr_history_na.psql`, `20261205_emr_dental_procedure_month.psql`, and `20261205_medicine_request_transaction.psql` from `schemas/migrations` before starting the updated backend. Fresh Compose initialization applies them automatically.
 
