@@ -724,4 +724,17 @@ html:has([data-app-shell]) body {
 [data-app-shell],
 [data-app-column] { overflow: clip; }
 
+[data-app-shell] {
+  height: 100vh;
+  height: var(--patient-viewport-height, 100dvh);
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+[data-app-shell] > aside {
+  top: env(safe-area-inset-top);
+  bottom: env(safe-area-inset-bottom);
+  left: env(safe-area-inset-left);
+}
+
 @source "../../../packages/core/src/web";

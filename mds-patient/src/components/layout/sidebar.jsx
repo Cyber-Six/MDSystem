@@ -74,15 +74,15 @@ const Sidebar = ({
       {/* Mobile overlay */}
       {isOpen && (
         <div
-          className="fixed inset-0 bg-black/50 z-40 md:hidden"
+          className="absolute inset-0 bg-black/50 z-40 md:hidden"
           onClick={onClose}
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col w-64 bg-white dark:bg-neutral-900 border-r border-solid border-gray-200 dark:border-neutral-700 shadow-2xl md:shadow-none transform transition-[transform,width] duration-300 ease-in-out ${
+        className={`absolute inset-y-0 left-0 z-40 flex flex-col w-64 bg-white dark:bg-neutral-900 border-r border-solid border-gray-200 dark:border-neutral-700 shadow-2xl md:shadow-none transform transition-[transform,width] duration-300 ease-in-out ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
-        } md:absolute md:transform-none ${isCollapsed ? 'md:w-16' : 'md:w-56'}`}
+        } md:transform-none ${isCollapsed ? 'md:w-16' : 'md:w-56'}`}
       >
         {/* Logo: same height and line as the top bar */}
         <div className="flex h-[56px] shrink-0 items-center gap-2 overflow-hidden border-b border-solid border-gray-200 dark:border-neutral-700 px-4">
