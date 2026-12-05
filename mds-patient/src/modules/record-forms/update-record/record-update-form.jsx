@@ -654,7 +654,6 @@ const RecordUpdateForm = ({
     if (sessionChanged || !isCurrentPatientSession()) return;
     setIsSubmitting(true);
     const resolvedRecordType = effectiveRecordType || 'both';
-
     let results;
     try {
       results = await submitUpdateRecord(formData, resolvedRecordType, {
@@ -672,16 +671,20 @@ const RecordUpdateForm = ({
     }
 
     if (!isCurrentPatientSession()) return;
+    clearRecordFormDraft(draftFlow);
     const submittedTicket = {
       id: results.ticketId,
       status: results.finalStatus || 'Pending',
       scope: updateScopes[resolvedRecordType],
     };
+    // Ignore a status refresh that started before the server confirmed this submission.
+    statusRequestRef.current += 1;
+    setTicketStatusLoading(false);
+    setTicketStatusError(false);
     setActiveTickets(tickets => [
-      ...tickets.filter(ticket => String(ticket.id) !== String(submittedTicket.id)),
       submittedTicket,
+      ...tickets.filter(ticket => String(ticket.id) !== String(submittedTicket.id)),
     ]);
-    clearRecordFormDraft(draftFlow);
     setSubmittedRecordType(resolvedRecordType);
   };
 
@@ -816,7 +819,7 @@ const RecordUpdateForm = ({
         if (event.target.classList.contains('record-validation-target')) setValidationNotice(null);
       }}>
       {/* Success Modal */}
-      {submittedRecordType && (
+      {submittedRecordType && !sessionChanged && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
           <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-2xl max-w-2xl w-full p-8">
             {/* Icon */}
