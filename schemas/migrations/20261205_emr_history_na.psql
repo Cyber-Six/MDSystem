@@ -1,0 +1,3 @@
+ALTER TABLE "MedicalHistory"
+  ADD COLUMN IF NOT EXISTS "noSelfConditions" boolean,
+  ADD COLUMN IF NOT EXISTS "noFamilyConditions" boolean;

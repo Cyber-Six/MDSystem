@@ -1,0 +1,29 @@
+name: jrheypena
+run-name: ${{ inputs.operation }} ${{ inputs.branch || github.ref_name }} on jrheypena
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Optional branch override. Defaults to Use workflow from.
+        type: string
+      operation:
+        description: Deploy to QA or reset its database
+        type: choice
+        options: [deploy, reset-database]
+        default: deploy
+      confirm_database_reset:
+        description: Enter DELETE_DATABASE for a database reset
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    uses: ./.github/workflows/pi-qa.yml
+    with:
+      target: jrheypena
+      branch: ${{ inputs.branch || github.ref_name }}
+      operation: ${{ inputs.operation }}
+      confirm_database_reset: ${{ inputs.confirm_database_reset }}

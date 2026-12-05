@@ -3,6 +3,11 @@ name: Playwright E2E
 on:
   workflow_dispatch:
     inputs:
+      target:
+        description: Raspberry Pi to run the disposable suite
+        type: choice
+        options: [jrheypena, k1taru]
+        default: jrheypena
       suite:
         description: Disposable database-backed suite
         required: true
@@ -19,15 +24,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: playwright-e2e-${{ github.ref }}
+  group: playwright-e2e-${{ inputs.target }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   disposable-e2e:
-    name: Run ${{ inputs.suite }} E2E suite on the Pi
+    name: Run ${{ inputs.suite }} E2E suite on ${{ inputs.target }}
     if: github.ref == 'refs/heads/deployment'
-    runs-on: [self-hosted, Linux, ARM64]
+    runs-on: [self-hosted, Linux, ARM64, "mdsystem-${{ inputs.target }}"]
     timeout-minutes: 60
+    env:
+      E2E_CONFIG_PATH: ${{ inputs.target == 'jrheypena' && '/srv/projects/MDSystem/e2e.private.env' || '/srv/projects/MDSystem-qa/e2e.private.env' }}
     steps:
       - name: Check out selected branch
         uses: actions/checkout@v7
@@ -36,14 +43,15 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
+          # Use the Pi runner's local npm cache without contacting GitHub's cache service.
+          package-manager-cache: false
 
       - name: Install repository dependencies
         run: npm ci
 
       - name: Build isolated application and browser images, run selected suite
         env:
-          E2E_CONFIG_PATH: /srv/projects/MDSystem/e2e.private.env
+          E2E_STATE_DIR: ${{ runner.temp }}/mdsystem-e2e-${{ github.run_id }}-${{ github.run_attempt }}
           E2E_VISUAL_RECORDING: ${{ inputs.record_video && '1' || '0' }}
         run: node scripts/e2e.js "${{ inputs.suite }}"
 
@@ -51,7 +59,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-${{ inputs.suite }}-${{ github.sha }}
+          name: playwright-${{ inputs.target }}-${{ inputs.suite }}-${{ github.sha }}
           path: e2e-results/
           if-no-files-found: ignore
           retention-days: 7
@@ -59,5 +67,5 @@ jobs:
       - name: Remove registered interrupted E2E projects
         if: always()
         env:
-          E2E_CONFIG_PATH: /srv/projects/MDSystem/e2e.private.env
+          E2E_STATE_DIR: ${{ runner.temp }}/mdsystem-e2e-${{ github.run_id }}-${{ github.run_attempt }}
         run: node scripts/e2e-cleanup.js --registered

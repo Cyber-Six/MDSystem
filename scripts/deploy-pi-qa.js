@@ -1,0 +1,189 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const targets = {
+  jrheypena: { directory: '/srv/projects/MDSystem', project: 'mdsystem', tag: 'local' },
+  k1taru: { directory: '/srv/projects/MDSystem-qa', project: 'mdsystem-k1taru-qa', tag: 'k1taru-qa' },
+};
+const resetVolumes = ['postgres-data', 'schema-state'];
+const revisionLabel = '{{ index .Config.Labels "org.opencontainers.image.revision" }}';
+
+function validateOperation(env) {
+  const { QA_TARGET: target, QA_OPERATION: operation, GITHUB_EVENT_NAME: event } = env;
+  if (!Object.hasOwn(targets, target)) throw new Error('Unknown QA target.');
+  const branch = env.QA_BRANCH;
+  const manual = event === 'workflow_dispatch' && env.GITHUB_REF?.startsWith('refs/heads/');
+  if (operation === 'reset-database') {
+    if (!manual || env.RESET_CONFIRMATION !== 'DELETE_DATABASE') {
+      throw new Error('Reset requires a manual run with DELETE_DATABASE.');
+    }
+  } else if (operation !== 'deploy' || !/^[a-f0-9]{40}$/.test(env.QA_REVISION || '') ||
+      (!manual && !(event === 'push' && target === 'jrheypena' &&
+        ['deployment', 'development'].includes(branch) && env.GITHUB_REF === `refs/heads/${branch}` &&
+        env.QA_REVISION === env.GITHUB_SHA))) {
+    throw new Error('Expected a verified manual deployment or a push to deployment or development.');
+  }
+}
+
+function healthUrls(config, project) {
+  if (config.name !== project) throw new Error('Compose resolved to the wrong QA project.');
+  for (const volume of [...resetVolumes, 'redis-data', 'media-data']) {
+    const spec = config.volumes?.[volume];
+    if (spec?.name !== `${project}_${volume}` || spec.external ||
+        (spec.driver && spec.driver !== 'local') || Object.keys(spec.driver_opts || {}).length) {
+      throw new Error(`Volume ${volume} must belong exclusively to QA project ${project}.`);
+    }
+  }
+  for (const [service, source, destination] of [
+    ['postgres', 'postgres-data', '/var/lib/postgresql/data'],
+    ['schema-init', 'schema-state', '/state'],
+    ['redis', 'redis-data', '/data'],
+    ['patient', 'media-data', '/app/media'],
+    ['staff', 'media-data', '/app/media'],
+  ]) {
+    const mounts = config.services?.[service]?.volumes || [];
+    if (!mounts.some(mount => mount.target === destination && mount.type === 'volume' && mount.source === source)) {
+      throw new Error(`Unexpected ${service} storage for QA project ${project}.`);
+    }
+  }
+  return ['patient', 'staff'].map((service, index) => {
+    const port = config.services[service].ports?.find(entry =>
+      Number(entry.target) === 3000 + index && (!entry.protocol || entry.protocol === 'tcp'));
+    if (!port || !['127.0.0.1', '0.0.0.0', undefined].includes(port.host_ip) ||
+        !/^\d+$/.test(port.published) || Number(port.published) < 1) {
+      throw new Error(`Configure a fixed IPv4 port reachable from localhost for ${service}.`);
+    }
+    return `http://127.0.0.1:${port.published}/`;
+  });
+}
+
+function verifiedResetVolumes(project, readDocker) {
+  const existing = readDocker(['volume', 'ls', '--format', '{{.Name}}']).split(/\r?\n/);
+  const volumes = resetVolumes.map(key => ({ key, name: `${project}_${key}` }))
+    .filter(volume => existing.includes(volume.name));
+  for (const { key, name } of volumes) {
+    const label = '{{ index .Labels "com.docker.compose.project" }}/{{ index .Labels "com.docker.compose.volume" }}';
+    if (readDocker(['volume', 'inspect', '--format', label, name]) !== `${project}/${key}`) {
+      throw new Error(`Refusing to remove volume ${name} without matching QA Compose ownership.`);
+    }
+  }
+  return volumes.map(volume => volume.name);
+}
+
+function requireFrontendUrl(value, name) {
+  let url;
+  try { url = new URL(value); } catch { throw new Error(`Set the ${name} QA URL in GitHub Actions variables.`); }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new Error(`Invalid ${name} QA URL.`);
+  }
+}
+
+function main(env = process.env) {
+  validateOperation(env);
+  const { directory, project, tag } = targets[env.QA_TARGET];
+  const resetting = env.QA_OPERATION === 'reset-database';
+  const image = `mdsystem:${tag}`;
+  const execution = {
+    cwd: directory,
+    env: {
+      ...env,
+      COMPOSE_PROJECT_NAME: project,
+      COMPOSE_FILE: path.join(directory, 'compose.yaml'),
+      COMPOSE_ENV_FILES: path.join(directory, '.env'),
+      COMPOSE_PROFILES: '',
+      MD_SYSTEM_IMAGE: 'mdsystem',
+      IMAGE_TAG: tag,
+    },
+  };
+  // Keep the GitHub confirmation out of child processes.
+  delete execution.env.RESET_CONFIRMATION;
+  fs.accessSync(execution.env.COMPOSE_ENV_FILES, fs.constants.R_OK);
+  const run = (file, args, options = {}) => execFileSync(file, args, { ...execution, stdio: 'inherit', ...options });
+  const docker = (...args) => run('docker', args);
+  const readDocker = args => run('docker', args, { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' }).trim();
+  const compose = (...args) => docker('compose', ...args);
+  const readCompose = (...args) => readDocker(['compose', ...args]);
+  const script = (name, ...args) => run(process.execPath, [path.join(__dirname, name), ...args]);
+  const config = JSON.parse(readCompose('--profile', 'setup', 'config', '--format', 'json'));
+  const urls = healthUrls(config, project);
+  if (urls[0] === urls[1]) throw new Error('Patient and staff must use different QA ports.');
+  for (const service of ['patient', 'staff', 'email-worker']) {
+    if (config.services[service]?.image !== image) {
+      throw new Error(`Configure ${service} to use QA image ${image}.`);
+    }
+  }
+
+  const revision = resetting ? readDocker(['image', 'inspect', '--format', revisionLabel, image]) : env.QA_REVISION;
+  if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Deploy a source-labelled QA image before resetting.');
+  const source = resetting ? 'installed image' : env.QA_BRANCH;
+  fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `Target: \`${env.QA_TARGET}\` · Source: \`${source}\` · Revision: \`${revision}\`\n\n`);
+  const candidate = `mdsystem:qa-${env.QA_TARGET}-${revision}`;
+  if (resetting) {
+    for (const mount of config.services['schema-init'].volumes) {
+      if (mount.type === 'bind') fs.accessSync(mount.source, fs.constants.R_OK);
+    }
+    const schema = config.services['schema-init'].volumes.find(mount => mount.target === '/schema/schema.psql');
+    if (schema?.type !== 'bind' || !fs.statSync(schema.source).isFile() || fs.statSync(schema.source).size === 0) {
+      throw new Error('A nonempty QA schema file is required before resetting.');
+    }
+    const volumes = verifiedResetVolumes(project, readDocker);
+    compose('--profile', 'setup', 'down', '--remove-orphans');
+    for (const volume of volumes) docker('volume', 'rm', volume);
+    compose('up', '-d', '--wait', 'postgres', 'redis');
+    compose('--profile', 'setup', 'run', '--rm', 'schema-init');
+  } else {
+    requireFrontendUrl(env.QA_PATIENT_URL, 'patient');
+    requireFrontendUrl(env.QA_STAFF_URL, 'staff');
+    run('docker', [
+      'build', '--target', 'runtime', '--tag', candidate,
+      '--build-arg', `SOURCE_REVISION=${revision}`,
+      '--build-arg', `VITE_PATIENT_BACKEND_URL=${env.QA_PATIENT_URL}`,
+      '--build-arg', `VITE_STAFF_BACKEND_URL=${env.QA_STAFF_URL}`,
+      ...['VITE_GOOGLE_CLIENT_ID', 'VITE_RECAPTCHA_SITE_KEY'].flatMap(key => [
+        '--build-arg', `${key}=${config.services.patient.build?.args?.[key] || ''}`,
+      ]),
+      path.join(env.GITHUB_WORKSPACE, 'application'),
+    ]);
+  }
+
+  try {
+    script('apply-employee-category-migration.js', path.join(__dirname, '../schemas/migrations/20261015_employee_category_other.psql'));
+    script('apply-document-label-migration.js');
+    script('apply-prescription-template.js');
+    script('apply-health-chat-migrations.js');
+    for (const file of [
+      '20261201_manual_consultation_diagnosis.psql',
+      '20261205_emr_history_na.psql',
+      '20261205_emr_dental_procedure_month.psql',
+      '20261205_medicine_request_transaction.psql',
+    ]) {
+      run('docker', [
+        'compose', 'exec', '-T', 'postgres', 'sh', '-ec',
+        'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1',
+      ], {
+        input: fs.readFileSync(path.join(__dirname, '../schemas/migrations', file)),
+        stdio: ['pipe', 'inherit', 'inherit'],
+      });
+    }
+    if (!resetting) docker('image', 'tag', candidate, image);
+    compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker');
+    for (const [index, url] of urls.entries()) {
+      const service = ['patient', 'staff'][index];
+      run('curl', ['--fail', '--silent', '--show-error', '--retry-all-errors', '--retry', '8',
+        '--retry-delay', '5', '--max-time', '10', '--output', '/dev/null', url]);
+      fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `- ${service} portal responded at ${url}\n`);
+    }
+    script('verify-image-revision.js', revision, `patient=${readCompose('ps', '-q', 'patient')}`, `staff=${readCompose('ps', '-q', 'staff')}`);
+    fs.appendFileSync(env.GITHUB_STEP_SUMMARY, '- Both portal containers passed image revision verification.\n');
+  } catch (error) {
+    try { compose('logs', '--tail=100', 'patient', 'staff', 'email-worker'); } catch { /* Preserve the deploy error. */ }
+    throw error;
+  }
+}
+
+if (require.main === module) main();
+
+module.exports = { healthUrls, validateOperation, verifiedResetVolumes };

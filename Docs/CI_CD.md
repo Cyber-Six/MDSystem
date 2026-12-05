@@ -1,8 +1,12 @@
 # CI and deployment
 
-The CI workflow runs the mocked hosted GUI smoke job and a disposable database-backed Playwright core gate on trusted `deployment` pushes. After all checks pass, that push resets the Pi use-case database and recreates its services from the tested image. Fork pull requests run hosted checks only. See [Playwright GUI and E2E testing](PLAYWRIGHT_E2E.md) for SQL configuration and manual core/full runs.
+The CI workflow runs the mocked hosted GUI smoke job and a disposable database-backed Playwright core gate on trusted `development` and `deployment` pushes. After all checks pass, CI recreates the Pi use-case services from the tested image and preserves database data. Database reset requires the manual `reset-database` operation. Fork pull requests run hosted checks only. See [Playwright GUI and E2E testing](PLAYWRIGHT_E2E.md) for SQL configuration and manual core/full runs.
 
 This repository uses GitHub Actions for continuous integration and for a controlled staging-to-production release. The workflow files are in `.github/workflows/`.
+
+For runner reinstall, QA provisioning, and named workflow operations, see [Raspberry Pi QA workflows](PI_QA_RUNNERS.md).
+
+For the independent pull deployment on `raspy`, see [MDSystem pull deployments on Raspy](RASPY_PULL.md).
 
 ## Before the first run
 
@@ -12,7 +16,13 @@ This repository uses GitHub Actions for continuous integration and for a control
 4. Confirm that GitHub Actions can reach each SSH host. GitHub-hosted runners need a reachable host; for a private host, arrange a protected self-hosted runner or approved VPN connection.
 5. Enable GitHub Actions for the repository. The repository workflow permissions can remain read-only because this workflow declares its own `contents: read` and `packages: write` permissions.
 
-The `CI` workflow runs mocked patient and staff GUI smoke tests on a GitHub-hosted Linux runner. Pushes and same-repository pull requests for `development` and `deployment` also run a Docker build and `npm run test:all` on the self-hosted Linux ARM64 runner. That command runs the Jest coverage gate and then the isolated Playwright core suite. The runner needs the Pi-local SQL paths in `e2e.private.env` and access to `/srv/projects/MDSystem`. Confirm the runner can run `docker info` and `docker compose version` without `sudo`. If the job stays queued, check that the runner is online and labeled `self-hosted`, `Linux`, and `ARM64`. Fork pull requests run the coverage gate and GUI smoke tests on a hosted runner. The separate release workflow uses hosted runners to verify and build multi-architecture release images.
+The `CI` workflow runs mocked patient and staff GUI smoke tests on a GitHub-hosted Linux runner. Pushes and same-repository pull requests for `development` and `deployment` also run a Docker build and `npm run test:all` on the self-hosted Linux ARM64 runner. That command runs the Jest coverage gate and then the isolated Playwright core suite. The runner needs the Pi-local SQL paths in `e2e.private.env` and access to `/srv/projects/MDSystem`. Confirm the runner can run `docker info` and `docker compose version` without `sudo`. If the job stays queued, check that the runner is online and labeled `self-hosted`, `Linux`, `ARM64`, and `mdsystem-jrheypena`. Fork pull requests run the coverage gate and GUI smoke tests on a hosted runner. The separate release workflow uses hosted runners to verify and build multi-architecture release images.
+
+If a Pi job fails in `Set up job` with `Failed to resolve action download info`, inspect the runner's `_diag/Worker_` log and run GitHub's connectivity check on the Pi under the runner service account. Check DNS and outbound HTTPS from that account, including any proxy or firewall rules for GitHub's required endpoints. [Runner connectivity check](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/monitor-and-troubleshoot#checking-self-hosted-runner-network-connectivity) · [Required endpoints](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#communication)
+
+The Pi CI and disposable Playwright jobs use npm's local cache. Their Node setup skips the optional GitHub Actions dependency cache, so npm fetches any missing packages from the registry.
+
+The CI job attempts to upload the Playwright core report after cleanup. If the upload fails, CI emits a warning and bases the deployment decision on the required checks. Recover the report from `e2e-results/` in the Pi runner workspace before the next checkout. For `CreateArtifact` timeouts, check outbound HTTPS to GitHub's artifact endpoints from the runner service account. [Required endpoints](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#communication)
 
 ## Run a release
 
@@ -29,13 +39,13 @@ If a job fails, open the run in **Actions**, select the failed job, and expand t
 
 ## How releases work
 
-After coverage and the isolated core suite pass, a push to `development` deploys the tested image to the Pi and preserves database data. A push to `deployment` deploys the tested image after deleting the Pi use-case PostgreSQL and schema-state volumes and rerunning SQL setup. CI checks both portals and verifies the running containers' image revision. The separate publish-and-deploy workflow builds release images and requires both environment backend URLs to return HTTP 200 after deployment.
+After coverage and the isolated core suite pass on a push to `deployment` or `development`, CI applies the deployment migrations and recreates jrheypena's QA application services from the tested image. The independent MDSystem Raspy release workflow publishes the production image for k1taru's scheduled pull on `development`. CI checks both portals and verifies the running containers' image revision. The separate publish-and-deploy workflow builds release images and requires both environment backend URLs to return HTTP 200 after deployment.
 
 ### Manually deploy or reset the Pi use-case environment
 
-In **Actions > CI > Run workflow**, choose any branch containing the updated workflow under **Use workflow from**, then select `deploy` or `reset-database`. Pushes to branches other than `development` and `deployment` do not trigger Pi operations.
+In **Actions**, open **jrheypena** or **k1taru** and choose **Run workflow**. Choose the branch under **Use workflow from**. That branch supplies the workflow and application code by default. To deploy an application branch that predates the workflow files, choose a branch containing the workflows and use the optional `branch` input. Successful pushes to `deployment` and `development` update jrheypena's QA instance automatically. Other branches deploy manually.
 
-The `deploy` operation runs GUI smoke and application tests, builds the selected branch's image, and recreates the three application services while preserving database data. The `reset-database` operation reuses the installed `mdsystem:local` image and requires the exact confirmation `DELETE_DATABASE`. It stops the services, deletes the `mdsystem_postgres-data` and `mdsystem_schema-state` volumes, starts PostgreSQL and Redis, reruns the configured SQL setup, then starts the application services. This permanently deletes all PostgreSQL records and schema state. Redis and uploaded media volumes are preserved. Check the configured SQL paths before starting the reset.
+The `deploy` operation runs GUI smoke and application tests, builds the selected branch's image, and recreates the three application services while preserving database data. The `reset-database` operation reuses the selected QA instance's installed image and requires the exact confirmation `DELETE_DATABASE`. It stops the selected QA project, deletes that project's PostgreSQL and schema-state volumes, starts PostgreSQL and Redis, reruns the configured SQL setup, then starts the application services. This permanently deletes all PostgreSQL records and schema state. Redis and uploaded media volumes are preserved. Check the configured SQL paths before starting the reset.
 
 To start a release, open **Actions → Publish and deploy MDSystem → Run workflow**. GitHub's **Use workflow from** selector chooses the source branch; enter a unique version such as `v0.9.6-beta.1`. The release checks that exact revision, publishes a staging image tagged `v0.9.6-beta.1-staging`, then deploys it to the staging host. After use-case testing is approved, the production job builds from the same source commit, using production frontend URLs, publishes `v0.9.6-beta.1`, and deploys it. Staging and production use separate Docker build arguments because the frontend API URLs are baked into the image.
 

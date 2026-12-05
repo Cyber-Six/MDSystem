@@ -1,0 +1,3 @@
+ALTER TABLE "DentalProcedureRecord"
+  ALTER COLUMN "procedureDate" DROP NOT NULL,
+  ADD COLUMN IF NOT EXISTS "procedureMonth" text;
