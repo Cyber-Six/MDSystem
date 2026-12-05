@@ -1,3 +1,4 @@
+import FieldRequirement from '../../field-requirement';
 import React from 'react';
 import RecordDisclosure from '../../record-disclosure';
 
@@ -9,7 +10,7 @@ export const Input = ({ id, label, required, error, reserveErrorSpace = false, c
       {label && (
         <label htmlFor={controlId} className="form-label">
           {label}
-          {required && <span className="text-error-500 ml-1">*</span>}
+          <FieldRequirement required={required} />
         </label>
       )}
       <input
@@ -35,7 +36,7 @@ export const Select = ({ id, label, required, error, options, className = '', ..
       {label && (
         <label htmlFor={controlId} className="form-label">
           {label}
-          {required && <span className="text-error-500 ml-1">*</span>}
+          <FieldRequirement required={required} />
         </label>
       )}
       <select
@@ -73,7 +74,7 @@ export const Textarea = ({ id, label, required, error, rows = 3, className = '',
       {label && (
         <label htmlFor={controlId} className="form-label">
           {label}
-          {required && <span className="text-error-500 ml-1">*</span>}
+          <FieldRequirement required={required} />
         </label>
       )}
       <textarea

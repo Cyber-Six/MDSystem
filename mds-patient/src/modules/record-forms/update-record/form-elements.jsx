@@ -1,3 +1,4 @@
+import FieldRequirement from '../field-requirement';
 import React from 'react';
 import RecordDisclosure from '../record-disclosure';
 
@@ -9,7 +10,7 @@ export const Input = ({ id, label, required, error, reserveErrorSpace = false, c
       {label && (
         <label htmlFor={controlId} className="block text-xs font-medium text-secondary-700 dark:text-neutral-300 mb-1">
           {label}
-          {required && <span className="text-error-500 ml-1">*</span>}
+          <FieldRequirement required={required} />
         </label>
       )}
       <input
@@ -23,10 +24,13 @@ export const Input = ({ id, label, required, error, reserveErrorSpace = false, c
                    ${error ? 'border-error-500 focus:ring-error-500/20 focus:border-error-500' : ''}
                    ${className}`}
         id={controlId}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? controlId + '-error' : undefined}
         {...props}
       />
       {(error || reserveErrorSpace) && (
-        <p className={`m-0 mt-0.5 min-h-4 text-xs text-error-600 ${error ? '' : 'invisible'}`}>{error || ' '}</p>
+        <p id={controlId + '-error'} className={`m-0 mt-0.5 min-h-4 text-xs text-error-600 ${error ? '' : 'invisible'}`}>{error || ' '}</p>
       )}
     </div>
   );
@@ -40,7 +44,7 @@ export const Select = ({ id, label, required, error, options, className = '', ..
       {label && (
         <label htmlFor={controlId} className="block text-xs font-medium text-secondary-700 dark:text-neutral-300 mb-1">
           {label}
-          {required && <span className="text-error-500 ml-1">*</span>}
+          <FieldRequirement required={required} />
         </label>
       )}
       <select
@@ -53,6 +57,9 @@ export const Select = ({ id, label, required, error, options, className = '', ..
                    ${error ? 'border-error-500 focus:ring-error-500/20 focus:border-error-500' : ''}
                    ${className}`}
         id={controlId}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? controlId + '-error' : undefined}
         {...props}
       >
         <option value="">Select...</option>
@@ -62,7 +69,7 @@ export const Select = ({ id, label, required, error, options, className = '', ..
           </option>
         ))}
       </select>
-      {error && <p className="m-0 mt-0.5 text-xs text-error-600">{error}</p>}
+      {error && <p id={controlId + '-error'} className="m-0 mt-0.5 text-xs text-error-600">{error}</p>}
     </div>
   );
 };
@@ -104,7 +111,7 @@ export const Textarea = ({ label, required, error, className = '', ...props }) =
     {label && (
       <label className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-1.5">
         {label}
-        {required && <span className="text-error-500 ml-1">*</span>}
+        <FieldRequirement required={required} />
       </label>
     )}
     <textarea

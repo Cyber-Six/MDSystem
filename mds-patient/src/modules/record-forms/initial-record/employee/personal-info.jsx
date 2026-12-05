@@ -304,7 +304,6 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
           <div className="mt-2">
             <Input
               label="Address"
-              required
               value={data.emergencyContacts[0]?.address || ''}
               onChange={(e) => handleEmergencyContactChange(0, 'address', e.target.value)}
               placeholder="Contact's home address"

@@ -545,7 +545,7 @@ const MedicalBackgroundForm = ({
                         <RecordDisclosure open={data.hospitalizationConditions?.[condition.id]}>
                           <div className="ml-6 grid grid-cols-2 gap-2">
                             <Input
-                              label="Admission Date:"
+                              label="Admission Date:" required
                               type="date"
                               data-missing-record-detail={data.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
                                 value={data.hospitalizationDates?.[condition.id]?.admissionDate || ''}
@@ -576,7 +576,7 @@ const MedicalBackgroundForm = ({
                       <RecordDisclosure open={data.hospitalizationConditions?.[condition.id]}>
                         <div className="ml-6 grid grid-cols-2 gap-2">
                           <Input
-                            label="Admission Date:"
+                            label="Admission Date:" required
                             type="date"
                             data-missing-record-detail={data.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
                                 value={data.hospitalizationDates?.[condition.id]?.admissionDate || ''}
@@ -726,7 +726,7 @@ const MedicalBackgroundForm = ({
                         <RecordDisclosure open={data.operationConditions?.[procedure.id]}>
                           <div className="ml-6">
                             <Input
-                              label="Date of Operation:"
+                              label="Date of Operation:" required
                               type="date"
                               data-missing-record-detail={data.operationDates?.[procedure.id] ? undefined : 'operation'}
                                 value={data.operationDates?.[procedure.id] || ''}
@@ -751,7 +751,7 @@ const MedicalBackgroundForm = ({
                       <RecordDisclosure open={data.operationConditions?.[procedure.id]}>
                         <div className="ml-6">
                           <Input
-                            label="Date of Operation:"
+                            label="Date of Operation:" required
                             type="date"
                             data-missing-record-detail={data.operationDates?.[procedure.id] ? undefined : 'operation'}
                                 value={data.operationDates?.[procedure.id] || ''}

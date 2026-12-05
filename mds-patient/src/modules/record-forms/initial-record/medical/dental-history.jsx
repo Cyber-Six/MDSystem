@@ -126,8 +126,8 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
           {/* Last Dental Consultation */}
           {data.firstTimeDentist === 'no' && (
             <div>
-              <label className="form-label">IF "NO"... WHEN WAS YOUR LAST DENTAL CONSULTATION ?</label>
               <Input
+                label="When was your last dental consultation?"
                 type="month"
                 placeholder="YYYY-MM"
                 value={data.lastDentalConsultation || ''}

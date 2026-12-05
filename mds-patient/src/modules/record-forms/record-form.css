@@ -352,3 +352,16 @@
 .record-update-ui .dental-option-card > label { margin-bottom: 0; }
 .record-update-ui .dental-option-details { padding-bottom: 0.5rem; }
 .dark .record-update-ui .form-section .border-neutral-100 { border-color: var(--color-gray-800); }
+
+
+.record-form-ui :is(input[type="date"], input[type="month"], input[type="time"]) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.record-form-ui :is(input[type="date"], input[type="month"])::-webkit-date-and-time-value {
+  min-height: 1.2em;
+  text-align: start;
+}

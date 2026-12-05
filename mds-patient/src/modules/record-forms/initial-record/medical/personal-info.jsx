@@ -378,7 +378,6 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
             <div className="mt-2">
               <Input
                 label="Address"
-                required
                 value={data.emergencyContacts[index]?.address || ''}
                 onChange={(e) => handleEmergencyContactChange(index, 'address', e.target.value)}
                 placeholder="Contact's home address"
