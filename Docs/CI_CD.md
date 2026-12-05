@@ -10,7 +10,7 @@ For the independent pull deployment on `raspy`, see [MDSystem pull deployments o
 
 ## Before the first run
 
-1. Push or merge `.github/workflows/ci.yml`, `.github/workflows/playwright-e2e.yml`, and `.github/workflows/publish-and-deploy.yml` to the repository default branch. Until then, GitHub may not list the manually triggered workflows.
+1. Push or merge `.github/workflows/ci-auto.yml`, `.github/workflows/playwright-e2e.yml`, and `.github/workflows/publish-and-deploy.yml` to the repository default branch. Until then, GitHub may not list the manually triggered workflows.
 2. In GitHub, open **Settings → Environments** and create `staging`, `use-case-testing`, and `production`. Add the variables and secrets listed below to `staging` and `production`. Add required reviewers to `use-case-testing` and `production`; production should also restrict eligible branches to the intended release branch.
 3. Prepare and initialize both deployment hosts/directories as described under [Server preparation](#server-preparation). Each directory must have its own `.env`, `compose.yaml`, database, Redis, and media volume. Test that the configured SSH user can run `docker compose` on each host and that it can pull the image from GHCR.
 4. Confirm that GitHub Actions can reach each SSH host. GitHub-hosted runners need a reachable host; for a private host, arrange a protected self-hosted runner or approved VPN connection.
@@ -43,7 +43,7 @@ After coverage and the isolated core suite pass on a push to `deployment` or `de
 
 ### Manually deploy or reset the Pi use-case environment
 
-In **Actions**, open **jrheypena** or **k1taru** and choose **Run workflow**. Choose the branch under **Use workflow from**. That branch supplies the workflow and application code by default. To deploy an application branch that predates the workflow files, choose a branch containing the workflows and use the optional `branch` input. Successful pushes to `deployment` and `development` update jrheypena's QA instance automatically. Other branches deploy manually.
+In **Actions**, open **ci-jrhey124** or **ci-k1taru** and choose **Run workflow**. Choose the branch under **Use workflow from**. That branch supplies the workflow and application code by default. To deploy an application branch that predates the workflow files, choose a branch containing the workflows and use the optional `branch` input. Successful pushes to `deployment` and `development` update jrheypena's QA instance automatically. Other branches deploy manually.
 
 The `deploy` operation runs GUI smoke and application tests, builds the selected branch's image, and recreates the three application services while preserving database data. The `reset-database` operation reuses the selected QA instance's installed image and requires the exact confirmation `DELETE_DATABASE`. It stops the selected QA project, deletes that project's PostgreSQL and schema-state volumes, starts PostgreSQL and Redis, reruns the configured SQL setup, then starts the application services. This permanently deletes all PostgreSQL records and schema state. Redis and uploaded media volumes are preserved. Check the configured SQL paths before starting the reset.
 

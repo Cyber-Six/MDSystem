@@ -1,5 +1,5 @@
-name: k1taru
-run-name: ${{ inputs.operation }} ${{ inputs.branch || github.ref_name }} on k1taru
+name: ci-jrhey124
+run-name: ${{ inputs.operation }} ${{ inputs.branch || github.ref_name }} on ci-jrhey124
 
 on:
   workflow_dispatch:
@@ -23,7 +23,7 @@ jobs:
   qa:
     uses: ./.github/workflows/pi-qa.yml
     with:
-      target: k1taru
+      target: jrheypena
       branch: ${{ inputs.branch || github.ref_name }}
       operation: ${{ inputs.operation }}
       confirm_database_reset: ${{ inputs.confirm_database_reset }}

@@ -1,6 +1,6 @@
 # Raspberry Pi QA workflows
 
-GitHub Actions has a manual **jrheypena** workflow and a manual **k1taru** workflow. Each deploys one selected application branch to its own persistent QA instance. Both Pis can deploy the same branch or different branches at the same time. Successful pushes to `deployment` and `development` deploy to jrheypena’s QA instance. The scheduled Raspy production deploy has its own checkout and Compose project.
+GitHub Actions has a manual **ci-jrhey124** workflow and a manual **ci-k1taru** workflow. Each deploys one selected application branch to its own persistent QA instance. Both Pis can deploy the same branch or different branches at the same time. Successful pushes to `deployment` and `development` deploy to jrheypena’s QA instance. The scheduled Raspy production deploy has its own checkout and Compose project.
 
 ## Identify both installations
 
@@ -54,9 +54,7 @@ Use the existing database on jrheypena’s Pi. On both Pis, the database, schema
 
 ## Deploy, check, and reset
 
-For the existing **CI** form, open **Actions → CI → Run workflow** and choose the branch under **Use workflow from**. The `deploy` and `reset-database` operations target jrheypena’s QA Pi. The selected branch needs the manual CI trigger.
-
-Open **Actions → jrheypena** or **Actions → k1taru**. Select **Run workflow** and choose the branch under **Use workflow from**, leave the optional `branch` field empty, and select `deploy`. For an application branch that predates the workflow files, select a branch containing the workflows under **Use workflow from** and enter the application branch in the optional `branch` field. Use the same `branch` on both workflows to compare setups, or choose different branches for independent QA. The run summary shows the target, source SHA, health checks, and whether both portal images match. GitHub Actions serializes the deployment and reset jobs per Pi. If multiple jobs are waiting for a Pi, GitHub may replace an older pending job with the latest one.
+Open **Actions → ci-jrhey124** or **Actions → ci-k1taru**. Select **Run workflow** and choose the branch under **Use workflow from**, leave the optional `branch` field empty, and select `deploy`. For an application branch that predates the workflow files, select a branch containing the workflows under **Use workflow from** and enter the application branch in the optional `branch` field. Use the same `branch` on both workflows to compare setups, or choose different branches for independent QA. The run summary shows the target, source SHA, health checks, and whether both portal images match. GitHub Actions serializes the deployment and reset jobs per Pi. If multiple jobs are waiting for a Pi, GitHub may replace an older pending job with the latest one.
 
 If a job is queued, check the label, operating system, architecture, and service status. If a portal health check fails, check `docker compose ps`, the named QA service logs, and the configured port. If the browser connects to the wrong backend, correct the target’s QA URL variables and redeploy the branch to rebuild its browser bundle. For rollback, create a branch at the last healthy commit and deploy it using the same named workflow after checking schema compatibility. Database migrations persist through an image rollback.
 
