@@ -286,7 +286,8 @@ const MedicineRequestPage = () => {
     const unsubCancelled = subscribe('medicine:request:cancelled', fetchRequestHistory);
     const unsub3 = subscribe('medicine:request:pending', fetchRequestHistory);
     const unsub4 = subscribe('medicine:prescription:issued', fetchRequestHistory);
-    return () => { unsub1(); unsub2(); unsub3(); unsub4(); unsubCancelled(); };
+    const unsubDispensed = subscribe('medicine:request:dispensed', fetchRequestHistory);
+    return () => { unsub1(); unsub2(); unsub3(); unsub4(); unsubCancelled(); unsubDispensed(); };
   }, [subscribe, fetchRequestHistory]);
 
   // Check for notification-worthy requests (approved/rejected)

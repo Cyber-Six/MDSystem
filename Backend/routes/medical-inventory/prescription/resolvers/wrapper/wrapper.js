@@ -1,7 +1,7 @@
 const db = require("../../../../../config/query.js");
 const { throwGraphQLError, GraphQLError } = require("../../../../../utils/graphql-helper.js");
 const logger = require("../../../../../utils/logger.js");
-const { emitInventoryStockChanged, notifyUser } = require("../../../../../config/sockets");
+const { emitInventoryStockChanged, emitToUser, notifyUser } = require("../../../../../config/sockets");
 const { validateBatchesWithQuantity } = require("./helper.js");
 
 const Query = {
@@ -218,21 +218,25 @@ const Mutation = {
       logger.warn('[INVENTORY] Failed to emit inventory:stock-changed after dispense:', emitErr.message);
     }
 
-    // Notify patient: uses notifyUser which respects channel preferences
     try {
-      await notifyUser(
-        input.patientId,
-        'medicine:prescription:issued',
-        { transactionId: transaction.id },
-        {
-          email: null,
-          title: 'Prescription Issued',
-          message: `A prescription <strong>#${transaction.id}</strong> has been <span style="color:green;font-weight:bold;">issued</span> for you by the medical staff. Please visit the clinic to collect your prescribed medicine.`,
-          notes: input.notes ?? null,
-        },
-      );
+      if (input.requestId != null) {
+        // The patient already collected the medicine. Refresh the status without sending an alert.
+        emitToUser(input.patientId, 'medicine:request:dispensed', { requestId: input.requestId });
+      } else {
+        await notifyUser(
+          input.patientId,
+          'medicine:prescription:issued',
+          { transactionId: transaction.id, isNewPrescription: true },
+          {
+            email: null,
+            title: 'Prescription Issued',
+            message: `A prescription <strong>#${transaction.id}</strong> has been <span style="color:green;font-weight:bold;">issued</span> for you by the medical staff. Please visit the clinic to collect your prescribed medicine.`,
+            notes: input.notes ?? null,
+          },
+        );
+      }
     } catch (notifErr) {
-      logger.error("Failed to send prescription notification:", notifErr);
+      logger.error("Failed to publish prescription update:", notifErr);
     }
 
     return transaction;

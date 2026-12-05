@@ -1,6 +1,6 @@
 jest.mock('../../../../../config/query.js', () => ({ query: jest.fn(), connect: jest.fn(), findEmailByUserId: jest.fn(), setSystemAuditLog: jest.fn() }));
 jest.mock('../../../../../utils/logger.js', () => ({ warn: jest.fn(), error: jest.fn() }));
-jest.mock('../../../../../config/sockets', () => ({ isConnectedAnywhere: jest.fn(), emitToUserWithAck: jest.fn(), emitInventoryStockChanged: jest.fn(), notifyUser: jest.fn() }));
+jest.mock('../../../../../config/sockets', () => ({ emitInventoryStockChanged: jest.fn(), emitToUser: jest.fn(), notifyUser: jest.fn() }));
 jest.mock('../../../../../services/email/emailservice.js', () => ({ enqueueNotificationEmail: jest.fn() }));
 
 const db = require('../../../../../config/query.js'); const logger = require('../../../../../utils/logger.js'); const sockets = require('../../../../../config/sockets');
@@ -37,7 +37,8 @@ test('direct prescriptions merge duplicate batches, commit stock and mirror into
   expect(connection.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO "MedicineRequestEntity"'))[1]).toEqual([30, 22, 3]);
   expect(connection.query).toHaveBeenCalledWith('COMMIT'); expect(connection.release).toHaveBeenCalled();
   expect(sockets.emitInventoryStockChanged).toHaveBeenCalledWith(['Arlegui']);
-  expect(sockets.notifyUser).toHaveBeenCalledWith(7, 'medicine:prescription:issued', { transactionId: 10 }, expect.objectContaining({ notes: 'care' }));
+  expect(sockets.notifyUser).toHaveBeenCalledWith(7, 'medicine:prescription:issued', { transactionId: 10, isNewPrescription: true }, expect.objectContaining({ notes: 'care' }));
+  expect(sockets.emitToUser).not.toHaveBeenCalled();
 });
 
 test('direct prescription preserves its clinic and tolerates notification errors', async () => {
@@ -45,7 +46,7 @@ test('direct prescription preserves its clinic and tolerates notification errors
   db.connect.mockResolvedValueOnce(connection); sockets.emitInventoryStockChanged.mockImplementationOnce(() => { throw Error('socket'); }); sockets.notifyUser.mockRejectedValueOnce(Error('notify'));
   expect(await Mutation._issuePrescription(null, { input: input({ items: [{ batchId: 2, quantity: 1 }], notes: null, requestId: null }), issuedBy: 5, locations: ['Arlegui'] }, ctx())).toEqual({ id: 11, items: [{ id: 1 }] });
   expect(connection.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO "MedicineRequestLog"'))[1]).toEqual([7, 'Arlegui', null, 5, 11]);
-  expect(logger.warn).toHaveBeenCalled(); expect(logger.error).toHaveBeenCalledWith('Failed to send prescription notification:', expect.any(Error));
+  expect(logger.warn).toHaveBeenCalled(); expect(logger.error).toHaveBeenCalledWith('Failed to publish prescription update:', expect.any(Error));
 });
 
 test('stock checks reject unavailable units with accurate singular and plural counts', async () => {
@@ -69,7 +70,7 @@ test('linked requests must exist, belong to the patient, be approved and remain 
   }
 });
 
-test('approved linked request is completed after stock assignment', async () => {
+test('approved linked request is completed and refreshed without a patient notification', async () => {
   const connection = client([
     { rows: [batch(2)] }, { rows: [{ id: 20, patientId: '7', status: 'Approved', transactionId: null }] },
     { rows: [{ id: 12 }] }, { rows: [{ id: 1 }, { id: 2 }] }, { rows: [{ id: 20 }] }
@@ -78,6 +79,9 @@ test('approved linked request is completed after stock assignment', async () => 
   expect(connection.query.mock.calls.find(([sql]) => sql.includes('SET status = \'Completed\''))[1]).toEqual([5, null, 20, 12]);
   expect(connection.query).toHaveBeenCalledWith('COMMIT');
   expect(sockets.emitInventoryStockChanged).toHaveBeenCalledWith(['Arlegui']);
+  expect(sockets.notifyUser).not.toHaveBeenCalled();
+  expect(sockets.emitToUser).toHaveBeenCalledWith(7, 'medicine:request:dispensed', { requestId: 20 });
+  expect(connection.release.mock.invocationCallOrder[0]).toBeLessThan(sockets.emitToUser.mock.invocationCallOrder[0]);
 });
 
 test('assignment shortages and database failures roll back and preserve error type', async () => {

@@ -6,7 +6,7 @@ import { PatientNotificationProvider, usePatientNotifications } from './notifica
 jest.mock('@mdsystem/core/services/socket-service', () => ({ createSocketService: jest.fn() }));
 jest.mock('../../packages-core-adapter', () => ({
   apiBaseUrlProvider: {},
-  tokenService: { TokenStorage: { getRefreshToken: () => localStorage.getItem('patient_refreshToken') } },
+  tokenService: { TokenStorage: { getRefreshToken: () => globalThis.localStorage.getItem('patient_refreshToken') } },
 }));
 jest.mock('../../context/settings-context.jsx', () => ({
   __esModule: true,
@@ -22,6 +22,7 @@ test('renders allowed notices and refreshes subscribers without sharing history 
   const root = createRoot(rootElement);
   const listeners = new Map();
   const noticeConsumer = jest.fn();
+  const dispenseConsumer = jest.fn();
   createSocketService.mockImplementation(() => ({
     connect: async () => {},
     disconnect: () => listeners.clear(),
@@ -32,6 +33,8 @@ test('renders allowed notices and refreshes subscribers without sharing history 
   function Consumer() {
     const { notifications, subscribe } = usePatientNotifications();
     React.useEffect(() => subscribe('document:archived', noticeConsumer), [subscribe]);
+    React.useEffect(() => subscribe('medicine:request:dispensed', dispenseConsumer), [subscribe]);
+    React.useEffect(() => subscribe('medicine:prescription:issued', dispenseConsumer), [subscribe]);
     return notifications.map(notice => notice.title).join(', ');
   }
 
@@ -51,6 +54,17 @@ test('renders allowed notices and refreshes subscribers without sharing history 
     act(() => listeners.get('document:archived')({ documentId: 6 }));
     expect(noticeConsumer).toHaveBeenCalledWith({ documentId: 6 });
     expect(rootElement.textContent).toBe('Medicine Request Cancelled');
+
+    act(() => listeners.get('medicine:request:dispensed')({ requestId: 5 }));
+    expect(dispenseConsumer).toHaveBeenCalledWith({ requestId: 5 });
+    expect(rootElement.textContent).toBe('Medicine Request Cancelled');
+
+    act(() => listeners.get('medicine:prescription:issued')({ transactionId: 12 }));
+    expect(dispenseConsumer).toHaveBeenCalledWith({ transactionId: 12 });
+    expect(rootElement.textContent).toBe('Medicine Request Cancelled');
+
+    act(() => listeners.get('medicine:prescription:issued')({ transactionId: 13, isNewPrescription: true }));
+    expect(rootElement.textContent).toBe('Prescription Ready, Medicine Request Cancelled');
 
     await act(async () => signIn('synthetic-second'));
     expect(rootElement.textContent).toBe('');

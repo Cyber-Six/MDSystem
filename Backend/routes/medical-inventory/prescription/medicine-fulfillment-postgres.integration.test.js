@@ -1,7 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
-jest.mock('../../../config/sockets', () => ({ emitInventoryStockChanged: jest.fn(), notifyUser: jest.fn() }));
+jest.mock('../../../config/sockets', () => ({ emitInventoryStockChanged: jest.fn(), emitToUser: jest.fn(), notifyUser: jest.fn() }));
 jest.mock('../../../services/email/emailservice', () => ({ enqueueNotificationEmail: jest.fn() }));
 jest.mock('../../../utils/logger', () => require('../../../test-support/fixtures.cjs').loggerMock());
 jest.mock('../../../config/config', () => ({
