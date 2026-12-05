@@ -125,27 +125,27 @@ const AuthSlides = ({ isPanelOpen, activeView }) => {
 
   return (
     <div 
-      className={`fixed top-0 left-0 w-full h-screen z-[1] transition-all duration-300 ${activeView === 'register' ? 'blur-sm' : ''}`}
+      className={`relative z-[1] flex min-h-dvh flex-col transition-all duration-300 ${activeView === 'register' ? 'blur-sm' : ''}`}
       style={{
         background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #334155 100%)'
       }}
     >
       <div 
-        className="absolute top-0 left-0 w-full h-full"
+        className="flex flex-1 flex-col"
         style={{
           background: 'radial-gradient(circle at 20% 50%, rgba(245, 158, 11, 0.1) 0%, transparent 50%)'
         }}
       >
         {/* Hero Slider */}
         <div 
-          className="h-full flex items-center justify-center px-6 sm:px-8 lg:px-12 py-8"
+          className="flex flex-1 flex-col items-center px-6 pt-[calc(5rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-8 md:py-8 lg:px-12"
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
         >
-          <div className="w-full max-w-5xl">
+          <div className="my-auto w-full max-w-5xl">
             {/* Desktop & Tablet Layout */}
             <div className="hidden md:block">
               <div className="relative overflow-hidden">
@@ -262,7 +262,7 @@ const AuthSlides = ({ isPanelOpen, activeView }) => {
           </div>
 
           {/* Touch Swipe Indicator (Mobile Only) */}
-          <div className="md:hidden absolute bottom-4 left-1/2 transform -translate-x-1/2 flex items-center gap-2 text-neutral-400 text-xs">
+          <div className="mt-4 flex items-center gap-2 text-xs text-neutral-400 md:hidden">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16l-4-4m0 0l4-4m-4 4h18" />
             </svg>

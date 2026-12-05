@@ -27,6 +27,21 @@ for (const width of [320, 393, 1366]) {
   });
 }
 
+test('patient landing keeps carousel controls clear of the bottom edge on short phones', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 320 });
+  await page.route('https://www.google.com/**', route => route.abort());
+  await page.route('https://accounts.google.com/**', route => route.abort());
+  await page.goto(portals[0].url);
+
+  const counter = page.getByText(/^[1-4] \/ 4$/);
+  const swipeHint = page.getByText('Swipe to navigate', { exact: true });
+  await swipeHint.scrollIntoViewIfNeeded();
+  await expect(swipeHint).toBeInViewport({ ratio: 1 });
+  const counterBounds = await counter.boundingBox();
+  const hintBounds = await swipeHint.boundingBox();
+  expect(counterBounds.y + counterBounds.height).toBeLessThan(hintBounds.y);
+});
+
 test('patient can paste a complete code after entering a partial code', async ({ page }) => {
   await page.route('https://www.google.com/**', route => route.abort());
   await page.route('https://accounts.google.com/**', route => route.abort());
