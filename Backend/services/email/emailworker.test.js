@@ -51,7 +51,7 @@ test.each(['patient', 'medical'])('creates a reset link for portal %s just befor
   process.env.EMAIL_DELAY = '5';
   await run({ name: 'sendPasswordResetLink', data: { userEmail: 'user@test.invalid', data: {}, portal } });
   expect(redis.createVerificationSession).toHaveBeenCalledWith('user@test.invalid', 'resetpassword', portal);
-  expect(require('./emailservice').buildEmailTemplate).toHaveBeenCalledWith('sendPasswordResetLink', 'user@test.invalid', { resetpwlink: 'reset-token', portal: portal === 'patient' ? 'www' : 'staff' });
+  expect(require('./emailservice').buildEmailTemplate).toHaveBeenCalledWith('sendPasswordResetLink', 'user@test.invalid', { resetpwlink: 'reset-token' }, portal);
   expect(redis.setOTP).not.toHaveBeenCalled();
 });
 test.each(['sendNotificationEmail', 'sendAdminTransferEmail', 'sendEmail'])('sends %s without creating OTP state', async name => {

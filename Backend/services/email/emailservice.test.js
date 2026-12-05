@@ -7,7 +7,7 @@ const { withEnvironment } = require('../../test-support/fixtures.cjs');
 let restore, service, queue;
 beforeEach(() => {
   jest.resetModules();
-  restore = withEnvironment({ RESET_PASSWORD_DOMAIN_ROUTE: 'test.invalid/reset', EMAIL_VERIF_EXPIRATION: undefined, EMAIL_2FA_EXPIRATION: undefined, EMAIL_PASSWD_RESET_EXPIRATION: undefined, EMAIL_DELAY: undefined });
+  restore = withEnvironment({ RESET_PASSWORD_DOMAIN_ROUTE: 'test.invalid/reset', VITE_PATIENT_BACKEND_URL: undefined, VITE_STAFF_BACKEND_URL: undefined, EMAIL_VERIF_EXPIRATION: undefined, EMAIL_2FA_EXPIRATION: undefined, EMAIL_PASSWD_RESET_EXPIRATION: undefined, EMAIL_DELAY: undefined });
   queue = { add: jest.fn().mockResolvedValue({ id: 'job-1' }), getWaitingCount: jest.fn().mockResolvedValue(2) };
   require('bullmq').Queue.mockReturnValue(queue);
   service = require('./emailservice');
@@ -18,6 +18,11 @@ test.each([undefined, '', 'null', 'undefined'])('rejects invalid reset domain %j
   else process.env.RESET_PASSWORD_DOMAIN_ROUTE = domain;
   jest.resetModules();
   expect(() => require('./emailservice')).toThrow('Invalid or missing RESET_PASSWORD_DOMAIN_ROUTE');
+});
+test.each(['test.invalid', 'ftp://test.invalid', 'https://user@test.invalid'])('rejects invalid portal URL %j at load time', url => {
+  process.env.VITE_PATIENT_BACKEND_URL = url;
+  jest.resetModules();
+  expect(() => require('./emailservice')).toThrow('Invalid VITE_PATIENT_BACKEND_URL');
 });
 test('queues generic mail with retry policy and queue position', async () => {
   await expect(service.enqueueEmail('user@test.invalid', 'Title', '<p>body</p>')).resolves.toEqual({ jobId: 'job-1', position: 2 });
@@ -52,13 +57,33 @@ test.each([
   expect(service.buildEmailTemplate(job, 'user@test.invalid', { otp: '123456' })).toMatchObject({ to: 'user@test.invalid', subject, htmlContent: expect.stringContaining('123456') });
 });
 test('renders reset and admin-transfer actions', () => {
-  const reset = service.buildEmailTemplate('sendPasswordResetLink', 'user@test.invalid', { resetpwlink: 'token', portal: 'www' });
+  const reset = service.buildEmailTemplate('sendPasswordResetLink', 'user@test.invalid', { resetpwlink: 'token' }, 'patient');
   expect(reset.subject).toBe('Reset Your MDSystem Password');
   expect(reset.htmlContent).toContain('https://www.test.invalid/reset/token');
   const transfer = service.buildEmailTemplate('sendAdminTransferEmail', 'user@test.invalid', { verificationToken: 'token', newAdminEmail: 'new@test.invalid' });
   expect(transfer.subject).toBe('Admin Privilege Transfer Request');
   expect(transfer.htmlContent).toContain('new@test.invalid');
   expect(transfer.htmlContent).toContain('token');
+});
+test.each([
+  ['k1taru.space', 'mdsystem', 'patient', 'mdsystemtip.space/auth/password/reset-password'],
+  ['k1taru.space', 'mstaff', 'medical', 'mdsystemtip.space/auth/password/reset-password'],
+  ['jrheypena.space', 'mdsystem', 'patient', undefined],
+  ['jrheypena.space', 'mstaff', 'medical', undefined],
+])('uses the configured %s %s origin in account emails', (domain, subdomain, portal, legacyRoute) => {
+  Object.assign(process.env, {
+    VITE_PATIENT_BACKEND_URL: `https://mdsystem.${domain}/`,
+    VITE_STAFF_BACKEND_URL: `https://mstaff.${domain}`,
+  });
+  if (legacyRoute) process.env.RESET_PASSWORD_DOMAIN_ROUTE = legacyRoute;
+  else delete process.env.RESET_PASSWORD_DOMAIN_ROUTE;
+  jest.resetModules();
+  const configured = require('./emailservice');
+  const origin = `https://${subdomain}.${domain}`;
+  const reset = configured.buildEmailTemplate('sendPasswordResetLink', 'user@test.invalid', { resetpwlink: 'reset-token' }, portal);
+  expect(reset.htmlContent).toContain(`href="${origin}/auth/password/reset-password/reset-token"`);
+  const verification = configured.buildEmailTemplate('sendEmail2FA', 'user@test.invalid', { otp: '001234' }, portal);
+  expect(verification.htmlContent).toContain(`href="${origin}/auth/email/copy-code#001234"`);
 });
 test.each([undefined, '   ', ' Title\r\nInjected '])('normalizes notification subject %j', title => {
   const result = service.buildEmailTemplate('sendNotificationEmail', 'user@test.invalid', { title, message: 'hello' });
@@ -83,7 +108,7 @@ test('uses configured template expiration minutes', () => {
   const configured = require('./emailservice');
   expect(configured.buildEmailTemplate('sendEmailVerification', 'user', { otp: '1' }).htmlContent).toContain('2 minutes');
   expect(configured.buildEmailTemplate('sendEmail2FA', 'user', { otp: '1' }).htmlContent).toContain('3 minutes');
-  expect(configured.buildEmailTemplate('sendPasswordResetLink', 'user', { resetpwlink: 'token', portal: 'www' }).htmlContent).toContain('4 minutes');
+  expect(configured.buildEmailTemplate('sendPasswordResetLink', 'user', { resetpwlink: 'token' }, 'patient').htmlContent).toContain('4 minutes');
 });
 test('propagates queue failures', async () => {
   queue.add.mockRejectedValue(new Error('queue unavailable'));
@@ -97,10 +122,13 @@ test.each(['sendEmailVerification', 'sendEmail2FA', 'sendSettingsOTP'])('%s send
   expect(textContent).toMatch(/^Your MDSystem verification code is: 001234$/m);
 });
 
-test('links to the staff copy page when the domain is configured as a full URL', () => {
+test('links to staff pages when the fallback domain is configured as a full URL', () => {
   process.env.RESET_PASSWORD_DOMAIN_ROUTE = 'https://www.test.invalid/reset';
   jest.resetModules();
   require('bullmq').Queue.mockReturnValue(queue);
-  const { htmlContent } = require('./emailservice').buildEmailTemplate('sendEmail2FA', 'user@test.invalid', { otp: '001234' }, 'medical');
+  const { buildEmailTemplate } = require('./emailservice');
+  const { htmlContent } = buildEmailTemplate('sendEmail2FA', 'user@test.invalid', { otp: '001234' }, 'medical');
   expect(htmlContent).toContain('href="https://staff.test.invalid/auth/email/copy-code#001234"');
+  const reset = buildEmailTemplate('sendPasswordResetLink', 'user@test.invalid', { resetpwlink: 'token' }, 'medical');
+  expect(reset.htmlContent).toContain('href="https://staff.test.invalid/reset/token"');
 });

@@ -54,9 +54,8 @@ function sleep(ms) {
       let emailDetails;
 
       if (job.name === 'sendPasswordResetLink') {
-        data.resetpwlink = await createVerificationSession(userEmail, 'resetpassword', portal);
-        data.portal = portal === 'patient' ? 'www' : 'staff';
-        emailDetails = buildEmailTemplate(job.name, userEmail, data);
+        const resetpwlink = await createVerificationSession(userEmail, 'resetpassword', portal);
+        emailDetails = buildEmailTemplate(job.name, userEmail, { resetpwlink }, portal);
       } else if (job.name === 'sendEmailVerification' || job.name === 'sendEmail2FA' || job.name === 'sendSettingsOTP') {
         emailDetails = buildEmailTemplate(job.name, userEmail, data, portal);
       } else if (job.name === 'sendNotificationEmail') {

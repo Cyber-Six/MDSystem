@@ -9,13 +9,28 @@ const dotenv = require('dotenv');
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-const RESET_PASSWORD_DOMAIN_ROUTE = process.env.RESET_PASSWORD_DOMAIN_ROUTE?.trim();
-if (!RESET_PASSWORD_DOMAIN_ROUTE || ['undefined', 'null'].includes(RESET_PASSWORD_DOMAIN_ROUTE.toLowerCase())) {
-  throw new Error(
-    'Invalid or missing RESET_PASSWORD_DOMAIN_ROUTE. Set it to a real domain/path in Backend/.env before starting the server.'
-  );
+function getResetBaseUrl(envName, legacySubdomain) {
+  const configured = process.env[envName]?.trim();
+  if (configured) {
+    const url = URL.canParse(configured) ? new URL(configured) : null;
+    if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+      throw new Error(`Invalid ${envName}. Set it to the public HTTP(S) portal URL.`);
+    }
+    return new URL('/auth/password/reset-password/', url);
+  }
+
+  const legacyRoute = process.env.RESET_PASSWORD_DOMAIN_ROUTE?.trim();
+  if (!legacyRoute || ['undefined', 'null'].includes(legacyRoute.toLowerCase())) {
+    throw new Error(`Invalid or missing RESET_PASSWORD_DOMAIN_ROUTE. Set ${envName} to the public portal URL.`);
+  }
+  const legacyUrl = new URL(`https://${legacyRoute.replace(/^https?:\/\//i, '')}`);
+  legacyUrl.hostname = `${legacySubdomain}.${legacyUrl.hostname.replace(/^(?:www|staff)\./i, '')}`;
+  legacyUrl.pathname = `${legacyUrl.pathname.replace(/\/+$/, '')}/`;
+  return legacyUrl;
 }
-const EMAIL_PORTAL_DOMAIN = RESET_PASSWORD_DOMAIN_ROUTE.replace(/^https?:\/\/(?:www\.|staff\.)?/i, '');
+
+const patientResetBaseUrl = getResetBaseUrl('VITE_PATIENT_BACKEND_URL', 'www');
+const staffResetBaseUrl = getResetBaseUrl('VITE_STAFF_BACKEND_URL', 'staff');
 
 // ✅ Email Verification Expiration
 const EMAIL_VERIF_EXP_SECONDS = Number(process.env.EMAIL_VERIF_EXPIRATION) || 300;
@@ -162,10 +177,9 @@ async function enqueueNotificationEmail(userEmail, title, message, notes = null,
 function verificationCodeEmail(otp, title, purpose, expiresInMinutes, portal) {
   const expiry = `This code expires in ${expiresInMinutes} minutes.`;
   const ignore = "If you didn't request this, you can ignore this email.";
-  const subdomain = portal === 'patient' ? 'www' : 'staff';
-  const portalUrl = `https://${subdomain}.${EMAIL_PORTAL_DOMAIN}`;
+  const portalUrl = portal === 'patient' ? patientResetBaseUrl : staffResetBaseUrl;
   // The copy page reads the code locally. The fragment stays out of its HTTP request.
-  const copyUrl = /^\d{6}$/.test(otp) && URL.canParse(portalUrl)
+  const copyUrl = /^\d{6}$/.test(otp)
     ? new URL(`/auth/email/copy-code#${otp}`, portalUrl).href
     : null;
 
@@ -264,7 +278,8 @@ function notificationTemplate({ title, message, notes, ctaText, ctaLink }) {
 }
 
 function passwordResetTemplate(sessionToken, portal) {
-  const resetLink = `https://${portal}.${RESET_PASSWORD_DOMAIN_ROUTE}/${sessionToken}`;
+  const baseUrl = portal === 'patient' ? patientResetBaseUrl : staffResetBaseUrl;
+  const resetLink = new URL(encodeURIComponent(sessionToken), baseUrl).href;
   return `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ddd; border-radius: 10px;">
       <h2 style="color:#2F4F4F;">MDSystem Password Reset</h2>
@@ -382,7 +397,7 @@ function buildEmailTemplate(job_name, userEmail, data, portal = 'patient') {
     ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Email Verification', 'verify your email address', EMAIL_VERIF_EXP_MINUTES, portal));
   } else if (job_name === 'sendPasswordResetLink') {
     subject = 'Reset Your MDSystem Password';
-    htmlContent = passwordResetTemplate(data.resetpwlink, data.portal);
+    htmlContent = passwordResetTemplate(data.resetpwlink, portal);
   } else if (job_name === 'sendNotificationEmail') {
     subject = typeof data.title === 'string' && data.title.trim()
       ? data.title.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
