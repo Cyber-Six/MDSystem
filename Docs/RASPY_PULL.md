@@ -1,6 +1,6 @@
 # MDSystem pull deployments on Raspy
 
-This setup uses the existing `/home/k1taru/MDSystem` Compose project. The **MDSystem Raspy release** workflow runs Jest and Playwright on GitHub-hosted runners and publishes a native ARM64 image and release manifest after a successful push to `development`. The `mdsystem-pull.timer` checks GitHub every five minutes. The existing CI and staging-to-production workflows have their own deployment targets.
+This setup uses the existing `/home/k1taru/MDSystem` Compose project. The **MDSystem Raspy release** workflow runs Jest and Playwright on GitHub-hosted runners and publishes a native ARM64 image and release manifest after a successful push to `development`. The `mdsystem-pull.timer` checks GitHub every two minutes after each pull completes. The existing CI and staging-to-production workflows have their own deployment targets.
 
 ## Prepare GitHub
 
