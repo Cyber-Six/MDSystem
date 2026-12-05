@@ -1,4 +1,4 @@
-import { canStartRefresh, refreshPatientModule } from './patient-refresh';
+import PatientRefreshArea from './patient-refresh-area';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import Sidebar from './sidebar';
@@ -14,40 +14,6 @@ const Layout = ({ children, isInactive = false, allowInactiveRecordUpdate = true
   React.useLayoutEffect(() => {
     mainRef.current.scrollTop = 0;
   }, [pathname]);
-  const gesture = useRef(null);
-  const refreshing = useRef(false);
-  const [refreshStatus, setRefreshStatus] = useState('');
-
-  async function refresh() {
-    if (refreshing.current) return;
-    refreshing.current = true;
-    setRefreshStatus('Refreshing…');
-    try {
-      await refreshPatientModule();
-    } finally {
-      refreshing.current = false;
-      setRefreshStatus('');
-    }
-  }
-
-  function startPull(event) {
-    gesture.current = null;
-    const touch = event.touches[0];
-    if (!refreshing.current && event.touches.length === 1 && event.target instanceof Element &&
-        canStartRefresh(event.target, event.currentTarget)) {
-      gesture.current = { x: touch.clientX, y: touch.clientY };
-    }
-  }
-
-  function finishPull(event) {
-    const start = gesture.current;
-    gesture.current = null;
-    if (!start || event.touches.length || event.currentTarget.scrollTop > 0) return;
-    const touch = event.changedTouches[0];
-    const downward = touch.clientY - start.y;
-    if (downward >= 70 && downward > 1.5 * Math.abs(touch.clientX - start.x)) void refresh();
-  }
-
   useEffect(() => {
     const shell = shellRef.current;
     const viewport = window.visualViewport;
@@ -115,16 +81,11 @@ const Layout = ({ children, isInactive = false, allowInactiveRecordUpdate = true
         <TopBar onMenuClick={toggleSidebar} isSidebarOpen={sidebarOpen} />
 
         {/* Page Content */}
-        <main ref={mainRef} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
-          onTouchStart={startPull} onTouchEnd={finishPull} onTouchCancel={() => { gesture.current = null; }}>
-          <button type="button" onClick={refresh} className="sr-only focus:not-sr-only">Refresh current page</button>
-          <div role="status" className={refreshStatus ? 'sticky top-0 z-20 bg-white px-4 py-2 text-center dark:bg-neutral-900' : 'sr-only'}>
-            {refreshStatus}
-          </div>
+        <PatientRefreshArea mainRef={mainRef}>
           <div className="container mx-auto px-4 py-6 max-w-7xl">
             {children}
           </div>
-        </main>
+        </PatientRefreshArea>
       </div>
     </div>
   );
