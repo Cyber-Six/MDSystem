@@ -77,6 +77,32 @@ test.each(['000700001', '700001', '2147483647', '0'])('employee identifier %s re
   expect(connection.release).toHaveBeenCalledTimes(1);
 });
 
+test.each([true, false])('omitted province can be submitted and read back for student=%s', async student => {
+  isStudentEmail.mockReturnValue(student);
+  const connection = {
+    query: jest.fn(async sql => ({ rows: sql.includes('INSERT INTO "UsersPersonal"')
+      ? [{ id: 700001, identifier: input.identifier, branch: 'Manila' }]
+      : [] })),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValue(connection);
+  db.query.mockResolvedValueOnce({ rows: [{ status: 'Unverified' }] }).mockResolvedValueOnce({ rows: [] });
+  db.findEmailByUserId.mockResolvedValue('mfixture@example.invalid');
+  db.queryClient.mockResolvedValue({ rows: [{ id: 12, province_address: null }] });
+  const { province_address, ...withoutProvince } = input;
+  const result = await graphql({
+    schema,
+    source: 'mutation($input: userProfileInitialInput!) { createInitialPersonalRecord(input: $input) { province_address } }',
+    variableValues: { input: withoutProvince },
+    contextValue: { user: { id: 700001 }, res: { status: jest.fn() } },
+  });
+
+  expect(result.errors).toBeUndefined();
+  expect(result.data.createInitialPersonalRecord.province_address).toBeNull();
+  const [, , parameters] = db.queryClient.mock.calls.find(([, sql]) => sql.includes('INSERT INTO "UsersPersonalLog"'));
+  expect(parameters[12]).toBeUndefined();
+});
+
 test.each(['', '           ', 'EMP-1234567', '1.2', '1e3', '-1', '2147483648', '1; DROP TABLE x'])('rejects invalid identifier %p before opening a transaction', async identifier => {
   db.query.mockResolvedValueOnce({ rows: [{ status: 'Unverified' }] }).mockResolvedValueOnce({ rows: [] });
   db.findEmailByUserId.mockResolvedValue('fixture@example.invalid');

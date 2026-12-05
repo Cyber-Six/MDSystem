@@ -66,6 +66,18 @@ test.each([
   }
 });
 
+test('preserves the vaccine and dose when the immunization date is unknown', async () => {
+  anchor.Immunization = jest.fn();
+  remove.ImmunizationRecord = jest.fn();
+  const vaccination = { vaccineTypeId: 8, doseNumber: 2, immunizationDate: null };
+  db.queryControlled = jest.fn().mockResolvedValue({ rows: [vaccination] });
+  const result = await Mutation._ImmunizationProfile(null, {
+    recordId: 12, args: { input: { immunizations: [vaccination] } },
+  }, { user: { id: 7 }, res: {} });
+  expect(db.queryControlled).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "ImmunizationRecord"'), [12, 8, null, 2]);
+  expect(result.immunizations).toEqual([vaccination]);
+});
+
 test('retains unchanged photos on a ticket and still requires both on a new record', async () => {
   const photos = { id: 13, upperTeeth: 'upper', lowerTeeth: 'lower' };
   const context = { user: { id: 4 }, res: {} };
