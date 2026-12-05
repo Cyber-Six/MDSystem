@@ -160,16 +160,23 @@ async function enqueueNotificationEmail(userEmail, title, message, notes = null,
 
 function verificationCodeEmail(otp, title, purpose, expiresInMinutes) {
   const expiry = `This code expires in ${expiresInMinutes} minutes.`;
-  const ignore = "If you didn't request this, ignore this email.";
+  const ignore = "If you didn't request this, you can ignore this email.";
   return {
     textContent: `${title}\n\nYour MDSystem verification code is: ${otp}\n\nUse this code to ${purpose}. ${expiry}\n\n${ignore}`,
     htmlContent: `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px;">
-        <h2>${title}</h2>
-        <p>Your MDSystem verification code is: <strong>${otp}</strong></p>
-        <p>Use this code to ${purpose}. ${expiry}</p>
-        <p>${ignore}</p>
-      </div>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" align="center"
+        style="max-width:600px;margin:auto;border:1px solid #d5d1cb;border-radius:10px;overflow:hidden;font-family:Arial,sans-serif;color:#292524;">
+        <tr><td bgcolor="#292524" style="padding:18px 24px;color:#ffffff;border-bottom:4px solid #f1c526;font-size:20px;font-weight:bold;">MDSystem</td></tr>
+        <tr><td bgcolor="#faf9f7" style="padding:24px;">
+          <h2 style="margin:0 0 16px;font-size:21px;">${title}</h2>
+          <p style="margin:0 0 16px;">Use this one-time password to ${purpose}.</p>
+          <p style="margin:0 0 16px;padding:14px;background:#ffffff;border:1px solid #d5d1cb;border-radius:6px;">
+            OTP: <strong style="font-family:monospace;font-size:24px;letter-spacing:2px;">${otp}</strong>
+          </p>
+          <p style="margin:0 0 8px;">${expiry}</p>
+          <p style="margin:0;color:#57534e;">${ignore}</p>
+        </td></tr>
+      </table>
     `,
   };
 }

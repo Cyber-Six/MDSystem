@@ -92,6 +92,6 @@ test('propagates queue failures', async () => {
 
 test.each(['sendEmailVerification', 'sendEmail2FA', 'sendSettingsOTP'])('%s sends a contiguous code in both email parts', (job) => {
   const { htmlContent, textContent } = service.buildEmailTemplate(job, 'user@test.invalid', { otp: '001234' });
-  expect(htmlContent).toContain('Your MDSystem verification code is: <strong>001234</strong>');
+  expect(htmlContent).toMatch(/OTP: <strong[^>]*>001234<\/strong>/);
   expect(textContent).toMatch(/^Your MDSystem verification code is: 001234$/m);
 });
