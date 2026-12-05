@@ -256,7 +256,7 @@ const DentalHistorySection = ({
           {procedures.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {procedures.map((item, index) => (
-                <ReviewChip key={item.id ?? index} tone="procedure" data-review-entry={`dentalProcedureProfile:${index}`}>
+                <ReviewChip key={item.id ?? index} tone="procedure" detail={item.procedureMonth || formatReviewDate(item.procedureDate)} data-review-entry={`dentalProcedureProfile:${index}`}>
                   {getCatalogName(catalogs.dentalProcedureCatalog, item.procedureTypeId) || 'Unresolved choice'}
                 </ReviewChip>
               ))}

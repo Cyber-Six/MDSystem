@@ -648,12 +648,14 @@ input ImmunizationProfileInput {
 type dentalProcedureRecord {
   id: ID!
   procedureTypeId: ID!
-  procedureDate: Date!
+  procedureDate: Date
+  procedureMonth: String
   }
 
 input dentalProcedureRecordInput {
   procedureTypeId: ID!
-  procedureDate: Date!
+  procedureDate: Date
+  procedureMonth: String
   }
 
 type DentalProcedureProfile {

@@ -1,3 +1,4 @@
+import { getProcedureDateInput, getProcedureDatePayload } from '../modules/record-forms/dental-procedure-date';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 /**
  * EMR Service - Handles all GraphQL mutations and queries for EMR data
@@ -1074,11 +1075,10 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
   };
 
   // Dental Procedure Profile — built from selected catalog IDs
-  const today = new Date().toISOString().split('T')[0];
   const validProcedureIds = new Set(dentalProcedureCatalog.map(c => c.id));
   const dentalProcedures = Object.entries(formData.dentalHistory.selectedDentalProcedures || {})
     .filter(([id, checked]) => checked && validProcedureIds.has(id))
-    .map(([id]) => ({ procedureTypeId: id, procedureDate: today }));
+    .map(([id]) => ({ procedureTypeId: id, ...getProcedureDatePayload(formData.dentalHistory.procedureDates?.[id]) }));
   inputs.dentalProcedureProfile = { procedures: dentalProcedures, notes: null };
 
   // Oral Appliance Profile — oral appliance catalog IDs
@@ -1762,6 +1762,7 @@ export const mapRevisionDataToFormData = (profileData, emrData) => {
     applianceNotes:       oaProfile.notes || '',
     applianceLocation:     oaProfile.otherArch || appliances[0]?.arch || '',
     selectedDentalProcedures,
+    procedureDates: Object.fromEntries(dpProcedures.map(p => [p.procedureTypeId, getProcedureDateInput(p)])),
     upperTeethPhoto:       null, // files must be re-uploaded
     lowerTeethPhoto:       null,
   };
@@ -1858,7 +1859,7 @@ const buildRevisionPrefillEMRQuery = (scope = 'Both') => {
       seenByDentist lastDentalCleaning lastVisitDate
     }
     dentalProcedureProfile: getDentalProcedureProfile {
-      procedures { procedureTypeId }
+      procedures { procedureTypeId procedureDate procedureMonth }
     }
     dentalPhotoRecord: getDentalPhotoRecord {
       upperTeeth lowerTeeth

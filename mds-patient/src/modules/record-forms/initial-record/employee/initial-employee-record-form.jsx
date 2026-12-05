@@ -1,3 +1,4 @@
+import { getProcedureDatePayload } from '../../dental-procedure-date';
 import { getMedicalBackgroundErrors } from '../medical-background-validation';
 import { initialVisualGradesValid } from '../../visual-grade-validation';
 import { getDateOfBirthError, getPersonalInfoLengthErrors } from '@mdsystem/core/validation/personal-info';
@@ -320,6 +321,9 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
     // ---- Dental History (Step 3) ----
     const dh = data.dentalHistory || {};
     if (!dh.firstTimeDentist) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'First time dentist question is required' });
+    if (Object.entries(dh.selectedDentalProcedures || {}).some(([id, checked]) => checked && !getProcedureDatePayload(dh.procedureDates?.[id]))) {
+      errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Enter the month and year for each selected dental procedure.' });
+    }
     if (!dh.lastDentalCleaning) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Last dental cleaning is required' });
     if (!dh.hasIntraOralAppliance) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Intra-oral appliance question is required (Yes/No)' });
     if (!dh.upperTeethPhoto) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Upper teeth photo is required' });
@@ -383,6 +387,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
       // Dental History (Step 3)
       if (stepIndex === 3) {
         if (msg.includes('first time dentist')) errors.firstTimeDentist = err.message;
+        if (msg.includes('selected dental procedure')) errors.dentalProcedureDate = err.message;
         if (msg.includes('last dental cleaning')) errors.lastDentalCleaning = err.message;
         if (msg.includes('intra-oral appliance')) errors.hasIntraOralAppliance = err.message;
         if (msg.includes('upper teeth photo')) errors.upperTeethPhoto = err.message;

@@ -1,3 +1,4 @@
+import DentalProcedureDateInput from '../../dental-procedure-date-input';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React from 'react';
 import { Input, Textarea, Checkbox } from './form-elements';
@@ -295,6 +296,12 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
                     checked={data.selectedDentalProcedures?.[procedure.id] || false}
                     onChange={(e) => handleDentalProcedureChange(procedure.id, e.target.checked)}
                   />
+                  {data.selectedDentalProcedures?.[procedure.id] && (
+                    <DentalProcedureDateInput name={procedure.name}
+                      value={data.procedureDates?.[procedure.id]}
+                      showError={Boolean(fieldErrors.dentalProcedureDate)}
+                      onChange={value => handleChange('procedureDates', { ...data.procedureDates, [procedure.id]: value })} />
+                  )}
                 </div>
               ))}
             </div>

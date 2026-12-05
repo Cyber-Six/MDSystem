@@ -16,7 +16,7 @@ const GQL_DENTAL_RECORD_HISTORY = `
     }
     getUserDentalProcedureProfile(userId: $userId, limit: 50) {
       id notes created_at status
-      procedures { id procedureTypeId procedureDate }
+      procedures { id procedureTypeId procedureDate procedureMonth }
     }
     getUserDentalPhotoRecord(userId: $userId, limit: 50) {
       id upperTeeth lowerTeeth isValid created_at status
@@ -278,7 +278,7 @@ function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, app
                       {procedures.map((p, i) => (
                         <tr key={i} className="border-b border-neutral-100 dark:border-neutral-700/60 last:border-0 hover:bg-neutral-50/50 dark:hover:bg-neutral-700/20">
                           <td className="px-3 py-2 text-secondary-800 dark:text-white">{dentalProcedureMap[p.procedureTypeId] || `Procedure #${p.procedureTypeId}`}</td>
-                          <td className="px-3 py-2 text-secondary-500 dark:text-neutral-400">{p.procedureDate ? fmt(p.procedureDate) : '—'}</td>
+                          <td className="px-3 py-2 text-secondary-500 dark:text-neutral-400">{p.procedureDate ? fmt(p.procedureDate) : p.procedureMonth || '—'}</td>
                         </tr>
                       ))}
                     </tbody>

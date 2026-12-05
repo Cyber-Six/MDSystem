@@ -1,3 +1,4 @@
+import { getProcedureDateInput, getProcedureDatePayload } from '../dental-procedure-date';
 import { restoreUpdateVisionDraft, updateVisionGradesValid } from './update-vision';
 import { fetchAllMedicalCatalogs } from './medical-history-service';
 import { fetchAllDentalCatalogs } from './dental-history-service';
@@ -435,8 +436,8 @@ const RecordUpdateForm = ({
       // Validate dental procedure dates if any were selected
       const procedures = formData.dentalProcedures || [];
       for (const proc of procedures) {
-        if (!proc.procedureDate) {
-          errors.push({ section: 'Dental History', sectionIndex: stepIndexForDental, message: 'Please fill in the Date of Procedure for all selected dental procedures.' });
+        if (!getProcedureDatePayload(proc.dateInput || getProcedureDateInput(proc))) {
+          errors.push({ section: 'Dental History', sectionIndex: stepIndexForDental, message: 'Enter the month and year for each selected dental procedure.' });
           break;
         }
       }

@@ -368,7 +368,7 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
         lastCleaning: dentalHistory?.lastDentalCleaning || '',
         procedures: procedureRecords.map((p) => ({
           name: dentalProcedureMap[p.procedureTypeId] || `Procedure #${p.procedureTypeId}`,
-          date: p.procedureDate ? new Date(p.procedureDate).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: 'numeric' }) : '',
+          date: p.procedureDate ? new Date(p.procedureDate).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: 'numeric' }) : p.procedureMonth || '',
         })),
         appliances: allAppliances.map((a) => ({
           name: applianceTagMap[a.tagId] || `Appliance #${a.tagId}`,

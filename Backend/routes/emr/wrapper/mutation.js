@@ -906,6 +906,12 @@ const Mutation = {
 
   _DentalProcedureProfile: async (_, {args, recordId}, { user, res }) => {
 
+    for (const procedure of args.input.procedures) {
+      const { procedureDate, procedureMonth } = procedure;
+      if ((procedureDate && procedureMonth) || (!procedureDate && !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(procedureMonth ?? ''))) {
+        throwGraphQLError(res).status(400).message('Enter a full date or a valid month and year for each dental procedure.').throw();
+      }
+    }
     await anchor.DentalProcedure(recordId);
     await remove.DentalProcedureRecord(recordId);
 
@@ -922,13 +928,14 @@ const Mutation = {
       try {
         const result = await db.queryControlled(
           `INSERT INTO "DentalProcedureRecord"
-            ("dentalProcedureId", "procedureTypeId", "procedureDate")
-           VALUES ($1, $2, $3)
+            ("dentalProcedureId", "procedureTypeId", "procedureDate", "procedureMonth")
+           VALUES ($1, $2, $3, $4)
            RETURNING *;`,
           [
             recordId,
             procedure.procedureTypeId,
-            procedure.procedureDate
+            procedure.procedureDate ?? null,
+            procedure.procedureMonth ?? null
             ]
           );
 

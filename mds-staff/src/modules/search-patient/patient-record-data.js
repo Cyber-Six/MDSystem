@@ -50,7 +50,7 @@ export const GQL_FULL_RECORD = `
     }
     getUserDentalProcedureProfile(userId: $userId, limit: 50) {
       id notes created_at status
-      procedures { id procedureTypeId procedureDate }
+      procedures { id procedureTypeId procedureDate procedureMonth }
     }
     getUserVisualAcuityProfile(userId: $userId, limit: 1) {
       id notes created_at

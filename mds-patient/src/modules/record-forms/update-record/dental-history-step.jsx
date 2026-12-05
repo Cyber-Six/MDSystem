@@ -1,3 +1,5 @@
+import DentalProcedureDateInput from '../dental-procedure-date-input';
+import { getProcedureDateInput } from '../dental-procedure-date';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React, { useState, useEffect } from 'react';
 import { Input, Select, Textarea, AccordionSection, StepSectionHeader } from './form-elements';
@@ -220,18 +222,23 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                   </p>
                 ) : (
                   <div className="dental-option-grid">{catalogs.dentalProcedures.map((procedure) => {
-                    const isSelected = (formData.dentalProcedures || []).some(p => p.procedureTypeId === procedure.id);
+                    const selected = (formData.dentalProcedures || []).find(p => String(p.procedureTypeId) === String(procedure.id));
                     return (
-                      <div key={procedure.id} className={`dental-option-card${isSelected ? ' is-selected' : ''}`}>
+                      <div key={procedure.id} className={`dental-option-card${selected ? ' is-selected' : ''}`}>
                         <label className="flex items-center gap-2 cursor-pointer">
-                          <input type="checkbox" checked={isSelected} onChange={(event) => {
+                          <input type="checkbox" checked={Boolean(selected)} onChange={(event) => {
                             const procedures = formData.dentalProcedures || [];
                             handleInputChange('dentalProcedures', event.target.checked
                               ? [...procedures, { procedureTypeId: procedure.id, procedureDate: '' }]
-                              : procedures.filter(item => item.procedureTypeId !== procedure.id));
+                              : procedures.filter(item => item !== selected));
                           }} />
                           <span className="text-sm">{procedure.name}</span>
                         </label>
+                        {selected && <DentalProcedureDateInput name={procedure.name}
+                          value={selected.dateInput || getProcedureDateInput(selected)}
+                          onChange={dateInput => handleInputChange('dentalProcedures', formData.dentalProcedures.map(item =>
+                            item === selected ? { ...item, dateInput } : item
+                          ))} />}
                       </div>
                     );
                   })}</div>

@@ -434,6 +434,7 @@ export const getUserDentalProcedureProfile = async (userId) => {
            id
            procedureTypeId
            procedureDate
+           procedureMonth
          }
          notes
          created_at
@@ -622,7 +623,7 @@ export const fetchPatientRecordForReview = async (userId, scope = 'Both', _sex =
       id seenByDentist lastDentalCleaning purpose lastVisitDate archived_at
     }
     dentalProcedureProfile: getUserDentalProcedureProfile(${sectionArgs}) {
-      id procedures { id procedureTypeId procedureDate } notes created_at
+      id procedures { id procedureTypeId procedureDate procedureMonth } notes created_at
     }
     oralApplianceProfile: getUserOralApplianceProfile(${sectionArgs}) {
       id appliances { id tagId status dateIssued arch } notes otherDescription otherArch created_at

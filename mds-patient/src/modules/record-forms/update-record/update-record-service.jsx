@@ -1,3 +1,4 @@
+import { getProcedureDateInput, getProcedureDatePayload } from '../dental-procedure-date';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { buildUpdateVisionInput, readUpdateVision, updateVisionGradesValid } from './update-vision';
 /**
@@ -249,7 +250,7 @@ async function fetchUpdatePrefill(scope, { approved = false, stageExistingPhotos
         seenByDentist lastDentalCleaning purpose lastVisitDate
       }
       dentalProcedureProfile: getDentalProcedureProfile {
-        procedures { procedureTypeId procedureDate }
+        procedures { procedureTypeId procedureDate procedureMonth }
         notes
       }
       dentalPhotoRecord: getDentalPhotoRecord {
@@ -545,7 +546,8 @@ export async function mapRevisionDataToFormData(backendData, { stageExistingPhot
       const dateStr = proc.procedureDate ? new Date(proc.procedureDate).toISOString().split('T')[0] : '';
       return {
         procedureTypeId: proc.procedureTypeId,
-        procedureDate: dateStr
+        procedureDate: dateStr,
+        procedureMonth: proc.procedureMonth ?? null
       };
     });
 
@@ -1261,7 +1263,7 @@ export async function createDentalProcedureProfile(formData, request = sendGraph
 
   const procedures = (formData.dentalProcedures || []).map(p => ({
     procedureTypeId: p.procedureTypeId,
-    procedureDate: p.procedureDate
+    ...getProcedureDatePayload(p.dateInput || getProcedureDateInput(p))
   }));
 
   const input = {
