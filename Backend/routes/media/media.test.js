@@ -102,3 +102,20 @@ test('returns 413 when multipart parsing rejects an oversized file', () => {
   expect(res.json).toHaveBeenCalledWith({ error: 'FILE_TOO_LARGE', message: 'Choose a file of 5 MB or smaller.' });
   expect(next).not.toHaveBeenCalled();
 });
+
+test.each([[5242880, true], [5242881, false]])('handles a fully parsed %s-byte upload', (size, expected) => {
+  mockParseUpload.mockImplementationOnce((req, res, callback) => {
+    req.file = { size };
+    callback();
+  });
+  const res = response();
+  const next = jest.fn();
+  parseStagedFile({}, res, next);
+  if (expected) {
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(res.status).not.toHaveBeenCalled();
+  } else {
+    expect(res.status).toHaveBeenCalledWith(413);
+    expect(next).not.toHaveBeenCalled();
+  }
+});

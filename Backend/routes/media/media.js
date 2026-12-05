@@ -28,7 +28,7 @@ const mediaRouter = express.Router();
 const parseUpload = upload.single('file');
 function parseStagedFile(req, res, next) {
   return parseUpload(req, res, (error) => {
-    if (error?.code === 'LIMIT_FILE_SIZE') {
+    if (error?.code === 'LIMIT_FILE_SIZE' || req.file?.size > fileSizeMB * 1024 * 1024) {
       return res.status(413).json({
         error: 'FILE_TOO_LARGE',
         message: `Choose a file of ${fileSizeMB} MB or smaller.`,
