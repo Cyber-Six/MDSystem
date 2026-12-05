@@ -724,16 +724,18 @@ const HealthChat = () => {
 
         {/* Chat Box - Show when ticket exists and is active (Open or Ongoing) */}
         {!isInitializing && ticket && ['Open', 'Ongoing'].includes(ticket.status) && (
-          <div className="space-y-4">
+          <div data-chat-conversation={ticket.status} className="flex flex-col gap-4">
             {/* Status Banner */}
-            <TicketStatusBanner
-              status={ticket.status}
-              onCancel={handleCancelTicket}
-              isLoading={isLoading}
-            />
+            <div data-chat-status>
+              <TicketStatusBanner
+                status={ticket.status}
+                onCancel={handleCancelTicket}
+                isLoading={isLoading}
+              />
+            </div>
 
             {/* Chat Interface */}
-            <div className="h-[clamp(220px,calc(var(--patient-viewport-height,100dvh)-10rem),760px)] sm:h-[min(68dvh,760px)] overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+            <div data-chat-panel className="h-[clamp(220px,calc(var(--patient-viewport-height,100dvh)-10rem),760px)] sm:h-[min(68dvh,760px)] overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
               <ChatBox
                 messages={messages}
                 isLoading={isLoading}

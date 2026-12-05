@@ -741,23 +741,34 @@ html:has([data-app-shell]) body {
 }
 
 @media (max-width: 767px) {
+  main:has([data-active-chat="true"]) { container: patient-chat / size; }
+  main > .container:has(> [data-active-chat="true"]) { height: 100%; }
+
   [data-active-chat="true"] {
     display: flex;
     flex-direction: column;
-    height: calc(var(--patient-viewport-height, 100dvh) - 56px - 3rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    height: 100%;
   }
   [data-active-chat="true"] > header { flex: none; }
   [data-active-chat="true"] > .grid,
-  [data-active-chat="true"] > .grid > .space-y-4 {
+  [data-chat-conversation] {
     display: flex;
     flex: 1;
     flex-direction: column;
     min-height: 0;
   }
-  [data-active-chat="true"] > .grid > .space-y-4 > :last-child {
+  [data-chat-panel] {
     flex: 1;
     min-height: 175px;
   }
+}
+
+@container patient-chat (max-height: 390px) {
+  main > .container:has(> [data-active-chat="true"]) { padding-block: 0.5rem; }
+
+  /* The conversation header already shows the active status. Keep the pending
+     banner and its Cancel Request action visible for requests awaiting review. */
+  [data-chat-conversation="Ongoing"] > [data-chat-status] { display: none; }
 }
 
 @source "../../../packages/core/src/web";

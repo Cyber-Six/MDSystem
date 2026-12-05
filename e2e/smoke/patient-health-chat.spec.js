@@ -83,6 +83,7 @@ test('mobile navigation and chat controls remain reachable as the visible viewpo
     await composer.click();
     await composer.fill('Synthetic mobile draft');
     await expect(composer).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Send message' })).toBeInViewport({ ratio: 1 });
     await menu.click();
     await page.getByRole('link', { name: 'My Documents' }).click();
     await expect(page.getByRole('heading', { name: 'My Documents', exact: true })).toBeVisible();
