@@ -1,3 +1,4 @@
+import { overlapsUpdateScope, updateScopes } from './record-update-scopes';
 import React from 'react';
 import { ArrowRight, Ban, CircleAlert, CircleCheck, CircleX, ClipboardPlus, Clock3, HeartPulse, Layers, LoaderCircle, Lock, PencilLine, Sparkles, TimerOff } from 'lucide-react';
 import RecordChoiceInfoSection from './record-choice-info-section';
@@ -68,8 +69,7 @@ const choices = [
 
 const btnPrimary = 'inline-flex shrink-0 cursor-pointer items-center rounded-full bg-primary-500 px-4 py-2 text-xs font-bold text-neutral-900 transition-colors hover:bg-primary-600 disabled:cursor-wait disabled:opacity-60';
 
-const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = null, statusLoading = false, statusError = false, onRetryStatus, onStartRevision, revisionLoading = false }) => {
-  const activeStatus = Boolean(activeTicket && !['Approved', 'Rejected', 'Cancelled', 'Expired'].includes(activeTicket.status));
+const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = null, activeTickets = [], statusLoading = false, statusError = false, onRetryStatus, onStartRevision, revisionLoading = false }) => {
   const status = statusDetails[activeTicket?.status];
   const tone = tones[statusLoading ? 'neutral' : statusError ? 'red' : status?.tone || 'primary'];
   const StatusIcon = statusLoading ? LoaderCircle : statusError ? CircleAlert : status?.Icon || CircleAlert;
@@ -78,7 +78,8 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
   const lockReason = (choiceId) => {
     if (statusLoading) return 'Checking your update status…';
     if (statusError) return 'Check your update status first';
-    if (activeStatus) return activeTicket.status === 'Revision' ? 'Finish your current revision first' : 'Available after your current request is reviewed';
+    const conflict = activeTickets.find(ticket => overlapsUpdateScope(ticket, updateScopes[choiceId]));
+    if (conflict) return conflict.status === 'Revision' ? 'Finish your current revision first' : 'Available after your current request is reviewed';
     if (disabledChoiceIds.includes(choiceId)) return 'Not available in this mode';
     return null;
   };
@@ -127,7 +128,7 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
                 <p className="m-0 text-xs text-neutral-600 dark:text-neutral-300">{status?.message || 'Please check your update status again before starting another request.'}</p>
               </div>
               {activeTicket.status === 'Revision' && (
-                <button type="button" onClick={onStartRevision} disabled={revisionLoading} aria-busy={revisionLoading} className={btnPrimary}>
+                <button type="button" onClick={() => onStartRevision(activeTicket)} disabled={revisionLoading} aria-busy={revisionLoading} className={btnPrimary}>
                   {revisionLoading ? 'Preparing Revision…' : 'Start Revision'}
                 </button>
               )}
@@ -135,6 +136,20 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
           )}
         </div>
       )}
+
+      {!statusLoading && !statusError && activeTickets.filter(ticket => ticket.id !== activeTicket?.id).map(ticket => (
+        <div key={ticket.id} role="status" className="flex items-center justify-between gap-3 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-700">
+          <div>
+            <p className="m-0 text-sm font-bold">{statusDetails[ticket.status]?.title} · {ticket.scope} record</p>
+            <p className="m-0 text-xs text-neutral-600 dark:text-neutral-300">{statusDetails[ticket.status]?.message}</p>
+          </div>
+          {ticket.status === 'Revision' && (
+            <button type="button" onClick={() => onStartRevision(ticket)} disabled={revisionLoading} className={btnPrimary}>
+              Start {ticket.scope} Revision
+            </button>
+          )}
+        </div>
+      ))}
 
       {/* Choices */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-4">

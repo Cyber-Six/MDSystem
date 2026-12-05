@@ -10,7 +10,24 @@ dotenv.config({ path: path.resolve(__dirname, "../../env") });
 const UPDATE_TICKET_EXPIRY_SEC = parseInt(process.env.UPDATE_TICKET_EXPIRY_SEC, 10) || 604800; // default 7 days
 const DEFAULT_DATE_STRING = '1970-01-01T00:00:00Z';
 
+const ACTIVE_UPDATE_STATUSES = ['InProgress', 'Pending', 'Revision', 'RevisionSubmitted'];
+
+async function listActiveUpdateTickets(userId, executor = db, isValidated) {
+  const cutoff = new Date(Date.now() - UPDATE_TICKET_EXPIRY_SEC * 1000);
+  const result = await executor.query(
+    `SELECT id, "patientId", status, scope, notes, "dentalRecordId", "vitalSignsId", created_at
+     FROM "patientUpdateLog"
+     WHERE "patientId" = $1 AND status::text = ANY($2::text[])
+       AND (status <> 'InProgress' OR created_at >= $3 OR NOT $4::boolean)
+     ORDER BY created_at DESC, id DESC`,
+    [userId, ACTIVE_UPDATE_STATUSES, cutoff, isValidated ?? await db.isUserValidated(userId)],
+  );
+  return result.rows;
+}
+
 const Query = {
+  listActiveUpdateTickets,
+
   _getUserUpdateTicket: async (_, { userId, ticketId }, { user, res }) => {
     if (!userId) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -697,7 +714,7 @@ const Query = {
   const query =`
         SELECT *
         FROM (
-          SELECT DISTINCT ON (pul."patientId")
+          SELECT DISTINCT ON (pul."patientId", pul.scope)
             pul.id            AS id,
             pul."patientId"   AS "patientId",
             pul.status        AS status,
@@ -720,7 +737,7 @@ const Query = {
             ORDER BY created_at DESC
             LIMIT 1
           ) upl ON true
-          ORDER BY pul."patientId", pul.created_at DESC, pul.id DESC
+          ORDER BY pul."patientId", pul.scope, pul.created_at DESC, pul.id DESC
         ) latest
         WHERE ($1 = 'Both' OR latest.branch::text = $1)
           AND latest.status::text = ANY(COALESCE($2, ARRAY[latest.status::text]))

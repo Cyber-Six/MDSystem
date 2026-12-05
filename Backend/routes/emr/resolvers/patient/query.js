@@ -8,13 +8,13 @@ const dotenv = require("dotenv");
 
 dotenv.config({ path: path.resolve(__dirname, "../../env") });
 
-const getPatientRecord = async (resolver, _, { pending = false, approved = false }, { user, res }) => {
+const getPatientRecord = async (resolver, _, { pending = false, approved = false, ticketId }, { user, res }) => {
   if (!user?.id) {
     throwGraphQLError(res).message("Unauthorized").status(401).throw();
   }
   const statuses = approved ? ["Approved"] : pending ? ["Pending"] : null;
   const result = await Wrapper[resolver](_, {
-    userId: user.id, offset: 0, limit: 1, statuses,
+    userId: user.id, offset: 0, limit: 1, statuses, ...(ticketId == null ? {} : { ticketId }),
   }, { user, res });
   if (result.length === 0) return null;
 
@@ -29,10 +29,25 @@ const getPatientRecord = async (resolver, _, { pending = false, approved = false
 //const BorrowQuery = require("../medical/query.js");
 
 const Query = {
-  getUpdateTicket: async (_, __, { user, res }) => {
-    const result = await Wrapper._getUserUpdateTicket(_, {userId: user.id}, { user, res });
-    if (!(result?.id)) return null; // No ticket found at all
-    return result; // return scalar ID
+  getActiveUpdateTickets: async (_, __, { user, res }) => {
+    if (!user?.id) throwGraphQLError(res).message("Unauthorized").status(401).throw();
+    return Wrapper.listActiveUpdateTickets(user.id);
+  },
+
+  getUpdateTicket: async (_, { ticketId, requireUnambiguous } = {}, { user, res }) => {
+    if (!user?.id) throwGraphQLError(res).message("Unauthorized").status(401).throw();
+    if (requireUnambiguous) {
+      const tickets = await Wrapper.listActiveUpdateTickets(user.id);
+      if (ticketId != null) return tickets.find(ticket => String(ticket.id) === String(ticketId)) ?? null;
+      if (tickets.length > 1) {
+        throwGraphQLError(res).message("Select the update ticket you want to change.").status(409).throw();
+      }
+      if (tickets.length === 1) return tickets[0];
+    }
+    const result = await Wrapper._getUserUpdateTicket(_, {
+      userId: user.id, ...(ticketId == null ? {} : { ticketId }),
+    }, { user, res });
+    return result?.id ? result : null;
   },
 
   getProfile: (_, args, context) => getPatientRecord("_getUserProfile", _, args, context),
@@ -56,9 +71,9 @@ const Query = {
   
   getOralApplianceProfile: (_, args, context) => getPatientRecord("_getUserOralApplianceProfile", _, args, context),
 
-  getEmergencyContact: async (_,  { approved }, { user, res }) => {
+  getEmergencyContact: async (_,  { approved, ticketId }, { user, res }) => {
     const statuses = approved ? ["Approved"] : null;
-    const result = await Wrapper._getUserEmergencyContact(_, {userId: user.id, offset: 0, limit: 1, statuses}, { user, res });
+    const result = await Wrapper._getUserEmergencyContact(_, {userId: user.id, offset: 0, limit: 1, statuses, ...(ticketId == null ? {} : { ticketId })}, { user, res });
     if (result.length === 0) return null;  
     else if ((approved ? ["Approved"] : ["InProgress", "Revision", "Approved"]).includes(result[0].status)) return result[0];
 

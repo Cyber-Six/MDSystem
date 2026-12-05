@@ -1,3 +1,4 @@
+import { overlapsUpdateScope, updateScopes } from './record-update-scopes';
 import { getProcedureDateInput, getProcedureDatePayload } from '../dental-procedure-date';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { buildUpdateVisionInput, readUpdateVision, updateVisionGradesValid } from './update-vision';
@@ -124,31 +125,19 @@ async function sendGraphQLRequest(query, variables = {}, { strict = false } = {}
  * Gets the current active update ticket status
  * @returns {Promise<object>} Ticket details {id, status} or null if no active ticket
  */
-export async function getUpdateTicketStatus({ strict = false } = {}) {
-  const query = `
-    query GetUpdateTicketStatus {
-      getUpdateTicket {
-        id
-        status
-        scope
-        notes
-      }
-    }
-  `;
-
+export async function getUpdateTicketStatus({ strict = false, ticketId, all = false } = {}) {
+  const fields = 'id status scope notes';
+  const selection = all
+    ? `getActiveUpdateTickets { ${fields} } getUpdateTicket { ${fields} }`
+    : `getUpdateTicket${ticketId == null ? '' : '(ticketId: $ticketId)'} { ${fields} }`;
+  const query = `query GetUpdateTicketStatus${ticketId == null ? '' : '($ticketId: ID!)'} { ${selection} }`;
   try {
-
-    const response = await sendGraphQLRequest(query, {}, { strict });
-
-    if (response.getUpdateTicket) {
-
-      return response.getUpdateTicket;
-    }
-
-    return null;
+    const response = await sendGraphQLRequest(query, ticketId == null ? {} : { ticketId }, { strict });
+    if (all) return response.getActiveUpdateTickets ?? (response.getUpdateTicket ? [response.getUpdateTicket] : []);
+    return response.getUpdateTicket ?? null;
   } catch (error) {
     if (strict) throw error;
-    return null;
+    return all ? [] : null;
   }
 }
 
@@ -171,7 +160,7 @@ export async function fetchUpdateRevisionPrefill(ticket = null) {
     const revisionTicket = ticket || await getUpdateTicketStatus();
     // Revision prefill must restore photo bytes, not reuse permanent media IDs as
     // upload IDs. Dental photo mutations promote staged uploads only.
-    return await fetchUpdatePrefill(revisionTicket?.scope || 'Both', { stageExistingPhotos: true });
+    return await fetchUpdatePrefill(revisionTicket?.scope || 'Both', { stageExistingPhotos: true, ticketId: revisionTicket?.id });
   } catch {
     return {};
   }
@@ -183,10 +172,10 @@ export async function fetchUpdateRecordPrefill(recordType) {
   return fetchUpdatePrefill(scope, { approved: true });
 }
 
-async function fetchUpdatePrefill(scope, { approved = false, stageExistingPhotos = approved } = {}) {
+async function fetchUpdatePrefill(scope, { approved = false, stageExistingPhotos = approved, ticketId } = {}) {
   try {
     // Build query based on scope - only request fields relevant to the revision scope
-    let query = `query ${approved ? 'GetApprovedUpdatePrefill' : 'GetRevisionEMRData'} {`;
+    let query = `query ${approved ? 'GetApprovedUpdatePrefill' : 'GetRevisionEMRData'}${ticketId ? '($ticketId: ID!)' : ''} {`;
 
     // Always fetch profile and emergency contact (needed for all scopes)
     query += `
@@ -268,8 +257,10 @@ async function fetchUpdatePrefill(scope, { approved = false, stageExistingPhotos
 
     if (approved) {
       query = query.replace(/(\bget[A-Z]\w*)(\s*\{)/g, '$1(approved: true)$2');
+    } else if (ticketId) {
+      query = query.replace(/(\bget[A-Z]\w*)(\s*\{)/g, '$1(ticketId: $ticketId)$2');
     }
-    const response = await sendGraphQLRequest(query, {}, { strict: approved });
+    const response = await sendGraphQLRequest(query, ticketId ? { ticketId } : {}, { strict: approved });
     return await mapRevisionDataToFormData(response, { stageExistingPhotos });
   } catch (error) {
     if (approved) throw error;
@@ -652,48 +643,6 @@ export async function fetchDentalPhotoAsBlob(fileId, { includeFile = false } = {
 }
 
 /**
- * Ensures no active ticket exists by checking and cancelling if needed
- * @returns {Promise<boolean>} true if ticket was cancelled or no ticket existed, false if ticket couldn't be cancelled
- */
-export async function ensureNoActiveTicket() {
-  try {
-
-    const ticket = await getUpdateTicketStatus();
-
-    if (!ticket) {
-
-      return true;
-    }
-
-    // Check if ticket is in a cancellable state
-    // Cancellable: InProgress, Pending, Revision (patient resubmitting after revision request)
-    // Final/Not cancellable: Approved, Cancelled, Rejected, Expired
-    const finalStatuses = ['Approved', 'Cancelled', 'Rejected', 'Expired'];
-    const isFinalStatus = finalStatuses.includes(ticket.status);
-
-    if (isFinalStatus) {
-
-      return true;
-    }
-
-    // Otherwise ticket is cancellable (InProgress, Pending, Revision, etc)
-
-    const cancelResult = await cancelUpdateTicket();
-
-    if (cancelResult) {
-
-      return true;
-    } else {
-
-      return false;
-    }
-  } catch (error) {
-
-    return false;
-  }
-}
-
-/**
  * Creates an update ticket with specified scope
  * @param {string} scope - 'Medical', 'Dental', or 'Both'
  * @returns {Promise<string>} Ticket ID
@@ -720,16 +669,16 @@ export async function createUpdateTicket(scope = 'Both') {
  * Submits the update ticket for review
  * @returns {Promise<string>} New status
  */
-export async function submitUpdateTicket() {
+export async function submitUpdateTicket(ticketId) {
   const mutation = `
-    mutation SubmitUpdateTicket {
-      submitUpdateTicket
+    mutation SubmitUpdateTicket($ticketId: ID!) {
+      submitUpdateTicket(ticketId: $ticketId)
     }
   `;
 
   try {
 
-    const response = await sendGraphQLRequest(mutation);
+    const response = await sendGraphQLRequest(mutation, { ticketId }, { strict: true });
 
     return response.submitUpdateTicket;
   } catch (error) {
@@ -742,10 +691,10 @@ export async function submitUpdateTicket() {
  * Cancels the current update ticket
  * @returns {Promise<string>} New status or null if ticket is not cancellable
  */
-export async function cancelUpdateTicket() {
+export async function cancelUpdateTicket(ticketId) {
   const mutation = `
-    mutation CancelUpdateTicket {
-      cancelUpdateTicket
+    mutation CancelUpdateTicket($ticketId: ID!) {
+      cancelUpdateTicket(ticketId: $ticketId)
     }
   `;
 
@@ -756,7 +705,7 @@ export async function cancelUpdateTicket() {
       url: '/emr/patient',
       data: {
         query: mutation,
-        variables: {}
+        variables: { ticketId }
       }
     });
 
@@ -1278,10 +1227,10 @@ export async function createDentalProcedureProfile(formData, request = sendGraph
 
 // ==================== ORCHESTRATION (Following Initial Record Pattern) ====================
 
-function createMutationCollector() {
+function createMutationCollector(ticketId) {
   const fields = [];
-  const definitions = [];
-  const variables = {};
+  const definitions = ['$ticketId: ID!'];
+  const variables = { ticketId };
   const request = async (document, values) => {
     const type = document.match(/\$input\s*:\s*([A-Za-z][A-Za-z0-9_]*!)/)?.[1];
     const body = document.slice(document.indexOf('{') + 1, document.lastIndexOf('}')).trim();
@@ -1289,7 +1238,7 @@ function createMutationCollector() {
     if (!type || !field || !Object.hasOwn(values, 'input')) throw new Error('Invalid update mutation.');
     const variableName = `input${fields.length}`;
     definitions.push(`$${variableName}: ${type}`);
-    fields.push(body.replace(/\$input\b/g, `$${variableName}`));
+    fields.push(body.replace(/\$input\b/g, `$${variableName}`).replace('(input:', '(ticketId: $ticketId, input:'));
     variables[variableName] = values.input;
     return { [field]: null };
   };
@@ -1485,25 +1434,18 @@ export async function submitUpdateRecord(formData, recordType, options = {}) {
   const stagedPhotoIds = [];
 
   try {
-    // Step 1: Check for existing update ticket
-
-    const existingTicket = await getUpdateTicketStatus({ strict: true });
-
-    if (existingTicket?.status === 'Revision' && options.revisionTicketId && String(existingTicket.id) === String(options.revisionTicketId)) {
-      // Special case: Patient is resubmitting after a revision request
-      // Reuse the existing Revision ticket instead of creating a new one
-
-      ticketId = existingTicket.id;
-      const scopeMap = { medical: 'Medical', dental: 'Dental', both: 'Both' };
-      if (scopeMap[recordType] !== existingTicket.scope) throw new Error('The revision scope has changed. Reload the form before submitting.');
-    } else {
-      if (existingTicket && !['Approved', 'Cancelled', 'Rejected', 'Expired'].includes(existingTicket.status)) {
-        throw new Error('An update ticket is already in progress. Please wait for it to be resolved.');
+    const scope = updateScopes[recordType] || 'Both';
+    if (options.revisionTicketId) {
+      const revision = await getUpdateTicketStatus({ strict: true, ticketId: options.revisionTicketId });
+      if (revision?.status !== 'Revision' || revision.scope !== scope || String(revision.id) !== String(options.revisionTicketId)) {
+        throw new Error('The revision has changed. Reload the form before submitting.');
       }
-
-      // Step 2: Map recordType to backend scope
-      const scopeMap = { medical: 'Medical', dental: 'Dental', both: 'Both' };
-      const scope = scopeMap[recordType] || 'Both';
+      ticketId = revision.id;
+    } else {
+      const active = await getUpdateTicketStatus({ strict: true, all: true });
+      if (active.some(ticket => overlapsUpdateScope(ticket, scope))) {
+        throw new Error('An update ticket is already in progress for this scope.');
+      }
       ticketId = await createUpdateTicket(scope);
       createdTicket = true;
     }
@@ -1519,7 +1461,7 @@ export async function submitUpdateRecord(formData, recordType, options = {}) {
 
     }
 
-    const batch = createMutationCollector();
+    const batch = createMutationCollector(ticketId);
 
     // Step 4: Prepare medical data only when scope includes medical
     if (recordType === 'medical' || recordType === 'both') {
@@ -1533,7 +1475,7 @@ export async function submitUpdateRecord(formData, recordType, options = {}) {
 
     // Step 6: Submit the ticket for review
     await batch.submit();
-    const finalStatus = await submitUpdateTicket();
+    const finalStatus = await submitUpdateTicket(ticketId);
     results.finalStatus = finalStatus;
 
     return results;
@@ -1544,7 +1486,7 @@ export async function submitUpdateRecord(formData, recordType, options = {}) {
     // Try to cancel the ticket if it was created
     if (createdTicket) {
       try {
-        await cancelUpdateTicket();
+        await cancelUpdateTicket(ticketId);
       } catch (cancelError) {
 
       }

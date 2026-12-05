@@ -57,6 +57,15 @@ const Query = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
       
+    if (args.requireUnambiguous && args.ticketId == null) {
+      const tickets = (await Wrapper.listActiveUpdateTickets(args.userId))
+        .filter(ticket => ['Pending', 'RevisionSubmitted'].includes(ticket.status));
+      if (tickets.length > 1) {
+        throwGraphQLError(res).message("Select the update ticket you want to review.").status(409).throw();
+      }
+      if (tickets.length === 1) return tickets[0];
+    }
+
     const result = await Wrapper._getUserUpdateTicket(_, args, { user, res });
     return result; // return scalar ID
   },

@@ -32,56 +32,27 @@ const fetchCurrentUpdateTicket = async () => {
  * @param {string} scope - 'Medical', 'Dental', or 'Both'
  */
 const createUpdateTicket = async (scope = 'Both') => {
-  console.log('[EMR Service] Creating update ticket with scope:', scope);
-  
-  const mutation = `
-    mutation CreateUpdateTicket($scope: UpdateScope!) {
-      createUpdateTicket(scope: $scope)
-    }
-  `;
-  
-  try {
-    const data = await sendGraphQLRequest(mutation, { scope });
-    console.log('[EMR Service] Update ticket created:', data.createUpdateTicket);
-    return data.createUpdateTicket;
-  } catch (error) {
-    const isStaleTicket = error.message?.toLowerCase().includes('already in progress');
-    if (isStaleTicket) {
-      // Inspect the existing ticket before deciding what to do
-      const existing = await fetchCurrentUpdateTicket();
-
-      // Revision tickets are valid for all create mutations — reuse the existing ID
-      // (cancelUpdateTicket only allows InProgress/Pending, so we cannot cancel it)
-      if (existing?.status === 'Revision') {
-        console.log('[EMR Service] Existing ticket is in Revision — reusing ticket id:', existing.id);
-        return existing.id;
-      }
-
-      // For InProgress/Pending stale tickets — cancel and create a fresh one
-      console.warn('[EMR Service] Stale update ticket detected — cancelling and retrying...');
-      await cancelUpdateTicket();
-      const retryData = await sendGraphQLRequest(mutation, { scope });
-      console.log('[EMR Service] Update ticket created (after stale-ticket recovery):', retryData.createUpdateTicket);
-      return retryData.createUpdateTicket;
-    }
-    throw error;
-  }
+  const data = await sendGraphQLRequest(
+    'mutation CreateUpdateTicket($scope: UpdateScope!) { createUpdateTicket(scope: $scope) }',
+    { scope },
+  );
+  return data.createUpdateTicket;
 };
 
 /**
  * Submit the update ticket to finalize all changes
  */
-const submitUpdateTicket = async () => {
+const submitUpdateTicket = async ticketId => {
   console.log('[EMR Service] Submitting update ticket...');
   
   const mutation = `
-    mutation SubmitUpdateTicket {
-      submitUpdateTicket
+    mutation SubmitUpdateTicket($ticketId: ID!) {
+      submitUpdateTicket(ticketId: $ticketId)
     }
   `;
   
   try {
-    const data = await sendGraphQLRequest(mutation, {});
+    const data = await sendGraphQLRequest(mutation, { ticketId });
     console.log('[EMR Service] Update ticket submitted:', data.submitUpdateTicket);
     return data.submitUpdateTicket;
   } catch (error) {
@@ -109,17 +80,17 @@ const submitUpdateTicket = async () => {
 /**
  * Cancel the update ticket (in case of errors)
  */
-const cancelUpdateTicket = async () => {
+const cancelUpdateTicket = async ticketId => {
   console.log('[EMR Service] Cancelling update ticket...');
   
   const mutation = `
-    mutation CancelUpdateTicket {
-      cancelUpdateTicket
+    mutation CancelUpdateTicket($ticketId: ID!) {
+      cancelUpdateTicket(ticketId: $ticketId)
     }
   `;
   
   try {
-    const data = await sendGraphQLRequest(mutation, {});
+    const data = await sendGraphQLRequest(mutation, { ticketId });
     console.log('[EMR Service] Update ticket cancelled:', data.cancelUpdateTicket);
     return data.cancelUpdateTicket;
   } catch (error) {
@@ -288,6 +259,7 @@ export const createInitialMedicalRecord = async (formData, { isRevision = false,
   console.log('[EMR Service] Starting initial medical record creation (batched)', isRevision ? '(revision)' : '(new)');
 
   let ticketCreated = false;
+  let submissionTicketId;
   // profileLogCreated tracks whether a NEW log was created (not an update).
   // For revisions we update the existing log, so cleanup on error is not needed.
   let profileLogCreated = false;
@@ -337,6 +309,7 @@ export const createInitialMedicalRecord = async (formData, { isRevision = false,
     if (ticketResult.status === 'fulfilled') {
       if (!isRevision) ticketCreated = true;
       results.ticketId = ticketResult.value;
+      submissionTicketId = ticketResult.value;
     }
     upperTeethFileId = upperResult.status === 'fulfilled' ? upperResult.value : null;
     lowerTeethFileId = lowerResult.status === 'fulfilled' ? lowerResult.value : null;
@@ -350,9 +323,9 @@ export const createInitialMedicalRecord = async (formData, { isRevision = false,
     console.log('[EMR Service] [3/3] Fetching all catalogs & sending batched mutations...');
     const allCatalogs = catalogs || await fetchAllCatalogs();
     const inputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs);
-    const batchResult = await sendBatchedCreateMutations(inputs, formData);
+    const batchResult = await sendBatchedCreateMutations(inputs, formData, submissionTicketId);
     Object.assign(results, batchResult);
-    results.submitStatus = await submitUpdateTicket();
+    results.submitStatus = await submitUpdateTicket(submissionTicketId);
     console.log('[EMR Service] Initial medical record creation completed successfully');
     return { success: true, data: results };
 
@@ -371,7 +344,7 @@ export const createInitialMedicalRecord = async (formData, { isRevision = false,
     // Cancel the EMR update ticket so a retry can create a fresh one
     if (ticketCreated) {
       console.log('[EMR Service] Attempting to cancel update ticket due to error...');
-      await cancelUpdateTicket();
+      await cancelUpdateTicket(submissionTicketId);
     }
 
     // Cancel the profile record log so a retry is not blocked by the
@@ -395,6 +368,7 @@ export const createInitialEmployeeRecord = async (formData, { isRevision = false
   console.log('[EMR Service] Starting initial EMPLOYEE medical record creation (batched)', isRevision ? '(revision)' : '(new)');
 
   let ticketCreated = false;
+  let submissionTicketId;
   let profileLogCreated = false;
   let upperTeethFileId = null;
   let lowerTeethFileId = null;
@@ -436,6 +410,7 @@ export const createInitialEmployeeRecord = async (formData, { isRevision = false
     if (ticketResult.status === 'fulfilled') {
       if (!isRevision) ticketCreated = true;
       results.ticketId = ticketResult.value;
+      submissionTicketId = ticketResult.value;
     }
     upperTeethFileId = upperResult.status === 'fulfilled' ? upperResult.value : null;
     lowerTeethFileId = lowerResult.status === 'fulfilled' ? lowerResult.value : null;
@@ -448,9 +423,9 @@ export const createInitialEmployeeRecord = async (formData, { isRevision = false
     console.log('[EMR Service] [3/3] Fetching all catalogs & sending batched mutations...');
     const allCatalogs = catalogs || await fetchAllCatalogs();
     const inputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs);
-    const batchResult = await sendBatchedCreateMutations(inputs, formData);
+    const batchResult = await sendBatchedCreateMutations(inputs, formData, submissionTicketId);
     Object.assign(results, batchResult);
-    results.submitStatus = await submitUpdateTicket();
+    results.submitStatus = await submitUpdateTicket(submissionTicketId);
     console.log('[EMR Service] Initial employee medical record creation completed successfully');
     return { success: true, data: results };
 
@@ -467,7 +442,7 @@ export const createInitialEmployeeRecord = async (formData, { isRevision = false
 
     if (ticketCreated) {
       console.log('[EMR Service] Attempting to cancel update ticket due to error...');
-      await cancelUpdateTicket();
+      await cancelUpdateTicket(submissionTicketId);
     }
 
     if (profileLogCreated) {
@@ -1120,16 +1095,16 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
 /**
  * Build and send a single compound GraphQL mutation with all create operations
  */
-const sendBatchedCreateMutations = async (inputs, formData) => {
+const sendBatchedCreateMutations = async (inputs, formData, ticketId) => {
   // Dynamically build the mutation string and variables based on which inputs are present
   const mutationParts = [];
-  const variableDefs = [];
-  const variables = {};
+  const variableDefs = ['$ticketId: ID!'];
+  const variables = { ticketId };
 
   // Helper to add a mutation to the batch
   const addMutation = (alias, mutationName, inputType, inputKey, varName, fields = 'id') => {
     variableDefs.push(`$${varName}: ${inputType}!`);
-    mutationParts.push(`${alias}: ${mutationName}(input: $${varName}) { ${fields} }`);
+    mutationParts.push(`${alias}: ${mutationName}(ticketId: $ticketId, input: $${varName}) { ${fields} }`);
     variables[varName] = inputs[inputKey];
   };
 

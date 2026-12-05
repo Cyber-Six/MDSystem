@@ -1,3 +1,4 @@
+import { overlapsUpdateScope, updateScopes } from './record-update-scopes';
 import { usePatientRefresh } from '../../../components/layout/patient-refresh';
 import { getProcedureDateInput, getProcedureDatePayload } from '../dental-procedure-date';
 import { restoreUpdateVisionDraft, updateVisionGradesValid } from './update-vision';
@@ -72,7 +73,10 @@ const RecordUpdateForm = ({
 
   // Revision tracking
   const [revisionStatus, setRevisionStatus] = useState(null); // { id, status, notes }
-  const [activeTicket, setActiveTicket] = useState(null);
+  const [activeTickets, setActiveTickets] = useState([]);
+  const activeTicket = activeTickets.find(ticket => ticket.status === 'Revision') ?? activeTickets[0] ?? null;
+  const selectedRecordTypeRef = useRef(effectiveRecordType);
+  selectedRecordTypeRef.current = effectiveRecordType;
   const [ticketStatusLoading, setTicketStatusLoading] = useState(true);
   const [ticketStatusError, setTicketStatusError] = useState(false);
   const [revisionPrefillData, setRevisionPrefillData] = useState(null); // Pre-fetched form data for revision
@@ -116,24 +120,29 @@ const RecordUpdateForm = ({
     else if (recordDraft.upperTeethPhoto || recordDraft.lowerTeethPhoto) setNeedsPhotoReupload(true);
   }, [recordDraft.upperTeethPhoto, recordDraft.lowerTeethPhoto]);
 
-  const syncRevisionStatus = useCallback(async ({ background = false } = {}) => {
+  const syncRevisionStatus = useCallback(async ({ background = false, openRevisionId } = {}) => {
     const requestId = ++statusRequestRef.current;
     if (!background) {
       setTicketStatusLoading(true);
       setTicketStatusError(false);
     }
     try {
-      const ticket = await getUpdateTicketStatus({ strict: true });
+      const response = await getUpdateTicketStatus({ strict: true, all: true });
+      const tickets = (Array.isArray(response) ? response : [response]).filter(ticket => overlapsUpdateScope(ticket, 'Both'));
+      const selectedScope = updateScopes[selectedRecordTypeRef.current];
+      const ticket = openRevisionId
+        ? tickets.find(item => String(item.id) === String(openRevisionId) && item.status === 'Revision')
+        : tickets.find(item => item.status === 'Revision' && (!selectedScope || item.scope === selectedScope));
       if (!isCurrentPatientSession() || requestId !== statusRequestRef.current) return;
       const previous = latestTicketRef.current;
       const sameRevision = previous?.status === 'Revision' && ticket?.status === 'Revision' && String(previous.id) === String(ticket.id);
       latestTicketRef.current = ticket;
-      setActiveTicket(ticket);
+      setActiveTickets(tickets);
       setTicketStatusError(false);
       // Render the ticket and staff note while revision data is still loading.
       // The revision action remains disabled until the prefill request finishes.
       setTicketStatusLoading(false);
-      if (!sameRevision) {
+      if (!sameRevision && (ticket || previous?.status === 'Revision')) {
         setUpdateReviewConfirmed(false);
         setReviewConfirmationError(false);
       }
@@ -141,11 +150,12 @@ const RecordUpdateForm = ({
       if (ticket && ticket.status === 'Revision') {
 
         setRevisionStatus(ticket);
-        if (sameRevision) return;
+        if (sameRevision && !openRevisionId) return;
         setIsLoadingRevisionPrefill(true);
 
-        const revisionFlow = `${draftFlowBase}-revision`;
-        const revisionDraft = readRecordFormDraft(revisionFlow);
+        const revisionFlow = `${draftFlowBase}-revision-${ticket.id}`;
+        const oldRevisionDraft = tickets.length === 1 ? readRecordFormDraft(`${draftFlowBase}-revision`) : null;
+        const revisionDraft = readRecordFormDraft(revisionFlow) || oldRevisionDraft;
         setDraftFlow(revisionFlow);
         if (revisionDraft?.data) {
           const savedRevisionData = revisionDraft.data.formData;
@@ -167,10 +177,15 @@ const RecordUpdateForm = ({
         // Pre-fetch previous data for revision
         try {
           const prefill = await fetchUpdateRevisionPrefill(ticket);
-          if (!isCurrentPatientSession()) return;
+          if (!isCurrentPatientSession() || requestId !== statusRequestRef.current) return;
           if (prefill && Object.keys(prefill).length > 0) {
 
-            setRevisionPrefillData(prefill); // Store for later use
+            setRevisionPrefillData(prefill);
+            if (openRevisionId) {
+              const type = Object.keys(updateScopes).find(key => updateScopes[key] === ticket.scope);
+              setRecordType(type);
+              setRecordDraft(previousDraft => revisionDraft ? restoreUpdateVisionDraft(prefill, previousDraft) : prefill);
+            }
           }
         } catch (err) {
 
@@ -182,7 +197,7 @@ const RecordUpdateForm = ({
 
       setRevisionStatus(ticket || null);
       setRevisionPrefillData(null);
-      clearRecordFormDraft(`${draftFlowBase}-revision`);
+
 
     } catch (error) {
       if (!background && requestId === statusRequestRef.current && isCurrentPatientSession()) setTicketStatusError(true);
@@ -201,10 +216,12 @@ const RecordUpdateForm = ({
   }, [syncRevisionStatus]);
 
   useEffect(() => {
-    if (!forceRecordType && ['Pending', 'InProgress', 'RevisionSubmitted'].includes(activeTicket?.status)) {
+    const selectedScope = updateScopes[effectiveRecordType];
+    if (!forceRecordType && selectedScope && activeTickets.some(ticket =>
+      ticket.status !== 'Revision' && overlapsUpdateScope(ticket, selectedScope))) {
       setRecordType(null);
     }
-  }, [activeTicket?.status, forceRecordType]);
+  }, [activeTickets, effectiveRecordType, forceRecordType]);
 
   // Keep revision modal in sync with live update-ticket status changes.
   useEffect(() => {
@@ -730,18 +747,21 @@ const RecordUpdateForm = ({
   const handleChoiceSelect = async (choice) => {
     if (hideRecordChoice) return;
     if (forceRecordType && choice !== forceRecordType) return; // only allow the forced type
-    if (ticketStatusLoading || ticketStatusError || ['InProgress', 'Pending', 'Revision', 'RevisionSubmitted'].includes(activeTicket?.status)) return;
+    if (ticketStatusLoading || ticketStatusError || activeTickets.some(ticket => overlapsUpdateScope(ticket, updateScopes[choice]))) return;
     try {
-      const existing = await getUpdateTicketStatus({ strict: true });
-      if (['Pending', 'Revision', 'InProgress', 'RevisionSubmitted'].includes(existing?.status)) {
-        setActiveTicket(existing);
-        return;
-      }
+      const response = await getUpdateTicketStatus({ strict: true, all: true });
+      const tickets = (Array.isArray(response) ? response : [response]).filter(ticket => overlapsUpdateScope(ticket, 'Both'));
+      setActiveTickets(tickets);
+      if (tickets.some(ticket => overlapsUpdateScope(ticket, updateScopes[choice]))) return;
     } catch {
       setTicketStatusError(true);
       return;
     }
-    clearRecordFormDraft(draftFlow);
+    if (revisionStatus?.status !== 'Revision') clearRecordFormDraft(draftFlow);
+    setDraftFlow(draftFlowBase);
+    latestTicketRef.current = null;
+    setRevisionStatus(null);
+    setRevisionPrefillData(null);
     setDraftRestored(false);
     setNeedsPhotoReupload(false);
     setRecordType(choice);
@@ -763,7 +783,11 @@ const RecordUpdateForm = ({
     setReviewConfirmationError(false);
   };
 
-  const handleStartRevision = () => {
+  const handleStartRevision = (ticket = revisionStatus) => {
+    if (ticket?.id !== revisionStatus?.id) {
+      void syncRevisionStatus({ openRevisionId: ticket.id });
+      return;
+    }
     if (revisionStatus?.status !== 'Revision' || isLoadingRevisionPrefill) return;
     const scopeMap = { Medical: 'medical', Dental: 'dental', Both: 'both' };
     const recordTypeForRevision = scopeMap[revisionStatus.scope] || 'medical';
@@ -881,6 +905,7 @@ const RecordUpdateForm = ({
           onSelect={handleChoiceSelect}
           disabledChoiceIds={forceRecordType === 'both' ? ['medical', 'dental'] : []}
           activeTicket={activeTicket}
+          activeTickets={activeTickets}
           statusLoading={ticketStatusLoading}
           statusError={ticketStatusError}
           onRetryStatus={syncRevisionStatus}

@@ -58,7 +58,7 @@ const Mutation = {
     }
 
     // Fetch the ticket record
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res);
 
     // Update the ticket
@@ -109,7 +109,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Both");
     //console.log(args.input);
     const result = await Wrapper._StudentProfile(_, {args, recordId: record.id}, { user, res });
@@ -124,7 +124,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Both");
     //console.log(args.input);
     const result = await Wrapper._EmployeeProfile(_, {args, recordId: record.id}, { user, res });
@@ -138,7 +138,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Dental");
     console.log(args.input);
     const result = await Wrapper._DentalHistory(_, {args, recordId: record.id}, { user, res });
@@ -152,7 +152,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Medical");
     console.log(args.input);
 
@@ -167,7 +167,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Medical");
     console.log(args.input);
 
@@ -182,7 +182,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
       
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Dental");
     console.log(args.input);
 
@@ -197,7 +197,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
       
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Dental");
     console.log(args.input);
     
@@ -212,7 +212,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Both");
     console.log(args.input);
 
@@ -228,7 +228,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Medical");
     console.log(args.input);
     
@@ -243,7 +243,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Medical");
     console.log(args.input);
 
@@ -258,7 +258,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
       
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Medical");
     console.log(args.input);
     
@@ -273,7 +273,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
       
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Medical");
     console.log(args.input);
     
@@ -288,7 +288,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Medical");
     console.log(args.input);
 
@@ -303,7 +303,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Dental");
     console.log(args.input);
 
@@ -318,7 +318,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Medical");
     console.log(args.input);
     
@@ -334,7 +334,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Medical");
     console.log(args.input);
 
@@ -351,7 +351,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Both");
     console.log(args.input);
 
@@ -366,7 +366,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Both");
     console.log(args.input);
 
@@ -381,7 +381,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Both");
     console.log(args.input);
 
@@ -396,7 +396,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
       
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Both");
     console.log(args.input);
 
@@ -411,7 +411,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Both");
     console.log(args.input);
 
@@ -426,7 +426,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
       }
 
-    const record = await Query.getUserUpdateTicket(_, args, { user, res });
+    const record = await Query.getUserUpdateTicket(_, { ...args, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, allowedScope="Both");
     console.log(args.input);
 

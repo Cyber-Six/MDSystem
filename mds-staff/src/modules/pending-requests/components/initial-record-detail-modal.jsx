@@ -54,7 +54,7 @@ const InitialRecordDetailModal = ({ ticket, onClose, onAction, staffRole = 'both
     try {
       // Step 1: approve personal record — if this fails the EMR ticket is NOT touched
       // Step 2: approve EMR ticket (medical + dental) — only runs if step 1 succeeded
-      const newStatus = await approveReviewedRecord(ticket.patientId, ticket.is_initial !== false);
+      const newStatus = await approveReviewedRecord(ticket.patientId, ticket.is_initial !== false, ticket.id);
       onAction?.({ ...ticket, status: newStatus }, newStatus);
       onClose();
     } catch (err) {
@@ -72,7 +72,7 @@ const InitialRecordDetailModal = ({ ticket, onClose, onAction, staffRole = 'both
     setLoading(true);
     setError('');
     try {
-      const newStatus = await staffUpdateTicket(ticket.patientId, TICKET_STATUS.REJECTED, rejectNote.trim());
+      const newStatus = await staffUpdateTicket(ticket.patientId, TICKET_STATUS.REJECTED, rejectNote.trim(), ticket.id);
       onAction?.({ ...ticket, status: newStatus }, newStatus);
       onClose();
     } catch (err) {
@@ -90,7 +90,7 @@ const InitialRecordDetailModal = ({ ticket, onClose, onAction, staffRole = 'both
     setLoading(true);
     setError('');
     try {
-      const newStatus = await staffUpdateTicket(ticket.patientId, TICKET_STATUS.REVISION, revisionNote.trim());
+      const newStatus = await staffUpdateTicket(ticket.patientId, TICKET_STATUS.REVISION, revisionNote.trim(), ticket.id);
       onAction?.({ ...ticket, status: newStatus }, newStatus);
       onClose();
     } catch (err) {

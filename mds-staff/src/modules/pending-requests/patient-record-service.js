@@ -777,7 +777,7 @@ export const staffUpdatePersonalRecord = async (userId, input) => {
 
 // ── Student Profile ──────────────────────────────────────────────────────────
 
-export const staffUpdateStudentProfile = async (userId, input) => {
+export const staffUpdateStudentProfile = async (userId, input, ticketId) => {
   if (input.program !== undefined) {
     const { searchStudentProgram: programs = [] } = await sendGraphQL(
       `query ResolveStudentProgram($label: String) { searchStudentProgram(label: $label, limit: 100) { id label } }`,
@@ -789,12 +789,12 @@ export const staffUpdateStudentProfile = async (userId, input) => {
     input = { ...fields, programId: match.id };
   }
   const data = await sendGraphQL(
-    `mutation UpdateStudentProfile($userId: ID!, $input: StudentProfileUpdateInput!) {
-       updateStudentProfile(userId: $userId, input: $input) {
+    `mutation UpdateStudentProfile($userId: ID!, $input: StudentProfileUpdateInput!, $ticketId: ID) {
+       updateStudentProfile(userId: $userId, input: $input, ticketId: $ticketId) {
          id program year
        }
      }`,
-    { userId, input },
+    { userId, input, ...(ticketId == null ? {} : { ticketId }) },
   );
   return data.updateStudentProfile;
 };
@@ -813,62 +813,62 @@ export const staffSetBranchIdentifier = async (userId, identifier, branch) => {
 
 // ── Employee Profile ─────────────────────────────────────────────────────────
 
-export const staffUpdateEmployeeProfile = async (userId, input) => {
+export const staffUpdateEmployeeProfile = async (userId, input, ticketId) => {
   const data = await sendGraphQL(
-    `mutation UpdateEmployeeProfile($userId: ID!, $input: EmployeeProfileUpdateInput!) {
-       updateEmployeeProfile(userId: $userId, input: $input) {
+    `mutation UpdateEmployeeProfile($userId: ID!, $input: EmployeeProfileUpdateInput!, $ticketId: ID) {
+       updateEmployeeProfile(userId: $userId, input: $input, ticketId: $ticketId) {
          id department role position
        }
      }`,
-    { userId, input },
+    { userId, input, ...(ticketId == null ? {} : { ticketId }) },
   );
   return data.updateEmployeeProfile;
 };
 
 // ── Emergency Contact ────────────────────────────────────────────────────────
 
-export const staffUpdateEmergencyContact = async (userId, input) => {
+export const staffUpdateEmergencyContact = async (userId, input, ticketId) => {
   const data = await sendGraphQL(
-    `mutation UpdateEmergencyContact($userId: ID!, $input: EmergencyContactInput!) {
-       updateEmergencyContact(userId: $userId, input: $input) { id }
+    `mutation UpdateEmergencyContact($userId: ID!, $input: EmergencyContactInput!, $ticketId: ID) {
+       updateEmergencyContact(userId: $userId, input: $input, ticketId: $ticketId) { id }
      }`,
-    { userId, input },
+    { userId, input, ...(ticketId == null ? {} : { ticketId }) },
   );
   return data.updateEmergencyContact;
 };
 
 // ── Medical History ──────────────────────────────────────────────────────────
 
-export const staffUpdateMedicalHistory = async (userId, input) => {
+export const staffUpdateMedicalHistory = async (userId, input, ticketId) => {
   const data = await sendGraphQL(
-    `mutation UpdateMedicalHistory($userId: ID!, $input: MedicalHistoryInput!) {
-       updateMedicalHistory(userId: $userId, input: $input) { id }
+    `mutation UpdateMedicalHistory($userId: ID!, $input: MedicalHistoryInput!, $ticketId: ID) {
+       updateMedicalHistory(userId: $userId, input: $input, ticketId: $ticketId) { id }
      }`,
-    { userId, input },
+    { userId, input, ...(ticketId == null ? {} : { ticketId }) },
   );
   return data.updateMedicalHistory;
 };
 
 // ── Lifestyle ────────────────────────────────────────────────────────────────
 
-export const staffUpdateLifestyle = async (userId, input) => {
+export const staffUpdateLifestyle = async (userId, input, ticketId) => {
   const data = await sendGraphQL(
-    `mutation UpdateLifestyle($userId: ID!, $input: LifestyleUpdateInput!) {
-       updateLifestyle(userId: $userId, input: $input) { id }
+    `mutation UpdateLifestyle($userId: ID!, $input: LifestyleUpdateInput!, $ticketId: ID) {
+       updateLifestyle(userId: $userId, input: $input, ticketId: $ticketId) { id }
      }`,
-    { userId, input },
+    { userId, input, ...(ticketId == null ? {} : { ticketId }) },
   );
   return data.updateLifestyle;
 };
 
 // ── Visual Acuity Profile ────────────────────────────────────────────────────
 
-export const staffUpdateVisualAcuityProfile = async (userId, input) => {
+export const staffUpdateVisualAcuityProfile = async (userId, input, ticketId) => {
   const data = await sendGraphQL(
-    `mutation UpdateVisualAcuityProfile($userId: ID!, $input: VisualAcuityProfileInput!) {
-       updateVisualAcuityProfile(userId: $userId, input: $input) { id }
+    `mutation UpdateVisualAcuityProfile($userId: ID!, $input: VisualAcuityProfileInput!, $ticketId: ID) {
+       updateVisualAcuityProfile(userId: $userId, input: $input, ticketId: $ticketId) { id }
      }`,
-    { userId, input },
+    { userId, input, ...(ticketId == null ? {} : { ticketId }) },
   );
   return data.updateVisualAcuityProfile;
 };
@@ -889,84 +889,84 @@ export const staffUpdateVitalSigns = async (userId, input) => {
 
 // ── OB-GYNE History ─────────────────────────────────────────────────────────
 
-export const staffUpdateObgynHistory = async (userId, input) => {
+export const staffUpdateObgynHistory = async (userId, input, ticketId) => {
   const data = await sendGraphQL(
-    `mutation UpdateObgynHistory($userId: ID!, $input: ObgynHistoryUpdateInput!) {
-       updateObgynHistory(userId: $userId, input: $input) { id }
+    `mutation UpdateObgynHistory($userId: ID!, $input: ObgynHistoryUpdateInput!, $ticketId: ID) {
+       updateObgynHistory(userId: $userId, input: $input, ticketId: $ticketId) { id }
      }`,
-    { userId, input },
+    { userId, input, ...(ticketId == null ? {} : { ticketId }) },
   );
   return data.updateObgynHistory;
 };
 
 // ── Dental History ───────────────────────────────────────────────────────────
 
-export const staffUpdateDentalHistory = async (userId, input) => {
+export const staffUpdateDentalHistory = async (userId, input, ticketId) => {
   const data = await sendGraphQL(
-    `mutation UpdateDentalHistory($userId: ID!, $input: DentalHistoryUpdateInput!) {
-       updateDentalHistory(userId: $userId, input: $input) { id }
+    `mutation UpdateDentalHistory($userId: ID!, $input: DentalHistoryUpdateInput!, $ticketId: ID) {
+       updateDentalHistory(userId: $userId, input: $input, ticketId: $ticketId) { id }
      }`,
-    { userId, input },
+    { userId, input, ...(ticketId == null ? {} : { ticketId }) },
   );
   return data.updateDentalHistory;
 };
 
 // ── Allergy Profile ──────────────────────────────────────────────────────────
 
-export const staffUpdateAllergyProfile = async (userId, input) => {
+export const staffUpdateAllergyProfile = async (userId, input, ticketId) => {
   const data = await sendGraphQL(
-    `mutation UpdateAllergyProfile($userId: ID!, $input: AllergyProfileUpdateInput!) {
-       updateAllergyProfile(userId: $userId, input: $input) { id }
+    `mutation UpdateAllergyProfile($userId: ID!, $input: AllergyProfileUpdateInput!, $ticketId: ID) {
+       updateAllergyProfile(userId: $userId, input: $input, ticketId: $ticketId) { id }
      }`,
-    { userId, input },
+    { userId, input, ...(ticketId == null ? {} : { ticketId }) },
   );
   return data.updateAllergyProfile;
 };
 
 // ── Medication Profile ───────────────────────────────────────────────────────
 
-export const staffUpdateMedicationProfile = async (userId, input) => {
+export const staffUpdateMedicationProfile = async (userId, input, ticketId) => {
   const data = await sendGraphQL(
-    `mutation UpdateMedicationProfile($userId: ID!, $input: MedicationProfileInput!) {
-       updateMedicationProfile(userId: $userId, input: $input) { id }
+    `mutation UpdateMedicationProfile($userId: ID!, $input: MedicationProfileInput!, $ticketId: ID) {
+       updateMedicationProfile(userId: $userId, input: $input, ticketId: $ticketId) { id }
      }`,
-    { userId, input },
+    { userId, input, ...(ticketId == null ? {} : { ticketId }) },
   );
   return data.updateMedicationProfile;
 };
 
 // ── Immunization Profile ─────────────────────────────────────────────────────
 
-export const staffUpdateImmunizationProfile = async (userId, input) => {
+export const staffUpdateImmunizationProfile = async (userId, input, ticketId) => {
   const data = await sendGraphQL(
-    `mutation UpdateImmunizationProfile($userId: ID!, $input: ImmunizationProfileInput!) {
-       updateImmunizationProfile(userId: $userId, input: $input) { id }
+    `mutation UpdateImmunizationProfile($userId: ID!, $input: ImmunizationProfileInput!, $ticketId: ID) {
+       updateImmunizationProfile(userId: $userId, input: $input, ticketId: $ticketId) { id }
      }`,
-    { userId, input },
+    { userId, input, ...(ticketId == null ? {} : { ticketId }) },
   );
   return data.updateImmunizationProfile;
 };
 
 // ── Hospitalization Profile ──────────────────────────────────────────────────
 
-export const staffUpdateHospitalizationProfile = async (userId, input) => {
+export const staffUpdateHospitalizationProfile = async (userId, input, ticketId) => {
   const data = await sendGraphQL(
-    `mutation UpdateHospitalizationProfile($userId: ID!, $input: HospitalizationProfileInput!) {
-       updateHospitalizationProfile(userId: $userId, input: $input) { id }
+    `mutation UpdateHospitalizationProfile($userId: ID!, $input: HospitalizationProfileInput!, $ticketId: ID) {
+       updateHospitalizationProfile(userId: $userId, input: $input, ticketId: $ticketId) { id }
      }`,
-    { userId, input },
+    { userId, input, ...(ticketId == null ? {} : { ticketId }) },
   );
   return data.updateHospitalizationProfile;
 };
 
 // ── Operation Profile ────────────────────────────────────────────────────────
 
-export const staffUpdateOperationProfile = async (userId, input) => {
+export const staffUpdateOperationProfile = async (userId, input, ticketId) => {
   const data = await sendGraphQL(
-    `mutation UpdateOperationProfile($userId: ID!, $input: OperationProfileInput!) {
-       updateOperationProfile(userId: $userId, input: $input) { id }
+    `mutation UpdateOperationProfile($userId: ID!, $input: OperationProfileInput!, $ticketId: ID) {
+       updateOperationProfile(userId: $userId, input: $input, ticketId: $ticketId) { id }
      }`,
-    { userId, input },
+    { userId, input, ...(ticketId == null ? {} : { ticketId }) },
   );
   return data.updateOperationProfile;
 };
@@ -990,7 +990,7 @@ const YEAR_DISPLAY_TO_ENUM = {
  * @param {Object} recordData   — Original fetched record data (for merging required fields)
  * @returns {Promise<{success: boolean, errors: string[]}>}
  */
-export const submitStaffEdits = async (userId, editedFields, recordData) => {
+export const submitStaffEdits = async (userId, editedFields, recordData, ticketId) => {
   const errors = [];
   const mutations = [];
 
@@ -1022,7 +1022,7 @@ export const submitStaffEdits = async (userId, editedFields, recordData) => {
     if (Object.keys(studentFields).length > 0 &&
         (recordData?.basicInfo?.profile_type === 'Student' || recordData?.profile?.program)) {
       mutations.push(
-        staffUpdateStudentProfile(userId, studentFields)
+        staffUpdateStudentProfile(userId, studentFields, ticketId)
           .catch((e) => { errors.push(`Student profile: ${e.message}`); }),
       );
     }
@@ -1036,7 +1036,7 @@ export const submitStaffEdits = async (userId, editedFields, recordData) => {
     if (Object.keys(employeeFields).length > 0 &&
         (recordData?.basicInfo?.profile_type === 'Employee' || recordData?.profile?.department)) {
       mutations.push(
-        staffUpdateEmployeeProfile(userId, employeeFields)
+        staffUpdateEmployeeProfile(userId, employeeFields, ticketId)
           .catch((e) => { errors.push(`Employee profile: ${e.message}`); }),
       );
     }
@@ -1075,7 +1075,7 @@ export const submitStaffEdits = async (userId, editedFields, recordData) => {
     };
 
     mutations.push(
-      staffUpdateEmergencyContact(userId, input)
+      staffUpdateEmergencyContact(userId, input, ticketId)
         .catch((e) => { errors.push(`Emergency contacts: ${e.message}`); }),
     );
   }
@@ -1095,7 +1095,7 @@ export const submitStaffEdits = async (userId, editedFields, recordData) => {
       if (mb.lifestyleNotes !== undefined) input.notes = mb.lifestyleNotes || null;
 
       mutations.push(
-        staffUpdateLifestyle(userId, input)
+        staffUpdateLifestyle(userId, input, ticketId)
           .catch((e) => { errors.push(`Lifestyle: ${e.message}`); }),
       );
     }
@@ -1114,7 +1114,7 @@ export const submitStaffEdits = async (userId, editedFields, recordData) => {
       };
 
       mutations.push(
-        staffUpdateVisualAcuityProfile(userId, input)
+        staffUpdateVisualAcuityProfile(userId, input, ticketId)
           .catch((e) => { errors.push(`Visual acuity: ${e.message}`); }),
       );
     }
@@ -1147,7 +1147,7 @@ export const submitStaffEdits = async (userId, editedFields, recordData) => {
     if (ob.notes !== undefined) input.notes = ob.notes || null;
 
     mutations.push(
-      staffUpdateObgynHistory(userId, input)
+      staffUpdateObgynHistory(userId, input, ticketId)
         .catch((e) => { errors.push(`OB-GYNE: ${e.message}`); }),
     );
   }
@@ -1162,7 +1162,7 @@ export const submitStaffEdits = async (userId, editedFields, recordData) => {
     if (dh.lastVisitDate !== undefined) input.lastVisitDate = dh.lastVisitDate || null;
 
     mutations.push(
-      staffUpdateDentalHistory(userId, input)
+      staffUpdateDentalHistory(userId, input, ticketId)
         .catch((e) => { errors.push(`Dental history: ${e.message}`); }),
     );
   }
