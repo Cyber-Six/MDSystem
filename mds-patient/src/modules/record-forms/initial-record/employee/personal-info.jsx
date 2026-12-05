@@ -72,7 +72,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             error={fieldErrors.surname}
           />
           <Input
-            label="Given Name"
+            label="Given Name" data-record-field="firstName"
             required
             maxLength={personalInfoLimits.firstName}
             value={data.firstName || ''}
@@ -88,14 +88,14 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             placeholder="Enter middle name"
           />
           <Input
-            label="Suffix"
+            label="Suffix" data-record-field="suffix"
             maxLength={personalInfoLimits.suffix}
             value={data.suffix || ''}
             onChange={(e) => handleChange('suffix', e.target.value)}
             placeholder="e.g., Jr., Sr., III"
           />
           <Input
-            label="Employee ID Number"
+            label="Employee ID Number" data-record-field="employeeId"
             required
             maxLength={10}
             inputMode="numeric"

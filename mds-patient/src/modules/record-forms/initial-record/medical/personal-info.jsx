@@ -146,7 +146,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
             placeholder="Enter middle name"
           />
           <Input
-            label="Suffix"
+            label="Suffix" data-record-field="suffix"
             maxLength={personalInfoLimits.suffix}
             value={data.suffix || ''}
             onChange={(e) => handleChange('suffix', e.target.value)}
