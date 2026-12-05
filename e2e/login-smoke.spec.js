@@ -42,18 +42,17 @@ test('patient landing keeps carousel controls clear of the bottom edge on short 
   expect(counterBounds.y + counterBounds.height).toBeLessThan(hintBounds.y);
 });
 
-test('patient can paste a complete code after entering a partial code', async ({ page }) => {
+test('patient auto-submits a complete code pasted after a partial entry', async ({ page }) => {
   await page.route('https://www.google.com/**', route => route.abort());
   await page.route('https://accounts.google.com/**', route => route.abort());
   await page.route('**/auth/login', route => route.request().method() === 'POST'
     ? route.fulfill({ json: { ok: true, LoginKey: 'synthetic-login' } })
     : route.continue());
   await page.route('**/auth/email/2fa', route => route.fulfill({ json: { ok: true } }));
-  let submittedCode;
-  await page.route('**/auth/email/2fa/verify', route => {
-    submittedCode = route.request().postDataJSON().otp;
-    return route.fulfill({ json: { ok: false } });
-  });
+  await page.route('**/auth/email/2fa/verify', route => route.fulfill({
+    status: 400,
+    json: { error: 'INVALID_OTP' },
+  }));
   await page.goto(portals[0].url);
   await page.getByRole('navigation', { name: 'Patient account' }).getByRole('button', { name: 'Sign In' }).click();
   await page.getByLabel('Email address').fill('fixture@tip.edu.ph');
@@ -61,13 +60,16 @@ test('patient can paste a complete code after entering a partial code', async ({
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   const fields = page.getByRole('group', { name: 'Six-digit verification code' }).locator('input');
   await fields.first().fill('9');
-  await fields.nth(1).evaluate(input => {
-    const clipboardData = new DataTransfer();
-    clipboardData.setData('text/plain', '012 345');
-    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
-  });
-  await page.getByRole('button', { name: 'Verify code' }).click();
-  await expect.poll(() => submittedCode).toBe('012345');
+  const [verificationRequest] = await Promise.all([
+    page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/auth/email/2fa/verify'),
+    fields.nth(1).evaluate(input => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', '012 345');
+      input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    }),
+  ]);
+  expect(verificationRequest.postDataJSON().otp).toBe('012345');
+  await expect(page.getByText('Invalid verification code. Please try again.')).toBeVisible();
 });
 
 for (const portal of portals) {
