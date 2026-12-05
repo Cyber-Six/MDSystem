@@ -1,3 +1,4 @@
+import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { usePatientNotifications } from '../notification/notification-context';
 import { getPatientSettings } from '../../context/settings-context';
@@ -120,6 +121,8 @@ const PatientAppointment = () => {
   useEffect(() => {
     loadStatus();
   }, [loadStatus]);
+
+  usePatientRefresh(loadStatus);
 
   // Reload appointment status and show toast when staff responds or records attendance
   useEffect(() => {

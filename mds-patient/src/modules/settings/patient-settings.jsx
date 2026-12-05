@@ -1,3 +1,4 @@
+import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSettings } from '../../context/settings-context';
 import TotpSettings from './totp-settings';
@@ -191,7 +192,7 @@ const deepEqual = (a, b) => {
  * Patient Settings Page
  */
 const PatientSettings = () => {
-  const { settings: savedSettings, updateSettings, DEFAULT_SETTINGS } = useSettings();
+  const { settings: savedSettings, updateSettings, reloadSettings, DEFAULT_SETTINGS } = useSettings();
 
   // Local draft state — only committed on save
   const [draft, setDraft] = useState(() => structuredClone(savedSettings));
@@ -213,6 +214,8 @@ const PatientSettings = () => {
   // Use BOTH: object comparison AND interaction tracking
   const hasChanges = hasUserInteracted && !deepEqual(draft, savedSettings);
   
+  usePatientRefresh(() => hasChanges ? undefined : reloadSettings());
+
   // DEBUG
   useEffect(() => {
     if (process.env.NODE_ENV === 'development') {

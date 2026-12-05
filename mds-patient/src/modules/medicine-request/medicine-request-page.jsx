@@ -1,3 +1,4 @@
+import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useEffect, useCallback } from 'react';
 import { sendGraphQLRequest } from '../../utils/graphql-client';
 import { getMyPersonalEmail } from '../../services/emr-service';
@@ -139,6 +140,8 @@ const MedicineRequestPage = () => {
     fetchAllMedicinesForDisplay();
   }, []);
 
+  const [stockRefresh, setStockRefresh] = useState(0);
+
   // Fetch available medicines on mount and when location changes
   useEffect(() => {
     // Only fetch if user location is determined
@@ -208,7 +211,7 @@ const MedicineRequestPage = () => {
 
     fetchAvailableMedicines();
     return () => { current = false; };
-  }, [assignedLocation, formData.location, emailPrefix]);
+  }, [assignedLocation, formData.location, emailPrefix, stockRefresh]);
 
   // Fetch request history
   const fetchRequestHistory = useCallback(async () => {
@@ -252,6 +255,11 @@ const MedicineRequestPage = () => {
   useEffect(() => {
     fetchRequestHistory();
   }, [fetchRequestHistory]);
+
+  usePatientRefresh(() => {
+    setStockRefresh(value => value + 1);
+    return fetchRequestHistory();
+  });
 
   // Reload history when staff updates medicine request status via socket
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CalendarDays, Check, ChevronDown, ChevronRight, Clock, ListFilter, MessageCircle, Pill, ClipboardList } from 'lucide-react';
@@ -287,6 +288,8 @@ const DashboardHome = ({ firstName }) => {
       .catch(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   }, []);
+
+  usePatientRefresh(async () => setData(await fetchDashboardData()));
 
   // ── Derived values ──────────────────────────────────────────────────────────
   const appointment   = data?.appointment ?? null;

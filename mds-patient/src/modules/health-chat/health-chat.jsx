@@ -1,3 +1,4 @@
+import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CircleAlert, History, Lightbulb, MessageCircleHeart, Paperclip, Plus, Send, ShieldCheck, Stethoscope } from 'lucide-react';
@@ -290,9 +291,9 @@ const HealthChat = () => {
     };
   }, [ticket?.id, ticket?.status, ticket?.expiresAt, isSocketConnected, socketError, loadMessages]);
 
-  const initializeHealthChat = useCallback(async () => {
+  const initializeHealthChat = useCallback(async ({ background = false } = {}) => {
     try {
-      setIsInitializing(true);
+      if (!background) setIsInitializing(true);
       setConnectionStatus('checking');
       setError(null);
 
@@ -329,6 +330,8 @@ const HealthChat = () => {
     hasInitialized.current = true;
     initializeHealthChat();
   }, [initializeHealthChat]);
+
+  usePatientRefresh(() => initializeHealthChat({ background: true }));
 
   // Refresh messages (manual refresh via HTTP when sockets fail)
   async function refreshMessages() {

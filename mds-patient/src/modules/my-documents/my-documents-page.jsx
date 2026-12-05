@@ -1,3 +1,4 @@
+import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
@@ -8,7 +9,7 @@ import {
 } from '../../services/documents-service';
 import { axiosRequest, bannerService } from '../../packages-core-adapter';
 import { usePatientNotifications } from '../notification/notification-context';
-import { Check, CheckCircle2, ChevronDown, CircleAlert, ClipboardList, Clock, Download, Eye, FileCheck, FileText, FolderOpen, Inbox, Loader2, RefreshCw, Send, Upload, UploadCloud, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, CircleAlert, ClipboardList, Clock, Download, Eye, FileCheck, FileText, FolderOpen, Inbox, Loader2, Send, Upload, UploadCloud, X } from 'lucide-react';
 
 const TYPE_LABELS = {
   prescription: 'Prescription',
@@ -196,6 +197,8 @@ export default function MyDocumentsPage() {
     loadDocuments();
     loadRequestedDocuments();
   }, [loadDocuments, loadRequestedDocuments]);
+
+  usePatientRefresh(() => Promise.all([loadDocuments(), loadRequestedDocuments()]));
 
   // Subscribe to document notifications to auto-refresh the lists
   useEffect(() => {
@@ -446,16 +449,6 @@ export default function MyDocumentsPage() {
               <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-primary-600 shadow-md"><FileText className="h-8 w-8" /></span>
               <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white text-green-500 shadow-md"><Download className="h-6 w-6" /></span>
             </div>
-            <button
-              type="button"
-              onClick={loadRequestedDocuments}
-              disabled={loadingRequests}
-              aria-label="Refresh documents"
-              className={`${pillBtn} h-10 bg-white px-3 text-sm text-neutral-800 shadow-sm hover:bg-white/90 sm:px-4`}
-            >
-              <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loadingRequests ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
           </div>
         </div>
       </header>
@@ -730,16 +723,6 @@ export default function MyDocumentsPage() {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={loadDocuments}
-              disabled={loading}
-              aria-label="Refresh issued documents"
-              className={`${pillBtn} h-9 shrink-0 bg-neutral-100 px-3 text-sm text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700`}
-            >
-              <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
           </div>
 
           {/* Document list */}

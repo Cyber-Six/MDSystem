@@ -1,3 +1,4 @@
+import { usePatientRefresh } from '../../../components/layout/patient-refresh';
 import { getProcedureDateInput, getProcedureDatePayload } from '../dental-procedure-date';
 import { restoreUpdateVisionDraft, updateVisionGradesValid } from './update-vision';
 import { fetchAllMedicalCatalogs } from './medical-history-service';
@@ -191,6 +192,8 @@ const RecordUpdateForm = ({
   }, [draftFlowBase, isCurrentPatientSession]);
 
   // Check for pending revision request on mount
+  usePatientRefresh(() => syncRevisionStatus({ background: true }));
+
   useEffect(() => {
     if (initialTicketSyncStarted.current) return;
     initialTicketSyncStarted.current = true;
