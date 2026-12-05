@@ -135,8 +135,14 @@ test('shows saved vision details and linked measurement notes as review fields',
   record.vitalSigns = { heart_rate: 73, notes: 'QA measurement note' };
   await mount(page, manifest, { record });
   const review = page.getByRole('dialog', { name: 'Record Review' });
-  for (const [label, value] of [['Eyeglasses Grade (OD)', '1.25'], ['Contact Lens Grade (OS)', '2.50'],
-    ['Heart Rate (bpm)', '73'], ['Measurement Notes', 'QA measurement note']]) {
+  const grades = review.getByRole('group', { name: 'Vision grades by eye' });
+  const leftEye = grades.getByText('Left Eye', { exact: true }).locator('../..');
+  const rightEye = grades.getByText('Right Eye', { exact: true }).locator('../..');
+  for (const [eye, glasses, contacts] of [[leftEye, '1.50', '2.50'], [rightEye, '1.25', '2.25']]) {
+    await expect(eye.getByText('Eyeglasses', { exact: true }).locator('..')).toContainText(glasses);
+    await expect(eye.getByText('Contact lenses', { exact: true }).locator('..')).toContainText(contacts);
+  }
+  for (const [label, value] of [['Heart Rate (bpm)', '73'], ['Measurement Notes', 'QA measurement note']]) {
     const row = review.getByText(label, { exact: true }).locator('..');
     await expect(row.locator('dd')).toHaveText(value);
   }
