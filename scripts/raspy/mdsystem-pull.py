@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import zipfile
 
 
@@ -119,7 +120,7 @@ class GitHub:
             raise RuntimeError("GitHub returned an invalid branch revision")
         return revision
 
-    def release(self, revision):
+    def release(self, revision, allow_missing_artifact=False):
         query = urllib.parse.urlencode({"branch": BRANCH, "event": "push", "head_sha": revision, "per_page": 10})
         runs = self.request(f"actions/workflows/{WORKFLOW}/runs?{query}")["workflow_runs"]
         run = next((run for run in runs if (
@@ -133,17 +134,27 @@ class GitHub:
         artifacts = self.request(f"actions/runs/{run['id']}/artifacts")["artifacts"]
         artifacts = [artifact for artifact in artifacts if artifact["name"] == f"mdsystem-raspy-{revision}"
                      and not artifact["expired"]]
+        if not artifacts and allow_missing_artifact:
+            return None
         if len(artifacts) != 1:
             raise RuntimeError("Exactly one unexpired artifact is required for the approved run")
         artifact = artifacts[0]
         archive = self.request(f"actions/artifacts/{artifact['id']}/zip", archive=True)
         return read_manifest(archive, artifact, revision, run["id"])
 
-    def deployment(self, release):
+    def deployment(self, release, adoption_id=None):
+        payload = {"source": "mdsystem-pull", "image": release["image"], "run_id": release["run_id"]}
+        if adoption_id is not None:
+            payload.update(trigger="manual", adoption_id=adoption_id)
+            # A previous POST may have succeeded before the response was lost.
+            query = urllib.parse.urlencode({"sha": release["revision"], "environment": ENVIRONMENT, "per_page": 100})
+            for existing in self.request(f"deployments?{query}"):
+                if existing.get("payload") == payload:
+                    return existing["id"]
         return self.request("deployments", {
             "ref": release["revision"], "environment": ENVIRONMENT, "production_environment": True,
             "auto_merge": False, "required_contexts": [],
-            "payload": {"source": "mdsystem-pull", "image": release["image"], "run_id": release["run_id"]},
+            "payload": payload,
         })["id"]
 
     def status(self, deployment, run_id, status, description):
@@ -255,11 +266,57 @@ def save_state(path, state):
     os.replace(temporary.name, path)
 
 
-def report(github, state_path, state):
+def report(host, github, state_path, state):
     if event := state.get("report"):
+        if adoption_id := event.get("adoption_id"):
+            if not host.healthy(state["image"]):
+                raise RuntimeError("The adopted release must be running and healthy before reporting success")
+            if "deployment" not in event:
+                revision = state["revision"]
+                release = github.release(revision, allow_missing_artifact=True)
+                _, _, digests = host.image(state["image"])
+                if release is None or release["image"] not in digests or release["inputs_sha256"] != state["inputs_sha256"]:
+                    print(f"Adopted {revision[:12]} locally without reporting: no matching verified release manifest", flush=True)
+                    del state["report"]
+                    save_state(state_path, state)
+                    return
+                event["deployment"] = github.deployment(release, adoption_id=adoption_id)
+                event["run_id"] = release["run_id"]
+                save_state(state_path, state)
+                if not host.healthy(state["image"]):
+                    raise RuntimeError("The adopted release must be running and healthy before reporting success")
         github.status(event["deployment"], event["run_id"], event["status"], event["description"])
+        if event["status"] == "success":
+            state["reported_revision"] = state["revision"]
         del state["report"]
         save_state(state_path, state)
+        if event.get("adoption_id"):
+            print(f"Reported manual deployment {event['deployment']} to {ENVIRONMENT}", flush=True)
+
+
+def adopt_running(host, config, state_path, state):
+    if state.get("pending") or (state.get("report") and not state["report"].get("adoption_id")):
+        raise RuntimeError("Finish pending deployment recovery or reporting before adopting a baseline")
+    image, revision, _ = host.image(host.running())
+    compose = (host.project / "compose.yaml").read_bytes()
+    if compose != git(host.project, "show", f"{revision}:compose.yaml") or not host.healthy(image):
+        raise RuntimeError("Running portals must be healthy and use the Compose file from the tagged revision")
+    host.docker("image", "tag", image, CURRENT_IMAGE)
+    baseline = {"image": image, "revision": revision, "compose_sha256": checksum(compose),
+                "inputs_sha256": install_inputs(host.project, revision)}
+    if state.get("image") == image and state.get("revision") == revision:
+        baseline.update({key: state[key] for key in ("report", "reported_revision") if key in state})
+    if (baseline.get("reported_revision") != revision and "report" not in baseline
+            and all((config / name).exists() for name in ("github-token", "actors"))):
+        baseline["report"] = {"adoption_id": uuid.uuid4().hex, "status": "success",
+                              "description": f"Raspy verified manually deployed {revision[:12]} on both portals"}
+    save_state(state_path, baseline)
+    print(f"Adopted {revision[:12]}. Set MD_SYSTEM_IMAGE=mdsystem and IMAGE_TAG=raspy-current in .env.", flush=True)
+    if "report" in baseline:
+        try:
+            report(host, GitHub(config), state_path, baseline)
+        except (OSError, RuntimeError, ValueError, KeyError, zipfile.BadZipFile) as error:
+            print(f"GitHub deployment report queued for retry: {error}", file=sys.stderr, flush=True)
 
 
 def finish(state_path, state, status, description):
@@ -284,7 +341,7 @@ def rollback(host, github, state_path, state):
                       "Rollback could not be verified. Operator action required.")
         raise RuntimeError("Rollback could not be verified; pending recovery was retained") from None
     finish(state_path, state, "failure", f"Update rolled back to {state['revision'][:12]}")
-    report(github, state_path, state)
+    report(host, github, state_path, state)
 
 
 def poll(host, github, state_path, state, dry_run):
@@ -295,7 +352,7 @@ def poll(host, github, state_path, state, dry_run):
     if any(services.get(service, {}).get("image") != CURRENT_IMAGE for service in SERVICES):
         raise RuntimeError("Set MD_SYSTEM_IMAGE=mdsystem and IMAGE_TAG=raspy-current in .env")
     if not dry_run:
-        report(github, state_path, state)
+        report(host, github, state_path, state)
         if "pending" in state:
             rollback(host, github, state_path, state)
             return
@@ -336,14 +393,14 @@ def poll(host, github, state_path, state, dry_run):
         rollback(host, github, state_path, state)
         raise RuntimeError("Activation failed; previous deployment restored") from None
     finish(state_path, state, "success", f"Raspy verified development {revision[:12]} on both portals")
-    report(github, state_path, state)
+    report(host, github, state_path, state)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write-manifest", action="store_true", help="Write the release manifest in hosted CI")
-    mode.add_argument("--adopt-running", action="store_true", help="Record the healthy running image as the baseline")
+    mode.add_argument("--adopt-running", action="store_true", help="Adopt the healthy image and report a verified manual release")
     mode.add_argument("--dry-run", action="store_true", help="Verify the next image without switching containers")
     args = parser.parse_args()
     if args.write_manifest:
@@ -358,16 +415,7 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         state = json.loads(state_path.read_text()) if state_path.exists() else {}
         if args.adopt_running:
-            if state.get("pending") or state.get("report"):
-                raise RuntimeError("Finish pending deployment recovery or reporting before adopting a baseline")
-            image, revision, _ = host.image(host.running())
-            compose = (project / "compose.yaml").read_bytes()
-            if compose != git(project, "show", f"{revision}:compose.yaml") or not host.healthy(image):
-                raise RuntimeError("Running portals must be healthy and use the Compose file from the tagged revision")
-            host.docker("image", "tag", image, CURRENT_IMAGE)
-            save_state(state_path, {"image": image, "revision": revision,
-                                    "compose_sha256": checksum(compose), "inputs_sha256": install_inputs(project, revision)})
-            print(f"Adopted {revision[:12]}. Set MD_SYSTEM_IMAGE=mdsystem and IMAGE_TAG=raspy-current in .env.")
+            adopt_running(host, deploy / "config", state_path, state)
             return
         if not state:
             raise RuntimeError("Adopt the healthy running release before polling")

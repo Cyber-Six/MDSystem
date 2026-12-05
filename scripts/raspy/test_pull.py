@@ -72,6 +72,30 @@ class SelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "non-HTTPS"):
             handler.redirect_request(request, None, 302, "Found", {}, "http://storage.example/zip")
 
+    def test_adoption_can_skip_a_missing_manifest_without_loosening_automatic_pulls(self):
+        for allow_missing in (False, True):
+            self.github.request = Mock(side_effect=[{"workflow_runs": [self.run]}, {"artifacts": []}])
+            if allow_missing:
+                self.assertIsNone(self.github.release(NEW, allow_missing_artifact=True))
+            else:
+                with self.assertRaisesRegex(RuntimeError, "unexpired artifact"):
+                    self.github.release(NEW)
+
+    def test_manual_deployment_reuses_a_record_if_the_first_response_was_lost(self):
+        payload = {"source": "mdsystem-pull", "image": IMAGE, "run_id": 123,
+                   "trigger": "manual", "adoption_id": "first-adoption"}
+        self.github.request = Mock(side_effect=[[], RuntimeError("GitHub is unreachable"),
+                                               [{"id": 456, "payload": payload}]])
+        with self.assertRaisesRegex(RuntimeError, "unreachable"):
+            self.github.deployment(RELEASE, adoption_id="first-adoption")
+        self.assertEqual(self.github.deployment(RELEASE, adoption_id="first-adoption"), 456)
+        listing, creation, retry = self.github.request.call_args_list
+        self.assertEqual(listing, retry)
+        self.assertIn(f"sha={NEW}&environment={pull.ENVIRONMENT}", listing.args[0])
+        self.assertEqual(creation.args[0], "deployments")
+        self.assertEqual(creation.args[1]["payload"], payload)
+        self.assertEqual(creation.args[1]["ref"], NEW)
+
 
 class DeploymentTests(unittest.TestCase):
     def setUp(self):
@@ -167,6 +191,93 @@ class DeploymentTests(unittest.TestCase):
         self.poll()
         self.assertNotIn("report", json.loads(self.state_path.read_text()))
         self.host.activate.assert_called_once()
+
+    def adopt(self):
+        config = self.project / "config"
+        state = json.loads(self.state_path.read_text())
+        with patch.object(pull, "GitHub", return_value=self.github), \
+                patch.object(pull, "git", return_value=(self.project / "compose.yaml").read_bytes()), \
+                patch.object(pull, "install_inputs", return_value=INPUTS):
+            pull.adopt_running(self.host, config, self.state_path, state)
+        self.state = json.loads(self.state_path.read_text())
+
+    def configure_adoption(self, with_credentials=True):
+        config = self.project / "config"
+        config.mkdir()
+        if with_credentials:
+            for name in ("github-token", "actors"):
+                (config / name).touch()
+        self.host.running.return_value = "new-image"
+        self.host.image.return_value = ("new-image", NEW, [IMAGE])
+
+    def test_manual_adoption_reports_verified_running_release_once(self):
+        self.configure_adoption()
+
+        def during_report(deployment, run_id, status, description):
+            saved = json.loads(self.state_path.read_text())
+            self.assertEqual(saved["revision"], NEW)
+            self.assertEqual(saved["report"]["deployment"], deployment)
+            self.assertEqual((deployment, run_id, status), (456, 123, "success"))
+            self.assertIn("manually deployed", description)
+
+        self.github.status.side_effect = during_report
+        self.adopt()
+        self.adopt()
+        self.github.release.assert_called_once_with(NEW, allow_missing_artifact=True)
+        self.github.deployment.assert_called_once()
+        self.github.status.assert_called_once()
+        self.host.activate.assert_not_called()
+        self.host.candidate.assert_not_called()
+        self.assertEqual(self.state["reported_revision"], NEW)
+
+    def test_adoption_without_credentials_still_sets_up_local_baseline(self):
+        self.configure_adoption(with_credentials=False)
+        self.adopt()
+        self.assertEqual(self.state["revision"], NEW)
+        self.assertNotIn("report", self.state)
+        self.github.release.assert_not_called()
+        self.github.deployment.assert_not_called()
+
+    def test_mismatched_image_digest_is_not_reported(self):
+        self.configure_adoption()
+        self.host.image.return_value = ("new-image", NEW, [])
+        self.adopt()
+        self.github.deployment.assert_not_called()
+        self.github.status.assert_not_called()
+        self.assertNotIn("report", self.state)
+
+    def test_unhealthy_image_cannot_be_adopted(self):
+        self.configure_adoption()
+        self.host.healthy.return_value = False
+        with self.assertRaisesRegex(RuntimeError, "must be healthy"):
+            self.adopt()
+        self.assertEqual(json.loads(self.state_path.read_text())["revision"], OLD)
+        self.github.deployment.assert_not_called()
+
+    def test_failed_adoption_creation_is_retried_with_the_same_id_by_the_timer(self):
+        self.configure_adoption()
+        self.github.deployment.side_effect = [RuntimeError("GitHub is unreachable"), 456]
+        self.adopt()
+        adoption_id = self.state["report"]["adoption_id"]
+        self.poll()
+        self.assertEqual([call.kwargs["adoption_id"] for call in self.github.deployment.call_args_list],
+                         [adoption_id, adoption_id])
+        self.assertEqual(self.state["reported_revision"], NEW)
+        self.host.activate.assert_not_called()
+
+    def test_queued_success_requires_a_healthy_release_and_reuses_the_deployment(self):
+        self.configure_adoption()
+        self.github.status.side_effect = [RuntimeError("GitHub is unreachable"), None]
+        self.adopt()
+        self.assertEqual(self.state["report"]["deployment"], 456)
+        self.host.healthy.return_value = False
+        with self.assertRaisesRegex(RuntimeError, "must be running and healthy"):
+            self.poll()
+        self.github.status.assert_called_once()
+        self.host.healthy.return_value = True
+        self.poll()
+        self.github.deployment.assert_called_once()
+        self.assertEqual(self.state["reported_revision"], NEW)
 
 
 class HostTests(unittest.TestCase):
