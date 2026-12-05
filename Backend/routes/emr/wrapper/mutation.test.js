@@ -78,6 +78,21 @@ test('preserves the vaccine and dose when the immunization date is unknown', asy
   expect(result.immunizations).toEqual([vaccination]);
 });
 
+test.each([
+  { procedureDate: '2025-02-29' },
+  { procedureMonth: '2025-13' },
+  { procedureDate: '2025-01-01', procedureMonth: '2025-01' },
+  {},
+])('rejects an invalid dental procedure date before overwriting history', async (date) => {
+  anchor.DentalProcedure = jest.fn();
+  remove.DentalProcedureRecord = jest.fn();
+  await expect(Mutation._DentalProcedureProfile(null, {
+    recordId: 12, args: { input: { procedures: [{ procedureTypeId: 3, ...date }] } },
+  }, { user: { id: 7 }, res: {} })).rejects.toThrow('400:Enter');
+  expect(anchor.DentalProcedure).not.toHaveBeenCalled();
+  expect(remove.DentalProcedureRecord).not.toHaveBeenCalled();
+});
+
 test('retains unchanged photos on a ticket and still requires both on a new record', async () => {
   const photos = { id: 13, upperTeeth: 'upper', lowerTeeth: 'lower' };
   const context = { user: { id: 4 }, res: {} };

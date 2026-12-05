@@ -911,6 +911,14 @@ const Mutation = {
       if ((procedureDate && procedureMonth) || (!procedureDate && !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(procedureMonth ?? ''))) {
         throwGraphQLError(res).status(400).message('Enter a full date or a valid month and year for each dental procedure.').throw();
       }
+      if (procedureDate) {
+        const parsed = new Date(procedureDate);
+        const day = String(procedureDate).slice(0, 10);
+        if (!Number.isFinite(parsed.getTime()) ||
+            (typeof procedureDate === 'string' && parsed.toISOString().slice(0, 10) !== day)) {
+          throwGraphQLError(res).status(400).message('Enter a valid date for each dental procedure.').throw();
+        }
+      }
     }
     await anchor.DentalProcedure(recordId);
     await remove.DentalProcedureRecord(recordId);
