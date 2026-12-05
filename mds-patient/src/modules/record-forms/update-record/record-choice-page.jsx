@@ -151,6 +151,8 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
         </div>
       ))}
 
+      <RecordChoiceInfoSection />
+
       {/* Choices */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-4">
         {choices.map((choice) => {
@@ -216,8 +218,6 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
           );
         })}
       </div>
-
-      <RecordChoiceInfoSection />
     </div>
   );
 };
