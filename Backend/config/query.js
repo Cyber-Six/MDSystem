@@ -265,7 +265,7 @@ async function setExpiredPersonalTickets(id) {
     }
   }
 
-async function isUserValidated(userId) {
+async function isUserValidated(userId, executor = pool) {
   const sql = `
     SELECT credentials_status AS status
     FROM "UserCredentials"
@@ -274,7 +274,7 @@ async function isUserValidated(userId) {
   `;
 
   try {
-    const result = await query(sql, [userId]);
+    const result = await queryClient(executor, sql, [userId]);
 
     if (result.rows.length === 0) {
       return false; // patient not found

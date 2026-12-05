@@ -15,7 +15,7 @@ const Mutation = {
     try {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`patient-update:${user.id}`]);
-      const validated = await db.isUserValidated(user.id);
+      const validated = await db.isUserValidated(user.id, client);
       const activeTickets = await listActiveUpdateTickets(user.id, client, validated);
       const conflict = activeTickets.some(ticket => ticket.scope === scope || ticket.scope === "Both" || scope === "Both");
       if (conflict) {

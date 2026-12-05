@@ -40,6 +40,7 @@ test.each([
   const client = mockTicketTransaction([{ scope: other, status: 'Revision' }]);
   await expect(Mutation.createUpdateTicket(null, { scope }, context)).resolves.toBe(15);
   expect(client.query.mock.calls[1]).toEqual(['SELECT pg_advisory_xact_lock(hashtext($1))', ['patient-update:6']]);
+  expect(db.isUserValidated).toHaveBeenCalledWith(6, client);
   expect(client.query).toHaveBeenLastCalledWith('COMMIT');
   expect(client.release).toHaveBeenCalled();
 });
