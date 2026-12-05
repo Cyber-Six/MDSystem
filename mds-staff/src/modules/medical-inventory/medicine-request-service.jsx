@@ -112,19 +112,7 @@ export const fetchAllMedicineRequestsByLocations = async (locations) => {
     (loc) => `${loc}: getAllMedicineRequests(location: ${loc}) { ${reqFields} }`,
   );
 
-  let data;
-  try {
-    const response = await axiosRequest.post('/medical-inventory/medicine-request/medical', {
-      query: `{ ${aliasParts.join('\n')} }`,
-    });
-    if (response.data.errors) {
-      console.warn('Partial errors in batched medicine requests');
-    }
-    data = response.data.data ?? {};
-  } catch {
-    console.error('Failed to fetch medicine requests by location');
-    return [];
-  }
+  const data = await sendGraphQL(`{ ${aliasParts.join('\n')} }`);
 
   // Merge all location arrays and deduplicate by request id
   const all = locations.flatMap((loc) => data[loc] ?? []);

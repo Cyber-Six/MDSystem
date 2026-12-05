@@ -12,22 +12,34 @@ async function expectStock(page, quantity) {
   await expect(total.getByText(String(quantity), { exact: true })).toBeVisible();
 }
 
-test('patient requests medicine, staff dispenses it, and stock and status persist', async ({ page: patient, browser }) => {
+test('patient replaces a pending request, staff dispenses its replacement, and stock and status persist', async ({ page: patient, browser }) => {
   const patientUrl = process.env.E2E_PATIENT_URL;
   const staffUrl = process.env.E2E_STAFF_URL;
-  const purpose = 'E2E medicine fulfillment';
+  const originalPurpose = 'E2E original request';
+  const purpose = 'E2E replacement request';
+  const originalRequest = patient.getByRole('row').filter({ hasText: originalPurpose });
   const staff = await browser.newPage();
   const patientRequest = patient.getByRole('row').filter({ hasText: purpose });
   const staffRequest = staff.getByRole('row').filter({ hasText: purpose });
 
+  const submitRequest = async reason => {
+    await patient.getByPlaceholder(/Headache, Fever/).fill(reason);
+    await patient.getByRole('radio', { name: 'Arlegui' }).check();
+    await patient.getByRole('checkbox', { name: 'E2E Medicine', exact: true }).check();
+    await patient.getByRole('button', { name: 'Submit Medicine Request' }).click();
+  };
+
   try {
-    await test.step('Patient submits a request for the seeded medicine', async () => {
+    await test.step('Patient submits and replaces a pending request', async () => {
       await signIn(patient, patientUrl, process.env.E2E_PATIENT_EMAIL);
       await patient.goto(`${patientUrl}/medicine-request`);
-      await patient.getByPlaceholder(/Headache, Fever/).fill(purpose);
-      await patient.getByRole('radio', { name: 'Arlegui' }).check();
-      await patient.getByRole('checkbox', { name: 'E2E Medicine', exact: true }).check();
-      await patient.getByRole('button', { name: 'Submit Medicine Request' }).click();
+      await submitRequest(originalPurpose);
+      await expect(originalRequest.getByText('Pending', { exact: true })).toBeVisible();
+      await patient.getByRole('dialog', { name: 'Request Submitted' }).getByRole('button', { name: 'OK', exact: true }).click();
+      await submitRequest(purpose);
+      await patient.getByRole('dialog', { name: 'You have a pending request' })
+        .getByRole('button', { name: 'Cancel Old & Submit New' }).click();
+      await expect(originalRequest.getByText('Cancelled', { exact: true })).toBeVisible();
       await expect(patientRequest.getByText('Pending', { exact: true })).toBeVisible();
     });
 

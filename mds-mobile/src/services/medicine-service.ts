@@ -99,7 +99,8 @@ export const getMedicineStatus = async (): Promise<MedicineRequest[]> => {
 export const createMedicineRequest = async (
   purpose: string,
   location: LocationDesignation,
-  items: Array<{ batchId: number; quantity: number }>
+  items: Array<{ batchId: number; quantity: number }>,
+  replacePendingRequestIds: string[] = [],
 ) => {
   const data = await sendGraphQL(`
     mutation CreateMedicineRequest($input: CreateMedicineRequestInput!) {
@@ -122,6 +123,7 @@ export const createMedicineRequest = async (
       purpose,
       location,
       items,
+      replacePendingRequestIds,
     },
   });
   return data.createMedicineRequest as MedicineRequest;

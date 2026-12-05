@@ -1,5 +1,5 @@
 const Wrapper = require("../wrapper/wrapper.js");
-const { hasActiveRequest, validateBatchesWithQuantity } = require("../wrapper/helper.js");
+const { validateBatchesWithQuantity } = require("../wrapper/helper.js");
 const { throwGraphQLError } = require("../../../../../utils/graphql-helper.js");
 const { emitToRoom } = require("../../../../../config/sockets");
 const db = require("../../../../../config/query.js");
@@ -58,11 +58,6 @@ const Mutation = {
   createMedicineRequest: async (_, { input }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
 
-    const hasPending = await hasActiveRequest(user.id, res);
-    if (hasPending) {
-      throwGraphQLError(res).message("You already have a pending medicine request. Please wait for it to be processed.").status(400).throw();
-    }
-
     if (!Array.isArray(input.items) || input.items.length === 0) {
       throwGraphQLError(res).message("At least one medicine item is required").status(400).throw();
     }
@@ -79,24 +74,14 @@ const Mutation = {
     ).map(([batchId, quantity]) => ({ batchId, quantity }));
 
     await validateBatchesWithQuantity(mergedItems, input.location, res);
-    /*
-    // Combine duplicate batch entries before validation to avoid undercount checks.
-    const mergedItems = Array.from(
-      input.items.reduce((acc, item) => {
-        if (!item || !Number.isInteger(item.batchId) || !Number.isInteger(item.quantity) || item.quantity <= 0) {
-          throwGraphQLError(res).message("Each item must include a valid batchId and positive quantity").status(400).throw();
-        }
-        acc.set(item.batchId, (acc.get(item.batchId) || 0) + item.quantity);
-        return acc;
-      }, new Map()).entries()
-    ).map(([batchId, quantity]) => ({ batchId, quantity }));
-
-    await validateBatchesWithQuantity(mergedItems, res);
-    */
-
-    const result = await Wrapper.Mutation._createMedicineRequest(_, { patientId: user.id, input }, { user, res });
+    const result = await Wrapper.Mutation._createMedicineRequest(_, { patientId: user.id, input: { ...input, items: mergedItems } }, { user, res });
 
     try {
+      for (const previous of result.replacedRequests || []) {
+        emitToRoom(`branch:${previous.location}:inventory`, 'medicine:request:status-changed', {
+          requestId: previous.id, status: 'Cancelled',
+        });
+      }
       const location = result.location;
       emitToRoom(`branch:${location}:inventory`, 'medicine:request:new', {
         requestId: result.id,

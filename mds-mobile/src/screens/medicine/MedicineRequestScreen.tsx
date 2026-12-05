@@ -104,7 +104,7 @@ export const MedicineRequestScreen: React.FC = () => {
 
   // Cancel-and-resubmit flow
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
-  const [pendingItems, setPendingItems] = useState<Array<{ batchId: number; quantity: number }>>([]);
+  const [replacement, setReplacement] = useState<{ items: Array<{ batchId: number; quantity: number }>; ids: string[] } | null>(null);
 
   // In-app notification for approved/rejected requests
   const [notificationRequest, setNotificationRequest] = useState<MedicineRequest | null>(null);
@@ -364,7 +364,7 @@ export const MedicineRequestScreen: React.FC = () => {
 
     // If there's a pending request, offer cancel-and-resubmit (mirrors web)
     if (hasPendingRequest) {
-      setPendingItems(items);
+      setReplacement({ items, ids: pendingRequests.map(request => request.id) });
       setShowCancelConfirm(true);
       return;
     }
@@ -372,16 +372,18 @@ export const MedicineRequestScreen: React.FC = () => {
     await doSubmit(items);
   };
 
-  const doSubmit = async (items: Array<{ batchId: number; quantity: number }>) => {
+  const doSubmit = async (items: Array<{ batchId: number; quantity: number }>, replacePendingRequestIds: string[] = []) => {
     setSubmitting(true);
     try {
-      const result = await createMedicineRequest(purpose.trim(), location as LocationDesignation, items);
-      setRequests((prev) => [result, ...prev]);
+      const result = await createMedicineRequest(purpose.trim(), location as LocationDesignation, items, replacePendingRequestIds);
+      setRequests(prev => [result, ...prev.filter(request => request.id !== result.id)
+        .map(request => replacePendingRequestIds.includes(request.id) ? { ...request, status: 'Cancelled' as const } : request)]);
       showBanner({ type: 'success', message: 'Medicine request submitted successfully!' });
       setPurpose('');
       setSelectedCodes(new Set());
     } catch (err: any) {
       showError(err.message || 'Failed to submit request.');
+      await loadHistory();
     } finally {
       setSubmitting(false);
     }
@@ -389,20 +391,10 @@ export const MedicineRequestScreen: React.FC = () => {
 
   const cancelPendingAndResubmit = async () => {
     setShowCancelConfirm(false);
-    setSubmitting(true);
+    if (!replacement) return;
     dismissError(false);
-    try {
-      await cancelMedicineRequest();
-      // Update local state immediately
-      setRequests((prev) => prev.map((r) => (isPendingStatus(r.status) ? { ...r, status: 'Cancelled' } : r)));
-      await doSubmit(pendingItems);
-    } catch (err: any) {
-      showError(
-        err.message ||
-          'Unable to cancel your existing request. Please contact clinic staff.',
-      );
-      setSubmitting(false);
-    }
+    setReplacement(null);
+    await doSubmit(replacement.items, replacement.ids);
   };
 
   // ── Toggle medicine by item_code ──────────────────────────────────────
