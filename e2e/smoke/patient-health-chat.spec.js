@@ -103,6 +103,8 @@ test('the dashboard follows a keyboard-sized visual viewport when it pans', asyn
   expect(await composer.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
   const shell = page.locator('[data-app-shell]');
   const initialBounds = await shell.boundingBox();
+  const initialScale = await page.evaluate(() => visualViewport.scale);
+  await composer.click();
   await composer.fill('Synthetic keyboard draft');
   await page.evaluate(() => {
     Object.defineProperty(visualViewport, 'height', { configurable: true, value: 470 });
@@ -115,6 +117,7 @@ test('the dashboard follows a keyboard-sized visual viewport when it pans', asyn
     return [box.top, box.bottom];
   })).toEqual([92, 562]);
   await expect(menu).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => visualViewport.scale)).toBe(initialScale);
   await composer.scrollIntoViewIfNeeded();
   const bounds = await composer.boundingBox();
   expect(bounds.y).toBeGreaterThanOrEqual(92);
@@ -127,5 +130,6 @@ test('the dashboard follows a keyboard-sized visual viewport when it pans', asyn
     visualViewport.dispatchEvent(new Event('scroll'));
   });
   await expect.poll(() => shell.boundingBox()).toEqual(initialBounds);
+  expect(await page.evaluate(() => visualViewport.scale)).toBe(initialScale);
   await expect(composer).toHaveValue('Synthetic keyboard draft');
 });
