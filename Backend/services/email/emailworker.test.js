@@ -42,6 +42,7 @@ test('initializes SMTP and Redis, monitors jobs, and closes on termination', asy
 });
 test.each([['sendEmailVerification', 'emailVerification'], ['sendEmail2FA', 'email2FA'], ['sendSettingsOTP', 'settingsAction']])('sends %s before storing the OTP', async (name, purpose) => {
   await expect(run({ name, data: { userEmail: 'user@test.invalid', data: { otp: '123456' }, portal: 'patient' } })).resolves.toEqual({ status: 'sent', id: 'mail-id' });
+  expect(require('./emailservice').buildEmailTemplate).toHaveBeenCalledWith(name, 'user@test.invalid', { otp: '123456' }, 'patient');
   expect(redis.setOTP).toHaveBeenCalledWith('user@test.invalid', '123456', purpose, 'patient');
   expect(transport.sendMail.mock.invocationCallOrder[0]).toBeLessThan(redis.setOTP.mock.invocationCallOrder[0]);
   expect(global).not.toHaveProperty('codeMap');

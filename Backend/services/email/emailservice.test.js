@@ -92,6 +92,15 @@ test('propagates queue failures', async () => {
 
 test.each(['sendEmailVerification', 'sendEmail2FA', 'sendSettingsOTP'])('%s sends a contiguous code in both email parts', (job) => {
   const { htmlContent, textContent } = service.buildEmailTemplate(job, 'user@test.invalid', { otp: '001234' });
-  expect(htmlContent).toMatch(/OTP: <strong[^>]*>001234<\/strong>/);
+  expect(htmlContent).toMatch(/<strong[^>]*>001234<\/strong>/);
+  expect(htmlContent).toContain('href="https://www.test.invalid/auth/email/copy-code#001234"');
   expect(textContent).toMatch(/^Your MDSystem verification code is: 001234$/m);
+});
+
+test('links to the staff copy page when the domain is configured as a full URL', () => {
+  process.env.RESET_PASSWORD_DOMAIN_ROUTE = 'https://www.test.invalid/reset';
+  jest.resetModules();
+  require('bullmq').Queue.mockReturnValue(queue);
+  const { htmlContent } = require('./emailservice').buildEmailTemplate('sendEmail2FA', 'user@test.invalid', { otp: '001234' }, 'medical');
+  expect(htmlContent).toContain('href="https://staff.test.invalid/auth/email/copy-code#001234"');
 });

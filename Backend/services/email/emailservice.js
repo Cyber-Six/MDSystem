@@ -15,6 +15,7 @@ if (!RESET_PASSWORD_DOMAIN_ROUTE || ['undefined', 'null'].includes(RESET_PASSWOR
     'Invalid or missing RESET_PASSWORD_DOMAIN_ROUTE. Set it to a real domain/path in Backend/.env before starting the server.'
   );
 }
+const EMAIL_PORTAL_DOMAIN = RESET_PASSWORD_DOMAIN_ROUTE.replace(/^https?:\/\/(?:www\.|staff\.)?/i, '');
 
 // ✅ Email Verification Expiration
 const EMAIL_VERIF_EXP_SECONDS = Number(process.env.EMAIL_VERIF_EXPIRATION) || 300;
@@ -158,26 +159,57 @@ async function enqueueNotificationEmail(userEmail, title, message, notes = null,
 
 // -------------------- Templates --------------------
 
-function verificationCodeEmail(otp, title, purpose, expiresInMinutes) {
+function verificationCodeEmail(otp, title, purpose, expiresInMinutes, portal) {
   const expiry = `This code expires in ${expiresInMinutes} minutes.`;
   const ignore = "If you didn't request this, you can ignore this email.";
+  const subdomain = portal === 'patient' ? 'www' : 'staff';
+  const portalUrl = `https://${subdomain}.${EMAIL_PORTAL_DOMAIN}`;
+  // The copy page reads the code locally. The fragment stays out of its HTTP request.
+  const copyUrl = /^\d{6}$/.test(otp) && URL.canParse(portalUrl)
+    ? new URL(`/auth/email/copy-code#${otp}`, portalUrl).href
+    : null;
+
   return {
     textContent: `${title}\n\nYour MDSystem verification code is: ${otp}\n\nUse this code to ${purpose}. ${expiry}\n\n${ignore}`,
-    htmlContent: `
+    htmlContent: `<!doctype html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="color-scheme" content="light dark">
+      <meta name="supported-color-schemes" content="light dark">
+      <style>
+        @media (prefers-color-scheme: dark) {
+          .mds-card { background-color:#171a1b !important; border-color:#44494b !important; color:#f1f3f4 !important; }
+          .mds-title { color:#b9ded8 !important; }
+          .mds-code { background-color:#292f31 !important; color:#f1f3f4 !important; }
+          .mds-note { color:#b8bfc1 !important; }
+          .mds-action { background-color:#b9ded8 !important; color:#1b3737 !important; }
+        }
+      </style>
+    </head>
+    <body style="margin:0;padding:16px;">
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" align="center"
-        style="max-width:600px;margin:auto;border:1px solid #d5d1cb;border-radius:10px;overflow:hidden;font-family:Arial,sans-serif;color:#292524;">
-        <tr><td bgcolor="#292524" style="padding:18px 24px;color:#ffffff;border-bottom:4px solid #f1c526;font-size:20px;font-weight:bold;">MDSystem</td></tr>
-        <tr><td bgcolor="#faf9f7" style="padding:24px;">
-          <h2 style="margin:0 0 16px;font-size:21px;">${title}</h2>
-          <p style="margin:0 0 16px;">Use this one-time password to ${purpose}.</p>
-          <p style="margin:0 0 16px;padding:14px;background:#ffffff;border:1px solid #d5d1cb;border-radius:6px;">
-            OTP: <strong style="font-family:monospace;font-size:24px;letter-spacing:2px;">${otp}</strong>
-          </p>
-          <p style="margin:0 0 8px;">${expiry}</p>
-          <p style="margin:0;color:#57534e;">${ignore}</p>
+        style="max-width:704px;margin:auto;font-family:Arial,sans-serif;font-size:16px;line-height:1.5;">
+        <tr><td class="mds-card" style="padding:28px 22px;border:1px solid #d8d8d8;border-radius:10px;background-color:#ffffff;color:#222222;">
+          <h1 class="mds-title" style="margin:0 0 16px;color:#2f4f4f;font-size:22px;line-height:1.3;">${title}</h1>
+          <p style="margin:0 0 16px;">Use this one-time password (OTP) to ${purpose}:</p>
+          <table role="presentation" cellspacing="0" cellpadding="0" width="100%" style="margin:0 0 16px;">
+            <tr><td align="center" style="padding-bottom:10px;">
+              <strong class="mds-code" style="display:inline-block;padding:8px 20px;border-radius:6px;background-color:#eeeeee;font-size:26px;letter-spacing:5px;">${xss(String(otp), { whiteList: {} })}</strong>
+            </td></tr>
+            ${copyUrl ? `
+            <tr><td align="center">
+              <a class="mds-action" href="${copyUrl}" style="display:inline-block;padding:12px 20px;border-radius:6px;background-color:#2f4f4f;color:#ffffff;font-size:14px;line-height:20px;font-weight:bold;text-decoration:none;">Copy code</a>
+            </td></tr>
+            <tr><td align="center" class="mds-note" style="padding-top:6px;color:#5f6368;font-size:13px;">Opens MDSystem in your browser.</td></tr>` : ''}
+          </table>
+          <p style="margin:0 0 10px;">${expiry}</p>
+          <p class="mds-note" style="margin:0;color:#5f6368;">${ignore}</p>
         </td></tr>
       </table>
-    `,
+    </body>
+    </html>`,
   };
 }
 
@@ -336,7 +368,7 @@ function adminTransferTemplate(verificationToken, newAdminEmail) {
 
 
 // -------------------- Builder --------------------
-function buildEmailTemplate(job_name, userEmail, data) {
+function buildEmailTemplate(job_name, userEmail, data, portal = 'patient') {
   let subject;
   let htmlContent;
   let textContent;
@@ -344,10 +376,10 @@ function buildEmailTemplate(job_name, userEmail, data) {
   if (job_name === 'sendEmail2FA' || job_name === 'sendSettingsOTP') {
     subject = 'Your MDSystem 2FA Code';
     const purpose = job_name === 'sendSettingsOTP' ? 'confirm your account change' : 'complete your sign-in';
-    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Verification', purpose, EMAIL_2FA_EXP_MINUTES));
+    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Verification', purpose, EMAIL_2FA_EXP_MINUTES, portal));
   } else if (job_name === 'sendEmailVerification') {
     subject = 'Verify Your MDSystem Email Address';
-    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Email Verification', 'verify your email address', EMAIL_VERIF_EXP_MINUTES));
+    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Email Verification', 'verify your email address', EMAIL_VERIF_EXP_MINUTES, portal));
   } else if (job_name === 'sendPasswordResetLink') {
     subject = 'Reset Your MDSystem Password';
     htmlContent = passwordResetTemplate(data.resetpwlink, data.portal);
@@ -367,7 +399,7 @@ function buildEmailTemplate(job_name, userEmail, data) {
     htmlContent = adminTransferTemplate(data.verificationToken, data.newAdminEmail);
   } else {
     subject = 'Your MDSystem OTP Verification';
-    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Email Verification', 'verify your email address', EMAIL_VERIF_EXP_MINUTES));
+    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Email Verification', 'verify your email address', EMAIL_VERIF_EXP_MINUTES, portal));
   }
 
   return { to: userEmail, subject, htmlContent, ...(textContent && { textContent }) };

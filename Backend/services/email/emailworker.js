@@ -53,13 +53,12 @@ function sleep(ms) {
       // ✅ Use buildEmailTemplate for OTP jobs
       let emailDetails;
 
-      if (job.name === 'sendEmailVerification' || job.name === 'sendEmail2FA' || job.name === 'sendSettingsOTP' || job.name === "sendPasswordResetLink") {
-        if (job.name === "sendPasswordResetLink"){ // create verification ticket
-          data.resetpwlink = await createVerificationSession(userEmail, "resetpassword", portal);
-          data.portal = portal === "patient" ? "www" : "staff";
-          }
-
+      if (job.name === 'sendPasswordResetLink') {
+        data.resetpwlink = await createVerificationSession(userEmail, 'resetpassword', portal);
+        data.portal = portal === 'patient' ? 'www' : 'staff';
         emailDetails = buildEmailTemplate(job.name, userEmail, data);
+      } else if (job.name === 'sendEmailVerification' || job.name === 'sendEmail2FA' || job.name === 'sendSettingsOTP') {
+        emailDetails = buildEmailTemplate(job.name, userEmail, data, portal);
       } else if (job.name === 'sendNotificationEmail') {
         emailDetails = buildEmailTemplate(job.name, userEmail, data);
       } else if (job.name === 'sendAdminTransferEmail') {

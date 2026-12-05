@@ -21,6 +21,15 @@ const recaptchaTestMode = process.env.RECAPTCHA_TEST_MODE === 'true';
 
 const router = express.Router();
 
+router.get('/copy-code', (_req, res) => {
+  res.set({
+    'Cache-Control': 'no-store',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  });
+  res.sendFile(path.join(__dirname, 'copy-code.html'));
+});
+
 function isValidOtpPurpose(purpose) {
   return ["verification", "2fa"].includes(purpose);
   }
