@@ -26,15 +26,15 @@ router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res)
       });
     }
 
-    const { email, recaptchaToken } = req.body;
+    const { email } = req.body;
 
     // ✅ 1. Required fields
-    if (!email || !recaptchaToken) {
+    if (!email) {
       await delayRandom(200, 500);
       await recordResetPwFailure(ip);
       return res.status(400).json({
         error: "MISSING_FIELDS",
-        message: "Email and reCAPTCHA token are required."
+        message: "Email is required."
       });
     }
 
@@ -48,19 +48,7 @@ router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res)
       });
     }
 
-    // ✅ 3. Verify reCAPTCHA
-    const { verifyRecaptcha } = require('../../../services/auth/recaptcha.js');
-    const recaptchaValid = await verifyRecaptcha(recaptchaToken);
-    if (!recaptchaValid) {
-      await delayRandom(200, 500);
-      await recordResetPwFailure(ip);
-      return res.status(400).json({
-        error: "INVALID_RECAPTCHA",
-        message: "reCAPTCHA verification failed."
-      });
-    }
-
-    // ✅ 4. Rate limiting (simplified)
+    // ✅ 3. Rate limiting
     const portal = detectPortalFromSubdomain(req).toLowerCase();
     const profileName = portal === "patient" ? "PatientAuthentication" : "staffAuthentication";
     const profile = rateLimitMatrix[profileName];
@@ -89,7 +77,7 @@ router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res)
       });
     }
 
-    // ✅ 5. Check if user exists
+    // ✅ 4. Check if user exists
     await clearResetPwFailures(ip);
 
     const existing = await query.findUserByEmail(email);
@@ -97,7 +85,7 @@ router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res)
         logger.debug(`Cant send password reset, user not found: ${email}`);
         return res.status(200).json({
             ok: true,
-            message: "OTP sent to your email for password change."
+            message: "If your account is eligible, a reset link will arrive by email."
         });
     }
     logger.debug(`Enqueuing password reset for user: ${email}`);
@@ -105,7 +93,7 @@ router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res)
     
     return res.status(200).json({
       ok: true,
-      message: "OTP sent to your email for password change."
+      message: "If your account is eligible, a reset link will arrive by email."
     });
 
   } catch (err) {
