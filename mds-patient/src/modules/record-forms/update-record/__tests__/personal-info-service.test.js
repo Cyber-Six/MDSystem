@@ -34,7 +34,7 @@ describe('updateEmployeeProfile', () => {
     });
   });
 
-  it('routes Employee personal updates through the employee profile mutation', async () => {
+  it('routes employee profile and emergency contact to the same explicit ticket', async () => {
     axiosRequest.post
       .mockResolvedValueOnce({ data: { data: { createEmployeeProfile: { id: '9' } } } })
       .mockResolvedValueOnce({ data: { data: { createEmergencyContact: { id: '9' } } } });
@@ -42,11 +42,12 @@ describe('updateEmployeeProfile', () => {
       profileType: 'Employee', employeeDepartment: 'Facilities', employeeRole: 'Non-Teaching', employeePosition: 'Consultant',
       emergencyContact1Name: 'QA Contact One', emergencyContact1Relationship: 'Parent', emergencyContact1Number: '09180000001',
       emergencyContact2Name: 'QA Contact Two', emergencyContact2Relationship: 'Sibling', emergencyContact2Number: '09180000002',
-    });
+    }, '9');
 
     expect(axiosRequest.post.mock.calls[0][1].query).toContain('createEmployeeProfile');
     expect(axiosRequest.post.mock.calls[0][1].query).not.toContain('createStudentProfile');
     expect(axiosRequest.post.mock.calls[1][1].query).toContain('createEmergencyContact');
+    expect(axiosRequest.post.mock.calls.map(([, request]) => request.variables.ticketId)).toEqual(['9', '9']);
   });
 
   it('rejects an empty custom Other category before sending a request', async () => {

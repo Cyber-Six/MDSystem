@@ -1455,7 +1455,7 @@ export async function submitUpdateRecord(formData, recordType, options = {}) {
     // Step 3: Submit personal information unless explicitly skipped by caller.
     if (!skipPersonalUpdate) {
 
-      await updatePersonalInfo(formData);
+      await updatePersonalInfo(formData, ticketId);
 
     } else {
 
