@@ -83,7 +83,7 @@ test.each([
   const reset = configured.buildEmailTemplate('sendPasswordResetLink', 'user@test.invalid', { resetpwlink: 'reset-token' }, portal);
   expect(reset.htmlContent).toContain(`href="${origin}/auth/password/reset-password/reset-token"`);
   const verification = configured.buildEmailTemplate('sendEmail2FA', 'user@test.invalid', { otp: '001234' }, portal);
-  expect(verification.htmlContent).toContain(`href="${origin}/auth/email/copy-code#001234"`);
+  expect(verification.htmlContent).toContain('Copy code');
 });
 test.each([undefined, '   ', ' Title\r\nInjected '])('normalizes notification subject %j', title => {
   const result = service.buildEmailTemplate('sendNotificationEmail', 'user@test.invalid', { title, message: 'hello' });
@@ -118,17 +118,18 @@ test('propagates queue failures', async () => {
 test.each(['sendEmailVerification', 'sendEmail2FA', 'sendSettingsOTP'])('%s sends a contiguous code in both email parts', (job) => {
   const { htmlContent, textContent } = service.buildEmailTemplate(job, 'user@test.invalid', { otp: '001234' });
   expect(htmlContent).toMatch(/<strong[^>]*>001234<\/strong>/);
-  expect(htmlContent).toContain('href="https://www.test.invalid/auth/email/copy-code#001234"');
+  expect(htmlContent).toContain('Copy code');
   expect(textContent).toMatch(/^Your MDSystem verification code is: 001234$/m);
 });
 
-test('links to staff pages when the fallback domain is configured as a full URL', () => {
+test('renders the copy control without a browser link', () => {
   process.env.RESET_PASSWORD_DOMAIN_ROUTE = 'https://www.test.invalid/reset';
   jest.resetModules();
   require('bullmq').Queue.mockReturnValue(queue);
   const { buildEmailTemplate } = require('./emailservice');
   const { htmlContent } = buildEmailTemplate('sendEmail2FA', 'user@test.invalid', { otp: '001234' }, 'medical');
-  expect(htmlContent).toContain('href="https://staff.test.invalid/auth/email/copy-code#001234"');
+  expect(htmlContent).toContain('Copy code');
+  expect(htmlContent).not.toContain('/auth/email/copy-code');
   const reset = buildEmailTemplate('sendPasswordResetLink', 'user@test.invalid', { resetpwlink: 'token' }, 'medical');
   expect(reset.htmlContent).toContain('href="https://staff.test.invalid/reset/token"');
 });
