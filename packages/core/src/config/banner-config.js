@@ -50,12 +50,17 @@ export const SILENT_STATUS_CODES = new Set([
   // Add other codes that should be silent
 ]);
 
+// Verification forms provide recovery instructions beside the code input.
+const inlineVerificationErrors = new Set(['INVALID_OTP', 'OTP_LOCKED_OUT', 'INVALID_TOTP_CODE']);
+
 /**
  * Check if a status code should display a banner
  * @param {number} statusCode - HTTP status code
+ * @param {string} [errorCode] - Backend error code for failed responses
  * @returns {boolean} True if banner should be shown
  */
-export const shouldShowBanner = (statusCode) => {
+export const shouldShowBanner = (statusCode, errorCode) => {
+  if (inlineVerificationErrors.has(errorCode)) return false;
   return (
     SUCCESS_STATUS_CODES.has(statusCode) ||
     ERROR_STATUS_CODES.has(statusCode) ||
