@@ -22,7 +22,6 @@ test.each([
   ['_AllergyProfile', 'Allergy', 'AllergyRecord', { allergies: [{ status: 'Active', severity: ' ' }] }, 'Select Mild, Moderate, or Severe'],
   ['_AllergyProfile', 'Allergy', 'AllergyRecord', { allergies: [{ status: 'Active', severity: 'Unknown' }] }, 'Select Mild, Moderate, or Severe'],
   ['_AllergyProfile', 'Allergy', 'AllergyRecord', { allergies: [{ status: '', severity: 'Mild' }] }, 'Select Mild, Moderate, or Severe'],
-  ['_HospitalizationProfile', 'Hospitalization', 'HospitalizationRecord', { hospitalizations: [{ conditionId: 1 }] }, 'Admission date'],
   ['_OperationProfile', 'Operation', 'OperationRecord', { operations: [{ procedureId: 1 }] }, 'Operation date'],
 ])('%s rejects missing details before changing records', async (method, anchorName, removeName, input, message) => {
   anchor[anchorName] = jest.fn();
@@ -30,6 +29,27 @@ test.each([
   await expect(Mutation[method](null, { args: { input }, recordId: 12 }, { user: { id: 7 }, res: {} })).rejects.toThrow(message);
   expect(anchor[anchorName]).not.toHaveBeenCalled();
   expect(remove[removeName]).not.toHaveBeenCalled();
+});
+
+test('retains hospitalization reasons and discharge dates when admission dates are omitted', async () => {
+  anchor.Hospitalization = jest.fn();
+  remove.HospitalizationRecord = jest.fn();
+  db.queryControlled = jest.fn(async (_, [, conditionId, admissionDate, dischargeDate, notes]) => ({
+    rows: [{ conditionId, admissionDate, dischargeDate, notes }],
+  }));
+  const result = await Mutation._HospitalizationProfile(null, {
+    recordId: 12,
+    args: { input: { hospitalizations: [
+      { conditionId: 1 },
+      { conditionId: 2, admissionDate: null, dischargeDate: '2025-02-08' },
+      { conditionId: 3, admissionDate: '2025-03-01', dischargeDate: '2025-03-04' },
+    ] } },
+  }, { user: { id: 7 }, res: {} });
+  expect(result.hospitalizations).toEqual([
+    { conditionId: 1, admissionDate: null, dischargeDate: null, notes: null },
+    { conditionId: 2, admissionDate: null, dischargeDate: '2025-02-08', notes: null },
+    { conditionId: 3, admissionDate: '2025-03-01', dischargeDate: '2025-03-04', notes: null },
+  ]);
 });
 
 test.each([

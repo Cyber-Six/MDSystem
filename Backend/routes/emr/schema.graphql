@@ -553,14 +553,14 @@ input MedicationProfileInput {
 type hospitalizationRecord {
   id: ID!
   conditionId: ID!
-  admissionDate: Date!
+  admissionDate: Date
   dischargeDate: Date
   notes: String
   }
 
 input hospitalizationRecordInput {
   conditionId: ID!
-  admissionDate: Date!
+  admissionDate: Date
   dischargeDate: Date
   notes: String
   }

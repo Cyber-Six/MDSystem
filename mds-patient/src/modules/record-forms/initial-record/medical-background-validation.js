@@ -4,9 +4,6 @@ export function getMedicalBackgroundErrors(data = {}) {
     item && (typeof item !== 'object' || (item.checked && (!item.status || !['Mild', 'Moderate', 'Severe'].includes(item.severity)))))) {
     messages.push('Please fill in Status and Severity for all selected allergies.');
   }
-  if (data.hasHospitalization === 'Yes' && Object.entries(data.hospitalizationConditions || {}).some(
-    ([id, selected]) => selected && !data.hospitalizationDates?.[id]?.admissionDate,
-  )) messages.push('Please fill in the Admission Date for all selected hospitalizations.');
   if (data.hasOperation === 'Yes' && Object.entries(data.operationConditions || {}).some(
     ([id, selected]) => selected && !data.operationDates?.[id],
   )) messages.push('Please fill in the Operation Date for all selected surgeries.');

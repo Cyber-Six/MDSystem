@@ -1,0 +1,2 @@
+ALTER TABLE "HospitalizationRecord"
+  ALTER COLUMN "admissionDate" DROP NOT NULL;
