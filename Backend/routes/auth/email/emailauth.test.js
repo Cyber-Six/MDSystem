@@ -1,4 +1,4 @@
-const mockRouter = { get: jest.fn(), post: jest.fn() };
+const mockRouter = { post: jest.fn() };
 jest.mock('express', () => ({ Router: () => mockRouter }));
 jest.mock('../../../utils/validator.js', () => ({ isValidEmail: jest.fn(value => value === 'user@tip.edu.ph') }));
 jest.mock('../../../config/middleware/ratelimiter.js', () => ({ portalBasedIpRateLimiter: jest.fn(() => 'limiter') }));
@@ -16,15 +16,6 @@ const redis = require('../../../config/redis.js'); const emails = require('../..
 const [send, verify] = mockRouter.post.mock.calls.map(call => call[2]);
 const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn() });
 beforeEach(() => { jest.clearAllMocks(); portal.detectPortalFromSubdomain.mockReturnValue('patient'); redis.rateLimitEmailCooldown.mockResolvedValue(false); redis.rateLimitEmailAttempts.mockResolvedValue(false); redis.verifyOTP.mockResolvedValue(true); });
-
-const [copyPagePath, serveCopyPage] = mockRouter.get.mock.calls[0];
-test('serves the same static copy page without caching or sending a referrer', () => {
-  const res = { set: jest.fn(), sendFile: jest.fn() };
-  expect(copyPagePath).toBe('/copy-code');
-  serveCopyPage({}, res);
-  expect(res.set).toHaveBeenCalledWith(expect.objectContaining({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }));
-  expect(res.sendFile).toHaveBeenCalledWith(require('path').join(__dirname, 'copy-code.html'));
-});
 
 test('validates OTP sending purpose, email, captcha requirement, and institutional address', async () => {
   for (const [body, purpose, error] of [[{}, 'other', 'INVALID_PERFORM_ACTION'], [{}, 'verification', 'MISSING_FIELDS'], [{ email: 'bad@domain.com', recaptchaToken: 'x' }, 'verification', 'INVALID_INSTITUTION_EMAIL']]) {

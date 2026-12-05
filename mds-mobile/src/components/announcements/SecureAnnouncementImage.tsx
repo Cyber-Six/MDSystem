@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
   ImageProps,
-  ImageSourcePropType,
   StyleProp,
   StyleSheet,
   View,
@@ -18,7 +17,17 @@ interface SecureAnnouncementImageProps {
   resizeMode?: ImageProps['resizeMode'];
 }
 
-const announcementImageSourceCache = new Map<string, ImageSourcePropType>();
+type ImageSource = { uri: string; headers?: { Authorization: string } };
+const MAX_CACHED_IMAGE_CHARS = 16 * 1024 * 1024;
+const cachedImages = new Map<string, ImageSource>();
+const pendingImages = new Map<string, Promise<ImageSource>>();
+let cachedImageChars = 0;
+
+function removeCachedImage(pubmat: string) {
+  const source = cachedImages.get(pubmat);
+  if (source) cachedImageChars -= source.uri.length;
+  cachedImages.delete(pubmat);
+}
 
 const getMimeTypeFromHeaders = (headers: unknown): string => {
   if (!headers || typeof headers !== 'object') return 'image/jpeg';
@@ -65,85 +74,70 @@ const payloadToBase64 = (payload: unknown): string => {
   return btoa(binary);
 };
 
+async function getRemoteSource(pubmat: string): Promise<ImageSource> {
+  const uri = `${getApiBaseUrl()}/media/record/announcement/${pubmat}`;
+  const token = await TokenStorage.getAccessToken();
+  return token ? { uri, headers: { Authorization: `Bearer ${token}` } } : { uri };
+}
+
+function loadImage(pubmat: string): Promise<ImageSource> {
+  const cached = cachedImages.get(pubmat);
+  if (cached) {
+    cachedImages.delete(pubmat);
+    cachedImages.set(pubmat, cached);
+    return Promise.resolve(cached);
+  }
+
+  const pending = pendingImages.get(pubmat);
+  if (pending) return pending;
+
+  const request = axiosRequest.get(`/media/record/announcement/${pubmat}`, { responseType: 'arraybuffer' })
+    .then(({ data, headers }) => {
+      let source: ImageSource;
+      try {
+        source = { uri: `data:${getMimeTypeFromHeaders(headers)};base64,${payloadToBase64(data)}` };
+      } catch {
+        return getRemoteSource(pubmat);
+      }
+      if (source.uri.length <= MAX_CACHED_IMAGE_CHARS) {
+        for (const key of cachedImages.keys()) {
+          if (cachedImageChars + source.uri.length <= MAX_CACHED_IMAGE_CHARS) break;
+          removeCachedImage(key);
+        }
+        cachedImages.set(pubmat, source);
+        cachedImageChars += source.uri.length;
+      }
+      return source;
+    }).finally(() => pendingImages.delete(pubmat));
+  pendingImages.set(pubmat, request);
+  return request;
+}
+
 export const SecureAnnouncementImage: React.FC<SecureAnnouncementImageProps> = ({
   pubmat,
   style,
   resizeMode = 'cover',
 }) => {
   const { isDark } = useTheme();
-  const [source, setSource] = useState<ImageSourcePropType | null>(null);
-  const [hasError, setHasError] = useState(false);
-  const [didTryRemoteFallback, setDidTryRemoteFallback] = useState(false);
-  const isMountedRef = useRef(true);
-
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
-
-  const applyRemoteFallbackSource = useCallback(async () => {
-    const token = await Promise.resolve(TokenStorage.getAccessToken?.());
-    const uri = `${getApiBaseUrl()}/media/record/announcement/${pubmat}`;
-
-    if (!isMountedRef.current) return;
-
-    const fallbackSource = token ? { uri, headers: { Authorization: `Bearer ${token}` } } : { uri };
-    announcementImageSourceCache.set(pubmat, fallbackSource);
-    setSource(fallbackSource);
-    setHasError(false);
-  }, [pubmat]);
+  const [image, setImage] = useState<{ pubmat: string; source: ImageSource | null } | null>(null);
+  const current = image?.pubmat === pubmat ? image : null;
+  const source = current?.source;
 
   useEffect(() => {
     let cancelled = false;
 
-    const loadImage = async () => {
-      const cachedSource = announcementImageSourceCache.get(pubmat);
-      if (cachedSource) {
-        setSource(cachedSource);
-        setHasError(false);
-        setDidTryRemoteFallback(false);
-        return;
-      }
-
-      setSource(null);
-      setHasError(false);
-      setDidTryRemoteFallback(false);
-
-      try {
-        const response = await axiosRequest.get(`/media/record/announcement/${pubmat}`, {
-          responseType: 'arraybuffer',
-        });
-
-        if (cancelled) return;
-
-        const mimeType = getMimeTypeFromHeaders(response.headers);
-        const base64 = payloadToBase64(response.data);
-        const secureSource = { uri: `data:${mimeType};base64,${base64}` };
-        announcementImageSourceCache.set(pubmat, secureSource);
-        setSource(secureSource);
-      } catch {
-        try {
-          setDidTryRemoteFallback(true);
-          await applyRemoteFallbackSource();
-          if (cancelled) return;
-        } catch {
-          if (!cancelled) {
-            setHasError(true);
-          }
-        }
-      }
-    };
-
-    loadImage();
+    loadImage(pubmat).then(source => {
+      if (!cancelled) setImage({ pubmat, source });
+    }).catch(() => {
+      if (!cancelled) setImage({ pubmat, source: null });
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [pubmat, applyRemoteFallbackSource]);
+  }, [pubmat]);
 
-  if (!source && !hasError) {
+  if (!current) {
     return (
       <View
         style={[
@@ -174,21 +168,10 @@ export const SecureAnnouncementImage: React.FC<SecureAnnouncementImageProps> = (
       source={source}
       style={style}
       resizeMode={resizeMode}
-      onError={() => {
-        if (!didTryRemoteFallback) {
-          setDidTryRemoteFallback(true);
-          void applyRemoteFallbackSource().catch(() => {
-            if (isMountedRef.current) {
-              setHasError(true);
-              setSource(null);
-            }
-          });
-          return;
-        }
-
-        announcementImageSourceCache.delete(pubmat);
-        setHasError(true);
-        setSource(null);
+      onError={async () => {
+        if (cachedImages.get(pubmat) === source) removeCachedImage(pubmat);
+        const fallback = source.uri.startsWith('data:') ? await getRemoteSource(pubmat).catch(() => null) : null;
+        setImage(previous => previous === current ? { pubmat, source: fallback } : previous);
       }}
     />
   );

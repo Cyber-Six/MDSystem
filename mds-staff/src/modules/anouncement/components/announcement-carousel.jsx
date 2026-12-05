@@ -44,7 +44,7 @@ const AnnouncementCarousel = () => {
   };
 
   useEffect(() => {
-    if (announcements.length === 0) return;
+    if (announcements.length < 2) return;
     const timer = setInterval(() => {
       goTo((prev) => (prev + 1) % announcements.length);
     }, 5000);
@@ -112,13 +112,15 @@ const AnnouncementCarousel = () => {
         <div className="absolute inset-0 bg-gradient-to-br from-primary-500 via-primary-600 to-accent-500" />
 
         {/* Pubmat image — covers the full frame, maintains aspect via object-cover */}
-        {currentAnnouncement.pubmat && (
+        {announcements.map((announcement, index) => announcement.pubmat && (
           <AuthenticatedAnnouncementImage
-            path={`/media/record/announcement/${currentAnnouncement.pubmat}`}
-            alt={currentAnnouncement.label || 'Announcement image'}
+            key={announcement.id}
+            path={`/media/record/announcement/${announcement.pubmat}`}
+            alt={announcement.label || 'Announcement image'}
             className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+            hidden={index !== currentIndex}
           />
-        )}
+        ))}
 
         {/* ── Overlay: dark gradient from bottom, soft vignette on top ── */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/10" />

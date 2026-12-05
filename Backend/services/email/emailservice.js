@@ -174,14 +174,9 @@ async function enqueueNotificationEmail(userEmail, title, message, notes = null,
 
 // -------------------- Templates --------------------
 
-function verificationCodeEmail(otp, title, purpose, expiresInMinutes, portal) {
+function verificationCodeEmail(otp, title, purpose, expiresInMinutes) {
   const expiry = `This code expires in ${expiresInMinutes} minutes.`;
   const ignore = "If you didn't request this, you can ignore this email.";
-  const portalUrl = portal === 'patient' ? patientResetBaseUrl : staffResetBaseUrl;
-  // The copy page reads the code locally. The fragment stays out of its HTTP request.
-  const copyUrl = /^\d{6}$/.test(otp)
-    ? new URL(`/auth/email/copy-code#${otp}`, portalUrl).href
-    : null;
 
   return {
     textContent: `${title}\n\nYour MDSystem verification code is: ${otp}\n\nUse this code to ${purpose}. ${expiry}\n\n${ignore}`,
@@ -198,7 +193,6 @@ function verificationCodeEmail(otp, title, purpose, expiresInMinutes, portal) {
           .mds-title { color:#b9ded8 !important; }
           .mds-code { background-color:#292f31 !important; color:#f1f3f4 !important; }
           .mds-note { color:#b8bfc1 !important; }
-          .mds-action { background-color:#b9ded8 !important; color:#1b3737 !important; }
         }
       </style>
     </head>
@@ -209,14 +203,9 @@ function verificationCodeEmail(otp, title, purpose, expiresInMinutes, portal) {
           <h1 class="mds-title" style="margin:0 0 16px;color:#2f4f4f;font-size:22px;line-height:1.3;">${title}</h1>
           <p style="margin:0 0 16px;">Use this one-time password (OTP) to ${purpose}:</p>
           <table role="presentation" cellspacing="0" cellpadding="0" width="100%" style="margin:0 0 16px;">
-            <tr><td align="center" style="padding-bottom:10px;">
+            <tr><td align="center">
               <strong class="mds-code" style="display:inline-block;padding:8px 20px;border-radius:6px;background-color:#eeeeee;font-size:26px;letter-spacing:5px;">${xss(String(otp), { whiteList: {} })}</strong>
             </td></tr>
-            ${copyUrl ? `
-            <tr><td align="center">
-              <a class="mds-action" href="${copyUrl}" style="display:inline-block;padding:12px 20px;border-radius:6px;background-color:#2f4f4f;color:#ffffff;font-size:14px;line-height:20px;font-weight:bold;text-decoration:none;">Copy code</a>
-            </td></tr>
-            <tr><td align="center" class="mds-note" style="padding-top:6px;color:#5f6368;font-size:13px;">Opens MDSystem in your browser.</td></tr>` : ''}
           </table>
           <p style="margin:0 0 10px;">${expiry}</p>
           <p class="mds-note" style="margin:0;color:#5f6368;">${ignore}</p>
@@ -391,10 +380,10 @@ function buildEmailTemplate(job_name, userEmail, data, portal = 'patient') {
   if (job_name === 'sendEmail2FA' || job_name === 'sendSettingsOTP') {
     subject = 'Your MDSystem 2FA Code';
     const purpose = job_name === 'sendSettingsOTP' ? 'confirm your account change' : 'complete your sign-in';
-    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Verification', purpose, EMAIL_2FA_EXP_MINUTES, portal));
+    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Verification', purpose, EMAIL_2FA_EXP_MINUTES));
   } else if (job_name === 'sendEmailVerification') {
     subject = 'Verify Your MDSystem Email Address';
-    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Email Verification', 'verify your email address', EMAIL_VERIF_EXP_MINUTES, portal));
+    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Email Verification', 'verify your email address', EMAIL_VERIF_EXP_MINUTES));
   } else if (job_name === 'sendPasswordResetLink') {
     subject = 'Reset Your MDSystem Password';
     htmlContent = passwordResetTemplate(data.resetpwlink, portal);
@@ -414,7 +403,7 @@ function buildEmailTemplate(job_name, userEmail, data, portal = 'patient') {
     htmlContent = adminTransferTemplate(data.verificationToken, data.newAdminEmail);
   } else {
     subject = 'Your MDSystem OTP Verification';
-    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Email Verification', 'verify your email address', EMAIL_VERIF_EXP_MINUTES, portal));
+    ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Email Verification', 'verify your email address', EMAIL_VERIF_EXP_MINUTES));
   }
 
   return { to: userEmail, subject, htmlContent, ...(textContent && { textContent }) };

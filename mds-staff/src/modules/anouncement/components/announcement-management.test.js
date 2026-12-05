@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import AnnouncementManagement from './announcement-management';
 import { fetchAllAnnouncementsAdmin, fetchAnnouncementById } from '../announcement-service';
+import { axiosRequest } from '../../../packages-core-adapter';
 
 jest.mock('../announcement-service', () => ({
   fetchAllAnnouncementsAdmin: jest.fn(),
@@ -55,4 +56,25 @@ test('expands and edits from the list data without fetching the announcement aga
   expect(container.querySelector('#announcement-description').value).toBe('Clinic hours changed.');
 
   expect(fetchAnnouncementById).not.toHaveBeenCalled();
+});
+
+test('the list, editor and lightbox share one saved poster download', async () => {
+  const createObjectURL = URL.createObjectURL;
+  URL.createObjectURL = jest.fn(() => 'blob:synthetic-poster');
+  fetchAllAnnouncementsAdmin.mockResolvedValue({ data: [{ ...hidden, pubmat: 'synthetic-poster' }] });
+  axiosRequest.get.mockResolvedValue({ data: new Blob([], { type: 'image/png' }) });
+
+  try {
+    await act(async () => root.render(<AnnouncementManagement />));
+    await click('button[aria-expanded]');
+    await click('button[aria-label="Edit Old clinic advisory"]');
+    const preview = 'img[alt="Current announcement image"]';
+    expect(container.querySelector(preview).src).toBe('blob:synthetic-poster');
+    await click(preview);
+    expect(container.querySelector('img[alt="Enlarged preview"]').src).toBe('blob:synthetic-poster');
+    expect(axiosRequest.get).toHaveBeenCalledTimes(1);
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+  } finally {
+    URL.createObjectURL = createObjectURL;
+  }
 });
