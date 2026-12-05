@@ -58,7 +58,7 @@ async function login(page, url, email, password, evidence) {
   const result = await signed;
   const body = await result.json();
   if (!result.ok() || body.ok !== true) throw new Error(`QA authentication failed (HTTP ${result.status()}, ${body.error || 'unknown'}).`);
-  const inputs = page.locator('[role="group"][aria-label="Six-digit verification code"] input');
+  const inputs = page.locator('input[inputmode="numeric"]');
   await expect(inputs).toHaveCount(6);
   const otp = await readOtp();
   expect(otp).toMatch(/^\d{6}$/);
