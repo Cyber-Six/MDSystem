@@ -1,0 +1,130 @@
+name: Pi QA deployment
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
+      branch:
+        type: string
+        required: true
+      revision:
+        type: string
+      operation:
+        type: string
+        required: true
+      confirm_database_reset:
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
+    steps:
+      - name: Validate target and operation
+        shell: bash
+        env:
+          QA_TARGET: ${{ inputs.target }}
+          QA_OPERATION: ${{ inputs.operation }}
+          QA_BRANCH: ${{ inputs.branch }}
+          QA_REVISION: ${{ inputs.revision }}
+          RESET_CONFIRMATION: ${{ inputs.confirm_database_reset }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          case "$QA_TARGET" in
+            jrheypena|k1taru) ;;
+            *) echo "Unknown QA target"; exit 1 ;;
+          esac
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" && -z "$QA_REVISION" ]] || {
+              echo "Select the default branch under Use workflow from"; exit 1;
+            }
+          else
+            [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/deployment &&
+               "$QA_TARGET" == jrheypena && "$QA_OPERATION" == deploy &&
+               "$QA_BRANCH" == deployment && "$QA_REVISION" == "$GITHUB_SHA" ]] || exit 1
+          fi
+          case "$QA_OPERATION" in
+            deploy) git check-ref-format "refs/heads/$QA_BRANCH" ;;
+            reset-database)
+              if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$RESET_CONFIRMATION" != DELETE_DATABASE ]]; then
+                echo "Reset requires a manual run with DELETE_DATABASE"; exit 1
+              fi
+              ;;
+            *) echo "Unknown QA operation"; exit 1 ;;
+          esac
+
+      - name: Check out application branch
+        if: inputs.operation == 'deploy'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision || format('refs/heads/{0}', inputs.branch) }}
+          persist-credentials: false
+
+      - name: Record source revision
+        if: inputs.operation == 'deploy'
+        id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node.js
+        if: inputs.operation == 'deploy' && github.event_name == 'workflow_dispatch'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check the selected branch
+        if: inputs.operation == 'deploy' && github.event_name == 'workflow_dispatch'
+        run: |
+          npm ci
+          npm ci --prefix mds-mobile
+          npm test -- --selectProjects backend patient staff mobile
+          npm run build
+          npx playwright install --with-deps chromium
+          npm run test:gui
+
+  apply:
+    name: Apply operation on ${{ inputs.target }}
+    needs: source
+    runs-on: [self-hosted, Linux, ARM64, "mdsystem-${{ inputs.target }}"]
+    timeout-minutes: 60
+    concurrency:
+      group: mdsystem-pi-qa-${{ inputs.target }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out deployment tooling
+        uses: actions/checkout@v7
+        with:
+          path: tooling
+          persist-credentials: false
+
+      - name: Check out verified application revision
+        if: inputs.operation == 'deploy'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.revision }}
+          path: application
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Update QA services
+        env:
+          QA_TARGET: ${{ inputs.target }}
+          QA_OPERATION: ${{ inputs.operation }}
+          QA_BRANCH: ${{ inputs.branch }}
+          QA_REVISION: ${{ needs.source.outputs.revision }}
+          RESET_CONFIRMATION: ${{ inputs.confirm_database_reset }}
+          QA_PATIENT_URL: ${{ vars[inputs.target == 'jrheypena' && 'JRHEYPENA_QA_PATIENT_URL' || 'K1TARU_QA_PATIENT_URL'] }}
+          QA_STAFF_URL: ${{ vars[inputs.target == 'jrheypena' && 'JRHEYPENA_QA_STAFF_URL' || 'K1TARU_QA_STAFF_URL'] }}
+        run: node tooling/scripts/deploy-pi-qa.js

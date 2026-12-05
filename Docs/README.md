@@ -11,6 +11,7 @@ This folder contains the current technical guides and a preserved archive of imp
 - [Repository overview](../README.md) — applications, backend, and workspace layout.
 - [Docker deployment](DOCKER.md) — prerequisites, first database initialization, routine start/stop, backups, and troubleshooting.
 - [CI and deployment](CI_CD.md) — GitHub Actions, selecting a release branch and version, staging use-case testing, and production promotion.
+- [Raspberry Pi QA workflows](PI_QA_RUNNERS.md) for runner installation, per-Pi deployment, and database reset.
 - [Backend testing](TESTING.md) — Jest commands, coverage rules, and test boundaries.
 - [Security](SECURITY.md) — authentication, authorization, account protection, and operational security.
 - [Audit coverage](auditing.md) — audited workflows, transaction guarantees, and privacy guidance.

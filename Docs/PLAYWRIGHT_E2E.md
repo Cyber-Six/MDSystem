@@ -129,7 +129,7 @@ Individual-file runs update that workflow's result without discarding the other 
 
 If creation saves a catalog row but fails to display/select it, the test records that failure and tries the normal search/reuse UI path so later sections can still be exercised. Assertions remain failed. No mocked backend success, automatic retries, or application fixes are used to make these workflows pass. A missing-credential failure is a configuration blocker; an earlier form or batch failure means later saved-data checks were not reached. Run `npm run test:custom-choice-diagnostics` for local checks that do not contact the deployed site.
 
-Initial custom-choice workflows check the deployed profile schema after registration and before creating catalog choices or submitting a medical ticket. A missing `employmentCategoryOther` column produces an actionable `migrate-employee-category` blocker; the newly registered account's credentials remain saved locally. CI applies and verifies this additive migration after database initialization, including reset operations. Compose `schema-init` also applies it for fresh databases and existing initialized databases. These setup changes must be deployed to protect future resets. Existing databases can use the manual migration operation without another reset.
+Initial custom-choice workflows check the deployed profile schema after registration and before creating catalog choices or submitting a medical ticket. If the Employee category column is missing, the newly registered account's credentials remain saved locally. A deploy from either named Pi QA workflow applies and verifies the additive migration before restarting the portal services. Fresh database setup also adds the column.
 
 Deployment images built by CI carry the source commit in the `org.opencontainers.image.revision` label. After deployment, CI inspects the actual image IDs used by the patient and staff containers and fails if either revision differs from the commit being deployed. This detects stale containers even when the Pi `.env` contains custom image-name or tag values.
 
@@ -212,9 +212,9 @@ Successful and failed reports stay under the ignored `e2e-results/` directory in
 
 ## GitHub Actions
 
-Pushes and same-repository pull requests for `development` and `deployment` run `npm run test:all` on the self-hosted ARM64 runner. The command runs the coverage gate and then the disposable core suite. The Pi needs the local SQL configuration above. Fork pull requests run coverage and mocked GUI smoke tests on a hosted runner. Only a successful push to `deployment` triggers the automatic Pi use-case database reset and deployment.
+Pushes and same-repository pull requests for `development` and `deployment` run `npm run test:all` on the self-hosted ARM64 runner. The command runs the coverage gate and then the disposable core suite. The Pi needs the local SQL configuration above. Fork pull requests run coverage and mocked GUI smoke tests on a hosted runner. A successful push to `deployment` updates jrheypena's QA services and preserves database data. The named [Raspberry Pi QA workflows](PI_QA_RUNNERS.md) provide manual database reset.
 
-For a manual run, select **Actions → Playwright E2E → Run workflow** on `deployment`, then choose `core` or `full`. The `record_video` option is enabled by default and saves a video for each browser test. Download the workflow's `playwright-...` artifact and open the HTML report to view the videos alongside the test results. Turn `record_video` off to skip them. Automatic deployment-gate runs do not record video. Traces remain disabled.
+For a manual run, select **Actions → Playwright E2E → Run workflow** on `deployment`, then choose the target Pi and either `core` or `full`. The `record_video` option is enabled by default and saves a video for each browser test. Download the workflow's `playwright-...` artifact and open the HTML report to view the videos alongside the test results. Turn `record_video` off to skip them. Automatic deployment-gate runs do not record video. Traces remain disabled.
 
 Videos show the synthetic account activity used during sign-in, including the one-time code. Keep downloaded workflow artifacts private and do not publish them. The E2E database and accounts are disposable, and videos are retained as GitHub Actions artifacts for seven days.
 
@@ -224,7 +224,7 @@ Google OAuth, real reCAPTCHA challenges, third-party chatbot responses, and exte
 
 ### Custom-choice Employee category migration
 
-If the Employee initial submission reports that `employee_profile.employmentCategoryOther` is missing, run **Actions ? CI ? Run workflow** on the `deployment` branch and choose `migrate-employee-category`. The action applies and verifies the additive migration without resetting the database. Then rerun `employee-initial.spec.js`; after staff approves that new QA record, the saved account can be used by `employee-update.spec.js`.
+If the Employee initial submission reports that `employee_profile.employmentCategoryOther` is missing, run `deploy` on the named workflow for that QA Pi. Then rerun `employee-initial.spec.js`. After staff approves the new QA record, use the saved account for `employee-update.spec.js`.
 
 ## Staff record decisions
 

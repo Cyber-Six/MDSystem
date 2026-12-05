@@ -1,0 +1,30 @@
+name: k1taru
+run-name: ${{ inputs.operation }} ${{ inputs.branch }} on k1taru
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Application branch to deploy. Reset reuses the installed image.
+        type: string
+        default: deployment
+      operation:
+        description: Deploy to QA or reset its database
+        type: choice
+        options: [deploy, reset-database]
+        default: deploy
+      confirm_database_reset:
+        description: Enter DELETE_DATABASE for a database reset
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    uses: ./.github/workflows/pi-qa.yml
+    with:
+      target: k1taru
+      branch: ${{ inputs.branch }}
+      operation: ${{ inputs.operation }}
+      confirm_database_reset: ${{ inputs.confirm_database_reset }}

@@ -39,19 +39,6 @@ test('requires a readable migration file', () => {
   assert.throws(() => applyEmployeeCategoryMigration(''), /file is missing/);
 });
 
-test('CI initializes databases through schema-init without a dedicated migration operation', () => {
-  const workflow = fs.readFileSync(path.resolve(__dirname, '../.github/workflows/ci.yml'), 'utf8');
-  assert.doesNotMatch(workflow, /migrate-employee-category|apply-schema-migrations|apply-employee-category-migration/);
-  const yaml = require('js-yaml');
-  const parsed = yaml.load(workflow);
-  assert.deepEqual(parsed.on.workflow_dispatch.inputs.operation.options, ['deploy', 'reset-database']);
-  const schemaInitSteps = parsed.jobs['deploy-pi'].steps.filter(step =>
-    step.run?.includes('--profile setup run --rm schema-init'));
-  assert.equal(schemaInitSteps.length, 1);
-  assert.match(schemaInitSteps[0].if, /github\.ref == 'refs\/heads\/deployment'/);
-  assert.match(schemaInitSteps[0].if, /inputs\.operation == 'reset-database'/);
-});
-
 test('Compose applies the employee column through post-build setup on fresh initialization', () => {
   const yaml = require('js-yaml');
   const compose = yaml.load(fs.readFileSync(path.resolve(__dirname, '../compose.yaml'), 'utf8'));
