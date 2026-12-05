@@ -28,6 +28,29 @@ it.each([createInitialMedicalRecord, createInitialEmployeeRecord])('stops before
   expect(axiosRequest.post).not.toHaveBeenCalled();
 });
 
+it.each([createInitialMedicalRecord, createInitialEmployeeRecord])('cleans up a rejected photo before creating records and submits once on retry', async submit => {
+  const failure = new Error('Synthetic unsupported photo format');
+  const fixture = form();
+  fixture.dentalHistory = {
+    upperTeethPhoto: { file: new File(['fixture'], 'synthetic-upper.png', { type: 'image/png' }) },
+    lowerTeethPhoto: { file: new File(['fixture'], 'synthetic-lower.heic', { type: 'image/heic' }) },
+  };
+  axiosRequest.post.mockResolvedValueOnce({ data: { fileId: 'first-upper' } }).mockRejectedValueOnce(failure);
+  await expect(submit(fixture)).rejects.toBe(failure);
+  expect(sendGraphQLRequest).not.toHaveBeenCalled();
+  expect(axiosRequest.delete).toHaveBeenCalledWith('/media/unstage/first-upper');
+
+  axiosRequest.post.mockResolvedValueOnce({ data: { fileId: 'retry-upper' } })
+    .mockResolvedValueOnce({ data: { fileId: 'retry-lower' } });
+  sendGraphQLRequest.mockImplementation(async document => {
+    if (document.includes('mutation CreateUpdateTicket')) return { createUpdateTicket: '12' };
+    if (document.includes('mutation SubmitUpdateTicket')) return { submitUpdateTicket: 'Pending' };
+    return {};
+  });
+  await expect(submit(fixture)).resolves.toMatchObject({ success: true, data: { ticketId: '12', submitStatus: 'Pending' } });
+  expect(sendGraphQLRequest.mock.calls.filter(([document]) => document.includes('mutation SubmitUpdateTicket'))).toHaveLength(1);
+});
+
 it.each([
   ['student initial', createInitialMedicalRecord, false],
   ['employee initial', createInitialEmployeeRecord, false],
@@ -78,7 +101,7 @@ it('sends child records without retired notes, then submits last and cleans up a
   const failure = new Error('synthetic batch failure');
   sendGraphQLRequest.mockImplementation(async (document, variables) => {
     if (document.includes('BatchCreateInitialRecords')) {
-      expect(variables.medHistInput).toEqual({ conditions: [
+      expect(variables.medHistInput).toEqual({ noSelfConditions: false, noFamilyConditions: false, conditions: [
         { conditionId: '3', diagnosedDate: null, relationship: null, description: null },
         { conditionId: '4', diagnosedDate: null, relationship: 'Mother', description: null },
       ] });

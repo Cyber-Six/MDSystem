@@ -197,6 +197,32 @@ const registerBranchIdentifier = async (identifier) => {
   }
 };
 
+async function stageInitialDentalPhotos(dentalHistory) {
+  const results = await Promise.allSettled([
+    uploadMediaFile(dentalHistory?.upperTeethPhoto?.file),
+    uploadMediaFile(dentalHistory?.lowerTeethPhoto?.file),
+  ]);
+  const error = results.find(result => result.status === 'rejected');
+  if (error) {
+    await Promise.all(results.filter(result => result.status === 'fulfilled')
+      .map(result => unstageMediaFile(result.value)));
+    throw error.reason;
+  }
+  return results.map(result => result.value);
+}
+
+async function resolveInitialUpdateTicket(isRevision) {
+  const existing = await fetchCurrentUpdateTicket();
+  if (isRevision) {
+    if (existing?.status !== 'Revision') throw new Error('This ticket is no longer open for revision.');
+    return existing.id;
+  }
+  if (existing?.id && existing.status === 'InProgress' && (existing.scope == null || existing.scope === 'Both')) {
+    return existing.id;
+  }
+  return createUpdateTicket('Both');
+}
+
 /**
  * Register initial profile using the reworked createInitialPersonalRecord mutation.
  * This single mutation atomically creates the personal record log AND sets the
@@ -270,57 +296,16 @@ export const createInitialMedicalRecord = async (formData, { isRevision = false,
   try {
     const results = {};
 
-    // ======== REQUEST 1: Profile setup (branch identifier + personal info) ========
-    // The profile endpoint updates the existing personal log during a revision.
+    // Validate uploads before creating records that staff can see.
+    [upperTeethFileId, lowerTeethFileId] = await stageInitialDentalPhotos(formData.dentalHistory);
     await registerInitialProfile(formData.personalInfo?.studentNumber, formData.personalInfo);
     profileLogCreated = !isRevision;
 
-    // ======== REQUEST 2 (parallel): Resolve ticket + upload dental photos ========
-    // For revisions: pre-fetch the existing Revision ticket to avoid a 400 from
-    // createUpdateTicket, then reuse its ID directly.
-    // For new submissions: createUpdateTicket and both photo uploads fire together.
-    console.log('[EMR Service] [2/3] Creating ticket & uploading photos (parallel)...');
+    submissionTicketId = await resolveInitialUpdateTicket(isRevision);
+    ticketCreated = !isRevision;
+    results.ticketId = submissionTicketId;
 
-    let ticketPromise;
-    if (isRevision) {
-      const existing = await fetchCurrentUpdateTicket();
-      if (existing?.status !== 'Revision') throw new Error('This ticket is no longer open for revision.');
-      ticketPromise = Promise.resolve(existing.id);
-    } else {
-      // Resume an existing draft when the patient submits.
-      const existing = await fetchCurrentUpdateTicket();
-      if (existing?.id && existing.status === 'InProgress') {
-        console.log('[EMR Service] Reusing early-created ticket:', existing.id);
-        ticketPromise = Promise.resolve(existing.id);
-      } else {
-        ticketPromise = createUpdateTicket('Both');
-      }
-    }
-
-    const [ticketResult, upperResult, lowerResult] = await Promise.allSettled([
-      ticketPromise,
-      uploadMediaFile(formData.dentalHistory?.upperTeethPhoto?.file ?? null),
-      uploadMediaFile(formData.dentalHistory?.lowerTeethPhoto?.file ?? null),
-    ]);
-
-    // Capture partial results so cleanup always works even if one operation fails
-    // For revisions reusing an existing ticket, ticketCreated stays false so we
-    // don't cancel the revision ticket if a later step fails.
-    if (ticketResult.status === 'fulfilled') {
-      if (!isRevision) ticketCreated = true;
-      results.ticketId = ticketResult.value;
-      submissionTicketId = ticketResult.value;
-    }
-    upperTeethFileId = upperResult.status === 'fulfilled' ? upperResult.value : null;
-    lowerTeethFileId = lowerResult.status === 'fulfilled' ? lowerResult.value : null;
-
-    // Re-throw the first failure (cleanup in catch will now have correct state)
-    const parallelError = [ticketResult, upperResult, lowerResult].find(r => r.status === 'rejected');
-    if (parallelError) throw parallelError.reason;
-
-
-    // Save all sections first. Submit separately only after every field succeeds.
-    console.log('[EMR Service] [3/3] Fetching all catalogs & sending batched mutations...');
+    // Save all sections before making the ticket available for review.
     const allCatalogs = catalogs || await fetchAllCatalogs();
     const inputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs);
     const batchResult = await sendBatchedCreateMutations(inputs, formData, submissionTicketId);
@@ -376,51 +361,16 @@ export const createInitialEmployeeRecord = async (formData, { isRevision = false
   try {
     const results = {};
 
-    // ======== REQUEST 1: Profile setup (branch identifier + personal info) ========
-    // The profile endpoint updates the existing personal log during a revision.
+    // Validate uploads before creating records that staff can see.
+    [upperTeethFileId, lowerTeethFileId] = await stageInitialDentalPhotos(formData.dentalHistory);
     await registerInitialProfile(formData.personalInfo?.employeeId, formData.personalInfo, { branch: formData.personalInfo?.branch });
     profileLogCreated = !isRevision;
 
-    // ======== REQUEST 2 (parallel): Create ticket + upload dental photos ========
-    // For revisions: pre-fetch and reuse the existing Revision ticket when present.
-    // For new submissions: create/reuse the active InProgress ticket.
-    console.log('[EMR Service] [2/3] Creating ticket & uploading photos (parallel)...');
+    submissionTicketId = await resolveInitialUpdateTicket(isRevision);
+    ticketCreated = !isRevision;
+    results.ticketId = submissionTicketId;
 
-    let ticketPromise;
-    if (isRevision) {
-      const existing = await fetchCurrentUpdateTicket();
-      if (existing?.status !== 'Revision') throw new Error('This ticket is no longer open for revision.');
-      ticketPromise = Promise.resolve(existing.id);
-    } else {
-      const existing = await fetchCurrentUpdateTicket();
-      if (existing?.id && existing.status === 'InProgress') {
-        console.log('[EMR Service] Employee flow reusing early-created ticket:', existing.id);
-        ticketPromise = Promise.resolve(existing.id);
-      } else {
-        ticketPromise = createUpdateTicket('Both');
-      }
-    }
-
-    const [ticketResult, upperResult, lowerResult] = await Promise.allSettled([
-      ticketPromise,
-      uploadMediaFile(formData.dentalHistory?.upperTeethPhoto?.file ?? null),
-      uploadMediaFile(formData.dentalHistory?.lowerTeethPhoto?.file ?? null),
-    ]);
-
-    if (ticketResult.status === 'fulfilled') {
-      if (!isRevision) ticketCreated = true;
-      results.ticketId = ticketResult.value;
-      submissionTicketId = ticketResult.value;
-    }
-    upperTeethFileId = upperResult.status === 'fulfilled' ? upperResult.value : null;
-    lowerTeethFileId = lowerResult.status === 'fulfilled' ? lowerResult.value : null;
-
-    const parallelError = [ticketResult, upperResult, lowerResult].find(r => r.status === 'rejected');
-    if (parallelError) throw parallelError.reason;
-
-
-    // Save all sections before submitting the ticket for review.
-    console.log('[EMR Service] [3/3] Fetching all catalogs & sending batched mutations...');
+    // Save all sections before making the ticket available for review.
     const allCatalogs = catalogs || await fetchAllCatalogs();
     const inputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs);
     const batchResult = await sendBatchedCreateMutations(inputs, formData, submissionTicketId);

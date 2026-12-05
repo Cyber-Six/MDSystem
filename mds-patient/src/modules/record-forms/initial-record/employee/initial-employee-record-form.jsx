@@ -16,7 +16,7 @@ import { collectUnresolvedCatalogSelections } from '../review-components';
 import { Button } from '../medical/form-elements';
 import ValidationWarningModal from '@core/components/modals/validation-warning-modal';
 import { createInitialEmployeeRecord, fetchAllCatalogs } from '@core/services/emr-service';
-import { sanitizeFormData, logDataStructure } from '@core/utils/data-transformer';
+import { sanitizeFormData } from '@core/utils/data-transformer';
 import { clearRecordFormDraft, readRecordFormDraft, restoreInitialVisionDraft, saveRecordFormDraft } from '../../record-form-draft-storage';
 
 /**
@@ -538,9 +538,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
   const handleSubmit = async () => {
     console.log('[Employee Record Form] Submit button clicked');
     
-    logDataStructure(formData, 'Raw Employee Form Data');
     const sanitizedData = sanitizeFormData(formData);
-    logDataStructure(sanitizedData, 'Sanitized Employee Form Data');
 
     const unresolvedChoices = collectUnresolvedCatalogSelections(sanitizedData, catalogs);
     if (unresolvedChoices.length > 0) {
