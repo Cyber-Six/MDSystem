@@ -25,6 +25,7 @@ test.beforeAll(async () => {
           export const fetchAllDentalCatalogs=async()=>window.patientFixture.dentalCatalogs;
           export const searchDomainCatalog=async()=>[];export const createDomainCatalog=async()=>{throw Error('Unexpected persistent write')};
           export const searchImmunizationCatalog=async()=>[];export const createImmunizationCatalog=createDomainCatalog;
+          export const searchOralApplianceCatalog=async()=>[];export const createOralApplianceCatalog=createDomainCatalog;
           export const searchAllergenCatalogByName=async()=>[];export const createAllergenCatalogEntry=createDomainCatalog;`;
         return { contents, loader: 'js' };
       });
