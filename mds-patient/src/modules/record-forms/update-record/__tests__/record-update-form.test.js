@@ -2,7 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { axiosRequest } from '../../../../packages-core-adapter';
 import RecordUpdateForm from '../record-update-form';
-import { fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill, getUpdateTicketStatus } from '../update-record-service';
+import { submitUpdateRecord, fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill, getUpdateTicketStatus } from '../update-record-service';
 import { saveRecordFormDraft } from '../../record-form-draft-storage';
 
 jest.mock('../../../../packages-core-adapter', () => ({ axiosRequest: Object.assign(jest.fn(), { post: jest.fn() }) }));
@@ -12,6 +12,7 @@ jest.mock('../../../notification/notification-context', () => {
   return { usePatientNotifications: () => ({ subscribe }) };
 });
 jest.mock('../update-record-service', () => ({
+  submitUpdateRecord: jest.fn(),
   getUpdateTicketStatus: jest.fn().mockResolvedValue(null),
   fetchUpdateRevisionPrefill: jest.fn(),
   fetchUpdateRecordPrefill: jest.fn(),
@@ -59,6 +60,28 @@ describe('approved patient opening an update', () => {
     expect([...container.querySelectorAll('button')].some(button => button.textContent.includes('Medical Update'))).toBe(true);
     expect([...container.querySelectorAll('button')].some(button => button.textContent.includes('Dental Update'))).toBe(false);
     expect(fetchUpdateRecordPrefill).not.toHaveBeenCalled();
+  });
+
+  it.each(['medical', 'dental', 'both'])('confirms a successful %s submission and preserves independent tickets', async scope => {
+    localStorage.setItem('patient_refreshToken', 'test-user:device:token');
+    const otherScope = scope === 'medical' ? 'Dental' : 'Medical';
+    getUpdateTicketStatus.mockResolvedValue(scope === 'both' ? [] : [{ id: '41', status: 'Pending', scope: otherScope }]);
+    fetchUpdateRecordPrefill.mockResolvedValue({
+      profileType: 'Employee', smoker: 'no', alcoholDrinker: 'no',
+      seenByDentist: false, lastDentalCleaning: 'Never', hasOralAppliances: false,
+      upperTeethPhoto: { id: '10' }, lowerTeethPhoto: { id: '11' },
+    });
+    submitUpdateRecord.mockResolvedValue({ ticketId: '42', finalStatus: 'Pending' });
+    saveRecordFormDraft('record-update', { currentStep: 3, recordType: scope, formData: {} });
+    const onSubmissionSuccess = jest.fn();
+    await act(async () => root.render(<RecordUpdateForm skipPersonalStep onSubmissionSuccess={onSubmissionSuccess} />));
+    await clickButton('Submit');
+    expect(container.textContent).toContain('Record Updated Successfully!');
+    expect(container.textContent).not.toContain('Submission Failed');
+    await clickButton('Back to Updates');
+    expect(onSubmissionSuccess).toHaveBeenCalledWith({ recordType: scope });
+    const pending = container.textContent.match(/Awaiting staff review/g);
+    expect(pending).toHaveLength(scope === 'both' ? 1 : 2);
   });
 
   it('keeps choices unavailable when the ticket status cannot be checked', async () => {
