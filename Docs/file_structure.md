@@ -1,13 +1,17 @@
 # MDSystem file structure
 
-This map covers the main maintained application areas. It omits generated output, dependency directories, test fixtures, and most individual feature files. See [the documentation index](README.md) for feature guides.
+This map covers the main maintained application areas. It omits generated output, dependency directories, and most individual feature files. Use [the documentation index](README.md) for current feature guides. The [archive](archive/README.md) contains historical reports and is not a source for current implementation details.
 
 ```text
 MDSystem/
+├── .github/
+│   ├── workflows/               # CI, browser tests, release, and deployment workflows
+│   └── scripts/                 # GitHub Actions deployment helper
+├── AGENTS.md                    # Repository instructions for coding agents
 ├── Backend/
 │   ├── server.js                 # Patient portal server
 │   ├── staff.js                  # Staff portal server
-│   ├── config/                   # PostgreSQL, Redis, middleware, sockets, SQL setup
+│   ├── config/                   # PostgreSQL, Redis, middleware, sockets, and media storage
 │   ├── routes/                   # REST and GraphQL route modules
 │   ├── services/
 │   │   ├── analytics/            # Analytics queries and exports
@@ -20,15 +24,34 @@ MDSystem/
 │   ├── utils/                    # Shared backend helpers
 │   └── test-support/             # Jest test inventory and fixtures
 ├── Docs/                         # Developer, operator, and feature documentation
-│   ├── archive/                  # Historical implementation and verification reports
-│   └── Documentation/            # Academic project report, maintained separately
+│   ├── README.md                 # Index of current guides
+│   ├── SYSTEM_CONTEXT.md         # Runtime and feature ownership map
+│   ├── archive/                  # Historical reports, excluded from current guidance
+│   ├── Documentation/            # Academic project report
+│   └── DFD xml/                  # Draw.io data-flow diagrams
+├── e2e/                          # Playwright suites and disposable Compose harness
 ├── mds-patient/                  # Patient web portal (React/Vite)
+│   ├── src/modules/              # Patient feature modules
+│   └── src/packages-core-adapter.js
 ├── mds-staff/                    # Staff web portal (React/Vite)
+│   ├── src/modules/              # Staff feature modules
+│   ├── src/tutorial/             # Staff walkthroughs
+│   └── src/packages-core-adapter.js
 ├── mds-mobile/                   # Patient mobile app (Expo/React Native)
-├── packages/core/                # Shared cross-platform package
+│   ├── src/                      # Screens, components, services, and shared adapter
+│   ├── index.ts                  # Expo app registration
+│   └── App.tsx                   # Root app component
+├── packages/core/               # Shared web and mobile package
+├── schemas/migrations/          # Tracked incremental PostgreSQL migrations
+├── scripts/                      # Local setup, migrations, E2E launchers, and checks
+│   └── raspy/                    # Pi image puller and systemd units
+├── tests/                        # Repository-level Jest checks
+├── AutoGform/                    # Separate UiPath project
 ├── compose.yaml                  # Local/container deployment topology
 ├── Dockerfile                    # Application image definition
-├── startup.sql                   # First-admin initialization SQL
+├── Dockerfile.e2e                # Disposable E2E image definition
+├── package.json                  # Root npm workspaces and scripts
+├── playwright.config.js         # Browser test projects and local previews
 └── README.md                     # Repository overview
 ```
 
@@ -38,5 +61,6 @@ MDSystem/
 - `Backend/staff.js` serves the staff portal and its APIs.
 - `Backend/services/email/emailworker.js` runs the BullMQ email worker.
 - PostgreSQL and Redis are separate services in the Docker Compose stack.
+- `e2e/compose.yaml` defines the disposable database-backed browser test stack.
 
-The organized service directories are imported directly by routes and configuration code. Keep service tests beside their implementation. For local setup and operational commands, use [Docker deployment](DOCKER.md); for test commands, use [Backend testing](TESTING.md).
+Most service tests live beside their implementation. Initial schema and setup SQL are supplied through configured host paths; tracked incremental migrations live under `schemas/migrations/`. For local setup and operational commands, use [Docker deployment](DOCKER.md); for test commands, use [Backend testing](TESTING.md).
