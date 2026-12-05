@@ -1,3 +1,4 @@
+import { opensRecordSectionsByDefault } from '../../record-form-breakpoint';
 import VisualAcuityFields from '../../visual-acuity-fields';
 import RecordDisclosure from '../../record-disclosure';
 import AllergyOptionGroup from '../../allergy-option-group';
@@ -73,7 +74,7 @@ const MedicalBackgroundForm = ({
   onClearFieldError = () => {},
   onCatalogItemSelected = () => {},
 }) => {
-  const [activeAccordion, setActiveAccordion] = useState('immunizations');
+  const [activeAccordion, setActiveAccordion] = useState(() => opensRecordSectionsByDefault() ? 'immunizations' : null);
 
   // ── Allergen Others ──
   const allergenOthers = useCatalogSearch({

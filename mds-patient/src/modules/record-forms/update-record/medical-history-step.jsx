@@ -1,3 +1,4 @@
+import { opensRecordSectionsByDefault } from '../record-form-breakpoint';
 import RecordDisclosure from '../record-disclosure';
 import VisualAcuityFields from '../visual-acuity-fields';
 import { changeUpdateVisionField, getUpdateVisionFields } from './update-vision';
@@ -51,7 +52,7 @@ const ALLERGEN_TYPE_ORDER = ['Food', 'Drug', 'Environmental', 'Insect', 'Chemica
 const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {} }) => {
   const { clearAllBanners } = useBanner();
   const [activeTab, setActiveTab] = useState('yourself');
-  const [activeAccordion, setActiveAccordion] = useState('conditions');
+  const [activeAccordion, setActiveAccordion] = useState(() => opensRecordSectionsByDefault() ? 'conditions' : null);
   const [catalogs, setCatalogs] = useState({
     medicalConditions: [],
     hospitalizations: [],

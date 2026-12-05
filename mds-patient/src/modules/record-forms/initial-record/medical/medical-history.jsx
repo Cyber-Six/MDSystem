@@ -1,3 +1,5 @@
+import RecordDisclosure from '../../record-disclosure';
+import { opensRecordSectionsByDefault } from '../../record-form-breakpoint';
 import useCatalogSearch from '../../use-catalog-search';
 import React, { useState } from 'react';
 import { Checkbox, Input } from './form-elements';
@@ -30,6 +32,7 @@ const MedicalHistoryForm = ({
   onCatalogItemSelected,
 }) => {
   const [activeTab, setActiveTab] = useState('self');
+  const [historyOpen, setHistoryOpen] = useState(opensRecordSectionsByDefault);
 
   const conditionOthers = useCatalogSearch({
     catalog: medicalConditionCatalog,
@@ -73,13 +76,12 @@ const MedicalHistoryForm = ({
 
   return (
     <div className="form-section">
-      <h3 className="text-xl font-heading font-semibold text-secondary-900 mb-6 flex items-center">
-        <svg className="w-6 h-6 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-        </svg>
-        Medical History
-      </h3>
-
+      <button type="button" data-record-accordion="medical-history" aria-expanded={historyOpen}
+        onClick={() => setHistoryOpen(open => !open)}
+        className="mb-4 flex min-h-11 w-full items-center justify-between gap-3 text-left font-semibold">
+        Medical History <span aria-hidden="true">{historyOpen ? '−' : '+'}</span>
+      </button>
+      <RecordDisclosure open={historyOpen}>
       {/* Tabs */}
       <div role="tablist" aria-label="Medical history category" className="relative flex border-b border-neutral-200 dark:border-neutral-700 mb-6">
         <span aria-hidden="true" className="absolute bottom-0 h-0.5 rounded-full bg-primary-500 transition-transform duration-200 motion-reduce:transition-none" style={{ width: 104, transform: `translateX(${activeTab === 'self' ? 0 : 104}px)` }} />
@@ -342,6 +344,7 @@ const MedicalHistoryForm = ({
 
         </div>
       )}
+      </RecordDisclosure>
     </div>
   );
 };
