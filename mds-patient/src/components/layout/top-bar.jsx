@@ -92,6 +92,8 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
         <div className="flex items-center space-x-4">
           {/* Hamburger Menu */}
           <button
+            aria-label="Open navigation"
+            aria-expanded={isSidebarOpen}
             onClick={onMenuClick}
             className="md:hidden p-2 rounded-lg transition-colors hover:bg-gray-100 dark:hover:bg-neutral-800"
           >
@@ -122,7 +124,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
         {/* Right Section */}
         <div className="flex items-center gap-1">
           {/* Notifications */}
-          <div className="relative" ref={notifRef}>
+          <div className="sm:relative" ref={notifRef}>
             <button
               onClick={() => setShowNotifications(!showNotifications)}
               aria-label="Notifications"
@@ -141,7 +143,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
 
             {/* Notifications Dropdown */}
             {showNotifications && (
-              <div className="fixed right-2 top-16 z-50 flex max-h-[calc(var(--patient-viewport-height,100dvh)-100px)] w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:absolute sm:right-0 sm:top-auto sm:mt-2 sm:w-96">
+              <div className="absolute inset-x-2 top-full mt-2 z-50 flex max-h-[calc(var(--patient-viewport-height,100dvh)-100px)] flex-col overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:left-auto sm:right-0 sm:top-auto sm:w-96">
                 {/* Header */}
                 <div className="flex shrink-0 items-center justify-between gap-3 border-0 border-b border-solid border-neutral-200 px-4 py-3 dark:border-neutral-700">
                   <div className="flex min-w-0 items-center gap-2.5">

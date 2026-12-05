@@ -725,6 +725,9 @@ html:has([data-app-shell]) body {
 [data-app-column] { overflow: clip; }
 
 [data-app-shell] {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--patient-viewport-top, 0px);
   height: 100vh;
   height: var(--patient-viewport-height, 100dvh);
   box-sizing: border-box;
@@ -735,6 +738,26 @@ html:has([data-app-shell]) body {
   top: env(safe-area-inset-top);
   bottom: env(safe-area-inset-bottom);
   left: env(safe-area-inset-left);
+}
+
+@media (max-width: 767px) {
+  [data-active-chat="true"] {
+    display: flex;
+    flex-direction: column;
+    height: calc(var(--patient-viewport-height, 100dvh) - 56px - 3rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  [data-active-chat="true"] > header { flex: none; }
+  [data-active-chat="true"] > .grid,
+  [data-active-chat="true"] > .grid > .space-y-4 {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  [data-active-chat="true"] > .grid > .space-y-4 > :last-child {
+    flex: 1;
+    min-height: 175px;
+  }
 }
 
 @source "../../../packages/core/src/web";

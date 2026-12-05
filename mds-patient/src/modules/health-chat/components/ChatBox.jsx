@@ -17,7 +17,7 @@ const ChatBox = ({
   error,
   inputValue,
   inputRef,
-  messagesEndRef,
+  messagesScrollRef,
   onInputChange,
   onKeyDown,
   onSubmit,
@@ -61,7 +61,6 @@ const ChatBox = ({
   const [attachmentError, setAttachmentError] = useState('');
   const plusMenuRef = useRef(null);
   const localFileInputRef = useRef(null);
-  const messagesScrollRef = useRef(null);
 
   const loadOlderPreservingAnchor = async () => {
     const container = messagesScrollRef.current;
@@ -331,7 +330,6 @@ const ChatBox = ({
             </div>
           )}
 
-          <div ref={messagesEndRef} />
         </div>
       </div>
 

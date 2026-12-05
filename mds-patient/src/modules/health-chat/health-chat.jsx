@@ -54,7 +54,7 @@ const HealthChat = () => {
   const messagesRequestSequenceRef = useRef(0);
   const messagesChatGenerationRef = useRef(0);
 
-  const messagesEndRef = useRef(null);
+  const messagesScrollRef = useRef(null);
   const previousConversationRef = useRef(null);
   const inputRef = useRef(null);
   const hasInitialized = useRef(false);
@@ -227,7 +227,8 @@ const HealthChat = () => {
   const scrollToBottom = useCallback((behavior = 'smooth') => {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior });
+        const pane = messagesScrollRef.current;
+        pane?.scrollTo({ top: pane.scrollHeight, behavior });
       });
     });
   }, []);
@@ -525,20 +526,20 @@ const HealthChat = () => {
   const shouldShowCreateForm = !isInitializing && (!ticket || ['Closed', 'Expired'].includes(ticket?.status));
 
   return (
-    <div className="space-y-4 font-sans sm:space-y-5">
+    <div data-active-chat={Boolean(ticket && ['Open', 'Ongoing'].includes(ticket.status))} className="space-y-4 font-sans sm:space-y-5">
 
       {/* ── Page Header (same style as Appointment and Medicine Request) ── */}
-      <header className="sticky top-0 z-10 overflow-hidden rounded-2xl bg-primary-500 px-5 py-3 sm:px-7 sm:py-6">
+      <header className="sticky top-0 z-10 overflow-hidden rounded-2xl bg-primary-500 px-5 py-3 md:px-7 md:py-6">
         <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
         <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
         <div className="relative flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+            <p className="m-0 hidden items-center gap-1.5 rounded-full bg-white/25 md:inline-flex px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
               <ShieldCheck aria-hidden="true" className="h-3 w-3" />
               Private &amp; secure
             </p>
-            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Health Chat</h1>
-            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Talk to our medical team, anytime</p>
+            <h1 className="m-0 md:mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white md:text-3xl">Health Chat</h1>
+            <p className="m-0 mt-1 hidden text-sm md:block text-white/90 dark:text-white/90">Talk to our medical team, anytime</p>
           </div>
           <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
             <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><Stethoscope className="h-6 w-6" /></span>
@@ -732,7 +733,7 @@ const HealthChat = () => {
             />
 
             {/* Chat Interface */}
-            <div className="h-[min(68dvh,760px)] min-h-[220px] overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+            <div className="h-[clamp(220px,calc(var(--patient-viewport-height,100dvh)-10rem),760px)] sm:h-[min(68dvh,760px)] overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
               <ChatBox
                 messages={messages}
                 isLoading={isLoading}
@@ -741,7 +742,7 @@ const HealthChat = () => {
                 error={error}
                 inputValue={inputValue}
                 inputRef={inputRef}
-                messagesEndRef={messagesEndRef}
+                messagesScrollRef={messagesScrollRef}
                 onInputChange={handleInputChange}
                 onKeyDown={handleKeyDown}
                 onSubmit={handleSendMessage}

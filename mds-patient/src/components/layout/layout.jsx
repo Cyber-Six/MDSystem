@@ -1,5 +1,6 @@
 import { canStartRefresh, refreshPatientModule } from './patient-refresh';
 import React, { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import Sidebar from './sidebar';
 import TopBar from './top-bar';
 import { useSettings } from '../../context/settings-context';
@@ -8,6 +9,11 @@ const Layout = ({ children, isInactive = false, allowInactiveRecordUpdate = true
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const shellRef = useRef(null);
+  const mainRef = useRef(null);
+  const { pathname } = useLocation();
+  React.useLayoutEffect(() => {
+    mainRef.current.scrollTop = 0;
+  }, [pathname]);
   const gesture = useRef(null);
   const refreshing = useRef(false);
   const [refreshStatus, setRefreshStatus] = useState('');
@@ -49,12 +55,17 @@ const Layout = ({ children, isInactive = false, allowInactiveRecordUpdate = true
 
     const syncHeight = () => {
       if (Math.abs(viewport.scale - 1) < 0.01) {
+        shell.style.setProperty('--patient-viewport-top', `${viewport.offsetTop}px`);
         shell.style.setProperty('--patient-viewport-height', `${Math.floor(viewport.height)}px`);
       }
     };
     syncHeight();
     viewport.addEventListener('resize', syncHeight);
-    return () => viewport.removeEventListener('resize', syncHeight);
+    viewport.addEventListener('scroll', syncHeight);
+    return () => {
+      viewport.removeEventListener('resize', syncHeight);
+      viewport.removeEventListener('scroll', syncHeight);
+    };
   }, []);
 
   // Pause transitions while the window is resized, so crossing the phone/desktop
@@ -104,7 +115,7 @@ const Layout = ({ children, isInactive = false, allowInactiveRecordUpdate = true
         <TopBar onMenuClick={toggleSidebar} isSidebarOpen={sidebarOpen} />
 
         {/* Page Content */}
-        <main className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        <main ref={mainRef} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
           onTouchStart={startPull} onTouchEnd={finishPull} onTouchCancel={() => { gesture.current = null; }}>
           <button type="button" onClick={refresh} className="sr-only focus:not-sr-only">Refresh current page</button>
           <div role="status" className={refreshStatus ? 'sticky top-0 z-20 bg-white px-4 py-2 text-center dark:bg-neutral-900' : 'sr-only'}>

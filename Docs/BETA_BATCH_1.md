@@ -19,7 +19,7 @@
 
 ### 3. Patient navigation and browser support
 
-- [ ] **3.1** Keep dashboard navigation, headers, and bottom controls visible as mobile browser toolbars change size. Chrome passed phone-sized viewport and rotation-size checks. Physical-device toolbar and keyboard behavior in Safari, Chrome, Brave, and Edge remains to be checked. (reports 5, 23, 25, 29)
+- [ ] **3.1** Keep dashboard navigation, headers, and bottom controls visible as mobile browser toolbars change size. Automated Chrome, WebKit, and Firefox checks cover phone-sized navigation, Health Chat, rotation-sized layouts, and simulated keyboard panning. Physical-device toolbar and keyboard behavior in Safari, Chrome, Brave, and Edge remains to be checked. (reports 5, 23, 25, 29)
 - [x] **3.2** Support pull-to-refresh across patient web modules and remove the Documents reload button. (report 15)
 - [x] **3.3** Put important appointment information at the top on desktop and mobile. (report 8)
 - [x] **3.4** Keep the Health Chat header visible, put New Chat above history, and allow history to scroll within its own area on desktop and mobile. (reports 9, 24, 27)
