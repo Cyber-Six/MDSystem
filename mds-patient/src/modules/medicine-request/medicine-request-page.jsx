@@ -232,6 +232,7 @@ const MedicineRequestPage = () => {
                 medicineId
                 requestId
                 quantity
+                dispensedQuantity
               }
             }
           }
@@ -566,21 +567,24 @@ const MedicineRequestPage = () => {
   };
 
   // Helper function to resolve medicine names from medicineId
-  const resolveMedicineNamesForRequest = (items) => {
+  const resolveMedicineNamesForRequest = (items, status) => {
     if (!items || items.length === 0) return '—';
     
     const medicineNames = items
       .map(item => {
         // Try to find the medicine by ID in allMedicinesForDisplay
         const medicine = allMedicinesForDisplay.find(m => String(m.id) === String(item.medicineId));
-        return medicine?.item_name || `Medicine #${item.medicineId}`;
+        const name = item.itemName || medicine?.item_name || `Medicine #${item.medicineId}`;
+        if (status !== 'Completed') return name;
+        const amount = item.dispensedQuantity == null ? 'quantity unknown' : `${item.dispensedQuantity} dispensed`;
+        return `${name} (${amount})`;
       })
       .filter(name => name);
     
     if (medicineNames.length === 0) return `${items.length} item(s)`;
     
     // Join names with comma, or show count if too many
-    if (medicineNames.length > 2) {
+    if (status !== 'Completed' && medicineNames.length > 2) {
       return medicineNames.slice(0, 2).join(', ') + ` +${medicineNames.length - 2}`;
     }
     return medicineNames.join(', ');
@@ -1030,7 +1034,7 @@ const MedicineRequestPage = () => {
                     <tr key={request.id} className="border-t border-solid border-neutral-100 transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/50">
                       <td className="whitespace-nowrap px-4 py-3 text-sm text-neutral-800 dark:text-neutral-100">{formatDate(request.created_at ?? request.createdAt ?? request.requestDate)}</td>
                       <td className="max-w-[220px] px-4 py-3">{purposeCell(request)}</td>
-                      <td className="px-4 py-3 text-sm text-neutral-800 dark:text-neutral-100">{resolveMedicineNamesForRequest(request.items)}</td>
+                      <td className="px-4 py-3 text-sm text-neutral-800 dark:text-neutral-100">{resolveMedicineNamesForRequest(request.items, request.status)}</td>
                       <td className="max-w-[180px] px-4 py-3">{notesCell(request)}</td>
                       <td className="px-4 py-3">
                         <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${getStatusColor(request.status)}`}>
@@ -1051,7 +1055,7 @@ const MedicineRequestPage = () => {
                     <span className="text-xs text-neutral-500 dark:text-neutral-400">{formatDate(request.created_at ?? request.createdAt ?? request.requestDate)}</span>
                     <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusColor(request.status)}`}>{request.status}</span>
                   </div>
-                  <p className="m-0 mt-1 text-sm font-semibold text-neutral-800 dark:text-neutral-100">{resolveMedicineNamesForRequest(request.items)}</p>
+                  <p className="m-0 mt-1 text-sm font-semibold text-neutral-800 dark:text-neutral-100">{resolveMedicineNamesForRequest(request.items, request.status)}</p>
                   <div className="mt-1.5 space-y-1">
                     <div className="flex min-w-0 items-baseline gap-2"><span className="w-14 shrink-0 text-xs text-neutral-500 dark:text-neutral-400">Purpose</span><span className="min-w-0">{purposeCell(request)}</span></div>
                     <div className="flex min-w-0 items-baseline gap-2"><span className="w-14 shrink-0 text-xs text-neutral-500 dark:text-neutral-400">Notes</span><span className="min-w-0">{notesCell(request)}</span></div>

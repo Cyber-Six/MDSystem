@@ -42,6 +42,7 @@ export const fetchPatientMedicineRequests = async (patientId, offset = 0, limit 
           medicineId
           requestId
           quantity
+          dispensedQuantity
           itemName
         }
       }
@@ -81,6 +82,7 @@ export const fetchAllMedicineRequests = async (status = null, location = null, o
           medicineId
           requestId
           quantity
+          dispensedQuantity
           itemName
         }
       }
@@ -103,7 +105,7 @@ export const fetchAllMedicineRequests = async (status = null, location = null, o
 export const fetchAllMedicineRequestsByLocations = async (locations) => {
   if (locations.length === 0) return [];
 
-  const reqFields = `id patientId status purpose notes approved_by location created_at items { id medicineId requestId quantity itemName }`;
+  const reqFields = `id patientId status purpose notes approved_by location created_at items { id medicineId requestId quantity dispensedQuantity itemName }`;
 
   // Build one query with one alias per location
   const aliasParts = locations.map(
@@ -151,6 +153,7 @@ export const fetchMedicineRequestById = async (requestId) => {
           medicineId
           requestId
           quantity
+          dispensedQuantity
           itemName
         }
       }
@@ -185,6 +188,7 @@ export const setMedicineRequestStatus = async (requestId, status, notes = null) 
           medicineId
           requestId
           quantity
+          dispensedQuantity
           itemName
         }
       }

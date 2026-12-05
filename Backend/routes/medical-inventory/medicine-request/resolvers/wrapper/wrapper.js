@@ -6,15 +6,30 @@ const { ValidateBranchbyUserBranch } = require("../../../../../utils/validator.j
 // Note: mre."medicineId" stores the MedicalItems.id (the medicine item, not the batch)
 const getItemsWithNames = async (requestId) => {
   const result = await db.query(`
-    SELECT
-      mre.id,
-      mre."medicineId",
-      mre."requestId",
-      mre.quantity,
+    WITH request AS (
+      SELECT id, "transactionId" FROM "MedicineRequestLog" WHERE id = $1
+    ), requested AS (
+      SELECT MIN(mre.id) AS id, mre."medicineId", SUM(mre.quantity)::int AS quantity
+      FROM "MedicineRequestEntity" mre
+      WHERE mre."requestId" = $1
+      GROUP BY mre."medicineId"
+    ), issued AS (
+      SELECT MIN(me.id) AS id, mb."medicalItemId" AS "medicineId", COUNT(*)::int AS quantity
+      FROM request
+      JOIN "MedicineEntity" me ON me."transactionId" = request."transactionId"
+      JOIN "MedicineBatch" mb ON mb.id = me."batchId"
+      GROUP BY mb."medicalItemId"
+    )
+    SELECT COALESCE(requested.id::text, 'issued-' || issued.id) AS id,
+      COALESCE(requested."medicineId", issued."medicineId") AS "medicineId",
+      request.id AS "requestId",
+      requested.quantity,
+      CASE WHEN request."transactionId" IS NOT NULL THEN COALESCE(issued.quantity, 0) END AS "dispensedQuantity",
       COALESCE(mi.item_name, 'Unknown Medicine') AS "itemName"
-    FROM "MedicineRequestEntity" mre
-    LEFT JOIN "MedicalItems" mi ON mi.id = mre."medicineId"
-    WHERE mre."requestId" = $1
+    FROM requested FULL JOIN issued USING ("medicineId")
+    CROSS JOIN request
+    LEFT JOIN "MedicalItems" mi ON mi.id = COALESCE(requested."medicineId", issued."medicineId")
+    ORDER BY requested.id NULLS LAST, issued.id
   `, [requestId]);
   return result.rows;
 };

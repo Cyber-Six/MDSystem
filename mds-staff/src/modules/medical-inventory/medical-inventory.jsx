@@ -861,7 +861,7 @@ const MedicalInventory = () => {
               approvedBatchIds: null,
               items: (r.items || []).map((item, idx) => ({
                 ...item,
-                quantity: dispensedByItemIdx[idx] || item.quantity,
+                dispensedQuantity: dispensedByItemIdx[idx] ?? 0,
               })),
             }
           : r

@@ -1,0 +1,6 @@
+ALTER TABLE "MedicineRequestLog"
+  ADD COLUMN IF NOT EXISTS "transactionId" integer;
+
+CREATE UNIQUE INDEX IF NOT EXISTS medicine_request_transaction_unique
+  ON "MedicineRequestLog" ("transactionId")
+  WHERE "transactionId" IS NOT NULL;

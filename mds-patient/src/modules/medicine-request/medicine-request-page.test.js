@@ -48,3 +48,26 @@ test('switching pickup clinics clears the basket and ignores late stock from the
     global.IS_REACT_ACT_ENVIRONMENT = oldAct;
   }
 });
+
+test('patient history shows actual quantities after completion and preserves unknown legacy quantities', async () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const oldAct = global.IS_REACT_ACT_ENVIRONMENT;
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  getMyPersonalEmail.mockResolvedValue('q-test@example.invalid');
+  sendGraphQLRequest.mockImplementation(async query => query.includes('GetMedicineStatus')
+    ? { getMedicineStatus: [
+      { id: '1', status: 'Completed', items: [{ medicineId: 3, itemName: 'Synthetic medicine', quantity: 1, dispensedQuantity: 3 }] },
+      { id: '2', status: 'Completed', items: [{ medicineId: 4, itemName: 'Legacy medicine', quantity: 1 }] },
+    ] }
+    : { getAvailableMedicine: [] });
+  try {
+    await act(async () => root.render(<MedicineRequestPage />));
+    expect(host.textContent).toContain('Synthetic medicine (3 dispensed)');
+    expect(host.textContent).toContain('Legacy medicine (quantity unknown)');
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    global.IS_REACT_ACT_ENVIRONMENT = oldAct;
+  }
+});

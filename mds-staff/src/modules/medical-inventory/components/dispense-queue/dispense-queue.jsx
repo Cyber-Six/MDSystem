@@ -254,7 +254,9 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
                           <div className="space-y-1">
                             {req.items.map((reqItem, idx) => (
                               <div key={idx} className="text-xs font-medium text-secondary-800 dark:text-white">
-                                {reqItem.quantity || <span className="text-warning-600 dark:text-warning-400">pending</span>}
+                                {req.status === 'Completed'
+                                  ? reqItem.dispensedQuantity == null ? 'Quantity unknown' : `${reqItem.dispensedQuantity} dispensed`
+                                  : reqItem.quantity ?? <span className="text-warning-600 dark:text-warning-400">pending</span>}
                               </div>
                             ))}
                           </div>

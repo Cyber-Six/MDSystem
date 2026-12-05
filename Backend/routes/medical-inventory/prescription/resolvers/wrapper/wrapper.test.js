@@ -44,7 +44,7 @@ test('direct prescription preserves its clinic and tolerates notification errors
   const connection = client([{ rows: [batch(1)] }, { rows: [{ id: 11 }] }, { rows: [{ id: 1 }] }, { rows: [{ id: 31 }] }, { rows: [] }]);
   db.connect.mockResolvedValueOnce(connection); sockets.emitInventoryStockChanged.mockImplementationOnce(() => { throw Error('socket'); }); sockets.notifyUser.mockRejectedValueOnce(Error('notify'));
   expect(await Mutation._issuePrescription(null, { input: input({ items: [{ batchId: 2, quantity: 1 }], notes: null, requestId: null }), issuedBy: 5, locations: ['Arlegui'] }, ctx())).toEqual({ id: 11, items: [{ id: 1 }] });
-  expect(connection.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO "MedicineRequestLog"'))[1]).toEqual([7, 'Arlegui', null, 5]);
+  expect(connection.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO "MedicineRequestLog"'))[1]).toEqual([7, 'Arlegui', null, 5, 11]);
   expect(logger.warn).toHaveBeenCalled(); expect(logger.error).toHaveBeenCalledWith('Failed to send prescription notification:', expect.any(Error));
 });
 
@@ -75,7 +75,7 @@ test('approved linked request is completed after stock assignment', async () => 
     { rows: [{ id: 12 }] }, { rows: [{ id: 1 }, { id: 2 }] }, { rows: [{ id: 20 }] }
   ]); db.connect.mockResolvedValueOnce(connection);
   expect(await Mutation._issuePrescription(null, { input: input({ requestId: 20, notes: '' }), issuedBy: 5, locations: ['Arlegui'] }, ctx())).toEqual({ id: 12, items: [{ id: 1 }, { id: 2 }] });
-  expect(connection.query.mock.calls.find(([sql]) => sql.includes('SET status = \'Completed\''))[1]).toEqual([5, null, 20]);
+  expect(connection.query.mock.calls.find(([sql]) => sql.includes('SET status = \'Completed\''))[1]).toEqual([5, null, 20, 12]);
   expect(connection.query).toHaveBeenCalledWith('COMMIT');
   expect(sockets.emitInventoryStockChanged).toHaveBeenCalledWith(['Arlegui']);
 });
