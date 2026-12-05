@@ -16,7 +16,7 @@ const REQUEST_TYPES = [
 ];
 
 const PendingRequests = () => {
-  const [filterType, setFilterType] = useState('Initial Record');
+  const [filterType, setFilterType] = useState('all');
   const [filterStatus, setFilterStatus] = useState(DEFAULT_REQUEST_STATUSES);
   const [searchQuery, setSearchQuery] = useState('');
   const hasActiveFilters = Boolean(searchQuery) || !sameStatuses(filterStatus, DEFAULT_REQUEST_STATUSES);
