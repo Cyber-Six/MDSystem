@@ -35,20 +35,20 @@ jobs:
           QA_BRANCH: ${{ inputs.branch }}
           QA_REVISION: ${{ inputs.revision }}
           RESET_CONFIRMATION: ${{ inputs.confirm_database_reset }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           case "$QA_TARGET" in
             jrheypena|k1taru) ;;
             *) echo "Unknown QA target"; exit 1 ;;
           esac
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" && -z "$QA_REVISION" ]] || {
-              echo "Select the default branch under Use workflow from"; exit 1;
+            [[ "$GITHUB_REF" == refs/heads/* && -z "$QA_REVISION" ]] || {
+              echo "Select a branch under Use workflow from"; exit 1;
             }
           else
-            [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/deployment &&
+            [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == "refs/heads/$QA_BRANCH" &&
+               ( "$QA_BRANCH" == deployment || "$QA_BRANCH" == development ) &&
                "$QA_TARGET" == jrheypena && "$QA_OPERATION" == deploy &&
-               "$QA_BRANCH" == deployment && "$QA_REVISION" == "$GITHUB_SHA" ]] || exit 1
+               "$QA_REVISION" == "$GITHUB_SHA" ]] || exit 1
           fi
           case "$QA_OPERATION" in
             deploy) git check-ref-format "refs/heads/$QA_BRANCH" ;;

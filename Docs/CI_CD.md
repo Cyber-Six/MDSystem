@@ -1,6 +1,6 @@
 # CI and deployment
 
-The CI workflow runs the mocked hosted GUI smoke job and a disposable database-backed Playwright core gate on trusted `deployment` pushes. After all checks pass, CI recreates the Pi use-case services from the tested image and preserves database data. Database reset requires the manual `reset-database` operation. Fork pull requests run hosted checks only. See [Playwright GUI and E2E testing](PLAYWRIGHT_E2E.md) for SQL configuration and manual core/full runs.
+The CI workflow runs the mocked hosted GUI smoke job and a disposable database-backed Playwright core gate on trusted `development` and `deployment` pushes. After all checks pass, CI recreates the Pi use-case services from the tested image and preserves database data. Database reset requires the manual `reset-database` operation. Fork pull requests run hosted checks only. See [Playwright GUI and E2E testing](PLAYWRIGHT_E2E.md) for SQL configuration and manual core/full runs.
 
 This repository uses GitHub Actions for continuous integration and for a controlled staging-to-production release. The workflow files are in `.github/workflows/`.
 
@@ -39,11 +39,11 @@ If a job fails, open the run in **Actions**, select the failed job, and expand t
 
 ## How releases work
 
-On pushes to `development`, CI runs its checks and the MDSystem Raspy release workflow verifies and publishes the image that Raspy pulls on its timer. After coverage and the isolated core suite pass on a push to `deployment`, CI applies the deployment migrations and recreates the Pi use-case application services from the tested image. CI checks both portals and verifies the running containers' image revision. The separate publish-and-deploy workflow builds release images and requires both environment backend URLs to return HTTP 200 after deployment.
+After coverage and the isolated core suite pass on a push to `deployment` or `development`, CI applies the deployment migrations and recreates jrheypena's QA application services from the tested image. The independent MDSystem Raspy release workflow publishes the production image for k1taru's scheduled pull on `development`. CI checks both portals and verifies the running containers' image revision. The separate publish-and-deploy workflow builds release images and requires both environment backend URLs to return HTTP 200 after deployment.
 
 ### Manually deploy or reset the Pi use-case environment
 
-In **Actions**, open **jrheypena** or **k1taru** and choose **Run workflow**. Keep **Use workflow from** on the default branch and use the `branch` input to select the application revision. Successful pushes to `deployment` update jrheypena's QA instance automatically.
+In **Actions**, open **jrheypena** or **k1taru** and choose **Run workflow**. Choose the branch under **Use workflow from**. That branch supplies the workflow and application code by default. To deploy an application branch that predates the workflow files, choose a branch containing the workflows and use the optional `branch` input. Successful pushes to `deployment` and `development` update jrheypena's QA instance automatically. Other branches deploy manually.
 
 The `deploy` operation runs GUI smoke and application tests, builds the selected branch's image, and recreates the three application services while preserving database data. The `reset-database` operation reuses the selected QA instance's installed image and requires the exact confirmation `DELETE_DATABASE`. It stops the selected QA project, deletes that project's PostgreSQL and schema-state volumes, starts PostgreSQL and Redis, reruns the configured SQL setup, then starts the application services. This permanently deletes all PostgreSQL records and schema state. Redis and uploaded media volumes are preserved. Check the configured SQL paths before starting the reset.
 

@@ -212,7 +212,7 @@ Successful and failed reports stay under the ignored `e2e-results/` directory in
 
 ## GitHub Actions
 
-Pushes and same-repository pull requests for `development` and `deployment` run `npm run test:all` on the self-hosted ARM64 runner. The command runs the coverage gate and then the disposable core suite. The Pi needs the local SQL configuration above. Fork pull requests run coverage and mocked GUI smoke tests on a hosted runner. A successful push to `deployment` updates jrheypena's QA services and preserves database data. The named [Raspberry Pi QA workflows](PI_QA_RUNNERS.md) provide manual database reset.
+Pushes and same-repository pull requests for `development` and `deployment` run `npm run test:all` on the self-hosted ARM64 runner. The command runs the coverage gate and then the disposable core suite. The Pi needs the local SQL configuration above. Fork pull requests run coverage and mocked GUI smoke tests on a hosted runner. A successful push to `deployment` or `development` updates jrheypena's QA services and preserves database data. The named [Raspberry Pi QA workflows](PI_QA_RUNNERS.md) provide manual database reset.
 
 For a manual run, select **Actions → Playwright E2E → Run workflow** on `deployment`, then choose the target Pi and either `core` or `full`. The `record_video` option is enabled by default and saves a video for each browser test. Download the workflow's `playwright-...` artifact and open the HTML report to view the videos alongside the test results. Turn `record_video` off to skip them. Automatic deployment-gate runs do not record video. Traces remain disabled.
 

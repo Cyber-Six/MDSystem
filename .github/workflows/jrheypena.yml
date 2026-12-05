@@ -1,13 +1,12 @@
 name: jrheypena
-run-name: ${{ inputs.operation }} ${{ inputs.branch }} on jrheypena
+run-name: ${{ inputs.operation }} ${{ inputs.branch || github.ref_name }} on jrheypena
 
 on:
   workflow_dispatch:
     inputs:
       branch:
-        description: Application branch to deploy. Reset reuses the installed image.
+        description: Optional branch override. Defaults to Use workflow from.
         type: string
-        default: deployment
       operation:
         description: Deploy to QA or reset its database
         type: choice
@@ -25,6 +24,6 @@ jobs:
     uses: ./.github/workflows/pi-qa.yml
     with:
       target: jrheypena
-      branch: ${{ inputs.branch }}
+      branch: ${{ inputs.branch || github.ref_name }}
       operation: ${{ inputs.operation }}
       confirm_database_reset: ${{ inputs.confirm_database_reset }}

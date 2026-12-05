@@ -20,13 +20,18 @@ test('each dispatch uses its own Pi and shares the deployment queue with automat
     assert.equal(manual.name, owner);
     assert.equal(manual.jobs.qa.uses, './.github/workflows/pi-qa.yml');
     assert.equal(manual.jobs.qa.with.target, owner);
+    assert.equal(manual.jobs.qa.with.branch, '${{ inputs.branch || github.ref_name }}');
+    assert.equal(manual.on.workflow_dispatch.inputs.branch.default, undefined);
     assert.deepEqual(manual.on.workflow_dispatch.inputs.operation.options, ['deploy', 'reset-database']);
   }
   assert.equal(ci.on.workflow_dispatch, undefined);
   assert.equal(ci.jobs['test-and-build']['runs-on'].at(-1), 'mdsystem-jrheypena');
   assert.equal(ci.jobs['deploy-pi'].uses, './.github/workflows/pi-qa.yml');
-  assert.equal(ci.jobs['deploy-pi'].if, "github.event_name == 'push' && github.ref == 'refs/heads/deployment'");
+  assert.deepEqual(ci.on.push.branches, ['development', 'deployment']);
+  assert.equal(ci.jobs['deploy-pi'].if,
+    "github.event_name == 'push' && (github.ref == 'refs/heads/deployment' || github.ref == 'refs/heads/development')");
   assert.equal(ci.jobs['deploy-pi'].with.target, 'jrheypena');
+  assert.equal(ci.jobs['deploy-pi'].with.branch, '${{ github.ref_name }}');
   assert.equal(ci.jobs['deploy-pi'].with.operation, 'deploy');
   assert.equal(shared.jobs.apply['runs-on'].at(-1), 'mdsystem-${{ inputs.target }}');
   assert.deepEqual(shared.jobs.apply.concurrency, {
@@ -37,28 +42,42 @@ test('each dispatch uses its own Pi and shares the deployment queue with automat
   assert.equal(e2e.jobs['disposable-e2e']['runs-on'].at(-1), 'mdsystem-${{ inputs.target }}');
 });
 
-test('deployment pushes can only deploy their exact commit to jrheypena', () => {
+test('pushes to deployment and development deploy their exact commit only to jrheypena', () => {
   const revision = 'a'.repeat(40);
-  const push = {
-    QA_TARGET: 'jrheypena', QA_OPERATION: 'deploy', QA_REVISION: revision,
-    GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/deployment', GITHUB_SHA: revision,
+  for (const branch of ['deployment', 'development']) {
+    const push = {
+      QA_TARGET: 'jrheypena', QA_OPERATION: 'deploy', QA_REVISION: revision, QA_BRANCH: branch,
+      GITHUB_EVENT_NAME: 'push', GITHUB_REF: `refs/heads/${branch}`, GITHUB_SHA: revision,
+    };
+    assert.doesNotThrow(() => validateOperation(push));
+    assert.throws(() => validateOperation({ ...push, QA_TARGET: 'k1taru' }));
+    assert.throws(() => validateOperation({ ...push, QA_BRANCH: 'other' }));
+    assert.throws(() => validateOperation({ ...push, QA_REVISION: 'b'.repeat(40) }));
+  }
+});
+
+test('either Pi can deploy a feature branch by manual dispatch', () => {
+  const deploy = {
+    QA_OPERATION: 'deploy', QA_REVISION: 'a'.repeat(40), QA_BRANCH: 'feature/qa',
+    GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/feature/qa',
   };
-  assert.doesNotThrow(() => validateOperation(push));
-  assert.throws(() => validateOperation({ ...push, QA_TARGET: 'k1taru' }));
-  assert.throws(() => validateOperation({ ...push, GITHUB_REF: 'refs/heads/development' }));
-  assert.throws(() => validateOperation({ ...push, QA_REVISION: 'b'.repeat(40) }));
-  assert.doesNotThrow(() => validateOperation({ ...push, GITHUB_EVENT_NAME: 'workflow_dispatch', QA_TARGET: 'k1taru' }));
+  for (const target of ['jrheypena', 'k1taru']) {
+    assert.doesNotThrow(() => validateOperation({ ...deploy, QA_TARGET: target }));
+    assert.throws(() => validateOperation({ ...deploy, QA_TARGET: target, GITHUB_EVENT_NAME: 'push' }));
+    assert.throws(() => validateOperation({ ...deploy, QA_TARGET: target, GITHUB_REF: 'refs/tags/qa' }));
+  }
 });
 
 test('database reset requires the manual event and exact confirmation on both targets', () => {
   for (const target of ['jrheypena', 'k1taru']) {
     const reset = {
       QA_TARGET: target, QA_OPERATION: 'reset-database',
-      GITHUB_EVENT_NAME: 'workflow_dispatch', RESET_CONFIRMATION: 'DELETE_DATABASE',
+      GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/feature/qa', RESET_CONFIRMATION: 'DELETE_DATABASE',
     };
     assert.doesNotThrow(() => validateOperation(reset));
     assert.throws(() => validateOperation({ ...reset, RESET_CONFIRMATION: '' }));
     assert.throws(() => validateOperation({ ...reset, GITHUB_EVENT_NAME: 'push' }));
+    assert.throws(() => validateOperation({ ...reset, GITHUB_REF: 'refs/tags/qa' }));
   }
 });
 

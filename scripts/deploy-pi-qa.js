@@ -14,14 +14,17 @@ const revisionLabel = '{{ index .Config.Labels "org.opencontainers.image.revisio
 function validateOperation(env) {
   const { QA_TARGET: target, QA_OPERATION: operation, GITHUB_EVENT_NAME: event } = env;
   if (!Object.hasOwn(targets, target)) throw new Error('Unknown QA target.');
+  const branch = env.QA_BRANCH;
+  const manual = event === 'workflow_dispatch' && env.GITHUB_REF?.startsWith('refs/heads/');
   if (operation === 'reset-database') {
-    if (event !== 'workflow_dispatch' || env.RESET_CONFIRMATION !== 'DELETE_DATABASE') {
+    if (!manual || env.RESET_CONFIRMATION !== 'DELETE_DATABASE') {
       throw new Error('Reset requires a manual run with DELETE_DATABASE.');
     }
   } else if (operation !== 'deploy' || !/^[a-f0-9]{40}$/.test(env.QA_REVISION || '') ||
-      (event !== 'workflow_dispatch' && !(event === 'push' && target === 'jrheypena' &&
-        env.GITHUB_REF === 'refs/heads/deployment' && env.QA_REVISION === env.GITHUB_SHA))) {
-    throw new Error('Expected a verified manual or deployment-branch revision.');
+      (!manual && !(event === 'push' && target === 'jrheypena' &&
+        ['deployment', 'development'].includes(branch) && env.GITHUB_REF === `refs/heads/${branch}` &&
+        env.QA_REVISION === env.GITHUB_SHA))) {
+    throw new Error('Expected a verified manual deployment or a push to deployment or development.');
   }
 }
 

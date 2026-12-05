@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/deployment' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   gui-smoke:
@@ -95,7 +95,7 @@ jobs:
         run: docker compose config --quiet
 
       - name: Build Docker image
-        if: github.event_name != 'push' || github.ref != 'refs/heads/deployment'
+        if: github.event_name != 'push'
         run: docker build --target runtime --build-arg SOURCE_REVISION="$GITHUB_SHA" .
 
       - name: Run coverage and disposable Playwright core tests
@@ -128,10 +128,10 @@ jobs:
 
   deploy-pi:
     needs: test-and-build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/deployment'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/deployment' || github.ref == 'refs/heads/development')
     uses: ./.github/workflows/pi-qa.yml
     with:
       target: jrheypena
-      branch: deployment
+      branch: ${{ github.ref_name }}
       revision: ${{ github.sha }}
       operation: deploy
