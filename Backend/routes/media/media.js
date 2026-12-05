@@ -141,6 +141,7 @@ async function canReadPrivateMedia(user, category, fileId) {
 
 mediaRouter.get('/record/:category/:fileId', jwtProtect("all"), async (req, res) => {
   const { category, fileId } = req.params;
+  res.set('Cache-Control', 'private, no-store');
 
   if (!Object.hasOwn(category_lookup, category)) {
     return res.status(400).json({ error: 'INVALID_CATEGORY' });
@@ -161,9 +162,14 @@ mediaRouter.get('/record/:category/:fileId', jwtProtect("all"), async (req, res)
     }
     if (!filePath) return res.status(404).json({ error: 'FILE_NOT_FOUND' });
 
-    if (category !== 'announcement') res.set('Cache-Control', 'private, no-store');
+    const options = {};
+    if (category === 'announcement') {
+      // Replacing a poster creates a new UUID. Keep the old response tied to its bearer token.
+      res.vary('Authorization');
+      options.headers = { 'Cache-Control': 'private, max-age=1800' };
+    }
 
-    res.sendFile(filePath, (err) => {
+    res.sendFile(filePath, options, (err) => {
       if (err) {
         logger.error('Error sending media file', { error: err.message, filePath });
         if (!res.headersSent) res.status(404).json({ error: 'FILE_NOT_FOUND' });

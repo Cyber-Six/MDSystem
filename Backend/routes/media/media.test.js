@@ -16,8 +16,8 @@ jest.mock('../../config/multer.js', () => ({ upload: mockUpload, MEDIA_PATH: { s
 const media = require('../../config/multer.js');
 const db = require('../../config/query.js');
 require('./media');
-const [, , parseStagedFile, stage] = mockRouter.post.mock.calls[0]; const unstage = mockRouter.delete.mock.calls[0][2]; const record = mockRouter.get.mock.calls[0][2];
-const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn(), set: jest.fn(), sendFile: jest.fn() });
+const [, , parseStagedFile, stage] = mockRouter.post.mock.calls[0]; const unstage = mockRouter.delete.mock.calls[0][2]; const [, recordAuth, record] = mockRouter.get.mock.calls[0];
+const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn(), set: jest.fn(), vary: jest.fn(), sendFile: jest.fn() });
 const err = message => new Error(message);
 beforeEach(() => { jest.clearAllMocks(); });
 
@@ -39,6 +39,25 @@ test('the patient can read their own dental photo with no-store caching', async 
   await record({ params: { category: 'dentalPhoto', fileId: 'synthetic-photo' }, user: { id: 5, role: 'patient' } }, res);
   expect(res.sendFile).toHaveBeenCalled();
   expect(res.set).toHaveBeenCalledWith('Cache-Control', 'private, no-store');
+});
+
+test('only a served announcement file can be cached privately for its bearer token', async () => {
+  const user = { id: 5, role: 'patient' };
+  const params = { category: 'announcement', fileId: 'synthetic-poster' };
+  expect(recordAuth).toBe('auth');
+  media.checkFileByUuid.mockResolvedValueOnce('poster.png').mockResolvedValueOnce(null);
+  const res = response();
+  await record({ params, user }, res);
+  expect(res.vary).toHaveBeenCalledWith('Authorization');
+  expect(res.sendFile).toHaveBeenCalledWith(path.join(media.MEDIA_PATH.announcement, 'poster.png'), {
+    headers: { 'Cache-Control': 'private, max-age=1800' },
+  }, expect.any(Function));
+
+  const missing = response();
+  await record({ params, user }, missing);
+  expect(missing.set).toHaveBeenCalledWith('Cache-Control', 'private, no-store');
+  expect(missing.status).toHaveBeenCalledWith(404);
+  expect(missing.sendFile).not.toHaveBeenCalled();
 });
 
 test('stages a valid upload and handles missing files and rejected file types', async () => {
@@ -86,8 +105,8 @@ test('validates category, staged ownership, private records, and send errors', a
   media.checkFileByUuid.mockResolvedValueOnce('file.png'); res = response();
   await record({ params: { category: 'documents', fileId: 'x' }, user }, res);
   expect(res.set).toHaveBeenCalledWith('Cache-Control', 'private, no-store');
-  expect(res.sendFile).toHaveBeenCalledWith(path.join(media.MEDIA_PATH.documents, 'file.png'), expect.any(Function));
-  res.sendFile.mock.calls[0][1](err('gone'));
+  expect(res.sendFile).toHaveBeenCalledWith(path.join(media.MEDIA_PATH.documents, 'file.png'), {}, expect.any(Function));
+  res.sendFile.mock.calls[0][2](err('gone'));
   expect(res.status).toHaveBeenCalledWith(404);
   media.checkFileByUuid.mockRejectedValueOnce(err('redis down')); res = response(); await record({ params: { category: 'announcement', fileId: 'x' } }, res);
   expect(res.status).toHaveBeenCalledWith(500); expect(res.json).toHaveBeenLastCalledWith({ error: 'MEDIA_RETRIEVAL_FAILED' });

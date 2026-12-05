@@ -1,3 +1,7 @@
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+
 /** @type {import('jest').Config} */
 export default {
   displayName: 'staff',
@@ -9,6 +13,7 @@ export default {
   testMatch: ['**/__tests__/**/*.test.js', '**/*.test.js'],
   testPathIgnorePatterns: ['/node_modules/'],
   moduleNameMapper: {
+    '^react$': require.resolve('react'),
     '^node:test$': '<rootDir>/__mocks__/node-test.cjs',
     '^node:assert/strict$': '<rootDir>/__mocks__/node-assert-strict.cjs',
   },
