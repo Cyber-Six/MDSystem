@@ -148,8 +148,6 @@ const ChangePasswordModal = ({ totpEnabled, onSuccess, onCancel }) => {
     } catch (err) {
       const code = err.response?.data?.error;
       const msg = err.response?.data?.message || 'Failed to change password.';
-      const attempts = err.response?.data?.attempts;
-      const attemptLimit = err.response?.data?.attemptLimit;
       const retryAfter = err.response?.data?.retryAfterSeconds;
 
       switch (code) {
@@ -159,7 +157,7 @@ const ChangePasswordModal = ({ totpEnabled, onSuccess, onCancel }) => {
           totpRef.current?.focus();
           break;
         case 'INVALID_OTP':
-          setError(`Invalid code. Attempts: ${attempts}/${attemptLimit}`);
+          setError('Invalid verification code. Please try again.');
           setEmailOtp('');
           otpRef.current?.focus();
           break;

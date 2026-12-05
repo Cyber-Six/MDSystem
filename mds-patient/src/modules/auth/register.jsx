@@ -497,7 +497,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
           <label className="block text-sm sm:text-xs font-medium text-secondary-700 text-left">
             Verification code
           </label>
-          <VerificationCodeInput autoFocus value={otp} onChange={setOtp} disabled={loading} />
+          <VerificationCodeInput lightSurface autoFocus value={otp} onChange={setOtp} disabled={loading} />
         </div>
 
         <button

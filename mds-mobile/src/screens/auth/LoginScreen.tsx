@@ -227,13 +227,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     } catch (err: any) {
       const errorCode = err.response?.data?.error;
       const errorMsg = err.response?.data?.message || '2FA verification failed.';
-      const attempts = err.response?.data?.attempts;
-      const attemptLimit = err.response?.data?.attemptLimit;
       const retryAfter = err.response?.data?.retryAfterSeconds;
       
       switch (errorCode) {
         case 'INVALID_OTP':
-          setError(`Invalid OTP code. Attempts: ${attempts}/${attemptLimit}`);
+          setError('Invalid verification code. Please try again.');
           break;
         case 'OTP_LOCKED_OUT':
           setError(`Too many invalid attempts. Please try again after ${retryAfter} seconds.`);

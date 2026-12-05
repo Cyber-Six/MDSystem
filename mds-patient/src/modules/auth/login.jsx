@@ -20,12 +20,12 @@ const Spinner = ({ className = 'h-4 w-4' }) => (
 
 const ErrorBanner = ({ message }) =>
   message ? (
-    <div className="flex items-start gap-2 px-3 py-2.5 bg-error-50 border border-error-200 rounded-lg">
+    <div role="alert" className="flex items-center gap-2 px-3 py-2.5 bg-error-50 border border-error-200 rounded-lg">
       <svg className="w-4 h-4 text-error-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
           d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
       </svg>
-      <p className="text-sm sm:text-xs text-error-600 leading-relaxed">{message}</p>
+      <p className="text-sm sm:text-xs text-error-700 leading-relaxed mb-0">{message}</p>
     </div>
   ) : null;
 
@@ -286,11 +286,9 @@ const Login = ({ onVerificationViewChange }) => {
       }
     } catch (err) {
       const errorCode = err.response?.data?.error;
-      const attempts = err.response?.data?.attempts;
-      const attemptLimit = err.response?.data?.attemptLimit;
       const retryAfter = err.response?.data?.retryAfterSeconds;
       switch (errorCode) {
-        case 'INVALID_OTP': setError(`Invalid OTP code. Attempts: ${attempts}/${attemptLimit}`); break;
+        case 'INVALID_OTP': setError('Invalid verification code. Please try again.'); break;
         case 'OTP_LOCKED_OUT': setError(`Too many invalid attempts. Please try again after ${retryAfter} seconds.`); break;
         default: setError(err.response?.data?.message || '2FA verification failed.');
       }
@@ -417,7 +415,7 @@ const Login = ({ onVerificationViewChange }) => {
             <label className="block text-sm sm:text-xs font-medium text-secondary-600" style={{ margin: 0, textAlign: 'left' }}>
               Authenticator code
             </label>
-            <VerificationCodeInput autoFocus value={totpCode} onChange={setTotpCode} disabled={isLoading} />
+            <VerificationCodeInput lightSurface autoFocus value={totpCode} onChange={setTotpCode} disabled={isLoading} />
           </div>
 
           <PrimaryBtn loading={isLoading} loadingLabel="Verifying..." label="Verify code"
@@ -457,7 +455,7 @@ const Login = ({ onVerificationViewChange }) => {
             <label className="block text-sm sm:text-xs font-medium text-secondary-600" style={{ margin: 0, textAlign: 'left' }}>
               Verification code
             </label>
-            <VerificationCodeInput autoFocus value={twoFactorCode} onChange={setTwoFactorCode} disabled={isLoading} />
+            <VerificationCodeInput lightSurface autoFocus value={twoFactorCode} onChange={setTwoFactorCode} disabled={isLoading} />
           </div>
 
           <PrimaryBtn loading={isLoading} loadingLabel="Verifying..." label="Verify code" className="py-2.5" />

@@ -3,6 +3,7 @@ export default {
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
+    "../packages/core/src/web/*.jsx",
   ],
   darkMode: 'class', // Enable dark mode with class strategy
   theme: {
