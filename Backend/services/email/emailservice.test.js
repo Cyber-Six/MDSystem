@@ -70,7 +70,7 @@ test.each([
   ['k1taru.space', 'mstaff', 'medical', 'mdsystemtip.space/auth/password/reset-password'],
   ['jrheypena.space', 'mdsystem', 'patient', undefined],
   ['jrheypena.space', 'mstaff', 'medical', undefined],
-])('uses the configured %s %s origin in account emails', (domain, subdomain, portal, legacyRoute) => {
+])('uses the configured %s %s origin in password reset emails', (domain, subdomain, portal, legacyRoute) => {
   Object.assign(process.env, {
     VITE_PATIENT_BACKEND_URL: `https://mdsystem.${domain}/`,
     VITE_STAFF_BACKEND_URL: `https://mstaff.${domain}`,
@@ -82,8 +82,6 @@ test.each([
   const origin = `https://${subdomain}.${domain}`;
   const reset = configured.buildEmailTemplate('sendPasswordResetLink', 'user@test.invalid', { resetpwlink: 'reset-token' }, portal);
   expect(reset.htmlContent).toContain(`href="${origin}/auth/password/reset-password/reset-token"`);
-  const verification = configured.buildEmailTemplate('sendEmail2FA', 'user@test.invalid', { otp: '001234' }, portal);
-  expect(verification.htmlContent).toContain('Copy code');
 });
 test.each([undefined, '   ', ' Title\r\nInjected '])('normalizes notification subject %j', title => {
   const result = service.buildEmailTemplate('sendNotificationEmail', 'user@test.invalid', { title, message: 'hello' });
@@ -115,21 +113,19 @@ test('propagates queue failures', async () => {
   await expect(service.enqueueNotificationEmail('user', 'Title', 'Body')).rejects.toThrow('queue unavailable');
 });
 
-test.each(['sendEmailVerification', 'sendEmail2FA', 'sendSettingsOTP'])('%s sends a contiguous code in both email parts', (job) => {
+test.each(['sendEmailVerification', 'sendEmail2FA', 'sendSettingsOTP'])('%s sends a contiguous code in both email parts without a copy button or link', (job) => {
   const { htmlContent, textContent } = service.buildEmailTemplate(job, 'user@test.invalid', { otp: '001234' });
   expect(htmlContent).toMatch(/<strong[^>]*>001234<\/strong>/);
-  expect(htmlContent).toContain('Copy code');
+  expect(htmlContent).not.toContain('Copy code');
+  expect(htmlContent).not.toMatch(/<a\b|\bhref\s*=/i);
   expect(textContent).toMatch(/^Your MDSystem verification code is: 001234$/m);
 });
 
-test('renders the copy control without a browser link', () => {
+test('links to the staff reset page when the fallback domain is a full URL', () => {
   process.env.RESET_PASSWORD_DOMAIN_ROUTE = 'https://www.test.invalid/reset';
   jest.resetModules();
   require('bullmq').Queue.mockReturnValue(queue);
   const { buildEmailTemplate } = require('./emailservice');
-  const { htmlContent } = buildEmailTemplate('sendEmail2FA', 'user@test.invalid', { otp: '001234' }, 'medical');
-  expect(htmlContent).toContain('Copy code');
-  expect(htmlContent).not.toContain('/auth/email/copy-code');
   const reset = buildEmailTemplate('sendPasswordResetLink', 'user@test.invalid', { resetpwlink: 'token' }, 'medical');
   expect(reset.htmlContent).toContain('href="https://staff.test.invalid/reset/token"');
 });
