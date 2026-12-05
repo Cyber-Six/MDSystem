@@ -11,6 +11,8 @@ const ResetPassword = () => {
   const [error, setError] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
 
@@ -125,43 +127,59 @@ const ResetPassword = () => {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-secondary-700 mb-2">
+            <label htmlFor="new-password" className="block text-sm font-medium text-secondary-700 mb-2">
               New Password
             </label>
+            <div className="relative">
             <input
-              type="password"
+              id="new-password"
+              type={showPassword ? "text" : "password"}
               placeholder="Enter new password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
               disabled={loading || success}
-              className="w-full px-4 py-3 bg-neutral-50
+              className="w-full px-4 py-3 pr-20 bg-neutral-50
                        text-secondary-900
                        border border-neutral-300
                        rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                        placeholder:text-neutral-400
                        transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
             />
+            <button type="button" onClick={() => setShowPassword(!showPassword)} disabled={loading || success}
+              aria-label={showPassword ? "Hide new password" : "Show new password"}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-medium text-secondary-700 hover:text-primary-600 disabled:opacity-50">
+              {showPassword ? "Hide" : "Show"}
+            </button>
+            </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-secondary-700 mb-2">
+            <label htmlFor="confirm-password" className="block text-sm font-medium text-secondary-700 mb-2">
               Confirm Password
             </label>
+            <div className="relative">
             <input
-              type="password"
+              id="confirm-password"
+              type={showConfirm ? "text" : "password"}
               placeholder="Re-enter new password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               required
               disabled={loading || success}
-              className="w-full px-4 py-3 bg-neutral-50
+              className="w-full px-4 py-3 pr-20 bg-neutral-50
                        text-secondary-900
                        border border-neutral-300
                        rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                        placeholder:text-neutral-400
                        transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
             />
+            <button type="button" onClick={() => setShowConfirm(!showConfirm)} disabled={loading || success}
+              aria-label={showConfirm ? "Hide confirmation password" : "Show confirmation password"}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-medium text-secondary-700 hover:text-primary-600 disabled:opacity-50">
+              {showConfirm ? "Hide" : "Show"}
+            </button>
+            </div>
           </div>
 
           <button
