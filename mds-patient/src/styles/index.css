@@ -1,3 +1,4 @@
+@import "../../../packages/core/src/web/touch-form-controls.css";
 @import '../modules/record-forms/record-form.css';
 /* Tailwind CSS Directives */
 @tailwind base;

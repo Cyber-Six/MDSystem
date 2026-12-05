@@ -1,0 +1,7 @@
+/* Safari zooms the visual viewport when a focused field uses text under 16px.
+   Keep fields readable before focus, including with the small text preference. */
+@media (any-pointer: coarse), (max-width: 767px) {
+  :is(#root, body) :where(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"], [type="number"], [type="date"], [type="time"], [type="datetime-local"]), textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]) {
+    font-size: max(16px, 1rem);
+  }
+}
