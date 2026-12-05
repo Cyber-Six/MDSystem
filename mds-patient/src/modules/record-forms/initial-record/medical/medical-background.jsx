@@ -653,7 +653,7 @@ const MedicalBackgroundForm = ({
               </div>
               <div>
                 <Textarea
-                  label="Additional Notes (optional):"
+                  label="Additional Notes"
                   placeholder="Any additional details about the hospitalization..."
                   value={data.hospitalizationNotes || ''}
                   onChange={(e) => handleChange('hospitalizationNotes', e.target.value)}
@@ -822,7 +822,7 @@ const MedicalBackgroundForm = ({
               </div>
               <div>
                 <Textarea
-                  label="Additional Notes (optional):"
+                  label="Additional Notes"
                   placeholder="Any additional details about the operation..."
                   value={data.operationNotes || ''}
                   onChange={(e) => handleChange('operationNotes', e.target.value)}
@@ -972,7 +972,7 @@ const MedicalBackgroundForm = ({
               </div>
               <div>
                 <Textarea
-                  label="Additional notes (optional):"
+                  label="Additional notes"
                   placeholder="Any other medications or details..."
                   value={data.medicationNotes || ''}
                   onChange={(e) => handleChange('medicationNotes', e.target.value)}

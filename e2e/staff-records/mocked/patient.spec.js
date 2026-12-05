@@ -79,27 +79,28 @@ for (const role of ['Student', 'Employee']) for (const kind of ['initial', 'upda
     await expect(condition).toBeChecked();
     await layout.evaluate(style => style.remove());
     const vaccines = page.getByRole('button', { name: 'Immunization History', exact: true });
-    await page.getByRole('button', { name: 'Family', exact: true }).click();
+    await page.getByRole('tab', { name: 'Family', exact: true }).click();
     await expect(vaccines).toHaveCount(0);
-    await page.getByRole('button', { name: 'Yourself', exact: true }).click();
+    await page.getByRole('tab', { name: 'Yourself', exact: true }).click();
     await expect(vaccines).toBeVisible();
   }
   if (kind === 'initial') await next();
-  const notes = page.locator('textarea').filter({ visible: true });
-  // Actual form accordions are opened before inspecting the original saved notes.
-  const headings = page.getByRole('button').filter({ hasText: /Hospital|Allerg|Medicat|Operation|Lifestyle/ });
-  for (const button of await headings.all()) if (await button.isVisible() && await button.locator('..').locator(':scope > div.max-h-0').count()) await button.click();
   const originalMedical = kind === 'initial' ? await page.evaluate(() => window.patientFormData.medicalBackground) : await page.evaluate(() => window.patientFormData);
-  expect(kind === 'initial' ? originalMedical.smokerSticksPerDay : originalMedical.smokerSticksPerDay).toEqual(kind === 'initial' ? '0' : 0);
+  expect(originalMedical.smokerSticksPerDay).toEqual(kind === 'initial' ? '0' : 0);
   expect(kind === 'initial' ? originalMedical.allergyOther : originalMedical.allergiesNotes).toBe('QA Allergy Profile Notes');
-  const hospital = notes.filter({ hasText: 'QA Hospital Notes' });
-  let selected = null;
-  for (const input of await notes.all()) if (await input.inputValue() === 'QA Hospital Notes') { selected = input; break; }
-  expect(selected, 'Original hospitalization notes must be prefilled in an editable form field').toBeTruthy();
-  await selected.fill('QA Hospital Notes Revised');
+  const hospitalizations = page.getByRole('button', { name: kind === 'initial' ? 'History of Hospitalizations' : 'Hospitalizations', exact: true });
+  await hospitalizations.click();
+  const notesLabel = kind === 'initial' ? 'Additional Notes' : 'Hospitalization Notes';
+  const hospital = hospitalizations.locator('..').getByRole('textbox', { name: notesLabel, exact: true });
+  await expect(hospital).toHaveValue('QA Hospital Notes');
+  await expect(hospital.locator('..').getByText('Optional', { exact: true })).toHaveCount(1);
+  await hospital.fill('QA Hospital Notes Revised');
   await next();
-  if (kind === 'update') await expect(page.getByRole('button', { name: 'Dentist Visits', exact: true })).toBeVisible();
-  const month = page.locator('input[type="month"]').first();
+  if (kind === 'update') {
+    const visits = page.getByRole('button', { name: 'Dentist Visits', exact: true });
+    if (await visits.getAttribute('aria-expanded') === 'false') await visits.click();
+  }
+  const month = page.getByLabel('When was your last dental consultation?');
   await expect(month).toHaveValue('2024-02');
   await month.fill('2025-07');
   await next();

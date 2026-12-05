@@ -106,16 +106,23 @@ export const Checkbox = ({ label, checked, onChange, ...props }) => (
   </label>
 );
 
-export const Textarea = ({ label, required, error, className = '', ...props }) => (
-  <div className="mb-4">
-    {label && (
-      <label className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-1.5">
-        {label}
-        <FieldRequirement required={required} />
-      </label>
-    )}
-    <textarea
-      className={`w-full px-4 py-2.5 text-secondary-800 bg-white border border-neutral-300 rounded-lg
+export const Textarea = ({ id, label, required, error, className = '', ...props }) => {
+  const generatedId = React.useId();
+  const controlId = id ?? generatedId;
+  return (
+    <div className="mb-4">
+      {label && (
+        <label htmlFor={controlId} className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-1.5">
+          {label}
+          <FieldRequirement required={required} />
+        </label>
+      )}
+      <textarea
+        id={controlId}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? controlId + '-error' : undefined}
+        className={`w-full px-4 py-2.5 text-secondary-800 bg-white border border-neutral-300 rounded-lg
                  min-h-[100px] resize-y
                  transition-all duration-200
                  hover:border-primary-400
@@ -125,11 +132,12 @@ export const Textarea = ({ label, required, error, className = '', ...props }) =
                  dark:hover:border-primary-500 dark:focus:border-primary-500
                  ${error ? 'border-error-500 focus:ring-error-500/20 focus:border-error-500' : ''}
                  ${className}`}
-      {...props}
-    />
-    {error && <p className="m-0 mt-1.5 text-sm text-error-600">{error}</p>}
-  </div>
-);
+        {...props}
+      />
+      {error && <p id={controlId + '-error'} className="m-0 mt-1.5 text-sm text-error-600">{error}</p>}
+    </div>
+  );
+};
 
 export const Button = ({ variant = 'primary', children, className = '', ...props }) => {
   const variants = {

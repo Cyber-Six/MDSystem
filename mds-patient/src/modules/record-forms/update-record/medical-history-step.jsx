@@ -521,7 +521,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                         />
                       )}
                       <Textarea
-                        label="Additional Notes (Optional)"
+                        label="Additional Notes"
                         placeholder="Any additional information about your allergies, severity, reactions, etc."
                         value={formData.allergiesNotes || ''}
                         onChange={(e) => handleInputChange('allergiesNotes', e.target.value)}
@@ -633,7 +633,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
               </div>
             )}
             <Textarea
-              label="Visual Acuity Notes (Optional)"
+              label="Visual Acuity Notes"
               placeholder="Any additional information about your vision, glasses, or eye health."
               value={formData.visualAcuityNotes || ''}
               onChange={(e) => handleInputChange('visualAcuityNotes', e.target.value)}
@@ -866,7 +866,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                   </div>
                 </div>
                 <Textarea
-                  label="Hospitalization Notes (Optional)"
+                  label="Hospitalization Notes"
                   placeholder="Any additional information about your hospitalizations."
                   value={formData.hospitalizationNotes || ''}
                   onChange={(e) => handleInputChange('hospitalizationNotes', e.target.value)}
@@ -1007,7 +1007,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                   </div>
                 </div>
                 <Textarea
-                  label="Surgery Notes (Optional)"
+                  label="Surgery Notes"
                   placeholder="Any additional information about your surgeries."
                   value={formData.surgeryNotes || ''}
                   onChange={(e) => handleInputChange('surgeryNotes', e.target.value)}
@@ -1124,7 +1124,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                   </div>
                 </div>
                 <Textarea
-                  label="Medication Notes (Optional)"
+                  label="Medication Notes"
                   placeholder="Any additional information about your medications."
                   value={formData.medicationNotes || ''}
                   onChange={(e) => handleInputChange('medicationNotes', e.target.value)}
