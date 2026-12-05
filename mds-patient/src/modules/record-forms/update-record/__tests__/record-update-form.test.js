@@ -2,7 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { axiosRequest } from '../../../../packages-core-adapter';
 import RecordUpdateForm from '../record-update-form';
-import { fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill, getUpdateTicketStatus } from '../update-record-service';
+import { fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill, getUpdateTicketStatus, submitUpdateRecord } from '../update-record-service';
 import { saveRecordFormDraft } from '../../record-form-draft-storage';
 
 jest.mock('../../../../packages-core-adapter', () => ({ axiosRequest: Object.assign(jest.fn(), { post: jest.fn() }) }));
@@ -15,6 +15,7 @@ jest.mock('../update-record-service', () => ({
   getUpdateTicketStatus: jest.fn().mockResolvedValue(null),
   fetchUpdateRevisionPrefill: jest.fn(),
   fetchUpdateRecordPrefill: jest.fn(),
+  submitUpdateRecord: jest.fn(),
 }));
 jest.mock('../medical-history-step', () => () => null);
 jest.mock('../dental-history-step', () => () => null);
@@ -30,11 +31,13 @@ describe('approved patient opening an update', () => {
     root = createRoot(container);
     fetchUpdateRecordPrefill.mockReset().mockResolvedValue({ profileType: 'Employee', employeeDepartment: 'Facilities', employeeRole: 'Other', employeePosition: 'Consultant', employeeCategoryOther: 'Research officer' });
     getUpdateTicketStatus.mockReset().mockResolvedValue(null);
+    submitUpdateRecord.mockReset();
     axiosRequest.mockResolvedValue({ data: { data: { getPersonalRecord: { sex: 'Female' } } } });
   });
 
   afterEach(() => {
     act(() => root.unmount());
+    jest.useRealTimers();
     jest.restoreAllMocks();
     localStorage.removeItem('patient_refreshToken');
     sessionStorage.clear();
@@ -74,6 +77,59 @@ describe('approved patient opening an update', () => {
     await clickButton('Dental Update');
     expect(fetchUpdateRecordPrefill).toHaveBeenCalledWith('dental');
   });
+
+  it.each([['Medical', 'Dental'], ['Dental', 'Medical']])(
+    'confirms %s and then %s while preserving both pending requests',
+    async (first, second) => {
+      jest.useFakeTimers();
+      const tickets = [];
+      const onSubmissionSuccess = jest.fn();
+      getUpdateTicketStatus.mockImplementation(async () => [...tickets]);
+      submitUpdateRecord.mockImplementation(async (_form, recordType) => {
+        const scope = recordType === 'medical' ? 'Medical' : 'Dental';
+        const id = String(tickets.length + 1);
+        tickets.push({ id, scope, status: 'Pending' });
+        return { ticketId: id, finalStatus: 'Pending' };
+      });
+      fetchUpdateRecordPrefill.mockResolvedValue({
+        profileType: 'Employee', employeeDepartment: 'Facilities', employeeRole: 'Teaching',
+        emergencyContact1Name: 'Primary Contact', emergencyContact1Relationship: 'Sibling', emergencyContact1Number: '09170000000',
+        emergencyContact2Name: 'Secondary Contact', emergencyContact2Relationship: 'Parent', emergencyContact2Number: '09180000000',
+        smoker: 'no', alcoholDrinker: 'no',
+        seenByDentist: true, lastDentalCleaning: 'Within a year', hasOralAppliances: false,
+        upperTeethPhoto: { id: 'upper-fixture' }, lowerTeethPhoto: { id: 'lower-fixture' },
+      });
+
+      await act(async () => root.render(<RecordUpdateForm onSubmissionSuccess={onSubmissionSuccess} />));
+      const submitScope = async (scope) => {
+        await clickButton(scope + ' Update');
+        for (let step = 0; step < 2; step += 1) {
+          await clickButton('Next');
+          await act(async () => jest.advanceTimersByTimeAsync(700));
+        }
+        const submit = [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Submit');
+        await act(async () => submit.click());
+        expect(submitUpdateRecord).toHaveBeenLastCalledWith(expect.any(Object), scope.toLowerCase(), expect.any(Object));
+        expect(document.body.textContent).not.toContain('Submission Failed');
+        expect(container.textContent).toContain('Your ' + scope + ' record has been submitted for review.');
+        await clickButton('Back to Updates');
+      };
+
+      await submitScope(first);
+      expect(container.textContent).toContain('Awaiting staff review · ' + first + ' record');
+      expect([...container.querySelectorAll('button')].some(button => button.textContent.includes(second + ' Update'))).toBe(true);
+      await submitScope(second);
+
+      expect(submitUpdateRecord.mock.calls.map(([, scope]) => scope)).toEqual([first.toLowerCase(), second.toLowerCase()]);
+      expect(onSubmissionSuccess.mock.calls).toEqual([
+        [{ recordType: first.toLowerCase() }],
+        [{ recordType: second.toLowerCase() }],
+      ]);
+      for (const scope of [first, second]) {
+        expect(container.textContent).toContain('Awaiting staff review · ' + scope + ' record');
+      }
+    },
+  );
 
   it('requests only the chosen scope and clears the form after another account signs in', async () => {
     localStorage.setItem('patient_refreshToken', 'patient-a:device:token');
