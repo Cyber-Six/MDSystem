@@ -115,11 +115,30 @@ jobs:
       - name: Build Docker image
         id: build-image
         if: github.event_name != 'workflow_dispatch' || inputs.operation == 'deploy'
+        shell: bash
         run: |
           # Keep the exact ID even if another run replaces the mdsystem:ci tag.
-          image_id_file="$RUNNER_TEMP/mdsystem-ci-image-id"
-          docker build --target runtime --build-arg SOURCE_REVISION="$GITHUB_SHA" \
-            --tag mdsystem:ci --iidfile "$image_id_file" .
+          build_dir=$(mktemp -d "$RUNNER_TEMP/mdsystem-ci-build.XXXXXX")
+          trap 'rm -rf "$build_dir"' EXIT
+          image_id_file="$build_dir/image-id"
+          build_log="$build_dir/build.log"
+
+          for attempt in 1 2 3; do
+            rm -f "$image_id_file"
+            if docker build --progress=plain --target runtime --build-arg SOURCE_REVISION="$GITHUB_SHA" \
+              --tag mdsystem:ci --iidfile "$image_id_file" . 2>&1 | tee "$build_log"; then
+              break
+            else
+              build_status=$?
+            fi
+
+            if (( attempt == 3 )) || ! grep -qF 'TLS handshake timeout' "$build_log"; then
+              exit "$build_status"
+            fi
+            echo "::warning::Docker build hit a TLS handshake timeout on attempt $attempt of 3. Retrying."
+            sleep "$((attempt * 5))"
+          done
+
           image_id=$(cat "$image_id_file")
           echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
 
