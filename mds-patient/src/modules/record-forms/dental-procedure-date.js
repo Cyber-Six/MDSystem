@@ -12,3 +12,12 @@ export function getProcedureDatePayload({ month = '', day = '' } = {}) {
   if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== procedureDate) return null;
   return { procedureMonth: null, procedureDate };
 }
+
+export function formatProcedureDateInput(value) {
+  const payload = getProcedureDatePayload(value);
+  if (!payload) return '';
+  const date = new Date(payload.procedureDate || `${payload.procedureMonth}-01`);
+  const options = { year: 'numeric', month: 'long', timeZone: 'UTC' };
+  if (payload.procedureDate) options.day = 'numeric';
+  return date.toLocaleDateString('en-US', options);
+}

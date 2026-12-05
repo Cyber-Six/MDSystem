@@ -1,5 +1,6 @@
 import { getUpdateVisionFields } from './update-vision';
 import React, { useEffect } from 'react';
+import { formatProcedureDateInput, getProcedureDateInput } from '../dental-procedure-date';
 import { InitialReviewVisionGrades, ReviewVisionGrades, ReviewSectionHeader, ReviewDataRow, ReviewNote, resolveCatalogLabel, formatReviewDate } from '../initial-record/review-components';
 
 const ReviewGroup = ({ title, children }) => (
@@ -97,7 +98,11 @@ const ReviewStep = ({ formData, onEdit, steps = [], recordType, revisionNotes = 
     'Dysmenorrhea': formData.sex === 'Female' ? formData.dysmenorrhea : undefined,
   };
   const appliances = (formData.oralAppliances || []).map((item, index) => `Appliance ${index + 1}: ${getCatalogName('oralAppliances', item.tagId)}; location: ${item.arch || 'Not provided'}`);
-  const procedures = (formData.dentalProcedures || []).map((item) => `${getCatalogName('dentalProcedures', item.procedureTypeId)}${item.procedureDate ? ' (' + formatReviewDate(item.procedureDate) + ')' : ''}`);
+  const procedures = (formData.dentalProcedures || []).map(item => {
+    const name = getCatalogName('dentalProcedures', item.procedureTypeId);
+    const date = formatProcedureDateInput(item.dateInput || getProcedureDateInput(item));
+    return date ? `${name} (${date})` : name;
+  });
   const activeSelections = [
     ...Object.entries(formData.selfConditions || {}).filter(([, selected]) => selected).map(([id]) => ['medicalConditions', id]),
     ...Object.entries(formData.familyConditions || {}).filter(([, value]) => value?.checked).map(([id]) => ['medicalConditions', id]),

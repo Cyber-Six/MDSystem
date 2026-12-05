@@ -6,7 +6,7 @@ const { fixture, staffRecord } = require('../fixtures');
 let script;
 test.beforeAll(async () => {
   const root = path.resolve(__dirname, '../../..');
-  const result = await esbuild.build({ entryPoints: [path.join(__dirname, 'patient-harness.jsx')], bundle: true, write: false, format: 'iife',
+  const result = await esbuild.build({ entryPoints: [path.join(__dirname, 'patient-harness.jsx')], bundle: true, write: false, format: 'iife', jsx: 'automatic',
     define: { 'process.env.NODE_ENV': '"test"' }, plugins: [{ name: 'mock-patient-services', setup(build) {
       build.onResolve({ filter: /^(?:react|react-dom)(?:\/.*)?$/ }, args => ({ path: require.resolve(args.path, { paths: [root] }) }));
       build.onResolve({ filter: /^qa-(?:initial|update)-mapper$/ }, args => ({ path: args.path, namespace: 'actual-mapper' }));
@@ -32,8 +32,9 @@ test.beforeAll(async () => {
     } }] }); script = result.outputFiles[0].text;
 });
 
-for (const role of ['Student', 'Employee']) for (const kind of ['initial', 'update']) test(`${role} ${kind}: patient revision prefills original values and retains edits through navigation`, async ({ page }) => {
+async function mountRevision(page, role, kind, procedure) {
   const manifest = fixture(role, kind), record = structuredClone(manifest.record), catalogs = staffRecord(manifest).catalogs;
+  if (procedure) record.dentalProcedureProfile.procedures = [procedure];
   if (role === 'Student') record.profile.program = manifest.labels[`program:${record.profile.programId}`];
   const names = { medicalConditions: 'medicalConditionCatalog', hospitalizations: 'hospitalizationCatalog', operations: 'operationCatalog', medications: 'medicationCatalog', immunizations: 'immunizationCatalog', allergens: 'allergenCatalog' };
   const medicalCatalogs = { ...Object.fromEntries(Object.entries(names).map(([key, value]) => [key, catalogs[value]])), visualAcuity: [{ id: '1', name: 'Glasses' }] };
@@ -41,6 +42,11 @@ for (const role of ['Student', 'Employee']) for (const kind of ['initial', 'upda
   await page.evaluate(value => { window.patientFixture = value; }, { role, kind, record, catalogs, medicalCatalogs, dentalCatalogs: { oralAppliances: catalogs.oralApplianceCatalog, dentalProcedures: catalogs.dentalProcedureCatalog }, instruction: 'QA unique revision instruction' });
   await page.addScriptTag({ content: script });
   await expect(page.getByText('QA unique revision instruction', { exact: true })).toBeVisible();
+  return record;
+}
+
+for (const role of ['Student', 'Employee']) for (const kind of ['initial', 'update']) test(`${role} ${kind}: patient revision prefills original values and retains edits through navigation`, async ({ page }) => {
+  const record = await mountRevision(page, role, kind);
   const primary = page.getByPlaceholder('Contact Name', { exact: true }).first();
   await expect(primary).toHaveValue('QA Primary');
   await primary.fill('QA Primary Revised');
@@ -103,6 +109,27 @@ for (const role of ['Student', 'Employee']) for (const kind of ['initial', 'upda
   await expect(page.locator('#root')).toContainText('QA Self Condition');
   await expect(page.locator('#root')).toContainText('Mother');
   await expect(page.locator('#root')).not.toContainText(/undefined|Unresolved choice/);
+});
+
+for (const kind of ['initial', 'update']) test(`${kind}: dental procedure review preserves the precision of the edited date`, async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  const legacyDate = kind === 'initial';
+  await mountRevision(page, 'Student', kind, legacyDate
+    ? { procedureTypeId: '107', procedureDate: '2024-02-11' }
+    : { procedureTypeId: '107', procedureMonth: '2024-02' });
+  const next = page.getByRole('button', { name: 'QA next section' });
+  for (let index = 0; index < (legacyDate ? 3 : 2); index++) await next.click();
+  if (!legacyDate) await page.getByRole('button', { name: 'Dental Procedures', exact: true }).click();
+
+  const monthInput = page.getByLabel('QA Dental Procedure month and year', { exact: true });
+  const day = page.getByLabel('QA Dental Procedure day', { exact: true });
+  await expect(monthInput).toBeVisible();
+  await expect(monthInput).toHaveValue('2024-02');
+  await expect(day).toHaveValue(legacyDate ? '11' : '');
+  await monthInput.fill('2025-07');
+  await day.fill(legacyDate ? '' : '16');
+  await next.click();
+  await expect(page.getByText(legacyDate ? 'QA Dental Procedure (July 2025)' : 'QA Dental Procedure (July 16, 2025)', { exact: true })).toBeVisible();
 });
 
 test('captured controls retain native select and accordion identity', async ({ page }) => {

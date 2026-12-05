@@ -148,3 +148,15 @@ test('shows saved vision details and linked measurement notes as review fields',
   }
   await expect(review.getByText(/VA_META::/)).toHaveCount(0);
 });
+
+test('shows dental procedure dates at the stored precision', async ({ page }) => {
+  const manifest = fixture('Student', 'update', 'Dental');
+  const record = staffRecord(manifest);
+  record.dentalProcedureProfile.procedures.push({
+    procedureTypeId: '107', procedureMonth: '2025-07', procedureDate: null,
+  });
+  await mount(page, manifest, { record });
+  const review = page.getByRole('dialog', { name: 'Record Review' });
+  await expect(review.locator('[data-review-entry="dentalProcedureProfile:0"]')).toContainText('February 11, 2024');
+  await expect(review.locator('[data-review-entry="dentalProcedureProfile:1"]')).toContainText('2025-07');
+});
