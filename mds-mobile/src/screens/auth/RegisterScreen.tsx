@@ -184,10 +184,10 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   };
 
   // Step 2: Verify OTP
-  const handleVerifyOTP = async () => {
+  const handleVerifyOTP = async (code = otp) => {
     setError('');
 
-    if (!otp || otp.length !== 6) {
+    if (!code || code.length !== 6) {
       setError('Please enter the 6-digit verification code.');
       return;
     }
@@ -197,7 +197,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
     try {
       const response = await axiosRequest.post('/auth/email/verification/verify', {
         email: formData.email,
-        otp: otp
+        otp: code
       });
 
       if (response.data.ok) {
@@ -205,6 +205,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
         goToNextStep();
       }
     } catch (err: any) {
+      setOtp('');
       const errorCode = err.response?.data?.error;
       const errorMessage = err.response?.data?.message;
 
@@ -452,15 +453,20 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
         label="Verification Code"
         placeholder="000000"
         value={otp}
-        onChangeText={setOtp}
+        onChangeText={(value) => {
+          setOtp(value);
+          if (/^\d{6}$/.test(value) && value.length - otp.length > 1) handleVerifyOTP(value);
+        }}
         keyboardType="number-pad"
+        autoComplete="one-time-code"
+        textContentType="oneTimeCode"
         maxLength={6}
         editable={!loading}
       />
 
       <Button
         title={loading ? 'Verifying...' : 'Verify Code'}
-        onPress={handleVerifyOTP}
+        onPress={() => handleVerifyOTP()}
         loading={loading}
         style={styles.marginBottom}
       />

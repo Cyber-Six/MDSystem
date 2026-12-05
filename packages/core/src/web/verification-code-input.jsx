@@ -1,9 +1,33 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
 const length = 6;
 
 export default function VerificationCodeInput({ value, onChange, disabled, autoFocus, firstInputRef, id, lightSurface = false }) {
   const inputs = useRef([]);
+  const pendingSubmit = useRef(null);
+  const submitted = useRef(false);
+  const wasDisabled = useRef(false);
+
+  useEffect(() => {
+    const form = inputs.current[0]?.form;
+    if (!form) return;
+    const markSubmitted = () => { submitted.current = true; };
+    form.addEventListener('submit', markSubmitted);
+    return () => form.removeEventListener('submit', markSubmitted);
+  }, []);
+
+  useEffect(() => {
+    if (pendingSubmit.current === value && !disabled) {
+      pendingSubmit.current = null;
+      inputs.current[0]?.form?.requestSubmit();
+    }
+    if (wasDisabled.current && !disabled && submitted.current) {
+      submitted.current = false;
+      onChange('');
+      inputs.current[0]?.focus();
+    }
+    wasDisabled.current = disabled;
+  }, [value, disabled, onChange]);
 
   function insert(raw, index) {
     const digits = raw.replace(/\D/g, '').slice(0, length);
@@ -12,7 +36,12 @@ export default function VerificationCodeInput({ value, onChange, disabled, autoF
     // entire value, even when focus is in the middle of a partially typed code.
     const start = digits.length === length ? 0 : Math.min(index, value.length);
     const next = value.slice(0, start) + digits + value.slice(start + digits.length);
-    onChange(next.slice(0, length));
+    const code = next.slice(0, length);
+    if (digits.length === length) {
+      if (code === value) inputs.current[0]?.form?.requestSubmit();
+      else pendingSubmit.current = code;
+    }
+    onChange(code);
     inputs.current[Math.min(start + digits.length, length - 1)]?.focus();
   }
 

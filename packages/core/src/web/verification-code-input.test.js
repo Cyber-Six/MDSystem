@@ -64,3 +64,44 @@ test('supports correcting individual digits and backspace in the first empty box
   act(() => boxes[3].dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true })));
   expect(digits()).toBe('17');
 });
+
+
+test('submits a pasted or autofilled code and clears it after a failed request', () => {
+  const submit = jest.fn((event) => event.preventDefault());
+  let finish;
+  function Form() {
+    const [code, setCode] = useState('');
+    const [loading, setLoading] = useState(false);
+    finish = () => setLoading(false);
+    return <form onSubmit={(event) => { submit(event); setLoading(true); }}>
+      <VerificationCodeInput value={code} onChange={setCode} disabled={loading} />
+    </form>;
+  }
+  act(() => root.render(<Form />));
+  boxes = [...host.querySelectorAll('input')];
+  paste(0, '012345');
+  expect(submit).toHaveBeenCalledTimes(1);
+  expect(digits()).toBe('012345');
+  act(() => finish());
+  expect(digits()).toBe('');
+  expect(document.activeElement).toBe(boxes[0]);
+  type(0, '987654');
+  expect(submit).toHaveBeenCalledTimes(2);
+  expect(digits()).toBe('987654');
+});
+
+test('does not auto-submit a partially pasted or manually typed code', () => {
+  const submit = jest.fn((event) => event.preventDefault());
+  function Form() {
+    const [code, setCode] = useState('');
+    return <form onSubmit={submit}><VerificationCodeInput value={code} onChange={setCode} /></form>;
+  }
+  act(() => root.render(<Form />));
+  boxes = [...host.querySelectorAll('input')];
+  paste(0, '123');
+  type(3, '4', 'insertText', '4');
+  type(4, '5', 'insertText', '5');
+  type(5, '6', 'insertText', '6');
+  expect(digits()).toBe('123456');
+  expect(submit).not.toHaveBeenCalled();
+});
