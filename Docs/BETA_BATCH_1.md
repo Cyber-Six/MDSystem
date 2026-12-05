@@ -2,44 +2,55 @@
 
 ### 1. Authentication and email
 
-- [ ] **1.1** Make Sign In and Create Account prominent and easy to tap. (report 2)
-- [ ] **1.2** Support pasting and autofilling a complete verification code in one action. (reports 6, 22)
-- [ ] **1.3** Format OTP emails so supported mail clients can recognize and offer to copy the code. (report 26)
-- [ ] **1.4** Fix Forgot Password send and resend so each request supplies the required verification. (report 28)
+- [x] **1.1** Make Sign In and Create Account prominent and easy to tap. (report 2)
+- [x] **1.2** Support pasting and autofilling a complete verification code in one action. (reports 6, 22)
+- [ ] **1.3** Format OTP emails so supported mail clients can recognize and offer to copy the code. Text and HTML delivery implemented. Device mail-client recognition remains to be checked. (report 26)
+- [x] **1.4** Fix Forgot Password send and resend so each request supplies the required verification. (report 28)
 
 ### 2. Patient EMR intake and updates
 
-- [ ] **2.1** Allow an explicit N/A response when no medical history option applies. (report 1)
-- [ ] **2.2** Accept an omitted province and optional history dates, including COVID dates, throughout submission and readback. (report 3)
-- [ ] **2.3** Mark required fields with a red asterisk and optional fields with a muted “Optional” label clear of entered values. (report 4)
-- [ ] **2.4** Start Medical History and Background sections collapsed on mobile in initial and update forms. (report 11)
-- [ ] **2.5** On invalid submission, open the relevant step and section, bring the field into view, and highlight it in initial, both, medical-only, and dental-only forms. (report 12)
-- [ ] **2.6** Keep date inputs visible and usable on mobile web, including Dental Procedure. (report 13)
-- [ ] **2.7** Block overlapping active updates. Both blocks either single scope. Each single scope blocks Both and permits the opposite single scope. (report 14)
+- [x] **2.1** Allow an explicit N/A response when no medical history option applies. (report 1)
+- [x] **2.2** Accept an omitted province and optional history dates, including COVID dates, throughout submission and readback. (report 3)
+- [x] **2.3** Mark required fields with a red asterisk and optional fields with a muted “Optional” label clear of entered values. (report 4)
+- [x] **2.4** Start Medical History and Background sections collapsed on mobile in initial and update forms. (report 11)
+- [x] **2.5** On invalid submission, open the relevant step and section, bring the field into view, and highlight it in initial, both, medical-only, and dental-only forms. (report 12)
+- [x] **2.6** Keep date inputs visible and usable on mobile web, including Dental Procedure. (report 13)
+- [x] **2.7** Block overlapping active updates. Both blocks either single scope. Each single scope blocks Both and permits the opposite single scope. (report 14)
 
 ### 3. Patient navigation and browser support
 
-- [ ] **3.1** Keep dashboard navigation, headers, and bottom controls visible as mobile browser toolbars change size. Check Safari, Chrome, Brave, and Edge. (reports 5, 23, 25, 29)
-- [ ] **3.2** Support pull-to-refresh across patient web modules and remove the Documents reload button. (report 15)
-- [ ] **3.3** Put important appointment information at the top on desktop and mobile. (report 8)
-- [ ] **3.4** Keep the Health Chat header visible, put New Chat above history, and allow history to scroll within its own area on desktop and mobile. (reports 9, 24, 27)
+- [ ] **3.1** Keep dashboard navigation, headers, and bottom controls visible as mobile browser toolbars change size. Chrome passed phone-sized viewport and rotation-size checks. Physical-device toolbar and keyboard behavior in Safari, Chrome, Brave, and Edge remains to be checked. (reports 5, 23, 25, 29)
+- [x] **3.2** Support pull-to-refresh across patient web modules and remove the Documents reload button. (report 15)
+- [x] **3.3** Put important appointment information at the top on desktop and mobile. (report 8)
+- [x] **3.4** Keep the Health Chat header visible, put New Chat above history, and allow history to scroll within its own area on desktop and mobile. (reports 9, 24, 27)
 
 ### 4. Medicine requests and dispensing
 
-- [ ] **4.1** Limit each patient medicine request to one branch, including Manila campus selections and QC. (report 7)
-- [ ] **4.2** Record and display the actual quantity dispensed for each medicine, including quantities greater than one. (report 20, #633)
+- [x] **4.1** Limit each patient medicine request to one branch, including Manila campus selections and QC. (report 7)
+- [x] **4.2** Record and display the actual quantity dispensed for each medicine, including quantities greater than one. (report 20, #633)
 
 ### 5. Staff patient records
 
-- [ ] **5.1** Show the recorded left and right grades separately for eyeglasses and contact lenses, including when both are present. (report 19, #634)
-- [ ] **5.2** Remove the visual-acuity Notes field from Search Patient and keep raw grade metadata out of Record Review. (report 21, #635)
+- [x] **5.1** Show the recorded left and right grades separately for eyeglasses and contact lenses, including when both are present. (report 19, #634)
+- [x] **5.2** Remove the visual-acuity Notes field from Search Patient and keep raw grade metadata out of Record Review. (report 21, #635)
 
 ### 6. File uploads
 
-- [ ] **6.1** Enforce a 5 MB file (files and images) limit from one configurable source across web upload entry points. Keep the setting in code for this batch. (report 10)
+- [x] **6.1** Enforce a 5 MiB limit per file or image from one configurable source across web upload entry points. Keep the setting in code for this batch. (report 10)
+
+### Verification and rollout
+
+- On product commit `1c428b9b`, `npm run test:coverage -- --silent` passed 2,657 tests across 294 suites using Node 22.23.5. Jest skipped 20 tests. `npm run build` passed for both web portals. The Chromium auth smoke suite passed six cases covering both landing actions at three widths and a full pasted verification code. The staff tutorial suite passed 30 cases. Focused browser checks covered all four vision grades and the distinction between month-only and exact dental procedure dates in patient and staff review.
+- Local Chrome checked viewport resizing, appointment information order, a single pull refreshing both Documents lists, and independently scrolling chat history below New Chat.
+- A disposable PostgreSQL 17.12 instance passed all nine concurrent update scope pairs and a 20-request burst with a four-connection pool. It also passed exact-ID submission, revision and cancellation, ambiguity handling, older single-target calls, and staff event checks.
+- A separate disposable PostgreSQL instance verified Arlegui, Casal, and Quezon City submission and staff readback, including rejection of stock held only at a different clinic. It verified one unit issued from one batch and three units issued across two batches on separate requests. Patient history, staff history, stock, prescription transaction, and emitted event payload agreed after each commit.
+- The multipart endpoint accepted a 5,242,880-byte file and rejected a 5,242,881-byte file before staging it.
+- `npm run test:e2e:lifecycle:mocked` reported 39 passes and 18 failures, including a pass for the four-grade Record Review check. Baseline checks reproduced representative patient mock build failures, staff queue selection failures, and the allergy-note placement mismatch.
+- `npm run test:e2e:core` and `npm run test:e2e:full` both stopped at preflight because this checkout has no `e2e.private.env` for the disposable Compose stack. This host also lacks Docker.
+- For initialized databases, apply `20261205_emr_history_na.psql`, `20261205_emr_dental_procedure_month.psql`, and `20261205_medicine_request_transaction.psql` from `schemas/migrations` before starting the updated backend. Fresh Compose initialization applies them automatically.
 
 ### For Consideration
 
-1. **Patient notifications** — Evaluate retaining notifications after logout, including storage cost and an email-only alternative. (report 16)
-2. **Appointment history** — Consider exposing past appointments to students. Low priority. (report 17)
-3. **iPhone 15 initial record submission** — Investigate the delay and HTTP 400 alongside an empty staff notification and Record Requests entry. Reproduce with synthetic data and trace both sides of the submission. Investigate on malformed syntax, invalid data, or corrupted browser data. Investigate as a core task in a solo chat session (report 18)
+1. **Patient notifications · report 16.** The current browser keeps up to 50 notices for the signed-in session. Account-scoped server history would restore notices across devices and could expire entries automatically. At an illustrative 10,000 accounts receiving 10 notices per month, 90 days at 2 KiB per notice would use about 0.57 GiB of payload before indexes and backups. Email-only delivery would avoid a new in-app history table and leave patients dependent on inbox delivery and their notification preferences. For shared devices, restore history only after sign-in and keep it scoped to the current account.
+2. **Appointment history · report 17.** Low priority. A read-only student list could show appointment date, clinic, service, and final status from the student's own records. Decide which terminal states to include and whether cancellation or rejection notes are appropriate. The patient portal currently reads its latest appointment, while the staff API already paginates a patient's appointment records.
+3. **iPhone 15 initial record submission · report 18.** The solo investigation was interrupted by a usage limit. The baseline sends a staff event when cleaning up an unsubmitted ticket. Draft cleanup now skips that event, and required photos stage before any review record is created. Synthetic tests rejected a photo, verified that no record mutation ran, and verified one completed submission on retry. The device-specific delay, HTTP response, and any restored-draft corruption still need reproduction on an iPhone 15.
