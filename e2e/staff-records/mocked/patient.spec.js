@@ -46,6 +46,7 @@ async function mountRevision(page, role, kind, procedure) {
 }
 
 for (const role of ['Student', 'Employee']) for (const kind of ['initial', 'update']) test(`${role} ${kind}: patient revision prefills original values and retains edits through navigation`, async ({ page }) => {
+  await page.setViewportSize(role === 'Student' ? { width: 393, height: 852 } : { width: 1280, height: 900 });
   const record = await mountRevision(page, role, kind);
   const primary = page.getByPlaceholder('Contact Name', { exact: true }).first();
   await expect(primary).toHaveValue('QA Primary');
@@ -89,13 +90,27 @@ for (const role of ['Student', 'Employee']) for (const kind of ['initial', 'upda
   expect(originalMedical.smokerSticksPerDay).toEqual(kind === 'initial' ? '0' : 0);
   expect(kind === 'initial' ? originalMedical.allergyOther : originalMedical.allergiesNotes).toBe('QA Allergy Profile Notes');
   const hospitalizations = page.getByRole('button', { name: kind === 'initial' ? 'History of Hospitalizations' : 'Hospitalizations', exact: true });
-  await hospitalizations.click();
-  const notesLabel = kind === 'initial' ? 'Additional Notes' : 'Hospitalization Notes';
-  const hospital = hospitalizations.locator('..').getByRole('textbox', { name: notesLabel, exact: true });
-  await expect(hospital).toHaveValue('QA Hospital Notes');
-  await expect(hospital.locator('..').getByText('Optional', { exact: true })).toHaveCount(1);
-  await hospital.fill('QA Hospital Notes Revised');
+  if (kind === 'initial') {
+    await expect(page.locator('[data-record-accordion][aria-expanded="false"]')).toHaveText('Immunization & Vaccines');
+    await expect(page.locator('[data-record-accordion][aria-expanded="true"]')).toHaveCount(6);
+    await expect(page.getByPlaceholder('Specify additional allergies or details...')).toHaveCount(0);
+    await expect(page.getByPlaceholder(/Any additional details about the (hospitalization|operation)/)).toHaveCount(0);
+    await expect(page.getByPlaceholder('Any other medications or details...')).toHaveCount(0);
+    await expect(page.getByPlaceholder('Why are you taking this medication?')).toHaveValue('QA Medication Reason');
+    const admission = hospitalizations.locator('..').getByLabel(/Admission Date/i);
+    await expect(admission).toHaveValue('2024-02-06');
+    await admission.fill('');
+  } else {
+    if (await hospitalizations.getAttribute('aria-expanded') === 'false') await hospitalizations.click();
+    const hospital = hospitalizations.locator('..').getByRole('textbox', { name: 'Hospitalization Notes', exact: true });
+    await expect(hospital).toHaveValue('QA Hospital Notes');
+    await hospital.fill('QA Hospital Notes Revised');
+  }
   await next();
+  if (kind === 'initial') {
+    await expect(page.getByLabel(/Appliance notes/i)).toHaveCount(0);
+    await expect(page.getByLabel(/Other appliances/i)).toBeVisible();
+  }
   if (kind === 'update') {
     const visits = page.getByRole('button', { name: 'Dentist Visits', exact: true });
     if (await visits.getAttribute('aria-expanded') === 'false') await visits.click();
@@ -105,7 +120,12 @@ for (const role of ['Student', 'Employee']) for (const kind of ['initial', 'upda
   await month.fill('2025-07');
   await next();
   await expect(page.locator('#root')).toContainText('QA Primary Revised');
-  await expect(page.locator('#root')).toContainText('QA Hospital Notes Revised');
+  await expect(page.locator('#root')).toContainText(kind === 'initial' ? 'QA Hospital Notes' : 'QA Hospital Notes Revised');
+  if (kind === 'initial') {
+    await expect(page.locator('#root')).toContainText('QA Hospitalization');
+    await expect(page.locator('#root')).toContainText('Discharged:');
+    await expect(page.locator('#root')).toContainText('Admitted: Not specified');
+  }
   await expect(page.locator('#root')).toContainText('QA Family Condition');
   await expect(page.locator('#root')).toContainText('QA Self Condition');
   await expect(page.locator('#root')).toContainText('Mother');

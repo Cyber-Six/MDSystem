@@ -67,6 +67,15 @@ for (const scope of ['Medical', 'Dental']) test(`${scope}-only hides non-applica
   await expect(page.getByRole('heading', { name: scope === 'Dental' ? 'Medical History' : 'Dental History', exact: true })).toHaveCount(0);
 });
 
+test('staff review displays a hospitalization reason and discharge date without an admission date', async ({ page }) => {
+  const manifest = fixture();
+  manifest.record.hospitalizationProfile.hospitalizations[0].admissionDate = null;
+  await mount(page, manifest);
+  const entry = page.getByRole('dialog', { name: 'Record Review' }).locator('[data-review-entry="hospitalizationProfile:0"]');
+  await expect(entry).toBeVisible();
+  await expect(entry).toHaveText(/^QA Hospitalization\s*\(Discharged February 7, 2024\)$/);
+});
+
 test('failed staff decision remains visible and does not report approval', async ({ page }) => {
   const manifest = fixture();
   await mount(page, manifest, { apiError: 'QA backend rejected approval' });

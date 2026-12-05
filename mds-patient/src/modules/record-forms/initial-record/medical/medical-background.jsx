@@ -1,4 +1,3 @@
-import { opensRecordSectionsByDefault } from '../../record-form-breakpoint';
 import VisualAcuityFields from '../../visual-acuity-fields';
 import RecordDisclosure from '../../record-disclosure';
 import AllergyOptionGroup from '../../allergy-option-group';
@@ -74,7 +73,15 @@ const MedicalBackgroundForm = ({
   onClearFieldError = () => {},
   onCatalogItemSelected = () => {},
 }) => {
-  const [activeAccordion, setActiveAccordion] = useState(() => opensRecordSectionsByDefault() ? 'immunizations' : null);
+  const [openSections, setOpenSections] = useState({
+    immunizations: false,
+    allergies: true,
+    hospitalizations: true,
+    operations: true,
+    medications: true,
+    lifestyle: true,
+    visual: true,
+  });
 
   // ── Allergen Others ──
   const allergenOthers = useCatalogSearch({
@@ -141,7 +148,7 @@ const MedicalBackgroundForm = ({
   };
 
   const toggleAccordion = (section) => {
-    setActiveAccordion(activeAccordion === section ? null : section);
+    setOpenSections(previous => ({ ...previous, [section]: !previous[section] }));
   };
 
   const CatalogLoader = () => (
@@ -191,7 +198,7 @@ const MedicalBackgroundForm = ({
         <AccordionSection
           id="immunizations"
           title="Immunization & Vaccines"
-          isOpen={activeAccordion === 'immunizations'}
+          isOpen={openSections.immunizations}
           onToggle={toggleAccordion}
           icon={
             <svg className="w-5 h-5 mr-2 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -239,7 +246,7 @@ const MedicalBackgroundForm = ({
         <AccordionSection
           id="allergies"
           title="History of Allergies"
-          isOpen={activeAccordion === 'allergies'}
+          isOpen={openSections.allergies}
           onToggle={toggleAccordion}
           icon={
             <svg className="w-5 h-5 mr-2 text-error-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -471,14 +478,6 @@ const MedicalBackgroundForm = ({
                   )}
                 </div>
               </div>
-              <div className="mt-4">
-                <Input
-                  label="Other allergies or specify details:"
-                  placeholder="Specify additional allergies or details..."
-                  value={data.allergyOther || ''}
-                  onChange={(e) => handleChange('allergyOther', e.target.value)}
-                />
-              </div>
             </div>
           </RecordDisclosure>
         </AccordionSection>
@@ -487,7 +486,7 @@ const MedicalBackgroundForm = ({
         <AccordionSection
           id="hospitalizations"
           title="History of Hospitalizations"
-          isOpen={activeAccordion === 'hospitalizations'}
+          isOpen={openSections.hospitalizations}
           onToggle={toggleAccordion}
           icon={
             <svg className="w-5 h-5 mr-2 text-accent-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -546,10 +545,9 @@ const MedicalBackgroundForm = ({
                         <RecordDisclosure open={data.hospitalizationConditions?.[condition.id]}>
                           <div className="ml-6 grid grid-cols-2 gap-2">
                             <Input
-                              label="Admission Date:" required
+                              label="Admission Date:"
                               type="date"
-                              data-missing-record-detail={data.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
-                                value={data.hospitalizationDates?.[condition.id]?.admissionDate || ''}
+                              value={data.hospitalizationDates?.[condition.id]?.admissionDate || ''}
                               onChange={(e) => onChange({ ...data, hospitalizationDates: { ...data.hospitalizationDates, [condition.id]: { ...data.hospitalizationDates?.[condition.id], admissionDate: e.target.value } } })}
                             />
                             <Input
@@ -577,10 +575,9 @@ const MedicalBackgroundForm = ({
                       <RecordDisclosure open={data.hospitalizationConditions?.[condition.id]}>
                         <div className="ml-6 grid grid-cols-2 gap-2">
                           <Input
-                            label="Admission Date:" required
+                            label="Admission Date:"
                             type="date"
-                            data-missing-record-detail={data.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
-                                value={data.hospitalizationDates?.[condition.id]?.admissionDate || ''}
+                            value={data.hospitalizationDates?.[condition.id]?.admissionDate || ''}
                             onChange={(e) => onChange({ ...data, hospitalizationDates: { ...data.hospitalizationDates, [condition.id]: { ...data.hospitalizationDates?.[condition.id], admissionDate: e.target.value } } })}
                           />
                           <Input
@@ -651,15 +648,6 @@ const MedicalBackgroundForm = ({
                   )}
                 </div>
               </div>
-              <div>
-                <Textarea
-                  label="Additional Notes"
-                  placeholder="Any additional details about the hospitalization..."
-                  value={data.hospitalizationNotes || ''}
-                  onChange={(e) => handleChange('hospitalizationNotes', e.target.value)}
-                  rows={2}
-                />
-              </div>
             </div>
           </RecordDisclosure>
         </AccordionSection>
@@ -668,7 +656,7 @@ const MedicalBackgroundForm = ({
         <AccordionSection
           id="operations"
           title="History of Operation"
-          isOpen={activeAccordion === 'operations'}
+          isOpen={openSections.operations}
           onToggle={toggleAccordion}
           icon={
             <svg className="w-5 h-5 mr-2 text-accent-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -820,15 +808,6 @@ const MedicalBackgroundForm = ({
                   )}
                 </div>
               </div>
-              <div>
-                <Textarea
-                  label="Additional Notes"
-                  placeholder="Any additional details about the operation..."
-                  value={data.operationNotes || ''}
-                  onChange={(e) => handleChange('operationNotes', e.target.value)}
-                  rows={2}
-                />
-              </div>
             </div>
           </RecordDisclosure>
         </AccordionSection>
@@ -837,7 +816,7 @@ const MedicalBackgroundForm = ({
         <AccordionSection
           id="medications"
           title="Medications"
-          isOpen={activeAccordion === 'medications'}
+          isOpen={openSections.medications}
           onToggle={toggleAccordion}
           icon={
             <svg className="w-5 h-5 mr-2 text-accent-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -970,15 +949,6 @@ const MedicalBackgroundForm = ({
                   rows={2}
                 />
               </div>
-              <div>
-                <Textarea
-                  label="Additional notes"
-                  placeholder="Any other medications or details..."
-                  value={data.medicationNotes || ''}
-                  onChange={(e) => handleChange('medicationNotes', e.target.value)}
-                  rows={2}
-                />
-              </div>
             </div>
           </RecordDisclosure>
         </AccordionSection>
@@ -987,7 +957,7 @@ const MedicalBackgroundForm = ({
         <AccordionSection
           id="lifestyle"
           title="Lifestyle"
-          isOpen={activeAccordion === 'lifestyle'}
+          isOpen={openSections.lifestyle}
           onToggle={toggleAccordion}
           icon={
             <svg className="w-5 h-5 mr-2 text-warning-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1136,7 +1106,7 @@ const MedicalBackgroundForm = ({
         <AccordionSection
           id="visual"
           title="Visual Acuity"
-          isOpen={activeAccordion === 'visual'}
+          isOpen={openSections.visual}
           onToggle={toggleAccordion}
           icon={
             <svg className="w-5 h-5 mr-2 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">

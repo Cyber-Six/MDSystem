@@ -4,6 +4,7 @@ import MedicalBackgroundForm from './initial-record/medical/medical-background';
 import MedicalHistoryStep from './update-record/medical-history-step';
 import { fetchAllMedicalCatalogs } from './update-record/medical-history-service';
 import * as service from '@core/services/emr-service';
+import { revealRecordValidationError } from './record-validation-focus';
 
 jest.mock('@core/services/emr-service', () => ({
   searchDomainCatalog: jest.fn(async () => [{ id: '13', name: 'Hepatitis' }]),
@@ -46,7 +47,7 @@ test.each([['initial/revision', Initial], ['update', Update]])('%s: existing all
   await act(async () => root.render(<Component />));
   const allergyButton = [...container.querySelectorAll('button')].find(button => /^(History of Allergies|Allergies)$/.test(button.textContent.trim()));
   expect(allergyButton).toBeTruthy();
-  click(allergyButton);
+  if (allergyButton.getAttribute('aria-expanded') === 'false') click(allergyButton);
   const input = [...container.querySelectorAll('input[type="text"]')].find(input => input.parentElement.textContent.includes('Other Allergens') || input.parentElement.parentElement.textContent.includes('Other Allergens'));
   expect(input).toBeTruthy();
   type(input, 'Bleach');
@@ -74,8 +75,7 @@ test.each([['initial/revision', Initial], ['update', Update]])('%s: existing all
 
 test('hospitalization search: existing result beyond the first 12 can be selected into the main list', async () => {
   await act(async () => root.render(<Initial />));
-  const section = [...container.querySelectorAll('button')].find(button => /Hospitalization/.test(button.textContent));
-  click(section);
+  click([...container.querySelectorAll('input[type="checkbox"]')].find(checkbox => checkbox.parentElement.textContent.trim() === 'Synthetic 0'));
   const input = [...container.querySelectorAll('input[type="text"]')].find(input => input.parentElement.textContent.includes('Other Hospitalizations') || input.parentElement.parentElement.textContent.includes('Other Hospitalizations'));
   expect(input).toBeTruthy();
   type(input, 'Hepatitis');
@@ -85,19 +85,61 @@ test('hospitalization search: existing result beyond the first 12 can be selecte
   click(result);
   const checkbox = [...container.querySelectorAll('label')].find(label => label.textContent.trim() === 'Hepatitis')?.querySelector('input');
   expect(checkbox?.checked).toBe(true);
+  const admissionLabels = [...container.querySelectorAll('label')].filter(label =>
+    label.textContent.includes('Admission Date:') && !label.closest('[inert]'));
+  expect(admissionLabels).toHaveLength(2);
+  for (const label of admissionLabels) {
+    expect(label.textContent).toContain('Optional');
+    expect(label.control.hasAttribute('aria-required')).toBe(false);
+  }
   expect(service.createDomainCatalog).not.toHaveBeenCalled();
 });
 
-test.each([Initial, Update])('starts the medical sections collapsed on a phone and keeps the selected section open', async (Component) => {
+test.each([false, true])('initial form opens all background sections except immunizations (wide viewport: %s)', async (matches) => {
+  const previous = window.matchMedia;
+  window.matchMedia = () => ({ matches });
+  try {
+    await act(async () => root.render(<Initial />));
+    const accordions = [...container.querySelectorAll('[data-record-accordion]')];
+    expect(accordions).toHaveLength(7);
+    for (const button of accordions) {
+      expect(button.getAttribute('aria-expanded')).toBe(String(button.dataset.recordAccordion !== 'immunizations'));
+    }
+    const immunizations = container.querySelector('[data-record-accordion="immunizations"]');
+    const hospitalizations = container.querySelector('[data-record-accordion="hospitalizations"]');
+    const allergies = container.querySelector('[data-record-accordion="allergies"]');
+    click(immunizations);
+    click(hospitalizations);
+    expect(immunizations.getAttribute('aria-expanded')).toBe('true');
+    expect(hospitalizations.getAttribute('aria-expanded')).toBe('false');
+    expect(allergies.getAttribute('aria-expanded')).toBe('true');
+
+    const frames = [];
+    const scheduler = jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+    try {
+      revealRecordValidationError({ current: container }, { message: 'Please answer the hospitalization question.' });
+      while (frames.length) act(() => frames.shift()());
+      expect(hospitalizations.getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement.name).toBe('hasHospitalization');
+      expect(immunizations.getAttribute('aria-expanded')).toBe('true');
+    } finally {
+      scheduler.mockRestore();
+    }
+  } finally {
+    window.matchMedia = previous;
+  }
+});
+
+test('update form starts the medical sections collapsed on a phone and keeps the selected section open', async () => {
   const previous = window.matchMedia;
   window.matchMedia = () => ({ matches: false });
   try {
-    await act(async () => root.render(<Component />));
+    await act(async () => root.render(<Update />));
     const accordions = [...container.querySelectorAll('[data-record-accordion]')];
     expect(accordions.length).toBeGreaterThan(1);
     expect(accordions.every(button => button.getAttribute('aria-expanded') === 'false')).toBe(true);
     click(accordions[0]);
-    await act(async () => root.render(<Component />));
+    await act(async () => root.render(<Update />));
     expect(accordions[0].getAttribute('aria-expanded')).toBe('true');
   } finally {
     window.matchMedia = previous;

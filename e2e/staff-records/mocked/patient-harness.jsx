@@ -6,6 +6,7 @@ import History from '../../../mds-patient/src/modules/record-forms/initial-recor
 import Background from '../../../mds-patient/src/modules/record-forms/initial-record/medical/medical-background.jsx';
 import Dental from '../../../mds-patient/src/modules/record-forms/initial-record/medical/dental-history.jsx';
 import Review from '../../../mds-patient/src/modules/record-forms/initial-record/medical/review-form.jsx';
+import EmployeeReview from '../../../mds-patient/src/modules/record-forms/initial-record/employee/review-form.jsx';
 import UpdatePersonal from '../../../mds-patient/src/modules/record-forms/update-record/personal-info-step.jsx';
 import UpdateMedical from '../../../mds-patient/src/modules/record-forms/update-record/medical-history-step.jsx';
 import UpdateDental from '../../../mds-patient/src/modules/record-forms/update-record/dental-history-step.jsx';
@@ -26,6 +27,7 @@ async function start() {
   if (update) Object.assign(mapped, { firstName: record.personalInfo.first_name, lastName: record.personalInfo.last_name, sex: 'Female', profileType: fixture.role,
     upperTeethPhoto: photo('QA upper.png'), lowerTeethPhoto: photo('QA lower.png') });
   const catalogs = window.patientFixture.catalogs;
+  const InitialReview = fixture.role === 'Employee' ? EmployeeReview : Review;
   function App() {
     const [data, setData] = useState(mapped), [step, setStep] = useState(0);
     window.patientFormData = data;
@@ -43,7 +45,7 @@ async function start() {
         {step === 1 && <History data={data.medicalHistory} onChange={change('medicalHistory')} medicalConditionCatalog={catalogs.medicalConditionCatalog} />}
         {step === 2 && <Background data={data.medicalBackground} onChange={change('medicalBackground')} {...catalogs} />}
         {step === 3 && <Dental data={data.dentalHistory} onChange={change('dentalHistory')} {...catalogs} />}
-        {step === 4 && <Review formData={data} catalogs={catalogs} onEdit={setStep} certification={{ verified: false }} onCertificationChange={() => {}} />}</>}
+        {step === 4 && <InitialReview formData={data} catalogs={catalogs} onEdit={setStep} certification={{ verified: false }} onCertificationChange={() => {}} />}</>}
       </div><button onClick={() => setStep(Math.max(0, step - 1))}>QA previous section</button><button onClick={() => setStep(Math.min(steps.length - 1, step + 1))}>QA next section</button></>;
   }
   createRoot(document.getElementById('root')).render(<App />);

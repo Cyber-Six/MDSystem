@@ -18,6 +18,39 @@ const form = () => ({
   dentalHistory: {},
 });
 
+it.each([createInitialMedicalRecord, createInitialEmployeeRecord])('submits and restores hospitalization reasons with optional dates', async submit => {
+  sendGraphQLRequest.mockImplementation(async document => {
+    if (document.includes('GetCurrentUpdateTicket')) return { getUpdateTicket: { id: '12', status: 'InProgress' } };
+    return {};
+  });
+  const fixture = form();
+  Object.assign(fixture.medicalBackground, {
+    hasHospitalization: 'Yes',
+    hospitalizationConditions: { 21: true, 22: true, 23: true },
+    hospitalizationDates: {
+      22: { dischargeDate: '2026-01-06' },
+      23: { admissionDate: '2025-08-01', dischargeDate: '2025-08-03' },
+    },
+    hospitalizationNotes: 'Preserved from a saved draft',
+  });
+  await expect(submit(fixture)).resolves.toMatchObject({ success: true });
+  const [, { hospInput }] = sendGraphQLRequest.mock.calls.find(([document]) => document.includes('BatchCreateInitialRecords'));
+  expect(hospInput.hospitalizations).toMatchObject([
+    { conditionId: '21', admissionDate: null, dischargeDate: null },
+    { conditionId: '22', admissionDate: null, dischargeDate: '2026-01-06' },
+    { conditionId: '23', admissionDate: '2025-08-01', dischargeDate: '2025-08-03' },
+  ]);
+  expect(mapRevisionDataToFormData({}, { hospitalizationProfile: hospInput }).medicalBackground).toMatchObject({
+    hospitalizationConditions: { 21: true, 22: true, 23: true },
+    hospitalizationDates: {
+      21: { admissionDate: '', dischargeDate: '' },
+      22: { admissionDate: '', dischargeDate: '2026-01-06' },
+      23: { admissionDate: '2025-08-01', dischargeDate: '2025-08-03' },
+    },
+    hospitalizationNotes: 'Preserved from a saved draft',
+  });
+});
+
 it.each([createInitialMedicalRecord, createInitialEmployeeRecord])('stops before tickets, media, or EMR writes when personal setup fails', async submit => {
   const failure = new Error('Failed to create initial personal record. Please try again later.');
   sendGraphQLRequest.mockRejectedValueOnce(failure);
