@@ -55,7 +55,7 @@ const HealthChat = () => {
   const messagesChatGenerationRef = useRef(0);
 
   const messagesEndRef = useRef(null);
-  const previousConversationEndRef = useRef(null);
+  const previousConversationRef = useRef(null);
   const inputRef = useRef(null);
   const hasInitialized = useRef(false);
   const pendingBottomSnapRef = useRef(true);
@@ -64,28 +64,34 @@ const HealthChat = () => {
 
   // Load messages for a ticket (defined early for use in callbacks)
   const loadMessages = useCallback(async (chatId, { snapToBottom = true } = {}) => {
+    const nextChatId = String(chatId);
+    const switchedChat = activeMessagesChatIdRef.current !== nextChatId;
+    const requestSequence = ++messagesRequestSequenceRef.current;
+    if (switchedChat) {
+      messagesChatGenerationRef.current += 1;
+      activeMessagesChatIdRef.current = nextChatId;
+      olderMessagesCursorRef.current = null;
+      setMessages([]);
+      setHasOlderMessages(false);
+      setIsLoadingOlderMessages(false);
+    }
+
     try {
-      if (String(activeMessagesChatIdRef.current) !== String(chatId)) {
-        messagesChatGenerationRef.current += 1;
-        activeMessagesChatIdRef.current = String(chatId);
-        setMessages([]);
-        olderMessagesCursorRef.current = null;
-        setIsLoadingOlderMessages(false);
-      }
-      const requestSequence = ++messagesRequestSequenceRef.current;
-      if (snapToBottom) {
-        pendingBottomSnapRef.current = true;
-      }
       const fetchedMessages = await getTicketMessages(chatId);
-      if (activeMessagesChatIdRef.current !== String(chatId) || requestSequence !== messagesRequestSequenceRef.current) return;
+      if (requestSequence !== messagesRequestSequenceRef.current) return;
+      pendingBottomSnapRef.current = snapToBottom || switchedChat;
+      skipNextAutoScrollRef.current = !pendingBottomSnapRef.current;
       setMessages(previous => {
         const byId = new Map(previous.map(message => [String(message.id), message]));
         for (const message of fetchedMessages || []) byId.set(String(message.id), message);
         return [...byId.values()].sort(compareChatMessages);
       });
-      setHasOlderMessages((fetchedMessages || []).length === 50);
-      if (!olderMessagesCursorRef.current) olderMessagesCursorRef.current = fetchedMessages?.[0]?.cursor || null;
+      if (!olderMessagesCursorRef.current) {
+        olderMessagesCursorRef.current = fetchedMessages?.[0]?.cursor || null;
+        setHasOlderMessages((fetchedMessages || []).length === 50);
+      }
     } catch (err) {
+      if (requestSequence !== messagesRequestSequenceRef.current) return;
       console.error('[HealthChat] Failed to load messages:', err);
       setError('Failed to load messages.');
     }
@@ -231,17 +237,11 @@ const HealthChat = () => {
       skipNextAutoScrollRef.current = false;
       return;
     }
-    const behavior = pendingBottomSnapRef.current ? 'auto' : 'smooth';
+    const previousConversation = previousConversationRef.current;
+    if (previousConversation) previousConversation.scrollTop = previousConversation.scrollHeight;
+    else scrollToBottom(pendingBottomSnapRef.current ? 'auto' : 'smooth');
     pendingBottomSnapRef.current = false;
-    scrollToBottom(behavior);
-  }, [messages, scrollToBottom]);
-
-  // Auto-scroll previous conversation to bottom when displayed
-  useEffect(() => {
-    if (ticket && ['Closed', 'Expired'].includes(ticket.status) && messages.length > 0) {
-      previousConversationEndRef.current?.scrollIntoView({ behavior: 'auto' });
-    }
-  }, [messages, ticket]);
+  }, [messages, scrollToBottom, ticket?.status]);
 
   // Check the current ticket at its deadline and while realtime updates are unavailable.
   useEffect(() => {
@@ -293,15 +293,17 @@ const HealthChat = () => {
 
   const initializeHealthChat = useCallback(async ({ background = false } = {}) => {
     try {
-      if (!background) setIsInitializing(true);
-      setConnectionStatus('checking');
+      if (!background) {
+        setIsInitializing(true);
+        setConnectionStatus('checking');
+      }
       setError(null);
 
       // First, try to get an active ticket
       const activeTicket = await getCurrentActiveTicket();
       if (activeTicket) {
         setTicket(activeTicket);
-        await loadMessages(activeTicket.id);
+        await loadMessages(activeTicket.id, { snapToBottom: !background });
         setConnectionStatus('connected');
         return;
       }
@@ -310,7 +312,7 @@ const HealthChat = () => {
       const mostRecent = await getMostRecentTicket();
       if (mostRecent) {
         setTicket(mostRecent);
-        await loadMessages(mostRecent.id);
+        await loadMessages(mostRecent.id, { snapToBottom: !background });
         setConnectionStatus('connected');
         return;
       }
@@ -599,7 +601,7 @@ const HealthChat = () => {
                   <History aria-hidden="true" className="h-3.5 w-3.5" />
                   Previous conversation
                 </p>
-                <div className="flex max-h-52 flex-col space-y-2 overflow-y-auto rounded-xl bg-neutral-100/70 p-3 dark:bg-neutral-800/60" role="region" aria-label="Previous conversation messages" tabIndex={0}>
+                <div ref={previousConversationRef} className="flex max-h-52 flex-col space-y-2 overflow-y-auto rounded-xl bg-neutral-100/70 p-3 dark:bg-neutral-800/60" role="region" aria-label="Previous conversation messages" tabIndex={0}>
                   {messages.map((msg) => (
                     <div key={msg.id} className="flex flex-col">
                       {msg.promptType === 'system' ? (
@@ -628,7 +630,6 @@ const HealthChat = () => {
                       )}
                     </div>
                   ))}
-                  <div ref={previousConversationEndRef} />
                 </div>
                 <TicketDivider
                   closedAt={ticket.session_end || ticket.archived_at || ticket.expiresAt}
