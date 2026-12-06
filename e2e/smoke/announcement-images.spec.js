@@ -22,8 +22,15 @@ test('announcement rotation keeps poster elements and shares the download with t
       requests.push(url.pathname.split('/').pop());
       return route.fulfill({ contentType: 'image/png', body: poster });
     }
+    if (url.pathname === '/documents/requests') {
+      return route.fulfill({ json: { success: true, documents: [] } });
+    }
     if (request.method() === 'POST') {
-      return route.fulfill({ json: { data: { getCredentialStatus: 'Active', getUpdateTicket: null } } });
+      return route.fulfill({ json: { data: {
+        getCredentialStatus: 'Active',
+        getUpdateTicket: null,
+        getPatientDashboardData: { appointment: null, medicineReqs: [], updateTicket: null, chatData: { chats: [], total: 0 } },
+      } } });
     }
     return url.origin === portal.origin ? route.continue() : route.abort();
   });

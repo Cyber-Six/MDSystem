@@ -253,6 +253,8 @@ const ChatBox = ({
       {/* ── Messages area — ONLY this div scrolls ── */}
       <div
         ref={messagesScrollRef}
+        role="region"
+        aria-label={isFrozen ? 'Previous conversation messages' : 'Chat messages'}
         className="flex-1 min-h-0 overflow-y-auto bg-neutral-100/70 dark:bg-neutral-800"
       >
         <div className="px-3 py-4 sm:px-5 sm:py-5 space-y-1">
