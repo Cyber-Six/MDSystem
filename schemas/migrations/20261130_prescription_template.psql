@@ -52,4 +52,3 @@ WHERE LOWER(dt.template) = LOWER('Prescription')
 
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM "documentTemplate" WHERE LOWER(template) = 'prescription') THEN RAISE EXCEPTION 'Cannot initialize prescription template: no medical personnel exists'; END IF; END $$;
 COMMIT;
-
