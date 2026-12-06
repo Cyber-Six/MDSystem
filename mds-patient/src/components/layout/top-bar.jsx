@@ -29,6 +29,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const [showNotifications, setShowNotifications] = useState(false);
+  const [visibleNotificationCount, setVisibleNotificationCount] = useState(10);
   const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll } = usePatientNotifications();
   const { settings, updateSettings } = useSettings();
   const displayUnreadCount = settings.showBadges ? unreadCount : 0;
@@ -185,7 +186,15 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
                 )}
 
                 {/* List */}
-                <div className="max-h-96 flex-1 overflow-y-auto">
+                <div
+                  className="max-h-96 flex-1 overflow-y-auto"
+                  onScroll={(event) => {
+                    const list = event.currentTarget;
+                    if (list.scrollTop + list.clientHeight >= list.scrollHeight - 48) {
+                      setVisibleNotificationCount((count) => Math.min(count + 10, notifications.length));
+                    }
+                  }}
+                >
                   {notifications.length === 0 ? (
                     <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
                       <span aria-hidden="true" className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-neutral-100 text-neutral-400 dark:bg-neutral-800">
@@ -196,7 +205,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
                     </div>
                   ) : (
                     <div className="space-y-1 p-2">
-                      {notifications.map((notif) => {
+                      {notifications.slice(0, visibleNotificationCount).map((notif) => {
                         const isStaff = notif.type === 'general';
                         const cfg = NOTIF_TYPES[notif.type] || NOTIF_TYPES.general;
                         const TypeIcon = cfg.Icon;
@@ -230,6 +239,9 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
                           </div>
                         );
                       })}
+                      {visibleNotificationCount < notifications.length && (
+                        <p role="status" className="m-0 px-2 py-2 text-center text-xs text-neutral-500 dark:text-neutral-400">Scroll for more</p>
+                      )}
                     </div>
                   )}
                 </div>

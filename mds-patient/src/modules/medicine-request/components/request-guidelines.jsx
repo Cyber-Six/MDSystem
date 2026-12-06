@@ -9,11 +9,8 @@ const guidelines = [
   'Processing time is typically 1-2 business days',
 ];
 
-// Open on desktop, folded on phones (same as the other patient pages)
-const startsOpen = () => typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(min-width: 768px)').matches;
-
 const RequestGuidelines = () => {
-  const [open, setOpen] = useState(startsOpen);
+  const [open, setOpen] = useState(false);
   const panelId = useId();
 
   return (

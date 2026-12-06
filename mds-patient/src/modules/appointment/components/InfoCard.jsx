@@ -9,11 +9,8 @@ const tips = [
   'Bring a valid ID and any relevant medical documents.',
 ];
 
-// Open on desktop, folded on phones (same as "Before you start" on Record Update)
-const startsOpen = () => typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(min-width: 768px)').matches;
-
 const InfoCard = () => {
-  const [open, setOpen] = useState(startsOpen);
+  const [open, setOpen] = useState(false);
   const panelId = useId();
 
   return (

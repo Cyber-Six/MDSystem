@@ -15,7 +15,7 @@ import ReviewStep from './review-step';
 import RecordChoicePage from './record-choice-page';
 import ToothIcon from './tooth-icon';
 import { HeartPulse, Layers } from 'lucide-react';
-import { cancelUpdateTicket, submitUpdateRecord, getUpdateTicketStatus, fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill } from './update-record-service';
+import { cancelUpdateTicket, submitUpdateRecord, getUpdateTicketStatus, getCachedActiveUpdateTickets, fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill } from './update-record-service';
 import { axiosRequest } from '../../../packages-core-adapter';
 import { sendGraphQLRequest } from '../../../utils/graphql-client';
 import { usePatientNotifications } from '../../notification/notification-context';
@@ -45,6 +45,7 @@ const RecordUpdateForm = ({
   const isCurrentPatientSession = useCallback(() =>
     localStorage.getItem('patient_refreshToken')?.split(':')[0] === patientSessionId.current, []);
   const draftFlowBase = forceRecordType ? `record-update-${forceRecordType}` : 'record-update';
+  const cachedActiveTickets = getCachedActiveUpdateTickets();
   const [draftFlow, setDraftFlow] = useState(draftFlowBase);
   const [cachedDraft] = useState(() => readRecordFormDraft(draftFlow));
   const restoredRecordDraft = cachedDraft?.data?.formData && typeof cachedDraft.data.formData === 'object' && !Array.isArray(cachedDraft.data.formData) ? cachedDraft.data.formData : {};
@@ -75,11 +76,11 @@ const RecordUpdateForm = ({
 
   // Revision tracking
   const [revisionStatus, setRevisionStatus] = useState(null); // { id, status, notes }
-  const [activeTickets, setActiveTickets] = useState([]);
+  const [activeTickets, setActiveTickets] = useState(() => cachedActiveTickets || []);
   const activeTicket = activeTickets.find(ticket => ticket.status === 'Revision') ?? activeTickets[0] ?? null;
   const selectedRecordTypeRef = useRef(effectiveRecordType);
   selectedRecordTypeRef.current = effectiveRecordType;
-  const [ticketStatusLoading, setTicketStatusLoading] = useState(true);
+  const [ticketStatusLoading, setTicketStatusLoading] = useState(() => !cachedActiveTickets);
   const [ticketStatusError, setTicketStatusError] = useState(false);
   const [revisionPrefillData, setRevisionPrefillData] = useState(null); // Pre-fetched form data for revision
   const [isLoadingRevisionPrefill, setIsLoadingRevisionPrefill] = useState(false);
@@ -219,7 +220,7 @@ const RecordUpdateForm = ({
   useEffect(() => {
     if (initialTicketSyncStarted.current) return;
     initialTicketSyncStarted.current = true;
-    syncRevisionStatus();
+    syncRevisionStatus({ background: Boolean(getCachedActiveUpdateTickets()) });
   }, [syncRevisionStatus]);
 
   useEffect(() => {
