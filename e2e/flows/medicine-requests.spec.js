@@ -57,7 +57,18 @@ test('patient replaces a pending request, staff dispenses its replacement, and s
       await staffRequest.getByRole('button', { name: 'Approve', exact: true }).click();
       const approval = staff.getByRole('heading', { name: 'Approve Request' }).locator('xpath=../..');
       await approval.getByRole('spinbutton').fill('2');
-      await approval.getByRole('button', { name: 'Approve', exact: true }).click();
+      const [approvalResponse] = await Promise.all([
+        staff.waitForResponse(response => {
+          const request = response.request();
+          return request.method() === 'POST'
+            && new URL(response.url()).pathname === '/medical-inventory/medicine-request/medical'
+            && /\bmutation SetStatusMedicineRequest\b/.test(request.postDataJSON()?.query ?? '');
+        }, { timeout: 15_000 }),
+        approval.getByRole('button', { name: 'Approve', exact: true }).click(),
+      ]);
+      expect(approvalResponse.status(), 'Staff approval HTTP status').toBe(200);
+      const approvalResult = await approvalResponse.json();
+      expect(approvalResult.data?.setStatusMedicineRequest?.status, 'Staff approval result').toBe('Approved');
       await expect(staffRequest.getByText('Approved', { exact: true })).toBeVisible();
       await staffRequest.getByRole('button', { name: 'Dispense', exact: true }).click();
       await expect(staff.getByRole('heading', { name: 'Dispense Medicine' })).toBeVisible();
