@@ -76,7 +76,7 @@ const Mutation = {
 
   cancelUpdateTicket: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
-    const canCancelRevision = record?.status === "Revision" && args.ticketId != null &&
+    const canCancelRevision = ["Revision", "RevisionSubmitted"].includes(record?.status) && args.ticketId != null &&
       ["Medical", "Dental", "Both"].includes(record.scope) && await db.isUserValidated(user.id);
     if (!canCancelRevision && !["InProgress", "Pending"].includes(record?.status)) {
       throwGraphQLError(res)

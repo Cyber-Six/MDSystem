@@ -158,6 +158,23 @@ describe('approved patient opening an update', () => {
     expect(readRecordFormDraft('record-update-revision-42')).not.toBeNull();
   });
 
+  it.each(['Dental', 'Medical', 'Both'].flatMap(scope => ['Pending', 'RevisionSubmitted'].map(status => [scope, status])))('cancels a %s update in %s after confirmation', async (scope, status) => {
+    const ticket = { id: '42', status, scope };
+    getUpdateTicketStatus.mockResolvedValue([ticket]);
+    cancelUpdateTicket.mockImplementation(async () => {
+      getUpdateTicketStatus.mockResolvedValue([]);
+      return 'Cancelled';
+    });
+    await act(async () => root.render(<RecordUpdateForm />));
+    await act(async () => container.querySelector(`[aria-label="Cancel request for ${scope} record"]`).click());
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog.textContent).toContain('withdraw your');
+    await act(async () => [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Cancel request').click());
+    expect(cancelUpdateTicket).toHaveBeenCalledWith('42');
+    expect(container.textContent).toContain('update request cancelled');
+    expect([...container.querySelectorAll('button')].some(button => button.textContent.includes(`${scope === 'Both' ? 'Both' : scope} Update`))).toBe(true);
+  });
+
   it('allows a new choice after the previous ticket is approved', async () => {
     getUpdateTicketStatus.mockResolvedValue({ id: '41', status: 'Approved', scope: 'Medical' });
     await act(async () => root.render(<RecordUpdateForm />));

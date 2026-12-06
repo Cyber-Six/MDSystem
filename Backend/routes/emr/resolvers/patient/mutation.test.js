@@ -96,19 +96,19 @@ test('cancels drafts silently and notifies staff only for submitted requests', a
   expect(emitToRole).toHaveBeenCalledWith('QuezonCity::staff', 'updateTicket', expect.objectContaining({ ticketId: 41, status: 'Cancelled' }));
 });
 
-test.each(['Dental', 'Medical', 'Both'])('cancels only the selected %s revision and notifies staff', async scope => {
-  Query.getUpdateTicket = jest.fn().mockResolvedValue({ id: 42, scope, status: 'Revision' });
+test.each(['Dental', 'Medical', 'Both'].flatMap(scope => ['Revision', 'RevisionSubmitted'].map(status => [scope, status])))('cancels only the selected %s request in %s and notifies staff', async (scope, status) => {
+  Query.getUpdateTicket = jest.fn().mockResolvedValue({ id: 42, scope, status });
   db.isUserValidated.mockResolvedValue(true);
   db.getUserBranch.mockResolvedValue('Manila');
 
   await expect(Mutation.cancelUpdateTicket(null, { ticketId: '42' }, context)).resolves.toBe('Cancelled');
   expect(Query.getUpdateTicket).toHaveBeenCalledWith(null, { ticketId: '42', requireUnambiguous: true }, context);
-  expect(db.query).toHaveBeenCalledWith(expect.stringContaining('AND "patientId" = $4'), ['Cancelled', 42, 'Revision', 6]);
+  expect(db.query).toHaveBeenCalledWith(expect.stringContaining('AND "patientId" = $4'), ['Cancelled', 42, status, 6]);
   expect(emitToRole).toHaveBeenCalledWith('Manila::staff', 'updateTicket', { ticketId: 42, patientId: 6, scope, status: 'Cancelled' });
 });
 
 test.each([
-  ['Revision', undefined, true], ['Revision', '42', false], ['RevisionSubmitted', '42', true], ['Approved', '42', true],
+  ['Revision', undefined, true], ['Revision', '42', false], ['RevisionSubmitted', '42', false], ['Approved', '42', true],
 ])('blocks cancellation of %s with ticket %s and validation %s', async (status, ticketId, validated) => {
   Query.getUpdateTicket = jest.fn().mockResolvedValue({ id: 42, scope: 'Both', status });
   db.isUserValidated.mockResolvedValue(validated);

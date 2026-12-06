@@ -81,7 +81,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
   // Responsive: yellow in light mode, black in dark mode, on mobile
   return (
     <header
-      className={`relative z-30 h-[56px] shrink-0 transition-colors border-b
+      className={`relative z-[35] h-[56px] shrink-0 transition-colors border-b
         md:bg-white md:dark:bg-neutral-900 md:border-gray-200 md:dark:border-neutral-700
         bg-primary-500 dark:bg-neutral-900 border-primary-600 dark:border-neutral-800
       `}

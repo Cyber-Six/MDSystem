@@ -831,9 +831,11 @@ const RecordUpdateForm = ({
     const { id, scope } = revisionToCancel;
     setIsCancellingRevision(true);
     setCancellationError(false);
+    setCancelledScope(null);
     try {
       if (await cancelUpdateTicket(id) !== 'Cancelled') throw new Error('Cancellation was not confirmed.');
       if (!isCurrentPatientSession()) return;
+      statusRequestRef.current += 1;
 
       const cancelledFlow = `${draftFlowBase}-revision-${id}`;
       clearRecordFormDraft(cancelledFlow);
@@ -866,7 +868,7 @@ const RecordUpdateForm = ({
       }}>
       <Modal isOpen={Boolean(revisionToCancel)} title="Cancel update request?" size="sm" onClose={closeCancellation} showCloseButton={false}>
         <p className="mt-0 text-sm text-neutral-700 dark:text-neutral-200">
-          This will withdraw your {revisionToCancel?.scope === 'Both' ? 'medical and dental' : revisionToCancel?.scope?.toLowerCase()} update request and discard its revision draft.
+          This will withdraw your {revisionToCancel?.scope === 'Both' ? 'medical and dental' : revisionToCancel?.scope?.toLowerCase()} update request{revisionToCancel?.status === 'Revision' ? ' and discard its revision draft' : ''}.
         </p>
         {cancellationError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">We could not confirm the cancellation. Check the request status and try again.</p>}
         <div className="mt-4 flex flex-wrap justify-end gap-2">
@@ -980,7 +982,11 @@ const RecordUpdateForm = ({
           statusError={ticketStatusError}
           onRetryStatus={syncRevisionStatus}
           onStartRevision={handleStartRevision}
-          onCancelRevision={setRevisionToCancel}
+          onCancelRevision={ticket => {
+            setCancelledScope(null);
+            setCancellationError(false);
+            setRevisionToCancel(ticket);
+          }}
           cancelledScope={cancelledScope}
           revisionLoading={isLoadingRevisionPrefill}
         />
@@ -1021,7 +1027,7 @@ const RecordUpdateForm = ({
               </div>
               <ProgressStepper currentStep={safeCurrentStep} steps={steps} scrollContainerRef={formRef} compact />
               {revisionStatus?.status === 'Revision' && revisionStatus?.notes && (
-                <div className="mx-4 mb-3 flex items-start gap-3 rounded-xl bg-white/80 px-3 py-2 sm:mx-5">
+                <div className="mx-4 mb-3 flex items-start gap-3 rounded-xl border border-solid border-primary-200 bg-primary-50 px-3 py-2 text-neutral-900 dark:border-primary-700 dark:bg-neutral-800 dark:text-neutral-100 sm:mx-5">
                   <svg className="mt-0.5 h-4 w-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
                   </svg>

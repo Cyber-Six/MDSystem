@@ -84,14 +84,14 @@ function TicketStatus({ ticket, revisionLoading, onStartRevision, onCancelRevisi
         <p className="m-0 text-sm font-bold text-neutral-900 dark:text-white">{status?.title || 'Update status'} · {ticket.scope || 'Record'} record</p>
         <p className="m-0 text-xs text-neutral-600 dark:text-neutral-300">{status?.message || 'Please check your update status again before starting another request.'}</p>
       </div>
-      {ticket.status === 'Revision' && (
+      {['Pending', 'Revision', 'RevisionSubmitted'].includes(ticket.status) && (
         <div className="flex w-full flex-wrap justify-end gap-2 sm:ml-auto sm:w-auto">
           <button type="button" onClick={() => onCancelRevision(ticket)} aria-label={`Cancel request for ${ticket.scope} record`} className="cursor-pointer rounded-full px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-950/40">
             Cancel request
           </button>
-          <button type="button" onClick={() => onStartRevision(ticket)} disabled={revisionLoading} aria-busy={revisionLoading} className={btnPrimary}>
+          {ticket.status === 'Revision' && <button type="button" onClick={() => onStartRevision(ticket)} disabled={revisionLoading} aria-busy={revisionLoading} className={btnPrimary}>
             {revisionLoading ? 'Preparing Revision…' : revisionLabels[ticket.scope] || revisionLabels.Both}
-          </button>
+          </button>}
         </div>
       )}
     </div>
