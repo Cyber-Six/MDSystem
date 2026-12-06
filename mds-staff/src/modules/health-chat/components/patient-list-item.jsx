@@ -1,4 +1,5 @@
 import React from 'react';
+import { Lock } from 'lucide-react';
 import TicketStatusBadge from './ticket-status-badge';
 import { formatPatientName, getPatientInitials, formatRelativeTime } from '../health-chat-service';
 
@@ -12,6 +13,9 @@ const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, hideStatus 
   const initials = getPatientInitials(patient);
   const hasUnread = ticket.unreadCount > 0;
   const patientType = patient?.profileType || null;
+  const isLocked = ticket.canOpenChat === false;
+  const handlerName = [ticket.medical?.firstName, ticket.medical?.lastName].filter(Boolean).join(' ');
+  const handlerLabel = handlerName ? `Handled by ${handlerName}` : ticket.medicalId ? 'Handled by staff' : 'Unassigned';
 
   // If expiresAt has passed but DB status hasn't been flipped yet, treat as Expired
   const effectiveStatus =
@@ -50,10 +54,14 @@ const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, hideStatus 
   };
 
   return (
-    <div
-      onClick={onClick}
+    <button
+      type="button"
+      onClick={isLocked ? undefined : onClick}
+      aria-disabled={isLocked}
+      title={isLocked ? `${handlerLabel}. Chat access is restricted.` : undefined}
       className={`
-        flex items-center gap-2.5 px-3 py-2.5 cursor-pointer
+        flex w-full items-center gap-2.5 px-3 py-2.5 text-left
+        ${isLocked ? 'cursor-default' : 'cursor-pointer'}
         transition-all duration-200 ease-in-out
         border-l-[3px] border-b
         ${isSelected
@@ -117,15 +125,16 @@ const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, hideStatus 
               ? 'font-semibold text-secondary-800 dark:text-neutral-200'
               : 'text-neutral-400 dark:text-neutral-500'
           }`}>
-            {getLastMessagePreview()}
+            {isLocked ? handlerLabel : getLastMessagePreview()}
           </p>
           <div className="flex items-center gap-1.5 flex-shrink-0">
-            {hasUnread && !isSelected && (
+            {isLocked && <Lock className="h-3 w-3 text-neutral-500 dark:text-neutral-400" aria-label="Restricted chat" />}
+            {!isLocked && hasUnread && !isSelected && (
               <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold bg-primary-500 text-secondary-900">
                 {ticket.unreadCount > 99 ? '99+' : ticket.unreadCount}
               </span>
             )}
-            {needsReply && !hasUnread && !isSelected && !['Closed', 'Expired'].includes(effectiveStatus) && (
+            {!isLocked && needsReply && !hasUnread && !isSelected && !['Closed', 'Expired'].includes(effectiveStatus) && (
               <span className="text-[12px] text-neutral-400 dark:text-neutral-500 italic">
                 respond?
               </span>
@@ -133,8 +142,11 @@ const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, hideStatus 
             {!hideStatus && <TicketStatusBadge status={effectiveStatus} />}
           </div>
         </div>
+        {!isLocked && ticket.medicalId && (
+          <span className="truncate text-[11px] text-neutral-600 dark:text-neutral-400" title={handlerLabel}>{handlerLabel}</span>
+        )}
       </div>
-    </div>
+    </button>
   );
 };
 

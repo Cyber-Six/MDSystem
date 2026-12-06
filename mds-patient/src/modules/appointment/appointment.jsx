@@ -283,7 +283,7 @@ const PatientAppointment = () => {
   const handleSubmit = async () => {
     const normalizedPurpose = (purpose || '').trim();
 
-    if (!normalizedPurpose) {
+    if (selectedScheduler?.purposeRequired && !normalizedPurpose) {
       setShowPurposeRequiredError(true);
       setError('Purpose / reason for visit is required for this appointment type.');
       return;
@@ -302,7 +302,8 @@ const PatientAppointment = () => {
         selectedDate,
         selectedSession,
         reqPayload,
-        normalizedPurpose
+        selectedScheduler?.purposeRequired ? normalizedPurpose : '',
+        selectedScheduler?.purposeRequired
       );
       setSuccessMessage('Your appointment has been submitted successfully!');
       await loadStatus();

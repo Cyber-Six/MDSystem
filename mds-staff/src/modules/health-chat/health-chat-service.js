@@ -599,6 +599,7 @@ export const getPatientConversations = async (statuses = null, offset = 0, limit
       getPatientConversations(location: $location, statuses: $statuses, searchTerm: $searchTerm, offset: $offset, limit: $limit) {
         conversations {
           patientId
+          canOpenChat
           patient {
             id
             firstName

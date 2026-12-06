@@ -410,7 +410,7 @@ function getDefaults(scheduler) {
     notes: scheduler?.notes || '',
     isActive: scheduler?.isActive ?? true,
     whitelistOnly: scheduler?.whitelistOnly ?? false,
-    purposeRequired: true,
+    purposeRequired: scheduler?.purposeRequired ?? true,
   };
 }
 

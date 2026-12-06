@@ -618,14 +618,6 @@ const Mutation = {
         throwGraphQLError(res).message("Scheduler not found or not allowed.").status(404).throw();
       }
 
-      const purposeRequired = allowedScheduler[0]?.purposeRequired === true;
-      if (purposeRequired && !normalizedPurpose) {
-        throwGraphQLError(res)
-          .message("Purpose / reason for visit is required for this appointment type")
-          .status(400)
-          .throw();
-      }
-
       // Validate scheduler/date
       const isValidDate = await validateSchedulerDate(schedulerId, date);
       if (!isValidDate) {
@@ -666,12 +658,15 @@ const Mutation = {
 
       // Share the scheduler lock with cancellation and deletion, even for existing date rows.
       const bookable = await client.query(
-        `SELECT id FROM "slotScheduler"
+        `SELECT id, "purposeRequired" FROM "slotScheduler"
          WHERE id = $1 AND "isActive" = true AND "deletedAt" IS NULL FOR SHARE;`,
         [schedulerId]
       );
       if (!bookable.rowCount) {
         throwGraphQLError(res).message("This scheduler is no longer accepting appointments.").status(409).throw();
+      }
+      if (bookable.rows[0].purposeRequired && !normalizedPurpose) {
+        throwGraphQLError(res).message("Purpose / reason for visit is required for this appointment type.").status(400).throw();
       }
 
       // Get or create schedule within transaction with lock

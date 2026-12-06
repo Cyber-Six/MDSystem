@@ -444,7 +444,7 @@ export const AppointmentScreen: React.FC = () => {
         selectedDate,
         selectedSession,
         reqs,
-        normalizedPurpose,
+        purposeRequired ? normalizedPurpose : '',
         purposeRequired
       );
       setSuccessMessage('Your appointment has been submitted successfully!');
@@ -1307,7 +1307,7 @@ export const AppointmentScreen: React.FC = () => {
                   )}
                 </View>
 
-                <View style={[styles.purposeSection, { borderTopColor: isDark ? colors.neutral[700] : colors.neutral[200] }]}>
+                {purposeRequired && <View style={[styles.purposeSection, { borderTopColor: isDark ? colors.neutral[700] : colors.neutral[200] }]}>
                   <Text style={[styles.purposeLabel, { color: isDark ? colors.neutral[300] : colors.neutral[700] }]}>
                     Purpose / Reason for Visit
                     {purposeRequired ? ' *' : ''}
@@ -1342,7 +1342,7 @@ export const AppointmentScreen: React.FC = () => {
                       },
                     ]}
                   />
-                </View>
+                </View>}
 
                 <View style={styles.navRow}>
                   <TouchableOpacity

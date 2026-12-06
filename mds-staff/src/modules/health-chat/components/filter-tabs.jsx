@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useHealthChat } from '../context/health-chat-store';
 
-const DEFAULT_FILTER = 'active,pending';
+const DEFAULT_FILTER = 'active,archive,pending';
 
 const OPTIONS = [
   { value: 'active,pending', label: 'Open', hint: 'Active and pending' },

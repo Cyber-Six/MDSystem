@@ -121,9 +121,9 @@ export function HealthChatProvider({ children }) {
   const [selectedFilters, setSelectedFilters] = useState(() => {
     try {
       const saved = localStorage.getItem('health-chat-selected-filters');
-      return saved ? JSON.parse(saved) : ['active', 'pending'];
+      return saved ? JSON.parse(saved) : ['active', 'pending', 'archive'];
     } catch {
-      return ['active', 'pending'];
+      return ['active', 'pending', 'archive'];
     }
   });
 
@@ -209,6 +209,7 @@ export function HealthChatProvider({ children }) {
       return {
         id: conv.patientId,
         patientId: conv.patientId,
+        canOpenChat: conv.canOpenChat,
         patient: conv.patient,
         purpose: conv.latestTicket?.purpose,
         status: conv.latestTicket?.status,
@@ -429,7 +430,7 @@ export function HealthChatProvider({ children }) {
         String(t.patientId) === String(selectedPatientId) ||
         String(t.id) === String(selectedPatientId)
       );
-      if (updatedTicket) {
+      if (updatedTicket && updatedTicket.canOpenChat !== false) {
         setSelectedTicket(updatedTicket);
 
         // Also update activeTicketId
@@ -455,13 +456,14 @@ export function HealthChatProvider({ children }) {
         setSelectedConversation(null);
         setActiveTicketId(null);
         setMessages([]);
+        setMessagesLoading(false);
       }
     }
     if (selectedPatientId && conversations.length > 0) {
       const updatedConv = conversations.find(c =>
         String(c.patientId) === String(selectedPatientId)
       );
-      if (updatedConv) {
+      if (updatedConv && updatedConv.canOpenChat !== false) {
         setSelectedConversation(updatedConv);
       }
     }
@@ -544,6 +546,7 @@ export function HealthChatProvider({ children }) {
 
     const patientId = item?.patientId || idOrPatientId;
 
+    if (item?.canOpenChat === false) return;
     if (patientId === selectedPatientId) return;
 
     // When leaving the current chat, update read timestamp so messages seen are marked as read

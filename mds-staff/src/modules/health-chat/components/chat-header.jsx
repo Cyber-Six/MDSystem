@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Check, Clock, User, AlertCircle, ArrowRightLeft, ChevronLeft } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Check, Clock, User, AlertCircle, ArrowRightLeft, ChevronLeft, RefreshCw } from 'lucide-react';
 import { useHealthChat } from '../context/health-chat-store';
 import { useStaffProfile } from '../../../hooks/use-staff-profile';
 import { formatPatientName, getPatientInitials } from '../health-chat-service';
@@ -8,9 +8,14 @@ import TicketStatusBadge from './ticket-status-badge';
 import ConfirmModal from './confirm-modal';
 import TransferModal from './transfer-modal';
 
-export const ChatHeader = ({ onBack }) => {
-  const { selectedTicket, activeTicketId, approveTicket, rejectTicket, closeTicket, transferTicket } = useHealthChat();
+export const ChatHeader = ({ onBack, connectionStatus }) => {
+  const { selectedTicket, activeTicketId, approveTicket, rejectTicket, closeTicket, transferTicket, refreshMessages } = useHealthChat();
   const { profile } = useStaffProfile();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const [actionLoading, setActionLoading] = useState(null);
   const [showPatientInfo, setShowPatientInfo] = useState(false);
@@ -24,6 +29,9 @@ export const ChatHeader = ({ onBack }) => {
   const isPending  = selectedTicket.status === 'Open';
   const isActive   = selectedTicket.status === 'Ongoing';
   const isArchived = ['Closed', 'Expired'].includes(selectedTicket.status);
+  const remaining = Date.parse(selectedTicket.expiresAt) - now;
+  const minutes = Math.max(0, Math.ceil(remaining / 60000));
+  const countdown = Number.isFinite(remaining) ? [Math.floor(minutes / 1440), Math.floor((minutes % 1440) / 60), minutes % 60].map(part => String(part).padStart(2, '0')).join(':') : null;
 
   const getIdLabel = () => {
     if (!patient?.branch) return 'ID';
@@ -83,7 +91,7 @@ export const ChatHeader = ({ onBack }) => {
       )}
 
       {/* Main header bar */}
-      <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 flex-shrink-0 bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-700">
+      <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 flex-shrink-0 bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-700">
         {/* Left — patient identity block */}
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -95,8 +103,9 @@ export const ChatHeader = ({ onBack }) => {
             <ChevronLeft className="w-5 h-5" aria-hidden="true" />
           </button>
           {/* Initials avatar — centered against the two-line text block */}
-          <div className="flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold self-center bg-primary-500 text-secondary-900">
+          <div className="relative flex-shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-xs font-bold self-center bg-primary-500 text-secondary-900">
             {getPatientInitials(patient)}
+            <span aria-hidden="true" className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-neutral-900 ${isActive && connectionStatus === 'Connected' ? 'bg-green-500' : 'bg-neutral-400'}`} />
           </div>
 
           {/* Name + meta — two-line block */}
@@ -111,11 +120,11 @@ export const ChatHeader = ({ onBack }) => {
 
               <button
                 onClick={() => setShowPatientInfo(true)}
-                className="flex items-center gap-0.5 text-[10px] rounded px-1.5 py-0.5 leading-none transition-colors
-                           text-neutral-400 dark:text-neutral-500 border border-neutral-200 dark:border-neutral-700
+                className="flex items-center gap-1 text-[11px] rounded-md px-1.5 py-1 leading-none transition-colors
+                           text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700
                            hover:text-neutral-600 dark:hover:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800"
               >
-                <User className="w-3 h-3" />
+                <User className="w-3.5 h-3.5" />
                 Info
               </button>
             </div>
@@ -126,6 +135,7 @@ export const ChatHeader = ({ onBack }) => {
                 {getIdLabel()}: {patient.identifier}
               </span>
             )}
+            {isActive && <span className="text-[10px] leading-tight text-neutral-600 dark:text-neutral-400"><span className="font-semibold text-green-700 dark:text-green-400">Chat open</span> · {connectionStatus}{countdown && <> · <span role="timer" aria-label={`Inactivity time remaining ${countdown}, days hours minutes`}>{countdown}</span></>}</span>}
           </div>
         </div>
 
@@ -160,10 +170,11 @@ export const ChatHeader = ({ onBack }) => {
 
           {isActive && (
             <>
+              <button type="button" onClick={refreshMessages} aria-label="Refresh messages" title="Refresh messages" className="grid h-8 w-8 place-items-center rounded-full bg-neutral-100 text-neutral-500 hover:text-neutral-700 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200"><RefreshCw className="w-4 h-4" /></button>
               <button
                 onClick={() => setShowTransferModal(true)}
                 disabled={!!actionLoading}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium
                            transition-all duration-150 disabled:opacity-50
                            text-neutral-500 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-700
                            hover:text-primary-600 dark:hover:text-primary-400 hover:border-primary-200 dark:hover:border-primary-800 hover:bg-primary-50 dark:hover:bg-primary-900/20"

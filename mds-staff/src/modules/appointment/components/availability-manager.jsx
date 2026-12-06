@@ -130,6 +130,8 @@ const AvailabilityManager = () => {
   const [monthAvailability, setMonthAvailability] = useState({});
   const [currentMonthRange, setCurrentMonthRange] = useState(null); // { startDate, endDate }
   const [requiredDocsEnabled, setRequiredDocsEnabled] = useState(false);
+  const [requiredDocsSavedEnabled, setRequiredDocsSavedEnabled] = useState(false);
+  const [requirementsNotice, setRequirementsNotice] = useState('');
 
   // Derive slot defaults from the active scheduler (or editForm for immediate reflection)
   const slotDefaults = editForm
@@ -541,6 +543,30 @@ const AvailabilityManager = () => {
     setError('');
     try {
       if (editForm.id) {
+        // Turning off required documents deactivates every requirement when
+        // the user saves. Keep patient submissions attached to their records.
+        if (!requiredDocsEnabled && requiredDocsSavedEnabled) {
+          const pageSize = 50;
+          let offset = 0;
+          let allRequirements = [];
+          while (true) {
+            const page = await listAllRequirements(editForm.id, offset, pageSize);
+            const entries = page || [];
+            allRequirements = allRequirements.concat(entries);
+            if (entries.length < pageSize) break;
+            offset += pageSize;
+          }
+
+          for (const requirement of allRequirements) {
+            if (requirement.isActive) {
+              await updateRequirement(editForm.id, {
+                label: requirement.label,
+                isActive: false,
+              });
+            }
+          }
+        }
+
         // Update existing
         const updated = await updateScheduler(editForm.id, {
           label: editForm.label,
@@ -552,9 +578,10 @@ const AvailabilityManager = () => {
           notes: editForm.notes || null,
           isActive: editForm.isActive,
           whitelistOnly: editForm.whitelistOnly,
-          purposeRequired: true,
+          purposeRequired: editForm.purposeRequired ?? false,
         });
         await loadSchedulers(updated?.id ?? editForm.id);
+        await loadRequirements(updated?.id ?? editForm.id);
       } else {
         // Create new
         const created = await createScheduler({
@@ -566,22 +593,22 @@ const AvailabilityManager = () => {
           afternoonAllowed: editForm.afternoonAllowed,
           notes: editForm.notes || null,
           whitelistOnly: editForm.whitelistOnly ?? false,
-          purposeRequired: true,
+          purposeRequired: editForm.purposeRequired ?? false,
           slotIncludedDates: [],
           slotExcludedDates: [],
           whiteLists: [],
         });
 
         // After scheduler created, add any pending requirements
-        if (created?.id && pendingRequirements.length > 0) {
+        if (created?.id && requiredDocsEnabled && pendingRequirements.length > 0) {
           for (const req of pendingRequirements) {
             await updateRequirement(created.id, {
               label: req.label,
               isActive: req.isActive
             });
           }
-          setPendingRequirements([]);
         }
+        setPendingRequirements([]);
 
         // After scheduler created, add any pending custom dates
         if (created?.id && customDates.length > 0) {
@@ -595,6 +622,7 @@ const AvailabilityManager = () => {
         }
 
         await loadSchedulers(created?.id);
+        if (created?.id) await loadRequirements(created.id);
         setIsCreatingNew(false);
       }
     } catch (err) {
@@ -668,6 +696,8 @@ const AvailabilityManager = () => {
   };
 
   const handleCancelEdit = () => {
+    setRequiredDocsEnabled(requiredDocsSavedEnabled);
+    setRequirementsNotice('');
     if (isCreatingNew) {
       setIsCreatingNew(false);
       setPendingRequirements([]);
@@ -705,18 +735,31 @@ const AvailabilityManager = () => {
 
   // Load requirements for a scheduler
   const loadRequirements = useCallback(async (schedulerId) => {
+    setRequirementsNotice('');
     if (!schedulerId) {
       setRequirements([]);
       setRequiredDocsEnabled(false);
+      setRequiredDocsSavedEnabled(false);
       return;
     }
     try {
-      const reqs = await listAllRequirements(schedulerId, 0, 50);
-      const entries = reqs || [];
-      setRequirements(entries);
-      setRequiredDocsEnabled(entries.length > 0);
+      const pageSize = 50;
+      let offset = 0;
+      let entries = [];
+      while (true) {
+        const page = await listAllRequirements(schedulerId, offset, pageSize);
+        const currentPage = page || [];
+        entries = entries.concat(currentPage);
+        if (currentPage.length < pageSize) break;
+        offset += pageSize;
+      }
+      const activeEntries = entries.filter((entry) => entry.isActive);
+      setRequirements(activeEntries);
+      setRequiredDocsEnabled(activeEntries.length > 0);
+      setRequiredDocsSavedEnabled(activeEntries.length > 0);
     } catch (err) {
       console.error('Failed to load requirements:', err);
+      setRequirementsNotice('Could not load document requirements. Refresh and try again.');
     }
   }, []);
 
@@ -779,7 +822,10 @@ const AvailabilityManager = () => {
   }
 
   // Check if form has unsaved changes
-  const hasChanges = editForm && activeScheduler && JSON.stringify(editForm) !== JSON.stringify(activeScheduler);
+  const requiredDocsChanged = requiredDocsEnabled !== requiredDocsSavedEnabled;
+  const hasChanges = editForm && activeScheduler && (
+    JSON.stringify(editForm) !== JSON.stringify(activeScheduler) || requiredDocsChanged
+  );
   const showPanelTabs = !isCreatingNew && Boolean(activeScheduler?.id);
   const activePanelTab = showPanelTabs ? panelTab : 'settings';
 
@@ -1220,11 +1266,25 @@ const AvailabilityManager = () => {
                             onChange: (checked) => setEditForm({ ...editForm, whitelistOnly: checked }),
                           },
                           {
+                            id: 'scheduler-purpose',
+                            title: 'Require reason for visit',
+                            hint: 'Patients must provide a reason when booking',
+                            checked: editForm.purposeRequired ?? false,
+                            onChange: (checked) => setEditForm({ ...editForm, purposeRequired: checked }),
+                          },
+                          {
                             id: 'scheduler-required-docs',
                             title: 'Required documents',
-                            hint: 'Patients must upload documents before booking',
+                            hint: requirementsNotice || (requiredDocsEnabled
+                              ? 'Patients must upload documents before booking'
+                              : requiredDocsSavedEnabled
+                                ? 'Listed requirements will be removed when you save changes'
+                                : 'Patients must upload documents before booking'),
                             checked: requiredDocsEnabled,
-                            onChange: (checked) => setRequiredDocsEnabled(checked),
+                            onChange: (checked) => {
+                              setRequirementsNotice('');
+                              setRequiredDocsEnabled(checked);
+                            },
                           },
                         ].map((row) => (
                           <label key={row.id} htmlFor={row.id} className="flex cursor-pointer items-center justify-between gap-3 px-2.5 py-2">

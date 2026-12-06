@@ -201,9 +201,9 @@ export const getMonthAvailability = async (schedulerId, startDate, endDate) => {
  * @param {string} purpose - Required reason for the visit
  * @returns {Promise<object>} patientSlot
  */
-export const submitAppointment = async (schedulerId, date, session, requirements = [], purpose) => {
+export const submitAppointment = async (schedulerId, date, session, requirements = [], purpose, purposeRequired = false) => {
   const normalizedPurpose = (purpose || '').trim();
-  if (!normalizedPurpose) {
+  if (purposeRequired && !normalizedPurpose) {
     throw new Error('Purpose / reason for visit is required.');
   }
 

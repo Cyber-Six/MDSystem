@@ -18,7 +18,7 @@ const ReviewSubmit = ({ scheduler, selectedDate, selectedSession, requirements, 
   const purposeInvalid = showPurposeError && purposeMissing;
   return (
     <section className={STEP_CARD}>
-      <StepTitle icon={ClipboardCheck} title="Review & Submit" subtitle="Check your details, then tell us why you are visiting." tone="green" />
+      <StepTitle icon={ClipboardCheck} title="Review & Submit" subtitle={scheduler?.purposeRequired ? "Check your details, then tell us why you are visiting." : "Check your appointment details."} tone="green" />
 
       <div className="divide-y divide-solid divide-neutral-200 rounded-xl bg-neutral-100/70 px-3 dark:divide-neutral-700 dark:bg-neutral-800/60 sm:px-4">
         <SummaryRow icon={Stethoscope} label="Appointment Type" value={scheduler?.label} />
@@ -48,7 +48,7 @@ const ReviewSubmit = ({ scheduler, selectedDate, selectedSession, requirements, 
       )}
 
       {/* Purpose / Reason for Visit */}
-      <div className="mt-5">
+      {scheduler?.purposeRequired && <div className="mt-5">
         <label htmlFor="appointment-purpose" className="mb-1.5 flex flex-wrap items-baseline gap-x-1.5 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
           <span>Purpose / Reason for Visit<span className="ml-0.5 text-red-500">*</span></span>
           <span className="text-xs font-normal text-neutral-400">(Required · {(purpose || '').length}/250)</span>
@@ -66,7 +66,7 @@ const ReviewSubmit = ({ scheduler, selectedDate, selectedSession, requirements, 
             purposeInvalid ? 'border-red-400 dark:border-red-600' : 'border-neutral-300 dark:border-neutral-600'
           }`}
         />
-      </div>
+      </div>}
 
       <StepNav>
         <BackButton onClick={onBack} />

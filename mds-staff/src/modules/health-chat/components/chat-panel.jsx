@@ -17,7 +17,7 @@ import ConsultationPanel from './ConsultationPanel';
 import ExpiryWarningBanner from './expiry-warning-banner';
 import ConfirmModal from './confirm-modal';
 
-const ChatPanel = ({ emitTyping }) => {
+const ChatPanel = ({ emitTyping, connectionStatus }) => {
   const {
     selectedChatId,
     selectedPatientId,
@@ -268,7 +268,7 @@ const ChatPanel = ({ emitTyping }) => {
       className="flex-1 flex flex-col h-full min-h-0 min-w-0 overflow-hidden bg-white dark:bg-neutral-900"
     >
       {/* Header */}
-      <ChatHeader onBack={() => selectChat(null)} />
+      <ChatHeader onBack={() => selectChat(null)} connectionStatus={connectionStatus} />
 
       {/* Messages - only this div scrolls */}
       <div

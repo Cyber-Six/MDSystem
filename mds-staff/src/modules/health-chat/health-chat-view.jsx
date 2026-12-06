@@ -222,7 +222,7 @@ const HealthChatContent = () => {
 
         {/* Right panel */}
         <div className="health-chat-conversation" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: `${MIN_CHAT_WIDTH}px` }}>
-          <ChatPanel emitTyping={emitTyping} />
+          <ChatPanel emitTyping={emitTyping} connectionStatus={connStatus.label} />
         </div>
 
       </div>

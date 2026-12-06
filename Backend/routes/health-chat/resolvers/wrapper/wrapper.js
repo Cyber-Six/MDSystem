@@ -660,13 +660,6 @@ const Query = {
       params.push(location);
     }
 
-    // One-staff policy: non-admin users can see all Open tickets and only
-    // their own non-Open tickets.
-    if (!isAdmin) {
-      whereConditions.push(`(status = 'Open' OR "medicalId" = $${params.length + 1})`);
-      params.push(user.id);
-    }
-
     const whereClause = whereConditions.length > 0
       ? `WHERE ${whereConditions.join(' AND ')}`
       : '';
@@ -776,8 +769,32 @@ const Query = {
       // 3. Build conversations
       const conversations = latestTickets.map((latestTicket, i) => {
         const row = result.rows[i];
+        const canOpenChat = isAdmin || row.status === 'Open' || Number(row.medicalId) === Number(user.id);
+        if (!canOpenChat) {
+          const { id, firstName, lastName, profileType } = latestTicket.patient || {};
+          const medical = latestTicket.medical;
+          return {
+            patientId: row.patientId,
+            canOpenChat,
+            patient: { id: id ?? row.patientId, firstName, lastName, profileType },
+            latestTicket: {
+              id: row.id,
+              patientId: row.patientId,
+              medicalId: row.medicalId,
+              medical: medical ? { id: medical.id, firstName: medical.firstName, lastName: medical.lastName } : null,
+              status: row.status,
+              purpose: '',
+              session_start: row.session_start,
+              session_end: row.session_end,
+              archived_at: row.archived_at,
+            },
+            tickets: [],
+          };
+        }
+
         return {
           patientId: row.patientId,
+          canOpenChat,
           patient: latestTicket.patient,
           latestTicket,
           lastMessage: latestTicket.lastMessage,
