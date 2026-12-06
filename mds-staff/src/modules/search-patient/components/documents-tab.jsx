@@ -27,15 +27,6 @@ const STATUS_STYLES = {
   Missing:   'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-200',
 };
 
-const STATUS_DOT = {
-  Recorded:  'bg-success-500',
-  Pending:   'bg-warning-500',
-  Requested: 'bg-primary-500',
-  Rejected:  'bg-error-500',
-  Archived:  'bg-neutral-400',
-  Missing:   'bg-neutral-300 dark:bg-neutral-600',
-};
-
 const DOCUMENT_PAGE_SIZE = 10;
 
 /* Compact row tokens for the document list */
@@ -60,10 +51,8 @@ const DocumentIcon = () => (
 
 function StatusBadge({ status }) {
   const style = STATUS_STYLES[status] || STATUS_STYLES.Missing;
-  const dot = STATUS_DOT[status] || STATUS_DOT.Missing;
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-medium leading-none ${style}`}>
-      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />
+    <span className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded whitespace-nowrap ${style}`}>
       {status}
     </span>
   );
