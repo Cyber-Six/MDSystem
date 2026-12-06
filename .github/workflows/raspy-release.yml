@@ -26,10 +26,64 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:gui
       - run: python3 -B -m unittest discover -s scripts/raspy -p 'test_*.py'
+      - name: Upload GUI failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: raspy-gui-failures-${{ github.sha }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  playwright-core:
+    name: Disposable Playwright core on k1taru
+    needs: verify
+    if: github.repository == 'Cyber-Six/MDSystem' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: [self-hosted, Linux, ARM64, mdsystem-k1taru]
+    timeout-minutes: 60
+    concurrency:
+      group: mdsystem-pi-qa-k1taru
+      cancel-in-progress: false
+    env:
+      E2E_CONFIG_PATH: /srv/projects/MDSystem-qa/e2e.private.env
+      E2E_STATE_DIR: ${{ runner.temp }}/mdsystem-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Check out verified source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          # Use the Pi runner's local npm cache without GitHub's cache service.
+          package-manager-cache: false
+
+      - name: Install repository dependencies
+        run: npm ci
+
+      - name: Run disposable Playwright core tests
+        run: npm run test:e2e:core
+
+      - name: Remove registered interrupted E2E projects
+        if: always()
+        run: node scripts/e2e-cleanup.js --registered
+
+      - name: Upload sanitized Playwright core report and service logs
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/upload-artifact@v7
+        with:
+          name: raspy-playwright-core-${{ github.sha }}
+          path: e2e-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   publish:
     if: github.event_name == 'push' && github.repository == 'Cyber-Six/MDSystem' && github.run_attempt == 1
-    needs: verify
+    needs: [verify, playwright-core]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     permissions:
