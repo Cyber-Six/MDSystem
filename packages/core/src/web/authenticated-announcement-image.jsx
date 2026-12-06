@@ -79,6 +79,14 @@ export default function AuthenticatedAnnouncementImage({ cache, path, hidden = f
     };
   }, [cache, normalizedPath, shouldLoad]);
 
-  if (!normalizedPath || image?.path !== normalizedPath) return hidden ? null : fallback;
-  return <img {...imageProps} src={image.src} hidden={hidden} loading="lazy" decoding="async" />;
+  if (!normalizedPath) return hidden ? null : fallback;
+  return (
+    <img
+      {...imageProps}
+      src={image?.path === normalizedPath ? image.src : undefined}
+      hidden={hidden}
+      loading="lazy"
+      decoding="async"
+    />
+  );
 }
