@@ -6,8 +6,8 @@ import EmergencyContacts from './emergency-contacts';
 import { formatBranchLabel } from '../../../utils/branch-utils';
 
 const GQL_PERSONAL_RECORD_LOG = `
-  query GetPersonalRecordLog($userId: ID!) {
-    getUserPersonalRecordLog(userId: $userId, limit: 50) {
+  query GetPersonalRecordLog($userId: ID!, $offset: Int) {
+    getUserPersonalRecordLog(userId: $userId, offset: $offset, limit: 50) {
       id
       first_name middle_name last_name suffix
       date_of_birth sex civil_status nationality religion
@@ -80,6 +80,9 @@ function SnapshotBlock({ index, isCurrent, snapshotDate, children }) {
 export default function PatientPersonalRecordHistoryTab({ patient }) {
   const [historyData, setHistoryData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState('');
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -93,11 +96,12 @@ export default function PatientPersonalRecordHistoryTab({ patient }) {
 
     axiosRequest.post('/profile/medical', {
       query: GQL_PERSONAL_RECORD_LOG,
-      variables: { userId: patient.id },
+      variables: { userId: patient.id, offset: 0 },
     })
       .then((res) => {
         if (cancelled) return;
         setHistoryData(res.data?.data || {});
+        setHasMore((res.data?.data?.getUserPersonalRecordLog?.length ?? 0) === 50);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -113,6 +117,29 @@ export default function PatientPersonalRecordHistoryTab({ patient }) {
 
     return () => { cancelled = true; };
   }, [patient?.id]);
+
+  const handleLoadMore = async () => {
+    const records = historyData?.getUserPersonalRecordLog ?? [];
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    setLoadMoreError('');
+    try {
+      const res = await axiosRequest.post('/profile/medical', {
+        query: GQL_PERSONAL_RECORD_LOG,
+        variables: { userId: patient.id, offset: records.length },
+      });
+      const page = res.data?.data?.getUserPersonalRecordLog || [];
+      setHistoryData((current) => ({
+        ...current,
+        getUserPersonalRecordLog: [...(current?.getUserPersonalRecordLog || []), ...page],
+      }));
+      setHasMore(page.length === 50);
+    } catch (err) {
+      setLoadMoreError(err?.response?.data?.errors?.[0]?.message || err?.message || 'Failed to load older personal records.');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -139,7 +166,31 @@ export default function PatientPersonalRecordHistoryTab({ patient }) {
   if (records.length === 0) {
     return (
       <PatientSectionCard title="Personal Record History">
-        <p className="text-sm text-secondary-400 dark:text-neutral-500">No personal record history found.</p>
+        <HistorySection title="Current Emergency Contacts">
+          <EmergencyContacts contacts={patient.emergencyContacts} />
+        </HistorySection>
+        <HistorySection title={patient.type === 'Employee' ? 'Current Employment Information' : 'Current Academic Information'}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            {patient.type === 'Employee' ? (
+              <>
+                <Field label="Employee Number" value={patient.personal.employeeNumber || patient.id} />
+                <Field label="Department" value={patient.department || patient.program} />
+                <Field label="Position" value={patient.personal.position || patient.year} />
+                <Field label="Employment Category" value={patient.personal.employmentCategory} />
+                <Field label="Employment Status" value={patient.personal.employmentStatus} />
+                <Field label="Campus Branch" value={formatBranchLabel(patient.personal.branch)} />
+              </>
+            ) : (
+              <>
+                <Field label="Student Number" value={patient.personal.studentNumber || patient.id} />
+                <Field label="Program" value={patient.program} />
+                <Field label="Year Level" value={patient.year} />
+                <Field label="Campus Branch" value={formatBranchLabel(patient.personal.branch)} />
+              </>
+            )}
+          </div>
+        </HistorySection>
+        <p className="mt-3 text-sm text-secondary-400 dark:text-neutral-500">No personal record history found.</p>
       </PatientSectionCard>
     );
   }
@@ -149,6 +200,30 @@ export default function PatientPersonalRecordHistoryTab({ patient }) {
       title="Personal Record History"
       right={<span className="text-xs text-secondary-400 dark:text-neutral-500">{records.length} record{records.length !== 1 ? 's' : ''}</span>}
     >
+      <HistorySection title="Current Emergency Contacts">
+        <EmergencyContacts contacts={patient.emergencyContacts} />
+      </HistorySection>
+      <HistorySection title={patient.type === 'Employee' ? 'Current Employment Information' : 'Current Academic Information'}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          {patient.type === 'Employee' ? (
+            <>
+              <Field label="Employee Number" value={patient.personal.employeeNumber || patient.id} />
+              <Field label="Department" value={patient.department || patient.program} />
+              <Field label="Position" value={patient.personal.position || patient.year} />
+              <Field label="Employment Category" value={patient.personal.employmentCategory} />
+              <Field label="Employment Status" value={patient.personal.employmentStatus} />
+              <Field label="Campus Branch" value={formatBranchLabel(records[0]?.branch) || formatBranchLabel(patient.personal.branch)} />
+            </>
+          ) : (
+            <>
+              <Field label="Student Number" value={patient.personal.studentNumber || patient.id} />
+              <Field label="Program" value={patient.program} />
+              <Field label="Year Level" value={patient.year} />
+              <Field label="Campus Branch" value={formatBranchLabel(records[0]?.branch) || formatBranchLabel(patient.personal.branch)} />
+            </>
+          )}
+        </div>
+      </HistorySection>
       <div className="-m-3 divide-y divide-neutral-200 dark:divide-neutral-700">
         {records.map((r, i) => {
           const snapshotDate = r.created_at || r.updated_at || null;
@@ -189,38 +264,19 @@ export default function PatientPersonalRecordHistoryTab({ patient }) {
                   </div>
                 </HistorySection>
 
-                <HistorySection title={patient.type === 'Employee' ? 'Employment Information' : 'Academic Information'}>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-                    {patient.type === 'Employee' ? (
-                      <>
-                        <Field label="Employee Number"      value={patient.personal.employeeNumber || patient.id} />
-                        <Field label="Department"           value={patient.department || patient.program} />
-                        <Field label="Position"             value={patient.personal.position || patient.year} />
-                        <Field label="Employment Category"  value={patient.personal.employmentCategory} />
-                        <Field label="Employment Status"    value={patient.personal.employmentStatus} />
-                        <Field label="Campus Branch"        value={formatBranchLabel(r.branch) || formatBranchLabel(patient.personal.branch)} />
-                      </>
-                    ) : (
-                      <>
-                        <Field label="Student Number" value={patient.personal.studentNumber || patient.id} />
-                        <Field label="Program"        value={patient.program} />
-                        <Field label="Year Level"     value={patient.year} />
-                        {(r.branch || patient.personal.branch) && (
-                          <Field label="Campus Branch" value={formatBranchLabel(r.branch) || formatBranchLabel(patient.personal.branch)} />
-                        )}
-                      </>
-                    )}
-                  </div>
-                </HistorySection>
-
-                <HistorySection title="Emergency Contacts">
-                  <EmergencyContacts contacts={patient.emergencyContacts} />
-                </HistorySection>
               </div>
             </SnapshotBlock>
           );
         })}
       </div>
+      {loadMoreError && <p role="alert" className="mt-3 text-xs text-error-600 dark:text-error-400">{loadMoreError}</p>}
+      {hasMore && (
+        <div className="pt-3 text-center">
+          <button type="button" onClick={handleLoadMore} disabled={loadingMore} className="rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-secondary-700 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-700">
+            {loadingMore ? 'Loading…' : 'Load older personal records'}
+          </button>
+        </div>
+      )}
     </PatientSectionCard>
   );
 }

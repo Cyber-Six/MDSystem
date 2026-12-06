@@ -5,9 +5,9 @@ import { formatBranchLabel } from '../../../utils/branch-utils';
 
 function Field({ label, value }) {
   return (
-    <div>
-      <p className="text-[10px] font-medium uppercase tracking-wider text-secondary-500 dark:text-neutral-400">{label}</p>
-      <p className="text-sm font-medium text-secondary-800 dark:text-white">{value || 'N/A'}</p>
+    <div className="min-w-0">
+      <p className="text-xs font-medium tracking-wide text-secondary-600 dark:text-neutral-300">{label}</p>
+      <p className="mt-1 break-words text-sm font-medium text-secondary-900 dark:text-white">{value || 'N/A'}</p>
     </div>
   );
 }

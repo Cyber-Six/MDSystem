@@ -101,9 +101,10 @@ const Query = {
   _getMedicineStatus: async (_, { patientId, offset = 0, limit = 20 }, { res }) => {
     try {
       const sql = `
-        SELECT mrl.*, ${ITEMS_AGG}
+        SELECT mrl.*, MAX(mtl."issuedAt") AS dispensed_at, ${ITEMS_AGG}
         FROM "MedicineRequestLog" mrl
         LEFT JOIN "MedicineRequestEntity" mre ON mre."requestId" = mrl.id
+        LEFT JOIN "MedicineTransactionLog" mtl ON mtl.id = mrl."transactionId"
         WHERE mrl."patientId" = $1
         GROUP BY mrl.id
         ORDER BY mrl.created_at DESC
@@ -151,9 +152,10 @@ const Query = {
   _getMedicineRequests: async (_, { patientId, allowedLocations, offset = 0, limit = 20 }, { res }) => {
     try {
       const sql = `
-        SELECT mrl.*, ${ITEMS_AGG}
+        SELECT mrl.*, MAX(mtl."issuedAt") AS dispensed_at, ${ITEMS_AGG}
         FROM "MedicineRequestLog" mrl
         LEFT JOIN "MedicineRequestEntity" mre ON mre."requestId" = mrl.id
+        LEFT JOIN "MedicineTransactionLog" mtl ON mtl.id = mrl."transactionId"
         WHERE mrl."patientId" = $1
           AND ($4::text[] IS NULL OR mrl.location::text = ANY($4::text[]))
         GROUP BY mrl.id

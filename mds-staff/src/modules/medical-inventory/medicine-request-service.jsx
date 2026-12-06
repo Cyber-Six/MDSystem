@@ -37,6 +37,7 @@ export const fetchPatientMedicineRequests = async (patientId, offset = 0, limit 
         approved_by
         location
         created_at
+        dispensed_at
         items {
           id
           medicineId

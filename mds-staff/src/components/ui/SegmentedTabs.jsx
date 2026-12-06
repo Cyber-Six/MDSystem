@@ -23,6 +23,7 @@ const SegmentedTabs = React.forwardRef(({
   ariaLabel = 'Sections',
   className = '',
   tutorial,
+  patientRecord = false,
 }, ref) => {
   const s = SIZES[size] || SIZES.md;
   const isTablist = role === 'tablist';
@@ -49,8 +50,8 @@ const SegmentedTabs = React.forwardRef(({
               onClick={() => onChange(tab.key)}
               className={`flex cursor-pointer items-center whitespace-nowrap font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 ${s.button} ${
                 active
-                  ? 'bg-primary-500 text-white shadow-sm'
-                  : 'text-secondary-500 hover:text-secondary-700 dark:text-neutral-400 dark:hover:text-neutral-300'
+                  ? (patientRecord ? 'bg-primary-500 text-neutral-950 shadow-sm' : 'bg-primary-500 text-white shadow-sm')
+                  : (patientRecord ? 'text-secondary-600 hover:text-secondary-900 dark:text-neutral-300 dark:hover:bg-neutral-600 dark:hover:text-white' : 'text-secondary-500 hover:text-secondary-700 dark:text-neutral-400 dark:hover:text-neutral-300')
               }`}
             >
               {tab.icon}

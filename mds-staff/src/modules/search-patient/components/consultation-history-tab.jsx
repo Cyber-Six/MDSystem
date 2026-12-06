@@ -64,7 +64,11 @@ function getPrimaryDiagnosis(consult) {
 export default function PatientConsultationHistoryTab({
   patient,
   consultations: consultationEntries,
+  error = '',
   onRefreshConsultations,
+  hasMore = false,
+  isLoadingMore = false,
+  onLoadMore,
   canEditConsultation = true,
   canGenerateDocuments = true,
 }) {
@@ -112,7 +116,15 @@ export default function PatientConsultationHistoryTab({
           </div>
         }
       >
-        {filtered.length === 0 ? (
+        {error && (
+          <div role="alert" className="mb-2 flex items-center justify-between gap-3 rounded-md border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-700 dark:border-error-800 dark:bg-error-900/20 dark:text-error-400">
+            {error}
+            {onRefreshConsultations && (
+              <button type="button" onClick={onRefreshConsultations} className="shrink-0 font-semibold underline">Retry</button>
+            )}
+          </div>
+        )}
+        {filtered.length === 0 && error ? null : filtered.length === 0 ? (
           <p className="text-xs text-secondary-300 dark:text-neutral-600">No consultation records yet.</p>
         ) : (
           <div className="space-y-2">
@@ -180,6 +192,19 @@ export default function PatientConsultationHistoryTab({
                 })()}
               </article>
             ))}
+
+            {hasMore && onLoadMore && (
+              <div className="pt-2 text-center">
+                <button
+                  type="button"
+                  onClick={onLoadMore}
+                  disabled={isLoadingMore}
+                  className="rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-secondary-700 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-700"
+                >
+                  {isLoadingMore ? 'Loading…' : 'Load more consultations'}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </PatientSectionCard>

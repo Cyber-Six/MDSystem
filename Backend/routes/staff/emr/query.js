@@ -5,6 +5,27 @@ const { permissions, isMedicalPermittedPatientBased, isMedicalPermittedPatientBa
 const { getPatientIdFromvitalSignsId, getPatientIdFromDentalRecordId } = require("./helper.js");
 
 const Query = {
+  getPatientVitalSignsSummary: async (_, { patientId }, { user, res }) => {
+    if (!user?.id) throwGraphQLError(res).status(401).message("Unauthorized").throw();
+    const permitted = await isMedicalPermittedPatientBasedMulti(user.id,
+      [permissions.emr_allow_set_vital_sign, permissions.emr_allow_view], patientId);
+    if (!permitted) throwGraphQLError(res).status(403).message("Forbidden: insufficient permissions to view this patient's details.").throw();
+    const result = await db.query(`
+      SELECT field, value, created_at FROM (
+        SELECT DISTINCT ON (field) field, value, created_at
+        FROM "VitalSigns" vs
+        CROSS JOIN LATERAL (VALUES
+          ('height', vs.height_cm::text), ('weight', vs.weight_kg::text),
+          ('bloodPressure', NULLIF(TRIM(vs.blood_pressure), '')),
+          ('heartRate', vs.heart_rate::text), ('temperature', vs.temperature::text),
+          ('bmi', CASE WHEN vs.height_cm > 0 AND vs.weight_kg > 0
+            THEN ROUND((vs.weight_kg::numeric / POWER(vs.height_cm::numeric / 100, 2)), 1)::text END)
+        ) AS measurement(field, value)
+        WHERE vs."patientId" = $1 AND value IS NOT NULL
+        ORDER BY field, vs.created_at DESC, vs.id DESC
+      ) latest`, [patientId]);
+    return Object.fromEntries(result.rows.map(({ field, value, created_at }) => [field, { value, created_at }]));
+  },
   // Get all VitalSigns for a patient
   getPatientVitalSigns: async (_, { patientId, limit, offset }, { user, res }) => {
     if (!user?.id) {

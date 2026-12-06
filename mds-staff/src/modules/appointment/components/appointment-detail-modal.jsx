@@ -78,6 +78,14 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
     }
   }, [appointment?.patientId, loadHistory, hideHistory]);
 
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   if (!appointment) return null;
 
   const {
@@ -86,6 +94,8 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
     patientIdentifier,
     patientName,
     slotEntityId,
+    scheduledDate,
+    schedulerLabel,
     status,
     session,
     approvedBy,
@@ -214,8 +224,8 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
         </div>
       </div>
     )}
-    <div data-tutorial-view="appointment-detail-modal" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+    <div data-tutorial-view="appointment-detail-modal" data-tutorial-dialog="" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }} className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div onMouseDown={(event) => event.stopPropagation()} className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="sticky top-0 bg-white dark:bg-neutral-800 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between z-10">
           <div>
@@ -259,6 +269,8 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
               {[
                 { label: 'Patient Name', value: patientName || '—' },
                 { label: 'Student / Employee ID', value: patientIdentifier ?? '—' },
+                { label: 'Appointment Type', value: schedulerLabel || '—' },
+                { label: 'Scheduled Date', value: scheduledDate ? new Date(`${String(scheduledDate).slice(0, 10)}T00:00:00`).toLocaleDateString() : '—' },
                 { label: 'Session', value: session },
                 { label: 'Status', value: status },
                 { label: handledByLabel, value: approvedBy || '—' },

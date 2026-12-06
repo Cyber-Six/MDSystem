@@ -126,7 +126,7 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
   const basicInfo = data?.getPatientBasicInfo;
   const profile = profileData?.getUserPersonalRecord || null;
   const updateTicket = data?.getUserUpdateTicket || null;
-  const vitalSigns = vitalsData?.[0] || null;
+  const vitalSigns = vitalsData || {};
   const medicalHistory = data?.getUserMedicalHistory?.[0] || null;
   const allergyData = data?.getUserAllergyProfile?.[0] || null;
   const immunizationData = data?.getUserImmunizationProfile?.[0] || null;
@@ -301,13 +301,13 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
     },
     medical: {
       vitalSigns: {
-        height: vitalSigns?.height_cm || '',
-        weight: vitalSigns?.weight_kg || '',
-        bmi: vitalSigns?.height_cm && vitalSigns?.weight_kg ? (vitalSigns.weight_kg / ((vitalSigns.height_cm / 100) ** 2)).toFixed(1) : '',
-        bp: vitalSigns?.blood_pressure || '',
-        heartRate: vitalSigns?.heart_rate || '',
-        temperature: vitalSigns?.temperature || '',
-        lastChecked: vitalSigns?.created_at ? new Date(vitalSigns.created_at).toLocaleDateString('en-PH') : '',
+        height: vitalSigns.height?.value || '',
+        weight: vitalSigns.weight?.value || '',
+        bmi: vitalSigns.bmi?.value || '',
+        bp: vitalSigns.bloodPressure?.value || '',
+        heartRate: vitalSigns.heartRate?.value || '',
+        temperature: vitalSigns.temperature?.value || '',
+        dates: Object.fromEntries(Object.entries(vitalSigns).map(([key, measurement]) => [key, measurement?.created_at || null])),
       },
       bloodType: '',
       allergies: {
@@ -362,7 +362,7 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
       const toothStates = {};
       (dentalRecord?.ToothPlacements || []).forEach((tp) => { toothStates[tp.toothIndex] = ENUM_TO_CODE[tp.legend] ?? tp.legend; });
       return {
-        seenByDentist: dentalHistory?.seenByDentist ? 'No' : dentalHistory?.seenByDentist === false ? 'Yes' : '',
+        seenByDentist: dentalHistory?.seenByDentist === true ? 'Yes' : dentalHistory?.seenByDentist === false ? 'No' : '',
         firstTimeDentist: dentalHistory?.seenByDentist === false ? 'Yes (first time)' : dentalHistory?.seenByDentist ? 'No' : '',
         lastConsultation: dentalHistory?.lastVisitDate ? new Date(dentalHistory.lastVisitDate).toLocaleDateString('en-PH') : '',
         lastCleaning: dentalHistory?.lastDentalCleaning || '',
@@ -407,7 +407,7 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
 
 const normalizeMedicineRequestStatus = (status) => {
   if (status === 'Completed' || status === 'Dispensed') return 'Dispensed';
-  if (status === 'Rejected' || status === 'Cancelled' || status === 'Expired' || status === 'Approved' || status === 'Pending') return status;
+  if (['Rejected', 'Cancelled', 'Expired', 'Approved', 'Pending', 'InProgress', 'Revision', 'RevisionSubmitted'].includes(status)) return status;
   return status || 'Unknown';
 };
 
@@ -435,13 +435,19 @@ const mapMedicineRequestsForDisplay = (requests = []) => {
     return {
       id: req?.id ? `#${req.id}` : '',
       requestId: req?.id,
+      items: items.map((item) => ({
+        medicineId: item?.medicineId ?? null,
+        name: item?.itemName || item?.item_name || (item?.medicineId ? `Medicine #${item.medicineId}` : 'Medicine'),
+        quantity: Number(item?.quantity || 0),
+        dispensedQuantity: item?.dispensedQuantity == null ? null : Number(item.dispensedQuantity),
+      })),
       medicine: medicineNames.length > 0 ? medicineNames.join(', ') : 'Medicine request',
       quantity: totalQuantity || 0,
       reason: req?.purpose || '',
       notes: req?.notes || '',
       prescribedBy: req?.approved_by ? `Staff #${req.approved_by}` : '',
       date: formatMedicineRequestDate(req?.created_at),
-      dispensedDate: '',
+      dispensedDate: formatMedicineRequestDate(req?.dispensed_at),
       status: normalizedStatus,
       backendStatus: req?.status || 'Pending',
       location: req?.location || '',
@@ -536,6 +542,9 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
   const [profileData, setProfileData] = useState(null);
   const [vitalsData, setVitalsData] = useState(null);
   const [consultations, setConsultations] = useState([]);
+  const [consultationsError, setConsultationsError] = useState('');
+  const [consultationsHasMore, setConsultationsHasMore] = useState(false);
+  const [consultationsLoadingMore, setConsultationsLoadingMore] = useState(false);
   const [medicineRequests, setMedicineRequests] = useState(() => []);
   const [isLoadingMedicineRequests, setIsLoadingMedicineRequests] = useState(false);
   const [medicineRequestsError, setMedicineRequestsError] = useState('');
@@ -668,7 +677,8 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
 
     const shouldLoadFullEmrRecord = canViewMedical;
     const shouldLoadStaffVitals = canViewMedical || canSetVitalSigns;
-    const shouldLoadStaffDentalDetails = canSetDentalRecord;
+    // Read permission includes dental history; only grading controls need edit access.
+    const shouldLoadStaffDentalDetails = canViewMedical || canSetDentalRecord;
 
     const loadRecord = async () => {
       try {
@@ -708,8 +718,9 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
           shouldLoadStaffVitals
             ? axiosRequest.post('/staff/emr', {
               query: `query GetVitals($patientId: ID!) {
-                getPatientVitalSigns(patientId: $patientId, limit: 1) {
-                  id height_cm weight_kg blood_pressure heart_rate temperature notes created_at
+                getPatientVitalSignsSummary(patientId: $patientId) {
+                  height { value created_at } weight { value created_at } bmi { value created_at }
+                  bloodPressure { value created_at } heartRate { value created_at } temperature { value created_at }
                 }
               }`,
               variables: { patientId },
@@ -774,7 +785,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
 
         // VitalSigns is optional — set if available (fetched from /staff/emr)
         if (shouldLoadStaffVitals && vitalsResult.status === 'fulfilled' && vitalsResult.value) {
-          setVitalsData(vitalsResult.value.data?.data?.getPatientVitalSigns || null);
+          setVitalsData(vitalsResult.value.data?.data?.getPatientVitalSignsSummary || null);
         } else if (!shouldLoadStaffVitals) {
           setVitalsData(null);
         } else {
@@ -909,6 +920,22 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
     };
   }, [patientId, recordData, mockPatient, profileData, vitalsData, medicineRequests]);
 
+  const refreshVitalSignsSummary = useCallback(async () => {
+    if (!patientId || isMockPatient || !(canViewMedical || canSetVitalSigns)) return;
+    const response = await axiosRequest.post('/staff/emr', {
+      query: `query GetVitals($patientId: ID!) {
+        getPatientVitalSignsSummary(patientId: $patientId) {
+          height { value created_at } weight { value created_at } bmi { value created_at }
+          bloodPressure { value created_at } heartRate { value created_at } temperature { value created_at }
+        }
+      }`,
+      variables: { patientId },
+    });
+    const errors = response.data?.errors;
+    if (errors?.length) throw new Error(errors[0].message);
+    setVitalsData(response.data?.data?.getPatientVitalSignsSummary || null);
+  }, [patientId, isMockPatient, canViewMedical, canSetVitalSigns]);
+
   const tabs = useMemo(() => {
     const visibleTabs = [];
 
@@ -968,27 +995,34 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
 
     if (!canViewConsultation) {
       setConsultations([]);
+      setConsultationsHasMore(false);
+      setConsultationsError('');
       return;
     }
 
     if (!patientId || isMockPatient || isAccessDenied) {
       setConsultations(mockPatient?.history?.consultations || []);
+      setConsultationsHasMore(false);
+      setConsultationsError('');
       return;
     }
 
     let cancelled = false;
+    setConsultationsError('');
 
     const fetchConsultations = async () => {
       try {
-        const consultationsWithDetails = await consultationService.getCachedConsultationsWithDetails(patientId);
+        const consultationsWithDetails = await consultationService.getCachedConsultationsWithDetails(patientId, 0, 50);
 
         if (!cancelled) {
           setConsultations(consultationsWithDetails);
+          setConsultationsHasMore(consultationsWithDetails.length === 50);
         }
       } catch (err) {
         if (!cancelled) {
           console.error('Error fetching consultations:', err);
           setConsultations([]);
+          setConsultationsError(err?.message || 'Failed to load consultation history.');
         }
       }
     };
@@ -1009,11 +1043,28 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
 
       // Clear cache to ensure fresh data, then fetch updated consultations
       consultationService.clearConsultationCache(patientId);
-      const consultationsWithDetails = await consultationService.getCachedConsultationsWithDetails(patientId);
+      const consultationsWithDetails = await consultationService.getCachedConsultationsWithDetails(patientId, 0, 50);
       setConsultations(consultationsWithDetails);
+      setConsultationsHasMore(consultationsWithDetails.length === 50);
+      setConsultationsError('');
     } catch (err) {
       console.error('Error refreshing consultations:', err);
-      // Don't show alert for refresh errors, just log them
+      setConsultationsError(err?.message || 'Failed to refresh consultation history.');
+    }
+  };
+
+  const handleLoadMoreConsultations = async () => {
+    if (consultationsLoadingMore || !consultationsHasMore || !patientId || isMockPatient) return;
+    setConsultationsLoadingMore(true);
+    try {
+      const nextPage = await consultationService.getCachedConsultationsWithDetails(patientId, consultations.length, 50);
+      setConsultations((current) => [...current, ...nextPage]);
+      setConsultationsHasMore(nextPage.length === 50);
+      setConsultationsError('');
+    } catch (err) {
+      setConsultationsError(err?.message || 'More consultation history could not be loaded.');
+    } finally {
+      setConsultationsLoadingMore(false);
     }
   };
 
@@ -1061,8 +1112,9 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
       // Fetch updated consultations from backend using the service
       consultationService.clearConsultationCache(patientId); // Clear cache for fresh data
       try {
-        const consultationsWithDetails = await consultationService.getCachedConsultationsWithDetails(patientId);
+        const consultationsWithDetails = await consultationService.getCachedConsultationsWithDetails(patientId, 0, 50);
         setConsultations(consultationsWithDetails);
+        setConsultationsHasMore(consultationsWithDetails.length === 50);
       } catch (refreshErr) {
         setRecordWarnings((warnings) => [...warnings, 'The consultation was saved, but the history could not be refreshed.']);
         console.warn('Consultation saved but history refresh failed:', refreshErr?.message);
@@ -1143,12 +1195,12 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
           ? <PatientMedicalRecordTab patient={patient} />
           : medicalSubTab === 'medical-record-history'
             ? <PatientMedicalRecordHistoryTab patient={patient} />
-            : <VitalSignsTab patient={patient} />;
+          : <VitalSignsTab patient={patient} onVitalsCreated={refreshVitalSignsSummary} />;
       case 'dental':
         return dentalSubTab === 'dental-record'
           ? <PatientDentalRecordTab patient={patient} canSetDentalRecord={canSetDentalRecord} />
           : dentalSubTab === 'dental-grade-history'
-            ? <PatientDentalGradeHistoryTab patient={patient} canSetDentalRecord={canSetDentalRecord} />
+            ? <PatientDentalGradeHistoryTab patient={patient} canViewDentalRecord={canViewMedical} />
             : <DentalGradingTab patient={patient} />;
       case 'consultation':
         return consultationSubTab === 'consultation-form' && canEditConsultation ? (
@@ -1163,7 +1215,11 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
           <PatientConsultationHistoryTab
             patient={patient}
             consultations={consultations}
+            error={consultationsError}
             onRefreshConsultations={handleRefreshConsultations}
+            hasMore={consultationsHasMore}
+            isLoadingMore={consultationsLoadingMore}
+            onLoadMore={handleLoadMoreConsultations}
             canEditConsultation={canEditConsultation}
             canGenerateDocuments={canGenerateDocuments}
           />
@@ -1225,7 +1281,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
         </div>
       )}
 
-      <section {...tutorialStep("summary", "Patient summary", "Verify the patient’s identity and check the status badges before opening or changing clinical information.")} className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-3 shadow-sm">
+      <section {...tutorialStep("summary", "Patient summary", "Verify the patient’s identity and check the status badges before opening or changing clinical information.")} className="bg-white dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-600 p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <PatientInitialBadge initials={initials} size="lg" />
@@ -1272,10 +1328,11 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
         </div>
       </section>
 
-      <section className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
+      <section className="bg-white dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-600 overflow-hidden">
         {/* ── Main Tab Bar ──────────────────────────────────────────────────────── */}
         <div className="px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
           <SegmentedTabs
+            patientRecord
             tutorial={tutorialStep("tabs", "Patient record sections", "Switch between the patient’s permitted record sections using these tabs. Some sections also have history and entry tabs.")} ref={tabsRef}
             role="tablist"
             ariaLabel="Patient record sections"
