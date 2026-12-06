@@ -45,7 +45,7 @@ const EVENT_MAP = {
   'healthchat:ticket-created': (data) => ({
     type: 'chat',
     route: '/health-chat',
-    routeState: { chatId: data?.chat?.id ?? null },
+    routeState: { chatId: data?.chat?.id ?? null, patientId: data?.chat?.patientId ?? data?.patientId },
     title: 'New Chat Request',
     message: 'A patient submitted a new health chat request.',
     refId: data?.chat?.id ?? null,
@@ -53,7 +53,7 @@ const EVENT_MAP = {
   'healthchat:new-message': (data) => ({
     type: 'chat',
     route: '/health-chat',
-    routeState: { chatId: data?.chatId ?? data?.chat?.id ?? null },
+    routeState: { chatId: data?.chatId ?? data?.chat?.id ?? null, patientId: data?.patientId ?? data?.chat?.patientId },
     title: 'New Chat Message',
     message: data?.message?.promptType === 'file'
       ? 'A patient sent an attachment.'
@@ -65,7 +65,7 @@ const EVENT_MAP = {
   'healthchat:ticket-closed': (data) => ({
     type: 'chat',
     route: '/health-chat',
-    routeState: { chatId: data?.chatId ?? data?.chat?.id ?? null },
+    routeState: { chatId: data?.chatId ?? data?.chat?.id ?? null, patientId: data?.patientId ?? data?.chat?.patientId },
     title: 'Chat Session Closed',
     message: 'A health chat session has been closed.',
     refId: data?.chat?.id ?? null,
@@ -73,7 +73,7 @@ const EVENT_MAP = {
   'healthchat:ticket-status-changed': (data) => ({
     type: 'chat',
     route: '/health-chat',
-    routeState: { chatId: data?.chatId ?? data?.chat?.id ?? null },
+    routeState: { chatId: data?.chatId ?? data?.chat?.id ?? null, patientId: data?.patientId ?? data?.chat?.patientId },
     title: 'Chat Ticket Updated',
     message: `A health chat ticket is now ${(data?.status ?? '').toLowerCase() || 'updated'}.`,
     refId: data?.chat?.id ?? null,
@@ -81,6 +81,7 @@ const EVENT_MAP = {
   'appointment:submitted': (data) => ({
     type: 'appointment',
     route: '/appointments',
+    routeState: { section: 'queue' },
     title: 'New Appointment Request',
     message: `A patient submitted an appointment request${data?.date ? ` for ${data.date}` : ''}.`,
     refId: data?.slotId ?? null,
@@ -114,7 +115,7 @@ const EVENT_MAP = {
   }),
   'document:submitted': (data) => ({
     type: 'document',
-    route: '/documents', // Changed from /patient-records to /documents
+    route: data?.patientId ? `/patient/${encodeURIComponent(data.patientId)}?tab=documents` : null,
     routeState: { section: 'documents', patientId: data?.patientId },
     title: 'Document Submitted',
     message: data?.message || (data?.patientName
@@ -358,8 +359,9 @@ const NOTIFICATION_MODULES = {
 
 function StaffSessionNotifications({ children, accountId, storageKey }) {
   const { profile } = useStaffProfile();
-  const { hasPermission, isLoading, verifiedAccount, refetch: refetchPermissions, branch: permissionBranch } = usePermissions();
+  const { hasPermission, searchPatientPermissionFlags, isLoading, verifiedAccount, refetch: refetchPermissions, branch: permissionBranch } = usePermissions();
   const permissionsLoading = isLoading || !accountId || verifiedAccount !== accountId;
+  const canViewDocuments = Boolean(searchPatientPermissionFlags?.document_allow_view);
   const { showBanner } = useBanner();
   const [notifications, setNotifications] = useState(() => loadPersistedNotifications(storageKey));
   const [inventoryAlerts, setInventoryAlerts] = useState([]);
@@ -370,12 +372,14 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
   // Keep refs so socket event handlers always see the latest permission state
   // without closing over stale values from the initial mount.
   const hasPermissionRef = useRef(hasPermission);
+  const canViewDocumentsRef = useRef(canViewDocuments);
   const permissionsLoadingRef = useRef(permissionsLoading);
   const deferredNotices = useRef([]);
   const profileRef = useRef(profile);
   const refetchPermissionsRef = useRef(refetchPermissions);
   const permissionBranchRef = useRef(permissionBranch);
   useEffect(() => { hasPermissionRef.current = hasPermission; }, [hasPermission]);
+  useEffect(() => { canViewDocumentsRef.current = canViewDocuments; }, [canViewDocuments]);
   useEffect(() => {
     permissionsLoadingRef.current = permissionsLoading;
     if (!permissionsLoading) {
@@ -510,6 +514,7 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
       Object.keys(EVENT_MAP).forEach((event) => {
         const handleEvent = (data, receipt) => {
           if (!isMounted || accountId !== getStaffAccountId()) return false;
+          const requiredModule = EVENT_PERMISSION_MAP[event];
           if (event !== 'accountUpdated' && permissionsLoadingRef.current) {
             return new Promise(resolve => {
               if (deferredNotices.current.length >= 100) deferredNotices.current.shift()();
@@ -532,7 +537,7 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
           // Permission gate: drop the event if the staff does not have the required
           // module permission.  We wait until permissions have finished loading to
           // avoid silently dropping valid notifications during the loading window.
-          const requiredModule = EVENT_PERMISSION_MAP[event];
+          if (event === 'document:submitted' && !canViewDocumentsRef.current) return false;
           if (requiredModule) {
             if (!hasPermissionRef.current(requiredModule)) {
               console.log(`[NOTIFICATION] Dropping event "${event}" — no "${requiredModule}" permission`);
@@ -717,6 +722,7 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
     if (permissionsLoading) return;
     setNotifications((prev) => {
       const next = prev.filter((n) => {
+        if (n.type === 'document') return canViewDocuments;
         const requiredModule = NOTIFICATION_MODULES[n.type];
         if (!requiredModule) return true;
         return hasPermission(requiredModule);
@@ -724,7 +730,7 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
       if (next.length !== prev.length) persistNotifications(storageKey, next);
       return next;
     });
-  }, [permissionsLoading, hasPermission, storageKey]);
+  }, [permissionsLoading, hasPermission, canViewDocuments, storageKey]);
 
   // Play sound when new unseen inventory alerts arrive. Skip the very first
   // fetch so opening the app doesn't immediately chime.
@@ -748,10 +754,12 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
 
   const unseenInventoryCount = inventoryAlerts.filter((a) => !seenInventoryIds.has(a.id)).length;
   const visibleNotifications = permissionsLoading ? [] : notifications.filter((n) => {
+    if (n.type === 'document') return canViewDocuments;
     const moduleId = NOTIFICATION_MODULES[n.type];
     return !moduleId || hasPermission(moduleId);
   });
-  const unreadCount = visibleNotifications.filter((n) => n.unread).length + unseenInventoryCount;
+  const unreadCount = visibleNotifications.filter((n) => n.unread).length
+    + (!permissionsLoading && hasPermission('inventory') ? unseenInventoryCount : 0);
 
   /** Emit a raw socket event (e.g. to join/leave a server-side room). */
   const emit = useCallback((event, data) => {
@@ -759,7 +767,7 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
   }, []);
 
   return (
-    <NotificationContext.Provider value={{ notifications: visibleNotifications, unreadCount, markAsRead, markAllAsRead, clearAll, clearNotificationsByType, removeNotificationByRefId, subscribe, emit, inventoryAlerts, markInventoryAlertsAsSeen, refreshInventoryAlerts }}>
+    <NotificationContext.Provider value={{ notifications: visibleNotifications, unreadCount, markAsRead, markAllAsRead, clearAll, clearNotificationsByType, removeNotificationByRefId, subscribe, emit, inventoryAlerts, unseenInventoryCount, markInventoryAlertsAsSeen, refreshInventoryAlerts }}>
       {children}
     </NotificationContext.Provider>
   );
