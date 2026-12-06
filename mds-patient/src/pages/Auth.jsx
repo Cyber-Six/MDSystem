@@ -22,6 +22,7 @@ const Auth = () => {
   const [shouldPopLoginButton, setShouldPopLoginButton] = useState(false);
   const [isVerificationView, setIsVerificationView] = useState(false);
   const [registerStep, setRegisterStep] = useState(1);
+  const [hasOpenedRegister, setHasOpenedRegister] = useState(getViewFromPath() === 'register');
 
   // Blur button when panel closes to remove focus styling
   useEffect(() => {
@@ -36,6 +37,7 @@ const Auth = () => {
     setActiveView(nextView);
 
     if (nextView !== 'login') {
+      setHasOpenedRegister(true);
       if (closeTimerRef.current) {
         window.clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
@@ -55,6 +57,7 @@ const Auth = () => {
 
   const handleViewChange = (view) => {
     if (view !== 'login') {
+      setHasOpenedRegister(true);
       if (closeTimerRef.current) {
         window.clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
@@ -64,7 +67,6 @@ const Auth = () => {
     }
 
     setActiveView(view);
-    setRegisterStep(1);
     navigate(`/auth/${view}`, { replace: true });
   };
 
@@ -226,13 +228,10 @@ const Auth = () => {
       </div>
 
       {/* Centered Register Modal */}
-      {activeView === 'register' && (
-        <div className="fixed inset-0 flex items-center justify-center z-20 px-2 md:px-4 py-2 md:py-8 overflow-y-auto">
+      {hasOpenedRegister && (
+        <div className={`${activeView === 'register' ? 'flex' : 'hidden'} fixed inset-0 items-center justify-center z-20 px-2 md:px-4 py-2 md:py-8 overflow-y-auto`}>
           {/* Backdrop */}
-          <div 
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-            onClick={() => handleViewChange('login')}
-          />
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
           
           {/* Modal Card */}
           <div className="relative w-full max-w-[420px] bg-white rounded-2xl shadow-2xl overflow-hidden md:overflow-y-auto md:max-h-[90vh]">

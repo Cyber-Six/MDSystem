@@ -2,7 +2,7 @@ import { useRef } from 'react';
 
 const length = 6;
 
-export default function VerificationCodeInput({ value, onChange, disabled, autoFocus, firstInputRef, id }) {
+export default function VerificationCodeInput({ value, onChange, disabled, autoFocus, firstInputRef, id, light = false }) {
   const inputs = useRef([]);
 
   function insert(raw, index) {
@@ -59,7 +59,7 @@ export default function VerificationCodeInput({ value, onChange, disabled, autoF
           }}
           autoFocus={autoFocus && index === 0}
           disabled={disabled}
-          className="h-12 w-12 min-w-0 text-center text-lg font-mono font-semibold bg-neutral-50 text-secondary-900 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-50 dark:bg-neutral-900 dark:text-white dark:border-neutral-600"
+          className={`h-12 w-12 min-w-0 text-center text-lg font-mono font-semibold bg-neutral-50 text-secondary-900 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-50 ${light ? '' : 'dark:bg-neutral-900 dark:text-white dark:border-neutral-600'}`}
         />
       ))}
     </div>

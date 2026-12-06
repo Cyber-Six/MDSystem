@@ -1,5 +1,5 @@
 const db  = require("../../../../config/query.js");
-const { notifyUser } = require("../../../../config/sockets");
+const { notifyUser, emitToUser } = require("../../../../config/sockets");
 
 const { assertActiveUpdateTicket } = require("./helper.js");
 const Wrapper = require("../../wrapper/mutation.js");
@@ -70,6 +70,14 @@ const Mutation = {
 
     const newStatus = updateResult;
     const { title, message } = buildStatusNotificationCopy(newStatus, args.notes);
+
+    // State invalidation is independent of the patient's notification preferences.
+    // Clients re-read the authorized record; no medical details are sent here.
+    try {
+      emitToUser(args.userId, 'record:statusInvalidated', {});
+    } catch (error) {
+      logger.warn(`Could not signal record status update: ${error.message}`);
+    }
 
     // Notify patient about the update ticket status change
     try {

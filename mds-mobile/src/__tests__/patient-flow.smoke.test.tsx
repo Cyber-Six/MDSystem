@@ -57,7 +57,7 @@ jest.mock('../components/layout/TopBar', () => ({ TopBar: () => null }));
 jest.mock('../navigation/drawer-utils', () => ({ toggleAppDrawer: jest.fn() }));
 jest.mock('../services/profile-service', () => ({ clearProfileCache: jest.fn() }));
 jest.mock('../context/RecordStatusContext', () => ({
-  useRecordStatus: () => ({ recordStatus: { credentialStatus: 'Active' }, isRecordLoading: false }),
+  useRecordStatus: () => ({ recordStatus: { credentialStatus: 'Active' }, isRecordLoading: false, refreshRecordStatus: jest.fn() }),
 }));
 jest.mock('../context/SettingsContext', () => ({ useSettings: () => ({ settings: {} }) }));
 

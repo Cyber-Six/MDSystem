@@ -14,6 +14,11 @@ export const personalInfoLimits = Object.freeze({
   position: 50,
 });
 
+// New contact entries use the local 11-digit format; storage retains its
+// existing wider limit so previously saved international numbers remain valid.
+export const CONTACT_NUMBER_INPUT_LENGTH = 11;
+export const limitContactNumberInput = value => value.replace(/\D/g, '').slice(0, CONTACT_NUMBER_INPUT_LENGTH);
+
 // Keep a generous upper age bound for human profiles while preventing future
 // dates and obviously mistyped years from becoming negative or implausible ages.
 export const MAX_REALISTIC_AGE = 125;

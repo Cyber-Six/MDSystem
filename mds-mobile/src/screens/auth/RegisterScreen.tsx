@@ -25,6 +25,7 @@ import {
   withOptionalRecaptcha,
 } from '../../config/authFeatures';
 import { axiosRequest, TokenStorage } from '../../core';
+import { useResendCooldown } from '../../hooks/useResendCooldown';
 
 // Import validation functions - inline for now to avoid module resolution issues
 const validatePassword = (password: string): boolean => {
@@ -64,6 +65,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   onNavigateToLogin,
   onRegisterSuccess
 }) => {
+  const { secondsRemaining, startCooldown } = useResendCooldown();
   const { isDark } = useTheme();
   const { setAuthenticated } = useAuth();
 
@@ -145,15 +147,17 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
         }
         // Auto-send OTP immediately after successful registration
         try {
-          await axiosRequest.post(
+          const sent = await axiosRequest.post(
             '/auth/email/verification',
             withOptionalRecaptcha({
               email: formData.email,
             })
           );
+          startCooldown(sent.data?.retryAfterSeconds, 30);
           setSuccessMessage('Verification code sent to your email!');
         } catch (otpErr: any) {
           const otpErrorCode = otpErr.response?.data?.error;
+          if (otpErrorCode === 'EMAIL_COOLDOWN_ACTIVE') startCooldown(otpErr.response?.data?.retryAfterSeconds);
           if (otpErrorCode === 'RECAPTCHA_REQUIRED' || otpErrorCode === 'INVALID_RECAPTCHA') {
             setError('Account created but failed to send verification code. Use resend below.');
           } else {
@@ -225,7 +229,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
 
   // Resend OTP
   const handleResendOTP = async () => {
+    if (secondsRemaining > 0) return;
     setError('');
+    setSuccessMessage('');
     setLoading(true);
 
     try {
@@ -237,6 +243,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       );
 
       if (response.data.ok) {
+        startCooldown(response.data.retryAfterSeconds, 30);
         setSuccessMessage('A new verification code has been sent!');
         setOtp('');
       }
@@ -246,6 +253,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       if (errorCode === 'RECAPTCHA_REQUIRED' || errorCode === 'INVALID_RECAPTCHA') {
         setError('Failed to resend code. Please try again.');
       } else if (errorCode === 'EMAIL_COOLDOWN_ACTIVE') {
+        startCooldown(err.response?.data?.retryAfterSeconds);
         setError('Please wait before requesting another code.');
       } else if (errorCode === 'EMAIL_ATTEMPT_LIMIT_REACHED') {
         setError('Too many attempts. Please try again later.');
@@ -466,10 +474,10 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       />
 
       <Button
-        title="Resend Code"
+        title={secondsRemaining > 0 ? `Resend in ${secondsRemaining}s` : 'Resend Code'}
         onPress={handleResendOTP}
         variant="secondary"
-        disabled={loading}
+        disabled={loading || secondsRemaining > 0}
       />
     </View>
   );

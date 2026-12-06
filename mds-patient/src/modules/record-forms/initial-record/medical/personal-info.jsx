@@ -1,4 +1,4 @@
-import { calculateAgeFromDateOfBirth, getDateOfBirthBounds, getDateOfBirthError, personalInfoLimits } from '@mdsystem/core/validation/personal-info';
+import { calculateAgeFromDateOfBirth, getDateOfBirthBounds, getDateOfBirthError, personalInfoLimits, CONTACT_NUMBER_INPUT_LENGTH, limitContactNumberInput } from '@mdsystem/core/validation/personal-info';
 import React from 'react';
 import { Input, Select } from './form-elements';
 import { searchStudentProgram } from '../../../../services/emr-service';
@@ -11,11 +11,7 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
   };
 
 
-  // Strip non-phone chars and enforce the storage length limit
-  const handlePhone = (rawVal) => {
-    const filtered = rawVal.replace(/[^\d+\-\s()]/g, '');
-    return filtered.slice(0, personalInfoLimits.contactNumber);
-  };
+  const handlePhone = limitContactNumberInput;
   // Reject nonnumeric identifier input
   const filterStudentNumber = (val) => (/^[0-9]*$/.test(val) && Number(val) <= 2147483647 ? val : (data.studentNumber || ''));
 
@@ -214,7 +210,8 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
             type="tel"
             required
             reserveErrorSpace
-            maxLength={personalInfoLimits.contactNumber}
+            maxLength={CONTACT_NUMBER_INPUT_LENGTH}
+            inputMode="numeric"
             value={data.contactNumber || ''}
             onChange={(e) => handleChange('contactNumber', handlePhone(e.target.value))}
             placeholder="09XXXXXXXXX"
@@ -370,7 +367,8 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
                 type="tel"
                 required
                 reserveErrorSpace
-                maxLength={personalInfoLimits.contactNumber}
+                maxLength={CONTACT_NUMBER_INPUT_LENGTH}
+                inputMode="numeric"
                 value={data.emergencyContacts[index]?.contactNumber || ''}
                 onChange={(e) => handleEmergencyContactChange(index, 'contactNumber', handlePhone(e.target.value))}
                 placeholder="Contact Number"

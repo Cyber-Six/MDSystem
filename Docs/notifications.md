@@ -2,6 +2,8 @@
 
 MDSystem delivers real-time events through Socket.IO and can queue offline notifications in Redis. Email fallback and push delivery are used where configured and supported by the event. Notification preferences are stored in `UsersPreferences.notification` and cached in Redis.
 
+The patient and staff web notification menus retain up to 50 delivered notifications per account in the current browser tab, including their read status. Signing out hides that history, and signing back into the same account in that tab restores it. Staff history is scoped to the assigned branch and filtered using current permissions. Closing the tab ends this history. The Redis delivery queue is separate from the browser history.
+
 ## Delivery and preferences
 
 - Web delivery is enabled by default. Online users receive the Socket.IO event; offline events can be queued for delivery after reconnecting. Expo push is attempted when an offline recipient has a registered push token and the event has push content.

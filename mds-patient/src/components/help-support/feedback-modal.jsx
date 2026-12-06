@@ -50,13 +50,7 @@ const FeedbackModal = ({ isOpen, onClose }) => {
       return;
     }
 
-    // Handle feedback submission
-    console.log('Feedback submitted:', formData);
-
-    // Reset form and close
-    setFormData({ category: 'general', rating: 0, feedback: '' });
-    setErrors({});
-    onClose();
+    setErrors({ submit: 'Feedback cannot be submitted here yet.' });
   };
 
   return (
@@ -69,6 +63,9 @@ const FeedbackModal = ({ isOpen, onClose }) => {
       backdropOpacity={0.72}
     >
       <div className="space-y-4">
+        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+          Feedback submission is not available yet. This form does not send messages.
+        </p>
         {/* Info Banner */}
         <div className="p-4 bg-gray-50 dark:bg-neutral-800 rounded-lg border border-gray-200 dark:border-neutral-700">
           <p className="text-sm text-gray-700 dark:text-gray-300">
@@ -175,6 +172,7 @@ const FeedbackModal = ({ isOpen, onClose }) => {
           </div>
 
           {/* Buttons */}
+          {errors.submit && <p role="alert" className="text-sm text-error-600 dark:text-error-400">{errors.submit}</p>}
           <div className="flex gap-3 pt-2">
             <button
               type="button"
@@ -192,12 +190,14 @@ const FeedbackModal = ({ isOpen, onClose }) => {
             </button>
             <button
               type="submit"
+              disabled
               className="
                 flex-1 px-4 py-2.5 
                 bg-primary-500 hover:bg-primary-600 
                 text-white rounded-lg font-medium
                 transition-colors duration-200
                 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2
+                disabled:opacity-50 disabled:cursor-not-allowed
               "
             >
               Submit Feedback

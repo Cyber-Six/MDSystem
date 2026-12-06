@@ -4,7 +4,7 @@ import VisualAcuityFields from '../visual-acuity-fields';
 import { changeUpdateVisionField, getUpdateVisionFields } from './update-vision';
 import { ReviewVisionGrades } from '../initial-record/review-components';
 import AllergyOptionGroup from '../allergy-option-group';
-import useCatalogSearch from '../use-catalog-search';
+import useCatalogSearch, { isNotApplicableCondition } from '../use-catalog-search';
 import React, { useState, useEffect } from 'react';
 import { Input, Select, Checkbox, Textarea, AccordionSection, TabGroup, RadioButton, StepSectionHeader } from './form-elements';
 import { optionCardClass } from './option-card';
@@ -12,8 +12,9 @@ import { HeartPulse } from 'lucide-react';
 import { fetchAllMedicalCatalogs } from './medical-history-service';
 import { useBanner } from '../../../context/use-banner.js';
 import { additionalCatalogItems } from '../initial-record/review-components';
-import ExpandableOptionList from '../expandable-option-list';
+import ExpandableOptionList, { OptionListSummary } from '../expandable-option-list';
 import CatalogActivityOverlay from '../catalog-activity-overlay';
+import ImmunizationSearch from '../immunization-search';
 import {
   searchDomainCatalog,
   createDomainCatalog,
@@ -218,10 +219,16 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
     createFn: (name) => createDomainCatalog('MedicalCondition', name),
   });
 
+  const immunizationOthers = useCatalogSearch({
+    catalog: catalogs.immunizations,
+    searchFn: query => searchDomainCatalog('Immunization', query),
+    createFn: name => createDomainCatalog('Immunization', name),
+  });
+
   useEffect(() => {
     const catalogsByDomain = {
       medicalConditions: [...catalogs.medicalConditions, ...medicalConditionOthers.dynamicItems],
-      immunizations: catalogs.immunizations,
+      immunizations: [...catalogs.immunizations, ...immunizationOthers.dynamicItems],
       allergens: [...catalogs.allergens, ...allergenOthers.dynamicItems],
       hospitalizations: [...catalogs.hospitalizations, ...hospitalizationOthers.dynamicItems],
       operations: [...catalogs.operations, ...operationOthers.dynamicItems],
@@ -229,7 +236,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
       visualAcuity: catalogs.visualAcuity,
     };
     Object.entries(catalogsByDomain).forEach(([domain, items]) => items.forEach((item) => onCatalogItemSelected(domain, item)));
-  }, [catalogs, medicalConditionOthers.dynamicItems, allergenOthers.dynamicItems, hospitalizationOthers.dynamicItems, operationOthers.dynamicItems, medicationOthers.dynamicItems, onCatalogItemSelected]);
+  }, [catalogs, medicalConditionOthers.dynamicItems, immunizationOthers.dynamicItems, allergenOthers.dynamicItems, hospitalizationOthers.dynamicItems, operationOthers.dynamicItems, medicationOthers.dynamicItems, onCatalogItemSelected]);
 
   // Merge dynamic items with catalogs for lookups
   const allAllergens = [...catalogs.allergens, ...additionalCatalogItems(catalogs.allergens, allergenOthers.dynamicItems)];
@@ -248,9 +255,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
           <>
             <div className="space-y-4 mb-8">
               <p className="text-sm text-secondary-600 dark:text-neutral-400 mb-4">Check any conditions that apply to you:</p>
-              <Checkbox label="N/A — no applicable conditions" checked={!!formData.noSelfConditions}
-                onChange={e => onChange({ ...formData, noSelfConditions: e.target.checked, selfConditions: {} })} />
-              <ExpandableOptionList items={medicalConditions} isSelected={condition => !!formData.selfConditions?.[condition.id]} className="grid grid-cols-1 gap-x-3 md:grid-cols-2 lg:grid-cols-3" renderItem={(condition) => (
+              <ExpandableOptionList showSummary={false} items={medicalConditions.filter(condition => !isNotApplicableCondition(condition.label) || formData.selfConditions?.[condition.id])} isSelected={condition => !!formData.selfConditions?.[condition.id]} className="grid grid-cols-1 gap-x-3 md:grid-cols-2 lg:grid-cols-3" renderItem={(condition) => (
                   <Checkbox
                     key={condition.id}
                     label={condition.label}
@@ -260,7 +265,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                 )} />
               {/* Dynamically added medical conditions from search */}
               {medicalConditionOthers.dynamicItems.length > 0 && (
-                <div className="mt-3"><ExpandableOptionList items={additionalCatalogItems(medicalConditions, medicalConditionOthers.dynamicItems)} className="grid grid-cols-1 gap-x-3 md:grid-cols-2 lg:grid-cols-3" renderItem={(condition) => (
+                <div className="mt-3"><ExpandableOptionList showSummary={false} items={additionalCatalogItems(medicalConditions, medicalConditionOthers.dynamicItems)} className="grid grid-cols-1 gap-x-3 md:grid-cols-2 lg:grid-cols-3" renderItem={(condition) => (
                     <Checkbox
                       key={condition.id}
                       label={condition.name}
@@ -269,6 +274,10 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                     />
                   )} /></div>
               )}
+              <Checkbox label="N/A — no applicable conditions" checked={!!formData.noSelfConditions}
+                onChange={e => onChange({ ...formData, noSelfConditions: e.target.checked, selfConditions: {} })} />
+              <OptionListSummary count={medicalConditions.filter(condition => !isNotApplicableCondition(condition.label) || formData.selfConditions?.[condition.id]).length} />
+              <OptionListSummary count={additionalCatalogItems(medicalConditions, medicalConditionOthers.dynamicItems).length} />
               {/* Search or add medical conditions */}
               <div className="mt-4">
                 <label className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-1">Other Conditions (search or add):</label>
@@ -288,9 +297,11 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                       {medicalConditionOthers.searching && (
                         <div className="px-4 py-2 text-xs text-secondary-400 dark:text-neutral-500 italic">Searching...</div>
                       )}
-                      {medicalConditionOthers.suggestions.length > 0 ? (
+                      {isNotApplicableCondition(medicalConditionOthers.input) ? (
+                        <p className="px-4 py-2 text-sm text-secondary-700 dark:text-neutral-200">Select the N/A option above instead.</p>
+                      ) : medicalConditionOthers.suggestions.length > 0 ? (
                         <>
-                          {medicalConditionOthers.suggestions.slice(0, 5).map(result => (
+                          {medicalConditionOthers.suggestions.filter(result => !isNotApplicableCondition(result.name)).slice(0, 5).map(result => (
                             <button
                               key={result.id}
                               type="button"
@@ -366,18 +377,22 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                                           onChange={(e) => handleCheckboxChange('selectedAllergies', allergen.id, e.target.checked)}
                                         />
                                         <RecordDisclosure open={isChecked}>
-                                          <div className="record-option-details flex flex-wrap gap-2">
-                                            <select data-invalid-allergy-severity={isChecked && !['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity) ? 'true' : undefined} aria-label={`Severity for ${allergen.allergen} (required)`} aria-invalid={isChecked && !['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity)} className="text-xs border border-neutral-300 dark:border-neutral-600 rounded px-2 py-1 bg-white dark:bg-neutral-800 dark:text-white" value={['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity) ? formData.allergyDetails[allergen.id].severity : ''} onChange={(e) => { const details = { ...(formData.allergyDetails || {}) }; details[allergen.id] = { ...details[allergen.id], severity: e.target.value }; handleInputChange('allergyDetails', details); }}>
-                                              <option value="">Select severity (required)</option>
+                                          <div className="record-option-details allergy-detail-fields">
+                                            <label className="allergy-detail-label">Severity <span className="text-error-600 dark:text-error-400" aria-hidden="true">*</span>
+                                            <select data-invalid-allergy-severity={isChecked && !['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity) ? 'true' : undefined} aria-label={`Severity for ${allergen.allergen} (required)`} aria-required="true" aria-invalid={isChecked && !['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity)} className="text-xs border border-neutral-300 dark:border-neutral-600 rounded px-2 py-1 bg-white dark:bg-neutral-800 dark:text-white" value={['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity) ? formData.allergyDetails[allergen.id].severity : ''} onChange={(e) => { const details = { ...(formData.allergyDetails || {}) }; details[allergen.id] = { ...details[allergen.id], severity: e.target.value }; handleInputChange('allergyDetails', details); }}>
+                                              <option value="">Select severity</option>
                                               <option value="Mild">Severity: Mild</option>
                                               <option value="Moderate">Severity: Moderate</option>
                                               <option value="Severe">Severity: Severe</option>
                                             </select>
-                                            <select className="text-xs border border-neutral-300 dark:border-neutral-600 rounded px-2 py-1 bg-white dark:bg-neutral-800 dark:text-white" value={formData.allergyDetails?.[allergen.id]?.status || 'Active'} onChange={(e) => { const details = { ...(formData.allergyDetails || {}) }; details[allergen.id] = { ...details[allergen.id], status: e.target.value }; handleInputChange('allergyDetails', details); }}>
+                                            </label>
+                                            <label className="allergy-detail-label">Status <span className="text-error-600 dark:text-error-400" aria-hidden="true">*</span>
+                                            <select aria-required="true" className="text-xs border border-neutral-300 dark:border-neutral-600 rounded px-2 py-1 bg-white dark:bg-neutral-800 dark:text-white" value={formData.allergyDetails?.[allergen.id]?.status || 'Active'} onChange={(e) => { const details = { ...(formData.allergyDetails || {}) }; details[allergen.id] = { ...details[allergen.id], status: e.target.value }; handleInputChange('allergyDetails', details); }}>
                                               <option value="Active">Status: Active</option>
                                               <option value="Resolved">Status: Resolved</option>
                                               <option value="Suspected">Status: Suspected</option>
                                             </select>
+                                            </label>
                                           </div>
                                         </RecordDisclosure>
                                       </div>
@@ -403,18 +418,22 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                                         onChange={(e) => handleCheckboxChange('selectedAllergies', allergen.id, e.target.checked)}
                                       />
                                       <RecordDisclosure open={isChecked}>
-                                        <div className="record-option-details flex flex-wrap gap-2">
-                                          <select data-invalid-allergy-severity={isChecked && !['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity) ? 'true' : undefined} aria-label={`Severity for ${allergen.allergen} (required)`} aria-invalid={isChecked && !['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity)} className="text-xs border border-neutral-300 dark:border-neutral-600 rounded px-2 py-1 bg-white dark:bg-neutral-800 dark:text-white" value={['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity) ? formData.allergyDetails[allergen.id].severity : ''} onChange={(e) => { const details = { ...(formData.allergyDetails || {}) }; details[allergen.id] = { ...details[allergen.id], severity: e.target.value }; handleInputChange('allergyDetails', details); }}>
-                                            <option value="">Select severity (required)</option>
+                                        <div className="record-option-details allergy-detail-fields">
+                                          <label className="allergy-detail-label">Severity <span className="text-error-600 dark:text-error-400" aria-hidden="true">*</span>
+                                          <select data-invalid-allergy-severity={isChecked && !['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity) ? 'true' : undefined} aria-label={`Severity for ${allergen.allergen} (required)`} aria-required="true" aria-invalid={isChecked && !['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity)} className="text-xs border border-neutral-300 dark:border-neutral-600 rounded px-2 py-1 bg-white dark:bg-neutral-800 dark:text-white" value={['Mild', 'Moderate', 'Severe'].includes(formData.allergyDetails?.[allergen.id]?.severity) ? formData.allergyDetails[allergen.id].severity : ''} onChange={(e) => { const details = { ...(formData.allergyDetails || {}) }; details[allergen.id] = { ...details[allergen.id], severity: e.target.value }; handleInputChange('allergyDetails', details); }}>
+                                            <option value="">Select severity</option>
                                             <option value="Mild">Severity: Mild</option>
                                             <option value="Moderate">Severity: Moderate</option>
                                             <option value="Severe">Severity: Severe</option>
                                           </select>
-                                          <select className="text-xs border border-neutral-300 dark:border-neutral-600 rounded px-2 py-1 bg-white dark:bg-neutral-800 dark:text-white" value={formData.allergyDetails?.[allergen.id]?.status || 'Active'} onChange={(e) => { const details = { ...(formData.allergyDetails || {}) }; details[allergen.id] = { ...details[allergen.id], status: e.target.value }; handleInputChange('allergyDetails', details); }}>
+                                          </label>
+                                          <label className="allergy-detail-label">Status <span className="text-error-600 dark:text-error-400" aria-hidden="true">*</span>
+                                          <select aria-required="true" className="text-xs border border-neutral-300 dark:border-neutral-600 rounded px-2 py-1 bg-white dark:bg-neutral-800 dark:text-white" value={formData.allergyDetails?.[allergen.id]?.status || 'Active'} onChange={(e) => { const details = { ...(formData.allergyDetails || {}) }; details[allergen.id] = { ...details[allergen.id], status: e.target.value }; handleInputChange('allergyDetails', details); }}>
                                             <option value="Active">Status: Active</option>
                                             <option value="Resolved">Status: Resolved</option>
                                             <option value="Suspected">Status: Suspected</option>
                                           </select>
+                                          </label>
                                         </div>
                                       </RecordDisclosure>
                                     </div>
@@ -681,8 +700,8 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
           <div className="space-y-4">
             <p className="m-0 text-sm text-secondary-600 dark:text-neutral-300">Select vaccines you have received and provide details:</p>
             <div className="space-y-2">
-              <ExpandableOptionList items={immunizations} isSelected={vaccine => (formData.immunizations || []).includes(vaccine.id)} className="grid grid-cols-1 items-start gap-2 md:grid-cols-2" renderItem={(vaccine) => {
-                const isChecked = (formData.immunizations || []).includes(vaccine.id);
+              <ExpandableOptionList items={[...immunizations, ...additionalCatalogItems(immunizations, immunizationOthers.dynamicItems)]} isSelected={vaccine => (formData.immunizations || []).some(id => String(id) === String(vaccine.id))} className="grid grid-cols-1 items-start gap-2 md:grid-cols-2" renderItem={(vaccine) => {
+                const isChecked = (formData.immunizations || []).some(id => String(id) === String(vaccine.id));
                 return (
                   <div key={vaccine.id} className={optionCardClass(isChecked)}>
                     <Checkbox
@@ -691,7 +710,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                       onChange={(e) => handleCheckboxChange('immunizations', vaccine.id, e.target.checked)}
                     />
                     <RecordDisclosure open={isChecked}>
-                      <div className="record-option-details grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+                      <div className="record-option-details grid grid-cols-1 gap-x-3">
                         <Input
                           label="Date Received"
                           type="date"
@@ -720,6 +739,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                 );
               }} />
             </div>
+            <ImmunizationSearch search={immunizationOthers} onSelect={item => handleCheckboxChange('immunizations', item.id, true)} />
           </div>
         </AccordionSection>
 
@@ -753,7 +773,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                             onChange={(e) => handleInputChange('hospitalizationConditions', { ...(formData.hospitalizationConditions || {}), [condition.id]: e.target.checked })}
                           />
                           <RecordDisclosure open={isChecked}>
-                            <div className="record-option-details grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+                            <div className="record-option-details grid grid-cols-1 gap-x-3">
                               <Input
                                 label="Admission Date" required
                                 type="date"
@@ -787,7 +807,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                             onChange={(e) => handleInputChange('hospitalizationConditions', { ...(formData.hospitalizationConditions || {}), [condition.id]: e.target.checked })}
                           />
                           <RecordDisclosure open={isChecked}>
-                            <div className="record-option-details grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+                            <div className="record-option-details grid grid-cols-1 gap-x-3">
                               <Input
                                 label="Admission Date" required
                                 type="date"
@@ -1145,9 +1165,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
               Check any conditions that apply to your immediate family members and specify the relationship:
             </p>
             
-            <Checkbox label="N/A — no applicable conditions" checked={!!formData.noFamilyConditions}
-                onChange={e => onChange({ ...formData, noFamilyConditions: e.target.checked, familyConditions: {} })} />
-              <ExpandableOptionList items={medicalConditions} isSelected={condition => !!formData.familyConditions?.[condition.id]?.checked} className="grid grid-cols-1 items-start gap-2 md:grid-cols-2" renderItem={(condition) => (
+              <ExpandableOptionList showSummary={false} items={medicalConditions.filter(condition => !isNotApplicableCondition(condition.label) || formData.familyConditions?.[condition.id]?.checked)} isSelected={condition => !!formData.familyConditions?.[condition.id]?.checked} className="grid grid-cols-1 items-start gap-2 md:grid-cols-2" renderItem={(condition) => (
                 <div
                   key={condition.id}
                   className={optionCardClass(!!formData.familyConditions?.[condition.id]?.checked)}
@@ -1170,7 +1188,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                 </div>
               )} />
               {/* Dynamically added family medical conditions from search */}
-              <ExpandableOptionList items={additionalCatalogItems(medicalConditions, medicalConditionOthers.dynamicItems)} className="grid grid-cols-1 items-start gap-2 md:grid-cols-2" renderItem={(condition) => (
+              <ExpandableOptionList showSummary={false} items={additionalCatalogItems(medicalConditions, medicalConditionOthers.dynamicItems)} className="grid grid-cols-1 items-start gap-2 md:grid-cols-2" renderItem={(condition) => (
                 <div
                   key={condition.id}
                   className={optionCardClass(!!formData.familyConditions?.[condition.id]?.checked)}
@@ -1192,6 +1210,14 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                   )}
                 </div>
               )} />
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              <div className={optionCardClass(!!formData.noFamilyConditions)}>
+                <Checkbox label="N/A — no applicable conditions" checked={!!formData.noFamilyConditions}
+                  onChange={e => onChange({ ...formData, noFamilyConditions: e.target.checked, familyConditions: {} })} />
+              </div>
+            </div>
+            <OptionListSummary count={medicalConditions.filter(condition => !isNotApplicableCondition(condition.label) || formData.familyConditions?.[condition.id]?.checked).length} />
+            <OptionListSummary count={additionalCatalogItems(medicalConditions, medicalConditionOthers.dynamicItems).length} />
             {/* Search or add family medical conditions */}
             <div className="mt-4">
               <label className="block text-sm font-medium text-secondary-700 dark:text-neutral-300 mb-1">Other Conditions (search or add):</label>
@@ -1211,9 +1237,11 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                     {medicalConditionOthers.searching && (
                       <div className="px-4 py-2 text-xs text-secondary-400 dark:text-neutral-500 italic">Searching...</div>
                     )}
-                    {medicalConditionOthers.suggestions.length > 0 ? (
+                    {isNotApplicableCondition(medicalConditionOthers.input) ? (
+                      <p className="px-4 py-2 text-sm text-secondary-700 dark:text-neutral-200">Select the N/A option above instead.</p>
+                    ) : medicalConditionOthers.suggestions.length > 0 ? (
                       <>
-                        {medicalConditionOthers.suggestions.slice(0, 5).map(result => (
+                        {medicalConditionOthers.suggestions.filter(result => !isNotApplicableCondition(result.name)).slice(0, 5).map(result => (
                           <button
                             key={result.id}
                             type="button"

@@ -47,6 +47,13 @@ test('offers autofill on the first digit and distributes a replacement at any po
   expect(digits()).toBe('987650');
 });
 
+test('offers a light appearance for verification screens with a light background', () => {
+  act(() => root.render(<VerificationCodeInput value="" onChange={() => {}} light />));
+  const input = host.querySelector('input');
+  expect(input.className).toContain('bg-neutral-50');
+  expect(input.className).not.toContain('dark:bg-neutral-900');
+});
+
 test('replaces a partial entry with a pasted code including separators and a leading zero', () => {
   type(0, '2', 'insertText', '2');
   type(1, '4', 'insertText', '4');

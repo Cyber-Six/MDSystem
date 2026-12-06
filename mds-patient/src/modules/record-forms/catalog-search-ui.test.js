@@ -2,6 +2,8 @@ import React, { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import MedicalBackgroundForm from './initial-record/medical/medical-background';
 import MedicalHistoryStep from './update-record/medical-history-step';
+import MedicalHistoryForm from './initial-record/medical/medical-history';
+import DentalHistoryForm from './initial-record/medical/dental-history';
 import { fetchAllMedicalCatalogs } from './update-record/medical-history-service';
 import * as service from '@core/services/emr-service';
 
@@ -33,6 +35,20 @@ function Update() {
   const [data, onChange] = useState({ hasAllergies: 'yes', selectedAllergies: [], selfConditions: {}, familyConditions: {} });
   return <MedicalHistoryStep formData={data} onChange={onChange} />;
 }
+function InitialHistory() {
+  const [data, onChange] = useState({ self: {}, family: {}, familyWhoHasIt: {} });
+  return <MedicalHistoryForm data={data} onChange={onChange} medicalConditionCatalog={[{ id: '1', name: 'Heart Condition' }, { id: '2', name: 'N/A' }]} />;
+}
+function LongHistory() {
+  const [data, onChange] = useState({ self: {}, family: {}, familyWhoHasIt: {} });
+  const catalog = Array.from({ length: 18 }, (_, index) => ({ id: String(index + 1), name: `Condition ${index + 1}` }));
+  return <MedicalHistoryForm data={data} onChange={onChange} medicalConditionCatalog={catalog} />;
+}
+function ImmunizationInitial() {
+  const [data, onChange] = useState({ immunizations: {} });
+  const catalog = Array.from({ length: 13 }, (_, index) => ({ id: String(index + 1), name: `Vaccine ${index + 1}` }));
+  return <MedicalBackgroundForm data={data} onChange={onChange} immunizationCatalog={catalog} />;
+}
 const click = element => act(() => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 function type(input, text) {
   act(() => {
@@ -41,6 +57,86 @@ function type(input, text) {
     input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   });
 }
+
+test('initial medical history displays N/A as a card and blocks placeholder conditions in both tabs', async () => {
+  await act(async () => root.render(<InitialHistory />));
+  const disclosure = container.querySelector('[data-record-accordion="medical-history"]');
+  if (disclosure.getAttribute('aria-expanded') === 'false') click(disclosure);
+  for (const tab of ['Yourself', 'Family']) {
+    click([...container.querySelectorAll('[role="tab"]')].find(button => button.textContent.trim() === tab));
+    const panel = container.querySelector('[role="tabpanel"]');
+    const checkbox = [...panel.querySelectorAll('label')].find(label => label.textContent.includes('N/A — no applicable conditions'));
+    expect(checkbox.parentElement.className).toContain('border');
+    const labels = [...panel.querySelectorAll('label')].map(label => label.textContent.trim());
+    expect(labels.indexOf('N/A — no applicable conditions')).toBeGreaterThan(labels.indexOf('Heart Condition'));
+    expect([...panel.querySelectorAll('label')].filter(label => label.textContent.trim() === 'N/A')).toHaveLength(0);
+    const input = panel.querySelector('input[type="text"]');
+    type(input, 'not applicable');
+    expect(panel.textContent).toContain('Select the N/A option above instead.');
+    expect([...panel.querySelectorAll('button')].some(button => button.textContent.includes('Add "not applicable"'))).toBe(false);
+  }
+  expect(service.createDomainCatalog).not.toHaveBeenCalled();
+});
+
+test('initial medical history starts open on a phone and remains collapsible', async () => {
+  const previous = window.matchMedia;
+  window.matchMedia = () => ({ matches: false });
+  try {
+    await act(async () => root.render(<InitialHistory />));
+    const disclosure = container.querySelector('[data-record-accordion="medical-history"]');
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('[role="tab"]').textContent).toContain('Yourself');
+    click(disclosure);
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+    click(disclosure);
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+  } finally {
+    window.matchMedia = previous;
+  }
+});
+
+test('dental procedures can be collapsed without losing selected entries', async () => {
+  await act(async () => root.render(<DentalHistoryForm data={{ selectedDentalProcedures: { 1: true }, procedureDates: {}, intraOralAppliances: {} }} onChange={jest.fn()} dentalProcedureCatalog={[{ id: '1', name: 'Synthetic procedure' }]} />));
+  const toggle = container.querySelector('[data-record-accordion="procedures"]');
+  const checkbox = [...container.querySelectorAll('label')].find(label => label.textContent.includes('Synthetic procedure')).querySelector('input');
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(checkbox.checked).toBe(true);
+  click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(checkbox.closest('[inert]')).not.toBeNull();
+  click(toggle);
+  expect(checkbox.closest('[inert]')).toBeNull();
+  expect(checkbox.checked).toBe(true);
+});
+
+test('the list summary follows N/A in both medical history tabs', async () => {
+  await act(async () => root.render(<LongHistory />));
+  for (const tab of ['Yourself', 'Family']) {
+    click([...container.querySelectorAll('[role="tab"]')].find(button => button.textContent.trim() === tab));
+    const panel = container.querySelector('[role="tabpanel"]');
+    expect(panel.textContent.indexOf('Condition 12')).toBeLessThan(panel.textContent.indexOf('N/A — no applicable conditions'));
+    expect(panel.textContent.indexOf('N/A — no applicable conditions')).toBeLessThan(panel.textContent.indexOf('Showing the first 12 of 18'));
+  }
+});
+
+test.each([['initial', ImmunizationInitial], ['update', Update]])('%s immunization search selects existing and adds missing vaccines', async (_, Component) => {
+  service.searchDomainCatalog.mockImplementation(async (domain, query) => domain === 'Immunization' && query === 'Vaccine 13' ? [{ id: '13', name: 'Vaccine 13' }] : []);
+  service.createDomainCatalog.mockResolvedValue([{ id: '99', name: 'Synthetic vaccine' }]);
+  await act(async () => root.render(<Component />));
+  const section = [...container.querySelectorAll('button')].find(button => /^(Immunization & Vaccines|Immunization History)$/.test(button.textContent.trim()));
+  if (section.getAttribute('aria-expanded') === 'false') click(section);
+  const input = container.querySelector('#immunization-search');
+  expect(input).toBeTruthy();
+  type(input, 'Vaccine 13');
+  await act(async () => new Promise(resolve => setTimeout(resolve, 350)));
+  click([...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Vaccine 13'));
+  expect([...container.querySelectorAll('label')].find(label => label.textContent.trim() === 'Vaccine 13')?.querySelector('input')?.checked).toBe(true);
+  type(input, 'Synthetic vaccine');
+  await act(async () => new Promise(resolve => setTimeout(resolve, 350)));
+  await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent.includes('as a new vaccine')).click());
+  expect(service.createDomainCatalog).toHaveBeenCalledWith('Immunization', 'Synthetic vaccine');
+  expect([...container.querySelectorAll('label')].find(label => label.textContent.trim() === 'Synthetic vaccine')?.querySelector('input')?.checked).toBe(true);
+});
 
 test.each([['initial/revision', Initial], ['update', Update]])('%s: existing allergen blocks Add, selects and deselects consistently', async (_, Component) => {
   await act(async () => root.render(<Component />));

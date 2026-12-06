@@ -57,14 +57,7 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
       return;
     }
 
-    // Handle form submission
-    console.log('Support request submitted:', { ...formData, file: attachedFile });
-    
-    // Reset form and close
-    setFormData({ name: '', email: '', subject: '', description: '' });
-    setAttachedFile(null);
-    setErrors({});
-    onClose();
+    setErrors({ submit: 'Support requests cannot be submitted here yet.' });
   };
 
   return (
@@ -79,6 +72,9 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
       backdropOpacity={0.72}
     >
       <div className="space-y-4">
+        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+          Online support requests are not available yet. This form does not send messages.
+        </p>
         {/* Contact Info */}
         <div className="p-4 bg-gray-50 dark:bg-neutral-800 rounded-lg border border-gray-200 dark:border-neutral-700">
           <p className="text-sm font-medium text-gray-800 dark:text-white mb-2">
@@ -271,6 +267,7 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
           </div>
 
           {/* Buttons */}
+          {errors.submit && <p role="alert" className="text-sm text-error-600 dark:text-error-400">{errors.submit}</p>}
           <div className="flex gap-3 pt-2">
             <button
               type="button"
@@ -288,12 +285,14 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
             </button>
             <button
               type="submit"
+              disabled
               className="
                 flex-1 px-4 py-2.5 
                 bg-primary-500 hover:bg-primary-600 
                 text-white rounded-lg font-medium
                 transition-colors duration-200
                 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2
+                disabled:opacity-50 disabled:cursor-not-allowed
               "
             >
               Submit Request

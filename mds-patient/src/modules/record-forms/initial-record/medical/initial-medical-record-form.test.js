@@ -40,8 +40,8 @@ it.each([
     expect(modal.querySelectorAll('.record-progress-track')).toHaveLength(5);
     const next = [...modal.querySelectorAll('button')].find(button => button.textContent.trim() === 'Next');
     await act(async () => next.click());
-    expect(modal.querySelector('[aria-current="step"]').textContent).toContain('Medical History');
-    expect(modal.querySelector('[role="tablist"]')).not.toBeNull();
+    expect(modal.querySelector('[aria-current="step"]').textContent).toContain('Personal Info');
+    expect(modal.querySelector('[data-record-validation-summary]').textContent).toContain('Surname is required');
   } finally {
     act(() => root.unmount());
     sessionStorage.clear();
@@ -111,6 +111,46 @@ it.each([
     container.remove();
     localStorage.clear();
     sessionStorage.clear();
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+});
+
+it.each([
+  ['student', InitialMedicalRecordForm, 'hospitalization'],
+  ['employee', InitialEmployeeRecordForm, 'hospitalization'],
+  ['student', InitialMedicalRecordForm, 'allergy'],
+  ['employee', InitialEmployeeRecordForm, 'allergy'],
+])('opens and focuses the missing %s form %s detail', async (kind, Form, missing) => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  localStorage.setItem('patient_refreshToken', 'synthetic:device:token');
+  const medicalBackground = missing === 'allergy'
+    ? { hasAllergies: 'Yes', allergies: { 7: { checked: true, severity: '', status: 'Active' } }, hasHospitalization: 'No', hasOperation: 'No' }
+    : { hasAllergies: 'No', hasHospitalization: 'Yes', hospitalizationConditions: { 8: true }, hospitalizationDates: {}, hasOperation: 'No' };
+  saveRecordFormDraft('initial-' + kind, { currentStep: 2, formData: { medicalBackground } });
+  fetchAllCatalogs.mockResolvedValue({ allergenCatalog: [{ id: '7', allergen: 'Synthetic allergen', type: 'Food' }], hospitalizationCatalog: [{ id: '8', name: 'Synthetic hospitalization' }] });
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const frames = [];
+  const scheduler = jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { frames.push(callback); return frames.length; });
+  try {
+    await act(async () => root.render(<Form />));
+    const next = [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Next');
+    await act(async () => next.click());
+    for (let i = 0; i < 10 && frames.length; i++) await act(async () => frames.shift()());
+    const field = container.querySelector(missing === 'allergy' ? '[data-invalid-allergy-severity="true"]' : '[data-missing-record-detail="hospitalization"]');
+    expect(container.querySelector('.record-form-ui').classList.contains('validation-attempted')).toBe(true);
+    expect(field.closest('[inert]')).toBeNull();
+    expect(document.activeElement).toBe(field);
+    expect(field.classList.contains('record-validation-target')).toBe(true);
+    if (missing === 'allergy') {
+      expect(field.closest('label').textContent).toContain('Severity *');
+      expect(field.getAttribute('aria-required')).toBe('true');
+    }
+  } finally {
+    scheduler.mockRestore();
+    act(() => root.unmount());
+    container.remove();
+    localStorage.clear(); sessionStorage.clear();
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   }
 });

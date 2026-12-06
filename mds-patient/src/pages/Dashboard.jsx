@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Layout from '../components/layout/layout.jsx';
 import ErrorBoundary from '../components/error-boundary.jsx';
-import { checkInitialRecordStatus, getMyBranchIdentifier, fetchRevisionPrefill, getMyPatientType, getPatientProfile } from '../services/emr-service.js';
+import { checkInitialRecordStatus, fetchRevisionPrefill, getMyPatientType, getPatientProfile } from '../services/emr-service.js';
 import { logoutPatientSession } from '../services/auth-session-service.js';
 import {
   getUnverifiedWaitingScreen,
@@ -58,6 +58,10 @@ const Dashboard = () => {
   const [revisionData, setRevisionData] = useState(null);
   const [userRole, setUserRole] = useState(null);
   const [revisionNote, setRevisionNote] = useState(null);
+  const revisionLoadedKeyRef = useRef(null);
+  const statusRefreshInFlightRef = useRef(null);
+  const statusRefreshQueuedRef = useRef(false);
+  const statusRefreshEpochRef = useRef(0);
   const [inactiveTicketCreatedAt, setInactiveTicketCreatedAt] = useState(null);
   const [firstName, setFirstName] = useState(null);
   const [inactiveLockPersisted, setInactiveLockPersisted] = useState(() => {
@@ -104,17 +108,15 @@ const Dashboard = () => {
 
         console.log('[Dashboard] Checking initial record status...');
         
-        const [{
+        const {
           needsInitialRecord,
           status,
           scope: ticketScope,
+          ticketId,
           notes: ticketNotes,
           credentialStatus: nextCredentialStatus,
           ticketCreatedAt,
-        }, branchInfo] = await Promise.all([
-          checkInitialRecordStatus(),
-          getMyBranchIdentifier(),
-        ]);
+        } = await checkInitialRecordStatus();
 
         // Patient is verified when checkInitialRecordStatus confirms they no longer need the initial record form.
         // needsInitialRecord === true means credential is still 'Unverified' (not yet approved by staff).
@@ -122,7 +124,6 @@ const Dashboard = () => {
         setCredentialStatus(nextCredentialStatus || null);
         
         console.log('[Dashboard] Initial record check result:', { needsInitialRecord, status, isVerified: !needsInitialRecord });
-        console.log('[Dashboard] Patient branch:', branchInfo?.branch ?? 'not set', '| identifier:', branchInfo?.identifier ?? 'not set');
         
         setRecordStatus(status);
         setInactiveTicketCreatedAt(ticketCreatedAt || null);
@@ -141,6 +142,7 @@ const Dashboard = () => {
             try {
               const prefill = await fetchRevisionPrefill(ticketScope || 'Both');
               setRevisionData(prefill);
+              revisionLoadedKeyRef.current = `${ticketId || ''}:${ticketScope || 'Both'}`;
             } catch (err) {
               console.warn('[Dashboard] Could not fetch revision pre-fill data:', err.message);
             }
@@ -206,88 +208,65 @@ const Dashboard = () => {
     }
   }, [credentialStatus, inactiveLockPersisted, recordStatus]);
 
-  // Re-sync access gating state whenever route changes.
-  // This keeps inactive restrictions accurate when staff actions happen mid-session.
-  useEffect(() => {
-    if (isCheckingStatus) return;
-
-    let isMounted = true;
-
-    const refreshAccessState = async () => {
-      try {
+  // Live-sync initial record gate when staff updates this ticket status.
+  // This lets pending/revision/approved/rejected transitions appear instantly
+  // in web sessions (including WebView) without a manual refresh.
+  const refreshAccessStateFromNotification = useCallback(async () => {
+    if (statusRefreshInFlightRef.current) {
+      statusRefreshQueuedRef.current = true;
+      return statusRefreshInFlightRef.current;
+    }
+    const refresh = async () => {
+      do {
+        statusRefreshQueuedRef.current = false;
+        const epoch = statusRefreshEpochRef.current;
         const {
-          needsInitialRecord,
-          status,
-          notes,
-          credentialStatus: nextCredentialStatus,
-          ticketCreatedAt,
-        } = await checkInitialRecordStatus();
+          needsInitialRecord, status, scope: ticketScope, ticketId, notes,
+          credentialStatus: nextCredentialStatus, ticketCreatedAt,
+        } = await checkInitialRecordStatus({ requireComplete: true });
 
-        if (!isMounted) return;
+        let prefill;
+        let revisionKey;
+        if (status === 'Revision' && needsInitialRecord) {
+          revisionKey = `${ticketId || ''}:${ticketScope || 'Both'}`;
+          if (revisionLoadedKeyRef.current !== revisionKey) {
+            await loadPatientType();
+            prefill = await fetchRevisionPrefill(ticketScope || 'Both');
+          }
+        }
+        // If another change arrived during the read, re-read before applying it.
+        if (epoch !== statusRefreshEpochRef.current) return;
+        if (statusRefreshQueuedRef.current) continue;
+        setRevisionNote(status === 'Revision' ? notes || null : null);
+        if (status === 'Revision' && needsInitialRecord && prefill !== undefined) {
+          setRevisionData(prefill);
+          revisionLoadedKeyRef.current = revisionKey;
+        } else if (status !== 'Revision' || !needsInitialRecord) {
+          setRevisionData(null);
+          revisionLoadedKeyRef.current = null;
+        }
 
         setIsVerified(!needsInitialRecord);
         setCredentialStatus(nextCredentialStatus || null);
         setRecordStatus(status || null);
         setInactiveTicketCreatedAt(ticketCreatedAt || null);
-
-        if (status === 'Revision' && notes) {
-          setRevisionNote(notes);
-        } else {
-          setRevisionNote(null);
-        }
-      } catch (error) {
-        console.warn('[Dashboard] Access-state refresh skipped on route change:', error.message);
-      }
+        setShowInitialRecordModal(!!needsInitialRecord);
+      } while (statusRefreshQueuedRef.current);
     };
+    const pending = refresh();
+    statusRefreshInFlightRef.current = pending;
+    try { return await pending; } finally { statusRefreshInFlightRef.current = null; }
+  }, [loadPatientType]);
 
-    refreshAccessState();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [location.pathname, isCheckingStatus]);
-
-  // Live-sync initial record gate when staff updates this ticket status.
-  // This lets pending/revision/approved/rejected transitions appear instantly
-  // in web sessions (including WebView) without a manual refresh.
-  const refreshAccessStateFromNotification = useCallback(async () => {
-    const {
-      needsInitialRecord,
-      status,
-      scope: ticketScope,
-      notes,
-      credentialStatus: nextCredentialStatus,
-      ticketCreatedAt,
-    } = await checkInitialRecordStatus();
-
-    setIsVerified(!needsInitialRecord);
-    setCredentialStatus(nextCredentialStatus || null);
-    setRecordStatus(status || null);
-    setInactiveTicketCreatedAt(ticketCreatedAt || null);
-
-    if (status === 'Revision' && notes) {
-      setRevisionNote(notes);
-      try {
-        const prefill = await fetchRevisionPrefill(ticketScope || 'Both');
-        setRevisionData(prefill);
-      } catch (error) {
-        console.warn('[Dashboard] Could not fetch revision pre-fill data after notification:', error.message);
-        setRevisionData(null);
-      }
-    } else {
-      setRevisionNote(null);
-      setRevisionData(null);
-    }
-
-    setShowInitialRecordModal(!!needsInitialRecord);
-  }, []);
+  useEffect(() => {
+    if (!isCheckingStatus) refreshAccessStateFromNotification().catch(() => {});
+  }, [location.pathname, isCheckingStatus, refreshAccessStateFromNotification]);
 
   useEffect(() => {
     if (isCheckingStatus) return undefined;
 
-    const unsubscribe = subscribe('updateTicket:statusChanged', async (data) => {
+    const unsubscribe = subscribe('record:statusInvalidated', async () => {
       try {
-        console.log('[Dashboard] Received updateTicket:statusChanged event:', data);
         await refreshAccessStateFromNotification();
       } catch (error) {
         console.warn('[Dashboard] Failed to refresh status after notification:', error.message);
@@ -296,6 +275,21 @@ const Dashboard = () => {
 
     return () => unsubscribe();
   }, [subscribe, isCheckingStatus, refreshAccessStateFromNotification]);
+
+  // Catch missed events while the patient is waiting, including when their
+  // browser or connection was suspended. Do not poll while they are editing.
+  useEffect(() => {
+    if (isCheckingStatus || isVerified !== false || !['Pending', 'RevisionSubmitted'].includes(recordStatus)) return undefined;
+    let active = true;
+    const refresh = () => {
+      if (active && document.visibilityState !== 'hidden') {
+        refreshAccessStateFromNotification().catch(() => {});
+      }
+    };
+    const timer = window.setInterval(refresh, 30000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
+  }, [isCheckingStatus, isVerified, recordStatus, refreshAccessStateFromNotification]);
 
   const handleInactiveUpdateSubmissionSuccess = async () => {
     setRecordStatus('Pending');
@@ -330,12 +324,15 @@ const Dashboard = () => {
 
   // Handle successful completion of initial record
   const handleInitialRecordComplete = async (result) => {
+    statusRefreshEpochRef.current += 1;
     console.log('[Dashboard] Initial record completed:', result);
     // Set pending status optimistically so the approval screen shows immediately
     // without waiting for the API round-trip
     setRecordStatus('Pending');
     setIsVerified(false);
     setShowInitialRecordModal(false);
+    revisionLoadedKeyRef.current = null;
+    setRevisionData(null);
     
     // Refresh the status in the background to confirm the actual value
     try {

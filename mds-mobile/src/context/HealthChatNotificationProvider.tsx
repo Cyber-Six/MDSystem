@@ -16,6 +16,7 @@ import * as Notifications from 'expo-notifications';
 import { createSocketService } from '@mdsystem/core/services/socket-service';
 import { getApiBaseUrl, TokenStorage, refreshAccessToken, getNavigationRef, axiosRequest } from '../core';
 import { useSettings } from './SettingsContext';
+import { useRecordStatus } from './RecordStatusContext';
 import {
   requestNotificationPermissions,
   setupNotificationChannel,
@@ -59,6 +60,7 @@ export const HealthChatNotificationProvider: React.FC<{ children: React.ReactNod
   const socketRef = useRef<SocketService | null>(null);
   const appStateRef = useRef(AppState.currentState);
   const { settings } = useSettings();
+  const { refreshRecordStatus } = useRecordStatus();
   const settingsRef = useRef(settings);
   const lastHandledNotificationIdRef = useRef<string | null>(null);
   settingsRef.current = settings;
@@ -255,6 +257,10 @@ export const HealthChatNotificationProvider: React.FC<{ children: React.ReactNod
         }
 
         socketRef.current = socketService;
+
+        socketService.on('record:statusInvalidated', () => { void refreshRecordStatus(true); });
+        socketService.on('connect', () => { void refreshRecordStatus(true); });
+        void refreshRecordStatus(true);
 
         // Listen for new health chat messages
         socketService.on('healthchat:new-message', async (data: any) => {

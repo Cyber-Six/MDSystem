@@ -1,11 +1,10 @@
 import RecordDisclosure from '../../record-disclosure';
-import { opensRecordSectionsByDefault } from '../../record-form-breakpoint';
-import useCatalogSearch from '../../use-catalog-search';
+import useCatalogSearch, { isNotApplicableCondition } from '../../use-catalog-search';
 import React, { useState } from 'react';
 import { Checkbox, Input } from './form-elements';
 import { searchDomainCatalog, createDomainCatalog } from '@core/services/emr-service';
 import { additionalCatalogItems } from '../review-components';
-import ExpandableOptionList from '../../expandable-option-list';
+import ExpandableOptionList, { OptionListSummary } from '../../expandable-option-list';
 import CatalogActivityOverlay from '../../catalog-activity-overlay';
 
 const isValidCatalogId = (id) => /^[1-9]\d*$/.test(String(id ?? ''));
@@ -32,7 +31,7 @@ const MedicalHistoryForm = ({
   onCatalogItemSelected,
 }) => {
   const [activeTab, setActiveTab] = useState('self');
-  const [historyOpen, setHistoryOpen] = useState(opensRecordSectionsByDefault);
+  const [historyOpen, setHistoryOpen] = useState(true);
 
   const conditionOthers = useCatalogSearch({
     catalog: medicalConditionCatalog,
@@ -122,15 +121,12 @@ const MedicalHistoryForm = ({
             Check any conditions that apply to you:
           </p>
 
-          <Checkbox label="N/A — no applicable conditions" checked={!!data.noSelfConditions}
-            onChange={e => onChange({ ...data, noSelfConditions: e.target.checked, self: {} })} />
-
           {catalogsLoading ? (
             <CatalogLoader />
           ) : medicalConditionCatalog.length === 0 ? (
             <p className="text-sm text-secondary-400 italic">No conditions available.</p>
           ) : (
-            <ExpandableOptionList items={medicalConditionCatalog} isSelected={condition => !!data.self?.[condition.id]} className="grid grid-cols-1 md:grid-cols-2 gap-4" renderItem={(condition) => (
+            <ExpandableOptionList showSummary={false} items={medicalConditionCatalog.filter(condition => !isNotApplicableCondition(condition.name) || data.self?.[condition.id])} isSelected={condition => !!data.self?.[condition.id]} className="grid grid-cols-1 md:grid-cols-2 gap-4" renderItem={(condition) => (
                 <div
                   key={condition.id}
                   className="border border-neutral-200 rounded-lg p-4 hover:border-primary-400 transition-colors"
@@ -146,7 +142,7 @@ const MedicalHistoryForm = ({
 
           {/* Dynamically added conditions from search */}
           {conditionOthers.dynamicItems.length > 0 && (
-            <div className="mt-4"><ExpandableOptionList items={additionalCatalogItems(medicalConditionCatalog, conditionOthers.dynamicItems)} className="grid grid-cols-1 md:grid-cols-2 gap-4" renderItem={(condition) => (
+            <div className="mt-4"><ExpandableOptionList showSummary={false} items={additionalCatalogItems(medicalConditionCatalog, conditionOthers.dynamicItems)} className="grid grid-cols-1 md:grid-cols-2 gap-4" renderItem={(condition) => (
                 <div
                   key={condition.id}
                   className="border border-neutral-200 rounded-lg p-4 hover:border-primary-400 transition-colors"
@@ -159,6 +155,14 @@ const MedicalHistoryForm = ({
                 </div>
               )} /></div>
           )}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+            <div className="border border-neutral-200 rounded-lg p-4 hover:border-primary-400 transition-colors">
+              <Checkbox label="N/A — no applicable conditions" checked={!!data.noSelfConditions}
+                onChange={e => onChange({ ...data, noSelfConditions: e.target.checked, self: {} })} />
+            </div>
+          </div>
+          {!catalogsLoading && <OptionListSummary count={medicalConditionCatalog.filter(condition => !isNotApplicableCondition(condition.name) || data.self?.[condition.id]).length} />}
+          <OptionListSummary count={additionalCatalogItems(medicalConditionCatalog, conditionOthers.dynamicItems).length} />
           {/* Search or add conditions */}
           <div className="mt-4">
             <label className="block text-sm font-medium text-secondary-700 mb-1">Other Conditions (search or add):</label>
@@ -178,9 +182,11 @@ const MedicalHistoryForm = ({
                   {conditionOthers.searching && (
                     <div className="px-4 py-2 text-xs text-secondary-400 italic">Searching...</div>
                   )}
-                  {conditionOthers.suggestions.length > 0 ? (
+                  {isNotApplicableCondition(conditionOthers.input) ? (
+                    <p className="px-4 py-2 text-sm text-secondary-700">Select the N/A option above instead.</p>
+                  ) : conditionOthers.suggestions.length > 0 ? (
                     <>
-                      {conditionOthers.suggestions.slice(0, 5).map(result => (
+                      {conditionOthers.suggestions.filter(result => !isNotApplicableCondition(result.name)).slice(0, 5).map(result => (
                         <button
                           key={result.id}
                           type="button"
@@ -227,15 +233,12 @@ const MedicalHistoryForm = ({
             Check any conditions that apply to your immediate family members and specify who has it:
           </p>
 
-          <Checkbox label="N/A — no applicable conditions" checked={!!data.noFamilyConditions}
-            onChange={e => onChange({ ...data, noFamilyConditions: e.target.checked, family: {}, familyWhoHasIt: {} })} />
-
           {catalogsLoading ? (
             <CatalogLoader />
           ) : medicalConditionCatalog.length === 0 ? (
             <p className="text-sm text-secondary-400 italic">No conditions available.</p>
           ) : (
-            <ExpandableOptionList items={medicalConditionCatalog} isSelected={condition => !!data.family?.[condition.id]} className="grid grid-cols-1 md:grid-cols-2 gap-4" renderItem={(condition) => (
+            <ExpandableOptionList showSummary={false} items={medicalConditionCatalog.filter(condition => !isNotApplicableCondition(condition.name) || data.family?.[condition.id])} isSelected={condition => !!data.family?.[condition.id]} className="grid grid-cols-1 md:grid-cols-2 gap-4" renderItem={(condition) => (
                 <div
                   key={condition.id}
                   className="border border-neutral-200 rounded-lg p-4 hover:border-primary-400 transition-colors"
@@ -261,7 +264,7 @@ const MedicalHistoryForm = ({
 
           {/* Dynamically added conditions from search */}
           {conditionOthers.dynamicItems.length > 0 && (
-            <div className="mt-4"><ExpandableOptionList items={additionalCatalogItems(medicalConditionCatalog, conditionOthers.dynamicItems)} className="grid grid-cols-1 md:grid-cols-2 gap-4" renderItem={(condition) => (
+            <div className="mt-4"><ExpandableOptionList showSummary={false} items={additionalCatalogItems(medicalConditionCatalog, conditionOthers.dynamicItems)} className="grid grid-cols-1 md:grid-cols-2 gap-4" renderItem={(condition) => (
                 <div
                   key={condition.id}
                   className="border border-neutral-200 rounded-lg p-4 hover:border-primary-400 transition-colors"
@@ -284,6 +287,14 @@ const MedicalHistoryForm = ({
                 </div>
               )} /></div>
           )}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+            <div className="border border-neutral-200 rounded-lg p-4 hover:border-primary-400 transition-colors">
+              <Checkbox label="N/A — no applicable conditions" checked={!!data.noFamilyConditions}
+                onChange={e => onChange({ ...data, noFamilyConditions: e.target.checked, family: {}, familyWhoHasIt: {} })} />
+            </div>
+          </div>
+          {!catalogsLoading && <OptionListSummary count={medicalConditionCatalog.filter(condition => !isNotApplicableCondition(condition.name) || data.family?.[condition.id]).length} />}
+          <OptionListSummary count={additionalCatalogItems(medicalConditionCatalog, conditionOthers.dynamicItems).length} />
           {/* Search or add conditions */}
           <div className="mt-4">
             <label className="block text-sm font-medium text-secondary-700 mb-1">Other Conditions (search or add):</label>
@@ -303,9 +314,11 @@ const MedicalHistoryForm = ({
                   {conditionOthers.searching && (
                     <div className="px-4 py-2 text-xs text-secondary-400 italic">Searching...</div>
                   )}
-                  {conditionOthers.suggestions.length > 0 ? (
+                  {isNotApplicableCondition(conditionOthers.input) ? (
+                    <p className="px-4 py-2 text-sm text-secondary-700">Select the N/A option above instead.</p>
+                  ) : conditionOthers.suggestions.length > 0 ? (
                     <>
-                      {conditionOthers.suggestions.slice(0, 5).map(result => (
+                      {conditionOthers.suggestions.filter(result => !isNotApplicableCondition(result.name)).slice(0, 5).map(result => (
                         <button
                           key={result.id}
                           type="button"

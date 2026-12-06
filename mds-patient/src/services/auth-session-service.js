@@ -16,7 +16,6 @@ export const clearPatientSessionArtifacts = () => {
     const refreshToken = localStorage.getItem('patient_refreshToken') || '';
     const [userId] = refreshToken.split(':');
     if (userId) {
-      sessionStorage.removeItem(`patient_notifications:${userId}`);
       localStorage.removeItem(`${INACTIVE_REACTIVATION_LOCK_LEGACY_KEY}:${userId}`);
     }
   } catch {

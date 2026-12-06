@@ -19,6 +19,7 @@ interface Props {
 }
 
 type Tab = 'self' | 'family';
+const isNotApplicableCondition = (value: string) => /^(?:n\s*[\/.]?\s*a\.?|not\s+applicable|none(?:\s+(?:applicable|of\s+the\s+above))?|no\s+(?:(?:applicable|medical)\s+)?conditions?)$/i.test(String(value ?? '').trim());
 
 export const MedicalHistoryStep: React.FC<Props> = ({ formData, onUpdate, isDark, catalogs }) => {
   const mh = formData.medicalHistory;
@@ -47,6 +48,7 @@ export const MedicalHistoryStep: React.FC<Props> = ({ formData, onUpdate, isDark
   const checkedMap = tab === 'self' ? mh.self : mh.family;
   const inputBg = isDark ? colors.neutral[700] : '#FFF';
   const inputColor = isDark ? colors.neutral[100] : colors.neutral[900];
+  const isNoCondition = isNotApplicableCondition(conditionOthers.input);
 
   return (
     <View style={styles.container}>
@@ -73,7 +75,7 @@ export const MedicalHistoryStep: React.FC<Props> = ({ formData, onUpdate, isDark
       </View>
 
       {/* Condition checklist */}
-      {conditions.map(cond => {
+      {conditions.filter(cond => !isNotApplicableCondition(cond.name) || checkedMap[cond.id]).map(cond => {
         const isChecked = !!checkedMap[cond.id];
         return (
           <View key={cond.id}>
@@ -139,7 +141,7 @@ export const MedicalHistoryStep: React.FC<Props> = ({ formData, onUpdate, isDark
           label="Other Conditions"
           input={conditionOthers.input}
           onInputChange={conditionOthers.handleInputChange}
-          suggestions={conditionOthers.suggestions}
+          suggestions={conditionOthers.suggestions.filter(item => !isNotApplicableCondition(item.name))}
           displayKey="name"
           searching={conditionOthers.searching}
           creating={conditionOthers.creating}
@@ -149,10 +151,11 @@ export const MedicalHistoryStep: React.FC<Props> = ({ formData, onUpdate, isDark
             conditionOthers.selectItem(item);
             toggleCondition(item.id);
           }}
-          onCreate={() => conditionOthers.createItem(conditionOthers.input.trim())}
+          onCreate={isNoCondition ? undefined : () => conditionOthers.createItem(conditionOthers.input.trim())}
           isDark={isDark}
           placeholder="Search or add conditions..."
         />
+        {isNoCondition && <Text style={{ color: inputColor }}>Leave conditions unselected if none apply.</Text>}
       </View>
     </View>
   );

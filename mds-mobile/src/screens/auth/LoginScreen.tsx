@@ -25,6 +25,7 @@ import {
   withOptionalRecaptcha,
 } from '../../config/authFeatures';
 import { axiosRequest, TokenStorage } from '../../core';
+import { useResendCooldown } from '../../hooks/useResendCooldown';
 
 const isValidTipEmail = (email: string): boolean => {
   const tipDomains = ['@tip.edu.ph'];
@@ -57,6 +58,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onNavigateToForgotPassword,
   onLoginSuccess 
 }) => {
+  const { secondsRemaining, startCooldown } = useResendCooldown();
   const { isDark } = useTheme();
   const { setAuthenticated } = useAuth();
   const isIOS = Platform.OS === 'ios';
@@ -129,9 +131,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   // Send 2FA code
   const handleSend2FA = async (targetEmail = email) => {
     try {
-      await axiosRequest.post('/auth/email/2fa', { email: targetEmail });
-    } catch (err) {
-      console.error('Failed to send 2FA code:', err);
+      const response = await axiosRequest.post('/auth/email/2fa', { email: targetEmail });
+      startCooldown(response.data?.retryAfterSeconds, 30);
+    } catch (err: any) {
+      if (err.response?.data?.error === 'EMAIL_COOLDOWN_ACTIVE') {
+        startCooldown(err.response.data.retryAfterSeconds);
+        setError('Please wait before requesting another code.');
+      } else {
+        setError('Failed to send verification code. Please try again.');
+      }
     }
   };
 
@@ -248,16 +256,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
   // Resend 2FA
   const handleResend2FA = async () => {
+    if (secondsRemaining > 0) return;
     setError('');
     setIsLoading(true);
 
     try {
-      await axiosRequest.post('/auth/email/2fa', { email });
+      const response = await axiosRequest.post('/auth/email/2fa', { email });
+      startCooldown(response.data?.retryAfterSeconds, 30);
     } catch (err: any) {
       const errorCode = err.response?.data?.error;
       
       switch (errorCode) {
         case 'EMAIL_COOLDOWN_ACTIVE':
+          startCooldown(err.response?.data?.retryAfterSeconds);
           setError('Please wait before requesting another code.');
           break;
         case 'EMAIL_ATTEMPT_LIMIT_REACHED':
@@ -488,10 +499,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       <View style={styles.buttonRow}>
         <View style={styles.flexOne}>
           <Button
-            title="Resend Code"
+            title={secondsRemaining > 0 ? `Resend in ${secondsRemaining}s` : 'Resend Code'}
             onPress={handleResend2FA}
             variant="secondary"
-            disabled={isLoading}
+            disabled={isLoading || secondsRemaining > 0}
           />
         </View>
         <View style={styles.buttonSpacer} />

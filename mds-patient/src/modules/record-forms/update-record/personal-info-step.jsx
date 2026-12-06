@@ -1,4 +1,4 @@
-import { personalInfoLimits } from '@mdsystem/core/validation/personal-info';
+import { personalInfoLimits, CONTACT_NUMBER_INPUT_LENGTH, limitContactNumberInput } from '@mdsystem/core/validation/personal-info';
 import React from 'react';
 import { Input, Select, StepSectionHeader } from './form-elements';
 import { Briefcase, Check, GraduationCap, PhoneCall } from 'lucide-react';
@@ -58,29 +58,6 @@ const PersonalInfoStep = ({ formData, onChange }) => {
 
   const handleInputChange = (field, value) => {
     onChange({ ...formData, [field]: value });
-  };
-
-  const [phoneWarnings, setPhoneWarnings] = React.useState({});
-
-  // Strip non-phone chars and enforce a maximum of 11 digits
-  const handlePhone = (fieldKey, rawVal) => {
-    const filtered = rawVal.replace(/[^\d+\-\s()]/g, '');
-    const digits = filtered.replace(/\D/g, '');
-    if (digits.length > 11) {
-      let digitCount = 0;
-      let result = '';
-      for (const char of filtered) {
-        if (/\d/.test(char)) {
-          if (digitCount >= 11) break;
-          digitCount++;
-        }
-        result += char;
-      }
-      setPhoneWarnings(prev => ({ ...prev, [fieldKey]: true }));
-      return result;
-    }
-    setPhoneWarnings(prev => ({ ...prev, [fieldKey]: false }));
-    return filtered;
   };
 
   return (
@@ -206,10 +183,10 @@ const PersonalInfoStep = ({ formData, onChange }) => {
               required
               type="tel"
               placeholder="Contact Number"
-              maxLength={personalInfoLimits.contactNumber}
+              maxLength={CONTACT_NUMBER_INPUT_LENGTH}
+              inputMode="numeric"
               value={formData.emergencyContact1Number || ''}
-              onChange={(e) => handleInputChange('emergencyContact1Number', handlePhone('ec1', e.target.value))}
-              error={phoneWarnings.ec1 ? 'Contact number cannot exceed 11 digits.' : undefined}
+              onChange={(e) => handleInputChange('emergencyContact1Number', limitContactNumberInput(e.target.value))}
             />
           </div>
           <div>
@@ -245,10 +222,10 @@ const PersonalInfoStep = ({ formData, onChange }) => {
               required
               type="tel"
               placeholder="Contact Number"
-              maxLength={personalInfoLimits.contactNumber}
+              maxLength={CONTACT_NUMBER_INPUT_LENGTH}
+              inputMode="numeric"
               value={formData.emergencyContact2Number || ''}
-              onChange={(e) => handleInputChange('emergencyContact2Number', handlePhone('ec2', e.target.value))}
-              error={phoneWarnings.ec2 ? 'Contact number cannot exceed 11 digits.' : undefined}
+              onChange={(e) => handleInputChange('emergencyContact2Number', limitContactNumberInput(e.target.value))}
             />
           </div>
           <div>

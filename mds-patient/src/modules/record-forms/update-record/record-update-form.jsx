@@ -15,11 +15,12 @@ import ReviewStep from './review-step';
 import RecordChoicePage from './record-choice-page';
 import ToothIcon from './tooth-icon';
 import { HeartPulse, Layers } from 'lucide-react';
-import { submitUpdateRecord, getUpdateTicketStatus, fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill } from './update-record-service';
+import { cancelUpdateTicket, submitUpdateRecord, getUpdateTicketStatus, fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill } from './update-record-service';
 import { axiosRequest } from '../../../packages-core-adapter';
 import { sendGraphQLRequest } from '../../../utils/graphql-client';
 import { usePatientNotifications } from '../../notification/notification-context';
 import ValidationWarningModal from '../../../components/modals/validation-warning-modal';
+import Modal from '../../../components/modals/modal';
 import {
   buildUpdateRecordSteps,
   clampStepIndex,
@@ -82,6 +83,10 @@ const RecordUpdateForm = ({
   const [ticketStatusError, setTicketStatusError] = useState(false);
   const [revisionPrefillData, setRevisionPrefillData] = useState(null); // Pre-fetched form data for revision
   const [isLoadingRevisionPrefill, setIsLoadingRevisionPrefill] = useState(false);
+  const [revisionToCancel, setRevisionToCancel] = useState(null);
+  const [isCancellingRevision, setIsCancellingRevision] = useState(false);
+  const [cancellationError, setCancellationError] = useState(false);
+  const [cancelledScope, setCancelledScope] = useState(null);
 
   // Success modal tracking
   const [showSuccessModal, setShowSuccessModal] = useState(false);
@@ -157,7 +162,8 @@ const RecordUpdateForm = ({
 
         const revisionFlow = `${draftFlowBase}-revision-${ticket.id}`;
         const oldRevisionDraft = tickets.length === 1 ? readRecordFormDraft(`${draftFlowBase}-revision`) : null;
-        const revisionDraft = readRecordFormDraft(revisionFlow) || oldRevisionDraft;
+        const revisionDraft = readRecordFormDraft(revisionFlow) ||
+          (updateScopes[oldRevisionDraft?.data?.recordType] === ticket.scope ? oldRevisionDraft : null);
         setDraftFlow(revisionFlow);
         if (revisionDraft?.data) {
           const savedRevisionData = revisionDraft.data.formData;
@@ -227,7 +233,7 @@ const RecordUpdateForm = ({
 
   // Keep revision modal in sync with live update-ticket status changes.
   useEffect(() => {
-    const unsubscribe = subscribe('updateTicket:statusChanged', () => {
+    const unsubscribe = subscribe('record:statusInvalidated', () => {
       syncRevisionStatus({ background: true });
     });
 
@@ -497,6 +503,7 @@ const RecordUpdateForm = ({
       return;
     }
     setValidationNotice(null);
+    setValidationErrors([]);
     if (safeCurrentStep < steps.length - 1) {
       const isStandardUpdate = revisionStatus?.status !== 'Revision';
       if (isStandardUpdate) {
@@ -652,7 +659,7 @@ const RecordUpdateForm = ({
   };
 
   const doSubmit = async () => {
-    if (sessionChanged || !isCurrentPatientSession()) return;
+    if (isSubmitting || sessionChanged || !isCurrentPatientSession()) return;
     setIsSubmitting(true);
     const resolvedRecordType = effectiveRecordType || 'both';
 
@@ -665,8 +672,22 @@ const RecordUpdateForm = ({
         revisionTicketId: revisionStatus?.status === 'Revision' ? revisionStatus.id : null,
       });
 
+      if (!isCurrentPatientSession()) return;
       clearRecordFormDraft(draftFlow);
-      setActiveTicket({ id: results.ticketId, status: results.finalStatus || 'Pending', scope: { medical: 'Medical', dental: 'Dental', both: 'Both' }[resolvedRecordType] });
+
+      // A status request started before submission may still contain the old ticket state.
+      statusRequestRef.current += 1;
+      const submittedTicket = {
+        id: results.ticketId,
+        status: results.finalStatus || 'Pending',
+        scope: updateScopes[resolvedRecordType],
+      };
+      setActiveTickets(tickets => [
+        submittedTicket,
+        ...tickets.filter(ticket => String(ticket.id) !== String(submittedTicket.id)),
+      ]);
+      setTicketStatusLoading(false);
+      setTicketStatusError(false);
 
       // Show success modal!
       const recordTypeLabel = resolvedRecordType === 'both' ? 'Medical and Dental' : resolvedRecordType === 'medical' ? 'Medical' : 'Dental';
@@ -809,11 +830,64 @@ const RecordUpdateForm = ({
     scrollToFormTop();
   };
 
+  const closeCancellation = () => {
+    if (isCancellingRevision) return;
+    setRevisionToCancel(null);
+    setCancellationError(false);
+  };
+
+  const handleCancelRevision = async () => {
+    if (!revisionToCancel || isCancellingRevision || !isCurrentPatientSession()) return;
+    const { id, scope } = revisionToCancel;
+    setIsCancellingRevision(true);
+    setCancellationError(false);
+    try {
+      if (await cancelUpdateTicket(id) !== 'Cancelled') throw new Error('Cancellation was not confirmed.');
+      if (!isCurrentPatientSession()) return;
+
+      const cancelledFlow = `${draftFlowBase}-revision-${id}`;
+      clearRecordFormDraft(cancelledFlow);
+      const legacyFlow = `${draftFlowBase}-revision`;
+      if (updateScopes[readRecordFormDraft(legacyFlow)?.data?.recordType] === scope) clearRecordFormDraft(legacyFlow);
+      if (draftFlow === cancelledFlow) {
+        setDraftFlow(draftFlowBase);
+        setRecordDraft({});
+        setDraftRestored(false);
+        setRevisionDraftRestored(false);
+        setNeedsPhotoReupload(false);
+      }
+      setActiveTickets(tickets => tickets.filter(ticket => String(ticket.id) !== String(id)));
+      setCancelledScope(scope);
+      setRevisionToCancel(null);
+      void syncRevisionStatus({ background: true });
+    } catch {
+      if (!isCurrentPatientSession()) return;
+      setCancellationError(true);
+      void syncRevisionStatus({ background: true });
+    } finally {
+      setIsCancellingRevision(false);
+    }
+  };
+
   return (
-    <div ref={formRef} className="record-form-ui record-update-ui"
+    <div ref={formRef} className={`record-form-ui record-update-ui ${validationErrors.some(issue => issue.sectionIndex === safeCurrentStep) ? 'validation-attempted' : ''}`}
       onInputCapture={event => {
         if (event.target.classList.contains('record-validation-target')) setValidationNotice(null);
       }}>
+      <Modal isOpen={Boolean(revisionToCancel)} title="Cancel update request?" size="sm" onClose={closeCancellation} showCloseButton={false}>
+        <p className="mt-0 text-sm text-neutral-700 dark:text-neutral-200">
+          This will withdraw your {revisionToCancel?.scope === 'Both' ? 'medical and dental' : revisionToCancel?.scope?.toLowerCase()} update request and discard its revision draft.
+        </p>
+        {cancellationError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">We could not confirm the cancellation. Check the request status and try again.</p>}
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <button type="button" onClick={closeCancellation} disabled={isCancellingRevision} className="rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100">
+            Keep request
+          </button>
+          <button type="button" onClick={handleCancelRevision} disabled={isCancellingRevision} aria-busy={isCancellingRevision} className="rounded-full bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60">
+            {isCancellingRevision ? 'Cancelling…' : 'Cancel request'}
+          </button>
+        </div>
+      </Modal>
       {/* Success Modal */}
       {showSuccessModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
@@ -916,6 +990,8 @@ const RecordUpdateForm = ({
           statusError={ticketStatusError}
           onRetryStatus={syncRevisionStatus}
           onStartRevision={handleStartRevision}
+          onCancelRevision={setRevisionToCancel}
+          cancelledScope={cancelledScope}
           revisionLoading={isLoadingRevisionPrefill}
         />
       ) : (

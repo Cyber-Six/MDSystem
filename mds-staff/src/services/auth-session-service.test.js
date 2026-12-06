@@ -19,6 +19,7 @@ describe('staff session service', () => {
     localStorage.setItem('health-chat-read-timestamps', 'read');
     localStorage.setItem('health-chat-needs-reply', 'reply');
     sessionStorage.setItem('staff_notifications', 'notifications');
+    sessionStorage.setItem('staff_notifications:staff-1:Manila', '[]');
     sessionStorage.setItem('staff_seen_inventory_alerts', 'inventory');
     sessionStorage.setItem('staff_health_chat_badge_count', 'badge');
     const clearTabs = jest.fn();
@@ -28,7 +29,8 @@ describe('staff session service', () => {
     expect(clearTabs).toHaveBeenCalledTimes(1);
     expect(clearStaffProfileCache).toHaveBeenCalledTimes(1);
     expect(localStorage.length).toBe(0);
-    expect(sessionStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(1);
+    expect(sessionStorage.getItem('staff_notifications:staff-1:Manila')).toBe('[]');
   });
 
   test('logs out without redirect when requested and broadcasts auth state', async () => {

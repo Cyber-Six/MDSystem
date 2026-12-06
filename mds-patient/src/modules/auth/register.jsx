@@ -28,6 +28,8 @@ const Register = ({ onBackToLogin, onStepChange }) => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const [resendAvailableAt, setResendAvailableAt] = useState(0);
+  const [secondsRemaining, setSecondsRemaining] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
@@ -39,6 +41,25 @@ const Register = ({ onBackToLogin, onStepChange }) => {
   useEffect(() => {
     onStepChange?.(currentStep);
   }, [currentStep, onStepChange]);
+
+  useEffect(() => {
+    const update = () => {
+      const remaining = Math.max(0, Math.ceil((resendAvailableAt - Date.now()) / 1000));
+      setSecondsRemaining(remaining);
+      if (!remaining) setResendAvailableAt(0);
+    };
+    update();
+    if (!resendAvailableAt || resendAvailableAt <= Date.now()) return;
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [resendAvailableAt]);
+
+  const startResendCooldown = (seconds) => {
+    if (Number.isFinite(seconds) && seconds > 0) {
+      setResendAvailableAt(Date.now() + seconds * 1000);
+      setSecondsRemaining(Math.ceil(seconds));
+    }
+  };
 
   // ── reCAPTCHA v2 setup ────────────────────────────────────────────────
   const renderRecaptcha = useCallback(() => {
@@ -143,12 +164,16 @@ const Register = ({ onBackToLogin, onStepChange }) => {
         }
         // Auto-send OTP immediately after successful registration
         try {
-          await axiosRequest.post('/auth/email/verification', {
+          const sent = await axiosRequest.post('/auth/email/verification', {
             email: formData.email,
             recaptchaToken
           });
+          startResendCooldown(Math.max(30, sent.data.retryAfterSeconds || 0));
           setSuccessMessage('Verification code sent to your email!');
         } catch (otpErr) {
+          if (otpErr.response?.data?.error === 'EMAIL_COOLDOWN_ACTIVE') {
+            startResendCooldown(otpErr.response.data.retryAfterSeconds);
+          }
           // OTP send failed but registration succeeded — show warning, still advance
           setError(otpErr.response?.data?.message || 'Account created but failed to send verification code. Use resend below.');
         }
@@ -212,7 +237,9 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
   // Resend OTP
   const handleResendOTP = async () => {
+    if (secondsRemaining > 0) return;
     setError('');
+    setSuccessMessage('');
     setLoading(true);
 
     try {
@@ -228,6 +255,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
       });
 
       if (response.data.ok) {
+        startResendCooldown(Math.max(30, response.data.retryAfterSeconds || 0));
         setSuccessMessage('A new verification code has been sent!');
         setOtp('');
       }
@@ -235,6 +263,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
       const errorCode = err.response?.data?.error;
       
       if (errorCode === 'EMAIL_COOLDOWN_ACTIVE') {
+        startResendCooldown(err.response.data.retryAfterSeconds);
         setError('Please wait before requesting another code.');
       } else if (errorCode === 'EMAIL_ATTEMPT_LIMIT_REACHED') {
         setError('Too many attempts. Please try again later.');
@@ -242,6 +271,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
         setError('Failed to resend code. Please try again.');
       }
     } finally {
+      resetRecaptcha();
       setLoading(false);
     }
   };
@@ -494,10 +524,10 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
       <form onSubmit={handleVerifyOTP} className="space-y-3 sm:space-y-4">
         <div className="space-y-2">
-          <label className="block text-sm sm:text-xs font-medium text-secondary-700 text-left">
+          <label htmlFor="registration-verification-code" className="block text-sm sm:text-xs font-medium text-secondary-700 text-left">
             Verification code
           </label>
-          <VerificationCodeInput autoFocus value={otp} onChange={setOtp} disabled={loading} />
+          <VerificationCodeInput id="registration-verification-code" light autoFocus value={otp} onChange={setOtp} disabled={loading} />
         </div>
 
         <button
@@ -524,13 +554,13 @@ const Register = ({ onBackToLogin, onStepChange }) => {
           <button
             type="button"
             onClick={handleResendOTP}
-            disabled={loading}
+            disabled={loading || secondsRemaining > 0}
             className="w-full bg-neutral-100 hover:bg-neutral-200
                    text-secondary-700 font-medium py-3 sm:py-2.5 rounded-md
                    border border-neutral-300
                    transition-all duration-200 disabled:opacity-50 text-base sm:text-sm"
           >
-            Resend code
+            {secondsRemaining > 0 ? `Resend code in ${secondsRemaining}s` : 'Resend code'}
           </button>
           <button
             type="button"

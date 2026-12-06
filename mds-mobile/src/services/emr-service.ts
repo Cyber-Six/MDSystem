@@ -1187,7 +1187,7 @@ export const createAllergenCatalogEntry = async (allergen: string, type = 'Other
 
 // ─── Status checking ──────────────────────────────────────────────────────────
 
-export const checkInitialRecordStatus = async (): Promise<RecordStatus> => {
+export const checkInitialRecordStatus = async ({ requireComplete = false }: { requireComplete?: boolean } = {}): Promise<RecordStatus> => {
   const [credentialResult, ticketResult] = await Promise.allSettled([
     sendGraphQLRequest(
       `query GetCredentialStatus { getCredentialStatus }`, {},
@@ -1197,6 +1197,10 @@ export const checkInitialRecordStatus = async (): Promise<RecordStatus> => {
       `query GetUpdateTicket { getUpdateTicket { id status notes created_at } }`, {}
     ),
   ]);
+
+  if (requireComplete && (credentialResult.status === 'rejected' || ticketResult.status === 'rejected')) {
+    throw new Error('Unable to refresh record status.');
+  }
 
   const credentialStatus = credentialResult.status === 'fulfilled'
     ? credentialResult.value?.getCredentialStatus : null;

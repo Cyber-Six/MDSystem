@@ -269,18 +269,13 @@ function subscribeToSession(change) {
 
 export function PatientNotificationProvider({ children }) {
   const storageKey = useSyncExternalStore(subscribeToSession, getStorageKey);
-  const previousKey = useRef(storageKey);
   useEffect(() => {
     try {
       sessionStorage.removeItem('patient_notifications');
-      if (previousKey.current && previousKey.current !== storageKey) {
-        sessionStorage.removeItem(previousKey.current);
-      }
     } catch {
       // Storage may be unavailable.
     }
-    previousKey.current = storageKey;
-  }, [storageKey]);
+  }, []);
   return <PatientSessionNotifications key={storageKey ?? 'signed-out'} storageKey={storageKey}>{children}</PatientSessionNotifications>;
 }
 
@@ -390,6 +385,19 @@ function PatientSessionNotifications({ children, storageKey }) {
           if (subs) subs.forEach((cb) => cb(data));
         });
       });
+      service.on('record:statusInvalidated', (data) => {
+        if (!isMounted || storageKey !== getStorageKey()) return;
+        subscribersRef.current['record:statusInvalidated']?.forEach(callback => callback(data));
+      });
+      // Re-read state after reconnecting: live invalidations can be missed offline.
+      service.on('connect', () => {
+        if (isMounted && storageKey === getStorageKey()) {
+          subscribersRef.current['record:statusInvalidated']?.forEach(callback => callback());
+        }
+      });
+      if (isMounted && storageKey === getStorageKey()) {
+        subscribersRef.current['record:statusInvalidated']?.forEach(callback => callback());
+      }
       service.receivePendingNotifications();
     };
 

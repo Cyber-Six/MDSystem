@@ -1,0 +1,9 @@
+/* Keep saved credentials readable in the light sign-in panels. */
+.auth-credentials input:-webkit-autofill,
+.auth-credentials input:-webkit-autofill:hover,
+.auth-credentials input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #1c1a17;
+  caret-color: #1c1a17;
+  -webkit-box-shadow: 0 0 0 1000px #faf9f7 inset;
+  box-shadow: 0 0 0 1000px #faf9f7 inset;
+}

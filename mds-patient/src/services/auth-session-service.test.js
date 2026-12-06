@@ -16,6 +16,7 @@ describe('patient session cleanup', () => {
   test('removes session data and both legacy lock keys', () => {
     localStorage.setItem('econsultation_session_id', 'session');
     sessionStorage.setItem('econsultation_initialized', 'true');
+    sessionStorage.setItem('patient_notifications:user-1', '[]');
     localStorage.setItem('patient_role', 'Student');
     localStorage.setItem('patient_email', 'patient@example.test');
     localStorage.setItem('patient_inactive_reactivation_lock', 'old');
@@ -26,7 +27,8 @@ describe('patient session cleanup', () => {
 
     expect(localStorage.length).toBe(1);
     expect(localStorage.getItem('patient_refreshToken')).toBe('user-1:token');
-    expect(sessionStorage).toHaveLength(0);
+    expect(sessionStorage).toHaveLength(1);
+    expect(sessionStorage.getItem('patient_notifications:user-1')).toBe('[]');
   });
 
   test('delegates successful logout with the redirect choice', async () => {

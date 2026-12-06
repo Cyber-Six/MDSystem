@@ -25,6 +25,25 @@ test('opens the hospital section before focusing a missing admission date', () =
   }
 });
 
+test('opens collapsed dental procedures before focusing the missing date', () => {
+  const root = document.body.appendChild(document.createElement('div'));
+  root.innerHTML = '<button data-record-accordion="procedures" aria-expanded="false">Dental Procedures</button>'
+    + '<section inert><input data-record-field="dentalProcedureDate" data-invalid="true"></section>';
+  const toggle = root.querySelector('button');
+  const input = root.querySelector('input');
+  toggle.addEventListener('click', () => { toggle.setAttribute('aria-expanded', 'true'); root.querySelector('section').removeAttribute('inert'); });
+  const frames = [];
+  const scheduler = jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+  try {
+    revealRecordValidationError({ current: root }, { message: 'Enter the month and year for each selected dental procedure.' });
+    while (frames.length) frames.shift()();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(input);
+  } finally {
+    scheduler.mockRestore(); root.remove();
+  }
+});
+
 test.each([
   ['Please upload a photo of your lower teeth.', 'lowerTeethPhoto'],
   ['Enter the month and year for each selected dental procedure.', 'dentalProcedureDate'],

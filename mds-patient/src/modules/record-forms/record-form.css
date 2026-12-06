@@ -7,11 +7,17 @@
 .record-form-ui .allergy-option-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .record-form-ui .allergy-option-card { min-width: 0; padding: 0.75rem; border: 1px solid var(--color-border-light); border-radius: 0.5rem; }
 .record-form-ui .allergy-option-card.is-selected { border-color: var(--color-primary-500); background: transparent; }
-.record-form-ui .allergy-option-card select { min-width: 0; flex: 1; }
+.record-form-ui .allergy-detail-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; min-width: 0; }
+.record-form-ui .allergy-detail-fields select { display: block; width: 100%; min-width: 0; }
+.record-form-ui .allergy-detail-label { display: block; min-width: 0; font-size: 0.75rem; font-weight: 600; }
 .record-form-ui .validation-attempted[data-invalid-allergy-severity="true"],
 .record-form-ui .validation-attempted[data-missing-record-detail] { border: 2px solid #dc2626; }
 .dark .record-form-ui .validation-attempted[data-invalid-allergy-severity="true"],
 .dark .record-form-ui .validation-attempted[data-missing-record-detail] { border-color: #fb7185; }
+.record-form-ui.validation-attempted :is([data-invalid-allergy-severity="true"], [data-missing-record-detail]),
+.record-form-ui .validation-attempted :is([data-invalid-allergy-severity="true"], [data-missing-record-detail]) { border: 2px solid #dc2626; }
+.dark .record-form-ui.validation-attempted :is([data-invalid-allergy-severity="true"], [data-missing-record-detail]),
+.dark .record-form-ui .validation-attempted :is([data-invalid-allergy-severity="true"], [data-missing-record-detail]) { border-color: #fb7185; }
 @media (min-width: 640px) { .record-form-ui .allergy-option-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .record-form-ui {
   color: var(--color-text-primary);

@@ -4,7 +4,7 @@ const { isValidEmail } = require('../../../utils/validator.js');
 const { portalBasedIpRateLimiter } = require('../../../config/middleware/ratelimiter.js');
 const { verifyOTP, getOTPFailureCount, getOTPLockoutTTL,
         createVerificationSession,
-        rateLimitEmailCooldown, rateLimitEmailAttempts, 
+        rateLimitEmailCooldown, rateLimitEmailCooldownTTL, rateLimitEmailAttempts,
         deleteEmailCooldown, deleteEmailAttempts,
         update2FAInSession} = require('../../../config/redis.js');
 const { rateLimitMatrix } = require('../../../config/data/matrix.js');
@@ -79,16 +79,18 @@ router.post("/:purpose", portalBasedIpRateLimiter(), async (req, res) => {
     const profileName = portal.toLowerCase() === "patient" ? "PatientAuthentication" : "staffAuthentication";
     const profile = rateLimitMatrix[profileName];
 
-    const emailCooldown = purpose === "2fa" ? profile.emailCooldown_2fa : profile.emailCooldown_emailv;
+    const emailCooldown = Math.max(30, purpose === "2fa" ? profile.emailCooldown_2fa : profile.emailCooldown_emailv);
     const emailMaxAttempts = purpose === "2fa" ? profile.emailAttemptMax_2fa : profile.emailAttemptMax_emailv;
     const penaltyCooldown = profile.penaltyCooldown_resetpw;
 
     // ✅ Cooldown check (write)
     const cooldownActive = await rateLimitEmailCooldown(email, portal, purpose, emailCooldown);
     if (cooldownActive) {
+      const retryAfterSeconds = Math.max(0, await rateLimitEmailCooldownTTL(email, portal, purpose));
       return res.status(429).json({
         error: "EMAIL_COOLDOWN_ACTIVE",
-        message: "Too many attempts. Please try again later."
+        message: "Too many attempts. Please try again later.",
+        retryAfterSeconds
       });
     }
 
@@ -114,7 +116,8 @@ router.post("/:purpose", portalBasedIpRateLimiter(), async (req, res) => {
 
     return res.status(200).json({
       ok: true,
-      message: "OTP sent to your email."
+      message: "OTP sent to your email.",
+      retryAfterSeconds: Math.max(0, await rateLimitEmailCooldownTTL(email, portal, purpose))
     });
   }
 );

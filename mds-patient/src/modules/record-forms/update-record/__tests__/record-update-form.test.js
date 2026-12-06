@@ -2,8 +2,8 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { axiosRequest } from '../../../../packages-core-adapter';
 import RecordUpdateForm from '../record-update-form';
-import { fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill, getUpdateTicketStatus } from '../update-record-service';
-import { saveRecordFormDraft } from '../../record-form-draft-storage';
+import { cancelUpdateTicket, fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill, getUpdateTicketStatus, submitUpdateRecord } from '../update-record-service';
+import { readRecordFormDraft, saveRecordFormDraft } from '../../record-form-draft-storage';
 
 jest.mock('../../../../packages-core-adapter', () => ({ axiosRequest: Object.assign(jest.fn(), { post: jest.fn() }) }));
 jest.mock('@core/services/emr-service', () => ({ searchStudentProgram: jest.fn() }), { virtual: true });
@@ -12,9 +12,11 @@ jest.mock('../../../notification/notification-context', () => {
   return { usePatientNotifications: () => ({ subscribe }) };
 });
 jest.mock('../update-record-service', () => ({
+  cancelUpdateTicket: jest.fn(),
   getUpdateTicketStatus: jest.fn().mockResolvedValue(null),
   fetchUpdateRevisionPrefill: jest.fn(),
   fetchUpdateRecordPrefill: jest.fn(),
+  submitUpdateRecord: jest.fn(),
 }));
 jest.mock('../medical-history-step', () => () => null);
 jest.mock('../dental-history-step', () => () => null);
@@ -30,6 +32,7 @@ describe('approved patient opening an update', () => {
     root = createRoot(container);
     fetchUpdateRecordPrefill.mockReset().mockResolvedValue({ profileType: 'Employee', employeeDepartment: 'Facilities', employeeRole: 'Other', employeePosition: 'Consultant', employeeCategoryOther: 'Research officer' });
     getUpdateTicketStatus.mockReset().mockResolvedValue(null);
+    cancelUpdateTicket.mockReset();
     axiosRequest.mockResolvedValue({ data: { data: { getPersonalRecord: { sex: 'Female' } } } });
   });
 
@@ -68,11 +71,89 @@ describe('approved patient opening an update', () => {
     expect([...container.querySelectorAll('button')].some(button => button.textContent.includes('Medical Update'))).toBe(false);
   });
 
+  it('labels both separate revisions by scope and cancels only the confirmed dental request', async () => {
+    localStorage.setItem('patient_refreshToken', 'synthetic-user:device:token');
+    saveRecordFormDraft('record-update-revision-42', { formData: { careNotes: 'Synthetic dental draft' } });
+    saveRecordFormDraft('record-update-revision-43', { formData: { careNotes: 'Synthetic medical draft' } });
+    const dental = { id: '42', status: 'Revision', scope: 'Dental' };
+    const medical = { id: '43', status: 'Revision', scope: 'Medical' };
+    getUpdateTicketStatus.mockResolvedValue([medical, dental]);
+    cancelUpdateTicket.mockImplementation(async () => {
+      getUpdateTicketStatus.mockResolvedValue([medical]);
+      return 'Cancelled';
+    });
+
+    await act(async () => root.render(<RecordUpdateForm />));
+    expect(container.textContent).toContain('Start Dental Revision');
+    expect(container.textContent).toContain('Start Medical Revision');
+    const openCancellation = async () => {
+      await act(async () => container.querySelector('[aria-label="Cancel request for Dental record"]').click());
+      return document.querySelector('[role="dialog"]');
+    };
+    let dialog = await openCancellation();
+    expect(dialog.textContent).toContain('withdraw your dental update request');
+    await act(async () => dialog.querySelector('button').click());
+    expect(cancelUpdateTicket).not.toHaveBeenCalled();
+
+    dialog = await openCancellation();
+    await act(async () => dialog.querySelectorAll('button')[1].click());
+    expect(cancelUpdateTicket).toHaveBeenCalledWith('42');
+    expect(container.textContent).toContain('Dental update request cancelled');
+    expect(container.textContent).toContain('Start Medical Revision');
+    expect(container.textContent).not.toContain('Start Dental Revision');
+    expect([...container.querySelectorAll('button')].some(button => button.textContent.includes('Dental Update'))).toBe(true);
+    expect(readRecordFormDraft('record-update-revision-42')).toBeNull();
+    expect(readRecordFormDraft('record-update-revision-43')).not.toBeNull();
+  });
+
+  it('keeps a Both revision and its draft when cancellation fails', async () => {
+    localStorage.setItem('patient_refreshToken', 'synthetic-user:device:token');
+    saveRecordFormDraft('record-update-revision-42', { formData: { careNotes: 'Synthetic draft' } });
+    getUpdateTicketStatus.mockResolvedValue([{ id: '42', status: 'Revision', scope: 'Both' }]);
+    cancelUpdateTicket.mockResolvedValue(null);
+
+    await act(async () => root.render(<RecordUpdateForm />));
+    expect(container.textContent).toContain('Start Revision');
+    await clickButton('Cancel request');
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog.textContent).toContain('withdraw your medical and dental update request');
+    await act(async () => dialog.querySelectorAll('button')[1].click());
+    expect(dialog.querySelector('[role="alert"]').textContent).toContain('could not confirm the cancellation');
+    expect(container.textContent).toContain('Start Revision');
+    expect(readRecordFormDraft('record-update-revision-42')).not.toBeNull();
+  });
+
   it('allows a new choice after the previous ticket is approved', async () => {
     getUpdateTicketStatus.mockResolvedValue({ id: '41', status: 'Approved', scope: 'Medical' });
     await act(async () => root.render(<RecordUpdateForm />));
     await clickButton('Dental Update');
     expect(fetchUpdateRecordPrefill).toHaveBeenCalledWith('dental');
+  });
+
+  it('confirms a saved update and keeps the other pending ticket visible', async () => {
+    localStorage.setItem('patient_refreshToken', 'synthetic-user:device:token');
+    saveRecordFormDraft('record-update', {
+      recordType: 'medical',
+      currentStep: 2,
+      formData: {
+        smoker: 'no', alcoholDrinker: 'no',
+        emergencyContact1Name: 'Primary', emergencyContact1Relationship: 'Parent', emergencyContact1Number: '09000000001',
+        emergencyContact2Name: 'Secondary', emergencyContact2Relationship: 'Sibling', emergencyContact2Number: '09000000002',
+      },
+    });
+    getUpdateTicketStatus.mockResolvedValue([{ id: '22', scope: 'Dental', status: 'Pending' }]);
+    submitUpdateRecord.mockResolvedValueOnce({ ticketId: '23', finalStatus: 'Pending' });
+
+    await act(async () => root.render(<RecordUpdateForm />));
+    await clickButton('Submit');
+    expect(submitUpdateRecord).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Record Updated Successfully!');
+    expect(document.body.textContent).not.toContain('Submission Failed');
+    await clickButton('Back to Updates');
+    expect(container.textContent).toContain('Awaiting staff review');
+    expect(container.textContent).toContain('Medical Update');
+    expect(container.textContent).toContain('Dental Update');
+    expect(container.textContent).not.toContain('Saved draft restored.');
   });
 
   it('requests only the chosen scope and clears the form after another account signs in', async () => {

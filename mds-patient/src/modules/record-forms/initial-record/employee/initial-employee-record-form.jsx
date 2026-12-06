@@ -287,7 +287,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
     if (!pi.civilStatus) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Civil status is required' });
     if (!pi.nationality?.trim()) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Nationality is required' });
     if (!pi.contactNumber?.trim()) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Contact number is required' });
-    else if (!isValidPhilippinePhone(pi.contactNumber.trim())) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Contact number must be a valid Philippine number (e.g. 09171234567 or +639171234567)' });
+    else if (!isValidPhilippinePhone(pi.contactNumber.trim())) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Contact number must be a valid Philippine number (e.g. 09171234567)' });
     if (!pi.address?.trim()) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Address is required' });
     if (!pi.employeeId?.trim()) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Employee ID number is required' });
     else if (!/^[0-9]+$/.test(pi.employeeId.trim()) || Number(pi.employeeId.trim()) > 2147483647) errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Employee ID number must contain digits only and be between 0 and 2147483647' });
@@ -479,17 +479,13 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
   };
 
   const validateStep = (step) => {
-    const backgroundErrors = step === 2 ? getMedicalBackgroundErrors(formData.medicalBackground) : [];
-    if (step === 2) {
-    }
-    if (backgroundErrors.length) {
-      showRecordErrors(backgroundErrors);
+    const stepErrors = validateAllFields(formData).filter(issue => issue.sectionIndex === step);
+    if (stepErrors.length) {
+      showRecordErrors(stepErrors);
       return false;
     }
-    if (step === 2 && !initialVisualGradesValid(formData.medicalBackground)) {
-      showRecordErrors([{ section: 'Medical Background', sectionIndex: 2, message: 'Enter a number from -9999 to 9999 or a ratio with parts from 1 to 9999.' }]);
-      return false;
-    }
+    setValidationErrors([]);
+    setValidationNotice(null);
     return true;
   };
 
@@ -716,7 +712,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
   );
 
   return (
-    <div className={`record-form-ui ${
+    <div className={`record-form-ui ${validationErrors.some(issue => issue.sectionIndex === currentStep) ? 'validation-attempted' : ''} ${
       isModal
         ? 'flex-1 flex flex-col min-h-0'
         : 'min-h-screen bg-primary-50/40 dark:bg-neutral-950 py-6 px-4'

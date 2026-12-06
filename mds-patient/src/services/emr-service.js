@@ -2096,7 +2096,7 @@ export const getPatientProfile = async () => {
   return _patientProfileCache;
 };
 
-export const checkInitialRecordStatus = async () => {
+export const checkInitialRecordStatus = async ({ requireComplete = false } = {}) => {
   console.log('[EMR Service] Checking initial record status...');
 
   // Query credential status (profile) and update ticket (EMR) in parallel.
@@ -2113,6 +2113,10 @@ export const checkInitialRecordStatus = async () => {
     ),
   ]);
 
+  if (requireComplete && (credentialResult.status === 'rejected' || ticketResult.status === 'rejected')) {
+    throw new Error('Unable to refresh record status.');
+  }
+
   const credentialStatus = credentialResult.status === 'fulfilled'
     ? credentialResult.value?.getCredentialStatus
     : null;
@@ -2122,7 +2126,6 @@ export const checkInitialRecordStatus = async () => {
     : null;
 
   console.log('[EMR Service] Credential status:', credentialStatus);
-  console.log('[EMR Service] Update ticket:', ticket);
 
   // Primary check: Unverified credential status means the patient is new and
   // must complete the initial record form regardless of any ticket state.

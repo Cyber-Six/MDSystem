@@ -20,6 +20,13 @@ beforeEach(() => {
 
 const context = { user: { id: 6 }, res: {} };
 
+test.each(['N/A', 'n / a', 'NA', 'not applicable', 'None', 'none of the above', 'no applicable conditions', 'No medical condition'])('rejects patient-created medical condition %s', async name => {
+  Wrapper._DomainCatalog = jest.fn();
+  await expect(Mutation.createDomainCatalogs(null, { domain: 'MedicalCondition', names: ['Asthma', name] }, context))
+    .rejects.toThrow('Use the N/A option');
+  expect(Wrapper._DomainCatalog).not.toHaveBeenCalled();
+});
+
 function mockTicketTransaction(active = [], verified = true) {
   db.isUserValidated.mockResolvedValue(verified);
   const client = {
@@ -86,8 +93,36 @@ test('cancels drafts silently and notifies staff only for submitted requests', a
   expect(emitToRole).not.toHaveBeenCalled();
   Query.getUpdateTicket.mockResolvedValueOnce({ id: 41, scope: 'Both', status: 'Pending' });
   await expect(Mutation.cancelUpdateTicket(null, {}, context)).resolves.toBe('Cancelled');
-  Query.getUpdateTicket.mockResolvedValueOnce({ id: 42, scope: 'Both', status: 'Revision' });
-  await expect(Mutation.cancelUpdateTicket(null, {}, context)).rejects.toThrow("400:Cannot cancel update ticket that is not in 'InProgress' or 'Pending' status.");
+  expect(emitToRole).toHaveBeenCalledWith('QuezonCity::staff', 'updateTicket', expect.objectContaining({ ticketId: 41, status: 'Cancelled' }));
+});
+
+test.each(['Dental', 'Medical', 'Both'])('cancels only the selected %s revision and notifies staff', async scope => {
+  Query.getUpdateTicket = jest.fn().mockResolvedValue({ id: 42, scope, status: 'Revision' });
+  db.isUserValidated.mockResolvedValue(true);
+  db.getUserBranch.mockResolvedValue('Manila');
+
+  await expect(Mutation.cancelUpdateTicket(null, { ticketId: '42' }, context)).resolves.toBe('Cancelled');
+  expect(Query.getUpdateTicket).toHaveBeenCalledWith(null, { ticketId: '42', requireUnambiguous: true }, context);
+  expect(db.query).toHaveBeenCalledWith(expect.stringContaining('AND "patientId" = $4'), ['Cancelled', 42, 'Revision', 6]);
+  expect(emitToRole).toHaveBeenCalledWith('Manila::staff', 'updateTicket', { ticketId: 42, patientId: 6, scope, status: 'Cancelled' });
+});
+
+test.each([
+  ['Revision', undefined, true], ['Revision', '42', false], ['RevisionSubmitted', '42', true], ['Approved', '42', true],
+])('blocks cancellation of %s with ticket %s and validation %s', async (status, ticketId, validated) => {
+  Query.getUpdateTicket = jest.fn().mockResolvedValue({ id: 42, scope: 'Both', status });
+  db.isUserValidated.mockResolvedValue(validated);
+  await expect(Mutation.cancelUpdateTicket(null, { ticketId }, context)).rejects.toThrow('400:Cannot cancel update ticket in its current status.');
+  expect(db.query).not.toHaveBeenCalled();
+  expect(emitToRole).not.toHaveBeenCalled();
+});
+
+test('does not overwrite or notify staff when a revision was submitted before cancellation', async () => {
+  Query.getUpdateTicket = jest.fn().mockResolvedValue({ id: 42, scope: 'Both', status: 'Revision' });
+  db.isUserValidated.mockResolvedValue(true);
+  db.query.mockResolvedValueOnce({ rowCount: 0 });
+  await expect(Mutation.cancelUpdateTicket(null, { ticketId: '42' }, context)).rejects.toThrow('409:The ticket status changed.');
+  expect(emitToRole).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -180,6 +215,6 @@ test('does not open another Both ticket while a revision awaits staff review', a
 
 test('reports a missing ticket when cancelling instead of throwing a TypeError', async () => {
   Query.getUpdateTicket = jest.fn().mockResolvedValue(null);
-  await expect(Mutation.cancelUpdateTicket(null, {}, { user: { id: 6 }, res: {} })).rejects.toThrow("not in 'InProgress' or 'Pending'");
+  await expect(Mutation.cancelUpdateTicket(null, { ticketId: '42' }, context)).rejects.toThrow('Cannot cancel update ticket');
   expect(db.query).not.toHaveBeenCalled();
 });

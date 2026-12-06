@@ -14,6 +14,7 @@ import {
 import { additionalCatalogItems } from '../review-components';
 import ExpandableOptionList from '../../expandable-option-list';
 import CatalogActivityOverlay from '../../catalog-activity-overlay';
+import ImmunizationSearch from '../../immunization-search';
 
 const LIFESTYLE_FREQUENCY_OPTIONS = [
   { value: 'Daily',      label: 'Daily' },
@@ -75,6 +76,13 @@ const MedicalBackgroundForm = ({
   onCatalogItemSelected = () => {},
 }) => {
   const [activeAccordion, setActiveAccordion] = useState(() => opensRecordSectionsByDefault() ? 'immunizations' : null);
+
+  const immunizationOthers = useCatalogSearch({
+    catalog: immunizationCatalog,
+    searchFn: query => searchDomainCatalog('Immunization', query),
+    createFn: name => createDomainCatalog('Immunization', name),
+    onItemSelected: item => onCatalogItemSelected('immunizationCatalog', item),
+  });
 
   // ── Allergen Others ──
   const allergenOthers = useCatalogSearch({
@@ -202,10 +210,10 @@ const MedicalBackgroundForm = ({
           <p className="text-sm text-secondary-600 mb-4">Select all immunizations/vaccines you have received:</p>
           {catalogsLoading ? (
             <CatalogLoader />
-          ) : immunizationCatalog.length === 0 ? (
+          ) : immunizationCatalog.length === 0 && immunizationOthers.dynamicItems.length === 0 ? (
             <p className="text-sm text-secondary-400 italic">No predefined vaccines available from server.</p>
           ) : (
-            <ExpandableOptionList items={immunizationCatalog} isSelected={vaccine => !!data.immunizations?.[vaccine.id]} className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4" renderItem={(vaccine) => (
+            <ExpandableOptionList items={[...immunizationCatalog, ...additionalCatalogItems(immunizationCatalog, immunizationOthers.dynamicItems)]} isSelected={vaccine => !!data.immunizations?.[vaccine.id]} className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4" renderItem={(vaccine) => (
                 <div key={vaccine.id} className="space-y-2">
                   <Checkbox
                     label={vaccine.name}
@@ -233,6 +241,7 @@ const MedicalBackgroundForm = ({
                 </div>
               )} />
           )}
+          <ImmunizationSearch search={immunizationOthers} onSelect={item => handleCatalogToggle('immunizations', item.id, true)} />
         </AccordionSection>
 
         {/* Allergies */}
@@ -305,21 +314,26 @@ const MedicalBackgroundForm = ({
                                   onChange={(e) => handleAllergyToggle(allergen.id, e.target.checked)}
                                 />
                                 <RecordDisclosure open={isChecked}>
-                                  <div className="ml-6 mt-1 mb-1 flex gap-2">
+                                  <div className="allergy-detail-fields ml-6 mt-1 mb-1">
+                                    <label className="allergy-detail-label">Severity <span className="text-error-600 dark:text-error-400" aria-hidden="true">*</span>
                                     <select
                                       className="form-input text-xs py-1 px-2"
                                       data-invalid-allergy-severity={isChecked && !severity ? 'true' : undefined}
-                                      aria-label={`Severity for ${allergen.allergen} (required)`} aria-invalid={isChecked && !severity}
+                                      aria-label={`Severity for ${allergen.allergen} (required)`} aria-required="true" aria-invalid={isChecked && !severity}
                                       value={severity}
                                       onChange={(e) => handleAllergySeverity(allergen.id, e.target.value)}
                                     >
-                                      <option value="">Select severity (required)</option>
+                                      <option value="">Select severity</option>
                                       <option value="Mild">Severity: Mild</option>
                                       <option value="Moderate">Severity: Moderate</option>
                                       <option value="Severe">Severity: Severe</option>
                                     </select>
+                                    </label>
+                                    <label className="allergy-detail-label">Status <span className="text-error-600 dark:text-error-400" aria-hidden="true">*</span>
                                     <select
                                       className="form-input text-xs py-1 px-2"
+                                      aria-label={`Status for ${allergen.allergen}`}
+                                      aria-required="true"
                                       value={status}
                                       onChange={(e) => handleAllergyStatus(allergen.id, e.target.value)}
                                     >
@@ -327,6 +341,7 @@ const MedicalBackgroundForm = ({
                                       <option value="Resolved">Status: Resolved</option>
                                       <option value="Suspected">Status: Suspected</option>
                                     </select>
+                                    </label>
                                   </div>
                                 </RecordDisclosure>
                               </div>
@@ -355,21 +370,26 @@ const MedicalBackgroundForm = ({
                             onChange={(e) => handleAllergyToggle(allergen.id, e.target.checked)}
                           />
                           <RecordDisclosure open={isChecked}>
-                            <div className="ml-6 mt-1 mb-1 flex gap-2">
+                            <div className="allergy-detail-fields ml-6 mt-1 mb-1">
+                              <label className="allergy-detail-label">Severity <span className="text-error-600 dark:text-error-400" aria-hidden="true">*</span>
                               <select
                                 className="form-input text-xs py-1 px-2"
                                 data-invalid-allergy-severity={isChecked && !severity ? 'true' : undefined}
-                                      aria-label={`Severity for ${allergen.allergen} (required)`} aria-invalid={isChecked && !severity}
+                                      aria-label={`Severity for ${allergen.allergen} (required)`} aria-required="true" aria-invalid={isChecked && !severity}
                                       value={severity}
                                 onChange={(e) => handleAllergySeverity(allergen.id, e.target.value)}
                               >
-                                <option value="">Select severity (required)</option>
+                                <option value="">Select severity</option>
                                 <option value="Mild">Severity: Mild</option>
                                 <option value="Moderate">Severity: Moderate</option>
                                 <option value="Severe">Severity: Severe</option>
                               </select>
+                              </label>
+                              <label className="allergy-detail-label">Status <span className="text-error-600 dark:text-error-400" aria-hidden="true">*</span>
                               <select
                                 className="form-input text-xs py-1 px-2"
+                                aria-label={`Status for ${allergen.allergen}`}
+                                aria-required="true"
                                 value={status}
                                 onChange={(e) => handleAllergyStatus(allergen.id, e.target.value)}
                               >
@@ -377,6 +397,7 @@ const MedicalBackgroundForm = ({
                                 <option value="Resolved">Status: Resolved</option>
                                 <option value="Suspected">Status: Suspected</option>
                               </select>
+                              </label>
                             </div>
                           </RecordDisclosure>
                         </div>
@@ -544,7 +565,7 @@ const MedicalBackgroundForm = ({
                           onChange={(e) => handleCatalogToggle('hospitalizationConditions', condition.id, e.target.checked)}
                         />
                         <RecordDisclosure open={data.hospitalizationConditions?.[condition.id]}>
-                          <div className="ml-6 grid grid-cols-2 gap-2">
+                          <div className="ml-6 grid grid-cols-1 gap-2">
                             <Input
                               label="Admission Date:" required
                               type="date"
@@ -575,7 +596,7 @@ const MedicalBackgroundForm = ({
                         onChange={(e) => handleCatalogToggle('hospitalizationConditions', condition.id, e.target.checked)}
                       />
                       <RecordDisclosure open={data.hospitalizationConditions?.[condition.id]}>
-                        <div className="ml-6 grid grid-cols-2 gap-2">
+                        <div className="ml-6 grid grid-cols-1 gap-2">
                           <Input
                             label="Admission Date:" required
                             type="date"

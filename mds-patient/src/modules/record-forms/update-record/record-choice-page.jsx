@@ -68,11 +68,39 @@ const choices = [
 ];
 
 const btnPrimary = 'inline-flex shrink-0 cursor-pointer items-center rounded-full bg-primary-500 px-4 py-2 text-xs font-bold text-neutral-900 transition-colors hover:bg-primary-600 disabled:cursor-wait disabled:opacity-60';
+const revisionLabels = { Dental: 'Start Dental Revision', Medical: 'Start Medical Revision', Both: 'Start Revision' };
 
-const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = null, activeTickets = [], statusLoading = false, statusError = false, onRetryStatus, onStartRevision, revisionLoading = false }) => {
-  const status = statusDetails[activeTicket?.status];
-  const tone = tones[statusLoading ? 'neutral' : statusError ? 'red' : status?.tone || 'primary'];
-  const StatusIcon = statusLoading ? LoaderCircle : statusError ? CircleAlert : status?.Icon || CircleAlert;
+function TicketStatus({ ticket, revisionLoading, onStartRevision, onCancelRevision }) {
+  const status = statusDetails[ticket.status];
+  const tone = tones[status?.tone || 'primary'];
+  const StatusIcon = status?.Icon || CircleAlert;
+
+  return (
+    <div role="status" className={`flex flex-wrap items-center gap-3 rounded-2xl border border-solid px-4 py-3 ${tone.box}`}>
+      <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${tone.chip}`}>
+        <StatusIcon className="h-5 w-5" />
+      </span>
+      <div className="min-w-0 flex-[1_1_9rem]">
+        <p className="m-0 text-sm font-bold text-neutral-900 dark:text-white">{status?.title || 'Update status'} · {ticket.scope || 'Record'} record</p>
+        <p className="m-0 text-xs text-neutral-600 dark:text-neutral-300">{status?.message || 'Please check your update status again before starting another request.'}</p>
+      </div>
+      {ticket.status === 'Revision' && (
+        <div className="flex w-full flex-wrap justify-end gap-2 sm:ml-auto sm:w-auto">
+          <button type="button" onClick={() => onCancelRevision(ticket)} aria-label={`Cancel request for ${ticket.scope} record`} className="cursor-pointer rounded-full px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-950/40">
+            Cancel request
+          </button>
+          <button type="button" onClick={() => onStartRevision(ticket)} disabled={revisionLoading} aria-busy={revisionLoading} className={btnPrimary}>
+            {revisionLoading ? 'Preparing Revision…' : revisionLabels[ticket.scope] || revisionLabels.Both}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = null, activeTickets = [], statusLoading = false, statusError = false, onRetryStatus, onStartRevision, onCancelRevision, cancelledScope, revisionLoading = false }) => {
+  const tone = statusLoading ? tones.neutral : tones.red;
+  const StatusIcon = statusLoading ? LoaderCircle : CircleAlert;
 
   // Why a card is locked (shown on the card itself)
   const lockReason = (choiceId) => {
@@ -109,46 +137,34 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
       </header>
 
       {/* Status strip */}
-      {(activeTicket || statusLoading || statusError) && (
+      {cancelledScope && <p role="status" className="m-0 rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800 dark:bg-green-950/40 dark:text-green-200">
+        {cancelledScope === 'Both' ? 'Medical and dental' : cancelledScope} update request cancelled.
+      </p>}
+      {(statusLoading || statusError) ? (
         <div role="status" className={`flex flex-wrap items-center gap-3 rounded-2xl border border-solid px-4 py-3 ${tone.box}`}>
           <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${tone.chip}`}>
             <StatusIcon className={`h-5 w-5 ${statusLoading ? 'animate-spin' : ''}`} />
           </span>
           {statusLoading ? (
             <p className="m-0 text-sm font-medium text-neutral-700 dark:text-neutral-200">Checking your update request status…</p>
-          ) : statusError ? (
+          ) : (
             <>
               <p className="m-0 min-w-0 flex-1 text-sm text-neutral-800 dark:text-neutral-100">We could not check your update request status. Try again before starting another update.</p>
               <button type="button" onClick={onRetryStatus} className={btnPrimary}>Retry</button>
             </>
-          ) : (
-            <>
-              <div className="min-w-0 flex-1">
-                <p className="m-0 text-sm font-bold text-neutral-900 dark:text-white">{status?.title || 'Update status'} · {activeTicket.scope || 'Record'} record</p>
-                <p className="m-0 text-xs text-neutral-600 dark:text-neutral-300">{status?.message || 'Please check your update status again before starting another request.'}</p>
-              </div>
-              {activeTicket.status === 'Revision' && (
-                <button type="button" onClick={() => onStartRevision(activeTicket)} disabled={revisionLoading} aria-busy={revisionLoading} className={btnPrimary}>
-                  {revisionLoading ? 'Preparing Revision…' : 'Start Revision'}
-                </button>
-              )}
-            </>
           )}
         </div>
-      )}
-
-      {!statusLoading && !statusError && activeTickets.filter(ticket => ticket.id !== activeTicket?.id).map(ticket => (
-        <div key={ticket.id} role="status" className="flex items-center justify-between gap-3 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-700">
-          <div>
-            <p className="m-0 text-sm font-bold">{statusDetails[ticket.status]?.title} · {ticket.scope} record</p>
-            <p className="m-0 text-xs text-neutral-600 dark:text-neutral-300">{statusDetails[ticket.status]?.message}</p>
-          </div>
-          {ticket.status === 'Revision' && (
-            <button type="button" onClick={() => onStartRevision(ticket)} disabled={revisionLoading} className={btnPrimary}>
-              Start {ticket.scope} Revision
-            </button>
-          )}
-        </div>
+      ) : [
+        ...(activeTicket ? [activeTicket] : []),
+        ...activeTickets.filter(ticket => String(ticket.id) !== String(activeTicket?.id)),
+      ].map(ticket => (
+        <TicketStatus
+          key={ticket.id}
+          ticket={ticket}
+          revisionLoading={revisionLoading}
+          onStartRevision={onStartRevision}
+          onCancelRevision={onCancelRevision}
+        />
       ))}
 
       {/* Choices */}

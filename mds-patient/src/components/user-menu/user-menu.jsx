@@ -1,14 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Settings, Moon, Sun, Monitor, HelpCircle, LogOut, ChevronRight, ChevronLeft, Lock, ShieldCheck, Activity, MessageSquare, Send, Sliders } from 'lucide-react';
+import { User, Settings, Moon, Sun, Monitor, HelpCircle, Info, LogOut, ChevronRight, ChevronLeft, Lock, ShieldCheck, Activity, MessageSquare, Send, Sliders } from 'lucide-react';
+import AboutUsModal from './about-us-modal';
 import ProfileModal from '@core/components/profile/profile-modal';
 import { getPatientProfile } from '@core/services/emr-service';
 import ChangePasswordModal from '@core/components/settings/change-password-modal';
 import TwoFactorAuthModal from '@core/components/settings/two-factor-auth-modal';
 import LoginActivityModal from '@core/components/settings/login-activity-modal';
 import FAQsModal from '@core/components/help-support/faqs-modal';
-import ContactSupportModal from '@core/components/help-support/contact-support-modal';
-import FeedbackModal from '@core/components/help-support/feedback-modal';
 
 const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
   const navigate = useNavigate();
@@ -122,6 +121,12 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
       label: 'Help & Support',
       onClick: () => handleNavigateToPanel('help'),
       hasSubmenu: true
+    },
+    {
+      id: 'about',
+      icon: Info,
+      label: 'About Us',
+      onClick: () => handleOpenModal('about')
     }
   ];
 
@@ -163,13 +168,15 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
       id: 'contact',
       icon: MessageSquare,
       label: 'Contact Support',
-      onClick: () => handleOpenModal('contact')
+      href: 'https://mail.google.com/mail/?view=cm&fs=1&to=mcjyabut%40tip.edu.ph',
+      newTab: true
     },
     {
       id: 'feedback',
       icon: Send,
       label: 'Feedback',
-      onClick: () => handleOpenModal('feedback')
+      href: 'https://forms.gle/V6Y2WCaxs8R5K73o8',
+      newTab: true
     }
   ];
 
@@ -341,7 +348,20 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
 
               {/* Help Items */}
               <div className="py-1.5 px-2">
-                {helpMenuItems.map((item) => (
+                {helpMenuItems.map((item) => item.href ? (
+                  <a
+                    key={item.id}
+                    href={item.href}
+                    target={item.newTab ? '_blank' : undefined}
+                    rel={item.newTab ? 'noopener noreferrer' : undefined}
+                    aria-label={item.newTab ? `${item.label} (opens in a new tab)` : item.label}
+                    onClick={() => { setIsOpen(false); setCurrentPanel('main'); }}
+                    className="w-full text-left px-2 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-neutral-800 rounded-md flex items-center gap-2 transition-colors duration-150"
+                  >
+                    <item.icon className="w-[18px] h-[18px]" />
+                    <span>{item.label}</span>
+                  </a>
+                ) : (
                   <button
                     key={item.id}
                     onClick={item.onClick}
@@ -385,14 +405,7 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
         isOpen={activeModal === 'faqs'} 
         onClose={handleCloseModal} 
       />
-      <ContactSupportModal 
-        isOpen={activeModal === 'contact'} 
-        onClose={handleCloseModal} 
-      />
-      <FeedbackModal 
-        isOpen={activeModal === 'feedback'} 
-        onClose={handleCloseModal} 
-      />
+      <AboutUsModal isOpen={activeModal === 'about'} onClose={handleCloseModal} />
     </>
   );
 };

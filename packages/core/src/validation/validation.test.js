@@ -9,9 +9,14 @@ import {
 import { getPasswordError, passwordsMatch, validatePassword } from './password-validation';
 import { isUserStaff, isValidStatus, USER_STATUS_VALUES } from './user-constants';
 import { detectRoleFromHostname } from '../utils/role-detection';
-import { calculateAgeFromDateOfBirth, getDateOfBirthBounds, getDateOfBirthError, getPersonalInfoLengthErrors } from './personal-info';
+import { calculateAgeFromDateOfBirth, getDateOfBirthBounds, getDateOfBirthError, getPersonalInfoLengthErrors, limitContactNumberInput } from './personal-info';
 
 describe('shared validation utilities', () => {
+  it('limits new contact entries to eleven digits while retaining the leading zero', () => {
+    expect(limitContactNumberInput('09998881111')).toBe('09998881111');
+    expect(limitContactNumberInput('0999a888111122')).toBe('09998881111');
+    expect(getPersonalInfoLengthErrors({ contactNumber: '+639171234567' })).toEqual([]);
+  });
   it('validates birth dates and calculates age at the birthday boundary', () => {
     const now = new Date(2026, 10, 29);
     expect(getDateOfBirthBounds(now)).toEqual({ min: '1901-11-29', max: '2026-11-29' });

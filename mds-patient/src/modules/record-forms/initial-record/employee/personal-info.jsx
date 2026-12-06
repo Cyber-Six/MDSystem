@@ -1,4 +1,4 @@
-import { calculateAgeFromDateOfBirth, getDateOfBirthBounds, getDateOfBirthError, personalInfoLimits } from '@mdsystem/core/validation/personal-info';
+import { calculateAgeFromDateOfBirth, getDateOfBirthBounds, getDateOfBirthError, personalInfoLimits, CONTACT_NUMBER_INPUT_LENGTH, limitContactNumberInput } from '@mdsystem/core/validation/personal-info';
 import React from 'react';
 import { Input, Select } from '../medical/form-elements';
 
@@ -10,11 +10,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
   };
 
 
-  // Strip non-phone chars and enforce the storage length limit
-  const handlePhone = (rawVal) => {
-    const filtered = rawVal.replace(/[^\d+\-\s()]/g, '');
-    return filtered.slice(0, personalInfoLimits.contactNumber);
-  };
+  const handlePhone = limitContactNumberInput;
   // Reject nonnumeric identifier input
   const filterEmployeeId = (val) => (/^[0-9]*$/.test(val) && Number(val) <= 2147483647 ? val : (data.employeeId || ''));
 
@@ -167,7 +163,8 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             type="tel"
             required
             reserveErrorSpace
-            maxLength={personalInfoLimits.contactNumber}
+            maxLength={CONTACT_NUMBER_INPUT_LENGTH}
+            inputMode="numeric"
             value={data.contactNumber || ''}
             onChange={(e) => handleChange('contactNumber', handlePhone(e.target.value))}
             placeholder="09XXXXXXXXX"
@@ -294,7 +291,8 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
               type="tel"
               required
               reserveErrorSpace
-              maxLength={personalInfoLimits.contactNumber}
+              maxLength={CONTACT_NUMBER_INPUT_LENGTH}
+              inputMode="numeric"
               value={data.emergencyContacts[0]?.contactNumber || ''}
               onChange={(e) => handleEmergencyContactChange(0, 'contactNumber', handlePhone(e.target.value))}
               placeholder="Contact Number"
@@ -303,7 +301,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
           </div>
           <div className="mt-2">
             <Input
-              label="Address"
+              label="Address" data-record-field="emergencyContact1Address" required
               value={data.emergencyContacts[0]?.address || ''}
               onChange={(e) => handleEmergencyContactChange(0, 'address', e.target.value)}
               placeholder="Contact's home address"
@@ -336,7 +334,8 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
               label="Contact Number" data-record-field="emergencyContact2ContactNumber"
               type="tel"
               reserveErrorSpace
-              maxLength={personalInfoLimits.contactNumber}
+              maxLength={CONTACT_NUMBER_INPUT_LENGTH}
+              inputMode="numeric"
               value={data.emergencyContacts[1]?.contactNumber || ''}
               onChange={(e) => handleEmergencyContactChange(1, 'contactNumber', handlePhone(e.target.value))}
               placeholder="Contact Number"
@@ -345,7 +344,7 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
           </div>
           <div className="mt-2">
             <Input
-              label="Address"
+              label="Address" data-record-field="emergencyContact2Address"
               value={data.emergencyContacts[1]?.address || ''}
               onChange={(e) => handleEmergencyContactChange(1, 'address', e.target.value)}
               placeholder="Contact's home address"

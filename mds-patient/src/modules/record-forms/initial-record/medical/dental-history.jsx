@@ -4,10 +4,12 @@ import React from 'react';
 import { Input, Textarea, Checkbox } from './form-elements';
 import useCatalogSearch from '../../use-catalog-search';
 import { searchOralApplianceCatalog, createOralApplianceCatalog } from '@core/services/emr-service';
+import RecordDisclosure from '../../record-disclosure';
 
 const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalProcedureCatalog = [], catalogsLoading = false, fieldErrors = {}, onClearFieldError = () => {}, onCatalogItemSelected }) => {
   const [photoError, setPhotoError] = React.useState('');
   const [applianceError, setApplianceError] = React.useState('');
+  const [proceduresOpen, setProceduresOpen] = React.useState(true);
   const applianceSearch = useCatalogSearch({ catalog: oralApplianceCatalog, searchFn: searchOralApplianceCatalog, createFn: createOralApplianceCatalog, onItemSelected: onCatalogItemSelected });
   const selectAppliance = (item) => {
     if (!item) { setApplianceError('Unable to add the appliance. Please try again.'); return; }
@@ -262,15 +264,21 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
 
       {/* ── Dental Procedures Card ── */}
       <div className="form-section">
-        <h3 className="text-lg font-heading font-semibold text-secondary-900 mb-5 flex items-center gap-2">
+        <h3 className="text-lg font-heading font-semibold text-secondary-900 mb-5">
+          <button type="button" data-record-accordion="procedures" aria-expanded={proceduresOpen}
+            onClick={() => setProceduresOpen(open => !open)}
+            className="flex w-full items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
           <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-amber-100 text-amber-600">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
             </svg>
           </span>
-          Dental Procedures
+          <span className="flex-1">Dental Procedures</span>
+          <span aria-hidden="true">{proceduresOpen ? '−' : '+'}</span>
+          </button>
         </h3>
 
+        <RecordDisclosure open={proceduresOpen}>
         <div className="space-y-4">
           <label className="form-label">
             WHICH OF THE FOLLOWING DENTAL PROCEDURES HAVE YOU HAD FOR THE PAST 24 MONTHS (2 YEARS) OR MORE?
@@ -308,6 +316,7 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
           )}
 
         </div>
+        </RecordDisclosure>
       </div>
 
       {photoError && <p role="alert" className="text-error-600">{photoError}</p>}

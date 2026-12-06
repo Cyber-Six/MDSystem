@@ -1,5 +1,5 @@
 jest.mock('../../../../config/query.js', () => ({ query: jest.fn(), connect: jest.fn(), getUserBranch: jest.fn() }));
-jest.mock('../../../../config/sockets', () => ({ notifyUser: jest.fn() }));
+jest.mock('../../../../config/sockets', () => ({ notifyUser: jest.fn(), emitToUser: jest.fn() }));
 jest.mock('./helper.js', () => ({ assertActiveUpdateTicket: jest.fn() }));
 jest.mock('../../wrapper/mutation.js', () => ({ _StaffUpdateTicket: jest.fn() }));
 jest.mock('../../../../utils/graphql-helper.js', () => ({ throwGraphQLError: jest.fn(() => { const c = { message: jest.fn(), status: jest.fn(), throw: jest.fn() }; c.message.mockReturnValue(c); c.status.mockReturnValue(c); c.throw.mockImplementation(() => { throw new Error(`${c.status.mock.lastCall[0]}:${c.message.mock.lastCall[0]}`); }); return c; }) }));
@@ -13,7 +13,7 @@ const Mutation = require('./mutation.js');
 const Wrapper = require('../../wrapper/mutation.js');
 const db = require('../../../../config/query.js');
 const { assertActiveUpdateTicket } = require('./helper.js');
-const { notifyUser } = require('../../../../config/sockets');
+const { notifyUser, emitToUser } = require('../../../../config/sockets');
 
 beforeEach(() => {
   jest.restoreAllMocks();
@@ -25,6 +25,7 @@ test('blocks staff updates without patient-scoped approval permission', async ()
   const getTicket = jest.spyOn(Query, 'getUserUpdateTicket');
   permit.isMedicalPermittedPatientBased.mockResolvedValue(false);
   await expect(Mutation.staffUpdateTicket(null, { userId: 8, status: 'Approved' }, { user: { id: 3 }, res: {} })).rejects.toThrow('401:Unauthorized');
+  expect(emitToUser).not.toHaveBeenCalled();
   expect(getTicket).not.toHaveBeenCalled();
 });
 
@@ -116,6 +117,7 @@ test.each([
   await expect(Mutation.staffUpdateTicket(null, args, context)).resolves.toBe(status);
   expect(Wrapper._StaffUpdateTicket).toHaveBeenCalledWith(null, { args, recordId: 19, scope: 'Dental' }, context);
   expect(notifyUser).toHaveBeenCalledWith(8, 'updateTicket:statusChanged', expect.objectContaining({ recordId: 19, newStatus: status, notes: notes || null, scope: 'Dental' }), expect.objectContaining({ title, notes: notes || null }), { forceEmail: true });
+  expect(emitToUser).toHaveBeenCalledWith(8, 'record:statusInvalidated', {});
 });
 
 test('notification failure does not undo an approved ticket update', async () => {

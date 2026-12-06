@@ -76,22 +76,22 @@ const Mutation = {
 
   cancelUpdateTicket: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
-    if (!record || (record.status !== "InProgress" && record.status !== "Pending")) {
+    const canCancelRevision = record?.status === "Revision" && args.ticketId != null &&
+      ["Medical", "Dental", "Both"].includes(record.scope) && await db.isUserValidated(user.id);
+    if (!canCancelRevision && !["InProgress", "Pending"].includes(record?.status)) {
       throwGraphQLError(res)
-        .status(400)  
-        .message("Cannot cancel update ticket that is not in 'InProgress' or 'Pending' status.")
+        .status(400)
+        .message("Cannot cancel update ticket in its current status.")
         .throw();
       }
-    let newStatus = "Cancelled";
+    const newStatus = "Cancelled";
     const result = await db.query(
-      `UPDATE "patientUpdateLog" SET status = $1 WHERE id = $2 AND status = $3`,
-      [newStatus, record.id, record.status],
+      `UPDATE "patientUpdateLog" SET status = $1 WHERE id = $2 AND status = $3 AND "patientId" = $4`,
+      [newStatus, record.id, record.status, user.id],
     );
     if (!result.rowCount) {
       throwGraphQLError(res).message("The ticket status changed. Refresh and try again.").status(409).throw();
     }
-
-
     if (record.status === "InProgress") return newStatus;
     const location = await db.getUserBranch(user.id);
     await emitToRole(`${location}::staff`, "updateTicket", {
@@ -247,6 +247,10 @@ const Mutation = {
   },
 
   createDomainCatalogs: async (_, args, { user, res }) => {
+
+    if (args.domain === 'MedicalCondition' && (args.names || []).some(name => /^(?:n\s*[\/.]?\s*a\.?|not\s+applicable|none(?:\s+(?:applicable|of\s+the\s+above))?|no\s+(?:(?:applicable|medical)\s+)?conditions?)$/i.test(String(name).trim()))) {
+      throwGraphQLError(res).message('Use the N/A option instead of adding it as a condition.').status(400).throw();
+    }
 
     const result = await Wrapper._DomainCatalog(_, args, { user, res });
     return result;

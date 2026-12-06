@@ -1,4 +1,4 @@
-import { calculateAgeFromDateOfBirth, getDateOfBirthBounds, getDateOfBirthError, personalInfoLimits } from '@mdsystem/core/validation/personal-info';
+import { calculateAgeFromDateOfBirth, getDateOfBirthBounds, getDateOfBirthError, personalInfoLimits, CONTACT_NUMBER_INPUT_LENGTH, limitContactNumberInput } from '@mdsystem/core/validation/personal-info';
 /**
  * Personal Info Step — Step 0 of the initial record form
  */
@@ -176,7 +176,7 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
         value={String(pi[field] || '')}
         onChangeText={(val) => {
           if ((field === 'studentNumber' || field === 'employeeId') && (!/^[0-9]*$/.test(val) || Number(val) > 2147483647)) return;
-          onUpdate({ [field]: val });
+          onUpdate({ [field]: field === 'contactNumber' ? limitContactNumberInput(val) : val });
         }}
         placeholder={placeholder}
         placeholderTextColor={isDark ? colors.neutral[500] : colors.neutral[400]}
@@ -261,10 +261,10 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
         <TextInput
           style={[...inputStyle, { marginTop: 10 }]}
           value={contact.contactNumber}
-          onChangeText={v => updateContact('contactNumber', v)}
+          onChangeText={v => updateContact('contactNumber', limitContactNumberInput(v))}
           placeholder="Contact Number (e.g. 09XXXXXXXXX)"
           keyboardType="phone-pad"
-          maxLength={personalInfoLimits.contactNumber}
+          maxLength={CONTACT_NUMBER_INPUT_LENGTH}
           placeholderTextColor={isDark ? colors.neutral[500] : colors.neutral[400]}
           returnKeyType="done"
           onSubmitEditing={() => Keyboard.dismiss()}
@@ -328,7 +328,7 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
 
           {renderField('Nationality', 'nationality', 'Enter nationality')}
           {renderField('Religion', 'religion', 'Enter religion')}
-          {renderField('Contact Number', 'contactNumber', '09XXXXXXXXX', undefined, { keyboardType: 'phone-pad' })}
+          {renderField('Contact Number', 'contactNumber', '09XXXXXXXXX', undefined, { keyboardType: 'phone-pad', maxLength: CONTACT_NUMBER_INPUT_LENGTH })}
           {renderField('Present Address', 'address', 'Enter present address')}
           {renderField('Province Address', 'provinceAddress', 'Enter province address')}
         </>

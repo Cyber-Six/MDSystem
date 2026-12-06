@@ -1,4 +1,5 @@
 import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
+import useResendCooldown from '@mdsystem/core/web/resend-cooldown';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { axiosRequest, TokenStorage } from '../../packages-core-adapter.js';
@@ -78,6 +79,7 @@ const GhostBtn = ({ label, onClick, disabled, type = 'button' }) => (
 
 // ─────────────────────────────────────────────────────────────────────────────
 const Login = ({ onVerificationViewChange }) => {
+  const { secondsRemaining, startCooldown } = useResendCooldown();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -210,7 +212,8 @@ const Login = ({ onVerificationViewChange }) => {
     }
 
     try {
-      await axiosRequest.post('/auth/email/2fa', { email: targetEmail });
+      const response = await axiosRequest.post('/auth/email/2fa', { email: targetEmail });
+      startCooldown(response.data?.retryAfterSeconds, 30);
       if (targetEmail !== email) {
         setEmail(targetEmail);
       }
@@ -219,6 +222,7 @@ const Login = ({ onVerificationViewChange }) => {
       const errorCode = err.response?.data?.error;
       switch (errorCode) {
         case 'EMAIL_COOLDOWN_ACTIVE':
+          startCooldown(err.response?.data?.retryAfterSeconds, 0);
           setError('Please wait before requesting another code.');
           break;
         case 'EMAIL_ATTEMPT_LIMIT_REACHED':
@@ -306,6 +310,7 @@ const Login = ({ onVerificationViewChange }) => {
   };
 
   const handleResend2FA = async () => {
+    if (secondsRemaining > 0) return;
     setError('');
     setIsLoading(true);
     try {
@@ -431,7 +436,7 @@ const Login = ({ onVerificationViewChange }) => {
             <label className="block text-xs font-medium text-secondary-600" style={{ margin: 0, textAlign: 'left' }}>
               Authenticator code
             </label>
-            <VerificationCodeInput autoFocus value={totpCode} onChange={setTotpCode} disabled={isLoading} />
+            <VerificationCodeInput light autoFocus value={totpCode} onChange={setTotpCode} disabled={isLoading} />
           </div>
 
           <PrimaryBtn loading={isLoading} loadingLabel="Verifying…" label="Verify code"
@@ -472,16 +477,16 @@ const Login = ({ onVerificationViewChange }) => {
             <label className="block text-xs font-medium text-secondary-600" style={{ margin: 0, textAlign: 'left' }}>
               Verification code
             </label>
-            <VerificationCodeInput autoFocus value={twoFactorCode} onChange={setTwoFactorCode} disabled={isLoading} />
+            <VerificationCodeInput light autoFocus value={twoFactorCode} onChange={setTwoFactorCode} disabled={isLoading} />
           </div>
 
           <PrimaryBtn loading={isLoading} loadingLabel="Verifying…" label="Verify code" className="py-2.5" />
 
           <div className="flex" style={{ gap: '8px', paddingTop: '6px' }}>
-            <button type="button" onClick={handleResend2FA} disabled={isLoading}
+            <button type="button" onClick={handleResend2FA} disabled={isLoading || secondsRemaining > 0}
               className="flex-1 bg-neutral-50 hover:bg-neutral-100 text-secondary-600 font-medium text-sm
                 py-2.5 rounded-lg border border-neutral-300 transition-all duration-200 disabled:opacity-50">
-              Resend code
+              {secondsRemaining > 0 ? `Resend in ${secondsRemaining}s` : 'Resend code'}
             </button>
             <button type="button" disabled={isLoading}
               onClick={() => { setShowTwoFactor(false); setVerificationKey(''); setTwoFactorCode(''); }}
@@ -501,7 +506,7 @@ const Login = ({ onVerificationViewChange }) => {
       <div className="w-full max-w-md mx-auto">
         <ErrorBanner message={error} />
 
-        <form onSubmit={handleInitialLogin} className="mt-2.5 space-y-3">
+        <form onSubmit={handleInitialLogin} className="auth-credentials mt-2.5 space-y-3">
           {/* Email */}
           <div>
             <label htmlFor="email" className="block text-xs font-medium text-secondary-700 mb-1">

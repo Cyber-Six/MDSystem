@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 export const normalizeCatalogName = value => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+export const isNotApplicableCondition = value => /^(?:n\s*[\/.]?\s*a\.?|not\s+applicable|none(?:\s+(?:applicable|of\s+the\s+above))?|no\s+(?:(?:applicable|medical)\s+)?conditions?)$/i.test(String(value ?? '').trim());
 
 export default function useCatalogSearch({ catalog = [], searchFn, createFn, nameKey = 'name', onItemSelected }) {
   const [dynamicItems, setDynamicItems] = useState([]);
