@@ -8,6 +8,7 @@ import {
   listOpenAppointments,
   countOpenAppointments,
   listRequirements,
+  unstageFile,
   listCustomDates,
   getScheduleAvailability,
   getMonthAvailability,
@@ -198,6 +199,11 @@ const PatientAppointment = () => {
   };
 
   const handleSelectScheduler = async (scheduler) => {
+    for (const upload of Object.values(uploadedFiles)) {
+      unstageFile(upload.fileId).catch(() => {});
+    }
+    setUploadedFiles({});
+    setRequirements([]);
     const request = ++schedulerRequest.current;
     ++monthRequest.current;
     ++dateRequest.current;
@@ -267,16 +273,33 @@ const PatientAppointment = () => {
     }
   };
 
-  const handleAdvanceToRequirements = async () => {
+  const refreshRequirements = async () => {
     const request = dateRequest.current;
+    const pageSize = 50;
+    const next = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const page = await listRequirements(selectedScheduler.id, offset, pageSize);
+      if (request !== dateRequest.current) return null;
+      next.push(...page);
+      if (page.length < pageSize) break;
+    }
+    const digitalIds = new Set(next.filter((req) => req.isDigital).map((req) => String(req.id)));
+    const retained = {};
+    for (const [id, upload] of Object.entries(uploadedFiles)) {
+      if (digitalIds.has(id)) retained[id] = upload;
+      else unstageFile(upload.fileId).catch(() => {});
+    }
+    setRequirements(next);
+    setUploadedFiles(retained);
+    return { requirements: next, uploads: retained };
+  };
+
+  const handleAdvanceToRequirements = async () => {
     try {
-      const reqs = await listRequirements(selectedScheduler.id);
-      if (request !== dateRequest.current) return;
-      setRequirements(reqs);
-      setUploadedFiles({});
-      setStep(reqs.length === 0 ? 3 : 2);
+      const current = await refreshRequirements();
+      if (current) setStep(current.requirements.length === 0 ? 3 : 2);
     } catch (err) {
-      if (request === dateRequest.current) setError(err.message);
+      setError(err.message);
     }
   };
 
@@ -293,9 +316,17 @@ const PatientAppointment = () => {
     setSubmitting(true);
     setError(null);
     try {
-      const reqPayload = requirements.map((r) => ({
+      const current = await refreshRequirements();
+      if (!current) return;
+      const digitalRequirements = current.requirements.filter((r) => r.isDigital);
+      if (digitalRequirements.some((r) => !current.uploads[r.id])) {
+        setError('The document requirements changed. Upload the missing documents before submitting.');
+        setStep(2);
+        return;
+      }
+      const reqPayload = digitalRequirements.map((r) => ({
         scheduleRequirementId: r.id,
-        filename: uploadedFiles[r.id]?.fileId || '',
+        filename: current.uploads[r.id].fileId,
       }));
       await submitAppointment(
         selectedScheduler.id,
@@ -306,6 +337,7 @@ const PatientAppointment = () => {
         selectedScheduler?.purposeRequired
       );
       setSuccessMessage('Your appointment has been submitted successfully!');
+      setUploadedFiles({});
       await loadStatus();
       setStep(0);
       setPurpose('');
@@ -520,7 +552,12 @@ const PatientAppointment = () => {
             <RequirementsUpload
               requirements={requirements}
               uploadedFiles={uploadedFiles}
-              onFileUpload={(reqId, filename) => setUploadedFiles((prev) => ({ ...prev, [reqId]: filename }))}
+              onFileUpload={(reqId, upload) => setUploadedFiles((prev) => {
+                if (upload) return { ...prev, [reqId]: upload };
+                const next = { ...prev };
+                delete next[reqId];
+                return next;
+              })}
               onNext={() => setStep(3)}
               onBack={handleBack}
             />

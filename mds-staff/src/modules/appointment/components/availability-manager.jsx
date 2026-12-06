@@ -1,5 +1,5 @@
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Plus, Minus, ChevronDown, Sun, Clock, Calendar, Check, X, Trash2 } from 'lucide-react';
 
 /**
@@ -132,6 +132,8 @@ const AvailabilityManager = () => {
   const [requiredDocsEnabled, setRequiredDocsEnabled] = useState(false);
   const [requiredDocsSavedEnabled, setRequiredDocsSavedEnabled] = useState(false);
   const [requirementsNotice, setRequirementsNotice] = useState('');
+  const [requirementsLoading, setRequirementsLoading] = useState(false);
+  const requirementsLoadId = useRef(0);
 
   // Derive slot defaults from the active scheduler (or editForm for immediate reflection)
   const slotDefaults = editForm
@@ -346,10 +348,15 @@ const AvailabilityManager = () => {
   };
 
   const handleSelectScheduler = (sched) => {
+    setShowDropdown(false);
+    if (!isCreatingNew && sched.id === activeScheduler?.id) return;
+    requirementsLoadId.current += 1;
+    setRequirementsLoading(true);
+    setRequirements([]);
+    setRequiredDocsSavedEnabled(false);
     setActiveScheduler(sched);
     setEditForm({ ...sched });
     setIsCreatingNew(false);
-    setShowDropdown(false);
     // Clear selected calendar state
     setSelectedCalendarDate(null);
     // Immediately clear stale data from previous scheduler so calendar shows clean state
@@ -371,6 +378,9 @@ const AvailabilityManager = () => {
   };
 
   const handleCreateNew = () => {
+    requirementsLoadId.current += 1;
+    setRequirementsLoading(false);
+    setRequirementsNotice('');
     setIsCreatingNew(true);
     // Clear selected calendar state
     setSelectedCalendarDate(null);
@@ -735,19 +745,23 @@ const AvailabilityManager = () => {
 
   // Load requirements for a scheduler
   const loadRequirements = useCallback(async (schedulerId) => {
+    const requestId = ++requirementsLoadId.current;
     setRequirementsNotice('');
     if (!schedulerId) {
       setRequirements([]);
       setRequiredDocsEnabled(false);
       setRequiredDocsSavedEnabled(false);
+      setRequirementsLoading(false);
       return;
     }
+    setRequirementsLoading(true);
     try {
       const pageSize = 50;
       let offset = 0;
       let entries = [];
       while (true) {
         const page = await listAllRequirements(schedulerId, offset, pageSize);
+        if (requestId !== requirementsLoadId.current) return;
         const currentPage = page || [];
         entries = entries.concat(currentPage);
         if (currentPage.length < pageSize) break;
@@ -759,7 +773,11 @@ const AvailabilityManager = () => {
       setRequiredDocsSavedEnabled(activeEntries.length > 0);
     } catch (err) {
       console.error('Failed to load requirements:', err);
-      setRequirementsNotice('Could not load document requirements. Refresh and try again.');
+      if (requestId === requirementsLoadId.current) {
+        setRequirementsNotice('Could not load document requirements. Refresh and try again.');
+      }
+    } finally {
+      if (requestId === requirementsLoadId.current) setRequirementsLoading(false);
     }
   }, []);
 
@@ -1275,12 +1293,13 @@ const AvailabilityManager = () => {
                           {
                             id: 'scheduler-required-docs',
                             title: 'Required documents',
-                            hint: requirementsNotice || (requiredDocsEnabled
+                            hint: (requirementsLoading ? 'Loading document requirements…' : requirementsNotice) || (requiredDocsEnabled
                               ? 'Patients must upload documents before booking'
                               : requiredDocsSavedEnabled
                                 ? 'Listed requirements will be removed when you save changes'
                                 : 'Patients must upload documents before booking'),
                             checked: requiredDocsEnabled,
+                            disabled: saving || requirementSaving || requirementsLoading || Boolean(requirementsNotice),
                             onChange: (checked) => {
                               setRequirementsNotice('');
                               setRequiredDocsEnabled(checked);
@@ -1297,6 +1316,7 @@ const AvailabilityManager = () => {
                                 id={row.id}
                                 type="checkbox"
                                 checked={row.checked}
+                                disabled={row.disabled}
                                 onChange={(e) => row.onChange(e.target.checked)}
                                 className="peer sr-only"
                               />

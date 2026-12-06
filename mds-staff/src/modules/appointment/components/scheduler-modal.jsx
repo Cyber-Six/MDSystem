@@ -35,7 +35,7 @@ const SchedulerModal = ({ isOpen, onClose, onSave, onDelete, editingScheduler })
     setLoadingReqs(true);
     try {
       const reqs = await listAllRequirements(schedulerId);
-      setRequirements(reqs || []);
+      setRequirements((reqs || []).filter((requirement) => requirement.isActive));
     } catch {
       setRequirements([]);
     } finally {

@@ -176,6 +176,19 @@ test.each([
   expect(client.release).toHaveBeenCalledTimes(1);
 });
 
+test('removing a scheduler requirement keeps submitted appointment files linked', async () => {
+  const client = {
+    query: jest.fn().mockResolvedValue({ rowCount: 1, rows: [{ id: 7 }] }),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValueOnce(client);
+  await expect(Mutation._deleteSchedulerRequirement(null, { schedulerId: 4, label: 'Consent' }, { user: { id: 3 }, res: {} }))
+    .resolves.toBe(true);
+  expect(client.query.mock.calls.map(([sql]) => sql).join('\n')).not.toContain('"patientScheduleRequirement"');
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('SET "isActive" = false'), [7]);
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+});
+
 test.each([false, true])('booking uses transactional requirement rows and keeps staged originals on rollback (rollback=%s)', async rollback => {
   const media = require('../../../../config/multer.js');
   const input = { schedulerId: 1, date: '2099-01-01', session: 'Morning', requirements: [{ scheduleRequirementId: '3', filename: 'staged' }] };
@@ -213,6 +226,7 @@ test.each([false, true])('booking uses transactional requirement rows and keeps 
     expect(media.deleteFile).not.toHaveBeenCalled();
   }
   expect(db.query).toHaveBeenCalledTimes(1);
+  expect(helper.validateSatisfiedAllRequirements).toHaveBeenCalledWith(1, input.requirements, {}, client);
   expect(input.requirements[0].filename).toBe('staged');
 });
 

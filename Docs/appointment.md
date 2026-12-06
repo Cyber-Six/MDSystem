@@ -125,7 +125,7 @@ Handles appointment scheduling between patients and medical staff. Exposes **two
 | `deleteScheduler` | `appointment_allow_edit_configuration` | `schedulerId!` | Removes the scheduler from availability and configuration while preserving history. Blocked by Pending, Scheduled, or InProgress appointments |
 | `cancelSchedulerAppointments` | `appointment_allow_edit_configuration` and `appointment_allow_approval` for every affected patient | `schedulerId!` | Cancels all active appointments, closes booking for the scheduler, and notifies affected patients after commit. Deletion is a separate action |
 | `updateSchedulerRequirement` | `appointment_allow_edit_configuration` | `schedulerId!, input!` | Upserts a requirement by label |
-| `deleteSchedulerRequirement` | `appointment_allow_edit_configuration` | `schedulerId!, label!` | Deletes a requirement and its patient submissions |
+| `deleteSchedulerRequirement` | `appointment_allow_edit_configuration` | `schedulerId!, label!` | Deactivates the requirement for future bookings and preserves existing submissions |
 | `setCustomDates` | `appointment_allow_edit_configuration` | `schedulerId!, dates!` | Batch-inserts custom dates |
 | `unsetCustomDates` | `appointment_allow_edit_configuration` | `schedulerId!, dates!` | Batch-deletes custom dates |
 | `addEntryWhitelist` | `appointment_allow_edit_configuration` | `schedulerId!, patientIds!` | Batch-adds patients to whitelist |

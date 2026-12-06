@@ -222,7 +222,7 @@ const Query = {
       FROM "scheduleRequirement" sr
       WHERE sr."slotId" = $1
         AND (COALESCE($4::boolean, sr."isActive") = sr."isActive")
-      ORDER BY sr.label ASC
+      ORDER BY sr.label ASC, sr.id ASC
       LIMIT $2 OFFSET $3;
     `;
 
@@ -635,8 +635,6 @@ const Mutation = {
           .throw();
       }
 
-      // Ensure requirements are satisfied
-      await validateSatisfiedAllRequirements(schedulerId, requirements, res);
     } catch (err) {
       if (err instanceof GraphQLError) throw err;
       logger.error("Error validating appointment submission:", err);
@@ -668,6 +666,8 @@ const Mutation = {
       if (bookable.rows[0].purposeRequired && !normalizedPurpose) {
         throwGraphQLError(res).message("Purpose / reason for visit is required for this appointment type.").status(400).throw();
       }
+
+      await validateSatisfiedAllRequirements(schedulerId, requirements, res, client);
 
       // Get or create schedule within transaction with lock
       const lockSchedule = () => client.query(
@@ -721,8 +721,15 @@ const Mutation = {
 
       // Keep the staged uploads available if the booking rolls back.
       for (const requirement of requirements) {
-        const filename = await copyStagedFile(user.id, requirement.filename, "appointmentRequirement");
-        copiedFiles.push(filename);
+        try {
+          const filename = await copyStagedFile(user.id, requirement.filename, "appointmentRequirement");
+          copiedFiles.push(filename);
+        } catch (err) {
+          if (err.message === 'FILE_NOT_FOUND' || err.code === 'ENOENT') {
+            throwGraphQLError(res).message("A staged document is missing or has expired. Return to the document step and upload it again.").status(400).throw();
+          }
+          throw err;
+        }
       }
 
       // Create patientSlot row
@@ -1389,6 +1396,8 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
 
+    // Serialize requirement changes with bookings for this scheduler.
+    await client.query('SELECT id FROM "slotScheduler" WHERE id = $1 FOR UPDATE;', [schedulerId]);
     // Check if a requirement with this label already exists for the scheduler
     const existing = await client.query(
       `SELECT id FROM "scheduleRequirement" WHERE "slotId" = $1 AND "label" = $2`,
@@ -1492,6 +1501,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
 
+    await client.query('SELECT id FROM "slotScheduler" WHERE id = $1 FOR UPDATE;', [schedulerId]);
     // Find the requirement ID first
     const lookup = await client.query(
       `SELECT id FROM "scheduleRequirement" WHERE "slotId" = $1 AND label = $2;`,
@@ -1501,14 +1511,9 @@ const Mutation = {
 
     const reqId = lookup.rows[0].id;
 
-    // Cascade-delete any patient submissions referencing this requirement
-    await client.query(
-      `DELETE FROM "patientScheduleRequirement" WHERE "scheduleRequirementId" = $1;`,
-      [reqId]
-    );
-
+    // Retain the requirement and uploaded file references on existing appointments.
     const result = await client.query(
-      `DELETE FROM "scheduleRequirement" WHERE id = $1;`,
+      `UPDATE "scheduleRequirement" SET "isActive" = false WHERE id = $1 AND "isActive" = true;`,
       [reqId]
     );
 
@@ -1519,7 +1524,7 @@ const Mutation = {
         actorId: user.id,
         actorType: "Staff",
         targetId: null,
-        action: "DELETE_SCHEDULER_REQUIREMENT",
+        action: "DEACTIVATE_SCHEDULER_REQUIREMENT",
         details: JSON.stringify({
           schedulerId: Number(schedulerId),
           requirementId: reqId,

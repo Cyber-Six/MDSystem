@@ -411,11 +411,29 @@ export const AppointmentScreen: React.FC = () => {
     }
   };
 
+  const refreshRequirements = async () => {
+    const pageSize = 50;
+    const next: Array<{ id: string; label: string; isDigital: boolean; notes?: string }> = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const page = await listRequirements(selectedScheduler.id, offset, pageSize);
+      next.push(...page);
+      if (page.length < pageSize) break;
+    }
+    const digitalIds = new Set(next.filter((req) => req.isDigital).map((req) => req.id));
+    const retained = uploadedRequirements.filter((upload) => {
+      if (digitalIds.has(upload.scheduleRequirementId)) return true;
+      unstageFile(upload.filename).catch(() => {});
+      return false;
+    });
+    setRequirements(next);
+    setUploadedRequirements(retained);
+    return { requirements: next, uploads: retained };
+  };
+
   const handleAdvanceToRequirements = async () => {
     try {
-      const reqs = await listRequirements(selectedScheduler.id);
-      setRequirements(reqs);
-      setStep(reqs.length === 0 ? 3 : 2);
+      const current = await refreshRequirements();
+      setStep(current.requirements.length === 0 ? 3 : 2);
     } catch (err: any) {
       setError(err.message);
     }
@@ -435,7 +453,14 @@ export const AppointmentScreen: React.FC = () => {
     setSubmitting(true);
     setError(null);
     try {
-      const reqs = uploadedRequirements.map((r) => ({
+      const current = await refreshRequirements();
+      const uploadedIds = new Set(current.uploads.map((upload) => upload.scheduleRequirementId));
+      if (current.requirements.some((req) => req.isDigital && !uploadedIds.has(req.id))) {
+        setError('The document requirements changed. Upload the missing documents before submitting.');
+        setStep(2);
+        return;
+      }
+      const reqs = current.uploads.map((r) => ({
         scheduleRequirementId: r.scheduleRequirementId,
         filename: r.filename,
       }));
@@ -476,12 +501,7 @@ export const AppointmentScreen: React.FC = () => {
 
     setPickingForReq(reqId);
     try {
-      // Unstage any previous upload for this requirement
       const existing = uploadedRequirements.find((r) => r.scheduleRequirementId === reqId);
-      if (existing) {
-        await unstageFile(existing.filename).catch(() => {});
-      }
-
       const stagedFileId = await stageFile(asset.uri, name, type);
 
       setUploadedRequirements((prev) => [
@@ -494,6 +514,7 @@ export const AppointmentScreen: React.FC = () => {
           mimeType: type,
         },
       ]);
+      if (existing) unstageFile(existing.filename).catch(() => {});
     } catch (err: any) {
       setError(mapUploadErrorMessage(err));
     } finally {
@@ -1190,6 +1211,7 @@ export const AppointmentScreen: React.FC = () => {
                                   backgroundColor: isDark ? 'rgba(239,68,68,0.15)' : colors.error[50],
                                 }]}
                                 onPress={() => handleRemoveRequirement(req.id)}
+                                disabled={pickingForReq !== null}
                               >
                                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                                   <Ionicons name="close" size={13} color={colors.error[600]} />
@@ -1202,7 +1224,7 @@ export const AppointmentScreen: React.FC = () => {
                                   opacity: isPickingThis ? 0.5 : 1,
                                 }]}
                                 onPress={() => handlePickRequirement(req.id)}
-                                disabled={isPickingThis}
+                                disabled={pickingForReq !== null}
                               >
                                 {isPickingThis ? (
                                   <ActivityIndicator size="small" color={colors.primary[500]} />
@@ -1222,7 +1244,7 @@ export const AppointmentScreen: React.FC = () => {
                               opacity: isPickingThis ? 0.5 : 1,
                             }]}
                             onPress={() => handlePickRequirement(req.id)}
-                            disabled={isPickingThis}
+                            disabled={pickingForReq !== null}
                             activeOpacity={0.7}
                           >
                             {isPickingThis ? (
@@ -1256,12 +1278,13 @@ export const AppointmentScreen: React.FC = () => {
                   <TouchableOpacity
                     style={[styles.backButton, { backgroundColor: isDark ? colors.neutral[700] : colors.neutral[100] }]}
                     onPress={() => setStep(1)}
+                    disabled={pickingForReq !== null}
                   >
                     <Text style={[styles.backButtonText, { color: isDark ? colors.neutral[200] : colors.secondary[700] }]}>‹ Back</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.primaryButton, { opacity: allDigitalUploaded ? 1 : 0.5 }]}
-                    disabled={!allDigitalUploaded}
+                    disabled={!allDigitalUploaded || pickingForReq !== null}
                     onPress={() => setStep(3)}
                   >
                     <Text style={styles.primaryButtonText}>Next ›</Text>

@@ -40,7 +40,7 @@ const ReviewSubmit = ({ scheduler, selectedDate, selectedSession, requirements, 
                 <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400">
                   <Check className="h-3 w-3" strokeWidth={3} />
                 </span>
-                <span className="min-w-0 truncate">{r.label}: {uploadedFiles[r.id]?.fileName}</span>
+                <span className="min-w-0 truncate">{r.label}: {r.isDigital ? uploadedFiles[r.id]?.fileName : 'Bring to appointment'}</span>
               </li>
             ))}
           </ul>
@@ -69,7 +69,7 @@ const ReviewSubmit = ({ scheduler, selectedDate, selectedSession, requirements, 
       </div>}
 
       <StepNav>
-        <BackButton onClick={onBack} />
+        <BackButton onClick={onBack} disabled={submitting} />
         <NextButton onClick={onSubmit} disabled={submitting} loading={submitting} showArrow={false}>
           {submitting ? 'Submitting...' : 'Submit Appointment'}
         </NextButton>

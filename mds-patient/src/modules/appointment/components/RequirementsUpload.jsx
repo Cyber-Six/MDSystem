@@ -52,14 +52,10 @@ const RequirementsUpload = ({ requirements, uploadedFiles, onFileUpload, onNext,
     setUploadErrors((prev) => ({ ...prev, [reqId]: null }));
 
     try {
-      // Unstage previous file if one was already uploaded for this requirement
       const prevFileId = uploadedFiles[reqId]?.fileId;
-      if (prevFileId) {
-        try { await unstageFile(prevFileId); } catch { /* non-fatal */ }
-      }
-
       const fileId = await stageFile(file);
       onFileUpload(reqId, { fileId, fileName: file.name });
+      if (prevFileId) unstageFile(prevFileId).catch(() => {});
     } catch (err) {
       setUploadErrors((prev) => ({ ...prev, [reqId]: err.message || 'Upload failed' }));
     } finally {
@@ -84,7 +80,8 @@ const RequirementsUpload = ({ requirements, uploadedFiles, onFileUpload, onNext,
                   {req.notes && <p className="m-0 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">{req.notes}</p>}
                 </div>
               </div>
-              <input
+              {!req.isDigital && <p className="m-0 text-sm text-neutral-500 dark:text-neutral-400">Bring this document to your appointment.</p>}
+              {req.isDigital && <input
                 id={`req-${req.id}`}
                 type="file"
                 accept="image/*,.pdf,.doc,.docx"
@@ -92,9 +89,10 @@ const RequirementsUpload = ({ requirements, uploadedFiles, onFileUpload, onNext,
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) handleFileChange(req.id, file);
+                  e.target.value = '';
                 }}
                 className="block w-full min-w-0 rounded-xl border border-solid border-neutral-200 bg-neutral-50 p-1.5 text-sm text-neutral-500 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-400 file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-primary-500 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-neutral-800 hover:file:bg-primary-600"
-              />
+              />}
               {uploading[req.id] && (
                 <p className="m-0 mt-2 flex items-center gap-1.5 text-xs text-neutral-600 dark:text-neutral-300"><Spinner className="h-3.5 w-3.5" /> Uploading...</p>
               )}
@@ -102,7 +100,21 @@ const RequirementsUpload = ({ requirements, uploadedFiles, onFileUpload, onNext,
                 <p className="m-0 mt-2 text-xs text-red-600 dark:text-red-400">{uploadErrors[req.id]}</p>
               )}
               {done && (
-                <p className="m-0 mt-2 truncate text-xs font-medium text-green-700 dark:text-green-400">Uploaded: {uploadedFiles[req.id].fileName}</p>
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                  <p className="m-0 truncate font-medium text-green-700 dark:text-green-400">Uploaded: {uploadedFiles[req.id].fileName}</p>
+                  <button type="button" disabled={uploading[req.id]} onClick={async () => {
+                    setUploading((prev) => ({ ...prev, [req.id]: true }));
+                    try {
+                      await unstageFile(uploadedFiles[req.id].fileId);
+                      onFileUpload(req.id, null);
+                    } catch (err) {
+                      if (err.response?.status === 404) onFileUpload(req.id, null);
+                      else setUploadErrors((prev) => ({ ...prev, [req.id]: 'Could not remove the upload. Try again.' }));
+                    } finally {
+                      setUploading((prev) => ({ ...prev, [req.id]: false }));
+                    }
+                  }} className="shrink-0 underline disabled:opacity-50">Remove</button>
+                </div>
               )}
             </div>
           );
@@ -110,9 +122,9 @@ const RequirementsUpload = ({ requirements, uploadedFiles, onFileUpload, onNext,
       </div>
 
       <StepNav>
-        <BackButton onClick={onBack} />
+        <BackButton onClick={onBack} disabled={Object.values(uploading).some(Boolean)} />
         <NextButton
-          disabled={requirements.some((r) => !uploadedFiles[r.id]) || Object.values(uploading).some(Boolean)}
+          disabled={requirements.some((r) => r.isDigital && !uploadedFiles[r.id]) || Object.values(uploading).some(Boolean)}
           onClick={onNext}
         />
       </StepNav>
