@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User, Settings, Moon, Sun, Monitor, HelpCircle, Info, LogOut, ChevronRight, ChevronLeft, Lock, ShieldCheck, Activity, MessageSquare, Send, Sliders } from 'lucide-react';
-import AboutUsModal from './about-us-modal';
 import ProfileModal from '@core/components/profile/profile-modal';
 import { getPatientProfile } from '@core/services/emr-service';
 import ChangePasswordModal from '@core/components/settings/change-password-modal';
@@ -126,7 +125,10 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
       id: 'about',
       icon: Info,
       label: 'About Us',
-      onClick: () => handleOpenModal('about')
+      onClick: () => {
+        setIsOpen(false);
+        navigate('/about-us');
+      }
     }
   ];
 
@@ -405,7 +407,6 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
         isOpen={activeModal === 'faqs'} 
         onClose={handleCloseModal} 
       />
-      <AboutUsModal isOpen={activeModal === 'about'} onClose={handleCloseModal} />
     </>
   );
 };
