@@ -3,7 +3,7 @@ Description=Pull a verified MDSystem development release
 
 [Service]
 Type=oneshot
-WorkingDirectory=%h/MDSystem
-ExecStart=/usr/bin/python3 %h/MDSystem/.deploy/tools/mdsystem-pull.py
+WorkingDirectory=%h/srv/source/MDSystem
+ExecStart=/usr/bin/python3 %h/srv/source/MDSystem/.deploy/tools/mdsystem-pull.py
 TimeoutStartSec=30min
 UMask=0077

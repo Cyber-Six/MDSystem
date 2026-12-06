@@ -406,7 +406,8 @@ def main():
     if args.write_manifest:
         write_manifest()
         return
-    project = Path.home() / "MDSystem"
+    # Both scripts/raspy and the installed .deploy/tools are two levels below the checkout.
+    project = Path(__file__).resolve().parents[2]
     deploy = project / ".deploy"
     state_path = deploy / "state.json"
     host = Host(project)

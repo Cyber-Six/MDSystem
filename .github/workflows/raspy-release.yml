@@ -45,7 +45,7 @@ jobs:
       group: mdsystem-pi-qa-k1taru
       cancel-in-progress: false
     env:
-      E2E_CONFIG_PATH: /srv/projects/MDSystem-qa/e2e.private.env
+      E2E_CONFIG_PATH: /home/k1taru/srv/source/MDSystem/e2e.private.env
       E2E_STATE_DIR: ${{ runner.temp }}/mdsystem-e2e-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Check out verified source

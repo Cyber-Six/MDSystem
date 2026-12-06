@@ -2,8 +2,9 @@
 set -euo pipefail
 
 repo=$(git rev-parse --show-toplevel)
-if [[ "$repo" != "$HOME/MDSystem" ]]; then
-  printf 'Run this from %s/MDSystem on Raspy.\n' "$HOME" >&2
+expected_repo="$HOME/srv/source/MDSystem"
+if [[ "$repo" != "$expected_repo" ]]; then
+  printf 'Run this from %s on Raspy.\n' "$expected_repo" >&2
   exit 1
 fi
 

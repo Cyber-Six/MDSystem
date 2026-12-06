@@ -1,8 +1,60 @@
 # MDSystem pull deployments on Raspy
 
-This setup uses the existing `/home/k1taru/MDSystem` Compose project. The **Raspy Release** workflow runs Jest coverage, portal builds, GUI smoke tests, and puller tests on GitHub-hosted runners. Pushes and same-repository pull requests also run the disposable database-backed Playwright core suite on the existing `mdsystem-k1taru` ARM64 QA runner. Both verification jobs must succeed before a push to `development` or `frontend-jay` can publish a native ARM64 image and release manifest. Fork pull requests run only the hosted checks. The `mdsystem-pull.timer` checks GitHub every two minutes after each pull completes and selects releases from `development`. The existing CI and staging-to-production workflows have their own deployment targets.
+The production checkout on Raspy is `/home/k1taru/srv/source/MDSystem` and uses the `mdsystem` Compose project. The **Raspy Release** workflow runs Jest coverage, portal builds, GUI smoke tests, and puller tests on GitHub-hosted runners. Pushes and same-repository pull requests also run the disposable database-backed Playwright core suite on the existing `mdsystem-k1taru` ARM64 QA runner. Both verification jobs must succeed before a push to `development` or `frontend-jay` can publish a native ARM64 image and release manifest. Fork pull requests run only the hosted checks. The `mdsystem-pull.timer` checks GitHub every two minutes after each pull completes and selects releases from `development`. The existing CI and staging-to-production workflows have their own deployment targets.
 
-The Playwright job uses `/srv/projects/MDSystem-qa/e2e.private.env` and the three private SQL files configured there, as described in [the E2E guide](PLAYWRIGHT_E2E.md#pi-local-sql-configuration). The runner needs Docker Compose access without `sudo`. Tests build their own application and browser images and create a unique Compose project with fresh synthetic accounts and isolated database, Redis, and media volumes. The job shares the k1taru QA deployment queue and removes only its registered disposable resources, including after failure. Sanitized reports and service logs are uploaded as `raspy-playwright-core-<commit>` for seven days; GUI failure artifacts use `raspy-gui-failures-<commit>`.
+The Playwright job uses `/home/k1taru/srv/source/MDSystem/e2e.private.env` and the three private SQL fixtures configured there. The runner account needs read access to the config and fixtures plus Docker Compose access without `sudo`. Tests build their own application and browser images and create a unique Compose project with fresh synthetic accounts and isolated database, Redis, and media volumes. The job shares the k1taru QA deployment queue and removes only its registered disposable resources, including after failure. Sanitized reports and service logs are uploaded as `raspy-playwright-core-<commit>` for seven days. GUI failure artifacts use `raspy-gui-failures-<commit>`. See [the E2E guide](PLAYWRIGHT_E2E.md#pi-local-sql-configuration).
+
+## Move an existing Raspy checkout
+
+Run these commands on Raspy as `k1taru`. Let any active pull and Playwright run finish first. If cron manages an older deployment, pause that entry and update its working directory before resuming it. Prepare the private Playwright config at the new path before merging to `development` so the first push can pass the release gate.
+
+```bash
+(
+  set -eu
+  old=/home/k1taru/MDSystem
+  new=/home/k1taru/srv/source/MDSystem
+  test -e "$old/.git"
+  test ! -e "$new" && test ! -L "$new" || exit 1
+  systemctl --user stop mdsystem-pull.timer
+  case "$(systemctl --user show mdsystem-pull.service -p ActiveState --value)" in
+    inactive|failed) ;;
+    *) echo 'Wait for the current pull to finish before moving the checkout.' >&2; exit 1 ;;
+  esac
+  mkdir -p /home/k1taru/srv/source
+  mv -T -- "$old" "$new"
+)
+
+cd /home/k1taru/srv/source/MDSystem
+umask 077
+if [ ! -e e2e.private.env ]; then
+  cp e2e/config.example.env e2e.private.env
+fi
+nano e2e.private.env
+```
+
+Set the three absolute SQL paths in `e2e.private.env` to the E2E fixtures on Raspy. Update any absolute SQL paths in `.env` that still point inside the old checkout. Moving the whole directory carries `.env` and `.deploy` along. The `mdsystem` project keeps its existing Docker volumes and running services.
+
+Once the change is on `development`, update the moved checkout and reinstall the user units. The diff check stops if the update includes Compose or migration changes, which need the separate database upgrade procedure below.
+
+```bash
+cd /home/k1taru/srv/source/MDSystem &&
+git switch development &&
+git fetch origin development &&
+git diff --exit-code HEAD FETCH_HEAD -- compose.yaml schemas/migrations &&
+git merge --ff-only FETCH_HEAD &&
+bash scripts/raspy/install.sh &&
+docker compose -p mdsystem config --quiet &&
+docker compose -p mdsystem ps &&
+python3 .deploy/tools/mdsystem-pull.py --dry-run
+```
+
+If the dry run verifies the candidate or reports the current release is healthy, resume the existing timer. If it is waiting for a successful hosted run, check **Raspy Release** and repeat the dry run after the image is published.
+
+```bash
+systemctl --user start mdsystem-pull.timer
+systemctl --user list-timers --all mdsystem-pull.timer
+journalctl --user -u mdsystem-pull.service -n 40 --no-pager
+```
 
 ## Prepare GitHub
 
@@ -17,14 +69,14 @@ GitHub builds and checks the image on `ubuntu-24.04-arm`. The Pi runs the publis
 Run as `k1taru` from the existing checkout. These commands copy the reviewed puller and units and adopt the current healthy image. The timer is still disabled at this point.
 
 ```bash
-cd /home/k1taru/MDSystem
+cd /home/k1taru/srv/source/MDSystem
 git switch development
 git pull --ff-only origin development
 bash scripts/raspy/install.sh
 python3 .deploy/tools/mdsystem-pull.py --adopt-running
 ```
 
-Adoption requires the running patient, staff, and email-worker containers to share one source-labelled ARM64 image. It uses the `compose.yaml` from that image's source revision as the baseline. It creates the local tag `mdsystem:raspy-current` for the healthy image. Set these two values in `/home/k1taru/MDSystem/.env` after adoption succeeds:
+Adoption requires the running patient, staff, and email-worker containers to share one source-labelled ARM64 image. It uses the `compose.yaml` from that image's source revision as the baseline. It creates the local tag `mdsystem:raspy-current` for the healthy image. Set these two values in `/home/k1taru/srv/source/MDSystem/.env` after adoption succeeds:
 
 ```dotenv
 MD_SYSTEM_IMAGE=mdsystem
@@ -72,7 +124,7 @@ If a release changes `compose.yaml` or the tracked migrations, the puller leaves
 To report a release that was adopted before manual reporting was available, install the updated puller and rerun adoption. This checks the running release without recreating its containers.
 
 ```bash
-cd /home/k1taru/MDSystem
+cd /home/k1taru/srv/source/MDSystem
 bash scripts/raspy/install.sh
 python3 .deploy/tools/mdsystem-pull.py --adopt-running
 ```

@@ -34,7 +34,7 @@ jobs:
     runs-on: [self-hosted, Linux, ARM64, "mdsystem-${{ inputs.target }}"]
     timeout-minutes: 60
     env:
-      E2E_CONFIG_PATH: ${{ inputs.target == 'jrheypena' && '/srv/projects/MDSystem/e2e.private.env' || '/srv/projects/MDSystem-qa/e2e.private.env' }}
+      E2E_CONFIG_PATH: ${{ inputs.target == 'jrheypena' && '/srv/projects/MDSystem/e2e.private.env' || '/home/k1taru/srv/source/MDSystem/e2e.private.env' }}
     steps:
       - name: Check out selected branch
         uses: actions/checkout@v7
