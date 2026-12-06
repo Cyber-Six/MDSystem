@@ -11,6 +11,55 @@ const helper = require('./helper.js');
 
 beforeEach(() => jest.clearAllMocks());
 
+test.each([0, 1])('scheduler deletion preserves history and blocks active bookings (count=%i)', async rowCount => {
+  const client = {
+    query: jest.fn().mockResolvedValue({})
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ rows: [{ location: 'Arlegui' }] })
+      .mockResolvedValueOnce({ rowCount }),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValueOnce(client);
+  const result = Mutation._deleteScheduler(null, { schedulerId: 2, location: 'Arlegui' }, { user: { id: 3 }, res: {} });
+  if (rowCount) {
+    await expect(result).rejects.toThrow('Cancel all active appointments');
+    expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+    expect(db.setSystemAuditLog).not.toHaveBeenCalled();
+  } else {
+    await expect(result).resolves.toBe(true);
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('"deletedAt" = NOW()'), [2]);
+    expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+      client, actorId: 3, action: 'DELETE_APPOINTMENT_SCHEDULER',
+      details: JSON.stringify({ schedulerId: 2, historyPreserved: true }),
+    }));
+    expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+  }
+  expect(client.query.mock.calls[2][0]).toContain("ps.status IN ('Pending', 'Scheduled', 'InProgress')");
+  expect(client.query.mock.calls.every(([sql]) => !sql.includes('DELETE FROM'))).toBe(true);
+});
+
+test('scheduler cancellation writes a scoped audit and closes bookings in the same transaction', async () => {
+  const appointments = [{ id: 42, patientId: 9 }];
+  const client = {
+    query: jest.fn().mockResolvedValue({})
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ rows: [{ location: 'Arlegui' }] })
+      .mockResolvedValueOnce({ rows: appointments }),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValueOnce(client);
+  const { reason } = await Mutation._cancelSchedulerAppointments(null, {
+    schedulerId: 2, location: 'Arlegui', permittedPatientIds: new Set([9]),
+  }, { user: { id: 3 }, res: {} });
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining("status = 'CancelledByMedical'"), [reason, 3, [42]]);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('SET "isActive" = false'), [2]);
+  expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+    client, actorId: 3, action: 'CANCEL_SCHEDULER_APPOINTMENTS',
+    details: JSON.stringify({ schedulerId: 2, cancelledCount: 1, appointmentIds: [42], schedulerDeactivated: true }),
+  }));
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+});
+
 test('bulk date cancellation uses the existing staff cancellation status', async () => {
   const appointments = [{ id: 42, patientId: 9 }];
   const client = {
@@ -107,13 +156,17 @@ test('lists month availability in a transaction and releases its client', async 
 
 test.each([
   ['_updateScheduler', { schedulerId: 4, input: { label: 'Clinic' } }],
+  ['_deleteScheduler', { schedulerId: 4, location: 'Arlegui' }],
+  ['_cancelSchedulerAppointments', { schedulerId: 4, location: 'Arlegui', permittedPatientIds: new Set([8]) }],
   ['_updateSchedulerRequirement', { schedulerId: 4, input: { label: 'Consent', notes: 'Updated' } }],
   ['_deleteSchedulerRequirement', { schedulerId: 4, label: 'Consent' }],
   ['_addEntryWhitelist', { schedulerId: 4, patientIds: [8] }],
   ['_removeEntryWhitelist', { schedulerId: 4, patientIds: [8] }],
   ['_updateDateIdentity', { schedulerId: 4, date: '2099-01-01', input: { morningAllowed: 5 } }],
 ])('%s rolls back its database edits when the audit cannot be saved', async (name, args) => {
-  const client = { query: jest.fn(async () => ({ rowCount: 1, rows: [{ id: 4, patientId: 8, scheduledDate: '2099-01-01' }] })), release: jest.fn() };
+  const client = { query: jest.fn(async sql => sql.includes('SELECT 1') && name === '_deleteScheduler'
+    ? { rowCount: 0, rows: [] }
+    : { rowCount: 1, rows: [{ id: 4, patientId: 8, location: 'Arlegui', scheduledDate: '2099-01-01' }] }), release: jest.fn() };
   db.connect.mockResolvedValueOnce(client);
   db.setSystemAuditLog.mockRejectedValueOnce(Error('audit unavailable'));
   await expect(Mutation[name](null, args, { user: { id: 3 }, res: {} })).rejects.toThrow('audit unavailable');
@@ -134,6 +187,7 @@ test.each([false, true])('booking uses transactional requirement rows and keeps 
   const client = {
     query: jest.fn(async sql => {
       if (sql.includes('SELECT ps.status')) return { rowCount: 0, rows: [] };
+      if (sql.includes('FOR SHARE')) return { rowCount: 1, rows: [{ id: 1 }] };
       if (sql.includes('SELECT * FROM "ScheduleDateEntity"')) return { rowCount: 1, rows: [{ id: 8, morningAllowed: 1 }] };
       if (sql.includes('COUNT(*) FILTER')) return { rows: [{ morningUsed: 0, afternoonUsed: 0 }] };
       if (sql.includes('INSERT INTO "patientSlot"')) return { rows: [{ id: 9 }] };

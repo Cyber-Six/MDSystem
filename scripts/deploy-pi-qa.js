@@ -159,6 +159,7 @@ function main(env = process.env) {
       '20261205_emr_history_na.psql',
       '20261205_emr_dental_procedure_month.psql',
       '20261205_medicine_request_transaction.psql',
+      '20261207_appointment_scheduler_deletion.psql',
     ]) {
       run('docker', [
         'compose', 'exec', '-T', 'postgres', 'sh', '-ec',

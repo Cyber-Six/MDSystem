@@ -33,6 +33,8 @@ import {
   createScheduler,
   updateScheduler,
   deleteScheduler,
+  countSchedulerBookings,
+  cancelSchedulerAppointments,
   updateRequirement,
   deleteRequirement,
   listAllRequirements,
@@ -101,6 +103,7 @@ const AvailabilityManager = () => {
   // Delete confirmation modal state
   const [deleteModal, setDeleteModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteFeedback, setDeleteFeedback] = useState(null);
 
   // Whitelist state
   const [showWhitelistPanel, setShowWhitelistPanel] = useState(false);
@@ -603,9 +606,20 @@ const AvailabilityManager = () => {
   };
 
   const handleDeleteScheduler = async () => {
-    if (!editForm?.id) return;
-    setDeleteTarget({ type: 'scheduler', id: editForm.id, label: editForm.label });
-    setDeleteModal(true);
+    if (!editForm?.id || saving) return;
+    const { id, label } = editForm;
+    setSaving(true);
+    setError('');
+    setDeleteFeedback(null);
+    try {
+      const activeCount = await countSchedulerBookings(id);
+      setDeleteTarget({ type: 'scheduler', id, label, activeCount });
+      setDeleteModal(true);
+    } catch (err) {
+      setError(err.response?.data?.errors?.[0]?.message || err.message || 'Could not check for active appointments.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const confirmDelete = async () => {
@@ -613,8 +627,19 @@ const AvailabilityManager = () => {
 
     setSaving(true);
     setError('');
+    setDeleteFeedback(null);
     try {
       if (deleteTarget.type === 'scheduler') {
+        if (deleteTarget.activeCount > 0) {
+          const cancelled = await cancelSchedulerAppointments(deleteTarget.id);
+          setDeleteTarget({ ...deleteTarget, activeCount: 0 });
+          setDeleteFeedback({ message: `${cancelled} appointment(s) cancelled. The scheduler is closed to new bookings.` });
+          await loadSchedulers(deleteTarget.id);
+          if (currentMonthRange) {
+            await loadMonthAvailability(deleteTarget.id, currentMonthRange.startDate, currentMonthRange.endDate);
+          }
+          return;
+        }
         await deleteScheduler(deleteTarget.id);
         await loadSchedulers();
         setIsCreatingNew(false);
@@ -622,13 +647,23 @@ const AvailabilityManager = () => {
         await deleteRequirement(activeScheduler.id, deleteTarget.label);
         await loadRequirements(activeScheduler.id);
       }
-    } catch (err) {
-      setError(err.message || 'Failed to delete');
-      console.error('Error deleting:', err);
-    } finally {
-      setSaving(false);
       setDeleteModal(false);
       setDeleteTarget(null);
+    } catch (err) {
+      setDeleteFeedback({
+        error: true,
+        message: err.response?.data?.errors?.[0]?.message || err.message || 'The scheduler action failed.',
+      });
+      if (deleteTarget.type === 'scheduler') {
+        try {
+          const activeCount = await countSchedulerBookings(deleteTarget.id);
+          setDeleteTarget({ ...deleteTarget, activeCount });
+        } catch {
+          // Keep the original action error visible.
+        }
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -1325,26 +1360,33 @@ const AvailabilityManager = () => {
       {/* Delete Confirmation Modal */}
       {deleteModal && deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div data-tutorial-view="scheduler-delete" role="alertdialog" aria-modal="true" aria-labelledby="scheduler-delete-title" className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-4 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800">
+          <div data-tutorial-dialog="" data-tutorial-view="scheduler-delete" role="alertdialog" aria-modal="true" aria-labelledby="scheduler-delete-title" aria-describedby="scheduler-delete-description" className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-4 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800">
             <div className="mb-2 flex items-center gap-3">
               <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-error-100 dark:bg-error-900/30">
                 <Trash2 className="h-4 w-4 text-error-600 dark:text-error-400" />
               </div>
-              <h3 {...tutorialStep("review", "Review scheduler deletion", "Check the selected entry before confirming. Cancel to return without deleting it.")} id="scheduler-delete-title" className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">
-                Confirm deletion
+              <h3 {...tutorialStep("review", "Review scheduler deletion", "Check the selected entry and its active appointments before confirming.")} id="scheduler-delete-title" className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">
+                {deleteTarget.activeCount > 0 ? 'Active appointments block deletion' : 'Confirm deletion'}
               </h3>
             </div>
 
-            <p className="m-0 mb-4 text-xs leading-relaxed text-secondary-500 dark:text-neutral-400">
-              Are you sure you want to delete <span className="font-medium text-secondary-800 dark:text-neutral-200">"{deleteTarget.label}"</span>?
-              {deleteTarget.type === 'scheduler' && ' This cannot be undone.'}
+            <p id="scheduler-delete-description" className="m-0 mb-4 text-xs leading-relaxed text-secondary-600 dark:text-neutral-300">
+              {deleteTarget.activeCount > 0
+                ? `"${deleteTarget.label}" has ${deleteTarget.activeCount} active appointment(s). Cancelling all will notify affected patients and close the scheduler to new bookings. You can then confirm deletion separately.`
+                : `Delete "${deleteTarget.label}"?`}
             </p>
+            {deleteFeedback && (
+              <p role={deleteFeedback.error ? 'alert' : 'status'} className={`mb-3 text-xs ${deleteFeedback.error ? 'text-error-700 dark:text-error-400' : 'text-secondary-600 dark:text-neutral-300'}`}>
+                {deleteFeedback.message}
+              </p>
+            )}
 
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => {
                   setDeleteModal(false);
                   setDeleteTarget(null);
+                  setDeleteFeedback(null);
                 }}
                 disabled={saving}
                 className={panelSecondaryButtonClass}
@@ -1354,17 +1396,18 @@ const AvailabilityManager = () => {
               <button
                 onClick={confirmDelete}
                 disabled={saving}
+                {...(deleteTarget.activeCount > 0 ? tutorialStep("cancel-bookings", "Cancel active appointments", "This action cancels all active appointments and closes the scheduler. Review the count before continuing.") : {})}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-error-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-error-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? (
                   <>
                     <div className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                    Deleting...
+                    {deleteTarget.activeCount > 0 ? 'Cancelling…' : 'Deleting…'}
                   </>
                 ) : (
                   <>
                     <Trash2 className="h-3.5 w-3.5" />
-                    Delete
+                    {deleteTarget.activeCount > 0 ? 'Cancel all appointments' : 'Delete'}
                   </>
                 )}
               </button>

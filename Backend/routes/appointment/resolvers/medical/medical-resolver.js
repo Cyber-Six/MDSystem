@@ -16,6 +16,12 @@ async function notifyAppointment(patientId, event, data, email) {
   }
 }
 
+async function requireSchedulerEdit(user, location, res) {
+  if (!user || !await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_edit_configuration, location)) {
+    throwGraphQLError(res).message("Unauthorized").status(401).throw();
+  }
+}
+
 /** Returns true when the given LOCATION_DESIGNATION is accessible from the given staff branch. */
 function isLocationInBranch(staffBranch, location) {
   if (staffBranch === 'Both') return true;
@@ -183,6 +189,12 @@ const Query = {
     return await Wrapper.Query._listSchedulerWhitelist(_, { schedulerId, offset, limit }, { user, res });
   },
 
+  countSchedulerBookings: async (_, { schedulerId }, { user, res }) => {
+    if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
+    await requireSchedulerEdit(user, await getBranchFromShedulerId(schedulerId), res);
+    return Wrapper.Query._countSchedulerBookings(_, { schedulerId }, { user, res });
+  },
+
   checkDateOccupancy: async (_, { schedulerId, date }, { user, res }) => {
     const scheduleBranch = await getBranchFromShedulerId(schedulerId);
     const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_view_configuration, scheduleBranch);
@@ -300,13 +312,32 @@ const Mutation = {
   },
 
   deleteScheduler: async (_, { schedulerId }, { user, res }) => {
-    const scheduleBranch = await getBranchFromShedulerId(schedulerId);
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_edit_configuration, scheduleBranch);
-    if (!isPermitted) {
-      throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    }
+    if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
+    const location = await getBranchFromShedulerId(schedulerId);
+    await requireSchedulerEdit(user, location, res);
+    return Wrapper.Mutation._deleteScheduler(_, { schedulerId, location }, { user, res });
+  },
 
-    return await Wrapper.Mutation._deleteScheduler(_, { schedulerId }, { user, res });
+  cancelSchedulerAppointments: async (_, { schedulerId }, { user, res }) => {
+    if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
+    const location = await getBranchFromShedulerId(schedulerId);
+    await requireSchedulerEdit(user, location, res);
+    const patients = await Wrapper.Query._listSchedulerBookingPatients(_, { schedulerId }, { user, res });
+    for (const patientId of patients) {
+      if (!await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_approval, patientId)) {
+        throwGraphQLError(res).message("You need permission to cancel every affected appointment.").status(403).throw();
+      }
+    }
+    const { appointments, reason } = await Wrapper.Mutation._cancelSchedulerAppointments(_, {
+      schedulerId, location, permittedPatientIds: new Set(patients),
+    }, { user, res });
+    for (const { id, patientId } of appointments) {
+      await notifyAppointment(patientId, 'appointment:responded',
+        { status: 'Cancelled', notes: reason, slotId: id },
+        { title: 'Appointment Cancelled', message: 'Your appointment was cancelled.', notes: reason }
+      );
+    }
+    return appointments.length;
   },
 
   updateSchedulerRequirement: async (_, { schedulerId, input }, { user, res }) => {

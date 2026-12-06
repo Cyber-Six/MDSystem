@@ -261,7 +261,7 @@ async function getBranchFromShedulerId(schedulerId) {
   const query = `
     SELECT location
     FROM "slotScheduler"
-    WHERE id = $1;
+    WHERE id = $1 AND "deletedAt" IS NULL;
   `;
 
   const result = await db.query(query, [schedulerId]);

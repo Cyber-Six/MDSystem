@@ -116,16 +116,28 @@ test('scheduler mutations use edit permission for input or resolved schedule bra
   for (const [name, operation] of Object.entries(Mutation).filter(([name]) => !['respondAppointment', 'recordAppointmentAttendance'].includes(name))) {
     permit.isMedicalPermittedBranchBased.mockResolvedValueOnce(false);
     await expect(operation(null, args, context)).rejects.toThrow('Unauthorized');
-    const result = name === 'cancelDateAppointments'
+    const isBulkCancellation = ['cancelDateAppointments', 'cancelSchedulerAppointments'].includes(name);
+    if (name === 'cancelSchedulerAppointments') {
+      Wrapper.Query._listSchedulerBookingPatients.mockResolvedValueOnce([9]);
+    }
+    const result = isBulkCancellation
       ? { appointments: [{ id: 42, patientId: 9 }], reason: 'Clinic closed' }
       : { name };
     Wrapper.Mutation[`_${name}`].mockResolvedValueOnce(result);
-    expect(await operation(null, args, context)).toBe(name === 'cancelDateAppointments' ? 1 : result);
-    if (name === 'cancelDateAppointments') {
+    expect(await operation(null, args, context)).toBe(isBulkCancellation ? 1 : result);
+    if (isBulkCancellation) {
       expect(sockets.notifyUser).toHaveBeenCalledWith(9, 'appointment:responded',
         { slotId: 42, status: 'Cancelled', notes: 'Clinic closed' }, expect.any(Object));
     }
     expect(Wrapper.Mutation[`_${name}`]).toHaveBeenCalled();
     expect(permit.isMedicalPermittedBranchBased).toHaveBeenCalledWith(5, 'EDIT_CONFIG', 'Arlegui');
   }
+});
+
+test('bulk scheduler cancellation requires approval permission for every affected patient', async () => {
+  Wrapper.Query._listSchedulerBookingPatients.mockResolvedValueOnce([9, 10]);
+  permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  await expect(Mutation.cancelSchedulerAppointments(null, args, ctx())).rejects.toThrow('permission to cancel every affected appointment');
+  expect(Wrapper.Mutation._cancelSchedulerAppointments).not.toHaveBeenCalled();
+  expect(sockets.notifyUser).not.toHaveBeenCalled();
 });

@@ -14,6 +14,11 @@ const { encodeSchedulingFlags, decodeSchedulingFlags, validateSchedulerDate,
 
 
 const MAX_SCHEDULING_DAYS = parseInt(dotenv.MAX_SCHEDULING_DAYS || 7);
+const ACTIVE_SCHEDULER_BOOKINGS = `
+  FROM "patientSlot" ps
+  JOIN "ScheduleDateEntity" sde ON sde.id = ps."slotEntityId"
+  WHERE sde."slotId" = $1 AND ps.status IN ('Pending', 'Scheduled', 'InProgress')
+`;
 
 /**
  * Returns true if the given YYYY-MM-DD date string is strictly before today (server local date).
@@ -37,6 +42,7 @@ const Query = {
       SELECT ${countOnly ? 'COUNT(*)::int AS total' : 'ss.*'}
       FROM "slotScheduler" ss
       WHERE ss."isActive" = true
+        AND ss."deletedAt" IS NULL
         AND ss.id = COALESCE($6, ss.id) -- Optional schedulerId filter for submitAppointment resolver
         AND (
               ss."patientType" IS NULL
@@ -83,7 +89,7 @@ const Query = {
     const query = `
       SELECT ss.*
       FROM "slotScheduler" ss
-      WHERE (
+      WHERE ss."deletedAt" IS NULL AND (
         $4 = 'Both'
         OR ($4 = 'Manila'      AND ss.location IN ('Arlegui', 'Casal'))
         OR ($4 = 'QuezonCity'  AND ss.location = 'QuezonCity')
@@ -523,6 +529,26 @@ const Query = {
   },
 
   // -- Returns active appointment count for a given scheduler + date (for pre-action checks) --
+  _countSchedulerBookings: async (_, { schedulerId }, { user, res }) => {
+    if (!user) {
+      throwGraphQLError(res).message("Unauthorized").status(401).throw();
+    }
+    const { rows } = await db.query(
+      `SELECT COUNT(*)::int AS count ${ACTIVE_SCHEDULER_BOOKINGS};`, [schedulerId]
+    );
+    return rows[0].count;
+  },
+
+  _listSchedulerBookingPatients: async (_, { schedulerId }, { user, res }) => {
+    if (!user) {
+      throwGraphQLError(res).message("Unauthorized").status(401).throw();
+    }
+    const { rows } = await db.query(
+      `SELECT DISTINCT ps."patientId" ${ACTIVE_SCHEDULER_BOOKINGS};`, [schedulerId]
+    );
+    return rows.map(row => row.patientId);
+  },
+
   _checkDateOccupancy: async (_, { schedulerId, date }, { user, res }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -562,6 +588,19 @@ function auditedTransaction(resolve) {
       client.release();
     }
   };
+}
+
+async function lockScheduler(client, schedulerId, location, res) {
+  const { rows } = await client.query(
+    `SELECT location FROM "slotScheduler" WHERE id = $1 AND "deletedAt" IS NULL FOR UPDATE;`,
+    [schedulerId]
+  );
+  if (!rows.length) {
+    throwGraphQLError(res).message("Scheduler not found").status(404).throw();
+  }
+  if (rows[0].location !== location) {
+    throwGraphQLError(res).message("The scheduler location changed. Refresh and try again.").status(409).throw();
+  }
 }
 
 const Mutation = {
@@ -623,6 +662,16 @@ const Mutation = {
       const activeStatus = await Query._getUserAppointmentStatus(_, { userId: user.id }, { user, res, client });
       if (["Pending", "Scheduled", "InProgress"].includes(activeStatus)) {
         throwGraphQLError(res).message("User already has an active appointment").status(400).throw();
+      }
+
+      // Share the scheduler lock with cancellation and deletion, even for existing date rows.
+      const bookable = await client.query(
+        `SELECT id FROM "slotScheduler"
+         WHERE id = $1 AND "isActive" = true AND "deletedAt" IS NULL FOR SHARE;`,
+        [schedulerId]
+      );
+      if (!bookable.rowCount) {
+        throwGraphQLError(res).message("This scheduler is no longer accepting appointments.").status(409).throw();
       }
 
       // Get or create schedule within transaction with lock
@@ -1199,7 +1248,7 @@ const Mutation = {
     const query = `
       UPDATE "slotScheduler"
       SET ${fields.join(", ")}
-      WHERE id = $${idx}
+      WHERE id = $${idx} AND "deletedAt" IS NULL
       RETURNING *;
     `;
 
@@ -1274,79 +1323,72 @@ const Mutation = {
     return scheduler;
   }),
 
-  _deleteScheduler: async (_, { schedulerId }, { user, res }) => {
-    if (!user) {
-      throwGraphQLError(res).message("Unauthorized").status(401).throw();
+  _deleteScheduler: auditedTransaction(async (_, { schedulerId, location }, { user, res }, client) => {
+    await lockScheduler(client, schedulerId, location, res);
+    const active = await client.query(
+      `SELECT 1 ${ACTIVE_SCHEDULER_BOOKINGS} LIMIT 1;`, [schedulerId]
+    );
+    if (active.rowCount > 0) {
+      throwGraphQLError(res)
+        .message("Cancel all active appointments before deleting this scheduler.")
+        .status(409)
+        .throw();
     }
 
-    const client = await db.connect();
-    try {
-      await client.query('BEGIN');
+    // Retain the scheduler and its date rows so past appointments keep their labels.
+    await client.query(
+      `UPDATE "slotScheduler" SET "isActive" = false, "deletedAt" = NOW() WHERE id = $1;`,
+      [schedulerId]
+    );
+    await db.setSystemAuditLog({
+      client,
+      eventType: "APPOINTMENT_MANAGEMENT",
+      actorId: user.id,
+      actorType: "Staff",
+      targetId: null,
+      action: "DELETE_APPOINTMENT_SCHEDULER",
+      details: JSON.stringify({ schedulerId: Number(schedulerId), historyPreserved: true }),
+      changedBy: "Medical",
+    });
+    return true;
+  }),
 
-      // Lock the scheduler row to prevent concurrent deletes and appointments
-      const schedulerCheck = await client.query(
-        `SELECT id FROM "slotScheduler" WHERE id = $1 FOR UPDATE;`,
-        [schedulerId]
-      );
-
-      if (schedulerCheck.rowCount === 0) {
-        await client.query('ROLLBACK');
-        throwGraphQLError(res).message("Scheduler not found").status(404).throw();
-      }
-
-      // Check if any appointment records reference this scheduler's date entities
-      const slotCheck = await client.query(
-        `SELECT 1 FROM "patientSlot" ps
-         INNER JOIN "ScheduleDateEntity" sde ON sde.id = ps."slotEntityId"
-         WHERE sde."slotId" = $1
-         LIMIT 1;`,
-        [schedulerId]
-      );
-
-      if (slotCheck.rowCount > 0) {
-        await client.query('ROLLBACK');
-        throwGraphQLError(res)
-          .message("Cannot delete scheduler: it has associated appointment records. Deactivate it instead.")
-          .status(400)
-          .throw();
-      }
-
-      // Cascade delete child records in FK-safe order (all within transaction)
-      await client.query(`DELETE FROM "schedulerWhitelist" WHERE "slotSchedulerId" = $1;`, [schedulerId]);
-      await client.query(`DELETE FROM "scheduleRequirement" WHERE "slotId" = $1;`, [schedulerId]);
-      await client.query(`DELETE FROM "SlotCustomDate" WHERE "slotScheduleId" = $1;`, [schedulerId]);
-      await client.query(`DELETE FROM "ScheduleDateEntity" WHERE "slotId" = $1;`, [schedulerId]);
-
-      const result = await client.query(
-        `DELETE FROM "slotScheduler" WHERE id = $1;`,
-        [schedulerId]
-      );
-
-      await db.setSystemAuditLog({
-        client,
-        eventType: "APPOINTMENT_MANAGEMENT",
-        actorId: user.id,
-        actorType: "Staff",
-        targetId: null,
-        action: "DELETE_APPOINTMENT_SCHEDULER",
-        details: JSON.stringify({
-          schedulerId: Number(schedulerId),
-        }),
-        changedBy: "Medical",
-      });
-
-      await client.query('COMMIT');
-
-      return result.rowCount > 0;
-    } catch (err) {
-      await client.query('ROLLBACK');
-      logger.error("Error in _deleteScheduler:", err);
-      throwGraphQLError(res).message(err.message || "Failed to delete scheduler").status(err.status || 500).throw();
-    } finally {
-      client.release();
+  _cancelSchedulerAppointments: auditedTransaction(async (_, { schedulerId, location, permittedPatientIds }, { user, res }, client) => {
+    await lockScheduler(client, schedulerId, location, res);
+    const active = await client.query(
+      `SELECT ps.id, ps."patientId" ${ACTIVE_SCHEDULER_BOOKINGS} ORDER BY ps.id FOR UPDATE OF ps;`,
+      [schedulerId]
+    );
+    if (active.rows.some(row => !permittedPatientIds.has(row.patientId))) {
+      throwGraphQLError(res).message("New appointments were booked. Review the updated count and try again.").status(409).throw();
     }
-  },
 
+    const reason = "This appointment scheduler is being closed. Please book another appointment if needed.";
+    if (active.rows.length) {
+      await client.query(
+        `UPDATE "patientSlot" SET status = 'CancelledByMedical', notes = $1, "approvedBy" = $2
+         WHERE id = ANY($3::bigint[]);`,
+        [reason, user.id, active.rows.map(row => row.id)]
+      );
+    }
+    await client.query(`UPDATE "slotScheduler" SET "isActive" = false WHERE id = $1;`, [schedulerId]);
+    await db.setSystemAuditLog({
+      client,
+      eventType: "APPOINTMENT_MANAGEMENT",
+      actorId: user.id,
+      actorType: "Staff",
+      targetId: null,
+      action: "CANCEL_SCHEDULER_APPOINTMENTS",
+      details: JSON.stringify({
+        schedulerId: Number(schedulerId),
+        cancelledCount: active.rows.length,
+        appointmentIds: active.rows.map(row => row.id),
+        schedulerDeactivated: true,
+      }),
+      changedBy: "Medical",
+    });
+    return { appointments: active.rows, reason };
+  }),
   _updateSchedulerRequirement: auditedTransaction(async (_, { schedulerId, input }, { user, res }, client) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
