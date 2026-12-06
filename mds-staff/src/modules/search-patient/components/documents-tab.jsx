@@ -189,6 +189,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   const [viewing, setViewing] = useState(null);
   const [activeSubTab, setActiveSubTab] = useState('non-generated');
   const [filter, setFilter] = useState(canManageDocuments ? 'Missing' : 'Recorded');
+  const [searchLabel, setSearchLabel] = useState('');
   const [notes, setNotes] = useState({});
   const [generatedDocuments, setGeneratedDocuments] = useState([]);
   const [generatedLoading, setGeneratedLoading] = useState(false);
@@ -530,20 +531,22 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
 
   // For Archived filter, show documents that have archived submissions
   const getFilteredDocs = () => {
+    const query = searchLabel.trim().toLowerCase();
+    const matchesLabel = (doc) => !query || String(doc.label || doc.name || '').toLowerCase().includes(query);
     if (filter === 'Archived') {
       // Show documents with archived submissions (historical approved versions)
       return documents.filter(d => 
-        d.archivedSubmissions && d.archivedSubmissions.length > 0
+        d.archivedSubmissions && d.archivedSubmissions.length > 0 && matchesLabel(d)
       );
     }
     
     if (filter === 'Missing') {
       // Missing = no active submission
-      return documents.filter(d => !d.submission);
+      return documents.filter(d => !d.submission && matchesLabel(d));
     }
     
     // For other filters, match by status
-    return documents.filter(d => getDocStatus(d) === filter);
+    return documents.filter(d => getDocStatus(d) === filter && matchesLabel(d));
   };
 
   // Status filter: manage-enabled users see workflow states, others are read-only.
@@ -566,6 +569,10 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
     acc[key] = (acc[key] || 0) + 1;
     return acc;
   }, {});
+  const filteredGeneratedDocuments = generatedDocuments.filter((doc) => {
+    const query = searchLabel.trim().toLowerCase();
+    return !query || formatTemplateType(doc.templateType).toLowerCase().includes(query);
+  });
   const refreshHandler = activeSubTab === 'generated' ? loadGenerated : loadDocuments;
   const isRefreshing = activeSubTab === 'generated' ? generatedLoading : loading;
 
@@ -597,6 +604,12 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
         </div>
       }
     >
+      <div className="mb-3">
+        <label className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">
+          <span className="sr-only">Search documents by label</span>
+          <input type="search" value={searchLabel} onChange={(event) => setSearchLabel(event.target.value)} placeholder="Search document label" className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-secondary-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-white dark:placeholder:text-neutral-400" />
+        </label>
+      </div>
       {/* Source sub-tabs, with the status filter on the right */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 border-b border-neutral-200 dark:border-neutral-700">
         <UnderlineTabs
@@ -626,7 +639,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
         <>
           {/* Generated Summary */}
           <p className="m-0 mb-3 text-xs text-secondary-500 dark:text-neutral-400">
-            <span className="font-semibold text-secondary-800 dark:text-white">{generatedDocuments.length}</span> total
+            <span className="font-semibold text-secondary-800 dark:text-white">{filteredGeneratedDocuments.length}</span> shown
             {Object.entries(generatedSummaryByType).slice(0, 3).map(([type, count]) => ` · ${formatTemplateType(type)} ${count}`)}
           </p>
 
@@ -650,19 +663,19 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
           )}
 
           {/* Generated Empty */}
-          {!generatedLoading && generatedDocuments.length === 0 && !generatedError && (
+          {!generatedLoading && filteredGeneratedDocuments.length === 0 && !generatedError && (
             <div className="py-8 text-center">
               <svg className="w-10 h-10 mx-auto text-secondary-300 dark:text-neutral-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
-              <p className="text-sm text-secondary-500 dark:text-neutral-400">No generated documents yet</p>
+              <p className="text-sm text-secondary-500 dark:text-neutral-400">{searchLabel ? 'No generated documents match that label.' : 'No generated documents yet'}</p>
             </div>
           )}
 
           {/* Generated List */}
-          {!generatedLoading && generatedDocuments.length > 0 && (
+          {!generatedLoading && filteredGeneratedDocuments.length > 0 && (
             <div className="divide-y divide-neutral-100 dark:divide-neutral-700/60 -mx-3 -mb-3">
-              {generatedDocuments.map((doc) => {
+              {filteredGeneratedDocuments.map((doc) => {
                 const isDownloading = downloadingGeneratedId === doc.id;
                 const isViewingGenerated = viewingGeneratedId === doc.id;
                 return (
@@ -924,7 +937,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
       {/* No results for filter */}
       {!loading && filtered.length === 0 && documents.length > 0 && (
         <div className="py-6 text-center">
-          <p className="text-xs text-secondary-400 dark:text-neutral-500">No documents with status "{filter}"</p>
+          <p className="text-xs text-secondary-400 dark:text-neutral-500">{searchLabel ? `No documents with status "${filter}" match that label.` : `No documents with status "${filter}"`}</p>
         </div>
       )}
         </>

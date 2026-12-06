@@ -60,7 +60,7 @@ export const getConsultations = async (patientId, offset = 0, limit = 50) => {
 /**
  * Get outcomes for a consultation
  */
-export const getOutcomes = async (consultationId, offset = 0, limit = 10) => {
+export const getOutcomes = async (consultationId, offset = 0, limit = 50) => {
   const query = `
     query GetOutcomes($consultationId: ID!, $offset: Int, $limit: Int) {
       getOutcomes(consultationId: $consultationId, offset: $offset, limit: $limit) {
@@ -503,10 +503,7 @@ export const getConsultationsWithDetailsOptimized = async (patientId, offset = 0
 
     // Step 2: Batch fetch all outcomes in parallel (instead of sequential)
     const outcomesPromises = consultations.map(consultation =>
-      getOutcomes(consultation.id, 0, 10).catch(err => {
-        console.error(`Error fetching outcomes for consultation ${consultation.id}:`, err);
-        return []; // Return empty array on error
-      })
+      getOutcomes(consultation.id, 0, 1)
     );
 
     // Wait for all outcome requests to complete in parallel
@@ -584,8 +581,8 @@ const CACHE_DURATION = 30000; // 30 seconds
 /**
  * Fetch consultation with caching
  */
-export const getCachedConsultationsWithDetails = async (patientId) => {
-  const cacheKey = `consultations_${patientId}`;
+export const getCachedConsultationsWithDetails = async (patientId, offset = 0, limit = 50) => {
+  const cacheKey = `consultations_${patientId}_${offset}_${limit}`;
   const cached = consultationCache.get(cacheKey);
 
   // Check if cache is still valid
@@ -594,7 +591,7 @@ export const getCachedConsultationsWithDetails = async (patientId) => {
   }
 
   // Fetch fresh data
-  const consultations = await getConsultationsWithDetailsOptimized(patientId);
+  const consultations = await getConsultationsWithDetailsOptimized(patientId, offset, limit);
 
   // Cache the result
   consultationCache.set(cacheKey, {
@@ -609,8 +606,9 @@ export const getCachedConsultationsWithDetails = async (patientId) => {
  * Clear consultation cache for a patient
  */
 export const clearConsultationCache = (patientId) => {
-  const cacheKey = `consultations_${patientId}`;
-  consultationCache.delete(cacheKey);
+  for (const cacheKey of consultationCache.keys()) {
+    if (cacheKey.startsWith(`consultations_${patientId}_`)) consultationCache.delete(cacheKey);
+  }
 };
 
 // ICD search caching to reduce redundant searches

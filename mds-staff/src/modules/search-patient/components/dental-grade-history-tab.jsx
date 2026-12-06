@@ -6,22 +6,22 @@ import { axiosRequest } from '../../../packages-core-adapter';
 import { ENUM_TO_CODE } from './tooth-chart-constants';
 
 const GQL_DENTAL_RECORD_HISTORY = `
-  query GetDentalRecordHistory($userId: ID!) {
-    getUserDentalHistory(userId: $userId, limit: 50) {
+  query GetDentalRecordHistory($userId: ID!, $offset: Int) {
+    getUserDentalHistory(userId: $userId, offset: $offset, limit: 50) {
       id seenByDentist lastDentalCleaning purpose lastVisitDate status created_at
     }
-    getUserOralApplianceProfile(userId: $userId, limit: 50) {
+    getUserOralApplianceProfile(userId: $userId, offset: $offset, limit: 50) {
       id notes created_at status
       appliances { id tagId status dateIssued arch }
     }
-    getUserDentalProcedureProfile(userId: $userId, limit: 50) {
+    getUserDentalProcedureProfile(userId: $userId, offset: $offset, limit: 50) {
       id notes created_at status
       procedures { id procedureTypeId procedureDate procedureMonth }
     }
-    getUserDentalPhotoRecord(userId: $userId, limit: 50) {
+    getUserDentalPhotoRecord(userId: $userId, offset: $offset, limit: 50) {
       id upperTeeth lowerTeeth isValid created_at status
     }
-    getUserTicketIds(userId: $userId, limit: 100) {
+    getUserTicketIds(userId: $userId, offset: $offset, limit: 50) {
       id dentalRecordId created_at
     }
     dentalProcedureCatalogs: getDomainCatalogs(domain: DentalProcedure) { id name }
@@ -30,8 +30,8 @@ const GQL_DENTAL_RECORD_HISTORY = `
 `;
 
 const GQL_STAFF_DENTAL_RECORDS = `
-  query GetStaffDentalRecords($patientId: ID!) {
-    getPatientDentalRecord(patientId: $patientId, limit: 50) {
+  query GetStaffDentalRecords($patientId: ID!, $offset: Int) {
+    getPatientDentalRecord(patientId: $patientId, offset: $offset, limit: 50) {
       id notes created_at
       ToothPlacements { id toothIndex legend }
       oralFindings { oralFindingId status }
@@ -249,7 +249,7 @@ function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, app
                 <div className="flex items-start gap-3 py-1.5">
                   <span className="text-xs text-secondary-400 dark:text-neutral-500 min-w-[160px] shrink-0 pt-px">Seen by Dentist</span>
                   <span className="text-sm font-medium text-secondary-800 dark:text-white">
-                    {dentalHistoryRecord.seenByDentist === true ? 'No' : dentalHistoryRecord.seenByDentist === false ? 'Yes' : '—'}
+                    {dentalHistoryRecord.seenByDentist === true ? 'Yes' : dentalHistoryRecord.seenByDentist === false ? 'No' : '—'}
                   </span>
                 </div>
                 <div className="flex items-start gap-3 py-1.5">
@@ -398,9 +398,12 @@ function RecordEntry({ index, record, dentalHistoryRecord, procedureProfile, app
 }
 
 /* ─── Main Component ──────────────────────────────────────────── */
-export default function PatientDentalGradeHistoryTab({ patient, canSetDentalRecord = true }) {
+export default function PatientDentalGradeHistoryTab({ patient, canViewDentalRecord = true }) {
   const [historyData, setHistoryData] = useState(null);
   const [error, setError] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState('');
 
   useEffect(() => {
     if (!patient?.id) {
@@ -412,25 +415,28 @@ export default function PatientDentalGradeHistoryTab({ patient, canSetDentalReco
     Promise.all([
       axiosRequest.post('/emr/medical', {
         query: GQL_DENTAL_RECORD_HISTORY,
-        variables: { userId: patient.id },
+        variables: { userId: patient.id, offset: 0 },
       }),
-      canSetDentalRecord
+      canViewDentalRecord
         ? axiosRequest.post('/staff/emr', {
           query: GQL_STAFF_DENTAL_RECORDS,
-          variables: { patientId: patient.id },
+          variables: { patientId: patient.id, offset: 0 },
         })
         : Promise.resolve(null),
     ])
       .then(([emrRes, staffRes]) => {
         if (cancelled) return;
-        const emrData = emrRes.data?.data || {};
         const staffData = staffRes?.data?.data || {};
+        const data = emrRes.data?.data || {};
+        const staffDentalRecords = staffData.getPatientDentalRecord || [];
         setHistoryData({
           _patientId: currentPatientId,
-          ...emrData,
-          getUserDentalRecord: canSetDentalRecord ? (staffData.getPatientDentalRecord || []) : [],
-          oralFindingCatalogs: canSetDentalRecord ? (staffData.getOralFindingCatalogs || []) : [],
+          ...data,
+          getUserDentalRecord: canViewDentalRecord ? staffDentalRecords : [],
+          oralFindingCatalogs: canViewDentalRecord ? (staffData.getOralFindingCatalogs || []) : [],
         });
+        setHasMore([...Object.entries(data).filter(([key]) => key.startsWith('getUser') && key !== 'getUserTicketIds').map(([, value]) => value), data.getUserTicketIds, canViewDentalRecord ? staffDentalRecords : []]
+          .some((records) => Array.isArray(records) && records.length === 50));
         setError(null);
       })
       .catch((err) => {
@@ -442,7 +448,44 @@ export default function PatientDentalGradeHistoryTab({ patient, canSetDentalReco
       });
 
     return () => { cancelled = true; };
-  }, [patient?.id, canSetDentalRecord]);
+  }, [patient?.id, canViewDentalRecord]);
+
+  const dentalHistoryKeys = ['getUserDentalHistory', 'getUserOralApplianceProfile', 'getUserDentalProcedureProfile', 'getUserDentalPhotoRecord', 'getUserTicketIds', 'getUserDentalRecord'];
+  const handleLoadMore = async () => {
+    if (loadingMore || !hasMore || !patient?.id || !activeHistoryData) return;
+    const offset = Math.max(...dentalHistoryKeys.map((key) => activeHistoryData[key]?.length || 0));
+    setLoadingMore(true);
+    setLoadMoreError('');
+    try {
+      const requests = [axiosRequest.post('/emr/medical', {
+        query: GQL_DENTAL_RECORD_HISTORY,
+        variables: { userId: patient.id, offset },
+      })];
+      if (canViewDentalRecord) requests.push(axiosRequest.post('/staff/emr', {
+        query: GQL_STAFF_DENTAL_RECORDS,
+        variables: { patientId: patient.id, offset },
+      }));
+      const [emrRes, staffRes] = await Promise.all(requests);
+      const page = emrRes.data?.data || {};
+      const staffPage = staffRes?.data?.data?.getPatientDentalRecord || [];
+      setHistoryData((current) => {
+        if (!current || String(current._patientId) !== String(patient.id)) return current;
+        const next = { ...current };
+        dentalHistoryKeys.forEach((key) => {
+          const records = key === 'getUserDentalRecord' ? staffPage : (page[key] || []);
+          if (key === 'getUserDentalRecord' && !canViewDentalRecord) return;
+          next[key] = [...(current[key] || []), ...records];
+        });
+        return next;
+      });
+      setHasMore([...Object.entries(page).filter(([key]) => key.startsWith('getUser') && key !== 'getUserTicketIds').map(([, value]) => value), page.getUserTicketIds, canViewDentalRecord ? staffPage : []]
+        .some((records) => Array.isArray(records) && records.length === 50));
+    } catch (err) {
+      setLoadMoreError(err?.response?.data?.errors?.[0]?.message || err?.message || 'Failed to load older dental records.');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const activePatientId = patient?.id ? String(patient.id) : null;
   const activeHistoryData = historyData && String(historyData._patientId) === activePatientId ? historyData : null;
@@ -520,11 +563,9 @@ export default function PatientDentalGradeHistoryTab({ patient, canSetDentalReco
       || b.applianceProfile?.created_at || b.photoRecord?.created_at || '';
     return new Date(dateB).getTime() - new Date(dateA).getTime();
   });
-  const unlinkedGrades = canSetDentalRecord
-    ? allDentalRecords.filter((grade) => !linkedGradeIds.has(String(grade.id)))
-    : [];
+  const unlinkedGrades = allDentalRecords.filter((grade) => !linkedGradeIds.has(String(grade.id)));
 
-  if (visitEntries.length === 0 && unlinkedGrades.length === 0) {
+  if (visitEntries.length === 0 && unlinkedGrades.length === 0 && !hasMore) {
     return (
       <PatientSectionCard title="Dental Record History">
         <p className="text-sm text-secondary-400 dark:text-neutral-500">No dental records found.</p>
@@ -572,6 +613,14 @@ export default function PatientDentalGradeHistoryTab({ patient, canSetDentalReco
           />
         ))}
       </div>
+      {hasMore && (
+        <div className="pt-3 text-center">
+          <button type="button" onClick={handleLoadMore} disabled={loadingMore} className="rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-secondary-700 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-700">
+            {loadingMore ? 'Loading…' : 'Load older dental records'}
+          </button>
+        </div>
+      )}
+      {loadMoreError && <p role="alert" className="mt-2 text-center text-xs text-error-600 dark:text-error-400">{loadMoreError}</p>}
     </PatientSectionCard>
   );
 }

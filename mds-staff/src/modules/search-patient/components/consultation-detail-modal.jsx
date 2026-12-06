@@ -13,6 +13,7 @@ const DIAGNOSIS_TYPES = [
   { value: 'Chronic', label: 'Chronic' },
   { value: 'FollowUp', label: 'Follow-Up' },
 ];
+const OUTCOME_PAGE_SIZE = 50;
 
 const TYPE_STYLES = {
   Medical: 'bg-accent-50 dark:bg-accent-900/20 text-accent-700 dark:text-accent-400 border border-accent-200 dark:border-accent-800/50',
@@ -215,6 +216,8 @@ export default function ConsultationDetailModal({
   canGenerateDocuments = true,
 }) {
   const [outcomes, setOutcomes] = useState([]);
+  const [outcomesHasMore, setOutcomesHasMore] = useState(false);
+  const [outcomesLoadingMore, setOutcomesLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -257,12 +260,15 @@ export default function ConsultationDetailModal({
     let cancelled = false;
     setLoading(true);
     setError('');
+    setOutcomes([]);
+    setOutcomesHasMore(false);
 
     consultationService
-      .getOutcomes(consultation.id)
+      .getOutcomes(consultation.id, 0, OUTCOME_PAGE_SIZE)
       .then((data) => {
         if (!cancelled) {
           setOutcomes(data || []);
+          setOutcomesHasMore((data?.length ?? 0) === OUTCOME_PAGE_SIZE);
         }
       })
       .catch((err) => {
@@ -278,6 +284,20 @@ export default function ConsultationDetailModal({
       cancelled = true;
     };
   }, [consultation?.id]);
+
+  const handleLoadMoreOutcomes = async () => {
+    if (outcomesLoadingMore || !outcomesHasMore) return;
+    setOutcomesLoadingMore(true);
+    try {
+      const nextPage = await consultationService.getOutcomes(consultation.id, outcomes.length, OUTCOME_PAGE_SIZE);
+      setOutcomes((current) => [...current, ...(nextPage || [])]);
+      setOutcomesHasMore((nextPage?.length ?? 0) === OUTCOME_PAGE_SIZE);
+    } catch (err) {
+      setError(err.message || 'Failed to load older consultation outcomes.');
+    } finally {
+      setOutcomesLoadingMore(false);
+    }
+  };
 
   // ICD search effect
   useEffect(() => {
@@ -414,6 +434,7 @@ export default function ConsultationDetailModal({
       // Refresh outcomes
       const updatedOutcomes = await consultationService.getOutcomes(consultation.id);
       setOutcomes(updatedOutcomes || []);
+      setOutcomesHasMore((updatedOutcomes?.length ?? 0) === OUTCOME_PAGE_SIZE);
 
       // Clear consultation cache to ensure fresh data on next load
       consultationService.clearConsultationCache(consultation.patientId || consultation.patient?.id);
@@ -549,6 +570,18 @@ export default function ConsultationDetailModal({
                 {outcomes.map((outcome, idx) => (
                   <OutcomeCard key={outcome.id || idx} outcome={outcome} index={idx} total={outcomes.length} />
                 ))}
+                {outcomesHasMore && (
+                  <div className="pt-2 text-center">
+                    <button
+                      type="button"
+                      onClick={handleLoadMoreOutcomes}
+                      disabled={outcomesLoadingMore}
+                      className="rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-secondary-700 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-700"
+                    >
+                      {outcomesLoadingMore ? 'Loading…' : 'Load older entries'}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}

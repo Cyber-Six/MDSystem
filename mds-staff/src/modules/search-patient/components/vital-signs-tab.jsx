@@ -380,7 +380,7 @@ const INITIAL_FORM = {
   notes: '',
 };
 
-export default function VitalSignsTab({ patient }) {
+export default function VitalSignsTab({ patient, onVitalsCreated }) {
   const [form, setForm] = useState(INITIAL_FORM);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -473,6 +473,7 @@ export default function VitalSignsTab({ patient }) {
         query: GQL_CREATE_VITAL_SIGNS,
         variables: { patientId: patient.id, input },
       });
+      await onVitalsCreated?.();
       setSaveSuccess(true);
       setForm(INITIAL_FORM);
       setShowForm(false);

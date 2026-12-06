@@ -16,6 +16,20 @@ type VitalSigns {
   archived_at: Date
 }
 
+type VitalMeasurement {
+  value: String
+  created_at: Date
+}
+
+type VitalSignsSummary {
+  height: VitalMeasurement
+  weight: VitalMeasurement
+  bloodPressure: VitalMeasurement
+  heartRate: VitalMeasurement
+  temperature: VitalMeasurement
+  bmi: VitalMeasurement
+}
+
 input VitalSignsInput {
   height_cm: Float
   weight_kg: Float
@@ -109,6 +123,7 @@ input DentalRecordInput {
 ### ====================== QUERIES ==================== ###
 
 type Query {
+  getPatientVitalSignsSummary(patientId: ID!): VitalSignsSummary!
   # Get VitalSigns for a patient
   getPatientVitalSigns(patientId: ID!, limit: Int, offset: Int): [VitalSigns!]!
 

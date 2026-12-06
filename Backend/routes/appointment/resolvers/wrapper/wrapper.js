@@ -238,6 +238,7 @@ const Query = {
     const querySlots = `
       SELECT ps.*,
         ss.label AS "schedulerLabel",
+        sde."scheduledDate" AS "scheduledDate",
         up."identifier" AS "patientIdentifier",
         CONCAT(up.first_name, ' ', up.last_name) AS "patientName",
         CONCAT(staff.first_name, ' ', staff.last_name) AS "approvedBy"

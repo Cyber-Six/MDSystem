@@ -73,39 +73,39 @@ function AllergyGroup({ label, items }) {
 }
 
 const GQL_MEDICAL_RECORD_HISTORY = `
-  query GetMedicalRecordHistory($userId: ID!) {
-    getUserMedicalHistory(userId: $userId, limit: 50) {
+  query GetMedicalRecordHistory($userId: ID!, $offset: Int) {
+    getUserMedicalHistory(userId: $userId, offset: $offset, limit: 50) {
       noSelfConditions noFamilyConditions
       id created_at
       conditions { id conditionId description diagnosedDate relationship }
     }
-    getUserAllergyProfile(userId: $userId, limit: 50) {
+    getUserAllergyProfile(userId: $userId, offset: $offset, limit: 50) {
       id notes created_at
       allergies { id allergenCatalogId status severity notes dateIdentified }
     }
-    getUserMedicationProfile(userId: $userId, limit: 50) {
+    getUserMedicationProfile(userId: $userId, offset: $offset, limit: 50) {
       id notes created_at
       medications { id medicineId description }
     }
-    getUserImmunizationProfile(userId: $userId, limit: 50) {
+    getUserImmunizationProfile(userId: $userId, offset: $offset, limit: 50) {
       id created_at
       immunizations { id vaccineTypeId immunizationDate doseNumber }
     }
-    getUserHospitalizationProfile(userId: $userId, limit: 50) {
+    getUserHospitalizationProfile(userId: $userId, offset: $offset, limit: 50) {
       id notes created_at
       hospitalizations { id conditionId admissionDate dischargeDate notes }
     }
-    getUserOperationProfile(userId: $userId, limit: 50) {
+    getUserOperationProfile(userId: $userId, offset: $offset, limit: 50) {
       id notes created_at
       operations { id procedureId operationDate notes }
     }
-    getUserLifestyle(userId: $userId, limit: 50) {
+    getUserLifestyle(userId: $userId, offset: $offset, limit: 50) {
       id smoker numberOfCigarettesPerDay yearsSmoked
       alcoholConsumer frequencyOfAlcoholConsumption
       vapeUser vapeType vapeFrequency
       notes created_at
     }
-    getUserVisualAcuityProfile(userId: $userId, limit: 50) {
+    getUserVisualAcuityProfile(userId: $userId, offset: $offset, limit: 50) {
       id notes created_at
       acuity { id acuityId left_eye right_eye notes recorded_at }
     }
@@ -180,6 +180,9 @@ function SnapshotBlock({ isCurrent, snapshotDate, children }) {
 export default function PatientMedicalRecordHistoryTab({ patient }) {
   const [historyData, setHistoryData] = useState(null);
   const [error, setError] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState('');
 
   useEffect(() => {
     if (!patient?.id) {
@@ -190,14 +193,17 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
 
     axiosRequest.post('/emr/medical', {
       query: GQL_MEDICAL_RECORD_HISTORY,
-      variables: { userId: patient.id },
+      variables: { userId: patient.id, offset: 0 },
     })
       .then((emrRes) => {
         if (cancelled) return;
+        if (emrRes.data?.errors?.length) throw new Error(emrRes.data.errors[0].message || 'Failed to load medical record history.');
+        const data = emrRes.data?.data || {};
         setHistoryData({
           _patientId: currentPatientId,
-          ...(emrRes.data?.data || {}),
+          ...data,
         });
+        setHasMore(Object.entries(data).some(([key, value]) => key.startsWith('getUser') && Array.isArray(value) && value.length === 50));
         setError(null);
       })
       .catch((err) => {
@@ -213,6 +219,37 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
 
     return () => { cancelled = true; };
   }, [patient?.id]);
+
+  const historyKeys = [
+    'getUserMedicalHistory', 'getUserAllergyProfile', 'getUserMedicationProfile',
+    'getUserImmunizationProfile', 'getUserHospitalizationProfile', 'getUserOperationProfile',
+    'getUserLifestyle', 'getUserVisualAcuityProfile',
+  ];
+  const handleLoadMore = async () => {
+    if (loadingMore || !hasMore || !patient?.id || !activeHistoryData) return;
+    const offset = Math.max(...historyKeys.map((key) => activeHistoryData[key]?.length || 0));
+    setLoadingMore(true);
+    setLoadMoreError('');
+    try {
+      const response = await axiosRequest.post('/emr/medical', {
+        query: GQL_MEDICAL_RECORD_HISTORY,
+        variables: { userId: patient.id, offset },
+      });
+      if (response.data?.errors?.length) throw new Error(response.data.errors[0].message || 'Failed to load older medical records.');
+      const page = response.data?.data || {};
+      setHistoryData((current) => {
+        if (!current || String(current._patientId) !== String(patient.id)) return current;
+        const next = { ...current };
+        historyKeys.forEach((key) => { next[key] = [...(current[key] || []), ...(page[key] || [])]; });
+        return next;
+      });
+      setHasMore(historyKeys.some((key) => (page[key]?.length || 0) === 50));
+    } catch (err) {
+      setLoadMoreError(err?.response?.data?.errors?.[0]?.message || err?.message || 'Failed to load older medical records.');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const activePatientId = patient?.id ? String(patient.id) : null;
   const activeHistoryData = historyData && String(historyData._patientId) === activePatientId ? historyData : null;
@@ -272,16 +309,6 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
     immunizationProfiles, hospitalizationProfiles, operationProfiles,
     lifestyleProfiles, visualAcuityProfiles,
   ].some((arr) => arr.length > 0);
-
-  const vitals = patient?.medical?.vitalSigns || {};
-  const vitalItems = [
-    { label: 'Height',      value: vitals.height ? `${vitals.height} cm` : null },
-    { label: 'Weight',      value: vitals.weight ? `${vitals.weight} kg` : null },
-    { label: 'BMI',         value: vitals.bmi || null },
-    { label: 'Blood Press', value: vitals.bp || null },
-    { label: 'Heart Rate',  value: vitals.heartRate ? `${vitals.heartRate} bpm` : null },
-    { label: 'Temp',        value: vitals.temperature ? `${vitals.temperature} °C` : null },
-  ];
 
   /* ── Medical History content (same as Medical Record tab) ── */
   const renderMedHistoryEntry = (r) => {
@@ -440,8 +467,8 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
         {meds.map((m, j) => (
           <span key={j} className="flex items-center gap-1.5">
             <MedicationTag>{medicationMap[m.medicineId] || `Medicine #${m.medicineId}`}</MedicationTag>
-            {m.description && (
-              <span className="text-xs text-secondary-400 dark:text-neutral-500">— {m.description}</span>
+            {m.description?.trim() && m.description.trim().toLowerCase() !== 'reason' && !meds.slice(0, j).some((previous) => previous.description?.trim() === m.description.trim()) && (
+              <span className="text-xs text-secondary-400 dark:text-neutral-500">Reason: {m.description.trim()}</span>
             )}
           </span>
         ))}
@@ -477,49 +504,38 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
   /* ── Visual Acuity content ───────────────────────────────── */
   const renderVisionEntry = (r) => {
     const acuity = r.acuity;
-    if (!acuity) return <EmptyState>None on record</EmptyState>;
+    const rows = readVisionGrades(acuity, r.notes).rows;
+    if (rows.length === 0) return <EmptyState>No visual acuity recorded</EmptyState>;
     return (
       <>
-        {readVisionGrades(acuity, r.notes).rows.map(({ label, value }) => <DataRow key={label} label={label} value={value} />)}
-        {acuity.recorded_at && <DataRow label="Recorded" value={fmt(acuity.recorded_at)} />}
+        {rows.map(({ label, value }) => <DataRow key={label} label={label} value={value} />)}
+        {acuity?.recorded_at && <DataRow label="Recorded" value={fmt(acuity.recorded_at)} />}
       </>
     );
   };
 
-  /* ── Build snapshot list (grouped by index across all sections) ── */
-  const allArrays = [
-    medicalHistory, allergyProfiles, medicationProfiles,
-    immunizationProfiles, hospitalizationProfiles, operationProfiles,
-    lifestyleProfiles, visualAcuityProfiles,
+  // Profile IDs are update-ticket IDs shared by sections submitted together.
+  const historySections = [
+    { key: 'medical', title: 'Medical History', records: medicalHistory, render: renderMedHistoryEntry },
+    { key: 'allergies', title: 'Allergies', records: allergyProfiles, render: renderAllergyEntry },
+    { key: 'hospitalizations', title: 'Hospitalizations', records: hospitalizationProfiles, render: renderHospEntry },
+    { key: 'immunizations', title: 'Immunizations', records: immunizationProfiles, render: renderImmunEntry },
+    { key: 'operations', title: 'Operations / Surgeries', records: operationProfiles, render: renderOpEntry },
+    { key: 'medications', title: 'Maintenance Medications', records: medicationProfiles, render: renderMedEntry },
+    { key: 'lifestyle', title: 'Lifestyle', records: lifestyleProfiles, render: renderLifestyleEntry },
+    { key: 'vision', title: 'Visual Acuity', records: visualAcuityProfiles, render: renderVisionEntry },
   ];
-  const maxCount = allArrays.reduce((m, a) => Math.max(m, a.length), 0);
+  const recordsById = new Map();
+  historySections.forEach((section) => section.records.forEach((record, index) => {
+    const id = record.id == null ? `${section.key}-${index}` : String(record.id);
+    const entry = recordsById.get(id) || { id, date: record.created_at, sections: [] };
+    entry.sections.push({ section, record });
+    recordsById.set(id, entry);
+  }));
+  const records = [...recordsById.values()].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
   return (
     <div className="space-y-3">
-      <PatientSectionCard
-        title="Vital Signs"
-        right={
-          vitals.lastChecked && (
-            <span className="text-xs text-secondary-400 dark:text-neutral-500">
-              Last checked: {vitals.lastChecked}
-            </span>
-          )
-        }
-      >
-        <div className="grid grid-cols-3 md:grid-cols-6 divide-x divide-neutral-200 dark:divide-neutral-700 -m-3">
-          {vitalItems.map(({ label, value }) => (
-            <div key={label} className="px-3 py-3 text-center">
-              <p className="m-0 mb-1.5 text-[11px] text-secondary-400 dark:text-neutral-500 leading-none">{label}</p>
-              {value ? (
-                <p className="m-0 text-base font-semibold text-secondary-800 dark:text-white leading-none">{value}</p>
-              ) : (
-                <p className="m-0 text-sm leading-none text-secondary-300 dark:text-neutral-600">—</p>
-              )}
-            </div>
-          ))}
-        </div>
-      </PatientSectionCard>
-
       {!hasAnyData ? (
         <PatientSectionCard title="Medical Record History">
           <p className="text-sm text-secondary-400 dark:text-neutral-500">No medical record history found.</p>
@@ -527,79 +543,27 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
       ) : (
         <PatientSectionCard
           title="Medical Record History"
-          right={<span className="text-xs text-secondary-400 dark:text-neutral-500">{maxCount} record{maxCount !== 1 ? 's' : ''}</span>}
+          right={<span className="text-xs text-secondary-400 dark:text-neutral-500">{records.length} records</span>}
         >
           <div className="-m-3 divide-y divide-neutral-200 dark:divide-neutral-700">
-            {Array.from({ length: maxCount }, (_, i) => {
-              const mh  = medicalHistory[i]             ?? null;
-              const ap  = allergyProfiles[i]            ?? null;
-              const mp  = medicationProfiles[i]         ?? null;
-              const ip  = immunizationProfiles[i]       ?? null;
-              const hp  = hospitalizationProfiles[i]    ?? null;
-              const op  = operationProfiles[i]          ?? null;
-              const lf  = lifestyleProfiles[i]          ?? null;
-              const vap = visualAcuityProfiles[i]       ?? null;
-
-              // Use the first non-null record's created_at as the header date
-              const snapshotDate =
-                [mh, ap, mp, ip, hp, op, lf, vap].find(Boolean)?.created_at ?? null;
-
-              return (
-                <SnapshotBlock key={i} isCurrent={i === 0} snapshotDate={snapshotDate}>
-                  {/* Two-column grid (same layout as Medical Record tab) */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 lg:divide-x divide-neutral-200 dark:divide-neutral-700">
-                    {/* ── LEFT COLUMN ── */}
-                    <div className="min-w-0">
-                      {mh && (
-                        <HistorySection title="Medical History">
-                          {renderMedHistoryEntry(mh)}
-                        </HistorySection>
-                      )}
-                      {ap && (
-                        <HistorySection title="Allergies">
-                          {renderAllergyEntry(ap)}
-                        </HistorySection>
-                      )}
-                      {hp && (
-                        <HistorySection title="Hospitalizations">
-                          {renderHospEntry(hp)}
-                        </HistorySection>
-                      )}
-                    </div>
-
-                    {/* ── RIGHT COLUMN ── */}
-                    <div className="min-w-0">
-                      {ip && (
-                        <HistorySection title="Immunizations">
-                          {renderImmunEntry(ip)}
-                        </HistorySection>
-                      )}
-                      {op && (
-                        <HistorySection title="Operations / Surgeries">
-                          {renderOpEntry(op)}
-                        </HistorySection>
-                      )}
-                      {mp && (
-                        <HistorySection title="Maintenance Medications">
-                          {renderMedEntry(mp)}
-                        </HistorySection>
-                      )}
-                      {lf && (
-                        <HistorySection title="Lifestyle">
-                          {renderLifestyleEntry(lf)}
-                        </HistorySection>
-                      )}
-                      {vap && vap.acuity && (
-                        <HistorySection title="Visual Acuity">
-                          {renderVisionEntry(vap)}
-                        </HistorySection>
-                      )}
-                    </div>
-                  </div>
-                </SnapshotBlock>
-              );
-            })}
+            {records.map((entry, index) => (
+              <SnapshotBlock key={entry.id} isCurrent={index === 0} snapshotDate={entry.date}>
+                {entry.sections.map(({ section, record }) => (
+                  <HistorySection key={section.key} title={section.title}>
+                    {section.render(record)}
+                  </HistorySection>
+                ))}
+              </SnapshotBlock>
+            ))}
           </div>
+          {hasMore && (
+            <div className="pt-3 text-center">
+              <button type="button" onClick={handleLoadMore} disabled={loadingMore} className="rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-secondary-700 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-700">
+                {loadingMore ? 'Loading…' : 'Load older medical records'}
+              </button>
+            </div>
+          )}
+          {loadMoreError && <p role="alert" className="mt-2 text-center text-xs text-error-600 dark:text-error-400">{loadMoreError}</p>}
         </PatientSectionCard>
       )}
     </div>

@@ -9,11 +9,8 @@ const guidelines = [
   'Update your records whenever there are changes to your health status or relevant personal information.',
 ];
 
-// Open on desktop, folded on phones to keep the choices on screen
-const startsOpen = () => typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(min-width: 768px)').matches;
-
 const RecordChoiceInfoSection = () => {
-  const [open, setOpen] = useState(startsOpen);
+  const [open, setOpen] = useState(false);
   const panelId = useId();
 
   return (

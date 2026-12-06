@@ -121,6 +121,19 @@ async function sendGraphQLRequest(query, variables = {}, { strict = false } = {}
 
 // ==================== UPDATE TICKET MANAGEMENT ====================
 
+const ACTIVE_TICKET_CACHE_TTL_MS = 15_000;
+const activeTicketCache = new Map();
+
+function activeTicketCacheKey() {
+  return localStorage.getItem('patient_refreshToken')?.split(':')[0] || null;
+}
+
+export function getCachedActiveUpdateTickets() {
+  const patientId = activeTicketCacheKey();
+  const cached = patientId && activeTicketCache.get(patientId);
+  return cached && cached.expiresAt > Date.now() ? cached.tickets : null;
+}
+
 /**
  * Gets the current active update ticket status
  * @returns {Promise<object>} Ticket details {id, status} or null if no active ticket
@@ -133,7 +146,12 @@ export async function getUpdateTicketStatus({ strict = false, ticketId, all = fa
   const query = `query GetUpdateTicketStatus${ticketId == null ? '' : '($ticketId: ID!)'} { ${selection} }`;
   try {
     const response = await sendGraphQLRequest(query, ticketId == null ? {} : { ticketId }, { strict });
-    if (all) return response.getActiveUpdateTickets ?? [];
+    if (all) {
+      const tickets = response.getActiveUpdateTickets ?? [];
+      const patientId = activeTicketCacheKey();
+      if (patientId) activeTicketCache.set(patientId, { tickets, expiresAt: Date.now() + ACTIVE_TICKET_CACHE_TTL_MS });
+      return tickets;
+    }
     return response.getUpdateTicket ?? null;
   } catch (error) {
     if (strict) throw error;

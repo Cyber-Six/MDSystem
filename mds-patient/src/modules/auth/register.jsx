@@ -291,7 +291,8 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
       if (response.data.ok) {
         if (response.data.accessToken && response.data.refreshToken) {
-          TokenStorage.setTokens(response.data.accessToken, response.data.refreshToken);
+          await TokenStorage.setTokens(response.data.accessToken, response.data.refreshToken);
+          window.dispatchEvent(new Event('mds:auth-changed'));
           
           goToNextStep();
           

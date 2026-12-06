@@ -2,7 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { axiosRequest } from '../../../../packages-core-adapter';
 import RecordUpdateForm from '../record-update-form';
-import { cancelUpdateTicket, fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill, getUpdateTicketStatus, submitUpdateRecord } from '../update-record-service';
+import { cancelUpdateTicket, fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill, getCachedActiveUpdateTickets, getUpdateTicketStatus, submitUpdateRecord } from '../update-record-service';
 import { readRecordFormDraft, saveRecordFormDraft } from '../../record-form-draft-storage';
 import { refreshPatientModule } from '../../../../components/layout/patient-refresh';
 
@@ -14,6 +14,7 @@ jest.mock('../../../notification/notification-context', () => {
 });
 jest.mock('../update-record-service', () => ({
   cancelUpdateTicket: jest.fn(),
+  getCachedActiveUpdateTickets: jest.fn().mockReturnValue(null),
   getUpdateTicketStatus: jest.fn().mockResolvedValue(null),
   fetchUpdateRevisionPrefill: jest.fn(),
   fetchUpdateRecordPrefill: jest.fn(),

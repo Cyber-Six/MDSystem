@@ -98,10 +98,10 @@ export const searchByStatus = async (status, offset = 0, limit = 20, { date, sch
         patientName
         patientEmail
         slotEntityId
-        status
-        session
         scheduledDate
         schedulerLabel
+        status
+        session
         approvedBy
         purpose
         notes
@@ -170,10 +170,10 @@ export const loadInitialQueueData = async (status, limit = 15, { date, scheduler
         patientName
         patientEmail
         slotEntityId
-        status
-        session
         scheduledDate
         schedulerLabel
+        status
+        session
         approvedBy
         purpose
         notes
@@ -237,6 +237,8 @@ export const getPatientRecords = async (userId, offset = 0, limit = 20, patientI
         patientIdentifier
         patientName
         slotEntityId
+        scheduledDate
+        schedulerLabel
         status
         session
         approvedBy
@@ -275,6 +277,8 @@ export const getPatientAppointmentSnapshot = async (userId = null, patientIdenti
         patientIdentifier
         patientName
         slotEntityId
+        scheduledDate
+        schedulerLabel
         status
         session
         approvedBy

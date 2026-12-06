@@ -29,7 +29,7 @@ function MedicationTag({ children }) {
 
 function SubLabel({ children }) {
   return (
-    <p className="text-[11px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-2 mt-4 first:mt-0">
+    <p className="text-[11px] font-semibold text-secondary-400 dark:text-neutral-300 uppercase tracking-wider mb-2 mt-4 first:mt-0">
       {children}
     </p>
   );
@@ -38,16 +38,16 @@ function SubLabel({ children }) {
 function DataRow({ label, value }) {
   return (
     <div className="flex items-start gap-3 py-1.5 border-b border-neutral-100 dark:border-neutral-700/60 last:border-0">
-      <span className="text-xs text-secondary-400 dark:text-neutral-500 min-w-[140px] shrink-0 pt-px">{label}</span>
+      <span className="text-xs text-secondary-400 dark:text-neutral-300 min-w-[140px] shrink-0 pt-px">{label}</span>
       <span className="text-sm font-medium text-secondary-800 dark:text-white leading-snug">
-        {value != null && value !== '' ? value : <span className="text-secondary-300 dark:text-neutral-600 font-normal">—</span>}
+        {value != null && value !== '' ? value : <span className="text-secondary-300 dark:text-neutral-400 font-normal">—</span>}
       </span>
     </div>
   );
 }
 
 function EmptyState({ children }) {
-  return <p className="m-0 py-1 text-xs text-secondary-300 dark:text-neutral-600">{children}</p>;
+  return <p className="m-0 py-1 text-xs text-secondary-300 dark:text-neutral-400">{children}</p>;
 }
 
 function AllergyGroup({ label, items }) {
@@ -59,7 +59,7 @@ function AllergyGroup({ label, items }) {
         {items.map((a, i) => (
           <div key={i} className="flex items-center gap-2 flex-wrap">
             <AllergyTag>{a.name}</AllergyTag>
-            <span className="text-xs text-secondary-400 dark:text-neutral-500">
+            <span className="text-xs text-secondary-400 dark:text-neutral-300">
               {[a.severity && `Severity: ${a.severity}`, a.status && `Status: ${a.status}`].filter(Boolean).join(' · ')}
             </span>
           </div>
@@ -97,12 +97,12 @@ export default function PatientMedicalRecordTab({ patient }) {
   const unknownAllergies  = allergiesList.filter((a) => a.type && !['Food','Drug','Environmental','Insect','Chemical','Other'].includes(a.type));
 
   const vitalItems = [
-    { label: 'Height',      value: vitals.height      ? `${vitals.height} cm`      : null },
-    { label: 'Weight',      value: vitals.weight      ? `${vitals.weight} kg`      : null },
-    { label: 'BMI',         value: vitals.bmi         || null },
-    { label: 'Blood Press', value: vitals.bp          || null },
-    { label: 'Heart Rate',  value: vitals.heartRate   ? `${vitals.heartRate} bpm`  : null },
-    { label: 'Temp',        value: vitals.temperature ? `${vitals.temperature} °C` : null },
+    { date: vitals.dates?.height, label: 'Height',      value: vitals.height      ? `${vitals.height} cm`      : null },
+    { date: vitals.dates?.weight, label: 'Weight',      value: vitals.weight      ? `${vitals.weight} kg`      : null },
+    { date: vitals.dates?.bmi, label: 'BMI',         value: vitals.bmi         || null },
+    { date: vitals.dates?.bloodPressure, label: 'Blood Press', value: vitals.bp          || null },
+    { date: vitals.dates?.heartRate, label: 'Heart Rate',  value: vitals.heartRate   ? `${vitals.heartRate} bpm`  : null },
+    { date: vitals.dates?.temperature, label: 'Temp',        value: vitals.temperature ? `${vitals.temperature} °C` : null },
   ];
 
   return (
@@ -111,23 +111,17 @@ export default function PatientMedicalRecordTab({ patient }) {
       {/* ── Vital Signs ─────────────────────────────────────── */}
       <PatientSectionCard
         title="Vital Signs"
-        right={
-          vitals.lastChecked && (
-            <span className="text-xs text-secondary-400 dark:text-neutral-500">
-              Last checked: {vitals.lastChecked}
-            </span>
-          )
-        }
       >
         <div className="grid grid-cols-3 md:grid-cols-6 divide-x divide-neutral-200 dark:divide-neutral-700 -m-3">
-          {vitalItems.map(({ label, value }) => (
+          {vitalItems.map(({ label, value, date }) => (
             <div key={label} className="px-3 py-3 text-center">
-              <p className="m-0 mb-1.5 text-[11px] text-secondary-400 dark:text-neutral-500 leading-none">{label}</p>
+              <p className="m-0 mb-1.5 text-[11px] text-secondary-400 dark:text-neutral-300 leading-none">{label}</p>
               {value ? (
                 <p className="m-0 text-base font-semibold text-secondary-800 dark:text-white leading-none">{value}</p>
               ) : (
-                <p className="m-0 text-sm leading-none text-secondary-300 dark:text-neutral-600">—</p>
+                <p className="m-0 text-sm leading-none text-secondary-300 dark:text-neutral-400">—</p>
               )}
+              {date && <p className="m-0 mt-1 text-[10px] text-secondary-400 dark:text-neutral-300">{new Date(date).toLocaleDateString('en-PH')}</p>}
             </div>
           ))}
         </div>
@@ -196,15 +190,15 @@ export default function PatientMedicalRecordTab({ patient }) {
                 {hospitalizations.map((h, i) => (
                   <div key={i} className="grid grid-cols-3 gap-3 py-2 first:pt-0 last:pb-0">
                     <div>
-                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Condition</p>
+                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-300 uppercase tracking-wider m-0 mb-0.5">Condition</p>
                       <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{h.condition || '—'}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Admitted</p>
+                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-300 uppercase tracking-wider m-0 mb-0.5">Admitted</p>
                       <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{h.admittedDate || '—'}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Discharged</p>
+                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-300 uppercase tracking-wider m-0 mb-0.5">Discharged</p>
                       <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{h.dischargedDate || '—'}</p>
                     </div>
                   </div>
@@ -255,11 +249,11 @@ export default function PatientMedicalRecordTab({ patient }) {
                 {operations.map((o, i) => (
                   <div key={i} className="grid grid-cols-2 gap-3 py-2 first:pt-0 last:pb-0">
                     <div>
-                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Procedure</p>
+                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-300 uppercase tracking-wider m-0 mb-0.5">Procedure</p>
                       <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{o.procedure || '—'}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider m-0 mb-0.5">Date</p>
+                      <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-300 uppercase tracking-wider m-0 mb-0.5">Date</p>
                       <p className="m-0 text-sm font-medium text-secondary-800 dark:text-white">{o.date || '—'}</p>
                     </div>
                   </div>
@@ -277,8 +271,8 @@ export default function PatientMedicalRecordTab({ patient }) {
                 {medications.map((m, i) => (
                   <span key={i} className="flex items-center gap-1.5">
                     <MedicationTag>{m.name}</MedicationTag>
-                    {m.description && (
-                      <span className="text-xs text-secondary-400 dark:text-neutral-500">— {m.description}</span>
+                    {m.description?.trim() && m.description.trim().toLowerCase() !== 'reason' && !medications.slice(0, i).some((previous) => previous.description?.trim() === m.description.trim()) && (
+                      <span className="text-xs text-secondary-400 dark:text-neutral-300">Reason: {m.description.trim()}</span>
                     )}
                   </span>
                 ))}
