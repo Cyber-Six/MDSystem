@@ -1,3 +1,4 @@
+import { getApplianceArchErrors, getSmokingErrors, smokingFields } from '../record-detail-validation';
 import { recordValidationTarget, revealRecordValidationError } from '../record-validation-focus';
 import { overlapsUpdateScope, updateScopes } from './record-update-scopes';
 import { usePatientRefresh } from '../../../components/layout/patient-refresh';
@@ -424,6 +425,7 @@ const RecordUpdateForm = ({
         errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in all Lifestyle Habits (Smoker, Alcohol Drinker) before proceeding.' });
       }
       errors.push(...getRequiredMedicalDetailsErrors());
+      errors.push(...getSmokingErrors(formData).map(issue => ({ ...issue, section: 'Medical History' })));
       // If user said yes to medications, check at least one medication is selected
       if (formData.hasMedications === 'yes') {
         const selected = formData.selectedMedications || {};
@@ -446,6 +448,11 @@ const RecordUpdateForm = ({
       }
       if (formData.hasOralAppliances == null) {
         errors.push({ section: 'Dental History', sectionIndex: stepIndexForDental, message: 'Please indicate whether you wear an intra-oral appliance.' });
+      }
+      if (formData.hasOralAppliances) {
+        const applianceCatalog = Object.values(formData.catalogRegistry?.oralAppliances || {});
+        errors.push(...getApplianceArchErrors(formData.oralAppliances || [], applianceCatalog)
+          .map(issue => ({ ...issue, section: 'Dental History' })));
       }
       // Validate dental procedure dates if any were selected
       const procedures = formData.dentalProcedures || [];
@@ -527,7 +534,8 @@ const RecordUpdateForm = ({
     setReviewConfirmationError(false);
     setRecordDraft((previous) => {
       const domainItems = previous.catalogRegistry?.[domain] || {};
-      if (domainItems[String(item.id)]?.name === (item.name || item.allergen || item.allergy)) return previous;
+      const existing = domainItems[String(item.id)];
+      if (existing?.name === (item.name || item.allergen || item.allergy) && existing?.archable === item.archable) return previous;
       return {
         ...previous,
         catalogRegistry: {
@@ -716,9 +724,11 @@ const RecordUpdateForm = ({
       case 'Personal Info':
         return <PersonalInfoStep formData={formData} onChange={updateRecordDraft} />;
       case 'Medical History':
-        return <MedicalHistoryStep formData={formData} onChange={updateRecordDraft} onCatalogItemSelected={registerCatalogItem} />;
+        return <MedicalHistoryStep formData={formData} onChange={updateRecordDraft} onCatalogItemSelected={registerCatalogItem}
+          showSmokingErrors={validationErrors.some(error => smokingFields.some(rule => rule.field === error.field))} />;
       case 'Dental History':
         return <DentalHistoryStep formData={formData} onChange={updateRecordDraft} onCatalogItemSelected={registerCatalogItem}
+          showApplianceArchErrors={validationErrors.some(error => error.field === 'applianceArch')}
           showProcedureDateErrors={validationErrors.some(error => error.field === 'dentalProcedureDate')} />;
       case 'Review & Submit':
         return (

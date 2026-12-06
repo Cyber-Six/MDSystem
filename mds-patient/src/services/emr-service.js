@@ -1,3 +1,4 @@
+import { optionalSmokingNumber } from '../modules/record-forms/record-detail-validation';
 import { getProcedureDateInput, requireProcedureDatePayload } from '../modules/record-forms/dental-procedure-date';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 /**
@@ -447,6 +448,7 @@ export const fetchAllCatalogs = async () => {
       oralApplianceCatalog: getOralApplianceCatalogs(limit: 200) {
         id
         name
+        archable
         description
       }
       visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, limit: 200) {
@@ -948,9 +950,9 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
   inputs.lifestyle = {
     smoker: formData.medicalBackground.smoker === 'yes',
     numberOfCigarettesPerDay: formData.medicalBackground.smoker === 'yes'
-      ? parseInt(formData.medicalBackground.smokerSticksPerDay) || null : null,
+      ? optionalSmokingNumber(formData.medicalBackground.smokerSticksPerDay) : null,
     yearsSmoked: formData.medicalBackground.smoker === 'yes'
-      ? parseInt(formData.medicalBackground.smokerYears) || null : null,
+      ? optionalSmokingNumber(formData.medicalBackground.smokerYears) : null,
     alcoholConsumer: formData.medicalBackground.alcoholDrinker === 'yes',
     frequencyOfAlcoholConsumption: formData.medicalBackground.alcoholDrinker === 'yes'
       ? formData.medicalBackground.alcoholFrequency || null : null,

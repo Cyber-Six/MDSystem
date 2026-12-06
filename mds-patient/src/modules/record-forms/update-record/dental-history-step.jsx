@@ -1,3 +1,4 @@
+import ApplianceArchOptions from '../appliance-arch-options';
 import DentalProcedureDateInput from '../dental-procedure-date-input';
 import { getProcedureDateInput } from '../dental-procedure-date';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
@@ -10,7 +11,7 @@ import { useBanner } from '../../../context/use-banner.js';
 import useCatalogSearch from '../use-catalog-search';
 import { searchOralApplianceCatalog, createOralApplianceCatalog } from '@core/services/emr-service';
 
-const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {}, showProcedureDateErrors }) => {
+const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {}, showProcedureDateErrors, showApplianceArchErrors }) => {
   const { clearAllBanners } = useBanner();
   const [activeAccordion, setActiveAccordion] = useState('visits');
   const [catalogs, setCatalogs] = useState({
@@ -27,7 +28,14 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
     if (!item) { setApplianceError('Unable to add the appliance. Please try again.'); return; }
     setApplianceError('');
     if (!(formData.oralAppliances || []).some(entry => String(entry.tagId) === String(item.id))) {
-      handleInputChange('oralAppliances', [...(formData.oralAppliances || []), { tagId: item.id, status: 'Active', dateIssued: new Date().toISOString().slice(0, 10), arch: 'None' }]);
+      onChange({
+        ...formData,
+        catalogRegistry: {
+          ...formData.catalogRegistry,
+          oralAppliances: { ...formData.catalogRegistry?.oralAppliances, [item.id]: item },
+        },
+        oralAppliances: [...(formData.oralAppliances || []), { tagId: item.id, status: 'Active', dateIssued: new Date().toISOString().slice(0, 10), arch: 'None' }],
+      });
     }
   };
   const hasDentalProcedures = formData.hasDentalProcedures ?? (formData.dentalProcedures?.length > 0 ? true : null);
@@ -183,7 +191,10 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                     const selected = (formData.oralAppliances || []).find(entry => String(entry.tagId) === String(appliance.id));
                     return <div key={appliance.id} className={'dental-option-card' + (selected ? ' is-selected' : '')}>
                       <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!selected} onChange={event => event.target.checked ? selectAppliance(appliance) : handleInputChange('oralAppliances', (formData.oralAppliances || []).filter(entry => String(entry.tagId) !== String(appliance.id)))} /><span className="text-sm">{appliance.name}</span></label>
-                      {selected && <div className="dental-option-details flex flex-wrap gap-x-3">{['Upper', 'Lower', 'Both'].map(loc => <label key={loc} className="flex items-center text-sm"><input type="radio" name={'update-appliance-arch-' + appliance.id} checked={selected.arch === loc} onChange={() => handleInputChange('oralAppliances', formData.oralAppliances.map(entry => String(entry.tagId) === String(appliance.id) ? { ...entry, arch: loc } : entry))} className="form-checkbox" /><span className="ml-1 text-secondary-700 dark:text-neutral-200">{loc}</span></label>)}</div>}
+                      {selected && <ApplianceArchOptions appliance={appliance} arch={selected.arch}
+                        onChange={arch => handleInputChange('oralAppliances', formData.oralAppliances.map(entry =>
+                          String(entry.tagId) === String(appliance.id) ? { ...entry, arch } : entry))}
+                        showError={showApplianceArchErrors} />}
                     </div>;
                   })}
                 </div>}

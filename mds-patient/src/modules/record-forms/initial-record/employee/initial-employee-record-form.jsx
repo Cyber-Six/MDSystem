@@ -1,3 +1,4 @@
+import { getInitialApplianceArchErrors } from '../../record-detail-validation';
 import { recordValidationTarget, revealRecordValidationError } from '../../record-validation-focus';
 import { getProcedureDatePayload, PROCEDURE_DATE_ERROR } from '../../dental-procedure-date';
 import { getMedicalBackgroundErrors } from '../medical-background-validation';
@@ -322,6 +323,9 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
 
     // ---- Dental History (Step 3) ----
     const dh = data.dentalHistory || {};
+    errors.push(...getInitialApplianceArchErrors(dh, catalogs.oralApplianceCatalog).map(issue => ({
+      ...issue, section: 'Dental History', sectionIndex: 3,
+    })));
     if (!dh.firstTimeDentist) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'First time dentist question is required' });
     if (Object.entries(dh.selectedDentalProcedures || {}).some(([id, checked]) => checked && !getProcedureDatePayload(dh.procedureDates?.[id]))) {
       errors.push({ section: 'Dental History', sectionIndex: 3, field: 'dentalProcedureDate', message: PROCEDURE_DATE_ERROR });

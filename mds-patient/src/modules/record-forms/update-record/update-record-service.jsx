@@ -1,3 +1,4 @@
+import { optionalSmokingNumber } from '../record-detail-validation';
 import { overlapsUpdateScope, updateScopes } from './record-update-scopes';
 import { getProcedureDateInput, requireProcedureDatePayload } from '../dental-procedure-date';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
@@ -877,8 +878,8 @@ export async function createLifestyle(formData, request = sendGraphQLRequest) {
 
   const input = {
     smoker: isSmoker,
-    numberOfCigarettesPerDay: isSmoker ? (formData.smokerSticksPerDay ? parseInt(formData.smokerSticksPerDay) : null) : null,
-    yearsSmoked: isSmoker ? (formData.smokerYears ? parseInt(formData.smokerYears) : null) : null,
+    numberOfCigarettesPerDay: isSmoker ? optionalSmokingNumber(formData.smokerSticksPerDay) : null,
+    yearsSmoked: isSmoker ? optionalSmokingNumber(formData.smokerYears) : null,
     alcoholConsumer: isDrinker,
     frequencyOfAlcoholConsumption: isDrinker ? (formData.alcoholFrequency || null) : null,
     vapeUser: isVaper,

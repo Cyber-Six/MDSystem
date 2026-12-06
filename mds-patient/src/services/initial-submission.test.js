@@ -67,6 +67,7 @@ it.each([createInitialMedicalRecord, createInitialEmployeeRecord])('submits and 
   const fixture = form();
   Object.assign(fixture.medicalBackground, {
     hasOperation: 'Yes', operationConditions: { 21: true, 22: true }, operationDates: { 22: '2025-08-01' },
+    smoker: 'yes', smokerSticksPerDay: '', smokerYears: 0,
   });
   fixture.dentalHistory = {
     selectedDentalProcedures: { 31: true, 32: true, 33: true },
@@ -77,7 +78,8 @@ it.each([createInitialMedicalRecord, createInitialEmployeeRecord])('submits and 
     dentalProcedureCatalog: [{ id: '31' }, { id: '32' }, { id: '33' }],
   };
   await expect(submit(fixture, { catalogs })).resolves.toMatchObject({ success: true });
-  const [, { opInput, dentalProcInput }] = sendGraphQLRequest.mock.calls.find(([query]) => query.includes('BatchCreateInitialRecords'));
+  const [, { opInput, dentalProcInput, lifeInput }] = sendGraphQLRequest.mock.calls.find(([query]) => query.includes('BatchCreateInitialRecords'));
+  expect(lifeInput).toMatchObject({ numberOfCigarettesPerDay: null, yearsSmoked: 0 });
   expect(opInput.operations).toMatchObject([
     { procedureId: '21', operationDate: null },
     { procedureId: '22', operationDate: '2025-08-01' },

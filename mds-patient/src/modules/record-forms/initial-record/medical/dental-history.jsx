@@ -1,3 +1,4 @@
+import ApplianceArchOptions from '../../appliance-arch-options';
 import DentalProcedureDateInput from '../../dental-procedure-date-input';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React from 'react';
@@ -218,23 +219,9 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
                   return (
                     <div key={appliance.id} className={`dental-option-card${isChecked ? ' is-selected' : ''}`}>
                       <Checkbox label={appliance.name} checked={isChecked} onChange={(e) => handleApplianceChange(appliance.id, e.target.checked)} />
-                      {isChecked && (
-                        <div className="dental-option-details flex flex-wrap gap-x-3">
-                          {['Upper', 'Lower', 'Both'].map((loc) => (
-                            <label key={loc} className="flex items-center text-sm">
-                              <input
-                                type="radio"
-                                name={`applianceArch-${appliance.id}`}
-                                value={loc}
-                                checked={arch === loc}
-                                onChange={(e) => handleApplianceArchChange(appliance.id, e.target.value)}
-                                className="form-checkbox"
-                              />
-                              <span className="ml-1 text-secondary-700">{loc}</span>
-                            </label>
-                          ))}
-                        </div>
-                      )}
+                      {isChecked && <ApplianceArchOptions appliance={appliance} arch={arch}
+                        onChange={value => handleApplianceArchChange(appliance.id, value)}
+                        showError={Boolean(fieldErrors.applianceArch)} />}
                     </div>
                   );
                 })}

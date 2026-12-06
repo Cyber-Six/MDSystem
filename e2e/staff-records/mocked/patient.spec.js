@@ -153,21 +153,84 @@ for (const kind of ['initial', 'update']) test(`${kind}: dental procedure review
   await expect(page.getByText(legacyDate ? 'QA Dental Procedure (July 2025)' : 'QA Dental Procedure (July 16, 2025)', { exact: true })).toBeVisible();
 });
 
+let patientCss;
+async function addPatientStyles(page) {
+  const appPath = path.resolve(__dirname, '../../../mds-patient');
+  const stylesheet = path.join(appPath, 'src/styles/index.css');
+  const appRequire = require('node:module').createRequire(path.join(appPath, 'package.json'));
+  const config = appRequire('tailwindcss/loadConfig')(path.join(appPath, 'tailwind.config.js'));
+  patientCss ??= appRequire('postcss')([
+    appRequire('postcss-import')(),
+    appRequire('tailwindcss')({ ...config, content: config.content.map(pattern => path.resolve(appPath, pattern)) }),
+  ]).process(fs.readFileSync(stylesheet, 'utf8'), { from: stylesheet });
+  await page.addStyleTag({ content: (await patientCss).css });
+}
+
+test.describe('patient form controls', () => {
+  test.use({ hasTouch: true });
+
+  for (const kind of ['initial', 'update']) {
+    test(`${kind}: Program search works by hover, keyboard, and touch in both themes`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await mountRevision(page, 'Student', kind);
+      await addPatientStyles(page);
+      await page.locator('#root').evaluate(root => root.classList.add('record-form-ui'));
+      const program = page.getByRole('combobox', { name: 'Program' });
+      const option = page.getByRole('option', { name: 'QA Computer Science' });
+      for (const dark of [false, true]) {
+        await page.locator('html').evaluate((html, dark) => html.classList.toggle('dark', dark), dark);
+        await program.fill('comput');
+        await option.hover();
+        await expect(option).toHaveCSS('background-color', dark ? 'rgb(68, 64, 60)' : 'rgb(254, 243, 199)');
+        await expect(option).toHaveCSS('color', dark ? 'rgb(255, 255, 255)' : 'rgb(41, 37, 36)');
+        await program.press('ArrowDown');
+        await expect(option).toHaveAttribute('aria-selected', 'true');
+        await program.press('Escape');
+        await expect(option).toHaveCount(0);
+        await program.press('ArrowDown');
+        await program.press('Enter');
+        await expect(program).toHaveValue('QA Computer Science');
+      }
+      await page.setViewportSize({ width: 375, height: 812 });
+      await program.fill('computer');
+      await option.tap();
+      await expect(program).toHaveValue('QA Computer Science');
+      await expect(option).toHaveCount(0);
+    });
+  }
+
+  test('initial: Lifestyle has neutral dividers and validates at phone width', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await mountRevision(page, 'Student', 'initial');
+    await addPatientStyles(page);
+    await page.locator('#root').evaluate(root => {
+      root.classList.add('record-form-ui');
+      document.documentElement.classList.add('dark');
+    });
+    const next = page.getByRole('button', { name: 'QA next section' });
+    await next.click();
+    await next.click();
+    const lifestyle = page.locator('.record-lifestyle');
+    await lifestyle.getByRole('radio', { name: 'Yes', exact: true }).first().check();
+    const sticks = lifestyle.getByRole('textbox', { name: /Sticks per day/ });
+    await sticks.fill('123132132133133131');
+    await sticks.press('Tab');
+    await expect(sticks).toHaveAttribute('aria-invalid', 'true');
+    await expect(lifestyle.getByText('Enter a whole number from 1 to 200.')).toBeVisible();
+    await sticks.fill('200');
+    await expect(sticks).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(lifestyle.locator(':scope > div').nth(1)).toHaveCSS('border-left-width', '0px');
+    await expect(lifestyle.locator(':scope > div').nth(1)).toHaveCSS('border-top-width', '1px');
+    await expect(lifestyle.getByLabel('Frequency').first()).toHaveCSS('color-scheme', 'dark');
+  });
+});
+
 for (const [role, kind] of [['Student', 'initial'], ['Employee', 'initial'], ['Student', 'update']]) {
   test(`${role} ${kind}: full dental photos fit their cards and review at narrow widths`, async ({ page }) => {
-    const appPath = path.resolve(__dirname, '../../../mds-patient');
-    const stylesheet = path.join(appPath, 'src/styles/index.css');
-    const appRequire = require('node:module').createRequire(path.join(appPath, 'package.json'));
-    const config = appRequire('tailwindcss/loadConfig')(path.join(appPath, 'tailwind.config.js'));
-    const { css } = await appRequire('postcss')([
-      appRequire('postcss-import')(),
-      appRequire('tailwindcss')({ ...config, content: config.content.map(pattern => path.resolve(appPath, pattern)) }),
-    ]).process(fs.readFileSync(stylesheet, 'utf8'), { from: stylesheet });
-
     const initial = kind === 'initial';
     await page.setViewportSize({ width: 375, height: 812 });
     await mountRevision(page, role, kind);
-    await page.addStyleTag({ content: css });
+    await addPatientStyles(page);
     await page.locator('#root').evaluate((root, kind) => {
       root.classList.add('record-form-ui', kind === 'initial' ? 'initial-record-ui' : 'record-update-ui');
       document.documentElement.classList.add('dark');

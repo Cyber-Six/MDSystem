@@ -1,5 +1,5 @@
 import { axiosRequest } from '../../../../packages-core-adapter';
-import { createDentalProcedureProfile, createImmunizationProfile, createMedicationProfile, createOperationProfile, createOralApplianceProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
+import { createDentalProcedureProfile, createImmunizationProfile, createLifestyle, createMedicationProfile, createOperationProfile, createOralApplianceProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
 import { changeUpdateVisionField, getUpdateVisionFields, updateVisionGradesValid } from '../update-vision';
 
 test.each(['StudentProfile', 'EmployeeProfile'])('preserves both sets of visual acuity grades for %s', async (__typename) => {
@@ -178,6 +178,15 @@ it('does not log approved patient records or contact details', async () => {
 });
 
 jest.mock('../../../../packages-core-adapter', () => ({ axiosRequest: Object.assign(jest.fn(), { post: jest.fn() }) }));
+
+it('preserves zero smoking years through Record Update prefill and submission', async () => {
+  const form = await mapRevisionDataToFormData({
+    lifestyle: { smoker: true, numberOfCigarettesPerDay: null, yearsSmoked: 0 },
+  });
+  const request = jest.fn().mockResolvedValue({});
+  await createLifestyle(form, request);
+  expect(request.mock.lastCall[1].input).toMatchObject({ numberOfCigarettesPerDay: null, yearsSmoked: 0 });
+});
 
 it('submits cleared and existing procedure dates without discarding selections', async () => {
   const form = await mapRevisionDataToFormData({

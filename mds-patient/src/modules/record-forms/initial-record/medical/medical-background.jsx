@@ -1,3 +1,4 @@
+import LifestyleSmokingFields from '../../lifestyle-smoking-fields';
 import VisualAcuityFields from '../../visual-acuity-fields';
 import RecordDisclosure from '../../record-disclosure';
 import AllergyOptionGroup from '../../allergy-option-group';
@@ -986,9 +987,9 @@ const MedicalBackgroundForm = ({
             </svg>
           }
         >
-          <div className="space-y-6">
+          <div className="record-lifestyle divide-y divide-neutral-200 dark:divide-neutral-700">
             {/* Smoker */}
-            <div className="border-l-4 border-warning-500 pl-4">
+            <div className="py-4 first:pt-0 last:pb-0">
               <h4 className="font-semibold text-secondary-700 mb-1">Smoker</h4>
               <p className="text-xs text-secondary-500">Include sticks per day and years if applicable.</p>
               <div className="flex gap-5 mt-3">
@@ -1016,27 +1017,14 @@ const MedicalBackgroundForm = ({
                 </label>
               </div>
               <RecordDisclosure open={data.smoker === 'yes'}>
-                <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <Input
-                    label="Sticks per day"
-                    type="number"
-                    placeholder="Number of sticks"
-                    value={data.smokerSticksPerDay || ''}
-                    onChange={(e) => handleChange('smokerSticksPerDay', e.target.value)}
-                  />
-                  <Input
-                    label="Number of years"
-                    type="number"
-                    placeholder="Years"
-                    value={data.smokerYears || ''}
-                    onChange={(e) => handleChange('smokerYears', e.target.value)}
-                  />
+                <div className="mt-4">
+                  <LifestyleSmokingFields Input={Input} data={data} onChange={handleChange} showErrors={Boolean(fieldErrors.smokerSticksPerDay || fieldErrors.smokerYears)} />
                 </div>
               </RecordDisclosure>
             </div>
 
             {/* Alcohol */}
-            <div className="border-l-4 border-warning-500 pl-4">
+            <div className="py-4 first:pt-0 last:pb-0">
               <h4 className="font-semibold text-secondary-700 mb-1">Alcohol Drinker</h4>
               <p className="text-xs text-secondary-500">Select frequency if you consume alcohol.</p>
               <div className="flex gap-5 mt-3">
@@ -1076,7 +1064,7 @@ const MedicalBackgroundForm = ({
             </div>
 
             {/* Vaper */}
-            <div className="border-l-4 border-warning-500 pl-4">
+            <div className="py-4 first:pt-0 last:pb-0">
               <h4 className="font-semibold text-secondary-700 mb-1">Vaper</h4>
               <p className="text-xs text-secondary-500">Select vape type and usage frequency if applicable.</p>
               <div className="flex gap-5 mt-3">

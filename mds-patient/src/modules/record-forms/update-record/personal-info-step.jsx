@@ -1,61 +1,10 @@
 import { personalInfoLimits, CONTACT_NUMBER_INPUT_LENGTH, limitContactNumberInput } from '@mdsystem/core/validation/personal-info';
 import React from 'react';
 import { Input, Select, StepSectionHeader } from './form-elements';
-import { Briefcase, Check, GraduationCap, PhoneCall } from 'lucide-react';
-import { searchStudentProgram } from '@core/services/emr-service';
+import { Briefcase, GraduationCap, PhoneCall } from 'lucide-react';
+import ProgramSearch from '../program-search';
 
 const PersonalInfoStep = ({ formData, onChange }) => {
-  // Program search state
-  const [programInput, setProgramInput] = React.useState(formData.program || '');
-  const [programSuggestions, setProgramSuggestions] = React.useState([]);
-  const [programSearching, setProgramSearching] = React.useState(false);
-  const [programFocused, setProgramFocused] = React.useState(false);
-  const programWrapperRef = React.useRef(null);
-  const programDebounceRef = React.useRef(null);
-
-  // Sync programInput display when formData.program changes (e.g. revision prefill)
-  React.useEffect(() => {
-    setProgramInput(formData.program || '');
-  }, [formData.program]);
-
-  // Close dropdown on outside click
-  React.useEffect(() => {
-    const handler = (e) => {
-      if (programWrapperRef.current && !programWrapperRef.current.contains(e.target)) {
-        setProgramFocused(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  const handleProgramInputChange = (value) => {
-    setProgramInput(value);
-    if (formData.programId) {
-      onChange({ ...formData, program: '', programId: '' });
-    }
-    if (programDebounceRef.current) clearTimeout(programDebounceRef.current);
-    if (value.trim().length < 3) { setProgramSuggestions([]); setProgramSearching(false); return; }
-    programDebounceRef.current = setTimeout(async () => {
-      setProgramSearching(true);
-      try {
-        const results = await searchStudentProgram(value.trim());
-        setProgramSuggestions(results);
-      } catch {
-        setProgramSuggestions([]);
-      } finally {
-        setProgramSearching(false);
-      }
-    }, 300);
-  };
-
-  const selectProgram = (item) => {
-    setProgramInput(item.label);
-    setProgramFocused(false);
-    setProgramSuggestions([]);
-    onChange({ ...formData, program: item.label, programId: item.id });
-  };
-
   const handleInputChange = (field, value) => {
     onChange({ ...formData, [field]: value });
   };
@@ -89,52 +38,11 @@ const PersonalInfoStep = ({ formData, onChange }) => {
         <StepSectionHeader icon={<GraduationCap />} title="School Information" />
 
         <div className="mb-3">
-          <label className="block text-xs font-medium text-secondary-700 dark:text-neutral-300 mb-1">
-            Program <span className="text-error-500 ml-1">*</span>
-          </label>
-          <div ref={programWrapperRef} className="relative">
-            <input
-              type="text"
-              className={`w-full px-3 py-2 text-sm border rounded-lg transition-all duration-200
-                focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
-                placeholder:text-neutral-400
-                dark:bg-neutral-800 dark:border-neutral-600 dark:text-white dark:placeholder:text-neutral-500
-                ${formData.programId ? 'bg-primary-50 dark:bg-primary-500/10 border-primary-300' : 'bg-white border-neutral-300'}`}
-              placeholder="Type to search for your program..."
-              data-record-field="programId" value={programInput}
-              autoComplete="off"
-              onFocus={() => setProgramFocused(true)}
-              onChange={(e) => handleProgramInputChange(e.target.value)}
-            />
-            {formData.programId && (
-              <Check aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary-700 dark:text-primary-400" />
-            )}
-            {programFocused && programInput.trim() && (
-              <div className="absolute z-10 mt-1 w-full border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 shadow-md max-h-60 overflow-y-auto">
-                {programSearching && (
-                  <div className="px-4 py-2 text-xs text-secondary-400 dark:text-neutral-500 italic">Searching...</div>
-                )}
-                {!programSearching && programInput.trim().length > 0 && programInput.trim().length < 3 && (
-                  <div className="px-3 py-2 text-xs text-secondary-500">Type at least 3 characters to search.</div>
-                )}
-                {!programSearching && programInput.trim().length >= 3 && programSuggestions.length === 0 && (
-                  <div className="px-4 py-2 text-xs text-secondary-400 dark:text-neutral-500 italic">No programs found.</div>
-                )}
-                {programSuggestions.slice(0, 5).map(item => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="w-full text-left px-4 py-2 text-sm text-secondary-800 dark:text-neutral-200 hover:bg-primary-50 dark:hover:bg-primary-500/10 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 dark:border-neutral-700 last:border-0"
-                    onMouseDown={(e) => { e.preventDefault(); selectProgram(item); }}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <ProgramSearch program={formData.program} programId={formData.programId}
+            onChange={item => {
+              if (item || formData.programId) onChange({ ...formData, program: item?.label || '', programId: item?.id || '' });
+            }} />
         </div>
-
         <Select
           label="Student Category" data-record-field="studentCategory"
           required

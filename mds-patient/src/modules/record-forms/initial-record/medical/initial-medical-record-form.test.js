@@ -156,13 +156,18 @@ it.each([
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.setItem('patient_refreshToken', 'synthetic:device:token');
   saveRecordFormDraft('initial-' + kind, { currentStep: 2, formData: {
-    medicalBackground: { hasAllergies: 'No', hasHospitalization: 'No', hasOperation: 'Yes', operationConditions: { 8: true }, operationDates: {}, smoker: 'No', alcoholDrinker: 'No' },
+    medicalBackground: { hasAllergies: 'No', hasHospitalization: 'No', hasOperation: 'Yes', operationConditions: { 8: true }, operationDates: {}, smoker: 'yes', smokerSticksPerDay: '201', smokerYears: 0, alcoholDrinker: 'No' },
     dentalHistory: {
-      firstTimeDentist: 'No', lastDentalCleaning: 'Never', hasIntraOralAppliance: 'No',
+      firstTimeDentist: 'No', lastDentalCleaning: 'Never', hasIntraOralAppliance: 'yes',
+      intraOralAppliances: { 10: true, 11: { checked: true, arch: '' } },
       selectedDentalProcedures: { 9: true },
     },
   } });
-  fetchAllCatalogs.mockResolvedValue({ operationCatalog: [{ id: '8', name: 'Synthetic surgery' }], dentalProcedureCatalog: [{ id: '9', name: 'Synthetic dental procedure' }] });
+  fetchAllCatalogs.mockResolvedValue({
+    operationCatalog: [{ id: '8', name: 'Synthetic surgery' }],
+    dentalProcedureCatalog: [{ id: '9', name: 'Synthetic dental procedure' }],
+    oralApplianceCatalog: [{ id: '10', name: 'Dentures', archable: true }, { id: '11', name: 'Spacer', archable: false }],
+  });
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
   const readPhoto = jest.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function () {
@@ -179,6 +184,14 @@ it.each([
       await act(async () => button.click());
     };
     await next();
+    const sticks = container.querySelector('[data-record-field="smokerSticksPerDay"]');
+    expect(sticks.getAttribute('aria-invalid')).toBe('true');
+    expect(container.querySelector('[data-record-field="smokerYears"]').value).toBe('0');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(sticks, '200');
+      sticks.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await next();
     const dentalDate = container.querySelector('[aria-label="Synthetic dental procedure month and year"]');
     expect(dentalDate.value).toBe('');
     expect(dentalDate.getAttribute('aria-required')).toBeNull();
@@ -186,6 +199,12 @@ it.each([
       Object.defineProperty(input, 'files', { value: [new File(['synthetic'], 'teeth.png', { type: 'image/png' })] });
       await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
     }
+    await next();
+    const location = container.querySelector('[data-record-field="applianceArch"]');
+    expect(location.textContent).toContain('Dentures location');
+    expect(location.textContent).toContain('Choose Upper, Lower, or Both.');
+    expect(container.querySelectorAll('[data-record-field="applianceArch"]')).toHaveLength(1);
+    await act(async () => location.querySelector('input[value="Both"]').click());
     await next();
     expect(container.textContent).toContain('Synthetic surgery');
     expect(container.textContent).toContain('Synthetic dental procedure');

@@ -26,7 +26,10 @@ jest.mock('../medical-history-service', () => ({
   fetchAllMedicalCatalogs: jest.fn().mockResolvedValue({ operations: [{ id: '8', name: 'Synthetic surgery' }] }),
 }));
 jest.mock('../dental-history-service', () => ({
-  fetchAllDentalCatalogs: jest.fn().mockResolvedValue({ dentalProcedures: [{ id: '9', name: 'Synthetic dental procedure' }] }),
+  fetchAllDentalCatalogs: jest.fn().mockResolvedValue({
+    dentalProcedures: [{ id: '9', name: 'Synthetic dental procedure' }],
+    oralAppliances: [{ id: '10', name: 'Dentures', archable: true }],
+  }),
 }));
 
 describe('approved patient opening an update', () => {
@@ -113,6 +116,23 @@ describe('approved patient opening an update', () => {
     await act(async () => root.render(<RecordUpdateForm />));
     expect(container.textContent).toContain('could not check your update request status');
     expect([...container.querySelectorAll('button')].some(button => button.textContent.includes('Medical Update'))).toBe(false);
+  });
+
+  it.each([
+    ['medical', { smoker: 'yes', smokerSticksPerDay: '201' }, 'Sticks per day. Enter a whole number from 1 to 200.'],
+    ['dental', { hasOralAppliances: true, oralAppliances: [{ tagId: '10', arch: 'None' }] }, 'Dentures. Choose Upper, Lower, or Both.'],
+  ])('blocks a %s submission when a detail is invalid', async (scope, details, message) => {
+    localStorage.setItem('patient_refreshToken', 'test-user:device:token');
+    fetchUpdateRecordPrefill.mockResolvedValue({
+      profileType: 'Employee', smoker: 'no', alcoholDrinker: 'no',
+      seenByDentist: false, lastDentalCleaning: 'Never', hasOralAppliances: false,
+      upperTeethPhoto: { id: '10' }, lowerTeethPhoto: { id: '11' }, ...details,
+    });
+    saveRecordFormDraft('record-update', { currentStep: 3, recordType: scope, formData: {} });
+    await act(async () => root.render(<RecordUpdateForm skipPersonalStep />));
+    await clickButton('Submit');
+    expect(container.textContent).toContain(message);
+    expect(submitUpdateRecord).not.toHaveBeenCalled();
   });
 
   it('labels both separate revisions by scope and cancels only the confirmed dental request', async () => {
