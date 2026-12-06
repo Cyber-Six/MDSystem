@@ -46,7 +46,6 @@ jobs:
       cancel-in-progress: false
     env:
       E2E_CONFIG_PATH: /home/k1taru/srv/source/MDSystem/e2e.private.env
-      E2E_STATE_DIR: ${{ runner.temp }}/mdsystem-e2e-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Check out verified source
         uses: actions/checkout@v7
@@ -64,10 +63,14 @@ jobs:
         run: npm ci
 
       - name: Run disposable Playwright core tests
+        env:
+          E2E_STATE_DIR: ${{ runner.temp }}/mdsystem-e2e-${{ github.run_id }}-${{ github.run_attempt }}
         run: npm run test:e2e:core
 
       - name: Remove registered interrupted E2E projects
         if: always()
+        env:
+          E2E_STATE_DIR: ${{ runner.temp }}/mdsystem-e2e-${{ github.run_id }}-${{ github.run_attempt }}
         run: node scripts/e2e-cleanup.js --registered
 
       - name: Upload sanitized Playwright core report and service logs
