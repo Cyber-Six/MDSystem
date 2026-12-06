@@ -32,5 +32,7 @@ export const logoutPatientSession = async (redirectToAuth = true) => {
     if (redirectToAuth) {
       window.location.assign('/auth');
     }
+  } finally {
+    window.dispatchEvent(new Event('mds:auth-changed'));
   }
 };
