@@ -15,7 +15,6 @@ const MedicineRequestPage = () => {
   const canViewBatchDetails = detectRoleFromHostname(window.location.hostname) === 'medical';
 
   // User info
-  const [userEmail, setUserEmail] = useState('');
   const [emailPrefix, setEmailPrefix] = useState('');
   const [assignedLocation, setAssignedLocation] = useState('');
   const [allowedLocations, setAllowedLocations] = useState([]);
@@ -33,7 +32,6 @@ const MedicineRequestPage = () => {
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [successModalData, setSuccessModalData] = useState({ title: 'Success', message: '' });
 
@@ -82,7 +80,6 @@ const MedicineRequestPage = () => {
         const email = await getMyPersonalEmail();
         if (email) {
           const lowerEmail = String(email).toLowerCase().trim();
-          setUserEmail(lowerEmail);
           
           const prefix = lowerEmail.charAt(0);
           setEmailPrefix(prefix);
@@ -375,7 +372,6 @@ const MedicineRequestPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
-    setSuccessMessage('');
     
     // Validate form
     if (!formData.purpose.trim()) {
@@ -720,11 +716,13 @@ const MedicineRequestPage = () => {
         </div>
       </header>
 
-      <RequestGuidelines />
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3 lg:items-start">
+        <div className="lg:col-start-3 lg:row-start-1">
+          <RequestGuidelines />
+        </div>
 
-      <div>
         {/* Request Form */}
-        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6 lg:col-span-2 lg:col-start-1 lg:row-start-1">
           <div className="mb-4 flex items-center gap-3 sm:mb-5">
             <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-600 text-white shadow-sm">
               <Pill className="h-5 w-5" />
@@ -943,7 +941,6 @@ const MedicineRequestPage = () => {
             </div>
           </form>
         </section>
-
       </div>
 
       {/* Request History */}
