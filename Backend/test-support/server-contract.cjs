@@ -34,6 +34,8 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       cors = jest.fn(options => ({ cors: options }));
       redis = { initRedis: jest.fn().mockResolvedValue() };
       sockets = { initSocket: jest.fn().mockResolvedValue(), getIO: jest.fn(() => io) };
+      const stopStagingCleanup = jest.fn();
+      const stopDocumentReconciliation = jest.fn();
       jwtGuard = jest.fn((_req, _res, next) => next());
       jest.doMock('express', () => express);
       jest.doMock('cors', () => cors);
@@ -43,6 +45,12 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       jest.doMock(path.join(root, 'config/db.js'), () => ({}));
       jest.doMock(path.join(root, 'config/redis.js'), () => redis);
       jest.doMock(path.join(root, 'config/sockets/index.js'), () => sockets);
+      jest.doMock(path.join(root, 'services/staging-cleanup.js'), () => ({
+        startStagingCleanup: jest.fn(() => stopStagingCleanup),
+      }));
+      jest.doMock(path.join(root, 'services/document-storage.js'), () => ({
+        startDocumentReconciliation: jest.fn(() => stopDocumentReconciliation),
+      }));
       jest.doMock(path.join(root, 'utils/logger.js'), () => loggerMock());
       jest.doMock(path.join(root, 'config/middleware/chatbotProxy.js'), () => ({ chatbotProxy: 'chatbot' }));
       jest.doMock(path.join(root, 'config/middleware/jwtProtect.js'), () => ({ jwtProtect: jest.fn(() => jwtGuard) }));

@@ -18,9 +18,15 @@ async function listActiveUpdateTickets(userId, executor = db, isValidated) {
     `SELECT id, "patientId", status, scope, notes, "dentalRecordId", "vitalSignsId", created_at
      FROM "patientUpdateLog"
      WHERE "patientId" = $1 AND status::text = ANY($2::text[])
-       AND (status <> 'InProgress' OR created_at >= $3 OR NOT $4::boolean)
+       AND (status <> 'InProgress' OR created_at >= $3 OR NOT COALESCE(
+         $4::boolean,
+         EXISTS (
+           SELECT 1 FROM "UserCredentials"
+           WHERE id = $1 AND credentials_status IS DISTINCT FROM 'Unverified'
+         )
+       ))
      ORDER BY created_at DESC, id DESC`,
-    [userId, ACTIVE_UPDATE_STATUSES, cutoff, isValidated ?? await db.isUserValidated(userId)],
+    [userId, ACTIVE_UPDATE_STATUSES, cutoff, isValidated ?? null],
   );
   return result.rows;
 }

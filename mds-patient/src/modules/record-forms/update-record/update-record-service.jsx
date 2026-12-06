@@ -128,12 +128,12 @@ async function sendGraphQLRequest(query, variables = {}, { strict = false } = {}
 export async function getUpdateTicketStatus({ strict = false, ticketId, all = false } = {}) {
   const fields = 'id status scope notes created_at';
   const selection = all
-    ? `getActiveUpdateTickets { ${fields} } getUpdateTicket { ${fields} }`
+    ? `getActiveUpdateTickets { ${fields} }`
     : `getUpdateTicket${ticketId == null ? '' : '(ticketId: $ticketId)'} { ${fields} }`;
   const query = `query GetUpdateTicketStatus${ticketId == null ? '' : '($ticketId: ID!)'} { ${selection} }`;
   try {
     const response = await sendGraphQLRequest(query, ticketId == null ? {} : { ticketId }, { strict });
-    if (all) return response.getActiveUpdateTickets ?? (response.getUpdateTicket ? [response.getUpdateTicket] : []);
+    if (all) return response.getActiveUpdateTickets ?? [];
     return response.getUpdateTicket ?? null;
   } catch (error) {
     if (strict) throw error;

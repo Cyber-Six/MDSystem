@@ -8,6 +8,19 @@ const Query = require('./query.js');
 
 beforeEach(() => jest.clearAllMocks());
 
+test('lists active update tickets and checks credential status in the same query', async () => {
+  const tickets = [{ id: 5, patientId: 7, status: 'Pending', scope: 'Medical' }];
+  db.query.mockResolvedValueOnce({ rows: tickets });
+
+  await expect(Query.listActiveUpdateTickets(7)).resolves.toEqual(tickets);
+
+  const [sql, params] = db.query.mock.calls[0];
+  expect(sql).toContain('FROM "UserCredentials"');
+  expect(sql).toContain('credentials_status IS DISTINCT FROM \'Unverified\'');
+  expect(params).toEqual([7, ['InProgress', 'Pending', 'Revision', 'RevisionSubmitted'], expect.any(Date), null]);
+  expect(db.isUserValidated).not.toHaveBeenCalled();
+});
+
 test('gets the most recent update ticket and adds patient ID', async () => {
   db.query.mockResolvedValueOnce({ rows: [{ id: 4, status: 'Pending', scope: 'Both' }] });
   await expect(Query._getUserUpdateTicket(null, { userId: 7 }, { user: { id: 7 }, res: {} })).resolves.toMatchObject({ id: 4, patientId: 7 });

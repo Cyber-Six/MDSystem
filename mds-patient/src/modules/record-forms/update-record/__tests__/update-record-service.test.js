@@ -135,6 +135,17 @@ it('fails closed when the active ticket status read has GraphQL errors', async (
   await expect(getUpdateTicketStatus({ strict: true })).rejects.toThrow('Stored records could not be loaded');
 });
 
+it('checks all active update tickets with one status query', async () => {
+  axiosRequest.mockClear().mockResolvedValue({ data: { data: { getActiveUpdateTickets: [{ id: '42', status: 'Pending', scope: 'Medical' }] } } });
+
+  await expect(getUpdateTicketStatus({ strict: true, all: true })).resolves.toEqual([
+    { id: '42', status: 'Pending', scope: 'Medical' },
+  ]);
+  const query = axiosRequest.mock.calls[0][0].data.query;
+  expect(query).toContain('getActiveUpdateTickets');
+  expect(query).not.toContain('getUpdateTicket');
+});
+
 it.each(['medical', 'dental', 'both'])('loads approved records for %s updates', async scope => {
   axiosRequest.mockReset().mockResolvedValue({ data: { data: {
     emrProfile: { __typename: 'StudentProfile', programId: '4', program: 'Synthetic program', year: 'Junior' },
