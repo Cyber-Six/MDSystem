@@ -116,18 +116,18 @@ it.each([
 });
 
 it.each([
-  ['student', InitialMedicalRecordForm, 'hospitalization'],
-  ['employee', InitialEmployeeRecordForm, 'hospitalization'],
+  ['student', InitialMedicalRecordForm, 'operation'],
+  ['employee', InitialEmployeeRecordForm, 'operation'],
   ['student', InitialMedicalRecordForm, 'allergy'],
   ['employee', InitialEmployeeRecordForm, 'allergy'],
-])('opens and focuses the missing %s form %s detail', async (kind, Form, missing) => {
+])('opens and focuses the missing %s form detail', async (kind, Form, missing) => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.setItem('patient_refreshToken', 'synthetic:device:token');
   const medicalBackground = missing === 'allergy'
     ? { hasAllergies: 'Yes', allergies: { 7: { checked: true, severity: '', status: 'Active' } }, hasHospitalization: 'No', hasOperation: 'No' }
-    : { hasAllergies: 'No', hasHospitalization: 'Yes', hospitalizationConditions: { 8: true }, hospitalizationDates: {}, hasOperation: 'No' };
+    : { hasAllergies: 'No', hasHospitalization: 'No', hasOperation: 'Yes', operationConditions: { 8: true }, operationDates: {} };
   saveRecordFormDraft('initial-' + kind, { currentStep: 2, formData: { medicalBackground } });
-  fetchAllCatalogs.mockResolvedValue({ allergenCatalog: [{ id: '7', allergen: 'Synthetic allergen', type: 'Food' }], hospitalizationCatalog: [{ id: '8', name: 'Synthetic hospitalization' }] });
+  fetchAllCatalogs.mockResolvedValue({ allergenCatalog: [{ id: '7', allergen: 'Synthetic allergen', type: 'Food' }], operationCatalog: [{ id: '8', name: 'Synthetic surgery' }] });
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
   const frames = [];
@@ -137,7 +137,7 @@ it.each([
     const next = [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Next');
     await act(async () => next.click());
     for (let i = 0; i < 10 && frames.length; i++) await act(async () => frames.shift()());
-    const field = container.querySelector(missing === 'allergy' ? '[data-invalid-allergy-severity="true"]' : '[data-missing-record-detail="hospitalization"]');
+    const field = container.querySelector(missing === 'allergy' ? '[data-invalid-allergy-severity="true"]' : '[data-missing-record-detail="operation"]');
     expect(container.querySelector('.record-form-ui').classList.contains('validation-attempted')).toBe(true);
     expect(field.closest('[inert]')).toBeNull();
     expect(document.activeElement).toBe(field);
