@@ -1,4 +1,7 @@
 const { endpointContract } = require('../../test-support/graphql-endpoint.cjs');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { buildSchema, graphql } = require('graphql');
 
 endpointContract(__dirname, {
   "resolvers": {
@@ -24,4 +27,26 @@ endpointContract(__dirname, {
       "nullUser": true
     }
   ]
+});
+
+test('the EMR schema accepts and returns hospitalization reasons without an admission date', async () => {
+  const schema = buildSchema(readFileSync(join(__dirname, 'schema.graphql'), 'utf8'));
+  const result = await graphql({
+    schema,
+    source: `mutation {
+      createHospitalizationProfile(input: { hospitalizations: [
+        { conditionId: "1" }, { conditionId: "2", admissionDate: null, dischargeDate: "2025-02-08" }
+      ] }) {
+        hospitalizations { conditionId admissionDate dischargeDate }
+      }
+    }`,
+    rootValue: {
+      createHospitalizationProfile: ({ input }) => ({ hospitalizations: input.hospitalizations }),
+    },
+  });
+  expect(result.errors).toBeUndefined();
+  expect(result.data.createHospitalizationProfile.hospitalizations).toEqual([
+    { conditionId: '1', admissionDate: null, dischargeDate: null },
+    { conditionId: '2', admissionDate: null, dischargeDate: '2025-02-08' },
+  ]);
 });

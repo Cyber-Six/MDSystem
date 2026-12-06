@@ -227,7 +227,7 @@ export const createAxiosRequestHandler = ({
 
       // Handle other HTTP errors
       if (error.response) {
-        if (onShowBanner && bannerConfig.shouldShowBanner(error.response.status)) {
+        if (onShowBanner && bannerConfig.shouldShowBanner(error.response.status, error.response.data?.error)) {
           const { error: errorCode, message } = bannerConfig.extractBannerData(error.response);
           onShowBanner({
             type: bannerConfig.getBannerType(error.response.status),

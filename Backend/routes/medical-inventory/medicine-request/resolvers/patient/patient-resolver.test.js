@@ -1,5 +1,5 @@
 jest.mock('../wrapper/wrapper.js', () => ({ Query: { _getAvailableMedicine: jest.fn(), _getMedicineStatus: jest.fn(), _getMedicineRequestById: jest.fn(), _getMedicineRequests: jest.fn() }, Mutation: { _createMedicineRequest: jest.fn(), _setStatusMedicineRequest: jest.fn() } }));
-jest.mock('../wrapper/helper.js', () => ({ hasActiveRequest: jest.fn(), validateBatchesWithQuantity: jest.fn() }));
+jest.mock('../wrapper/helper.js', () => ({ validateBatchesWithQuantity: jest.fn() }));
 jest.mock('../../../../../config/sockets', () => ({ emitToRoom: jest.fn() }));
 jest.mock('../../../../../config/query.js', () => ({ getUserBranch: jest.fn(), query: jest.fn() }));
 jest.mock('../../../../../utils/logger.js', () => ({ info: jest.fn(), error: jest.fn() }));
@@ -14,7 +14,7 @@ const ctx = (user = { id: 6 }) => ({ user, res: { status: jest.fn().mockReturnTh
 let consoleSpies;
 beforeAll(() => { consoleSpies = ['log', 'warn', 'error'].map(level => jest.spyOn(console, level).mockImplementation(() => {})); });
 afterAll(() => consoleSpies.forEach(spy => spy.mockRestore()));
-beforeEach(() => { jest.clearAllMocks(); helper.hasActiveRequest.mockResolvedValue(false); helper.validateBatchesWithQuantity.mockResolvedValue(); db.getUserBranch.mockResolvedValue('Manila'); });
+beforeEach(() => { jest.clearAllMocks(); helper.validateBatchesWithQuantity.mockResolvedValue(); db.getUserBranch.mockResolvedValue('Manila'); });
 
 test('patient queries delegate permitted reads and reject cross-patient or staff-only access', async () => {
   const context = ctx();
@@ -48,10 +48,8 @@ test('every patient-only operation rejects unauthenticated callers', async () =>
   await expect(Mutation.setStatusMedicineRequest(null, {}, context)).rejects.toThrow('Unauthorized');
 });
 
-test('creation rejects active requests and invalid or absent item quantities', async () => {
+test('creation rejects invalid or absent item quantities', async () => {
   const context = ctx();
-  helper.hasActiveRequest.mockResolvedValueOnce(true);
-  await expect(Mutation.createMedicineRequest(null, { input: { items: [] } }, context)).rejects.toThrow('already have a pending medicine request');
   for (const items of [undefined, [], [null], [{ batchId: 'x', quantity: 1 }], [{ batchId: 2, quantity: 0 }], [{ batchId: 2, quantity: 1.5 }]]) {
     await expect(Mutation.createMedicineRequest(null, { input: { items, location: 'Manila' } }, context)).rejects.toThrow(items?.length ? 'valid batchId and positive quantity' : 'At least one medicine item');
   }
@@ -60,13 +58,13 @@ test('creation rejects active requests and invalid or absent item quantities', a
 
 test('creation merges duplicate batches and notifies only the clinic where the request was filed', async () => {
   const context = ctx();
-  const request = { id: 21, location: 'Casal' };
+  const request = { id: 21, location: 'Casal', replacedRequests: [{ id: 10, location: 'Arlegui' }] };
   Wrapper.Mutation._createMedicineRequest.mockResolvedValue(request);
   const input = { location: 'Casal', items: [{ batchId: 2, quantity: 1 }, { batchId: 2, quantity: 3 }, { medicineId: 4, quantity: 2 }] };
   expect(await Mutation.createMedicineRequest(null, { input }, context)).toEqual(request);
   expect(helper.validateBatchesWithQuantity).toHaveBeenCalledWith([{ batchId: 2, quantity: 4 }, { batchId: 4, quantity: 2 }], 'Casal', context.res);
-  expect(Wrapper.Mutation._createMedicineRequest.mock.calls[0][1]).toEqual({ patientId: 6, input });
-  expect(sockets.emitToRoom.mock.calls).toEqual([['branch:Casal:inventory', 'medicine:request:new', { requestId: 21, location: 'Casal' }]]);
+  expect(Wrapper.Mutation._createMedicineRequest.mock.calls[0][1]).toEqual({ patientId: 6, input: { ...input, items: [{ batchId: 2, quantity: 4 }, { batchId: 4, quantity: 2 }] } });
+  expect(sockets.emitToRoom.mock.calls).toEqual([['branch:Arlegui:inventory', 'medicine:request:status-changed', { requestId: 10, status: 'Cancelled' }], ['branch:Casal:inventory', 'medicine:request:new', { requestId: 21, location: 'Casal' }]]);
 });
 
 test('notification failure does not undo a created request', async () => {

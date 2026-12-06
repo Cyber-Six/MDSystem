@@ -34,6 +34,17 @@ describe('authenticated HTTP requests', () => {
     expect(tokenService.refreshAccessToken).not.toHaveBeenCalled();
   });
 
+  test('returns invalid verification codes to the form without a duplicate banner', async () => {
+    const tokenService = { TokenStorage: { getAccessToken: async () => null } };
+    const onShowBanner = jest.fn();
+    const client = createAxiosRequestHandler({ getApiBaseUrl: () => '', getDevSubdomain: () => '', tokenService, bannerConfig, onShowBanner, requestLoggerForceEnabled: false });
+    const error = new AxiosError('Invalid code', 'ERR_BAD_REQUEST', {}, {}, {
+      status: 400, data: { error: 'INVALID_OTP', attempts: 1, attemptLimit: 100 },
+    });
+    await expect(client.post('/auth/email/2fa/verify', {}, { adapter: () => Promise.reject(error) })).rejects.toBe(error);
+    expect(onShowBanner).not.toHaveBeenCalled();
+  });
+
   test('successful responses notify only when configured and network failures get a safe message', async () => {
     const tokenService = { TokenStorage: { getAccessToken: async () => null } };
     const onShowBanner = jest.fn();

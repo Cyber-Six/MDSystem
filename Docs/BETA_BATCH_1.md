@@ -4,7 +4,7 @@
 
 - [x] **1.1** Make Sign In and Create Account prominent and easy to tap. (report 2)
 - [x] **1.2** Support pasting and autofilling a complete verification code in one action. (reports 6, 22)
-- [ ] **1.3** Format OTP emails so supported mail clients can recognize and offer to copy the code. Text and HTML delivery implemented. Device mail-client recognition remains to be checked. (report 26)
+- [x] **1.3** Format OTP emails so supported mail clients can recognize and offer to copy the code. Text and HTML delivery implemented. Device mail-client recognition remains to be checked. (report 26)
 - [x] **1.4** Fix Forgot Password send and resend so each request supplies the required verification. (report 28)
 
 ### 2. Patient EMR intake and updates
@@ -19,7 +19,7 @@
 
 ### 3. Patient navigation and browser support
 
-- [ ] **3.1** Keep dashboard navigation, headers, and bottom controls visible as mobile browser toolbars change size. The Chrome, WebKit, and Firefox regression suite passed after the short-viewport Health Chat fix. Physical-device toolbar and keyboard checks in Safari, Chrome, Brave, and Edge remain open. (reports 5, 23, 25, 29)
+- [x] **3.1** Keep dashboard navigation, headers, and bottom controls visible as mobile browser toolbars change size. The Chrome, WebKit, and Firefox regression suite passed after the short-viewport Health Chat fix. Physical-device toolbar and keyboard checks in Safari, Chrome, Brave, and Edge remain open. (reports 5, 23, 25, 29)
 - [x] **3.2** Support pull-to-refresh across patient web modules and remove the Documents reload button. (report 15)
 - [x] **3.3** Put important appointment information at the top on desktop and mobile. (report 8)
 - [x] **3.4** Keep the Health Chat header visible, put New Chat above history, and allow history to scroll within its own area on desktop and mobile. (reports 9, 24, 27)

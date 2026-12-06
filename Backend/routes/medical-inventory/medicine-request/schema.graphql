@@ -74,6 +74,7 @@ input MedicineRequestItemInput {
 
 
 input CreateMedicineRequestInput {
+  replacePendingRequestIds: [ID!]
   purpose: String!
   location: LocationDesignation!
   notes: String

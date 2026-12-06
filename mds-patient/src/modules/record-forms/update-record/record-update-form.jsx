@@ -89,8 +89,7 @@ const RecordUpdateForm = ({
   const [cancelledScope, setCancelledScope] = useState(null);
 
   // Success modal tracking
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [successMessage, setSuccessMessage] = useState('');
+  const [submittedRecordType, setSubmittedRecordType] = useState(null);
 
   // Submission error tracking
   const [dbErrors, setDbErrors] = useState([]);
@@ -103,7 +102,7 @@ const RecordUpdateForm = ({
 
   useEffect(() => {
     if (sessionChanged || !isCurrentPatientSession()) return;
-    if (!Object.keys(recordDraft).length && !recordType) return;
+    if (submittedRecordType || (!Object.keys(recordDraft).length && !recordType)) return;
     const dentalPhotos = {
       upperTeethPhoto: recordDraft.upperTeethPhoto,
       lowerTeethPhoto: recordDraft.lowerTeethPhoto,
@@ -120,7 +119,7 @@ const RecordUpdateForm = ({
       recordType: forceRecordType || recordType,
       requiresPhotoReupload: photoReminder,
     });
-  }, [draftFlow, forceRecordType, recordDraft, recordType, currentStep, needsPhotoReupload, sessionChanged, isCurrentPatientSession]);
+  }, [draftFlow, forceRecordType, recordDraft, recordType, currentStep, needsPhotoReupload, sessionChanged, isCurrentPatientSession, submittedRecordType]);
 
   useEffect(() => {
     if (recordDraft.upperTeethPhoto && recordDraft.lowerTeethPhoto) setNeedsPhotoReupload(false);
@@ -662,51 +661,42 @@ const RecordUpdateForm = ({
     if (isSubmitting || sessionChanged || !isCurrentPatientSession()) return;
     setIsSubmitting(true);
     const resolvedRecordType = effectiveRecordType || 'both';
-
+    let results;
     try {
-
-      // Submit all records (this creates ticket FIRST, then personal info, then medical/dental)
-
-      const results = await submitUpdateRecord(formData, resolvedRecordType, {
+      results = await submitUpdateRecord(formData, resolvedRecordType, {
         skipPersonalUpdate: Boolean(skipPersonalSubmit || skipPersonalStep),
         revisionTicketId: revisionStatus?.status === 'Revision' ? revisionStatus.id : null,
       });
-
-      if (!isCurrentPatientSession()) return;
-      clearRecordFormDraft(draftFlow);
-
-      // A status request started before submission may still contain the old ticket state.
-      statusRequestRef.current += 1;
-      const submittedTicket = {
-        id: results.ticketId,
-        status: results.finalStatus || 'Pending',
-        scope: updateScopes[resolvedRecordType],
-      };
-      setActiveTickets(tickets => [
-        submittedTicket,
-        ...tickets.filter(ticket => String(ticket.id) !== String(submittedTicket.id)),
-      ]);
-      setTicketStatusLoading(false);
-      setTicketStatusError(false);
-
-      // Show success modal!
-      const recordTypeLabel = resolvedRecordType === 'both' ? 'Medical and Dental' : resolvedRecordType === 'medical' ? 'Medical' : 'Dental';
-      setSuccessMessage(recordTypeLabel);
-      setShowSuccessModal(true);
-
     } catch (error) {
-
-      const parsedErrors = parseSubmissionError(error);
-      setDbErrors(parsedErrors);
-      setShowDbErrorModal(true);
+      if (isCurrentPatientSession()) {
+        setDbErrors(parseSubmissionError(error));
+        setShowDbErrorModal(true);
+      }
+      return;
     } finally {
       setIsSubmitting(false);
     }
+
+    if (!isCurrentPatientSession()) return;
+    clearRecordFormDraft(draftFlow);
+    const submittedTicket = {
+      id: results.ticketId,
+      status: results.finalStatus || 'Pending',
+      scope: updateScopes[resolvedRecordType],
+    };
+    // Ignore a status refresh that started before the server confirmed this submission.
+    statusRequestRef.current += 1;
+    setTicketStatusLoading(false);
+    setTicketStatusError(false);
+    setActiveTickets(tickets => [
+      submittedTicket,
+      ...tickets.filter(ticket => String(ticket.id) !== String(submittedTicket.id)),
+    ]);
+    setSubmittedRecordType(resolvedRecordType);
   };
 
   const handleSuccessModalClose = () => {
-    const submittedRecordType = effectiveRecordType || recordType || null;
-    setShowSuccessModal(false);
+    setSubmittedRecordType(null);
     clearRecordFormDraft(draftFlow);
     setRecordDraft({});
     setCurrentStep(0);
@@ -889,7 +879,7 @@ const RecordUpdateForm = ({
         </div>
       </Modal>
       {/* Success Modal */}
-      {showSuccessModal && (
+      {submittedRecordType && !sessionChanged && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
           <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-2xl max-w-2xl w-full p-8">
             {/* Icon */}
@@ -908,7 +898,7 @@ const RecordUpdateForm = ({
 
             {/* Message */}
             <p className="text-lg text-secondary-600 dark:text-neutral-400 text-center mb-8">
-              Your {successMessage} record has been submitted for review.
+              Your {submittedRecordType === 'both' ? 'Medical and Dental' : updateScopes[submittedRecordType]} record has been submitted for review.
             </p>
 
             {/* Info Box */}

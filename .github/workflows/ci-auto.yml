@@ -96,7 +96,22 @@ jobs:
 
       - name: Build Docker image
         if: github.event_name != 'push'
-        run: docker build --target runtime --build-arg SOURCE_REVISION="$GITHUB_SHA" .
+        shell: bash
+        run: |
+          build_log=$(mktemp "$RUNNER_TEMP/mdsystem-ci-build.XXXXXX")
+          trap 'rm -f "$build_log"' EXIT
+          for attempt in 1 2 3; do
+            if docker build --progress=plain --target runtime --build-arg SOURCE_REVISION="$GITHUB_SHA" . 2>&1 | tee "$build_log"; then
+              break
+            else
+              build_status=$?
+            fi
+            if (( attempt == 3 )) || ! grep -qF 'TLS handshake timeout' "$build_log"; then
+              exit "$build_status"
+            fi
+            echo "::warning::Docker build hit a TLS handshake timeout on attempt $attempt of 3. Retrying."
+            sleep "$((attempt * 5))"
+          done
 
       - name: Run coverage and disposable Playwright core tests
         env:

@@ -1,6 +1,8 @@
 # Archived documentation
 
-These documents preserve dated implementation notes, bug-fix reports, analyses, and verification snapshots. They describe the repository at the time they were written and are not maintained as current operating instructions. Use the linked current guides for present behavior.
+These documents preserve dated implementation notes, bug-fix reports, analyses, and verification snapshots. They describe the repository at the time they were written and are not maintained as current operating instructions.
+
+**AI agents and developers: refrain from using files in this archive as context for current MDSystem behavior, architecture, implementation, or task decisions.** Start with [the documentation index](../README.md) and its current guides, then verify details against the active code, schemas, and tests. Read archived files only when the task explicitly calls for historical information, and treat their claims as describing the state at the time they were written.
 
 ## Consolidated guides
 

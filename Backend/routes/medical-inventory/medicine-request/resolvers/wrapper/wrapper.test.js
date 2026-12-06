@@ -8,7 +8,7 @@ const logger = require('../../../../../utils/logger.js');
 const { Query, Mutation } = require('./wrapper.js');
 const ctx = (user = { id: 6 }) => ({ user, res: { status: jest.fn().mockReturnThis() } });
 const makeClient = responses => ({ query: jest.fn(async sql => {
-  const key = /^\s*(SELECT|INSERT|UPDATE)/.exec(sql)?.[1];
+  const key = /^\s*(SELECT|INSERT|UPDATE|WITH)/.exec(sql)?.[1];
   return key ? responses.shift() : { rows: [], rowCount: 1 };
 }), release: jest.fn() });
 beforeEach(() => { jest.clearAllMocks(); db.getUserBranch.mockResolvedValue('Manila'); validator.ValidateBranchbyUserBranch.mockReturnValue(true); });
@@ -71,17 +71,39 @@ test('creation validates caller, items, and patient branch before connecting', a
   expect(db.connect).not.toHaveBeenCalled();
 });
 
-test('creation commits the request and line items, then fetches their medicine names', async () => {
-  const client = makeClient([{ rows: [{ id: 10 }] }, { rows: [{ id: 1 }] }]); db.connect.mockResolvedValueOnce(client);
-  db.query.mockResolvedValueOnce({ rows: [{ itemName: 'Medicine A' }] });
+test('creation returns named medicine items inside the transaction', async () => {
+  const client = makeClient([{ rows: [{ id: 6 }] }, { rows: [] }, { rows: [{ id: 10 }] }, { rows: [] }, { rows: [{ itemName: 'Medicine A' }] }]); db.connect.mockResolvedValueOnce(client);
   const input = { location: 'Manila', purpose: 'Care', items: [{ batchId: 2, quantity: 1 }, { medicineId: 3, quantity: 2 }] };
-  expect(await Mutation._createMedicineRequest(null, { patientId: 6, input }, ctx())).toEqual({ id: 10, items: [{ itemName: 'Medicine A' }] });
-  expect(client.query.mock.calls[1][1]).toEqual([6, 'Manila', 'Care', null]);
-  expect(client.query.mock.calls[2][1]).toEqual([10, 2, 1, 3, 2]);
+  expect(await Mutation._createMedicineRequest(null, { patientId: 6, input }, ctx())).toEqual({ id: 10, items: [{ itemName: 'Medicine A' }], replacedRequests: [] });
+  expect(client.query.mock.calls[3][1]).toEqual([6, 'Manila', 'Care', null]);
+  expect(client.query.mock.calls[4][1]).toEqual([10, 2, 1, 3, 2]);
   expect(client.query).toHaveBeenLastCalledWith('COMMIT'); expect(client.release).toHaveBeenCalled();
   const failed = makeClient([]); failed.query.mockRejectedValueOnce(Error('db failed')); db.connect.mockResolvedValueOnce(failed);
   await expect(Mutation._createMedicineRequest(null, { patientId: 6, input }, ctx())).rejects.toThrow('Database error');
   expect(failed.query).toHaveBeenCalledWith('ROLLBACK'); expect(failed.release).toHaveBeenCalled();
+});
+
+test.each([
+  [[], 'already have a pending'],
+  [['19'], 'pending requests have changed'],
+])('a stale or unconfirmed replacement %j leaves pending requests intact', async (ids, expected) => {
+  const client = makeClient([{ rows: [{ id: 6 }] }, { rows: [{ id: 12, location: 'Casal' }] }]);
+  db.connect.mockResolvedValueOnce(client);
+  const input = { location: 'Casal', items: [{ medicineId: 4, quantity: 1 }], replacePendingRequestIds: ids };
+  await expect(Mutation._createMedicineRequest(null, { patientId: 6, input }, ctx())).rejects.toThrow(expected);
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(db.setSystemAuditLog).not.toHaveBeenCalled();
+});
+
+test('a failed replacement rolls back the cancellation and audit with the new request', async () => {
+  const previous = { id: 5, location: 'Casal' };
+  const client = makeClient([{ rows: [] }, { rows: [previous] }, { rows: [] }]);
+  db.connect.mockResolvedValueOnce(client);
+  const input = { location: 'Casal', items: [{ medicineId: 4, quantity: 1 }], replacePendingRequestIds: ['5'] };
+  await expect(Mutation._createMedicineRequest(null, { patientId: 6, input }, ctx())).rejects.toThrow('Database error');
+  expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({ client, targetId: 6 }));
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining("SET status = 'Cancelled'"), [5]);
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
 });
 
 test('status transitions validate caller and allowed target statuses', async () => {
@@ -96,15 +118,13 @@ test('status transitions validate caller and allowed target statuses', async () 
 });
 
 test('status changes handle approval and patient cancellation with transaction cleanup', async () => {
-  const approved = makeClient([{ rows: [{ status: 'Pending' }] }, { rows: [{ id: 4, status: 'Approved' }] }]); db.connect.mockResolvedValueOnce(approved);
-  db.query.mockResolvedValueOnce({ rows: [{ itemName: 'A' }] });
+  const approved = makeClient([{ rows: [{ status: 'Pending' }] }, { rows: [{ id: 4, status: 'Approved' }] }, { rows: [{ itemName: 'A' }] }]); db.connect.mockResolvedValueOnce(approved);
   expect(await Mutation._setStatusMedicineRequest(null, { requestId: 4, patientId: 6, allowedLocations: ['Casal'], status: 'Approved', approvedBy: 5, notes: 'ready' }, ctx())).toEqual({ id: 4, status: 'Approved', items: [{ itemName: 'A' }] });
   expect(approved.query.mock.calls[1][0]).toContain('location::text = ANY($3::text[])');
   expect(approved.query.mock.calls[1][1]).toEqual([4, 6, ['Casal']]);
   expect(approved.query.mock.calls[2][1]).toEqual(['Approved', 5, 'ready', 4]);
   expect(approved.query).toHaveBeenCalledWith('COMMIT'); expect(approved.release).toHaveBeenCalled();
-  const cancelled = makeClient([{ rows: [{ status: 'Approved' }] }, { rows: [{ id: 4, status: 'Cancelled' }] }]); db.connect.mockResolvedValueOnce(cancelled);
-  db.query.mockResolvedValueOnce({ rows: [] });
+  const cancelled = makeClient([{ rows: [{ status: 'Approved' }] }, { rows: [{ id: 4, status: 'Cancelled' }] }, { rows: [] }]); db.connect.mockResolvedValueOnce(cancelled);
   expect(await Mutation._setStatusMedicineRequest(null, { requestId: 4, patientId: 6, status: 'Cancelled', approvedBy: null, notes: null }, ctx())).toMatchObject({ status: 'Cancelled' });
   expect(cancelled.query.mock.calls[2][1]).toEqual(['Cancelled', null, 4]);
   const failed = makeClient([{ rows: [{ status: 'Pending' }] }]); failed.query.mockRejectedValueOnce(Error('database down')); db.connect.mockResolvedValueOnce(failed);

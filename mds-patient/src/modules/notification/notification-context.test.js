@@ -22,6 +22,7 @@ test('renders allowed notices and refreshes subscribers without sharing history 
   const root = createRoot(rootElement);
   const listeners = new Map();
   const noticeConsumer = jest.fn();
+  const dispenseConsumer = jest.fn();
   createSocketService.mockImplementation(() => ({
     connect: async () => {},
     disconnect: () => listeners.clear(),
@@ -33,6 +34,8 @@ test('renders allowed notices and refreshes subscribers without sharing history 
     const { notifications, subscribe } = usePatientNotifications();
     React.useEffect(() => subscribe('document:archived', noticeConsumer), [subscribe]);
     React.useEffect(() => subscribe('record:statusInvalidated', noticeConsumer), [subscribe]);
+    React.useEffect(() => subscribe('medicine:request:dispensed', dispenseConsumer), [subscribe]);
+    React.useEffect(() => subscribe('medicine:prescription:issued', dispenseConsumer), [subscribe]);
     return notifications.map(notice => notice.title).join(', ');
   }
 
@@ -56,6 +59,17 @@ test('renders allowed notices and refreshes subscribers without sharing history 
     expect(noticeConsumer).toHaveBeenCalledWith({});
     expect(rootElement.textContent).toBe('Medicine Request Cancelled');
 
+    act(() => listeners.get('medicine:request:dispensed')({ requestId: 5 }));
+    expect(dispenseConsumer).toHaveBeenCalledWith({ requestId: 5 });
+    expect(rootElement.textContent).toBe('Medicine Request Cancelled');
+
+    act(() => listeners.get('medicine:prescription:issued')({ transactionId: 12 }));
+    expect(dispenseConsumer).toHaveBeenCalledWith({ transactionId: 12 });
+    expect(rootElement.textContent).toBe('Medicine Request Cancelled');
+
+    act(() => listeners.get('medicine:prescription:issued')({ transactionId: 13, isNewPrescription: true }));
+    expect(rootElement.textContent).toBe('Prescription Ready, Medicine Request Cancelled');
+
     await act(async () => {
       localStorage.removeItem('patient_refreshToken');
       window.dispatchEvent(new Event('mds:auth-changed'));
@@ -64,7 +78,7 @@ test('renders allowed notices and refreshes subscribers without sharing history 
     await act(async () => signIn('synthetic-second'));
     expect(rootElement.textContent).toBe('');
     await act(async () => signIn('synthetic-first'));
-    expect(rootElement.textContent).toBe('Medicine Request Cancelled');
+    expect(rootElement.textContent).toBe('Prescription Ready, Medicine Request Cancelled');
   } finally {
     act(() => root.unmount());
     sessionStorage.clear();

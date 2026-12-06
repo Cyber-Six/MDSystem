@@ -40,6 +40,8 @@ chmod 600 .deploy/config/github-token .deploy/config/actors
 
 The token file contains only the raw GitHub token. The actors file contains one approved GitHub login per line, for example `K1taru` if that is the login shown as the actor on the successful release run.
 
+With those files configured, adoption reports verified releases as manual deployments to `production-raspy`. Raspy checks the running image digest against the approved hosted release manifest and checks that both portals, PostgreSQL, and Redis are healthy before posting success. The next poll retries a queued report if GitHub is unavailable. Adoption can still record a local baseline when no matching release manifest is available.
+
 ## Verify and enable
 
 1. Confirm the hosted run passed for the exact `development` SHA and published its manifest and ARM64 image. Run `python3 .deploy/tools/mdsystem-pull.py --dry-run` and look for `Verified candidate`. If it says `Already running healthy`, the Pi is already on that SHA. A candidate must differ from the adopted baseline to exercise the artifact and image checks.
@@ -64,5 +66,13 @@ The puller checks the latest `development` SHA, the approving push run, the Acti
 If the hosted run fails, fix the problem and publish a new `development` commit. The release gate accepts successful first attempts for the exact current commit.
 
 If a release changes `compose.yaml` or the tracked migrations, the puller leaves the current release running. Review the differences and deploy those changes through the existing database upgrade procedure. With the timer stopped, adopt the healthy updated image using `--adopt-running` before resuming automatic pulls. Update the installed copy of the puller by rerunning the installer after reviewing changes to `scripts/raspy/`.
+
+To report a release that was adopted before manual reporting was available, install the updated puller and rerun adoption. This checks the running release without recreating its containers.
+
+```bash
+cd /home/k1taru/MDSystem
+bash scripts/raspy/install.sh
+python3 .deploy/tools/mdsystem-pull.py --adopt-running
+```
 
 [GitHub deployment history](https://github.com/Cyber-Six/MDSystem/deployments) · [GitHub package access](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)

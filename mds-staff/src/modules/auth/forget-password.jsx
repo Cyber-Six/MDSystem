@@ -1,7 +1,5 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { axiosRequest } from '../../packages-core-adapter.js';
-
-const RECAPTCHA_SITE_KEY = import.meta.env.VITE_RECAPTCHA_SITE_KEY || '';
 
 const ForgetPassword = ({ onBackToLogin }) => {
   const [email, setEmail] = useState('');
@@ -10,59 +8,17 @@ const ForgetPassword = ({ onBackToLogin }) => {
   const [linkRequested, setLinkRequested] = useState(false);
   const requestPending = useRef(false);
   const [error, setError] = useState('');
-  const [recaptchaToken, setRecaptchaToken] = useState('');
-  const [recaptchaWidgetId, setRecaptchaWidgetId] = useState(null);
-  const recaptchaRef = useRef(null);
-
-  // ── reCAPTCHA v2 setup ────────────────────────────────────────────────
-  const renderRecaptcha = useCallback(() => {
-    if (!RECAPTCHA_SITE_KEY || !window.grecaptcha || !recaptchaRef.current) return;
-    if (recaptchaWidgetId !== null) return;
-    window.grecaptcha.ready(() => {
-      const id = window.grecaptcha.render(recaptchaRef.current, {
-        sitekey: RECAPTCHA_SITE_KEY,
-        callback: (token) => setRecaptchaToken(token),
-        'expired-callback': () => setRecaptchaToken(''),
-        'error-callback': () => setRecaptchaToken(''),
-      });
-      setRecaptchaWidgetId(id);
-    });
-  }, [recaptchaWidgetId]);
-
-  const resetRecaptcha = useCallback(() => {
-    setRecaptchaToken('');
-    if (recaptchaWidgetId !== null && window.grecaptcha) {
-      try { window.grecaptcha.reset(recaptchaWidgetId); } catch { /* noop */ }
-    }
-  }, [recaptchaWidgetId]);
-
-  useEffect(() => {
-    if (!RECAPTCHA_SITE_KEY) return;
-    const timer = setInterval(() => {
-      if (window.grecaptcha && recaptchaRef.current && recaptchaWidgetId === null) {
-        renderRecaptcha();
-        clearInterval(timer);
-      }
-    }, 200);
-    return () => clearInterval(timer);
-  }, [renderRecaptcha, recaptchaWidgetId]);
-
   const handleSendResetLink = async (e) => {
     e.preventDefault();
     if (requestPending.current) return;
     setError('');
     setSuccessMessage('');
 
-    if (!recaptchaToken) {
-      setError(RECAPTCHA_SITE_KEY ? 'Please complete the reCAPTCHA check.' : 'Verification is unavailable. Try again later.');
-      return;
-    }
-
     requestPending.current = true;
     setLoading(true);
 
     try {
-      await axiosRequest.post('/auth/password/forget-password', { email, recaptchaToken });
+      await axiosRequest.post('/auth/password/forget-password', { email });
       setLinkRequested(true);
       setSuccessMessage('If your account is eligible, a reset link will arrive by email.');
     } catch (err) {
@@ -73,7 +29,6 @@ const ForgetPassword = ({ onBackToLogin }) => {
         default: setError(err.response?.data?.message || 'Failed to send reset link. Please try again.');
       }
     } finally {
-      resetRecaptcha();
       requestPending.current = false;
       setLoading(false);
     }
@@ -139,13 +94,6 @@ const ForgetPassword = ({ onBackToLogin }) => {
               disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </div>
-
-        {/* reCAPTCHA */}
-        {RECAPTCHA_SITE_KEY && (
-          <div className="flex justify-center">
-            <div ref={recaptchaRef} />
-          </div>
-        )}
 
         {/* Actions */}
         <div className="flex gap-2.5 pt-1">

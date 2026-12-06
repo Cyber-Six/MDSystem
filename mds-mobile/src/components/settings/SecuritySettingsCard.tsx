@@ -257,7 +257,6 @@ const SecuritySettingsCard: React.FC = () => {
     } catch (err: any) {
       const code = err?.response?.data?.error;
       const msg = err?.response?.data?.message || 'Failed to change password.';
-      const attempts = err?.response?.data?.attempts;
       const retryAfter = err?.response?.data?.retryAfterSeconds;
 
       if (code === 'INVALID_TOTP_CODE') {
@@ -265,7 +264,7 @@ const SecuritySettingsCard: React.FC = () => {
         setPwError('Invalid authenticator code. Please try again.');
       } else if (code === 'INVALID_OTP') {
         setPwEmailOtp('');
-        setPwError(typeof attempts === 'number' ? `Invalid code. Attempts: ${attempts}` : 'Invalid code.');
+        setPwError('Invalid verification code. Please try again.');
       } else if (code === 'OTP_LOCKED_OUT') {
         setPwError(typeof retryAfter === 'number' ? `Too many invalid attempts. Try again in ${retryAfter}s.` : msg);
       } else if (code === 'OTP_EXPIRED') {

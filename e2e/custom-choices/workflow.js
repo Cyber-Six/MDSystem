@@ -31,8 +31,7 @@ async function step(state, name, action) {
 async function openSection(page, title, placeholder) {
   const button = page.getByRole('button', { name: title, exact: true });
   const scope = button.locator('..');
-  const opened = await scope.locator(':scope > div.max-h-0').count() === 0;
-  if (!opened) await button.click();
+  if (await button.getAttribute('aria-expanded') === 'false') await button.click();
   // The panel can still clip radio inputs while its opening transition runs.
   await expect(scope.locator(':scope > div')).toHaveCSS('opacity', '1');
   return scope;
@@ -187,7 +186,6 @@ async function background(page, state) {
         await radio.check();
       } else scope = await openSection(page, config.title, config.placeholder);
       const checkbox = await choice(page, state, { ...config, scope });
-      // Input labels are rendered beside their controls, without label-for IDs.
       const entry = checkbox.locator('xpath=ancestor::div[.//input[@type="date"] or .//select][1]');
       if (config.key === 'vaccine') {
         await entry.locator('input[type="date"]').fill(state.data.vaccineDate);
@@ -195,17 +193,17 @@ async function background(page, state) {
       } else if (config.key === 'allergen') {
         await entry.locator('select').filter({ has: page.locator('option[value="Active"]') }).selectOption('Active');
         await entry.locator('select').filter({ has: page.locator('option[value="Mild"]') }).selectOption('Mild');
-        await scope.getByPlaceholder(update ? 'Any additional information about your allergies, severity, reactions, etc.' : 'Specify additional allergies or details...').fill(state.data.allergyNotes);
+        if (update) await scope.getByPlaceholder('Any additional information about your allergies, severity, reactions, etc.').fill(state.data.allergyNotes);
       } else if (config.key === 'hospitalization') {
-        await entry.locator('input[type="date"]').nth(0).fill(state.data.admission);
+        if (update) await entry.locator('input[type="date"]').nth(0).fill(state.data.admission);
         await entry.locator('input[type="date"]').nth(1).fill(state.data.discharge);
-        await scope.getByPlaceholder(update ? 'Any additional information about your hospitalizations.' : 'Any additional details about the hospitalization...').fill(state.data.hospitalizationNotes);
+        if (update) await scope.getByPlaceholder('Any additional information about your hospitalizations.').fill(state.data.hospitalizationNotes);
       } else if (config.key === 'operation') {
         await entry.locator('input[type="date"]').fill(state.data.operationDate);
-        await scope.getByPlaceholder(update ? 'Any additional information about your surgeries.' : 'Any additional details about the operation...').fill(state.data.operationNotes);
+        if (update) await scope.getByPlaceholder('Any additional information about your surgeries.').fill(state.data.operationNotes);
       } else if (config.key === 'medication') {
         if (!update) await scope.getByPlaceholder('Why are you taking this medication?').fill(state.data.reason);
-        await scope.getByPlaceholder(update ? 'Any additional information about your medications.' : 'Any other medications or details...').fill(state.data.medicationNotes);
+        if (update) await scope.getByPlaceholder('Any additional information about your medications.').fill(state.data.medicationNotes);
       }
     });
   }
@@ -216,17 +214,15 @@ async function background(page, state) {
     const vision = await openSection(page, 'Visual Acuity');
     await vision.locator('input[name="visualAcuity"][value="no"]').check();
   }
-  // Deliberately omit a required admission date, verify blocking, then restore it.
-  const hospitalTitle = update ? 'Hospitalizations' : 'History of Hospitalizations';
-  const hospital = await openSection(page, hospitalTitle, 'Type to search for a condition...');
-  const admission = hospital.locator('input[type="date"]').first();
   if (update) {
+    // Deliberately omit a required update-form date, verify blocking, then restore it.
+    const hospital = await openSection(page, 'Hospitalizations');
+    const admission = hospital.locator('input[type="date"]').first();
     await admission.fill('');
     await validateBlockedNext(page, state, hospital.getByPlaceholder('Type to search for a condition...'), 'admission date');
+    const restored = await openSection(page, 'Hospitalizations');
+    await restored.locator('input[type="date"]').first().fill(state.data.admission);
   }
-  // Navigating back remounts accordion contents, so reopen before refilling.
-  const restored = await openSection(page, hospitalTitle, 'Type to search for a condition...');
-  await restored.locator('input[type="date"]').first().fill(state.data.admission);
 }
 
 async function initialPersonal(page, state) {
@@ -264,7 +260,7 @@ async function review(page, state) {
     for (const key of state.mode === 'initial' ? ['appliance', ...(state.role === 'Employee' ? ['employment'] : [])] : []) {
       await expect.soft(page.getByText(state.data[key], { exact: false }).first(), `Review shows ${key}`).toBeVisible();
     }
-    // Return through dental to the background step; reopen the collapsed section.
+    // Return through dental to the background step.
     await back(page);
     await back(page);
     const title = state.mode === 'update' ? 'Current Medications' : 'Medications';
@@ -277,7 +273,11 @@ async function review(page, state) {
       await scope.getByPlaceholder('Type to search for a medication...').fill(state.data.medication);
       await scope.getByRole('button', { name: new RegExp(`^${escape(state.data.medication)}`) }).click();
     }
-    await expect(scope.getByPlaceholder(state.mode === 'update' ? 'Any additional information about your medications.' : 'Any other medications or details...')).toHaveValue(state.data.medicationNotes);
+    if (state.mode === 'update') {
+      await expect(scope.getByPlaceholder('Any additional information about your medications.')).toHaveValue(state.data.medicationNotes);
+    } else {
+      await expect(scope.getByPlaceholder('Why are you taking this medication?')).toHaveValue(state.data.reason);
+    }
     await next(page);
     await next(page);
   });
@@ -385,27 +385,27 @@ async function verify(page, state) {
       compare(state, 'Allergen ID', state.created.allergen.id, allergy && String(allergy.allergenCatalogId));
       compare(state, 'Allergy status', 'Active', allergy?.status);
       compare(state, 'Allergy severity', 'Mild', allergy?.severity);
-      const expectedNotes = state.mode === 'update' ? state.data.allergyNotes : `Other: ${state.data.allergyNotes}`;
+      const expectedNotes = state.mode === 'update' ? state.data.allergyNotes : null;
       compare(state, 'Allergy record notes', expectedNotes, allergy?.notes);
     }
     if (saved.hospitalization) {
       const hospital = saved.hospitalization.hospitalizations.find(item => String(item.conditionId) === state.created.hospitalization.id);
       compare(state, 'Hospitalization ID', state.created.hospitalization.id, hospital && String(hospital.conditionId));
-      compare(state, 'Admission date', state.data.admission, hospital?.admissionDate?.slice(0, 10));
+      compare(state, 'Admission date', state.mode === 'update' ? state.data.admission : null, hospital?.admissionDate?.slice(0, 10) ?? null);
       compare(state, 'Discharge date', state.data.discharge, hospital?.dischargeDate?.slice(0, 10));
-      compare(state, 'hospitalization record notes', state.data.hospitalizationNotes, hospital?.notes);
+      compare(state, 'hospitalization record notes', state.mode === 'update' ? state.data.hospitalizationNotes : null, hospital?.notes);
     }
     if (saved.operation) {
       const operation = saved.operation.operations.find(item => String(item.procedureId) === state.created.operation.id);
       compare(state, 'Operation ID', state.created.operation.id, operation && String(operation.procedureId));
       compare(state, 'Operation date', state.data.operationDate, operation?.operationDate?.slice(0, 10));
-      compare(state, 'operation record notes', state.data.operationNotes, operation?.notes);
+      compare(state, 'operation record notes', state.mode === 'update' ? state.data.operationNotes : null, operation?.notes);
     }
     if (saved.medication) {
       const medication = saved.medication.medications.find(item => String(item.medicineId) === state.created.medication.id);
       compare(state, 'Medication ID', state.created.medication.id, medication && String(medication.medicineId));
       if (state.mode === 'initial') compare(state, 'Medication reason', state.data.reason, medication?.description);
-      compare(state, 'medication notes', state.data.medicationNotes, saved.medication.notes);
+      compare(state, 'medication notes', state.mode === 'update' ? state.data.medicationNotes : null, saved.medication.notes);
     }
     if (saved.vaccine) {
       const vaccine = saved.vaccine.immunizations.find(item => String(item.vaccineTypeId) === state.created.vaccine.id);

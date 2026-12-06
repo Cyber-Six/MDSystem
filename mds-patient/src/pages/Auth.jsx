@@ -141,13 +141,13 @@ const Auth = () => {
   }, [isPanelOpen]);
 
   return (
-    <div className="relative min-h-screen overflow-hidden">
+    <div className="relative overflow-hidden">
       {/* Fullscreen Landing Content with Slider */}
       <AuthSlides isPanelOpen={isPanelOpen} activeView={activeView} />
 
       {/* Toggle Button - Appears after the login panel fully closes */}
       {!isPanelOpen && !isPanelClosing && activeView === 'login' && (
-        <nav aria-label="Patient account" className="fixed z-[12] top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] flex flex-wrap gap-2">
+        <nav aria-label="Patient account" className="absolute z-[12] top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] flex flex-wrap gap-2">
           <button
             ref={buttonRef}
             className={`toggle-btn min-h-[44px] sm:min-h-12 px-5 rounded-full bg-primary-500 hover:bg-primary-400 text-neutral-950 text-base font-bold shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${shouldPopLoginButton ? 'auth-login-toggle-pop' : ''}`}

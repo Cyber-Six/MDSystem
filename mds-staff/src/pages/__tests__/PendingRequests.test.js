@@ -87,8 +87,12 @@ test('filters by record type and applies the shared status to both lists', async
     tickets.filter((ticket) => statuses.includes(ticket.status)));
 
   await render();
-  expect(container.querySelector('button[aria-pressed="true"]').textContent).toBe('Initial records');
+  expect(container.querySelector('button[aria-pressed="true"]').textContent).toBe('All requests');
   expect(container.querySelector('summary').getAttribute('aria-label')).toBe('Statuses: Pending, Revision submitted');
+  expect(container.textContent).toContain('Alex Rivera');
+  expect(container.textContent).toContain('Sam Cruz');
+
+  await clickButton('Initial records');
   expect(container.textContent).toContain('Alex Rivera');
   expect(container.textContent).not.toContain('Sam Cruz');
 
@@ -128,6 +132,7 @@ test('shows each list loading and then its own empty state', async () => {
 
   await render();
   expect(container.textContent).toContain('Loading submissions…');
+  await clickButton('Initial records');
   await clickButton('All requests');
   expect(container.textContent).toContain('Loading submissions…');
   expect(container.textContent).not.toContain('No submissions found');
@@ -216,7 +221,6 @@ async function search(value) {
 test('searches both loaded lists by patient name or ticket ID without fetching again', async () => {
   getStatusUpdateTickets.mockResolvedValue([initialTicket, updateTicket]);
   await render();
-  await clickButton('All requests');
   getStatusUpdateTickets.mockClear();
   await search('  RIVERA  ');
   expect(container.textContent).toContain('Alex Rivera');

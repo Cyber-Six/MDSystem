@@ -17,22 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, colors } from '../../context/ThemeContext';
 import { Input, Button, Alert } from '../../components/ui/FormComponents';
-import {
-  withOptionalRecaptcha,
-} from '../../config/authFeatures';
 import { axiosRequest } from '../../core';
-
-const sanitizeErrorMessage = (message: string): string => {
-  if (!message) return 'Failed to send reset link. Please try again.';
-  const sanitized = message
-    .replace(/recaptcha/gi, '')
-    .replace(/reCAPTCHA/g, '')
-    .replace(/verification failed/gi, 'request failed')
-    .replace(/verify/gi, 'process')
-    .replace(/  +/g, ' ')
-    .trim();
-  return sanitized || 'Failed to send reset link. Please try again.';
-};
 
 interface ForgotPasswordScreenProps {
   onBackToLogin: () => void;
@@ -58,31 +43,19 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
     setSuccess('');
 
     try {
-      await axiosRequest.post(
-        '/auth/password/forget-password',
-        withOptionalRecaptcha({
-          email: email.trim(),
-        })
-      );
+      await axiosRequest.post('/auth/password/forget-password', { email: email.trim() });
 
-      setSuccess('Password reset link sent! Please check your email.');
+      setSuccess('If your account is eligible, a reset link will arrive by email.');
       setEmail('');
       setTimeout(() => onBackToLogin(), 3000);
     } catch (err: any) {
       const errorCode = err.response?.data?.error;
       if (errorCode === 'INVALID_INSTITUTION_EMAIL') {
         setError('Email must follow TIP institutional format (@tip.edu.ph).');
-      } else if (errorCode === 'RECAPTCHA_REQUIRED' || errorCode === 'INVALID_RECAPTCHA') {
-        setError('Failed to send reset link. Please try again.');
       } else if (errorCode === 'EMAIL_COOLDOWN_ACTIVE') {
         setError('Too many attempts. Please try again later.');
       } else {
-        setError(
-          sanitizeErrorMessage(
-            err.response?.data?.message ||
-              'Failed to send reset link. Please try again.',
-          ),
-        );
+        setError(err.response?.data?.message || 'Failed to send reset link. Please try again.');
       }
     } finally {
       setLoading(false);

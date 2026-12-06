@@ -76,12 +76,13 @@ const EVENT_MAP = {
     title: 'Medicine Request Received',
     message: 'Your medicine request is now being processed.',
   }),
-  'medicine:prescription:issued': () => ({
+  // Older servers send this event for pickup as well as new prescriptions.
+  'medicine:prescription:issued': (data) => data?.isNewPrescription === true ? ({
     type: 'medicine',
     route: '/medicine-request',
     title: 'Prescription Ready',
     message: 'A new prescription has been issued for you.',
-  }),
+  }) : null,
   'document:new': (data) => ({
     type: 'document',
     route: '/my-documents',
@@ -302,6 +303,7 @@ function PatientSessionNotifications({ children, storageKey }) {
     if (!isWebNotificationEnabled(event, data)) return;
 
     const notif = factory(data);
+    if (!notif) return;
     const entry = {
       id: receipt?.notificationId ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       ...notif,
@@ -344,7 +346,7 @@ function PatientSessionNotifications({ children, storageKey }) {
     if (storageKey) sessionStorage.removeItem(storageKey);
   }, []);
 
-  // Connect socket and subscribe to all patient notification events
+  // Connect socket for patient notifications and silent status updates.
   useEffect(() => {
     let isMounted = true;
     let service = null;
@@ -376,8 +378,7 @@ function PatientSessionNotifications({ children, storageKey }) {
 
       socketRef.current = service;
 
-      // Subscribe to all patient notification events
-      Object.keys(EVENT_MAP).forEach((event) => {
+      [...Object.keys(EVENT_MAP), 'medicine:request:dispensed'].forEach((event) => {
         service.on(event, (data, receipt) => {
           if (!isMounted || storageKey !== getStorageKey()) return false;
           addNotification(event, data, receipt);

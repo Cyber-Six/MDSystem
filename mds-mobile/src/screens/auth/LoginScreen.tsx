@@ -209,10 +209,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   // 2FA verification
-  const handleTwoFactorVerification = async () => {
+  const handleTwoFactorVerification = async (code = twoFactorCode) => {
     setError('');
     
-    if (!twoFactorCode || twoFactorCode.length !== 6) {
+    if (!code || code.length !== 6) {
       setError('Please enter the 6-digit verification code.');
       return;
     }
@@ -222,7 +222,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     try {
       const response = await axiosRequest.post('/auth/email/2fa/verify', { 
         email,
-        otp: twoFactorCode,
+        otp: code,
         verificationKey
       });
       
@@ -233,15 +233,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         await completeLoginWithKey(newKey, { promptConsentIfRequired: true });
       }
     } catch (err: any) {
+      setTwoFactorCode('');
       const errorCode = err.response?.data?.error;
       const errorMsg = err.response?.data?.message || '2FA verification failed.';
-      const attempts = err.response?.data?.attempts;
-      const attemptLimit = err.response?.data?.attemptLimit;
       const retryAfter = err.response?.data?.retryAfterSeconds;
       
       switch (errorCode) {
         case 'INVALID_OTP':
-          setError(`Invalid OTP code. Attempts: ${attempts}/${attemptLimit}`);
+          setError('Invalid verification code. Please try again.');
           break;
         case 'OTP_LOCKED_OUT':
           setError(`Too many invalid attempts. Please try again after ${retryAfter} seconds.`);
@@ -483,15 +482,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         label="Verification Code"
         placeholder="000000"
         value={twoFactorCode}
-        onChangeText={setTwoFactorCode}
+        onChangeText={(value) => {
+          setTwoFactorCode(value);
+          if (/^\d{6}$/.test(value) && value.length - twoFactorCode.length > 1) handleTwoFactorVerification(value);
+        }}
         keyboardType="number-pad"
+        autoComplete="one-time-code"
+        textContentType="oneTimeCode"
         maxLength={6}
         editable={!isLoading}
       />
 
       <Button
         title={isLoading ? 'Verifying...' : 'Verify Code'}
-        onPress={handleTwoFactorVerification}
+        onPress={() => handleTwoFactorVerification()}
         loading={isLoading}
         style={styles.marginBottom}
       />

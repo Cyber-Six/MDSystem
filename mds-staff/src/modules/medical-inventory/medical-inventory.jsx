@@ -142,7 +142,7 @@ const MedicalInventory = () => {
   const [successMsg, setSuccessMsg] = useState('');
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [successModalData, setSuccessModalData] = useState({ title: 'Success', message: '' });
-  const hasLoadedRequestsRef = useRef(false);
+  const loadedRequestsBranchRef = useRef(null);
   const patientNameCacheRef = useRef({}); // Cache for patient names to avoid redundant API calls
   const requestsLoadPromiseRef = useRef(null);
   const lastRequestsLoadAtRef = useRef(0);
@@ -524,6 +524,8 @@ const MedicalInventory = () => {
   const loadAllMedicineRequests = useCallback(async (options = {}) => {
     const { force = false } = options;
 
+    if (!allowedLocationsList.length) return;
+
     // Prevent burst reloads from multiple triggers (socket + UI actions).
     if (requestsLoadPromiseRef.current) {
       return requestsLoadPromiseRef.current;
@@ -537,14 +539,6 @@ const MedicalInventory = () => {
     setIsLoadingRequests(true);
     const loadPromise = (async () => {
       try {
-      // Wait for profile to load
-      if (allowedLocationsList.length === 0) {
-        console.log('⏳ Waiting for profile - skipping medicine requests fetch');
-        setRequests([]);
-        setIsLoadingRequests(false);
-        return;
-      }
-
       // Fetch requests for all allowed locations in ONE batched GraphQL request.
       const uniqueRequests = await fetchAllMedicineRequestsByLocations(allowedLocationsList);
       
@@ -615,10 +609,10 @@ const MedicalInventory = () => {
   }, [loadItems, loadAllMedicineRequests, refreshInventoryAlerts]);
 
   useEffect(() => {
-    if (itemsLoading || hasLoadedRequestsRef.current) return;
-    hasLoadedRequestsRef.current = true;
+    if (itemsLoading || !allowedLocationsList.length || loadedRequestsBranchRef.current === staffBranch) return;
+    loadedRequestsBranchRef.current = staffBranch;
     loadAllMedicineRequests({ force: true });
-  }, [itemsLoading, loadAllMedicineRequests]);
+  }, [itemsLoading, loadAllMedicineRequests, allowedLocationsList, staffBranch]);
 
   // Handle new medicine request from patient (real-time via socket)
   const handleNewMedicineRequest = useCallback(async (data) => {

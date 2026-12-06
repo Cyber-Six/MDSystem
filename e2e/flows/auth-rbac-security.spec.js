@@ -67,7 +67,7 @@ test('patient verifies registration, accepts consent, opens a deep link and secu
     const session = await test.step('Redeem the one-time reset link and sign in with the new password', async () => {
       const previousMessage = await latestMessageId(email);
       const sent = await fresh.request.post(`${patientUrl}/auth/password/forget-password`, {
-        data: { email, recaptchaToken: process.env.E2E_RECAPTCHA_TOKEN },
+        data: { email },
       });
       expect(sent.status()).toBe(200);
       const link = await readLatestMailValue(email, previousMessage,

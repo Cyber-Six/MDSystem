@@ -1,7 +1,7 @@
 import DentalProcedureDateInput from '../../dental-procedure-date-input';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React from 'react';
-import { Input, Textarea, Checkbox } from './form-elements';
+import { Input, Checkbox } from './form-elements';
 import useCatalogSearch from '../../use-catalog-search';
 import { searchOralApplianceCatalog, createOralApplianceCatalog } from '@core/services/emr-service';
 import RecordDisclosure from '../../record-disclosure';
@@ -252,9 +252,6 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
                 </div>
               )}
               {applianceError && <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{applianceError}</p>}
-            </div>
-            <div className="mt-4">
-              <Input label="Appliance notes" placeholder="Enter any additional details..." value={data.applianceNotes || ''} onChange={(e) => handleChange('applianceNotes', e.target.value)} />
             </div>
           </div>
         )}

@@ -1,0 +1,23 @@
+.patient-refresh-indicator {
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 150ms ease-out, transform 180ms ease-out;
+}
+.patient-refresh-indicator[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(calc(var(--pull-progress) * 8px));
+}
+.patient-refresh-arrow {
+  transform: rotate(calc(var(--pull-progress) * 180deg));
+}
+.patient-refresh-loader {
+  animation: patient-refresh-spin 800ms linear infinite;
+}
+@keyframes patient-refresh-spin {
+  to { transform: rotate(1turn); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .patient-refresh-indicator, .patient-refresh-indicator[data-visible="true"],
+  .patient-refresh-arrow { transform: none; transition: none; }
+  .patient-refresh-loader { animation: none; }
+}

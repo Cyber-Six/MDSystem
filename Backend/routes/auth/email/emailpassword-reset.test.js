@@ -8,11 +8,10 @@ jest.mock('../../../config/redis.js', () => ({ rateLimitEmailCooldown: jest.fn()
 jest.mock('../../../config/data/matrix.js', () => ({ rateLimitMatrix: { PatientAuthentication: { emailCooldown_resetpw: 30, emailAttemptMax_resetpw: 3, penaltyCooldown_resetpw: 600 }, staffAuthentication: { emailCooldown_resetpw: 40, emailAttemptMax_resetpw: 4, penaltyCooldown_resetpw: 700 } } }));
 jest.mock('../../../config/query.js', () => ({ findUserByEmail: jest.fn(), updateUserPasswordById: jest.fn() }));
 jest.mock('../../../services/email/emailservice.js', () => ({ enqueueResetPassword: jest.fn() }));
-jest.mock('../../../services/auth/recaptcha.js', () => ({ verifyRecaptcha: jest.fn() }));
 jest.mock('../../../utils/security.js', () => ({ delayRandom: jest.fn() }));
 
 const redis = require('../../../config/redis.js'); const validator = require('../../../utils/validator.js'); const portal = require('../../../utils/portal.js');
-const db = require('../../../config/query.js'); const captcha = require('../../../services/auth/recaptcha.js'); const emailService = require('../../../services/email/emailservice.js');
+const db = require('../../../config/query.js'); const emailService = require('../../../services/email/emailservice.js');
 const logger = require('../../../utils/logger.js'); const security = require('../../../utils/security.js');
 require('./emailpassword-reset.js');
 const forget = mockRouter.post.mock.calls.find(args => args[0] === '/forget-password').at(-1);
@@ -23,24 +22,22 @@ const req = (body = {}, verificationKey = 'key') => ({ ip: '127.0.0.1', body, pa
 beforeEach(() => {
   jest.clearAllMocks(); redis.isResetPwLocked.mockResolvedValue(false); redis.rateLimitEmailCooldown.mockResolvedValue(false); redis.rateLimitEmailAttempts.mockResolvedValue(false);
   redis.getVerificationSession.mockResolvedValue({ user_id: 7 }); validator.isValidEmail.mockReturnValue(true); validator.validatePassword.mockReturnValue(true);
-  captcha.verifyRecaptcha.mockResolvedValue(true); portal.detectPortalFromSubdomain.mockReturnValue('Patient'); db.findUserByEmail.mockResolvedValue({ id: 7 });
+  portal.detectPortalFromSubdomain.mockReturnValue('Patient'); db.findUserByEmail.mockResolvedValue({ id: 7 });
 });
 
-test('forgot password enforces IP lock, required fields, institutional email and captcha', async () => {
+test('forgot password enforces IP lock, required fields and institutional email validation', async () => {
   redis.isResetPwLocked.mockResolvedValueOnce(true); let res = response(); await forget(req(), res);
   expect(res.status).toHaveBeenCalledWith(429); expect(res.set).toHaveBeenCalledWith('Retry-After', 3);
-  for (const body of [{}, { email: 'a@example.com' }, { recaptchaToken: 'token' }]) {
+  for (const body of [{}, { email: '' }]) {
     res = response(); await forget(req(body), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'MISSING_FIELDS' }));
   }
-  validator.isValidEmail.mockReturnValueOnce(false); res = response(); await forget(req({ email: 'bad', recaptchaToken: 'token' }), res);
+  validator.isValidEmail.mockReturnValueOnce(false); res = response(); await forget(req({ email: 'bad' }), res);
   expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'INVALID_INSTITUTION_EMAIL' }));
-  captcha.verifyRecaptcha.mockResolvedValueOnce(false); res = response(); await forget(req({ email: 'a@example.com', recaptchaToken: 'token' }), res);
-  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'INVALID_RECAPTCHA' }));
-  expect(redis.recordResetPwFailure).toHaveBeenCalledTimes(5); expect(security.delayRandom).toHaveBeenCalledWith(200, 500);
+  expect(redis.recordResetPwFailure).toHaveBeenCalledTimes(3); expect(security.delayRandom).toHaveBeenCalledWith(200, 500);
 });
 
 test('forgot password applies portal rate limits, preserves non-enumeration and queues known accounts', async () => {
-  const body = { email: 'a@example.com', recaptchaToken: 'token' };
+  const body = { email: 'a@example.com' };
   redis.rateLimitEmailCooldown.mockResolvedValueOnce(true); redis.rateLimitEmailCooldownTTL.mockResolvedValueOnce(19);
   let res = response(); await forget(req(body), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'EMAIL_COOLDOWN_ACTIVE', retryAfterSeconds: 19 }));
   expect(redis.rateLimitEmailCooldown).toHaveBeenCalledWith(body.email, 'patient', 'resetpw', 30);
@@ -58,7 +55,7 @@ test('forgot password applies portal rate limits, preserves non-enumeration and 
 
 test('forgot password maps dependency failures without revealing account state', async () => {
   db.findUserByEmail.mockRejectedValueOnce(Error('database down'));
-  const res = response(); await forget(req({ email: 'a@example.com', recaptchaToken: 'token' }), res);
+  const res = response(); await forget(req({ email: 'a@example.com' }), res);
   expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'SERVER_ERROR' }));
   expect(logger.error).toHaveBeenCalledWith('Password change request error:', expect.any(Error));
 });

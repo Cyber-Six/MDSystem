@@ -9,7 +9,7 @@ import {
   deleteAnnouncement,
   uploadPubmat,
 } from '../announcement-service';
-import { axiosRequest } from '../../../packages-core-adapter';
+import AuthenticatedAnnouncementImage from './authenticated-announcement-image';
 import { usePermissions } from '../../../context/permissions-context';
 import {
   formatAnnouncementDate,
@@ -21,51 +21,18 @@ import {
   toUTC,
 } from '../timezoneUtils';
 
-const AUTH_IMAGE_SRC_CACHE = new Map();
-const AUTH_IMAGE_FETCH_CACHE = new Map();
-
-const getCachedAuthImageSrc = async (path) => {
-  if (!path) return null;
-  const cachedSrc = AUTH_IMAGE_SRC_CACHE.get(path);
-  if (cachedSrc) return cachedSrc;
-  const pendingFetch = AUTH_IMAGE_FETCH_CACHE.get(path);
-  if (pendingFetch) return pendingFetch;
-  const fetchPromise = axiosRequest
-    .get(path, { responseType: 'blob' })
-    .then((res) => {
-      const objectUrl = URL.createObjectURL(res.data);
-      AUTH_IMAGE_SRC_CACHE.set(path, objectUrl);
-      AUTH_IMAGE_FETCH_CACHE.delete(path);
-      return objectUrl;
-    })
-    .catch((error) => {
-      AUTH_IMAGE_FETCH_CACHE.delete(path);
-      throw error;
-    });
-  AUTH_IMAGE_FETCH_CACHE.set(path, fetchPromise);
-  return fetchPromise;
-};
-
-function AuthImage({ path, alt, className, onClick }) {
-  const [src, setSrc] = React.useState(null);
-  useEffect(() => {
-    let cancelled = false;
-    setSrc(null);
-    getCachedAuthImageSrc(path)
-      .then((cachedSrc) => { if (!cancelled) setSrc(cachedSrc); })
-      .catch(() => { if (!cancelled) setSrc(null); });
-    return () => { cancelled = true; };
-  }, [path]);
-  if (!src) return (
+function AuthImage(props) {
+  const fallback = (
     <div className="w-full h-24 flex items-center justify-center bg-neutral-100 dark:bg-neutral-800 rounded-lg">
       <span className="animate-spin w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full" />
     </div>
   );
-  return <img src={src} alt={alt} className={className} onClick={onClick} />;
+  return <AuthenticatedAnnouncementImage {...props} fallback={fallback} />;
 }
 
-function ImageLightbox({ src, onClose }) {
-  if (!src) return null;
+function ImageLightbox({ image, onClose }) {
+  if (!image) return null;
+  const imageProps = { alt: 'Enlarged preview', className: 'max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl' };
   return (
     <div
       data-tutorial-view="announcement-image"
@@ -77,7 +44,11 @@ function ImageLightbox({ src, onClose }) {
       onClick={onClose}
     >
       <div className="relative max-w-5xl w-full max-h-[90vh] flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
-        <img src={src} alt="Enlarged preview" className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl" />
+        {image.pubmat ? (
+          <AuthImage path={`/media/record/announcement/${image.pubmat}`} {...imageProps} />
+        ) : (
+          <img src={image.src} {...imageProps} />
+        )}
         <button
           type="button"
           {...tutorialStep("close", "Image preview", "Close the preview to return to the announcement.")}
@@ -138,7 +109,7 @@ const AnnouncementManagement = () => {
   const [existingPubmat, setExistingPubmat] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
-  const [lightboxSrc, setLightboxSrc] = useState(null);
+  const [lightboxImage, setLightboxImage] = useState(null);
   const fileInputRef = React.useRef(null);
   const effectiveBranch = staffBranch || 'Both';
   const clientTimeZone = getAnnouncementTimeZone();
@@ -458,7 +429,7 @@ const AnnouncementManagement = () => {
                         src={imagePreview}
                         alt="Preview"
                         className="max-h-40 w-full cursor-zoom-in bg-neutral-100 object-contain dark:bg-neutral-900/40"
-                        onClick={() => setLightboxSrc(imagePreview)}
+                        onClick={() => setLightboxImage({ src: imagePreview })}
                         title="Click to enlarge"
                       />
                     ) : (
@@ -466,7 +437,7 @@ const AnnouncementManagement = () => {
                         path={`/media/record/announcement/${existingPubmat}`}
                         alt="Current announcement image"
                         className="max-h-40 w-full cursor-zoom-in bg-neutral-100 object-contain dark:bg-neutral-900/40"
-                        onClick={(e) => setLightboxSrc(e.currentTarget.src)}
+                        onClick={() => setLightboxImage({ pubmat: existingPubmat })}
                       />
                     )}
                     <p className={`m-0 border-t border-neutral-200 px-2.5 py-1 text-[11px] dark:border-neutral-600 ${
@@ -794,7 +765,7 @@ const AnnouncementManagement = () => {
                                 path={`/media/record/announcement/${announcement.pubmat}`}
                                 alt={announcement.label || 'Announcement image'}
                                 className="h-32 w-full cursor-zoom-in rounded-md border border-neutral-200 bg-neutral-100 object-contain dark:border-neutral-700 dark:bg-neutral-900/40"
-                                onClick={(e) => setLightboxSrc(e.currentTarget.src)}
+                                onClick={() => setLightboxImage({ pubmat: announcement.pubmat })}
                               />
                             </div>
                           )}
@@ -861,7 +832,7 @@ const AnnouncementManagement = () => {
           </div>
         </div>
       )}
-      <ImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
+      <ImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
     </>
   );
 };

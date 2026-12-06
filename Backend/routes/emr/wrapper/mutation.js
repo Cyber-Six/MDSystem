@@ -775,10 +775,6 @@ const Mutation = {
 
   _HospitalizationProfile: async (_, {args, recordId}, { user, res }) => {
 
-    if (args.input.hospitalizations.some(item => !item.admissionDate)) {
-      throwGraphQLError(res).status(400).message('Admission date is required for each hospitalization.').throw();
-    }
-
     await anchor.Hospitalization(recordId);
     await remove.HospitalizationRecord(recordId);
 
@@ -805,7 +801,7 @@ const Mutation = {
           [
             recordId,
             hospitalization.conditionId,
-            hospitalization.admissionDate,
+            hospitalization.admissionDate ?? null,
             hospitalization.dischargeDate || null,
             hospitalization.notes || null
             ]

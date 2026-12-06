@@ -1,4 +1,4 @@
-name: MDSystem Raspy release
+name: Raspy Release — CI, ARM64 Build & GHCR Push
 
 on:
   pull_request:

@@ -233,6 +233,7 @@ const MedicineRequestPage = () => {
                 requestId
                 quantity
                 dispensedQuantity
+                itemName
               }
             }
           }
@@ -285,7 +286,8 @@ const MedicineRequestPage = () => {
     const unsubCancelled = subscribe('medicine:request:cancelled', fetchRequestHistory);
     const unsub3 = subscribe('medicine:request:pending', fetchRequestHistory);
     const unsub4 = subscribe('medicine:prescription:issued', fetchRequestHistory);
-    return () => { unsub1(); unsub2(); unsub3(); unsub4(); unsubCancelled(); };
+    const unsubDispensed = subscribe('medicine:request:dispensed', fetchRequestHistory);
+    return () => { unsub1(); unsub2(); unsub3(); unsub4(); unsubCancelled(); unsubDispensed(); };
   }, [subscribe, fetchRequestHistory]);
 
   // Check for notification-worthy requests (approved/rejected)
@@ -407,11 +409,9 @@ const MedicineRequestPage = () => {
     }
 
     // Check if there's already a pending request
-    const hasPending = requests.some(
-      (r) => r.status?.toLowerCase() === 'pending'
-    );
-    if (hasPending) {
-      setPendingSubmitPayload({ requestItems });
+    const replacePendingRequestIds = requests.filter(r => r.status === 'Pending').map(r => r.id);
+    if (replacePendingRequestIds.length) {
+      setPendingSubmitPayload({ requestItems, replacePendingRequestIds });
       setShowCancelConfirm(true);
       return;
     }
@@ -422,69 +422,12 @@ const MedicineRequestPage = () => {
   const cancelPendingAndResubmit = async () => {
     setShowCancelConfirm(false);
     if (!pendingSubmitPayload) return;
-    setIsSubmitting(true);
-    setErrorMessage('');
-    try {
-      // Find and cancel all pending requests
-      const pendingRequests = requests.filter(
-        (r) => r.status?.toLowerCase() === 'pending'
-      );
-
-      // Use the cancelMedicineRequest mutation (patient endpoint)
-      // instead of setStatusMedicineRequest (which is staff-only)
-      const cancelMutation = `
-        mutation CancelMedicineRequest {
-          cancelMedicineRequest {
-            id
-            status
-          }
-        }
-      `;
-
-      // Call cancel for each pending request
-      const cancelResults = await Promise.all(
-        pendingRequests.map((r) =>
-          sendGraphQLRequest(
-            cancelMutation,
-            {},
-            { endpoint: '/medical-inventory/medicine-request/patient' }
-          ).catch((error) => {
-            console.warn(`Failed to cancel request ${r.id}:`, error);
-            return null;
-          })
-        )
-      );
-
-      // Verify at least one cancel succeeded
-      const anySucceeded = cancelResults.some(
-        (r) => r?.cancelMedicineRequest !== null && r?.cancelMedicineRequest !== undefined
-      );
-      if (!anySucceeded && pendingRequests.length > 0) {
-        setErrorMessage(
-          'Your pending request cannot be cancelled online. Please contact clinic staff to cancel your existing request before submitting a new one.'
-        );
-        return;
-      }
-
-      // Update local state to reflect cancelled
-      setRequests((prev) =>
-        prev.map((r) =>
-          r.status?.toLowerCase() === 'pending' ? { ...r, status: 'Cancelled' } : r
-        )
-      );
-      await submitRequest(pendingSubmitPayload.requestItems);
-    } catch (error) {
-      console.error('Error cancelling and resubmitting:', error);
-      setErrorMessage(
-        'Unable to cancel your existing request. Please contact clinic staff to cancel your pending request before submitting a new one.'
-      );
-    } finally {
-      setIsSubmitting(false);
-      setPendingSubmitPayload(null);
-    }
+    const { requestItems, replacePendingRequestIds } = pendingSubmitPayload;
+    setPendingSubmitPayload(null);
+    await submitRequest(requestItems, replacePendingRequestIds);
   };
 
-  const submitRequest = async (requestItems) => {
+  const submitRequest = async (requestItems, replacePendingRequestIds = []) => {
     setIsSubmitting(true);
     try {
       const mutation = `
@@ -510,6 +453,7 @@ const MedicineRequestPage = () => {
           input: {
             purpose: formData.purpose,
             location: formData.location,
+            replacePendingRequestIds,
             items: requestItems
           }
         },
@@ -517,7 +461,9 @@ const MedicineRequestPage = () => {
       );
       
       // Add new request to history
-      setRequests([data.createMedicineRequest, ...requests]);
+      setRequests(previous => [data.createMedicineRequest, ...previous
+        .filter(request => request.id !== data.createMedicineRequest.id)
+        .map(request => replacePendingRequestIds.includes(request.id) ? { ...request, status: 'Cancelled' } : request)]);
       
       // Reset form
       setFormData({
@@ -531,6 +477,7 @@ const MedicineRequestPage = () => {
     } catch (error) {
       console.error('Error submitting request:', error);
       setErrorMessage(error.message || 'Error submitting request. Please try again.');
+      await fetchRequestHistory();
     } finally {
       setIsSubmitting(false);
     }
@@ -720,7 +667,7 @@ const MedicineRequestPage = () => {
                   Would you like to <span className="font-semibold text-red-600 dark:text-red-400">cancel the existing request</span> and submit this new one instead?
                 </p>
                 <p className="m-0 mt-2 text-xs text-neutral-500 dark:text-neutral-400">
-                  Note: If cancellation fails, please contact clinic staff directly.
+                  Your current request stays pending if the replacement cannot be submitted.
                 </p>
               </div>
             </div>

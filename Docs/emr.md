@@ -41,6 +41,13 @@ its running schema was not independently verified.
 
 ## Initial patient submission and failure diagnosis
 
+Admission and discharge dates are optional in the student and employee web
+initial forms. The shared EMR schema and hospitalization writer accept null
+admission dates. Apply
+[`20261205_emr_hospitalization_admission_optional.psql`](../schemas/migrations/20261205_emr_hospitalization_admission_optional.psql)
+to existing databases before deploying the updated EMR API and patient web.
+Fresh app setup and disposable E2E setup apply the migration during initialization.
+
 The active patient intake uses two GraphQL endpoints. The patient server mounts
 `/profile/patient` and `/emr/patient`, plus the medical and staff EMR endpoints.
 The staff server mounts `/profile/medical`, `/emr/medical`, and `/staff/emr`.

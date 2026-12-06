@@ -46,7 +46,7 @@ const AnnouncementCarousel = () => {
   };
 
   useEffect(() => {
-    if (announcements.length === 0) return;
+    if (announcements.length < 2) return;
     const timer = setInterval(() => {
       goTo((prev) => (prev + 1) % announcements.length);
     }, 5000);
@@ -118,15 +118,18 @@ const AnnouncementCarousel = () => {
 
         {/* Image — shown whole, so posters are never cropped */}
         <div className="relative h-52 bg-neutral-100 dark:bg-neutral-800 sm:h-64 lg:h-72">
-          {currentAnnouncement.pubmat ? (
-            <div className={`absolute inset-0 ${fade}`}>
+          <div className={`absolute inset-0 ${fade}`}>
+            {announcements.map((announcement, index) => announcement.pubmat && (
               <AuthenticatedAnnouncementImage
-                path={`/media/record/announcement/${currentAnnouncement.pubmat}`}
-                alt={currentAnnouncement.label || 'Announcement image'}
+                key={announcement.id}
+                path={`/media/record/announcement/${announcement.pubmat}`}
+                alt={announcement.label || 'Announcement image'}
                 className="h-full w-full object-contain"
+                hidden={index !== currentIndex}
               />
-            </div>
-          ) : (
+            ))}
+          </div>
+          {!currentAnnouncement.pubmat && (
             <div className="absolute inset-0 grid place-items-center bg-primary-100 text-primary-600 dark:bg-primary-500/10">
               <Megaphone aria-hidden="true" className="h-12 w-12" />
             </div>

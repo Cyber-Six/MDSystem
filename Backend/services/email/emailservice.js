@@ -9,12 +9,28 @@ const dotenv = require('dotenv');
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-const RESET_PASSWORD_DOMAIN_ROUTE = process.env.RESET_PASSWORD_DOMAIN_ROUTE?.trim();
-if (!RESET_PASSWORD_DOMAIN_ROUTE || ['undefined', 'null'].includes(RESET_PASSWORD_DOMAIN_ROUTE.toLowerCase())) {
-  throw new Error(
-    'Invalid or missing RESET_PASSWORD_DOMAIN_ROUTE. Set it to a real domain/path in Backend/.env before starting the server.'
-  );
+function getResetBaseUrl(envName, legacySubdomain) {
+  const configured = process.env[envName]?.trim();
+  if (configured) {
+    const url = URL.canParse(configured) ? new URL(configured) : null;
+    if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+      throw new Error(`Invalid ${envName}. Set it to the public HTTP(S) portal URL.`);
+    }
+    return new URL('/auth/password/reset-password/', url);
+  }
+
+  const legacyRoute = process.env.RESET_PASSWORD_DOMAIN_ROUTE?.trim();
+  if (!legacyRoute || ['undefined', 'null'].includes(legacyRoute.toLowerCase())) {
+    throw new Error(`Invalid or missing RESET_PASSWORD_DOMAIN_ROUTE. Set ${envName} to the public portal URL.`);
+  }
+  const legacyUrl = new URL(`https://${legacyRoute.replace(/^https?:\/\//i, '')}`);
+  legacyUrl.hostname = `${legacySubdomain}.${legacyUrl.hostname.replace(/^(?:www|staff)\./i, '')}`;
+  legacyUrl.pathname = `${legacyUrl.pathname.replace(/\/+$/, '')}/`;
+  return legacyUrl;
 }
+
+const patientResetBaseUrl = getResetBaseUrl('VITE_PATIENT_BACKEND_URL', 'www');
+const staffResetBaseUrl = getResetBaseUrl('VITE_STAFF_BACKEND_URL', 'staff');
 
 // ✅ Email Verification Expiration
 const EMAIL_VERIF_EXP_SECONDS = Number(process.env.EMAIL_VERIF_EXPIRATION) || 300;
@@ -160,17 +176,43 @@ async function enqueueNotificationEmail(userEmail, title, message, notes = null,
 
 function verificationCodeEmail(otp, title, purpose, expiresInMinutes) {
   const expiry = `This code expires in ${expiresInMinutes} minutes.`;
-  const ignore = "If you didn't request this, ignore this email.";
+  const ignore = "If you didn't request this, you can ignore this email.";
+
   return {
     textContent: `${title}\n\nYour MDSystem verification code is: ${otp}\n\nUse this code to ${purpose}. ${expiry}\n\n${ignore}`,
-    htmlContent: `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px;">
-        <h2>${title}</h2>
-        <p>Your MDSystem verification code is: <strong>${otp}</strong></p>
-        <p>Use this code to ${purpose}. ${expiry}</p>
-        <p>${ignore}</p>
-      </div>
-    `,
+    htmlContent: `<!doctype html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="color-scheme" content="light dark">
+      <meta name="supported-color-schemes" content="light dark">
+      <style>
+        @media (prefers-color-scheme: dark) {
+          .mds-card { background-color:#171a1b !important; border-color:#44494b !important; color:#f1f3f4 !important; }
+          .mds-title { color:#b9ded8 !important; }
+          .mds-code { background-color:#292f31 !important; color:#f1f3f4 !important; }
+          .mds-note { color:#b8bfc1 !important; }
+        }
+      </style>
+    </head>
+    <body style="margin:0;padding:16px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" align="center"
+        style="max-width:704px;margin:auto;font-family:Arial,sans-serif;font-size:16px;line-height:1.5;">
+        <tr><td class="mds-card" style="padding:28px 22px;border:1px solid #d8d8d8;border-radius:10px;background-color:#ffffff;color:#222222;">
+          <h1 class="mds-title" style="margin:0 0 16px;color:#2f4f4f;font-size:22px;line-height:1.3;">${title}</h1>
+          <p style="margin:0 0 16px;">Use this one-time password (OTP) to ${purpose}:</p>
+          <table role="presentation" cellspacing="0" cellpadding="0" width="100%" style="margin:0 0 16px;">
+            <tr><td align="center">
+              <strong class="mds-code" style="display:inline-block;padding:8px 20px;border-radius:6px;background-color:#eeeeee;font-size:26px;letter-spacing:5px;">${xss(String(otp), { whiteList: {} })}</strong>
+            </td></tr>
+          </table>
+          <p style="margin:0 0 10px;">${expiry}</p>
+          <p class="mds-note" style="margin:0;color:#5f6368;">${ignore}</p>
+        </td></tr>
+      </table>
+    </body>
+    </html>`,
   };
 }
 
@@ -225,7 +267,8 @@ function notificationTemplate({ title, message, notes, ctaText, ctaLink }) {
 }
 
 function passwordResetTemplate(sessionToken, portal) {
-  const resetLink = `https://${portal}.${RESET_PASSWORD_DOMAIN_ROUTE}/${sessionToken}`;
+  const baseUrl = portal === 'patient' ? patientResetBaseUrl : staffResetBaseUrl;
+  const resetLink = new URL(encodeURIComponent(sessionToken), baseUrl).href;
   return `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ddd; border-radius: 10px;">
       <h2 style="color:#2F4F4F;">MDSystem Password Reset</h2>
@@ -329,7 +372,7 @@ function adminTransferTemplate(verificationToken, newAdminEmail) {
 
 
 // -------------------- Builder --------------------
-function buildEmailTemplate(job_name, userEmail, data) {
+function buildEmailTemplate(job_name, userEmail, data, portal = 'patient') {
   let subject;
   let htmlContent;
   let textContent;
@@ -343,7 +386,7 @@ function buildEmailTemplate(job_name, userEmail, data) {
     ({ htmlContent, textContent } = verificationCodeEmail(data.otp, 'MDSystem Email Verification', 'verify your email address', EMAIL_VERIF_EXP_MINUTES));
   } else if (job_name === 'sendPasswordResetLink') {
     subject = 'Reset Your MDSystem Password';
-    htmlContent = passwordResetTemplate(data.resetpwlink, data.portal);
+    htmlContent = passwordResetTemplate(data.resetpwlink, portal);
   } else if (job_name === 'sendNotificationEmail') {
     subject = typeof data.title === 'string' && data.title.trim()
       ? data.title.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()

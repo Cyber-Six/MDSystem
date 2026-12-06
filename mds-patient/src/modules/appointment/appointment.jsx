@@ -100,6 +100,7 @@ const PatientAppointment = () => {
       setCurrentAppointment(record);
 
       if (status === STATUS.REJECTED || status === STATUS.EXPIRED) {
+        setSuccessMessage('');
         setRejectionRecord(record);
         // Pre-load schedulers so the wizard is ready for new appointment
         const list = await listOpenAppointments();
@@ -131,13 +132,14 @@ const PatientAppointment = () => {
       return (settings.moduleChannels?.appointments?.web ?? settings.channels?.web) !== false;
     };
     const unsub1 = subscribe('appointment:responded', (data) => {
+      setSuccessMessage('');
       loadStatus();
       if (!showAppointmentNotice()) return;
       const status = data?.status ?? 'Updated';
       const isApproved = status === 'Approved' || status === 'Scheduled';
       const isCancelled = status === 'Cancelled' || status === STATUS.CANCELLED_MEDICAL;
       const isRejected = status === 'Rejected';
-      const description = isCancelled ? 'cancelled by staff' : isApproved ? 'confirmed' : status.toLowerCase();
+      const description = isCancelled ? 'cancelled by staff' : isApproved ? 'confirmed' : isRejected ? 'declined' : status.toLowerCase();
       showToast({
         type: isApproved ? 'success' : isRejected || isCancelled ? 'error' : 'info',
         title: isCancelled ? 'Appointment cancelled by staff' : `Appointment ${isApproved ? 'Confirmed' : status === 'Rejected' ? 'Declined' : status}`,
@@ -157,6 +159,8 @@ const PatientAppointment = () => {
     });
     return () => { unsub1(); unsub2(); };
   }, [subscribe, loadStatus, showToast]);
+
+  useEffect(() => () => clearTimeout(toastTimerRef.current), []);
 
   // ── Handlers ──────────────────────────────────────────────────────────────
 
@@ -326,7 +330,7 @@ const PatientAppointment = () => {
     <div className="space-y-4 sm:space-y-5">
       {/* Socket live notification toast */}
       {socketToast && (
-        <div className={`fixed bottom-5 right-5 z-50 flex items-start gap-3 px-4 py-3 rounded-xl shadow-lg border max-w-sm bg-white dark:bg-neutral-800 ${
+        <div role="status" className={`fixed inset-x-4 bottom-4 z-50 flex items-start gap-3 rounded-2xl border border-solid bg-white p-4 shadow-xl dark:bg-neutral-800 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-96 ${
           socketToast.type === 'success'
             ? 'border-green-200 dark:border-green-700'
             : socketToast.type === 'error'
@@ -355,13 +359,14 @@ const PatientAppointment = () => {
             )}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold text-neutral-900 dark:text-white">{socketToast.title}</p>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug">{socketToast.message}</p>
+            <p className="m-0 text-sm font-bold text-neutral-900 dark:text-white">{socketToast.title}</p>
+            <p className="m-0 mt-1 break-words text-sm leading-relaxed text-neutral-700 dark:text-neutral-200">{socketToast.message}</p>
           </div>
           <button
             onClick={() => setSocketToast(null)}
-            className="flex-shrink-0 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors"
-            aria-label="Dismiss"
+            type="button"
+            className="-mr-2 -mt-2 grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 dark:text-neutral-300 dark:hover:bg-neutral-700"
+            aria-label="Dismiss appointment notification"
           >
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -421,7 +426,7 @@ const PatientAppointment = () => {
             </span>
             <div className="min-w-0">
               <h3 className="m-0 text-lg font-bold text-neutral-800 dark:text-neutral-100">
-                Appointment {rejectionRecord.status === STATUS.EXPIRED ? 'Expired' : 'Rejected'}
+                Appointment {rejectionRecord.status === STATUS.EXPIRED ? 'Expired' : 'Declined'}
               </h3>
               <p className="m-0 mt-0.5 text-sm text-neutral-600 dark:text-neutral-400">
                 {rejectionRecord.status === STATUS.EXPIRED
@@ -434,7 +439,7 @@ const PatientAppointment = () => {
           {rejectionRecord?.notes && (
             <div className="mb-4 rounded-xl border border-solid border-red-200 bg-red-50 p-3 dark:border-red-800/60 dark:bg-red-950/40 sm:p-4">
               <p className="m-0 mb-1 text-xs font-semibold uppercase tracking-wide text-red-700 dark:text-red-400">Reason</p>
-              <p className="m-0 whitespace-pre-wrap text-sm text-red-800 dark:text-red-200">{rejectionRecord.notes}</p>
+              <p className="m-0 whitespace-pre-wrap break-words text-sm text-red-800 dark:text-red-200">{rejectionRecord.notes}</p>
             </div>
           )}
 
@@ -444,8 +449,8 @@ const PatientAppointment = () => {
             </p>
             <button
               type="button"
-              onClick={() => setStartBooking(true)}
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 self-start rounded-full bg-primary-500 px-5 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 sm:self-auto"
+              onClick={() => { setStartBooking(true); setSuccessMessage(''); }}
+              className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-primary-500 px-5 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 sm:w-auto"
             >
               Set an Appointment
             </button>

@@ -4,8 +4,8 @@ const logger = require("../../../../../utils/logger.js");
 const { ValidateBranchbyUserBranch } = require("../../../../../utils/validator.js");
 // Enhanced aggregation: includes medicine name by joining with MedicalItems
 // Note: mre."medicineId" stores the MedicalItems.id (the medicine item, not the batch)
-const getItemsWithNames = async (requestId) => {
-  const result = await db.query(`
+const getItemsWithNames = async (requestId, client = db) => {
+  const result = await client.query(`
     WITH request AS (
       SELECT id, "transactionId" FROM "MedicineRequestLog" WHERE id = $1
     ), requested AS (
@@ -227,6 +227,29 @@ const Mutation = {
     const client = await db.connect();
     try {
       await client.query('BEGIN');
+      // Serialize even the first request, when there is no pending row to lock yet.
+      await client.query('SELECT id FROM "Patients" WHERE id = $1 FOR UPDATE', [patientId]);
+      const { rows: pending } = await client.query(
+        `SELECT id, location FROM "MedicineRequestLog"
+         WHERE "patientId" = $1 AND status = 'Pending' ORDER BY id FOR UPDATE`,
+        [patientId],
+      );
+      const confirmed = new Set((input.replacePendingRequestIds || []).map(String));
+      if (!confirmed.size && pending.length) {
+        throwGraphQLError(res).message("You already have a pending medicine request. Review it before submitting a replacement.").status(409).throw();
+      }
+      if (pending.length !== confirmed.size || pending.some(row => !confirmed.has(String(row.id)))) {
+        throwGraphQLError(res).message("Your pending requests have changed. Review your request history and try again.").status(409).throw();
+      }
+      for (const previous of pending) {
+        await client.query(`UPDATE "MedicineRequestLog" SET status = 'Cancelled' WHERE id = $1`, [previous.id]);
+        await db.setSystemAuditLog({
+          client, eventType: 'MEDICINE_REQUESTS', actorId: user.id, actorType: 'Patient',
+          targetId: patientId, action: 'UPDATE_MEDICINE_REQUEST_STATUS', changedBy: 'Patient',
+          details: JSON.stringify({ requestId: previous.id, previousStatus: 'Pending', newStatus: 'Cancelled' }),
+        });
+      }
+
       const result = await client.query(query, [
         patientId, 
         input.location, 
@@ -243,20 +266,20 @@ const Mutation = {
         ...input.items.flatMap((item) => [item.batchId ?? item.medicineId, item.quantity]),
       ];
 
-      const entityQuery = await client.query(
+      await client.query(
         `INSERT INTO "MedicineRequestEntity" ("requestId", "medicineId", quantity)
          VALUES ${values}
          RETURNING id, "requestId", "medicineId" AS "batchId", "medicineId", quantity`,
         params
       );
 
+      request.items = await getItemsWithNames(request.id, client);
+      request.replacedRequests = pending;
       await client.query('COMMIT');
-      
-      // Fetch items with medicine names
-      request.items = await getItemsWithNames(request.id);
       return request;
     } catch (err) {
       await client.query('ROLLBACK');
+      if (err instanceof GraphQLError) throw err;
       logger.error("Error in _createMedicineRequest:", err);
       throwGraphQLError(res).message("Database error").status(500).throw();
     } finally {
@@ -343,11 +366,8 @@ const Mutation = {
         changedBy: user.role === "patient" ? "Patient" : "Medical"
       });
 
+      result.rows[0].items = await getItemsWithNames(requestId, client);
       await client.query('COMMIT');
-
-      // Fetch items with medicine names
-      result.rows[0].items = await getItemsWithNames(requestId);
-
       return result.rows[0];
     } catch (err) {
       await client.query('ROLLBACK');
