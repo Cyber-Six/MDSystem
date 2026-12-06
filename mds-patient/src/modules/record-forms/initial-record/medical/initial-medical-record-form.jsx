@@ -1,4 +1,5 @@
 import { getInitialApplianceArchErrors } from '../../record-detail-validation';
+import { getInitialRecordMissingFieldError } from '../initial-record-submission-errors';
 import { recordValidationTarget, revealRecordValidationError } from '../../record-validation-focus';
 import { getProcedureDatePayload, PROCEDURE_DATE_ERROR } from '../../dental-procedure-date';
 import { getMedicalBackgroundErrors } from '../medical-background-validation';
@@ -373,6 +374,7 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
     if (gqlMessages.length > 0) {
       gqlMessages.forEach(msg => {
         const lower = msg.toLowerCase();
+        const missingFieldError = getInitialRecordMissingFieldError(lower, 'A required field is missing. Please review all sections and ensure nothing is left blank.');
 
         // Enum / invalid value errors — find the bad field and point to its section
         if (lower.includes('invalid input value for enum') || lower.includes('invalid value')) {
@@ -391,8 +393,8 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
           }
 
         // Not-null / missing required field constraint
-        } else if (lower.includes('null value') || lower.includes('not-null') || lower.includes('violates not-null')) {
-          errors.push({ section: 'Submission Error', sectionIndex: null, message: 'A required field is missing. Please review all sections and ensure nothing is left blank.' });
+        } else if (missingFieldError) {
+          errors.push({ section: 'Submission Error', sectionIndex: null, message: missingFieldError });
 
         // Unique constraint (duplicate record)
         } else if (lower.includes('unique constraint') || lower.includes('duplicate')) {

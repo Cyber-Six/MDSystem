@@ -5,7 +5,14 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const { load } = require('js-yaml');
-const { healthUrls, validateOperation, verifiedResetVolumes } = require('./deploy-pi-qa');
+const { healthUrls, qaSqlMigrations, validateOperation, verifiedResetVolumes } = require('./deploy-pi-qa');
+
+test('QA deploy applies the existing nullable hospitalization admission migration', () => {
+  const admissionDateMigration = '20261205_emr_hospitalization_admission_optional.psql';
+  assert.equal(qaSqlMigrations.filter(file => file === admissionDateMigration).length, 1);
+  const sql = readFileSync(path.join(__dirname, '../schemas/migrations', admissionDateMigration), 'utf8');
+  assert.match(sql, /ALTER TABLE "HospitalizationRecord"\s+ALTER COLUMN "admissionDate" DROP NOT NULL/);
+});
 
 function workflow(name) {
   return load(readFileSync(path.join(__dirname, '../.github/workflows', name + '.yml'), 'utf8'));

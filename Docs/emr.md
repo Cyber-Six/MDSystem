@@ -46,7 +46,7 @@ initial forms. The shared EMR schema and hospitalization writer accept null
 admission dates. Apply
 [`20261205_emr_hospitalization_admission_optional.psql`](../schemas/migrations/20261205_emr_hospitalization_admission_optional.psql)
 to existing databases before deploying the updated EMR API and patient web.
-Fresh app setup and disposable E2E setup apply the migration during initialization.
+Fresh app setup, disposable E2E setup, and Pi QA deployments apply the migration.
 
 Operation and dental procedure dates are optional in the student and employee
 initial forms and Record Update on the patient website. Before deploying the
