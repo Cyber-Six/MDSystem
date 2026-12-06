@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const { signIn } = require('../core/auth');
+const { skipStaffTutorials } = require('../core/staff-tutorial');
 require('../core/sanitized-artifacts');
 
 test.setTimeout(90_000);
@@ -39,6 +40,7 @@ test('patient books, staff approves and records attendance, patient sees the sta
       await signIn(staff, staffUrl, process.env.E2E_STAFF_EMAIL);
       await staff.goto(`${staffUrl}/appointments`);
       await expect(staff.getByRole('main').getByRole('heading', { name: 'Appointments', exact: true })).toBeVisible();
+      await skipStaffTutorials(staff);
       await staff.getByTitle(purpose, { exact: true }).click();
       await expect(staff.getByRole('heading', { name: /^Appointment #/ })).toBeVisible();
       await staff.getByRole('button', { name: 'Approve', exact: true }).click();

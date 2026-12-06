@@ -1,4 +1,5 @@
 const { expect, test } = require('@playwright/test');
+const { skipStaffTutorials } = require('../core/staff-tutorial');
 
 const permissions = [
   'patientSearch', 'medicalRecords', 'pendingRequests', 'appointments',
@@ -143,8 +144,7 @@ test('skip all persists across refresh and views while allowing manual replay an
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto('/settings');
   await expect(title(page)).toHaveText('Welcome to MDSystem');
-  await overlay(page).getByRole('button', { name: 'Skip all tutorials', exact: true }).click();
-  await expect(overlay(page)).toBeHidden();
+  await skipStaffTutorials(page);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await expect(overlay(page)).toBeHidden();

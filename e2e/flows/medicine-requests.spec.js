@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const { signIn } = require('../core/auth');
+const { skipStaffTutorials } = require('../core/staff-tutorial');
 require('../core/sanitized-artifacts');
 
 test.setTimeout(90_000);
@@ -48,6 +49,7 @@ test('patient replaces a pending request, staff dispenses its replacement, and s
     await test.step('Branch staff verifies stock, reviews the request, and dispenses two units', async () => {
       await signIn(staff, staffUrl, process.env.E2E_STAFF_EMAIL);
       await staff.goto(`${staffUrl}/inventory`);
+      await skipStaffTutorials(staff);
       await expectStock(staff, 5);
       await staff.getByRole('button', { name: /^Dispense Queue/ }).click();
       await staff.getByRole('button', { name: 'Arlegui', exact: true }).click();
