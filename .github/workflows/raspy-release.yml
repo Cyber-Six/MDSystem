@@ -2,9 +2,9 @@ name: Raspy Release — CI, ARM64 Build & GHCR Push
 
 on:
   pull_request:
-    branches: [development]
+    branches: [development, frontend-jay]
   push:
-    branches: [development]
+    branches: [development, frontend-jay]
 
 permissions:
   contents: read
