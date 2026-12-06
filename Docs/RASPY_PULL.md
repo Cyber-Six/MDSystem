@@ -1,12 +1,12 @@
 # MDSystem pull deployments on Raspy
 
-The production checkout on Raspy is `/home/k1taru/srv/source/MDSystem` and uses the `mdsystem` Compose project. The **Raspy Release** workflow runs Jest coverage, portal builds, GUI smoke tests, and puller tests on GitHub-hosted runners. Pushes and same-repository pull requests also run the disposable database-backed Playwright core suite on the existing `mdsystem-k1taru` ARM64 QA runner. Both verification jobs must succeed before a push to `development` or `frontend-jay` can publish a native ARM64 image and release manifest. Fork pull requests run only the hosted checks. The `mdsystem-pull.timer` checks GitHub every two minutes after each pull completes and selects releases from `development`. The existing CI and staging-to-production workflows have their own deployment targets.
+The production checkout on Raspy is `/home/k1taru/srv/source/MDSystem` and uses the `mdsystem` Compose project. **Raspy Release** runs Jest coverage, portal builds, GUI smoke tests, puller unit tests, and the disposable database-backed Playwright core suite on GitHub-hosted runners. Both verification jobs must pass before a push to `development` or `frontend-jay` can publish an ARM64 image and release manifest. Fork and Dependabot pull requests run the checks that use no fixture secrets. The `mdsystem-pull.timer` checks GitHub every two minutes after each pull completes and selects releases from `development`.
 
-The Playwright job uses `/home/k1taru/srv/source/MDSystem/e2e.private.env` and the three private SQL fixtures configured there. The runner account needs read access to the config and fixtures plus Docker Compose access without `sudo`. Tests build their own application and browser images and create a unique Compose project with fresh synthetic accounts and isolated database, Redis, and media volumes. The job shares the k1taru QA deployment queue and removes only its registered disposable resources, including after failure. Sanitized reports and service logs are uploaded as `raspy-playwright-core-<commit>` for seven days. GUI failure artifacts use `raspy-gui-failures-<commit>`. See [the E2E guide](PLAYWRIGHT_E2E.md#pi-local-sql-configuration).
+The core suite decodes its SQL fixtures into the hosted runner’s temporary directory. Tests build the application and browser images and create a unique Compose project with fresh synthetic accounts and isolated database, Redis, and media volumes. The job removes its disposable resources, including after failure. Sanitized reports and service logs are uploaded as `raspy-playwright-core-<commit>` for seven days. GUI failure artifacts use `raspy-gui-failures-<commit>`.
 
 ## Move an existing Raspy checkout
 
-Run these commands on Raspy as `k1taru`. Let any active pull and Playwright run finish first. If cron manages an older deployment, pause that entry and update its working directory before resuming it. Prepare the private Playwright config at the new path before merging to `development` so the first push can pass the release gate.
+Run these commands on Raspy as `k1taru`. Let any active pull finish first. If cron manages an older deployment, pause that entry and update its working directory before resuming it.
 
 ```bash
 (
@@ -25,14 +25,9 @@ Run these commands on Raspy as `k1taru`. Let any active pull and Playwright run 
 )
 
 cd /home/k1taru/srv/source/MDSystem
-umask 077
-if [ ! -e e2e.private.env ]; then
-  cp e2e/config.example.env e2e.private.env
-fi
-nano e2e.private.env
 ```
 
-Set the three absolute SQL paths in `e2e.private.env` to the E2E fixtures on Raspy. Update any absolute SQL paths in `.env` that still point inside the old checkout. Moving the whole directory carries `.env` and `.deploy` along. The `mdsystem` project keeps its existing Docker volumes and running services.
+Update any absolute SQL paths in `.env` that still point inside the old checkout. If you run Playwright manually on Raspy, update the fixture paths in `e2e.private.env` too. Moving the whole directory carries `.env` and `.deploy` along. The `mdsystem` project keeps its existing Docker volumes and running services.
 
 Once the change is on `development`, update the moved checkout and reinstall the user units. The diff check stops if the update includes Compose or migration changes, which need the separate database upgrade procedure below.
 
@@ -58,11 +53,28 @@ journalctl --user -u mdsystem-pull.service -n 40 --no-pager
 
 ## Prepare GitHub
 
-1. Review and merge this workflow and the puller into `development`. Protect `development` with the team's normal review and status checks. Require both **verify** and **Disposable Playwright core on k1taru** from the **Raspy Release** workflow. A successful first-attempt push run publishes the `mdsystem-raspy-<commit>` artifact. Pull requests run verification only.
+1. Configure the three Actions secrets below, then merge the workflow and puller into `development`. Protect `development` with the team's normal review and status checks. **Raspy Release** requires **verify** and **Disposable Playwright core** for publication. A successful first-attempt push run publishes the `mdsystem-raspy-<commit>` artifact. Pull requests run verification only.
 2. If Raspy uses Google sign-in or reCAPTCHA, set the repository variables `RASPY_VITE_GOOGLE_CLIENT_ID` and `RASPY_VITE_RECAPTCHA_SITE_KEY` to the public build values used for this site's manual release before the first publication.
 3. Create a fine-grained GitHub token scoped to `Cyber-Six/MDSystem` with **Contents: read**, **Actions: read**, and **Deployments: write**. Run the Docker credential setup separately as `k1taru` if the GHCR package is private. GitHub's container registry uses a classic PAT with `read:packages` for pulling a private package from outside Actions. Keep the GitHub API token and registry credentials separate.
 
 GitHub builds and checks the image on `ubuntu-24.04-arm`. The Pi runs the published digest. The allowlist below controls which trusted GitHub users can authorize a pull through their successful push runs.
+
+From a terminal with the GitHub CLI and access to manage repository secrets, use the reviewed E2E files on that machine. Use schema, reference data, and synthetic fixtures. Exclude production records, credentials, and database backups. Set the paths in the first three lines to your fixture locations.
+
+```bash
+(
+  set -euo pipefail
+  schema=/absolute/path/to/MDSystem093026.sql
+  post_build=/absolute/path/to/post_build_setup.sql
+  startup=/absolute/path/to/startup.sql
+
+  gzip -c -- "$schema" | base64 -w 0 | gh secret set RASPY_E2E_SCHEMA_SQL --repo Cyber-Six/MDSystem
+  gzip -c -- "$post_build" | base64 -w 0 | gh secret set RASPY_E2E_POST_BUILD_SQL --repo Cyber-Six/MDSystem
+  gzip -c -- "$startup" | base64 -w 0 | gh secret set RASPY_E2E_STARTUP_SQL --repo Cyber-Six/MDSystem
+)
+```
+
+Each encoded fixture must fit the [48 KB Actions secret limit](https://docs.github.com/en/actions/reference/security/secrets#limits-for-secrets). Missing or invalid fixtures fail the core job and block publication.
 
 ## Install on Raspy
 
