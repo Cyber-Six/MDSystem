@@ -24,8 +24,10 @@ test('patient replaces a pending request, staff dispenses its replacement, and s
 
   const submitRequest = async reason => {
     await patient.getByPlaceholder(/Headache, Fever/).fill(reason);
-    await patient.getByRole('radio', { name: 'Arlegui' }).check();
-    await patient.getByRole('checkbox', { name: 'E2E Medicine', exact: true }).check();
+    await patient.locator('label').getByText('Arlegui', { exact: true }).click();
+    await expect(patient.getByRole('radio', { name: 'Arlegui' })).toBeChecked();
+    await patient.locator('label').getByText('E2E Medicine', { exact: true }).click();
+    await expect(patient.getByRole('checkbox', { name: 'E2E Medicine', exact: true })).toBeChecked();
     await patient.getByRole('button', { name: 'Submit Medicine Request' }).click();
   };
 

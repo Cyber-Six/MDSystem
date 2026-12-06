@@ -15,7 +15,17 @@ test('patient books, staff approves and records attendance, patient sees the sta
     await test.step('Patient submits a morning appointment', async () => {
       await signIn(patient, patientUrl, process.env.E2E_ALT_PATIENT_EMAIL);
       await patient.goto(`${patientUrl}/appointments`);
-      await patient.getByRole('button', { name: /E2E Appointment/ }).click();
+      await expect(patient.getByRole('heading', { name: 'Select Appointment Type' })).toBeVisible();
+      const appointment = patient.getByRole('button', { name: /^E2E Appointment\b/ });
+      const pagination = patient.getByRole('navigation', { name: 'Appointment types pagination' });
+      const nextPage = pagination.getByRole('button', { name: 'Next types' });
+      let pageNumber = 1;
+      while (!(await appointment.isVisible()) && await nextPage.isVisible() && await nextPage.isEnabled()) {
+        await nextPage.click();
+        pageNumber += 1;
+        await expect(pagination.getByRole('status')).toHaveText(new RegExp(`\\bPage ${pageNumber}\\b`));
+      }
+      await appointment.click();
       await patient.getByText('Open', { exact: true }).first().click();
       await patient.getByText('Morning', { exact: true }).click();
       await patient.getByRole('button', { name: /^Next/ }).click();
