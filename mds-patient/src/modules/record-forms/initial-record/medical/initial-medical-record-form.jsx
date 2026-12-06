@@ -1,5 +1,5 @@
 import { recordValidationTarget, revealRecordValidationError } from '../../record-validation-focus';
-import { getProcedureDatePayload } from '../../dental-procedure-date';
+import { getProcedureDatePayload, PROCEDURE_DATE_ERROR } from '../../dental-procedure-date';
 import { getMedicalBackgroundErrors } from '../medical-background-validation';
 import { initialVisualGradesValid } from '../../visual-grade-validation';
 import { getDateOfBirthError, getPersonalInfoLengthErrors } from '@mdsystem/core/validation/personal-info';
@@ -332,7 +332,7 @@ const InitialMedicalRecordForm = ({ onComplete, isModal = false, revisionData = 
     const dh = data.dentalHistory || {};
     if (!dh.firstTimeDentist) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'First time dentist question is required' });
     if (Object.entries(dh.selectedDentalProcedures || {}).some(([id, checked]) => checked && !getProcedureDatePayload(dh.procedureDates?.[id]))) {
-      errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Enter the month and year for each selected dental procedure.' });
+      errors.push({ section: 'Dental History', sectionIndex: 3, field: 'dentalProcedureDate', message: PROCEDURE_DATE_ERROR });
     }
     if (!dh.lastDentalCleaning) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Last dental cleaning is required' });
     if (!dh.hasIntraOralAppliance) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Intra-oral appliance question is required (Yes/No)' });

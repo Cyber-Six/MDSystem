@@ -22,6 +22,12 @@ jest.mock('../update-record-service', () => ({
 }));
 jest.mock('../medical-history-step', () => () => null);
 jest.mock('../dental-history-step', () => () => null);
+jest.mock('../medical-history-service', () => ({
+  fetchAllMedicalCatalogs: jest.fn().mockResolvedValue({ operations: [{ id: '8', name: 'Synthetic surgery' }] }),
+}));
+jest.mock('../dental-history-service', () => ({
+  fetchAllDentalCatalogs: jest.fn().mockResolvedValue({ dentalProcedures: [{ id: '9', name: 'Synthetic dental procedure' }] }),
+}));
 
 describe('approved patient opening an update', () => {
   let container;
@@ -76,6 +82,8 @@ describe('approved patient opening an update', () => {
       profileType: 'Employee', smoker: 'no', alcoholDrinker: 'no',
       seenByDentist: false, lastDentalCleaning: 'Never', hasOralAppliances: false,
       upperTeethPhoto: { id: '10' }, lowerTeethPhoto: { id: '11' },
+      hasSurgeries: 'yes', operationConditions: { 8: true }, operationDates: {},
+      dentalProcedures: [{ procedureTypeId: '9', dateInput: { month: '', day: '' } }],
     });
     submitUpdateRecord.mockResolvedValue({ ticketId: '42', finalStatus: 'Pending' });
     saveRecordFormDraft('record-update', { currentStep: 3, recordType: scope, formData: { smoker: 'no' } });

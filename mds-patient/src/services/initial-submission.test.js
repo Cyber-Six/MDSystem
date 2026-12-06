@@ -61,6 +61,40 @@ it.each([createInitialMedicalRecord, createInitialEmployeeRecord])('stops before
   expect(axiosRequest.post).not.toHaveBeenCalled();
 });
 
+it.each([createInitialMedicalRecord, createInitialEmployeeRecord])('submits and restores selected procedures with optional dates', async submit => {
+  sendGraphQLRequest.mockImplementation(async document =>
+    document.includes('GetCurrentUpdateTicket') ? { getUpdateTicket: { id: '12', status: 'InProgress' } } : {});
+  const fixture = form();
+  Object.assign(fixture.medicalBackground, {
+    hasOperation: 'Yes', operationConditions: { 21: true, 22: true }, operationDates: { 22: '2025-08-01' },
+  });
+  fixture.dentalHistory = {
+    selectedDentalProcedures: { 31: true, 32: true, 33: true },
+    procedureDates: { 32: { month: '2025-08' }, 33: { month: '2025-09', day: '02' } },
+  };
+  const catalogs = {
+    operationCatalog: [{ id: '21' }, { id: '22' }],
+    dentalProcedureCatalog: [{ id: '31' }, { id: '32' }, { id: '33' }],
+  };
+  await expect(submit(fixture, { catalogs })).resolves.toMatchObject({ success: true });
+  const [, { opInput, dentalProcInput }] = sendGraphQLRequest.mock.calls.find(([query]) => query.includes('BatchCreateInitialRecords'));
+  expect(opInput.operations).toMatchObject([
+    { procedureId: '21', operationDate: null },
+    { procedureId: '22', operationDate: '2025-08-01' },
+  ]);
+  expect(dentalProcInput.procedures).toEqual([
+    { procedureTypeId: '31', procedureDate: null, procedureMonth: null },
+    { procedureTypeId: '32', procedureDate: null, procedureMonth: '2025-08' },
+    { procedureTypeId: '33', procedureDate: '2025-09-02', procedureMonth: null },
+  ]);
+  const restored = mapRevisionDataToFormData({}, { operationProfile: opInput, dentalProcedureProfile: dentalProcInput });
+  expect(restored.medicalBackground).toMatchObject({ operationConditions: { 21: true, 22: true }, operationDates: { 21: '', 22: '2025-08-01' } });
+  expect(restored.dentalHistory).toMatchObject({
+    selectedDentalProcedures: { 31: true, 32: true, 33: true },
+    procedureDates: { 31: { month: '', day: '' }, 32: { month: '2025-08', day: '' }, 33: { month: '2025-09', day: '02' } },
+  });
+});
+
 it.each([createInitialMedicalRecord, createInitialEmployeeRecord])('cleans up a rejected photo before creating records and submits once on retry', async submit => {
   const failure = new Error('Synthetic unsupported photo format');
   const fixture = form();

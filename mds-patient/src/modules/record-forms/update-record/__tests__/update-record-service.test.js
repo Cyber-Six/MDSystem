@@ -1,5 +1,5 @@
 import { axiosRequest } from '../../../../packages-core-adapter';
-import { createImmunizationProfile, createMedicationProfile, createOralApplianceProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
+import { createDentalProcedureProfile, createImmunizationProfile, createMedicationProfile, createOperationProfile, createOralApplianceProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
 import { changeUpdateVisionField, getUpdateVisionFields, updateVisionGradesValid } from '../update-vision';
 
 test.each(['StudentProfile', 'EmployeeProfile'])('preserves both sets of visual acuity grades for %s', async (__typename) => {
@@ -178,6 +178,33 @@ it('does not log approved patient records or contact details', async () => {
 });
 
 jest.mock('../../../../packages-core-adapter', () => ({ axiosRequest: Object.assign(jest.fn(), { post: jest.fn() }) }));
+
+it('submits cleared and existing procedure dates without discarding selections', async () => {
+  const form = await mapRevisionDataToFormData({
+    operationProfile: { operations: [{ procedureId: '1', operationDate: '2025-01-02' }, { procedureId: '2', operationDate: null }] },
+    dentalProcedureProfile: { procedures: [
+      { procedureTypeId: '3', procedureDate: '2025-02-08' },
+      { procedureTypeId: '4', procedureMonth: '2025-03' },
+      { procedureTypeId: '5', procedureDate: '2025-04-02' },
+      { procedureTypeId: '6', procedureDate: null, procedureMonth: null },
+    ] },
+  });
+  form.operationDates[1] = '';
+  form.dentalProcedures[0].dateInput = { month: '', day: '' };
+  const request = jest.fn().mockResolvedValue({});
+  await createOperationProfile(form, request);
+  await createDentalProcedureProfile(form, request);
+  expect(request.mock.calls[0][1].input.operations).toEqual([
+    { procedureId: 1, operationDate: null },
+    { procedureId: 2, operationDate: null },
+  ]);
+  expect(request.mock.calls[1][1].input.procedures).toEqual([
+    { procedureTypeId: '3', procedureDate: null, procedureMonth: null },
+    { procedureTypeId: '4', procedureDate: null, procedureMonth: '2025-03' },
+    { procedureTypeId: '5', procedureDate: '2025-04-02', procedureMonth: null },
+    { procedureTypeId: '6', procedureDate: null, procedureMonth: null },
+  ]);
+});
 
 it('loads stored clinical details and stages copies of approved dental photos on submission', async () => {
   const createObjectURL = URL.createObjectURL;

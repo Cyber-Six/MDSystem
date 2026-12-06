@@ -1,5 +1,5 @@
 import { overlapsUpdateScope, updateScopes } from './record-update-scopes';
-import { getProcedureDateInput, getProcedureDatePayload } from '../dental-procedure-date';
+import { getProcedureDateInput, requireProcedureDatePayload } from '../dental-procedure-date';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { buildUpdateVisionInput, readUpdateVision, updateVisionGradesValid } from './update-vision';
 /**
@@ -1230,7 +1230,7 @@ export async function createDentalProcedureProfile(formData, request = sendGraph
 
   const procedures = (formData.dentalProcedures || []).map(p => ({
     procedureTypeId: p.procedureTypeId,
-    ...getProcedureDatePayload(p.dateInput || getProcedureDateInput(p))
+    ...requireProcedureDatePayload(p.dateInput || getProcedureDateInput(p))
   }));
 
   const input = {

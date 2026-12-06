@@ -1,0 +1,2 @@
+ALTER TABLE "OperationRecord"
+  ALTER COLUMN "operationDate" DROP NOT NULL;

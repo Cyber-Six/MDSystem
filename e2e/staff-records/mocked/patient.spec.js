@@ -153,6 +153,84 @@ for (const kind of ['initial', 'update']) test(`${kind}: dental procedure review
   await expect(page.getByText(legacyDate ? 'QA Dental Procedure (July 2025)' : 'QA Dental Procedure (July 16, 2025)', { exact: true })).toBeVisible();
 });
 
+for (const [role, kind] of [['Student', 'initial'], ['Employee', 'initial'], ['Student', 'update']]) {
+  test(`${role} ${kind}: full dental photos fit their cards and review at narrow widths`, async ({ page }) => {
+    const appPath = path.resolve(__dirname, '../../../mds-patient');
+    const stylesheet = path.join(appPath, 'src/styles/index.css');
+    const appRequire = require('node:module').createRequire(path.join(appPath, 'package.json'));
+    const config = appRequire('tailwindcss/loadConfig')(path.join(appPath, 'tailwind.config.js'));
+    const { css } = await appRequire('postcss')([
+      appRequire('postcss-import')(),
+      appRequire('tailwindcss')({ ...config, content: config.content.map(pattern => path.resolve(appPath, pattern)) }),
+    ]).process(fs.readFileSync(stylesheet, 'utf8'), { from: stylesheet });
+
+    const initial = kind === 'initial';
+    await page.setViewportSize({ width: 375, height: 812 });
+    await mountRevision(page, role, kind);
+    await page.addStyleTag({ content: css });
+    await page.locator('#root').evaluate((root, kind) => {
+      root.classList.add('record-form-ui', kind === 'initial' ? 'initial-record-ui' : 'record-update-ui');
+      document.documentElement.classList.add('dark');
+    }, kind);
+    const next = page.getByRole('button', { name: 'QA next section' });
+    for (let index = 0; index < (initial ? 3 : 2); index++) await next.click();
+    if (!initial) await page.getByRole('button', { name: 'Dental Photos', exact: true }).click();
+
+    const cards = ['Upper', 'Lower'].map((arch, index) => ({
+      arch,
+      card: page.locator(`[data-record-field="${arch.toLowerCase()}TeethPhoto"]`),
+      filename: `Synthetic-${arch}-${'photo'.repeat(18)}.png`,
+      width: index === 0 ? 1200 : 600,
+      height: index === 0 ? 600 : 1200,
+    }));
+    for (const { card, filename, width, height } of cards) {
+      const base64 = await page.evaluate(({ width, height }) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#b54d32';
+        context.fillRect(0, 0, width, height);
+        return canvas.toDataURL('image/png').split(',')[1];
+      }, { width, height });
+      await card.locator('input[type="file"]').setInputFiles({ name: filename, mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') });
+      await expect(card.getByText(filename, { exact: true })).toBeVisible();
+    }
+
+    const fitsHorizontally = async (element, container) => {
+      const box = await element.boundingBox();
+      const bounds = await container.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(bounds.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
+    };
+    const checkPreviews = async (review) => {
+      for (const width of [320, 375, 420, 1280]) {
+        await page.setViewportSize({ width, height: 812 });
+        for (const { arch, card, filename } of cards) {
+          const container = review ? page.locator('[data-patient-step="Review"]') : card;
+          const image = container.getByRole('img', { name: new RegExp(`^${arch} teeth`, 'i') });
+          await expect(image).toBeVisible();
+          await image.evaluate(img => img.decode());
+          await fitsHorizontally(image, container);
+          const { rendered, original } = await image.evaluate(img => ({
+            rendered: img.clientWidth / img.clientHeight,
+            original: img.naturalWidth / img.naturalHeight,
+          }));
+          expect(rendered).toBeCloseTo(original, 1);
+          if (!review) {
+            await fitsHorizontally(card.getByText(filename, { exact: true }), card);
+            await fitsHorizontally(card.getByText(/^(Add|Change) file$/), card);
+          }
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      }
+    };
+    await checkPreviews(false);
+    await next.click();
+    await checkPreviews(true);
+  });
+}
+
 test('captured controls retain native select and accordion identity', async ({ page }) => {
   const { captureControls } = require('../manifest');
   const { control } = require('../revision');

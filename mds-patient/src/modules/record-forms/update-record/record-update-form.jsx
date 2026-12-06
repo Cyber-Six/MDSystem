@@ -1,7 +1,7 @@
 import { recordValidationTarget, revealRecordValidationError } from '../record-validation-focus';
 import { overlapsUpdateScope, updateScopes } from './record-update-scopes';
 import { usePatientRefresh } from '../../../components/layout/patient-refresh';
-import { getProcedureDateInput, getProcedureDatePayload } from '../dental-procedure-date';
+import { getProcedureDateInput, getProcedureDatePayload, PROCEDURE_DATE_ERROR } from '../dental-procedure-date';
 import { restoreUpdateVisionDraft, updateVisionGradesValid } from './update-vision';
 import { fetchAllMedicalCatalogs } from './medical-history-service';
 import { fetchAllDentalCatalogs } from './dental-history-service';
@@ -386,18 +386,6 @@ const RecordUpdateForm = ({
         }
       }
     }
-    // If user said yes to surgeries, check at least one procedure is checked with an operation date
-    if (formData.hasSurgeries === 'yes') {
-      const conditions = formData.operationConditions || {};
-      const dates = formData.operationDates || {};
-      const checkedIds = Object.entries(conditions).filter(([, v]) => v).map(([k]) => k);
-      if (checkedIds.length > 0) {
-        const missingDate = checkedIds.some(id => !dates[id]);
-        if (missingDate) {
-        errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in the Operation Date for all selected surgeries.' });
-        }
-      }
-    }
     return errors;
   };
 
@@ -463,7 +451,7 @@ const RecordUpdateForm = ({
       const procedures = formData.dentalProcedures || [];
       for (const proc of procedures) {
         if (!getProcedureDatePayload(proc.dateInput || getProcedureDateInput(proc))) {
-          errors.push({ section: 'Dental History', sectionIndex: stepIndexForDental, message: 'Enter the month and year for each selected dental procedure.' });
+          errors.push({ section: 'Dental History', sectionIndex: stepIndexForDental, field: 'dentalProcedureDate', message: PROCEDURE_DATE_ERROR });
           break;
         }
       }
@@ -730,7 +718,8 @@ const RecordUpdateForm = ({
       case 'Medical History':
         return <MedicalHistoryStep formData={formData} onChange={updateRecordDraft} onCatalogItemSelected={registerCatalogItem} />;
       case 'Dental History':
-        return <DentalHistoryStep formData={formData} onChange={updateRecordDraft} onCatalogItemSelected={registerCatalogItem} />;
+        return <DentalHistoryStep formData={formData} onChange={updateRecordDraft} onCatalogItemSelected={registerCatalogItem}
+          showProcedureDateErrors={validationErrors.some(error => error.field === 'dentalProcedureDate')} />;
       case 'Review & Submit':
         return (
           <ReviewStep 

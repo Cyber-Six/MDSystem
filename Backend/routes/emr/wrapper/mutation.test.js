@@ -22,7 +22,7 @@ test.each([
   ['_AllergyProfile', 'Allergy', 'AllergyRecord', { allergies: [{ status: 'Active', severity: ' ' }] }, 'Select Mild, Moderate, or Severe'],
   ['_AllergyProfile', 'Allergy', 'AllergyRecord', { allergies: [{ status: 'Active', severity: 'Unknown' }] }, 'Select Mild, Moderate, or Severe'],
   ['_AllergyProfile', 'Allergy', 'AllergyRecord', { allergies: [{ status: '', severity: 'Mild' }] }, 'Select Mild, Moderate, or Severe'],
-  ['_OperationProfile', 'Operation', 'OperationRecord', { operations: [{ procedureId: 1 }] }, 'Operation date'],
+  ['_OperationProfile', 'Operation', 'OperationRecord', { operations: [{ procedureId: 1, operationDate: '2025-02-29' }] }, 'valid operation date'],
 ])('%s rejects missing details before changing records', async (method, anchorName, removeName, input, message) => {
   anchor[anchorName] = jest.fn();
   remove[removeName] = jest.fn();
@@ -102,7 +102,8 @@ test.each([
   { procedureDate: '2025-02-29' },
   { procedureMonth: '2025-13' },
   { procedureDate: '2025-01-01', procedureMonth: '2025-01' },
-  {},
+  { procedureDate: '' },
+  { procedureMonth: '' },
 ])('rejects an invalid dental procedure date before overwriting history', async (date) => {
   anchor.DentalProcedure = jest.fn();
   remove.DentalProcedureRecord = jest.fn();
@@ -111,6 +112,50 @@ test.each([
   }, { user: { id: 7 }, res: {} })).rejects.toThrow('400:Enter');
   expect(anchor.DentalProcedure).not.toHaveBeenCalled();
   expect(remove.DentalProcedureRecord).not.toHaveBeenCalled();
+});
+
+test('retains selected surgeries with absent, cleared, and existing operation dates', async () => {
+  anchor.Operation = jest.fn();
+  remove.OperationRecord = jest.fn();
+  db.queryControlled = jest.fn(async (_, [, procedureId, operationDate]) => ({
+    rows: [{ procedureId, operationDate }],
+  }));
+  const result = await Mutation._OperationProfile(null, {
+    recordId: 12,
+    args: { input: { operations: [
+      { procedureId: 1 },
+      { procedureId: 2, operationDate: null },
+      { procedureId: 3, operationDate: '2024-02-29' },
+    ] } },
+  }, { user: { id: 7 }, res: {} });
+  expect(result.operations).toEqual([
+    { procedureId: 1, operationDate: null },
+    { procedureId: 2, operationDate: null },
+    { procedureId: 3, operationDate: '2024-02-29' },
+  ]);
+});
+
+test('stores undated dental procedures alongside month-only and dated entries', async () => {
+  anchor.DentalProcedure = jest.fn();
+  remove.DentalProcedureRecord = jest.fn();
+  db.queryControlled = jest.fn(async (_, [, procedureTypeId, procedureDate, procedureMonth]) => ({
+    rows: [{ procedureTypeId, procedureDate, procedureMonth }],
+  }));
+  const result = await Mutation._DentalProcedureProfile(null, {
+    recordId: 12,
+    args: { input: { procedures: [
+      { procedureTypeId: 1 },
+      { procedureTypeId: 2, procedureDate: null, procedureMonth: null },
+      { procedureTypeId: 3, procedureMonth: '2025-01' },
+      { procedureTypeId: 4, procedureDate: '2024-02-29' },
+    ] } },
+  }, { user: { id: 7 }, res: {} });
+  expect(result.procedures).toEqual([
+    { procedureTypeId: 1, procedureDate: null, procedureMonth: null },
+    { procedureTypeId: 2, procedureDate: null, procedureMonth: null },
+    { procedureTypeId: 3, procedureDate: null, procedureMonth: '2025-01' },
+    { procedureTypeId: 4, procedureDate: '2024-02-29', procedureMonth: null },
+  ]);
 });
 
 test('retains unchanged photos on a ticket and still requires both on a new record', async () => {

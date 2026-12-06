@@ -10,7 +10,7 @@ import { useBanner } from '../../../context/use-banner.js';
 import useCatalogSearch from '../use-catalog-search';
 import { searchOralApplianceCatalog, createOralApplianceCatalog } from '@core/services/emr-service';
 
-const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {} }) => {
+const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {}, showProcedureDateErrors }) => {
   const { clearAllBanners } = useBanner();
   const [activeAccordion, setActiveAccordion] = useState('visits');
   const [catalogs, setCatalogs] = useState({
@@ -236,6 +236,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                         </label>
                         {selected && <DentalProcedureDateInput name={procedure.name}
                           value={selected.dateInput || getProcedureDateInput(selected)}
+                          showError={showProcedureDateErrors}
                           onChange={dateInput => handleInputChange('dentalProcedures', formData.dentalProcedures.map(item =>
                             item === selected ? { ...item, dateInput } : item
                           ))} />}
@@ -269,7 +270,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
               </label>
               {formData.upperTeethPhoto?.preview && (
                 <div className="mb-3">
-                  <img src={formData.upperTeethPhoto.preview} alt="Upper teeth preview" className="max-w-xs rounded-lg border border-neutral-200" />
+                  <img src={formData.upperTeethPhoto.preview} alt="Upper teeth preview" className="h-auto max-w-[min(100%,20rem)] rounded-lg border border-neutral-200" />
                 </div>
               )}
               <label className="cursor-pointer inline-flex items-center rounded-full bg-primary-500 px-4 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600">
@@ -291,7 +292,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                 }} />
               </label>
               {formData.upperTeethPhoto?.name && (
-                <p className="m-0 mt-2 text-xs text-secondary-500 dark:text-neutral-400">{formData.upperTeethPhoto.name}</p>
+                <p className="m-0 mt-2 text-xs text-secondary-500 dark:text-neutral-400 break-words">{formData.upperTeethPhoto.name}</p>
               )}
             </div>
 
@@ -302,7 +303,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
               </label>
               {formData.lowerTeethPhoto?.preview && (
                 <div className="mb-3">
-                  <img src={formData.lowerTeethPhoto.preview} alt="Lower teeth preview" className="max-w-xs rounded-lg border border-neutral-200" />
+                  <img src={formData.lowerTeethPhoto.preview} alt="Lower teeth preview" className="h-auto max-w-[min(100%,20rem)] rounded-lg border border-neutral-200" />
                 </div>
               )}
               <label className="cursor-pointer inline-flex items-center rounded-full bg-primary-500 px-4 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600">
@@ -324,7 +325,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                 }} />
               </label>
               {formData.lowerTeethPhoto?.name && (
-                <p className="m-0 mt-2 text-xs text-secondary-500 dark:text-neutral-400">{formData.lowerTeethPhoto.name}</p>
+                <p className="m-0 mt-2 text-xs text-secondary-500 dark:text-neutral-400 break-words">{formData.lowerTeethPhoto.name}</p>
               )}
             </div>
           </div>

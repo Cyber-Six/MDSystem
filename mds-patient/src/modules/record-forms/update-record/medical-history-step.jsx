@@ -928,9 +928,9 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                           <RecordDisclosure open={isChecked}>
                             <div className="record-option-details sm:max-w-xs">
                               <Input
-                                label="Date of Operation" required
+                                label="Date of Operation"
                                 type="date"
-                                data-missing-record-detail={formData.operationDates?.[procedure.id] ? undefined : 'operation'}
+                                data-record-field="operationDate"
                                 value={formData.operationDates?.[procedure.id] || ''}
                                 onChange={(e) => handleInputChange('operationDates', { ...(formData.operationDates || {}), [procedure.id]: e.target.value })}
                               />
@@ -956,9 +956,9 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                           <RecordDisclosure open={isChecked}>
                             <div className="record-option-details sm:max-w-xs">
                               <Input
-                                label="Date of Operation" required
+                                label="Date of Operation"
                                 type="date"
-                                data-missing-record-detail={formData.operationDates?.[procedure.id] ? undefined : 'operation'}
+                                data-record-field="operationDate"
                                 value={formData.operationDates?.[procedure.id] || ''}
                                 onChange={(e) => handleInputChange('operationDates', { ...(formData.operationDates || {}), [procedure.id]: e.target.value })}
                               />

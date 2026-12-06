@@ -116,16 +116,12 @@ it.each([
 });
 
 it.each([
-  ['student', InitialMedicalRecordForm, 'operation'],
-  ['employee', InitialEmployeeRecordForm, 'operation'],
-  ['student', InitialMedicalRecordForm, 'allergy'],
-  ['employee', InitialEmployeeRecordForm, 'allergy'],
-])('opens and focuses the missing %s form detail', async (kind, Form, missing) => {
+  ['student', InitialMedicalRecordForm],
+  ['employee', InitialEmployeeRecordForm],
+])('opens and focuses the missing allergy severity on the %s form', async (kind, Form) => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.setItem('patient_refreshToken', 'synthetic:device:token');
-  const medicalBackground = missing === 'allergy'
-    ? { hasAllergies: 'Yes', allergies: { 7: { checked: true, severity: '', status: 'Active' } }, hasHospitalization: 'No', hasOperation: 'No' }
-    : { hasAllergies: 'No', hasHospitalization: 'No', hasOperation: 'Yes', operationConditions: { 8: true }, operationDates: {} };
+  const medicalBackground = { hasAllergies: 'Yes', allergies: { 7: { checked: true, severity: '', status: 'Active' } }, hasHospitalization: 'No', hasOperation: 'No' };
   saveRecordFormDraft('initial-' + kind, { currentStep: 2, formData: { medicalBackground } });
   fetchAllCatalogs.mockResolvedValue({ allergenCatalog: [{ id: '7', allergen: 'Synthetic allergen', type: 'Food' }], operationCatalog: [{ id: '8', name: 'Synthetic surgery' }] });
   const container = document.body.appendChild(document.createElement('div'));
@@ -137,17 +133,65 @@ it.each([
     const next = [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Next');
     await act(async () => next.click());
     for (let i = 0; i < 10 && frames.length; i++) await act(async () => frames.shift()());
-    const field = container.querySelector(missing === 'allergy' ? '[data-invalid-allergy-severity="true"]' : '[data-missing-record-detail="operation"]');
+    const field = container.querySelector('[data-invalid-allergy-severity="true"]');
     expect(container.querySelector('.record-form-ui').classList.contains('validation-attempted')).toBe(true);
     expect(field.closest('[inert]')).toBeNull();
     expect(document.activeElement).toBe(field);
     expect(field.classList.contains('record-validation-target')).toBe(true);
-    if (missing === 'allergy') {
-      expect(field.closest('label').textContent).toContain('Severity *');
-      expect(field.getAttribute('aria-required')).toBe('true');
-    }
+    expect(field.closest('label').textContent).toContain('Severity *');
+    expect(field.getAttribute('aria-required')).toBe('true');
   } finally {
     scheduler.mockRestore();
+    act(() => root.unmount());
+    container.remove();
+    localStorage.clear(); sessionStorage.clear();
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+});
+
+it.each([
+  ['student', InitialMedicalRecordForm],
+  ['employee', InitialEmployeeRecordForm],
+])('advances the %s initial form with an undated surgery and dental procedure', async (kind, Form) => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  localStorage.setItem('patient_refreshToken', 'synthetic:device:token');
+  saveRecordFormDraft('initial-' + kind, { currentStep: 2, formData: {
+    medicalBackground: { hasAllergies: 'No', hasHospitalization: 'No', hasOperation: 'Yes', operationConditions: { 8: true }, operationDates: {}, smoker: 'No', alcoholDrinker: 'No' },
+    dentalHistory: {
+      firstTimeDentist: 'No', lastDentalCleaning: 'Never', hasIntraOralAppliance: 'No',
+      selectedDentalProcedures: { 9: true },
+    },
+  } });
+  fetchAllCatalogs.mockResolvedValue({ operationCatalog: [{ id: '8', name: 'Synthetic surgery' }], dentalProcedureCatalog: [{ id: '9', name: 'Synthetic dental procedure' }] });
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const readPhoto = jest.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function () {
+    Object.defineProperty(this, 'result', { value: 'data:image/png;base64,AA==' });
+    this.onloadend();
+  });
+  try {
+    await act(async () => root.render(<Form />));
+    const operationDate = container.querySelector('[data-record-field="operationDate"]');
+    expect(operationDate.value).toBe('');
+    expect(operationDate.required).toBe(false);
+    const next = async () => {
+      const button = [...container.querySelectorAll('button')].find(item => item.textContent.trim() === 'Next');
+      await act(async () => button.click());
+    };
+    await next();
+    const dentalDate = container.querySelector('[aria-label="Synthetic dental procedure month and year"]');
+    expect(dentalDate.value).toBe('');
+    expect(dentalDate.getAttribute('aria-required')).toBeNull();
+    for (const input of container.querySelectorAll('input[type="file"]')) {
+      Object.defineProperty(input, 'files', { value: [new File(['synthetic'], 'teeth.png', { type: 'image/png' })] });
+      await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+    }
+    await next();
+    expect(container.textContent).toContain('Synthetic surgery');
+    expect(container.textContent).toContain('Synthetic dental procedure');
+    expect(container.querySelector('.record-form-ui').classList.contains('validation-attempted')).toBe(false);
+  } finally {
+    readPhoto.mockRestore();
     act(() => root.unmount());
     container.remove();
     localStorage.clear(); sessionStorage.clear();

@@ -736,9 +736,9 @@ const MedicalBackgroundForm = ({
                         <RecordDisclosure open={data.operationConditions?.[procedure.id]}>
                           <div className="ml-6">
                             <Input
-                              label="Date of Operation:" required
+                              label="Date of Operation:"
                               type="date"
-                              data-missing-record-detail={data.operationDates?.[procedure.id] ? undefined : 'operation'}
+                              data-record-field="operationDate"
                                 value={data.operationDates?.[procedure.id] || ''}
                               onChange={(e) => onChange({ ...data, operationDates: { ...data.operationDates, [procedure.id]: e.target.value } })}
                             />
@@ -761,9 +761,9 @@ const MedicalBackgroundForm = ({
                       <RecordDisclosure open={data.operationConditions?.[procedure.id]}>
                         <div className="ml-6">
                           <Input
-                            label="Date of Operation:" required
+                            label="Date of Operation:"
                             type="date"
-                            data-missing-record-detail={data.operationDates?.[procedure.id] ? undefined : 'operation'}
+                            data-record-field="operationDate"
                                 value={data.operationDates?.[procedure.id] || ''}
                             onChange={(e) => onChange({ ...data, operationDates: { ...data.operationDates, [procedure.id]: e.target.value } })}
                           />

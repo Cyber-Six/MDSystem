@@ -54,7 +54,7 @@ const targets = [
 const sections = {
   allergySeverity: ['allergies', '[data-invalid-allergy-severity="true"]'],
   admissionDate: ['hospitalizations', '[data-missing-record-detail="hospitalization"]'],
-  operationDate: ['operations,surgeries', '[data-missing-record-detail="operation"]'],
+  operationDate: ['operations,surgeries', '[data-record-field="operationDate"]'],
   hasHospitalization: ['hospitalizations'],
   hasOperation: ['operations,surgeries'],
   visionGrade: ['visual', '.visual-acuity-fields input[aria-invalid="true"], .visual-acuity-fields input'],

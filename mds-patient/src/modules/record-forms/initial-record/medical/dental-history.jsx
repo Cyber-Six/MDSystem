@@ -345,7 +345,7 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
               <img
                 src={data.upperTeethPhoto.preview}
                 alt="Upper teeth preview"
-                className="max-w-md rounded-lg border border-secondary-200"
+                className="h-auto max-w-[min(100%,28rem)] rounded-lg border border-secondary-200"
               />
               <p className="text-xs text-secondary-500 mt-2">UPPER PHOTO SAMPLE</p>
               <p className="text-xs text-secondary-500">Upload 1 supported file. Max 10 MB.</p>
@@ -365,7 +365,7 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
             />
           </label>
           {data.upperTeethPhoto?.name && (
-            <p className="text-sm text-secondary-700 mt-2">{data.upperTeethPhoto.name}</p>
+            <p className="text-sm text-secondary-700 mt-2 break-words">{data.upperTeethPhoto.name}</p>
           )}
         </div>
 
@@ -384,7 +384,7 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
               <img
                 src={data.lowerTeethPhoto.preview}
                 alt="Lower teeth preview"
-                className="max-w-md rounded-lg border border-secondary-200"
+                className="h-auto max-w-[min(100%,28rem)] rounded-lg border border-secondary-200"
               />
               <p className="text-xs text-secondary-500 mt-2">LOWER PHOTO SAMPLE</p>
               <p className="text-xs text-secondary-500">Upload 1 supported file. Max 10 MB.</p>
@@ -404,7 +404,7 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
             />
           </label>
           {data.lowerTeethPhoto?.name && (
-            <p className="text-sm text-secondary-700 mt-2">{data.lowerTeethPhoto.name}</p>
+            <p className="text-sm text-secondary-700 mt-2 break-words">{data.lowerTeethPhoto.name}</p>
           )}
         </div>
         </div>

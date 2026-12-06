@@ -48,6 +48,15 @@ admission dates. Apply
 to existing databases before deploying the updated EMR API and patient web.
 Fresh app setup and disposable E2E setup apply the migration during initialization.
 
+Operation and dental procedure dates are optional in the student and employee
+initial forms and Record Update on the patient website. Before deploying the
+updated API and website to an existing database, apply
+[`20261207_emr_operation_date_optional.psql`](../schemas/migrations/20261207_emr_operation_date_optional.psql)
+and verify that
+[`20261205_emr_dental_procedure_month.psql`](../schemas/migrations/20261205_emr_dental_procedure_month.psql)
+has already been applied. Fresh Compose setup, disposable E2E setup, and Pi QA
+deployments apply both migrations.
+
 The active patient intake uses two GraphQL endpoints. The patient server mounts
 `/profile/patient` and `/emr/patient`, plus the medical and staff EMR endpoints.
 The staff server mounts `/profile/medical`, `/emr/medical`, and `/staff/emr`.

@@ -1,4 +1,4 @@
-import { getProcedureDateInput, getProcedureDatePayload } from '../modules/record-forms/dental-procedure-date';
+import { getProcedureDateInput, requireProcedureDatePayload } from '../modules/record-forms/dental-procedure-date';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 /**
  * EMR Service - Handles all GraphQL mutations and queries for EMR data
@@ -1003,7 +1003,7 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
   const validProcedureIds = new Set(dentalProcedureCatalog.map(c => c.id));
   const dentalProcedures = Object.entries(formData.dentalHistory.selectedDentalProcedures || {})
     .filter(([id, checked]) => checked && validProcedureIds.has(id))
-    .map(([id]) => ({ procedureTypeId: id, ...getProcedureDatePayload(formData.dentalHistory.procedureDates?.[id]) }));
+    .map(([id]) => ({ procedureTypeId: id, ...requireProcedureDatePayload(formData.dentalHistory.procedureDates?.[id]) }));
   inputs.dentalProcedureProfile = { procedures: dentalProcedures, notes: null };
 
   // Oral Appliance Profile — oral appliance catalog IDs
