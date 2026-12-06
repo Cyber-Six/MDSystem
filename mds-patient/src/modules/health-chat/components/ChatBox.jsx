@@ -6,7 +6,7 @@ import TypingIndicator from './TypingIndicator';
 import { FilePreview } from './FileAttachment';
 import { useClipboardPaste } from './use-clipboard-paste';
 import ConfirmModal from './ConfirmModal';
-import ExpiryWarningBanner from './ExpiryWarningBanner';
+import ExpiryWarningBanner, { InactivityCountdown } from './ExpiryWarningBanner';
 import { uploadFile } from '../health-chat-service';
 
 const ChatBox = ({
@@ -23,6 +23,7 @@ const ChatBox = ({
   onSubmit,
   onCloseTicket,
   onOpenCloseModal,
+  onNewChat,
   showCloseModal,
   onCancelCloseModal,
   formatTime,
@@ -32,6 +33,7 @@ const ChatBox = ({
   hasOlderMessages,
   isLoadingOlderMessages,
   ticketStatus,
+  closedBy,
   ticketPurpose,
   ticketCreatedAt,
   staffName,
@@ -47,6 +49,11 @@ const ChatBox = ({
   onExtendSession,
 }) => {
   const isFrozen = ['Closed', 'Expired'].includes(ticketStatus);
+  const rejectionMessage = ticketStatus === 'Closed' && messages.find(message =>
+    message.promptType === 'system' && /^Ticket rejected\./i.test(message.text || '')
+  );
+  const isRejected = Boolean(rejectionMessage);
+  const closureMessage = [...messages].reverse().find(message => message.promptType === 'system' && /^Staff closed this ticket\./i.test(message.text || ''));
   const isPending = ticketStatus === 'Open';
   const isActive = ticketStatus === 'Ongoing';
   const canSendMessage = isActive && connectionStatus === 'connected' && !isInitializing;
@@ -54,6 +61,14 @@ const ChatBox = ({
   const displayStaffName = normalizedStaffName && !/^unknown(?:\s+user)?$/i.test(normalizedStaffName)
     ? normalizedStaffName
     : 'Medical Staff';
+  const actionSender = isRejected ? rejectionMessage?.sender : closureMessage?.sender;
+  const actionName = [actionSender?.firstName, actionSender?.lastName].filter(Boolean).join(' ').trim();
+  const closedLabel = isRejected
+    ? `Request declined by ${actionName || displayStaffName}`
+    : closedBy === 'Patient' ? 'Closed by you'
+      : closedBy === 'System' || ticketStatus === 'Expired' ? 'Chat expired'
+        : closedBy === 'Staff' || closedBy === 'Medical' ? `Closed by ${actionName || 'medical staff'}`
+          : 'Chat closed';
 
   // Plus action menu
   const [showPlusMenu, setShowPlusMenu] = useState(false);
@@ -138,15 +153,12 @@ const ChatBox = ({
   };
 
   const getStatusLabel = () => {
-    if (isInitializing) return 'Connecting…';
-    if (connectionStatus === 'offline') return 'Service unavailable';
-    if (connectionStatus === 'error') return 'Connection error';
     if (isFrozen) return 'Conversation closed';
     if (isPending) return 'Waiting for staff';
+    if (isInitializing) return 'Connecting…';
+    if (connectionStatus === 'offline' || connectionStatus === 'error') return 'Disconnected';
     if (isStaffTyping) return 'Typing…';
-    if (isSocketConnected) return 'Online';
-    // Polling fallback is working - show Online instead of Connecting
-    if (connectionStatus === 'connected') return 'Online';
+    if (isSocketConnected || connectionStatus === 'connected') return 'Connected';
     return 'Connecting…';
   };
 
@@ -166,12 +178,12 @@ const ChatBox = ({
 
       {/* ── Header ── */}
       <div
-        className="flex items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-3.5 flex-shrink-0 bg-white dark:bg-neutral-900 border-0 border-b border-solid border-neutral-200 dark:border-neutral-700"
+        className="flex shrink-0 items-center justify-between gap-2 border-0 border-b border-solid border-neutral-200 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900 sm:px-4"
       >
         {/* Left: avatar + name + status */}
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-2">
           <div
-            className="relative w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-blue-500 text-white shadow-sm"
+            className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500 text-white shadow-sm"
           >
             <Stethoscope className="w-5 h-5 text-white" />
             {/* Status dot */}
@@ -187,9 +199,13 @@ const ChatBox = ({
               {displayStaffName}
             </p>
             <p
-              className="text-xs leading-tight m-0 mt-0.5 flex items-center gap-1.5 text-neutral-500 dark:text-neutral-400"
+              className="m-0 mt-0.5 text-xs leading-snug text-neutral-600 dark:text-neutral-300"
             >
-              {isStaffTyping ? (
+              {isActive ? (
+                <><span className="font-semibold text-green-700 dark:text-green-400">Chat open</span><span aria-hidden="true"> · </span>{isStaffTyping ? 'Staff typing…' : getStatusLabel()}{expiresAt && <> <span aria-hidden="true">· </span><InactivityCountdown expiresAt={expiresAt} /></>}</>
+              ) : isFrozen ? (
+                <span className="font-semibold">{closedLabel}</span>
+              ) : isStaffTyping ? (
                 <span className="text-primary-600 dark:text-primary-400 font-medium">Typing…</span>
               ) : staffRole && !isFrozen && !isPending ? (
                 staffRole
@@ -202,6 +218,7 @@ const ChatBox = ({
 
         {/* Right: refresh + close */}
         <div className="flex shrink-0 items-center gap-2">
+          {isFrozen && <button type="button" onClick={onNewChat} className="cursor-pointer rounded-full bg-primary-500 px-3 py-2 text-xs font-semibold text-neutral-900 hover:bg-primary-600">New Chat</button>}
           {/* Socket reconnect button */}
           {!isSocketConnected && !isInitializing && isActive && (
             <button
@@ -215,6 +232,7 @@ const ChatBox = ({
           )}
           {/* Close ticket button - only show when active */}
           {isActive && (
+            <div className="flex flex-col items-center gap-0.5">
             <button
               onClick={onOpenCloseModal}
               disabled={isLoading}
@@ -227,6 +245,7 @@ const ChatBox = ({
               <X className="w-3.5 h-3.5" />
               Close Ticket
             </button>
+            </div>
           )}
         </div>
       </div>
@@ -234,7 +253,7 @@ const ChatBox = ({
       {/* ── Messages area — ONLY this div scrolls ── */}
       <div
         ref={messagesScrollRef}
-        className="flex-1 min-h-0 overflow-y-auto bg-neutral-100/70 dark:bg-neutral-950"
+        className="flex-1 min-h-0 overflow-y-auto bg-neutral-100/70 dark:bg-neutral-800"
       >
         <div className="px-3 py-4 sm:px-5 sm:py-5 space-y-1">
 
@@ -366,7 +385,7 @@ const ChatBox = ({
             className="flex items-center justify-center gap-2 py-2.5 rounded-full text-sm text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800"
           >
             <Lock className="w-3.5 h-3.5" />
-            This conversation is closed
+            {isRejected ? closedLabel : 'This conversation is closed'}
           </div>
         )}
 

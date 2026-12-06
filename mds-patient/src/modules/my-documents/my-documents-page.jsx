@@ -9,7 +9,20 @@ import {
 } from '../../services/documents-service';
 import { axiosRequest, bannerService } from '../../packages-core-adapter';
 import { usePatientNotifications } from '../notification/notification-context';
-import { Check, CheckCircle2, ChevronDown, CircleAlert, ClipboardList, Clock, Download, Eye, FileCheck, FileText, FolderOpen, Inbox, Loader2, Send, Upload, UploadCloud, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, CircleAlert, ClipboardList, Clock, Download, Eye, FileCheck, FileText, FolderOpen, Inbox, Lightbulb, Loader2, Send, Upload, UploadCloud, X } from 'lucide-react';
+
+function DocumentPagination({ page, totalPages, onChange, label }) {
+  if (totalPages <= 1) return null;
+  return (
+    <nav aria-label={`${label} pages`} className="mt-4 rounded-xl border border-solid border-primary-200 bg-primary-50 p-3 dark:border-primary-700/60 dark:bg-neutral-800">
+      <p role="status" className="m-0 mb-2 text-sm font-semibold text-neutral-800 dark:text-neutral-100">{label} · Page {page + 1} of {totalPages}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={page === 0} onClick={() => onChange(page - 1)} className="min-h-11 rounded-full bg-neutral-200 px-4 text-sm font-semibold text-neutral-800 disabled:opacity-50 dark:bg-neutral-700 dark:text-white">Previous</button>
+        <button type="button" disabled={page >= totalPages - 1} onClick={() => onChange(page + 1)} className="min-h-11 rounded-full bg-primary-500 px-4 text-sm font-semibold text-neutral-900 disabled:opacity-50">Next</button>
+      </div>
+    </nav>
+  );
+}
 
 const TYPE_LABELS = {
   prescription: 'Prescription',
@@ -149,6 +162,10 @@ export default function MyDocumentsPage() {
   const [submitting, setSubmitting] = useState(null);
   const [uploadProgress, setUploadProgress] = useState({});
   const [filter, setFilter] = useState('requested');
+  const [requestPage, setRequestPage] = useState(0);
+  const [openRequestId, setOpenRequestId] = useState(null);
+  const [issuedPage, setIssuedPage] = useState(0);
+  const [guideOpen, setGuideOpen] = useState(false);
   // Staged files: { documentId: { file: File, fileId: string (staged UUID) } }
   const [stagedFiles, setStagedFiles] = useState({});
   const stagedFilesRef = useRef({});
@@ -419,6 +436,10 @@ export default function MyDocumentsPage() {
 
   // For the "My Documents" section, show all documents (issued documents)
   const filtered = documents;
+  const requestPages = Math.ceil(filteredRequested.length / 4);
+  const issuedPages = Math.ceil(filtered.length / 4);
+  const currentRequestPage = Math.min(requestPage, Math.max(0, requestPages - 1));
+  const currentIssuedPage = Math.min(issuedPage, Math.max(0, issuedPages - 1));
 
   const FILTER_TABS = [
     { id: 'requested', label: 'Requested', hint: 'Needs your upload', count: requestedCount, Icon: Upload, tile: 'bg-primary-500' },
@@ -453,6 +474,20 @@ export default function MyDocumentsPage() {
         </div>
       </header>
 
+      <section className="rounded-2xl border border-solid border-primary-200 bg-primary-50 dark:border-neutral-700 dark:bg-neutral-900">
+        <button type="button" aria-expanded={guideOpen} aria-controls="document-guide" onClick={() => setGuideOpen(open => !open)} className="flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-transparent px-4 py-3 text-left">
+          <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-500 text-white"><Lightbulb className="h-5 w-5" /></span>
+          <h2 className="m-0 flex-1 text-sm font-bold text-neutral-800 dark:text-neutral-100">How Documents Work</h2>
+          <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-400">{guideOpen ? 'Hide' : 'Show'}</span>
+          <ChevronDown aria-hidden="true" className={`h-4 w-4 text-neutral-500 ${guideOpen ? 'rotate-180' : ''}`} />
+        </button>
+        {guideOpen && <ol id="document-guide" className="m-0 grid list-none gap-2 px-4 pb-4 pt-1 lg:grid-cols-2">
+          {['Check Document Requests for files the clinic has requested.', 'Choose a supported file and submit it for staff review.', 'Check the status and any staff feedback. If a document is rejected, wait for a new request before uploading again.', 'Open or download available clinic-issued documents below.'].map(step => (
+            <li key={step} className="flex items-start gap-2.5 rounded-xl bg-white px-3 py-2.5 text-sm text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"><Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-green-600" /><span>{step}</span></li>
+          ))}
+        </ol>}
+      </section>
+
       {/* Error */}
       {error && (
         <div className="flex items-center gap-2.5 rounded-xl border border-solid border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-300">
@@ -476,7 +511,7 @@ export default function MyDocumentsPage() {
             </div>
 
             {/* Status filter dropdown */}
-            <StatusDropdown options={FILTER_TABS} value={filter} onChange={setFilter} />
+            <StatusDropdown options={FILTER_TABS} value={filter} onChange={value => { setFilter(value); setRequestPage(0); setOpenRequestId(null); }} />
           </div>
 
           {/* Documents List */}
@@ -499,7 +534,7 @@ export default function MyDocumentsPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredRequested.map((doc) => {
+              {filteredRequested.slice(currentRequestPage * 4, currentRequestPage * 4 + 4).map((doc) => {
                 const progress = uploadProgress[doc.id];
                 const isUploading = uploading === doc.id;
                 const isSubmitting = submitting === doc.id;
@@ -517,32 +552,31 @@ export default function MyDocumentsPage() {
                       ? { card: 'border-amber-200 dark:border-amber-800/60', tile: 'bg-amber-500', Icon: Clock }
                       : { card: 'border-primary-200 dark:border-primary-500/30', tile: 'bg-primary-500', Icon: FileText };
                 const ToneIcon = tone.Icon;
+                const isOpen = String(openRequestId) === String(doc.id);
 
                 return (
-                  <div key={doc.id} className={`rounded-2xl border border-solid bg-white p-4 dark:bg-neutral-900 sm:p-5 ${tone.card}`}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <div key={doc.id} className={`rounded-2xl border border-solid bg-white p-3.5 dark:bg-neutral-900 sm:p-4 ${tone.card}`}>
+                    <button type="button" aria-expanded={isOpen} aria-controls={`document-request-details-${doc.id}`} onClick={() => setOpenRequestId(current => String(current) === String(doc.id) ? null : doc.id)} className="flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-xl border-0 bg-transparent p-0 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-500">
                         <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-sm ${tone.tile}`}>
                           <ToneIcon className="h-5 w-5" strokeWidth={isApproved || isRejected ? 3 : 2} />
                         </span>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="m-0 break-words text-base font-bold text-neutral-800 dark:text-neutral-100">
-                            {doc.label}
-                          </h3>
-                          {doc.submission?.recordedBy && (
-                            <p className="m-0 mt-0.5 text-xs font-medium text-neutral-600 dark:text-neutral-400">
-                              {status === 'Requested' || status === 'Pending' ? 'Requested' : 'Reviewed'} by {doc.submission.recordedBy.name}
-                            </p>
+                        <span className="min-w-0 flex-1">
+                          <span className="block [overflow-wrap:anywhere] text-base font-bold leading-snug text-neutral-800 dark:text-neutral-100">{doc.label}</span>
+                          {doc.description?.trim() && (
+                            <span className="mt-1 block whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">{doc.description}</span>
                           )}
-                          {doc.submission?.submittedAt && needsReview && (
-                            <p className="m-0 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-                              Submitted: {formatDate(doc.submission.submittedAt)}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <StatusBadge status={status} />
-                    </div>
+                          <span className="mt-1 block break-words [overflow-wrap:anywhere] text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                            {status === 'Requested' || status === 'Pending' ? 'Requested' : 'Reviewed'} by {doc.submission?.recordedBy?.name && doc.submission.recordedBy.name !== 'Unknown' ? doc.submission.recordedBy.name : 'clinic staff'}
+                          </span>
+                      </span>
+                      <ChevronDown aria-hidden="true" className={`mt-1 h-5 w-5 shrink-0 text-neutral-500 transition-transform dark:text-neutral-400 ${isOpen ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    <div id={`document-request-details-${doc.id}`} hidden={!isOpen}>
+                      {status !== 'Requested' && <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <StatusBadge status={status} />
+                        {doc.submission?.submittedAt && needsReview && <span className="text-xs text-neutral-500 dark:text-neutral-400">Submitted: {formatDate(doc.submission.submittedAt)}</span>}
+                      </div>}
 
                     {/* Notes - show when staff added notes (for any status) */}
                     {status === 'Requested' && doc.rejectedSubmissions?.[0]?.notes && (
@@ -552,7 +586,7 @@ export default function MyDocumentsPage() {
                       </div>
                     )}
                     {doc.submission?.notes && (
-                      <div className={`mt-4 rounded-xl border border-solid p-3 text-sm ${
+                      <div className={`mt-3 rounded-xl border border-solid px-3 py-2 text-sm ${
                         status === 'Requested' ? 'border-primary-200 bg-primary-50 dark:border-primary-500/30 dark:bg-primary-500/10' :
                         isApproved ? 'border-green-200 bg-green-50 dark:border-green-800/60 dark:bg-green-950/40' :
                         'border-neutral-200 bg-neutral-100/70 dark:border-neutral-700 dark:bg-neutral-800/60'
@@ -566,7 +600,7 @@ export default function MyDocumentsPage() {
                            isApproved ? 'Staff Notes' :
                            'Additional Notes'}
                         </p>
-                        <p className="m-0 whitespace-pre-wrap break-words leading-relaxed text-neutral-800 dark:text-neutral-100">
+                        <p className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed text-neutral-800 dark:text-neutral-100">
                           {doc.submission.notes}
                         </p>
                       </div>
@@ -588,7 +622,7 @@ export default function MyDocumentsPage() {
 
                     {/* Upload Area - only show if status is Requested */}
                     {canUpload && (
-                      <div className="relative mt-4">
+                      <div className="relative mt-3 focus-within:rounded-xl focus-within:ring-2 focus-within:ring-primary-500 focus-within:ring-offset-2 dark:focus-within:ring-offset-neutral-900">
                         {stagedFile ? (
                           // File is staged - show file info with Submit/Cancel buttons
                           <div className="rounded-xl border border-solid border-green-200 bg-green-50 p-3 dark:border-green-800/60 dark:bg-green-950/40 sm:p-4">
@@ -641,11 +675,11 @@ export default function MyDocumentsPage() {
                               accept="image/*,application/pdf"
                               onChange={(e) => handleFileSelect(doc.id, e.target.files[0])}
                               disabled={isUploading}
-                              className="hidden"
+                              className="sr-only"
                             />
                             <label
                               htmlFor={`file-upload-${doc.id}`}
-                              className={`block w-full rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors sm:py-8 ${
+                              className={`block w-full rounded-xl border-2 border-dashed px-4 py-4 text-center transition-colors sm:py-5 ${
                                 isUploading
                                   ? 'cursor-not-allowed border-neutral-300 bg-neutral-50 opacity-60 dark:border-neutral-600 dark:bg-neutral-800/40'
                                   : 'cursor-pointer border-primary-300 bg-primary-50/40 hover:border-primary-500 hover:bg-primary-50 dark:border-primary-500/40 dark:bg-primary-500/5 dark:hover:bg-primary-500/10'
@@ -659,16 +693,16 @@ export default function MyDocumentsPage() {
                                   </p>
                                 </div>
                               ) : (
-                                <div className="space-y-3">
-                                  <span aria-hidden="true" className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-primary-500 text-white shadow-sm">
-                                    <UploadCloud className="h-6 w-6" />
+                                <div className="flex items-center gap-3 text-left">
+                                  <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary-500 text-white shadow-sm">
+                                    <UploadCloud className="h-5 w-5" />
                                   </span>
-                                  <div>
+                                  <div className="min-w-0">
                                     <p className="m-0 text-sm font-bold text-neutral-800 dark:text-neutral-100">
                                       Upload your document
                                     </p>
                                     <p className="m-0 mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                                      Tap to choose a file — PDF or image
+                                      Choose a PDF or image
                                     </p>
                                   </div>
                                 </div>
@@ -678,11 +712,13 @@ export default function MyDocumentsPage() {
                         )}
                       </div>
                     )}
+                    </div>
                   </div>
                 );
               })}
             </div>
           )}
+          <DocumentPagination page={currentRequestPage} totalPages={requestPages} onChange={page => { setRequestPage(page); setOpenRequestId(null); }} label="Document requests" />
         </section>
       )}
 
@@ -727,7 +763,7 @@ export default function MyDocumentsPage() {
 
           {/* Document list */}
           <div className="space-y-3">
-            {filtered.map(doc => (
+            {filtered.slice(currentIssuedPage * 4, currentIssuedPage * 4 + 4).map(doc => (
               <div
                 key={doc.id}
                 className="flex flex-col gap-3 rounded-2xl border border-solid border-neutral-200 p-4 transition-colors hover:border-primary-300 dark:border-neutral-700 dark:hover:border-primary-500/40 sm:flex-row sm:items-center sm:gap-4"
@@ -782,6 +818,7 @@ export default function MyDocumentsPage() {
               </div>
             ))}
           </div>
+          <DocumentPagination page={currentIssuedPage} totalPages={issuedPages} onChange={setIssuedPage} label="Issued documents" />
         </section>
       )}
     </div>

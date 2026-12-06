@@ -4,6 +4,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { CalendarDays, Check, ChevronDown, ChevronRight, Clock, ListFilter, MessageCircle, Pill, ClipboardList } from 'lucide-react';
 import { AnnouncementCarousel } from '../anouncement';
 import { fetchPatientDashboardData } from './dashboard-service';
+import { getRequestedDocuments } from '../../services/documents-service';
+import { getUpdateTicketStatus } from '../record-forms/update-record/update-record-service';
+import { usePatientNotifications } from '../notification/notification-context';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -39,6 +42,7 @@ const fmtMonth = (raw) => {
 const STATUS_META = {
   // Appointment
   Pending:            { label: 'Pending',             cls: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' },
+  DocumentPending:    { label: 'Under review',        cls: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' },
   Scheduled:          { label: 'Scheduled',           cls: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
   InProgress:         { label: 'In Progress',         cls: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300' },
   Rejected:           { label: 'Rejected',            cls: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' },
@@ -53,8 +57,8 @@ const STATUS_META = {
   PendingVerification:{ label: 'Pending Verif.',      cls: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' },
   Cancelled:          { label: 'Cancelled',           cls: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' },
   // Health chat
-  Open:               { label: 'Open',                cls: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300' },
-  Ongoing:            { label: 'Ongoing',             cls: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
+  Open:               { label: 'Pending',             cls: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' },
+  Ongoing:            { label: 'Active',              cls: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
   Closed:             { label: 'Closed',              cls: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300' },
 };
 
@@ -73,18 +77,21 @@ const TYPE_DOT = {
   'Medicine Req.': 'bg-emerald-500',
   'Record Update': 'bg-orange-400',
   'Health Chat':   'bg-violet-500',
+  Document: 'bg-blue-500',
 };
 
 // ─── Data fetching ────────────────────────────────────────────────────────────
 
 const fetchDashboardData = async () => {
-  const result = await fetchPatientDashboardData();
+  const [result, documents, tickets] = await Promise.all([fetchPatientDashboardData(), getRequestedDocuments(), getUpdateTicketStatus({ strict: true, all: true })]);
 
   return {
     appointment: result?.appointment ?? null,
     medicineReqs: result?.medicineReqs ?? [],
     updateTicket: result?.updateTicket ?? null,
     chatData: result?.chatData ?? { chats: [], total: 0 },
+    documents,
+    tickets: Array.isArray(tickets) ? tickets : [],
   };
 };
 
@@ -192,6 +199,8 @@ const REQUEST_TABS = [
   { key: 'Appointment',  label: 'Appointments'   },
   { key: 'Medicine Req.', label: 'Med Requests'  },
   { key: 'Record Update', label: 'Record Update' },
+  { key: 'Health Chat', label: 'Health Chats' },
+  { key: 'Document', label: 'Documents' },
 ];
 
 /** Phone-only replacement for the request tabs, so no option is cut off. */
@@ -277,6 +286,7 @@ function RequestDropdown({ options, value, countFor, onChange }) {
 
 const DashboardHome = ({ firstName }) => {
   const navigate = useNavigate();
+  const { subscribe } = usePatientNotifications();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [requestTab, setRequestTab] = useState('all');
@@ -291,35 +301,47 @@ const DashboardHome = ({ firstName }) => {
 
   usePatientRefresh(async () => setData(await fetchDashboardData()));
 
+  useEffect(() => {
+    let active = true;
+    const refresh = () => { fetchDashboardData().then(result => { if (active) setData(result); }).catch(() => {}); };
+    const events = ['appointment:responded', 'appointment:attendance-recorded', 'medicine:request:approved', 'medicine:request:rejected', 'medicine:request:cancelled', 'medicine:request:pending', 'medicine:request:dispensed', 'healthchat:ticket-approved', 'healthchat:ticket-rejected', 'healthchat:ticket-closed', 'document:requested', 'document:approved', 'document:rejected', 'document:cancelled', 'document:archived', 'record:statusInvalidated'];
+    const unsubscribers = events.map(event => subscribe(event, refresh));
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    return () => { active = false; unsubscribers.forEach(unsubscribe => unsubscribe()); window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+  }, [subscribe]);
+
   // ── Derived values ──────────────────────────────────────────────────────────
   const appointment   = data?.appointment ?? null;
   const medicineReqs  = data?.medicineReqs ?? [];
-  const updateTicket  = data?.updateTicket ?? null;
-  const chatTotal     = data?.chatData?.total ?? 0;
+  const documents     = data?.documents ?? [];
+  const tickets       = data?.tickets ?? [];
   const chatChats     = data?.chatData?.chats ?? [];
 
-  const ACTIVE_APPT_STATUSES   = new Set(['Pending', 'Scheduled', 'InProgress']);
   const ACTIVE_MED_STATUSES    = new Set(['Pending', 'InProgress', 'Revision', 'RevisionSubmitted']);
   const ACTIVE_RECORD_STATUSES = new Set(['Pending', 'InProgress', 'Revision', 'RevisionSubmitted']);
 
-  const isActiveAppt = appointment && ACTIVE_APPT_STATUSES.has(appointment.status);
+  const isActiveAppt = appointment && appointment.status === 'Pending';
 
   // counts for stats bar
   const pendingCount = (isActiveAppt ? 1 : 0)
     + medicineReqs.filter(r => ACTIVE_MED_STATUSES.has(r.status)).length
-    + (updateTicket && ACTIVE_RECORD_STATUSES.has(updateTicket.status) ? 1 : 0);
+    + tickets.filter(ticket => ACTIVE_RECORD_STATUSES.has(ticket.status)).length
+    + chatChats.filter(chat => chat.status === 'Open').length
+    + documents.filter(doc => ['Requested', 'Pending'].includes(doc.submission?.status)).length;
 
   const upcomingCount = appointment && appointment.status === 'Scheduled' ? 1 : 0;
-  const medCount      = medicineReqs.length;
-  const chatCount     = chatTotal;
   const activeMedCount = medicineReqs.filter(r => ACTIVE_MED_STATUSES.has(r.status)).length;
   const openChatCount  = chatChats.filter(c => c.status === 'Open' || c.status === 'Ongoing').length;
+  const medCount = activeMedCount;
+  const chatCount = openChatCount;
 
   // pending requests list
   const pendingList = [];
-  if (appointment) {
+  if (appointment && ['Pending', 'Scheduled', 'InProgress'].includes(appointment.status)) {
     pendingList.push({
       key: 'appt',
+      sortDate: appointment.created_at,
       type: 'Appointment',
       title: appointment.schedulerLabel || appointment.purpose || 'Medical Appointment',
       date: fmtDate(appointment.scheduledDate || appointment.created_at),
@@ -329,9 +351,10 @@ const DashboardHome = ({ firstName }) => {
       onCancel: () => navigate('/appointments'),
     });
   }
-  medicineReqs.slice(0, 3).forEach((r) => {
+  medicineReqs.filter(request => ACTIVE_MED_STATUSES.has(request.status)).slice(0, 1).forEach((r) => {
     pendingList.push({
       key: `med-${r.id}`,
+      sortDate: r.created_at,
       type: 'Medicine Req.',
       title: r.purpose || 'Medicine Request',
       date: fmtDate(r.created_at),
@@ -341,24 +364,30 @@ const DashboardHome = ({ firstName }) => {
       onCancel: null,
     });
   });
-  if (updateTicket) {
+  const displayedTickets = tickets.filter(ticket => ACTIVE_RECORD_STATUSES.has(ticket.status));
+  displayedTickets.slice(0, 1).forEach(ticket => {
     pendingList.push({
-      key: 'record',
+      key: `record-${ticket.id}`,
+      sortDate: ticket.created_at,
       type: 'Record Update',
-      title: `Record Update (${updateTicket.scope ?? 'Both'})`,
-      date: fmtDate(updateTicket.created_at),
-      status: updateTicket.status === 'Pending' ? 'PendingVerification' : updateTicket.status,
+      title: `Record Update (${ticket.scope ?? 'Both'})`,
+      date: fmtDate(ticket.created_at),
+      status: ticket.status === 'Pending' ? 'PendingVerification' : ticket.status,
       canCancel: false,
       onView: () => navigate('/record-update'),
       onCancel: null,
     });
-  }
+  });
+  chatChats.filter(chat => ['Open', 'Ongoing'].includes(chat.status)).slice(0, 1).forEach(chat => pendingList.push({ key: `chat-${chat.id}`, sortDate: chat.session_start, type: 'Health Chat', title: chat.purpose || 'Health Chat', date: fmtDate(chat.session_start), status: chat.status, onView: () => navigate('/health-chat') }));
+  const activeDocuments = documents.filter(doc => ['Requested', 'Pending'].includes(doc.submission?.status)).sort((a, b) => (toValidDate(b.submission.submittedAt)?.getTime() || 0) - (toValidDate(a.submission.submittedAt)?.getTime() || 0) || Number(b.submission.id) - Number(a.submission.id));
+  ['Requested', 'Pending'].forEach(status => {
+    const doc = activeDocuments.find(item => item.submission.status === status);
+    if (doc) pendingList.push({ key: `document-${doc.submission.id}`, sortDate: doc.submission.submittedAt, type: 'Document', title: doc.label, date: fmtDate(doc.submission.submittedAt), status: status === 'Pending' ? 'DocumentPending' : status, onView: () => navigate('/my-documents') });
+  });
+  pendingList.sort((a, b) => (toValidDate(b.sortDate)?.getTime() || 0) - (toValidDate(a.sortDate)?.getTime() || 0));
 
   // upcoming appointments (only scheduled)
   const upcomingAppts = appointment && appointment.status === 'Scheduled' ? [appointment] : [];
-
-  // active health chats (open/ongoing)
-  const activeChats = chatChats.filter(c => c.status === 'Open' || c.status === 'Ongoing').slice(0, 3);
 
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 
@@ -371,12 +400,18 @@ const DashboardHome = ({ firstName }) => {
   /*
     Layout: two columns on large screens. Below lg the column wrappers use
     `contents`, so the cards stack in the order that matters most on a phone:
-    upcoming appointment → announcements → requests → chats.
+    upcoming appointment → announcements → requests.
   */
   // Side cards only appear when they have something to show (skeletons while loading).
   const showAppointment = loading || upcomingAppts.length > 0;
-  const showChats = loading || activeChats.length > 0;
-  const hasSideColumn = showAppointment || showChats;
+  const hasSideColumn = showAppointment;
+
+  if (!loading && !data) {
+    return <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200">
+      <p className="m-0">Your dashboard could not be loaded.</p>
+      <button type="button" className="mt-3 rounded-full bg-primary-500 px-4 py-2 font-semibold text-neutral-900" onClick={() => { setLoading(true); fetchDashboardData().then(setData).finally(() => setLoading(false)).catch(() => {}); }}>Try again</button>
+    </div>;
+  }
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -512,44 +547,6 @@ const DashboardHome = ({ firstName }) => {
           </section>
           )}
 
-          {/* Active health chats */}
-          {showChats && (
-            <section className={`${CARD} order-4 lg:order-none`}>
-              <div className={CARD_HEADER}>
-                <CardTitle icon={MessageCircle} tone="bg-purple-600">Active Chats</CardTitle>
-                <Link to="/health-chat" className={HEADER_LINK}>Open</Link>
-              </div>
-              {loading ? (
-                <div className="space-y-4 px-4 py-4">
-                  {[1, 2].map(i => (
-                    <div key={i} className="flex items-center gap-3">
-                      <div className="w-2 h-2 rounded-full bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-                      <div className="flex-1 space-y-1.5">
-                        <SkeletonLine w="w-32" h="h-3.5" />
-                        <SkeletonLine w="w-20" h="h-3" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <ul className="m-0 p-0 list-none divide-y divide-neutral-100 dark:divide-neutral-800">
-                  {activeChats.map(chat => (
-                    <li key={chat.id}>
-                      <Link
-                        to="/health-chat"
-                        className="flex min-h-[52px] items-center gap-3 px-4 py-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 active:bg-neutral-100 dark:active:bg-neutral-800 transition-colors"
-                      >
-                        <span className="flex-shrink-0 w-2 h-2 rounded-full bg-violet-500" />
-                        <span className="flex-1 min-w-0 text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">{chat.purpose || 'Health Chat'}</span>
-                        <StatusPill status={chat.status} />
-                        <ChevronRight aria-hidden="true" className="w-4 h-4 flex-shrink-0 text-neutral-300 dark:text-neutral-600" />
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
         </div>
         )}
       </div>

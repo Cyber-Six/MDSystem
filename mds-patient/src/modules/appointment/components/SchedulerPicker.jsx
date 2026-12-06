@@ -1,20 +1,20 @@
 import React from 'react';
-import { ArrowRight, CalendarDays, HeartPulse, MapPin, Moon, Stethoscope, Sun } from 'lucide-react';
-import ToothIcon from '../../record-forms/update-record/tooth-icon';
+import { ArrowLeft, ArrowRight, CalendarDays, MapPin, Moon, Sun } from 'lucide-react';
 import { STEP_CARD, StepTitle } from './shared';
 
-// Card colour follows the kind of appointment (same solid style as the Record Update cards)
-const toneFor = (label = '') => {
-  if (/dental|tooth|teeth/i.test(label)) {
-    return { Icon: ToothIcon, card: 'border-green-300 bg-green-100 hover:border-green-500 focus-visible:ring-green-500 dark:border-green-700 dark:bg-green-950 dark:hover:border-green-400', iconBox: 'bg-green-600', chip: 'bg-white text-green-800 dark:bg-green-900/70 dark:text-green-200', cta: 'bg-green-700' };
-  }
-  if (/medical|consult|check/i.test(label)) {
-    return { Icon: HeartPulse, card: 'border-blue-300 bg-blue-100 hover:border-blue-500 focus-visible:ring-blue-500 dark:border-blue-700 dark:bg-blue-950 dark:hover:border-blue-400', iconBox: 'bg-blue-600', chip: 'bg-white text-blue-800 dark:bg-blue-900/70 dark:text-blue-200', cta: 'bg-blue-600' };
-  }
-  return { Icon: Stethoscope, card: 'border-purple-300 bg-purple-100 hover:border-purple-500 focus-visible:ring-purple-500 dark:border-purple-700 dark:bg-purple-950 dark:hover:border-purple-400', iconBox: 'bg-purple-600', chip: 'bg-white text-purple-800 dark:bg-purple-900/70 dark:text-purple-200', cta: 'bg-purple-600' };
-};
+const SchedulerPagination = ({ page, totalPages, hasNext, loading, onPageChange }) => (
+  <nav aria-label="Appointment types pagination" className="my-4 rounded-xl border border-solid border-primary-200 bg-primary-50 p-3 dark:border-primary-700/60 dark:bg-neutral-800">
+    <p role="status" className="m-0 mb-2 text-sm font-semibold text-neutral-800 dark:text-neutral-100">
+      {loading ? 'Loading appointment types…' : `Appointment types · Page ${page + 1}${totalPages ? ` of ${totalPages}` : ''}`}
+    </p>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" disabled={loading || page === 0} onClick={() => onPageChange(page - 1)} className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full bg-neutral-200 px-4 text-sm font-semibold text-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-neutral-700 dark:text-white"><ArrowLeft aria-hidden="true" className="h-4 w-4" /> Previous types</button>
+      <button type="button" disabled={loading || !hasNext} onClick={() => onPageChange(page + 1)} className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full bg-primary-500 px-4 text-sm font-semibold text-neutral-900 disabled:cursor-not-allowed disabled:opacity-50">Next types <ArrowRight aria-hidden="true" className="h-4 w-4" /></button>
+    </div>
+  </nav>
+);
 
-const SchedulerPicker = ({ schedulers, onSelect }) => (
+const SchedulerPicker = ({ schedulers, onSelect, page = 0, totalPages = null, hasNext = false, loading = false, onPageChange }) => (
   <section className={STEP_CARD}>
     <StepTitle icon={CalendarDays} title="Select Appointment Type" subtitle="Choose the service and campus you want to visit" />
     {schedulers.length === 0 ? (
@@ -25,20 +25,17 @@ const SchedulerPicker = ({ schedulers, onSelect }) => (
         <p className="m-0 text-sm text-neutral-500 dark:text-neutral-400">No appointment schedulers are currently available.</p>
       </div>
     ) : (
+      <>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
         {schedulers.map((s) => {
-          const t = toneFor(s.label);
           return (
             <button
               key={s.id}
               type="button"
               onClick={() => onSelect(s)}
-              className={`group flex cursor-pointer flex-col rounded-2xl border border-solid p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 ${t.card}`}
+              className="group flex cursor-pointer flex-col rounded-2xl border border-solid border-neutral-200 bg-neutral-50 p-4 text-left transition-colors hover:border-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-primary-400"
             >
               <span className="flex w-full items-center gap-3">
-                <span aria-hidden="true" className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white shadow-md transition-transform duration-300 group-hover:-rotate-6 motion-reduce:transition-none ${t.iconBox}`}>
-                  <t.Icon className="h-5 w-5" />
-                </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="text-base font-bold leading-tight text-neutral-800 dark:text-white">{s.label}</span>
@@ -54,7 +51,7 @@ const SchedulerPicker = ({ schedulers, onSelect }) => (
                     </span>
                   )}
                 </span>
-                <span aria-hidden="true" className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-white transition-transform group-hover:translate-x-0.5 ${t.cta}`}>
+                <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary-500 text-neutral-900 transition-transform group-hover:translate-x-0.5">
                   <ArrowRight className="h-4 w-4" />
                 </span>
               </span>
@@ -62,7 +59,7 @@ const SchedulerPicker = ({ schedulers, onSelect }) => (
               {s.schedulePerWeek?.length > 0 && (
                 <span className="mt-3 flex flex-wrap gap-1">
                   {s.schedulePerWeek.map((day) => (
-                    <span key={day} className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${t.chip}`}>{day.slice(0, 3)}</span>
+                    <span key={day} className="rounded-full bg-neutral-200 px-2 py-0.5 text-[11px] font-semibold text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200">{day.slice(0, 3)}</span>
                   ))}
                 </span>
               )}
@@ -76,6 +73,8 @@ const SchedulerPicker = ({ schedulers, onSelect }) => (
           );
         })}
       </div>
+      {(page > 0 || hasNext) && <SchedulerPagination page={page} totalPages={totalPages} hasNext={hasNext} loading={loading} onPageChange={onPageChange} />}
+      </>
     )}
   </section>
 );

@@ -239,7 +239,7 @@ const MAX_NOTIFICATIONS = 50;
 
 function loadPersistedNotifications(storageKey) {
   try {
-    const raw = storageKey && sessionStorage.getItem(storageKey);
+    const raw = storageKey && (localStorage.getItem(storageKey) || sessionStorage.getItem(storageKey));
     const records = raw ? JSON.parse(raw) : [];
     return Array.isArray(records) ? records : [];
   } catch {
@@ -250,7 +250,7 @@ function loadPersistedNotifications(storageKey) {
 function persistNotifications(storageKey, notifications) {
   try {
     if (!storageKey) return;
-    sessionStorage.setItem(storageKey, JSON.stringify(notifications.slice(0, MAX_NOTIFICATIONS)));
+    localStorage.setItem(storageKey, JSON.stringify(notifications.slice(0, MAX_NOTIFICATIONS)));
   } catch {
     // sessionStorage full — silently skip
   }
@@ -343,7 +343,7 @@ function PatientSessionNotifications({ children, storageKey }) {
 
   const clearAll = useCallback(() => {
     setNotifications([]);
-    if (storageKey) sessionStorage.removeItem(storageKey);
+    if (storageKey) { localStorage.removeItem(storageKey); sessionStorage.removeItem(storageKey); }
   }, []);
 
   // Connect socket for patient notifications and silent status updates.

@@ -136,6 +136,8 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
         </div>
       </header>
 
+      <RecordChoiceInfoSection />
+
       {/* Status strip */}
       {cancelledScope && <p role="status" className="m-0 rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800 dark:bg-green-950/40 dark:text-green-200">
         {cancelledScope === 'Both' ? 'Medical and dental' : cancelledScope} update request cancelled.
@@ -233,7 +235,6 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
         })}
       </div>
 
-      <RecordChoiceInfoSection />
     </div>
   );
 };

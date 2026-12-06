@@ -77,6 +77,7 @@ test('renders allowed notices and refreshes subscribers without sharing history 
     expect(rootElement.textContent).toBe('');
     await act(async () => signIn('synthetic-second'));
     expect(rootElement.textContent).toBe('');
+    sessionStorage.clear();
     await act(async () => signIn('synthetic-first'));
     expect(rootElement.textContent).toBe('Prescription Ready, Medicine Request Cancelled');
   } finally {

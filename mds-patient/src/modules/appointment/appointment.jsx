@@ -6,6 +6,7 @@ import {
   STATUS,
   getAppointmentStatus,
   listOpenAppointments,
+  countOpenAppointments,
   listRequirements,
   listCustomDates,
   getScheduleAvailability,
@@ -44,12 +45,16 @@ const PatientAppointment = () => {
   }, []);
 
   const schedulerRequest = useRef(0);
+  const schedulerPageRequest = useRef(0);
   const monthRequest = useRef(0);
   const dateRequest = useRef(0);
 
   // Wizard state
   const [step, setStep] = useState(0);
   const [schedulers, setSchedulers] = useState([]);
+  const [schedulerPage, setSchedulerPage] = useState(0);
+  const [schedulerCount, setSchedulerCount] = useState(null);
+  const [schedulerPageLoading, setSchedulerPageLoading] = useState(false);
   const [selectedScheduler, setSelectedScheduler] = useState(null);
 
   // Step 1 — date/session
@@ -92,6 +97,8 @@ const PatientAppointment = () => {
   // ── Initial load ──────────────────────────────────────────────────────────
 
   const loadStatus = useCallback(async () => {
+    ++schedulerPageRequest.current;
+    setSchedulerPageLoading(false);
     setLoading(true);
     setError(null);
     try {
@@ -103,12 +110,16 @@ const PatientAppointment = () => {
         setSuccessMessage('');
         setRejectionRecord(record);
         // Pre-load schedulers so the wizard is ready for new appointment
-        const list = await listOpenAppointments();
+        const [list, count] = await Promise.all([listOpenAppointments(0, 5), countOpenAppointments()]);
+        setSchedulerCount(count);
+        setSchedulerPage(0);
         setSchedulers(list);
       } else {
         setRejectionRecord(null);
         if (!status || !ACTIVE_STATUSES.includes(status)) {
-          const list = await listOpenAppointments();
+          const [list, count] = await Promise.all([listOpenAppointments(0, 5), countOpenAppointments()]);
+          setSchedulerCount(count);
+          setSchedulerPage(0);
           setSchedulers(list);
         }
       }
@@ -163,6 +174,28 @@ const PatientAppointment = () => {
   useEffect(() => () => clearTimeout(toastTimerRef.current), []);
 
   // ── Handlers ──────────────────────────────────────────────────────────────
+
+  const changeSchedulerPage = async (page) => {
+    if (schedulerPageLoading || page < 0) return;
+    const request = ++schedulerPageRequest.current;
+    setSchedulerPageLoading(true);
+    setError(null);
+    try {
+      const [list, count] = await Promise.all([listOpenAppointments(page * 4, 5), countOpenAppointments()]);
+      if (request !== schedulerPageRequest.current) return;
+      setSchedulerCount(count);
+      if (list.length === 0 && page > 0) {
+        setError('No more appointment types are available. Refresh and try again.');
+        return;
+      }
+      setSchedulers(list);
+      setSchedulerPage(page);
+    } catch (err) {
+      if (request === schedulerPageRequest.current) setError(err.message);
+    } finally {
+      if (request === schedulerPageRequest.current) setSchedulerPageLoading(false);
+    }
+  };
 
   const handleSelectScheduler = async (scheduler) => {
     const request = ++schedulerRequest.current;
@@ -461,7 +494,7 @@ const PatientAppointment = () => {
           {/* ── Booking Wizard ─────────────────────────────────────────────── */}
           <AppointmentStepper step={step} />
 
-          {step === 0 && <SchedulerPicker schedulers={schedulers} onSelect={handleSelectScheduler} />}
+          {step === 0 && <SchedulerPicker schedulers={schedulers.slice(0, 4)} onSelect={handleSelectScheduler} page={schedulerPage} totalPages={Number.isInteger(schedulerCount) ? Math.ceil(schedulerCount / 4) : null} hasNext={schedulers.length > 4} loading={schedulerPageLoading} onPageChange={changeSchedulerPage} />}
 
           {step === 1 && selectedScheduler && (
             <DateSessionPicker

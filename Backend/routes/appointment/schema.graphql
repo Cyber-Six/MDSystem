@@ -207,6 +207,7 @@ input patientSlotInput { # for medical only
 # Queries
 type Query {
   listOpenAppointments(offset: Int, limit: Int): [SlotScheduler!] # list all open appointments
+  countOpenAppointments: Int!
   listCustomDates(schedulerId: ID!, offset: Int, limit: Int): [SlotCustomDateEntry!]
   listAppointmentSchedule(schedulerId: ID!, date: Date!): ScheduleDateEntity 
   listAppointmentRequirements(schedulerId: ID!, offset: Int, limit: Int): [ScheduleRequirement!]

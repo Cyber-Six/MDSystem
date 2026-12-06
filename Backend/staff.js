@@ -178,10 +178,12 @@ async function start() {
 
   await initSocket(server);
   const stopDocumentReconciliation = startDocumentReconciliation();
+  const stopStagingCleanup = require('./services/staging-cleanup.js').startStagingCleanup();
 
   // Graceful shutdown
   function shutdown(signal) {
     stopDocumentReconciliation();
+    stopStagingCleanup();
     logger.info(`${signal} received, shutting down staff server gracefully...`);
     const io = getIO();
     if (io) io.close();

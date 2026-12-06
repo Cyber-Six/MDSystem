@@ -13,6 +13,7 @@ jest.mock('./patient-appointment-service', () => ({
   ACTIVE_STATUSES: ['Pending', 'Scheduled', 'InProgress'],
   getAppointmentStatus: jest.fn(),
   listOpenAppointments: jest.fn(),
+  countOpenAppointments: jest.fn().mockResolvedValue(1),
   getScheduleAvailability: jest.fn(),
 }));
 jest.mock('./components/SchedulerPicker', () => ({ schedulers, onSelect }) => (

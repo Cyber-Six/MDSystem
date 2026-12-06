@@ -126,7 +126,7 @@ async function sendGraphQLRequest(query, variables = {}, { strict = false } = {}
  * @returns {Promise<object>} Ticket details {id, status} or null if no active ticket
  */
 export async function getUpdateTicketStatus({ strict = false, ticketId, all = false } = {}) {
-  const fields = 'id status scope notes';
+  const fields = 'id status scope notes created_at';
   const selection = all
     ? `getActiveUpdateTickets { ${fields} } getUpdateTicket { ${fields} }`
     : `getUpdateTicket${ticketId == null ? '' : '(ticketId: $ticketId)'} { ${fields} }`;

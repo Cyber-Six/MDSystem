@@ -87,6 +87,11 @@ export const listOpenAppointments = async (offset = 0, limit = 20) => {
   return data.listOpenAppointments;
 };
 
+export const countOpenAppointments = async () => {
+  const data = await sendGraphQL('query { countOpenAppointments }');
+  return data.countOpenAppointments;
+};
+
 /**
  * Fetch active requirements for a given scheduler.
  * @param {string} schedulerId

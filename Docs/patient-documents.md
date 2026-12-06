@@ -40,6 +40,8 @@ Document labels are managed through admin-only `GET`, `POST`, `PUT /service-labe
 
 Media staging validates file signatures, applies the configured upload size and staging limits, and scopes staged files to the authenticated user. Successful submissions promote a staged file to the documents directory. File retrieval uses `/media/record/documents/:fileId` and checks patient ownership or staff permission. Clients unstage files on cancellation, replacement, and screen exit where possible.
 
+Both servers periodically remove staged files older than 24 hours. This also applies to other features using shared media staging. A file left unsubmitted for that long must be selected again. Staging quota counters expire independently and are not adjusted by the cleanup job.
+
 The staff server checks the shared attachment directory against `patientRawDocument.file` at startup and hourly. It moves unreferenced attachments at least an hour old to `$MEDIA_PATH/committed/document-quarantine`, which is outside the download route. It preserves files referenced by any status, including archived and rejected submissions. Reconciliation logs counts for quarantined files and missing attachments. Review missing attachments against backups. Quarantined files have a unique prefix followed by their original filename and are retained for recovery.
 
 Document transitions take a PostgreSQL transaction advisory lock per patient and tag, so concurrent actions using these routes are serialized. Database rollback cleans up a newly promoted file on failure. Cleanup of a replaced or cancelled file occurs after commit and is best effort; failures are logged and require operational cleanup. Staging cleanup is also best effort when a client loses connectivity or terminates unexpectedly.

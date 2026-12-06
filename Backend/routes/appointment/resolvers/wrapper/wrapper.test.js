@@ -36,6 +36,18 @@ test('lists open patient appointments with branch, patient type, paging, and dec
   expect(helper.decodeSchedulingFlags).toHaveBeenCalledTimes(2);
 });
 
+test('counts the same eligible schedulers as the patient list', async () => {
+  db.getUserBranch.mockResolvedValue('Manila');
+  db.getUserPatientType.mockResolvedValue('Employee');
+  db.query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ total: 9 }] });
+  const context = { user: { id: 9 }, res: {} };
+  await Query._listOpenAppointments(null, { offset: 4, limit: 5 }, context);
+  await expect(Query._listOpenAppointments(null, { countOnly: true }, context)).resolves.toBe(9);
+  const [listQuery, countQuery] = db.query.mock.calls.map(([sql]) => sql);
+  expect(countQuery.split('WHERE')[1].split('LIMIT')[0].trim()).toBe(listQuery.split('WHERE')[1].split('ORDER BY')[0].trim());
+  expect(db.query.mock.calls[1][1]).toEqual([9, 1, 0, 'Manila', 'Employee', null]);
+});
+
 test('requires a user and uses pagination defaults and an optional scheduler ID', async () => {
   await expect(Query._listOpenAppointments(null, { offset: 0, limit: 0 }, { user: null, res: {} })).rejects.toThrow('GraphQL 401: Unauthorized');
   db.getUserBranch.mockResolvedValue('Both'); db.getUserPatientType.mockResolvedValue(null); db.query.mockResolvedValue({ rows: [] });

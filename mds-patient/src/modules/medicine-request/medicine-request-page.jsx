@@ -720,9 +720,11 @@ const MedicineRequestPage = () => {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3 lg:items-start">
+      <RequestGuidelines />
+
+      <div>
         {/* Request Form */}
-        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6 lg:col-span-2">
+        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
           <div className="mb-4 flex items-center gap-3 sm:mb-5">
             <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-600 text-white shadow-sm">
               <Pill className="h-5 w-5" />
@@ -942,8 +944,6 @@ const MedicineRequestPage = () => {
           </form>
         </section>
 
-        {/* Info Card */}
-        <RequestGuidelines />
       </div>
 
       {/* Request History */}

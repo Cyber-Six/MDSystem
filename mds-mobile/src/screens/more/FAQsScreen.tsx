@@ -29,8 +29,16 @@ const FAQ_DATA = [
     a: 'If your initial record is still required or your account is inactive, access is restricted until the required record flow is completed and approved by staff.',
   },
   {
+    q: 'How do I update my medical or dental record?',
+    a: 'Open Record Update, choose the available record type, complete the form and submit it for staff review. If staff request corrections, read their feedback and submit the revised record for review.',
+  },
+  {
+    q: 'What if I forget my password?',
+    a: 'Select Forgot Password on the sign-in screen and follow the email instructions. If you are signed in and know your current password, use Settings to change it.',
+  },
+  {
     q: 'How do appointments work on website and mobile?',
-    a: 'Use Appointments to pick a schedule, choose date/session, upload requirements (image, PDF, or supported video), add a purpose when required, and submit. You can cancel pending or scheduled appointments from the same module.',
+    a: 'Use Appointments to pick an available schedule, choose a date and session, upload any required files, add your purpose, and submit for staff review. You can cancel an eligible appointment from the same module.',
   },
   {
     q: 'How does Health Chat work?',

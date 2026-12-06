@@ -767,9 +767,6 @@ html:has([data-app-shell]) body {
 @container patient-chat (max-height: 390px) {
   main > .container:has(> [data-active-chat="true"]) { padding-block: 0.5rem; }
 
-  /* The conversation header already shows the active status. Keep the pending
-     banner and its Cancel Request action visible for requests awaiting review. */
-  [data-chat-conversation="Ongoing"] > [data-chat-status] { display: none; }
 }
 
 @source "../../../packages/core/src/web";

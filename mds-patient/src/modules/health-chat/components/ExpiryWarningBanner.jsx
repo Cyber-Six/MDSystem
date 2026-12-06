@@ -11,6 +11,20 @@ import { Clock, RefreshCw, X } from 'lucide-react';
  * @param {boolean}     isExtending   - True while the extension request is in-flight
  * @param {Function}    onExtend      - Called when user confirms extension
  */
+export const InactivityCountdown = ({ expiresAt }) => {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, [expiresAt]);
+  const remaining = Date.parse(expiresAt) - now;
+  if (!Number.isFinite(remaining)) return null;
+  const minutes = Math.max(0, Math.ceil(remaining / 60000));
+  const value = [Math.floor(minutes / 1440), Math.floor((minutes % 1440) / 60), minutes % 60].map(part => String(part).padStart(2, '0')).join(':');
+  return <span role="timer" aria-label={`Inactivity time remaining ${value}, days hours minutes`} className="text-[10px] tabular-nums text-neutral-500 dark:text-neutral-400">{value}</span>;
+};
+
 const ExpiryWarningBanner = ({ expiresAt, isExtending, onExtend }) => {
   const [dismissedExpiry, setDismissedExpiry] = useState(null);
   const [timeLeft, setTimeLeft] = useState('');
@@ -23,19 +37,21 @@ const ExpiryWarningBanner = ({ expiresAt, isExtending, onExtend }) => {
     if (!expiresAt) return;
     function update() {
       const ms = new Date(expiresAt).getTime() - Date.now();
+      if (!Number.isFinite(ms)) { setMsLeft(null); return; }
       setMsLeft(ms);
       if (ms <= 0) { setTimeLeft('expired'); return; }
-      const h = Math.floor(ms / 3_600_000);
-      const m = Math.floor((ms % 3_600_000) / 60_000);
-      setTimeLeft(h > 0 ? `${h}h ${m}m` : `${m}m`);
+      const minutes = Math.ceil(ms / 60_000);
+      const days = Math.floor(minutes / 1440);
+      const hours = Math.floor((minutes % 1440) / 60);
+      setTimeLeft(`${days}d ${hours}h ${minutes % 60}m`);
     }
     update();
     const id = setInterval(update, 30_000);
     return () => clearInterval(id);
   }, [expiresAt]);
 
-  if (!expiresAt || dismissedExpiry === expiresAt) return null;
-  if (msLeft === null || msLeft <= 0 || msLeft > 48 * 3_600_000) return null;
+  if (!expiresAt || msLeft === null) return null;
+  const showWarning = msLeft > 0 && msLeft <= 48 * 3_600_000 && dismissedExpiry !== expiresAt;
 
   const handleConfirm = () => {
     setShowModal(false);
@@ -45,6 +61,7 @@ const ExpiryWarningBanner = ({ expiresAt, isExtending, onExtend }) => {
   return (
     <>
       {/* Inline amber banner */}
+      {showWarning && (
       <div className="mx-3 mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-solid border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-800/60 dark:bg-amber-950/30 sm:mx-5 sm:flex-nowrap sm:px-4">
         <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-500 text-white">
           <Clock className="h-4 w-4" />
@@ -74,6 +91,7 @@ const ExpiryWarningBanner = ({ expiresAt, isExtending, onExtend }) => {
           </button>
         </div>
       </div>
+      )}
 
       {/* Confirm modal */}
       {showModal && (

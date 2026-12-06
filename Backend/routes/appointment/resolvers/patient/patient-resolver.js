@@ -17,6 +17,9 @@ const Query = {
   listOpenAppointments: async (_, { offset, limit }, { user, res }) => {
     return await Wrapper.Query._listOpenAppointments(_, { offset, limit }, { user, res });
   },
+  countOpenAppointments: async (_, __, { user, res }) => {
+    return await Wrapper.Query._listOpenAppointments(_, { countOnly: true }, { user, res });
+  },
 
   listCustomDates: async (_, { schedulerId, offset, limit }, { user, res }) => {
     await validateUserBranchAccess({ schedulerId, userId: user.id, res });

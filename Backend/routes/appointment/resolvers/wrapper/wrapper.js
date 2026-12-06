@@ -26,7 +26,7 @@ function isPastDate(dateStr) {
 }
 
 const Query = {
-  _listOpenAppointments: async (_, { offset, limit, schedulerId = null }, { user, res }) => {
+  _listOpenAppointments: async (_, { offset, limit, schedulerId = null, countOnly = false }, { user, res }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -34,7 +34,7 @@ const Query = {
     const userBranch = await db.getUserBranch(user.id);
     const userPatientType = await db.getUserPatientType(user.id);
     const query = `
-      SELECT ss.*
+      SELECT ${countOnly ? 'COUNT(*)::int AS total' : 'ss.*'}
       FROM "slotScheduler" ss
       WHERE ss."isActive" = true
         AND ss.id = COALESCE($6, ss.id) -- Optional schedulerId filter for submitAppointment resolver
@@ -56,18 +56,19 @@ const Query = {
                   AND swl."patientId" = $1
               )
             )
-      ORDER BY ss.created_at ASC
+      ${countOnly ? '' : 'ORDER BY ss.created_at ASC, ss.id ASC'}
       LIMIT $2 OFFSET $3;
     `;
 
     const result = await db.query(query, [
       user.id,
-      limit || 10,
-      offset || 0,
+      countOnly ? 1 : (limit || 10),
+      countOnly ? 0 : (offset || 0),
       userBranch,
       userPatientType,
       schedulerId
     ]);
+    if (countOnly) return result.rows[0]?.total ?? 0;
     result.rows.forEach(row => {
       row.schedulePerWeek = decodeSchedulingFlags(row.scheduleFlags);
     });

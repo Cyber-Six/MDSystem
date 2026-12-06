@@ -28,9 +28,9 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
   if (isSystem) {
     return (
       <div className="flex justify-center py-3 px-4">
-        <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400">
+        <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs bg-neutral-100 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 text-neutral-600 dark:text-neutral-200">
           <Info className="w-3 h-3 flex-shrink-0" />
-          {message.text}
+          <span className="min-w-0 break-words">{message.text}{message.userType === 'Medical' && message.userId != null && <> <span className="font-semibold">— {getStaffDisplayName(message.sender)}</span></>}</span>
         </div>
       </div>
     );
@@ -94,7 +94,7 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
         ) : (
           // Staff bubble - needs dark mode
           <div
-            className="px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 border border-solid border-neutral-200 dark:border-neutral-700 shadow-sm"
+            className="px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words bg-white dark:bg-neutral-700 text-neutral-800 dark:text-neutral-100 border border-solid border-neutral-200 dark:border-neutral-600 shadow-sm"
             style={{
               borderRadius: isFirstInGroup && isLastInGroup ? '18px 18px 18px 4px'
                           : isFirstInGroup                  ? '18px 18px 18px 18px'
@@ -162,12 +162,12 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
           )}
 
           {fileLoading ? (
-            <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700">
+            <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-neutral-100 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600">
               <Loader2 className="w-4 h-4 animate-spin text-neutral-400" />
               <span className="text-xs text-neutral-400">Loading file…</span>
             </div>
           ) : fileError ? (
-            <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700">
+            <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-neutral-100 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600">
               {getIcon()}
               <span className="text-xs text-neutral-400">Unable to load file</span>
             </div>
@@ -198,7 +198,7 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
             </div>
           ) : (
             // Staff file container
-            <div className="rounded-2xl overflow-hidden bg-white dark:bg-neutral-800 border border-solid border-neutral-200 dark:border-neutral-700 shadow-sm"
+            <div className="rounded-2xl overflow-hidden bg-white dark:bg-neutral-700 border border-solid border-neutral-200 dark:border-neutral-600 shadow-sm"
               style={{ borderBottomLeftRadius: '4px' }}
             >
               {isImage && (

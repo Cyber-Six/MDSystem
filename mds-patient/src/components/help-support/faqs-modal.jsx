@@ -7,36 +7,72 @@ const FAQsModal = ({ isOpen, onClose }) => {
 
   const faqs = [
     {
-      question: 'How do I reset my password?',
-      answer: 'To reset your password, click on "Settings" in the user menu, then select "Change Password". You will need to enter your current password and then your new password twice to confirm.'
+      question: 'How do I create an account and verify my email?',
+      answer: 'Choose Create Account on the patient sign-in page and complete the registration form. Enter the six-digit code sent to your email. If you need another code, use Resend code when the cooldown ends.'
+    },
+    {
+      question: 'What if I forget my password?',
+      answer: 'Select Forgot password on the sign-in page and follow the email instructions. If you are signed in and know your current password, use Change Password in Settings.'
+    },
+    {
+      question: 'Why do I need to complete my medical record?',
+      answer: 'New patients complete an initial record for staff review. Some features remain unavailable until the record is approved. Students and employees see the fields appropriate to their profile.'
+    },
+    {
+      question: 'How do I update my medical or dental record?',
+      answer: 'Open Update Record and choose Medical, Dental, or Both. Complete the form, review your answers, and submit the request. Staff review the update before it is saved to your approved record.'
+    },
+    {
+      question: 'What happens when staff request corrections?',
+      answer: 'Open the requested revision, read the staff feedback, update the requested information, and submit again. Your revision returns to staff for review.'
+    },
+    {
+      question: 'Can I cancel a record update request?',
+      answer: 'On the website, open Update Record and choose Cancel request on the request card. Confirm the cancellation. A request that has already changed status may need to be refreshed before you can act.'
+    },
+    {
+      question: 'Why is an update option unavailable?',
+      answer: 'An active request can prevent another update for the same record scope. Check the request status or complete the requested revision before starting a conflicting update.'
+    },
+    {
+      question: 'How do I book an appointment?',
+      answer: 'Open Appointments, choose an available service, date and session, upload any required files, enter your purpose, and submit. Staff review your request and notify you of their decision.'
+    },
+    {
+      question: 'Can I cancel or rebook an appointment?',
+      answer: 'You can cancel an eligible active appointment from its appointment card. If your request is declined or expires, the appointment page lets you start a new request.'
+    },
+    {
+      question: 'How do medicine requests work?',
+      answer: 'Open Medicine Request, select your branch and medicines, enter your purpose, and submit. Staff review requests before dispensing. The page shows request limits and status, and lets you cancel an eligible pending request.'
+    },
+    {
+      question: 'How do I contact clinic staff through Health Chat?',
+      answer: 'Open Health Chat and submit your concern to start a request. Once connected with staff, you can exchange messages and supported attachments and review the session status.'
+    },
+    {
+      question: 'Where do I find requested or issued documents?',
+      answer: 'Open My Documents to view requests from the clinic, upload requested files, check review status, and open available issued documents. If a file is rejected, review the feedback and submit again.'
+    },
+    {
+      question: 'Where can I see updates from the clinic?',
+      answer: 'Use the notification bell for updates about your requests and the dashboard announcements for clinic news. Notification settings let you manage available delivery preferences.'
     },
     {
       question: 'How do I enable two-factor authentication?',
-      answer: 'Go to Settings > Two-Factor Authentication. Toggle the switch to enable 2FA, then follow the on-screen instructions to scan the QR code with your authenticator app and verify the setup.'
+      answer: 'Open Settings and choose Two-Factor Authentication. Follow the setup instructions with an authenticator app and enter the verification code to complete setup.'
     },
     {
-      question: 'Why can\'t I access certain features?',
-      answer: 'Some features may be restricted based on your user role and permissions. If you believe you should have access to a feature, please contact your system administrator or support team.'
+      question: 'What if I see unfamiliar login activity?',
+      answer: 'Check Login Activity in Settings, change your password, and contact support if you do not recognize a sign-in. You can also enable two-factor authentication in Settings.'
     },
     {
-      question: 'How do I update my profile information?',
-      answer: 'Currently, profile information is managed by the administration. If you need to update your contact details, email, or other information, please contact support with the updated information.'
+      question: 'How do I change the appearance?',
+      answer: 'Open the user menu and choose Appearance to change the theme. You can also manage your preferences in Settings.'
     },
     {
-      question: 'What should I do if I see unfamiliar login activity?',
-      answer: 'If you notice any suspicious login activity in Settings > Login Activity, immediately change your password and enable two-factor authentication. Then contact support to report the incident.'
-    },
-    {
-      question: 'How do I switch between light and dark mode?',
-      answer: 'Click on "Appearance" in the user menu to toggle between light and dark mode. Your preference will be saved automatically.'
-    },
-    {
-      question: 'What browsers are supported?',
-      answer: 'The system works best on the latest versions of Chrome, Firefox, Safari, and Edge. For optimal performance, please keep your browser up to date.'
-    },
-    {
-      question: 'How do I log out of all devices?',
-      answer: 'Currently, you can only log out of your current session. To log out of all devices, change your password, which will invalidate all existing sessions.'
+      question: 'How do I contact support or send feedback?',
+      answer: 'Open Help & Support in the user menu. Contact Support opens an email to the support address, and Feedback opens the feedback form in a new tab.'
     }
   ];
 
@@ -51,6 +87,8 @@ const FAQsModal = ({ isOpen, onClose }) => {
       <div className="border border-gray-200 dark:border-neutral-700 rounded-lg overflow-hidden">
         <button
           onClick={() => toggleFAQ(index)}
+          type="button"
+          aria-expanded={isOpen}
           className="
             w-full px-4 py-3 flex items-center justify-between
             bg-white dark:bg-neutral-800

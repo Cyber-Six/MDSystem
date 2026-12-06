@@ -1,7 +1,7 @@
 import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CircleAlert, History, Lightbulb, MessageCircleHeart, Paperclip, Plus, Send, ShieldCheck, Stethoscope } from 'lucide-react';
+import { Check, ChevronDown, CircleAlert, History, Lightbulb, MessageCircleHeart, Paperclip, Plus, Send, ShieldCheck, Stethoscope } from 'lucide-react';
 import ChatBox from './components/ChatBox';
 import TicketDivider from './components/TicketDivider';
 import TicketStatusBanner from './components/TicketStatusBanner';
@@ -32,6 +32,7 @@ const compareChatMessages = (left, right) => {
 };
 
 const HealthChat = () => {
+  const [guideOpen, setGuideOpen] = useState(false);
   const navigate = useNavigate();
   const [ticket, setTicket] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -194,8 +195,9 @@ const HealthChat = () => {
       };
     });
     // Reload messages to show system message
-    if (data?.chatId) {
-      loadMessages(data.chatId);
+    const chatId = data?.chatId ?? data?.chat?.id;
+    if (chatId) {
+      loadMessages(chatId);
     }
   }, [loadMessages]);
 
@@ -526,20 +528,20 @@ const HealthChat = () => {
   const shouldShowCreateForm = !isInitializing && (!ticket || ['Closed', 'Expired'].includes(ticket?.status));
 
   return (
-    <div data-active-chat={Boolean(ticket && ['Open', 'Ongoing'].includes(ticket.status))} className="space-y-4 font-sans sm:space-y-5">
+    <div data-active-chat={Boolean(ticket && !showCreateForm && ['Open', 'Ongoing', 'Closed', 'Expired'].includes(ticket.status))} className="space-y-4 font-sans sm:space-y-5">
 
       {/* ── Page Header (same style as Appointment and Medicine Request) ── */}
-      <header className="sticky top-0 z-10 overflow-hidden rounded-2xl bg-primary-500 px-5 py-3 md:px-7 md:py-6">
+      <header className="sticky top-0 z-10 overflow-hidden rounded-2xl bg-primary-500 px-5 py-5 sm:px-7 sm:py-6">
         <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
         <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
         <div className="relative flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="m-0 hidden items-center gap-1.5 rounded-full bg-white/25 md:inline-flex px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
               <ShieldCheck aria-hidden="true" className="h-3 w-3" />
               Private &amp; secure
             </p>
-            <h1 className="m-0 md:mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white md:text-3xl">Health Chat</h1>
-            <p className="m-0 mt-1 hidden text-sm md:block text-white/90 dark:text-white/90">Talk to our medical team, anytime</p>
+            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Health Chat</h1>
+            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Share your health concerns with the medical team</p>
           </div>
           <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
             <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><Stethoscope className="h-6 w-6" /></span>
@@ -548,6 +550,30 @@ const HealthChat = () => {
           </div>
         </div>
       </header>
+
+      <section className="shrink-0 rounded-2xl border border-solid border-primary-200 bg-primary-50 dark:border-neutral-700 dark:bg-neutral-900">
+        <button type="button" onClick={() => setGuideOpen(open => !open)} aria-expanded={guideOpen} aria-controls="health-chat-guide" className="flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-transparent px-4 py-3 text-left">
+          <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-500 text-white"><Lightbulb className="h-5 w-5" /></span>
+          <h2 className="m-0 flex-1 text-sm font-bold text-neutral-800 dark:text-neutral-100">How Health Chat Works</h2>
+          <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-400">{guideOpen ? 'Hide' : 'Show'}</span>
+          <ChevronDown aria-hidden="true" className={`h-4 w-4 text-neutral-500 transition-transform ${guideOpen ? 'rotate-180' : ''}`} />
+        </button>
+        {guideOpen && (
+          <ol id="health-chat-guide" className="m-0 grid list-none grid-cols-1 gap-2 px-4 pb-4 pt-1 lg:grid-cols-2">
+            {[
+              'Select New Chat and describe your health concern.',
+              'Submit your request and wait for staff to respond.',
+              'Once approved, exchange messages and share supported files with staff.',
+              'Close the conversation when finished. You can review previous conversations later.',
+            ].map(step => (
+              <li key={step} className="flex items-start gap-2.5 rounded-xl bg-white px-3 py-2.5 text-sm text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                <span aria-hidden="true" className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400"><Check className="h-3 w-3" /></span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
 
       {/* Main Content */}
       <div className="grid grid-cols-1 gap-4 sm:gap-5">
@@ -562,7 +588,7 @@ const HealthChat = () => {
         )}
 
         {/* Create Ticket Form - Show when no active ticket or ticket is closed */}
-        {shouldShowCreateForm && !showCreateForm && (
+        {shouldShowCreateForm && !showCreateForm && !ticket && (
           <div className="overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
             {/* CTA */}
             <div className="px-5 py-8 text-center sm:px-7 sm:py-10">
@@ -723,16 +749,16 @@ const HealthChat = () => {
         )}
 
         {/* Chat Box - Show when ticket exists and is active (Open or Ongoing) */}
-        {!isInitializing && ticket && ['Open', 'Ongoing'].includes(ticket.status) && (
+        {!isInitializing && !showCreateForm && ticket && ['Open', 'Ongoing', 'Closed', 'Expired'].includes(ticket.status) && (
           <div data-chat-conversation={ticket.status} className="flex flex-col gap-4">
             {/* Status Banner */}
-            <div data-chat-status>
+            {ticket.status === 'Open' && <div data-chat-status>
               <TicketStatusBanner
                 status={ticket.status}
                 onCancel={handleCancelTicket}
                 isLoading={isLoading}
               />
-            </div>
+            </div>}
 
             {/* Chat Interface */}
             <div data-chat-panel className="h-[clamp(220px,calc(var(--patient-viewport-height,100dvh)-10rem),760px)] sm:h-[min(68dvh,760px)] overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
@@ -750,6 +776,7 @@ const HealthChat = () => {
                 onSubmit={handleSendMessage}
                 onCloseTicket={handleCloseTicket}
                 onOpenCloseModal={() => setShowCloseModal(true)}
+                onNewChat={() => setShowCreateForm(true)}
                 showCloseModal={showCloseModal}
                 onCancelCloseModal={() => setShowCloseModal(false)}
                 formatTime={formatTime}
@@ -759,6 +786,7 @@ const HealthChat = () => {
                 hasOlderMessages={hasOlderMessages}
                 isLoadingOlderMessages={isLoadingOlderMessages}
                 ticketStatus={ticket.status}
+                closedBy={ticket.closedBy}
                 ticketPurpose={ticket.purpose}
                 ticketCreatedAt={ticket.session_start}
                 staffName={ticket.medical?.firstName
