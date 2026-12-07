@@ -83,6 +83,11 @@ function requireFrontendUrl(value, name) {
   }
 }
 
+function recreateQaServices(compose) {
+  compose('up', '-d', '--wait', '--no-build', '--no-deps', '--force-recreate', 'postgres', 'redis');
+  compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker');
+}
+
 function main(env = process.env) {
   validateOperation(env);
   const { directory, project, tag } = targets[env.QA_TARGET];
@@ -175,8 +180,8 @@ function main(env = process.env) {
       }
     }
     if (restarting) {
-      compose('restart', 'postgres', 'redis', 'patient', 'staff', 'email-worker');
-      fs.appendFileSync(env.GITHUB_STEP_SUMMARY, '- Restarted PostgreSQL, Redis, patient, staff, and email-worker services.\n');
+      recreateQaServices(compose);
+      fs.appendFileSync(env.GITHUB_STEP_SUMMARY, '- Recreated PostgreSQL, Redis, patient, staff, and email-worker containers from the current QA .env.\n');
     } else {
       docker('image', 'tag', candidate, image);
       compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker');
@@ -197,4 +202,4 @@ function main(env = process.env) {
 
 if (require.main === module) main();
 
-module.exports = { healthUrls, validateOperation, verifiedResetVolumes };
+module.exports = { healthUrls, recreateQaServices, validateOperation, verifiedResetVolumes };
