@@ -1,5 +1,6 @@
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import AppointmentQueue from './components/appointment-queue';
 import AvailabilityManager from './components/availability-manager';
 import AppointmentDetailModal from './components/appointment-detail-modal';
@@ -50,8 +51,11 @@ const isAppointmentSection = (value) => APPOINTMENT_SECTION_KEYS.includes(value)
  */
 const StaffAppointment = () => {
   const { subscribe } = useStaffNotifications();
+  const { state: routeState, key: navigationKey } = useLocation();
   const [activeSection, setActiveSection] = useState(() => (
-    readPersistedViewState(APPOINTMENT_SECTION_STORAGE_KEY, 'queue', isAppointmentSection)
+    isAppointmentSection(routeState?.section)
+      ? routeState.section
+      : readPersistedViewState(APPOINTMENT_SECTION_STORAGE_KEY, 'queue', isAppointmentSection)
   ));
   const [selectedAppointment, setSelectedAppointment] = useState(null);
   const [error, setError] = useState('');
@@ -59,6 +63,10 @@ const StaffAppointment = () => {
   const [socketToast, setSocketToast] = useState(null);
   const queueRef = useRef(null);
   const toastTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (isAppointmentSection(routeState?.section)) setActiveSection(routeState.section);
+  }, [navigationKey, routeState]);
 
   useEffect(() => {
     if (!isAppointmentSection(activeSection)) return;

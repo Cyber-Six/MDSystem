@@ -1,4 +1,4 @@
-jest.mock('../../../../../config/query.js', () => ({ query: jest.fn(), setSystemAuditLog: jest.fn() }));
+jest.mock('../../../../../config/query.js', () => ({ connect: jest.fn(), query: jest.fn(), setSystemAuditLog: jest.fn() }));
 jest.mock('../../../../../services/authorization/permit.js', () => ({
   permissions: { is_admin: 'ADMIN' }, MODULE_PERMISSION_MAP: {}, MODULE_LABELS: {}, PERMISSION_GROUP_DEFINITIONS: {},
 }));
@@ -13,9 +13,24 @@ jest.mock('../../../../../utils/graphql-helper.js', () => ({
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 
 const db = require('../../../../../config/query.js');
-const { Query } = require('./wrapper.js');
+const { withEnvironment } = require('../../../../../test-support/fixtures.cjs');
+const { Query, Mutation } = require('./wrapper.js');
 
 beforeEach(() => jest.clearAllMocks());
+
+test('rejects confirmation of an outstanding bootstrap transfer after bootstrap mode is disabled', async () => {
+  const restore = withEnvironment({ ALLOW_BOOTSTRAP_ADMIN: 'false' });
+  try {
+    await expect(Mutation._confirmAdminTransfer(
+      null,
+      { verificationToken: 'BOOTSTRAP_ADMIN_TRANSFER' },
+      { user: { id: 1 }, res: {} },
+    )).rejects.toThrow('GraphQL 400: Invalid or expired verification token.');
+    expect(db.connect).not.toHaveBeenCalled();
+  } finally {
+    restore();
+  }
+});
 
 test('lists staff accounts and normalizes permission, name, branch, and status fields', async () => {
   db.query.mockResolvedValue({ rows: [

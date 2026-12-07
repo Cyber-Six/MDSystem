@@ -1,5 +1,5 @@
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Plus, Minus, ChevronDown, Sun, Clock, Calendar, Check, X, Trash2 } from 'lucide-react';
 
 /**
@@ -33,6 +33,8 @@ import {
   createScheduler,
   updateScheduler,
   deleteScheduler,
+  countSchedulerBookings,
+  cancelSchedulerAppointments,
   updateRequirement,
   deleteRequirement,
   listAllRequirements,
@@ -101,6 +103,7 @@ const AvailabilityManager = () => {
   // Delete confirmation modal state
   const [deleteModal, setDeleteModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteFeedback, setDeleteFeedback] = useState(null);
 
   // Whitelist state
   const [showWhitelistPanel, setShowWhitelistPanel] = useState(false);
@@ -127,6 +130,10 @@ const AvailabilityManager = () => {
   const [monthAvailability, setMonthAvailability] = useState({});
   const [currentMonthRange, setCurrentMonthRange] = useState(null); // { startDate, endDate }
   const [requiredDocsEnabled, setRequiredDocsEnabled] = useState(false);
+  const [requiredDocsSavedEnabled, setRequiredDocsSavedEnabled] = useState(false);
+  const [requirementsNotice, setRequirementsNotice] = useState('');
+  const [requirementsLoading, setRequirementsLoading] = useState(false);
+  const requirementsLoadId = useRef(0);
 
   // Derive slot defaults from the active scheduler (or editForm for immediate reflection)
   const slotDefaults = editForm
@@ -341,10 +348,15 @@ const AvailabilityManager = () => {
   };
 
   const handleSelectScheduler = (sched) => {
+    setShowDropdown(false);
+    if (!isCreatingNew && sched.id === activeScheduler?.id) return;
+    requirementsLoadId.current += 1;
+    setRequirementsLoading(true);
+    setRequirements([]);
+    setRequiredDocsSavedEnabled(false);
     setActiveScheduler(sched);
     setEditForm({ ...sched });
     setIsCreatingNew(false);
-    setShowDropdown(false);
     // Clear selected calendar state
     setSelectedCalendarDate(null);
     // Immediately clear stale data from previous scheduler so calendar shows clean state
@@ -366,6 +378,9 @@ const AvailabilityManager = () => {
   };
 
   const handleCreateNew = () => {
+    requirementsLoadId.current += 1;
+    setRequirementsLoading(false);
+    setRequirementsNotice('');
     setIsCreatingNew(true);
     // Clear selected calendar state
     setSelectedCalendarDate(null);
@@ -538,6 +553,30 @@ const AvailabilityManager = () => {
     setError('');
     try {
       if (editForm.id) {
+        // Turning off required documents deactivates every requirement when
+        // the user saves. Keep patient submissions attached to their records.
+        if (!requiredDocsEnabled && requiredDocsSavedEnabled) {
+          const pageSize = 50;
+          let offset = 0;
+          let allRequirements = [];
+          while (true) {
+            const page = await listAllRequirements(editForm.id, offset, pageSize);
+            const entries = page || [];
+            allRequirements = allRequirements.concat(entries);
+            if (entries.length < pageSize) break;
+            offset += pageSize;
+          }
+
+          for (const requirement of allRequirements) {
+            if (requirement.isActive) {
+              await updateRequirement(editForm.id, {
+                label: requirement.label,
+                isActive: false,
+              });
+            }
+          }
+        }
+
         // Update existing
         const updated = await updateScheduler(editForm.id, {
           label: editForm.label,
@@ -549,9 +588,10 @@ const AvailabilityManager = () => {
           notes: editForm.notes || null,
           isActive: editForm.isActive,
           whitelistOnly: editForm.whitelistOnly,
-          purposeRequired: true,
+          purposeRequired: editForm.purposeRequired ?? false,
         });
         await loadSchedulers(updated?.id ?? editForm.id);
+        await loadRequirements(updated?.id ?? editForm.id);
       } else {
         // Create new
         const created = await createScheduler({
@@ -563,22 +603,22 @@ const AvailabilityManager = () => {
           afternoonAllowed: editForm.afternoonAllowed,
           notes: editForm.notes || null,
           whitelistOnly: editForm.whitelistOnly ?? false,
-          purposeRequired: true,
+          purposeRequired: editForm.purposeRequired ?? false,
           slotIncludedDates: [],
           slotExcludedDates: [],
           whiteLists: [],
         });
 
         // After scheduler created, add any pending requirements
-        if (created?.id && pendingRequirements.length > 0) {
+        if (created?.id && requiredDocsEnabled && pendingRequirements.length > 0) {
           for (const req of pendingRequirements) {
             await updateRequirement(created.id, {
               label: req.label,
               isActive: req.isActive
             });
           }
-          setPendingRequirements([]);
         }
+        setPendingRequirements([]);
 
         // After scheduler created, add any pending custom dates
         if (created?.id && customDates.length > 0) {
@@ -592,6 +632,7 @@ const AvailabilityManager = () => {
         }
 
         await loadSchedulers(created?.id);
+        if (created?.id) await loadRequirements(created.id);
         setIsCreatingNew(false);
       }
     } catch (err) {
@@ -603,9 +644,20 @@ const AvailabilityManager = () => {
   };
 
   const handleDeleteScheduler = async () => {
-    if (!editForm?.id) return;
-    setDeleteTarget({ type: 'scheduler', id: editForm.id, label: editForm.label });
-    setDeleteModal(true);
+    if (!editForm?.id || saving) return;
+    const { id, label } = editForm;
+    setSaving(true);
+    setError('');
+    setDeleteFeedback(null);
+    try {
+      const activeCount = await countSchedulerBookings(id);
+      setDeleteTarget({ type: 'scheduler', id, label, activeCount });
+      setDeleteModal(true);
+    } catch (err) {
+      setError(err.response?.data?.errors?.[0]?.message || err.message || 'Could not check for active appointments.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const confirmDelete = async () => {
@@ -613,8 +665,19 @@ const AvailabilityManager = () => {
 
     setSaving(true);
     setError('');
+    setDeleteFeedback(null);
     try {
       if (deleteTarget.type === 'scheduler') {
+        if (deleteTarget.activeCount > 0) {
+          const cancelled = await cancelSchedulerAppointments(deleteTarget.id);
+          setDeleteTarget({ ...deleteTarget, activeCount: 0 });
+          setDeleteFeedback({ message: `${cancelled} appointment(s) cancelled. The scheduler is closed to new bookings.` });
+          await loadSchedulers(deleteTarget.id);
+          if (currentMonthRange) {
+            await loadMonthAvailability(deleteTarget.id, currentMonthRange.startDate, currentMonthRange.endDate);
+          }
+          return;
+        }
         await deleteScheduler(deleteTarget.id);
         await loadSchedulers();
         setIsCreatingNew(false);
@@ -622,17 +685,29 @@ const AvailabilityManager = () => {
         await deleteRequirement(activeScheduler.id, deleteTarget.label);
         await loadRequirements(activeScheduler.id);
       }
-    } catch (err) {
-      setError(err.message || 'Failed to delete');
-      console.error('Error deleting:', err);
-    } finally {
-      setSaving(false);
       setDeleteModal(false);
       setDeleteTarget(null);
+    } catch (err) {
+      setDeleteFeedback({
+        error: true,
+        message: err.response?.data?.errors?.[0]?.message || err.message || 'The scheduler action failed.',
+      });
+      if (deleteTarget.type === 'scheduler') {
+        try {
+          const activeCount = await countSchedulerBookings(deleteTarget.id);
+          setDeleteTarget({ ...deleteTarget, activeCount });
+        } catch {
+          // Keep the original action error visible.
+        }
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleCancelEdit = () => {
+    setRequiredDocsEnabled(requiredDocsSavedEnabled);
+    setRequirementsNotice('');
     if (isCreatingNew) {
       setIsCreatingNew(false);
       setPendingRequirements([]);
@@ -670,18 +745,39 @@ const AvailabilityManager = () => {
 
   // Load requirements for a scheduler
   const loadRequirements = useCallback(async (schedulerId) => {
+    const requestId = ++requirementsLoadId.current;
+    setRequirementsNotice('');
     if (!schedulerId) {
       setRequirements([]);
       setRequiredDocsEnabled(false);
+      setRequiredDocsSavedEnabled(false);
+      setRequirementsLoading(false);
       return;
     }
+    setRequirementsLoading(true);
     try {
-      const reqs = await listAllRequirements(schedulerId, 0, 50);
-      const entries = reqs || [];
-      setRequirements(entries);
-      setRequiredDocsEnabled(entries.length > 0);
+      const pageSize = 50;
+      let offset = 0;
+      let entries = [];
+      while (true) {
+        const page = await listAllRequirements(schedulerId, offset, pageSize);
+        if (requestId !== requirementsLoadId.current) return;
+        const currentPage = page || [];
+        entries = entries.concat(currentPage);
+        if (currentPage.length < pageSize) break;
+        offset += pageSize;
+      }
+      const activeEntries = entries.filter((entry) => entry.isActive);
+      setRequirements(activeEntries);
+      setRequiredDocsEnabled(activeEntries.length > 0);
+      setRequiredDocsSavedEnabled(activeEntries.length > 0);
     } catch (err) {
       console.error('Failed to load requirements:', err);
+      if (requestId === requirementsLoadId.current) {
+        setRequirementsNotice('Could not load document requirements. Refresh and try again.');
+      }
+    } finally {
+      if (requestId === requirementsLoadId.current) setRequirementsLoading(false);
     }
   }, []);
 
@@ -744,7 +840,10 @@ const AvailabilityManager = () => {
   }
 
   // Check if form has unsaved changes
-  const hasChanges = editForm && activeScheduler && JSON.stringify(editForm) !== JSON.stringify(activeScheduler);
+  const requiredDocsChanged = requiredDocsEnabled !== requiredDocsSavedEnabled;
+  const hasChanges = editForm && activeScheduler && (
+    JSON.stringify(editForm) !== JSON.stringify(activeScheduler) || requiredDocsChanged
+  );
   const showPanelTabs = !isCreatingNew && Boolean(activeScheduler?.id);
   const activePanelTab = showPanelTabs ? panelTab : 'settings';
 
@@ -1185,11 +1284,26 @@ const AvailabilityManager = () => {
                             onChange: (checked) => setEditForm({ ...editForm, whitelistOnly: checked }),
                           },
                           {
+                            id: 'scheduler-purpose',
+                            title: 'Require reason for visit',
+                            hint: 'Patients must provide a reason when booking',
+                            checked: editForm.purposeRequired ?? false,
+                            onChange: (checked) => setEditForm({ ...editForm, purposeRequired: checked }),
+                          },
+                          {
                             id: 'scheduler-required-docs',
                             title: 'Required documents',
-                            hint: 'Patients must upload documents before booking',
+                            hint: (requirementsLoading ? 'Loading document requirements…' : requirementsNotice) || (requiredDocsEnabled
+                              ? 'Patients must upload documents before booking'
+                              : requiredDocsSavedEnabled
+                                ? 'Listed requirements will be removed when you save changes'
+                                : 'Patients must upload documents before booking'),
                             checked: requiredDocsEnabled,
-                            onChange: (checked) => setRequiredDocsEnabled(checked),
+                            disabled: saving || requirementSaving || requirementsLoading || Boolean(requirementsNotice),
+                            onChange: (checked) => {
+                              setRequirementsNotice('');
+                              setRequiredDocsEnabled(checked);
+                            },
                           },
                         ].map((row) => (
                           <label key={row.id} htmlFor={row.id} className="flex cursor-pointer items-center justify-between gap-3 px-2.5 py-2">
@@ -1202,6 +1316,7 @@ const AvailabilityManager = () => {
                                 id={row.id}
                                 type="checkbox"
                                 checked={row.checked}
+                                disabled={row.disabled}
                                 onChange={(e) => row.onChange(e.target.checked)}
                                 className="peer sr-only"
                               />
@@ -1325,26 +1440,33 @@ const AvailabilityManager = () => {
       {/* Delete Confirmation Modal */}
       {deleteModal && deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div data-tutorial-view="scheduler-delete" role="alertdialog" aria-modal="true" aria-labelledby="scheduler-delete-title" className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-4 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800">
+          <div data-tutorial-dialog="" data-tutorial-view="scheduler-delete" role="alertdialog" aria-modal="true" aria-labelledby="scheduler-delete-title" aria-describedby="scheduler-delete-description" className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-4 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800">
             <div className="mb-2 flex items-center gap-3">
               <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-error-100 dark:bg-error-900/30">
                 <Trash2 className="h-4 w-4 text-error-600 dark:text-error-400" />
               </div>
-              <h3 {...tutorialStep("review", "Review scheduler deletion", "Check the selected entry before confirming. Cancel to return without deleting it.")} id="scheduler-delete-title" className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">
-                Confirm deletion
+              <h3 {...tutorialStep("review", "Review scheduler deletion", "Check the selected entry and its active appointments before confirming.")} id="scheduler-delete-title" className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">
+                {deleteTarget.activeCount > 0 ? 'Active appointments block deletion' : 'Confirm deletion'}
               </h3>
             </div>
 
-            <p className="m-0 mb-4 text-xs leading-relaxed text-secondary-500 dark:text-neutral-400">
-              Are you sure you want to delete <span className="font-medium text-secondary-800 dark:text-neutral-200">"{deleteTarget.label}"</span>?
-              {deleteTarget.type === 'scheduler' && ' This cannot be undone.'}
+            <p id="scheduler-delete-description" className="m-0 mb-4 text-xs leading-relaxed text-secondary-600 dark:text-neutral-300">
+              {deleteTarget.activeCount > 0
+                ? `"${deleteTarget.label}" has ${deleteTarget.activeCount} active appointment(s). Cancelling all will notify affected patients and close the scheduler to new bookings. You can then confirm deletion separately.`
+                : `Delete "${deleteTarget.label}"?`}
             </p>
+            {deleteFeedback && (
+              <p role={deleteFeedback.error ? 'alert' : 'status'} className={`mb-3 text-xs ${deleteFeedback.error ? 'text-error-700 dark:text-error-400' : 'text-secondary-600 dark:text-neutral-300'}`}>
+                {deleteFeedback.message}
+              </p>
+            )}
 
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => {
                   setDeleteModal(false);
                   setDeleteTarget(null);
+                  setDeleteFeedback(null);
                 }}
                 disabled={saving}
                 className={panelSecondaryButtonClass}
@@ -1354,17 +1476,18 @@ const AvailabilityManager = () => {
               <button
                 onClick={confirmDelete}
                 disabled={saving}
+                {...(deleteTarget.activeCount > 0 ? tutorialStep("cancel-bookings", "Cancel active appointments", "This action cancels all active appointments and closes the scheduler. Review the count before continuing.") : {})}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-error-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-error-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? (
                   <>
                     <div className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                    Deleting...
+                    {deleteTarget.activeCount > 0 ? 'Cancelling…' : 'Deleting…'}
                   </>
                 ) : (
                   <>
                     <Trash2 className="h-3.5 w-3.5" />
-                    Delete
+                    {deleteTarget.activeCount > 0 ? 'Cancel all appointments' : 'Delete'}
                   </>
                 )}
               </button>

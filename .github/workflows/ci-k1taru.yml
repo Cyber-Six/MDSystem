@@ -8,10 +8,10 @@ on:
         description: Optional branch override. Defaults to Use workflow from.
         type: string
       operation:
-        description: Deploy to QA or reset its database
+        description: Choose how to operate the QA server
         type: choice
-        options: [deploy, reset-database]
-        default: deploy
+        options: [Deploy Server, Restart Server, Delete Database]
+        default: Deploy Server
       confirm_database_reset:
         description: Enter DELETE_DATABASE for a database reset
         type: string

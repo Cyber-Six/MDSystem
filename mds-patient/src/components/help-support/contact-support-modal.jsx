@@ -1,9 +1,13 @@
-import { FILE_UPLOAD_LIMIT_MB, getFileSizeError } from '@mdsystem/core/validation/file-upload';
+import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
+import { axiosRequest } from '../../packages-core-adapter';
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { useState } from 'react';
 import { Mail, Phone, Paperclip, X } from 'lucide-react';
 import Modal from '@core/components/modals/modal';
 
 const ContactSupportModal = ({ isOpen, onClose }) => {
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
+  const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -25,7 +29,7 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (file) {
-      const sizeError = getFileSizeError(file);
+      const sizeError = getFileSizeError(file, fileSizeMB);
       if (sizeError) {
         setErrors(prev => ({ ...prev, file: sizeError }));
         return;
@@ -226,7 +230,7 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
               ">
                 <Paperclip className="w-5 h-5 text-gray-500 dark:text-gray-400" />
                 <span className="text-sm text-gray-700 dark:text-gray-300">
-                  Click to attach a file (max {FILE_UPLOAD_LIMIT_MB} MB)
+                  Click to attach a file{uploadLimit}
                 </span>
                 <input
                   type="file"

@@ -1,3 +1,5 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
+import { formatMediaUploadLimit, useMediaUploadLimit } from '../../../hooks/useMediaUploadLimit';
 /**
  * Dental History Step — Step 3: Dental visits, oral appliances, procedures, photos
  */
@@ -23,6 +25,8 @@ const CLEANING_RANGES = ['0 to 6 months ago', '7 to 11 months ago', '1 year or m
 const APPLIANCE_STATUS_OPTIONS = ['Active', 'Completed', 'Removed'];
 
 export const DentalHistoryStep: React.FC<Props> = ({ formData, onUpdate, isDark, catalogs }) => {
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
+  const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const dh = formData.dentalHistory;
 
   // Fetch preview URIs for revision-prefilled photos (have id but no uri)
@@ -165,6 +169,11 @@ export const DentalHistoryStep: React.FC<Props> = ({ formData, onUpdate, isDark,
     });
     if (!result.canceled && result.assets?.[0]) {
       const asset = result.assets[0];
+      const sizeError = getFileSizeError({ size: asset.fileSize }, fileSizeMB);
+      if (sizeError) {
+        Alert.alert('File too large', sizeError);
+        return;
+      }
       const ext = asset.uri.split('.').pop() || 'jpg';
       onUpdate({
         [field]: { uri: asset.uri, name: `${field}.${ext}`, type: `image/${ext}` },
@@ -207,7 +216,7 @@ export const DentalHistoryStep: React.FC<Props> = ({ formData, onUpdate, isDark,
           activeOpacity={0.7}
         >
           <Ionicons name="camera" size={28} color={colors.primary[500]} style={{ marginBottom: 4 }} />
-          <Text style={{ color: colors.primary[500], fontWeight: '600', fontSize: 14 }}>Upload Photo</Text>
+          <Text style={{ color: colors.primary[500], fontWeight: '600', fontSize: 14 }}>Upload Photo{uploadLimit}</Text>
         </TouchableOpacity>
       )}
     </View>

@@ -56,8 +56,8 @@ export const StepNav = ({ children }) => (
   </div>
 );
 
-export const BackButton = ({ onClick }) => (
-  <button type="button" onClick={onClick} className="flex cursor-pointer items-center gap-1.5 rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700">
+export const BackButton = ({ onClick, disabled }) => (
+  <button type="button" onClick={onClick} disabled={disabled} className="flex cursor-pointer items-center gap-1.5 rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700">
     <ChevronLeft aria-hidden="true" className="h-4 w-4" />
     Back
   </button>

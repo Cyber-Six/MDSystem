@@ -555,6 +555,24 @@ export const deleteScheduler = async (schedulerId) => {
   return data.deleteScheduler;
 };
 
+export const countSchedulerBookings = async (schedulerId) => {
+  const data = await sendGraphQL(`
+    query CountSchedulerBookings($schedulerId: ID!) {
+      countSchedulerBookings(schedulerId: $schedulerId)
+    }
+  `, { schedulerId });
+  return data.countSchedulerBookings;
+};
+
+export const cancelSchedulerAppointments = async (schedulerId) => {
+  const data = await sendGraphQL(`
+    mutation CancelSchedulerAppointments($schedulerId: ID!) {
+      cancelSchedulerAppointments(schedulerId: $schedulerId)
+    }
+  `, { schedulerId });
+  return data.cancelSchedulerAppointments;
+};
+
 // ── Mutations — Requirements ─────────────────────────────────────────────────
 
 /**

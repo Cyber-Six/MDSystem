@@ -1,3 +1,6 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
+import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
+import { axiosRequest } from '../../../packages-core-adapter';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect } from 'react';
 import { ChevronDown, CircleAlert, ImageIcon, Megaphone, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
@@ -95,6 +98,8 @@ function MetaField({ label, value }) {
 }
 
 const AnnouncementManagement = () => {
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
+  const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const { branch: staffBranch, isAdmin } = usePermissions();
   const [announcements, setAnnouncements] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -171,6 +176,11 @@ const AnnouncementManagement = () => {
 
   const processFile = async (file) => {
     if (!file) return;
+    const sizeError = getFileSizeError(file, fileSizeMB);
+    if (sizeError) {
+      setError(sizeError);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (ev) => setImagePreview(ev.target.result);
     reader.readAsDataURL(file);
@@ -180,7 +190,7 @@ const AnnouncementManagement = () => {
       const fileId = await uploadPubmat(file);
       setStagedFileId(fileId);
     } catch (err) {
-      setError('Failed to upload image. Please try again.');
+      setError(err.response?.data?.message || 'Failed to upload image. Please try again.');
       setImagePreview(null);
     } finally {
       setIsUploadingFile(false);
@@ -419,7 +429,7 @@ const AnnouncementManagement = () => {
                     <span className={`text-xs ${mutedClass}`}>
                       {isUploadingFile ? 'Uploading…' : 'Drag & drop or click to upload'}
                     </span>
-                    <span className="text-[10px] text-secondary-400 dark:text-neutral-500">PNG or JPG</span>
+                    <span className="text-[10px] text-secondary-400 dark:text-neutral-500">PNG or JPG{uploadLimit}</span>
                     <input ref={fileInputRef} type="file" accept="image/jpeg,image/png" onChange={handleFileChange} disabled={isUploadingFile} className="hidden" />
                   </div>
                 ) : (

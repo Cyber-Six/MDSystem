@@ -1,3 +1,5 @@
+import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
+import { axiosRequest } from '../../../packages-core-adapter';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, AlertCircle, X, Lock, RefreshCw, Stethoscope, Clock, Pill, Plus, Paperclip, Loader2 } from 'lucide-react';
@@ -48,7 +50,9 @@ const ChatBox = ({
   isExtendingSession,
   onExtendSession,
 }) => {
-  const isFrozen = ['Closed', 'Expired'].includes(ticketStatus);
+
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
+  const uploadLimit = formatMediaUploadLimit(fileSizeMB);  const isFrozen = ['Closed', 'Expired'].includes(ticketStatus);
   const rejectionMessage = ticketStatus === 'Closed' && messages.find(message =>
     message.promptType === 'system' && /^Ticket rejected\./i.test(message.text || '')
   );
@@ -121,7 +125,7 @@ const ChatBox = ({
       setAttachmentError('Unsupported file type.');
       return;
     }
-    const sizeError = getFileSizeError(file);
+    const sizeError = getFileSizeError(file, fileSizeMB);
     if (sizeError) {
       setAttachmentError(sizeError);
       return;
@@ -131,8 +135,8 @@ const ChatBox = ({
       const fileId = await uploadFile(file);
       setAttachmentError('');
       onFileStaged({ fileId, fileName: file.name, fileType: file.type, fileSize: file.size });
-    } catch {
-      setAttachmentError('Upload failed. Please try again.');
+    } catch (err) {
+      setAttachmentError(err.response?.data?.message || 'Upload failed. Please try again.');
     } finally {
       setIsFileUploading(false);
     }
@@ -141,6 +145,7 @@ const ChatBox = ({
   const { handlePaste } = useClipboardPaste({
     onFileStaged,
     onError: setAttachmentError,
+    fileSizeMB,
     disabled: !canSendMessage || isLoading || !!attachedFile,
   });
 
@@ -442,7 +447,7 @@ const ChatBox = ({
                                disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                   >
                     <span className="text-[15px] font-medium tracking-[-0.01em]">
-                      {isFileUploading ? 'Uploading…' : 'Attach file'}
+                      {isFileUploading ? 'Uploading…' : 'Attach file'}{!isFileUploading && uploadLimit}
                     </span>
                     <span className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-blue-500 text-white">
                       {isFileUploading

@@ -1,7 +1,6 @@
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import { Archive, Check, Eye, FileText, Plus, X } from 'lucide-react';
-import FilterDropdown from '../../../components/ui/FilterDropdown';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import PatientSectionCard from './section-card';
 import UnderlineTabs from '../../../components/ui/UnderlineTabs';
 import {
@@ -24,21 +23,14 @@ const STATUS_STYLES = {
   Pending:   'bg-warning-100 dark:bg-warning-900/30 text-warning-700 dark:text-warning-400',
   Requested: 'bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400',
   Rejected:  'bg-error-100 dark:bg-error-900/30 text-error-700 dark:text-error-400',
-  Archived:  'bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400',
-  Missing:   'bg-neutral-50 dark:bg-neutral-800 text-neutral-400 dark:text-neutral-500',
+  Archived:  'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-200',
+  Missing:   'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-200',
 };
 
-const STATUS_DOT = {
-  Recorded:  'bg-success-500',
-  Pending:   'bg-warning-500',
-  Requested: 'bg-primary-500',
-  Rejected:  'bg-error-500',
-  Archived:  'bg-neutral-400',
-  Missing:   'bg-neutral-300 dark:bg-neutral-600',
-};
+const DOCUMENT_PAGE_SIZE = 10;
 
 /* Compact row tokens for the document list */
-const META_TEXT = 'm-0 mt-0.5 break-words text-xs text-secondary-500 dark:text-neutral-400';
+const META_TEXT = 'm-0 mt-0.5 break-words text-[11px] leading-4 text-secondary-600 dark:text-neutral-300';
 const NOTE_INPUT = 'h-7 min-w-[12rem] flex-1 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-0 text-xs text-secondary-800 placeholder:text-secondary-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 dark:text-white dark:placeholder:text-neutral-500';
 const BUTTON_BASE = 'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50';
 const BUTTON_PRIMARY = `${BUTTON_BASE} bg-primary-500 text-white hover:bg-primary-600`;
@@ -52,17 +44,15 @@ const Spinner = () => (
 );
 
 const DocumentIcon = () => (
-  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-neutral-100 dark:bg-neutral-700">
+  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-neutral-100 dark:bg-neutral-700">
     <FileText aria-hidden="true" className="h-4 w-4 text-secondary-400 dark:text-neutral-400" />
   </span>
 );
 
 function StatusBadge({ status }) {
   const style = STATUS_STYLES[status] || STATUS_STYLES.Missing;
-  const dot = STATUS_DOT[status] || STATUS_DOT.Missing;
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-medium leading-none ${style}`}>
-      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />
+    <span className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded whitespace-nowrap ${style}`}>
       {status}
     </span>
   );
@@ -188,8 +178,10 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   const [cancelling, setCancelling] = useState(null);
   const [viewing, setViewing] = useState(null);
   const [activeSubTab, setActiveSubTab] = useState('non-generated');
-  const [filter, setFilter] = useState(canManageDocuments ? 'Missing' : 'Recorded');
+  const [filter, setFilter] = useState('All');
   const [searchLabel, setSearchLabel] = useState('');
+  const [visibleCount, setVisibleCount] = useState(DOCUMENT_PAGE_SIZE);
+  const loadMoreRef = useRef(null);
   const [notes, setNotes] = useState({});
   const [generatedDocuments, setGeneratedDocuments] = useState([]);
   const [generatedLoading, setGeneratedLoading] = useState(false);
@@ -532,12 +524,19 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   // For Archived filter, show documents that have archived submissions
   const getFilteredDocs = () => {
     const query = searchLabel.trim().toLowerCase();
-    const matchesLabel = (doc) => !query || String(doc.label || doc.name || '').toLowerCase().includes(query);
+    const matchesLabel = (doc) => !query || [doc.label, doc.name, doc.title].some((label) => String(label || '').toLowerCase().includes(query));
     if (filter === 'Archived') {
       // Show documents with archived submissions (historical approved versions)
       return documents.filter(d => 
         d.archivedSubmissions && d.archivedSubmissions.length > 0 && matchesLabel(d)
       );
+    }
+
+    if (filter === 'All') {
+      return documents.filter((doc) => {
+        if (canManageDocuments) return true;
+        return getDocStatus(doc) === 'Recorded' || (doc.archivedSubmissions?.length ?? 0) > 0;
+      }).filter(matchesLabel);
     }
     
     if (filter === 'Missing') {
@@ -551,8 +550,8 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
 
   // Status filter: manage-enabled users see workflow states, others are read-only.
   const statuses = canManageDocuments
-    ? ['Missing', 'Requested', 'Pending', 'Rejected', 'Recorded', 'Archived']
-    : ['Recorded', 'Archived'];
+    ? ['All', 'Missing', 'Requested', 'Pending', 'Rejected', 'Recorded', 'Archived']
+    : ['All', 'Recorded', 'Archived'];
   const filtered = getFilteredDocs();
 
   const statusCounts = {
@@ -571,10 +570,41 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   }, {});
   const filteredGeneratedDocuments = generatedDocuments.filter((doc) => {
     const query = searchLabel.trim().toLowerCase();
-    return !query || formatTemplateType(doc.templateType).toLowerCase().includes(query);
+    const searchableLabels = [
+      formatTemplateType(doc.templateType),
+      doc.label,
+      doc.name,
+      doc.title,
+      doc.fileName,
+      doc.filename,
+    ];
+    return !query || searchableLabels.some((label) => String(label || '').toLowerCase().includes(query));
   });
+  const archivedEntries = filter === 'Archived'
+    ? filtered.flatMap((doc) => (doc.archivedSubmissions || []).map((archived, index) => ({ doc, archived, index })))
+    : [];
+  const nonGeneratedItems = filter === 'Archived' ? archivedEntries : filtered;
+  const visibleDocuments = nonGeneratedItems.slice(0, visibleCount);
+  const visibleGeneratedDocuments = filteredGeneratedDocuments.slice(0, visibleCount);
   const refreshHandler = activeSubTab === 'generated' ? loadGenerated : loadDocuments;
   const isRefreshing = activeSubTab === 'generated' ? generatedLoading : loading;
+
+  useEffect(() => {
+    setVisibleCount(DOCUMENT_PAGE_SIZE);
+  }, [searchLabel, filter, activeSubTab, documents, generatedDocuments]);
+
+  useEffect(() => {
+    const activeItems = activeSubTab === 'generated' ? filteredGeneratedDocuments : nonGeneratedItems;
+    const isLoadingActiveList = activeSubTab === 'generated' ? generatedLoading : loading;
+    const sentinel = loadMoreRef.current;
+    if (!sentinel || isLoadingActiveList || visibleCount >= activeItems.length || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setVisibleCount((current) => Math.min(current + DOCUMENT_PAGE_SIZE, activeItems.length));
+    }, { rootMargin: '160px' });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [activeSubTab, filtered.length, filteredGeneratedDocuments.length, nonGeneratedItems.length, loading, generatedLoading, visibleCount]);
 
   if (!patientId) {
     return (
@@ -587,7 +617,19 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   }
 
   return (
-    <PatientSectionCard
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center border-b border-neutral-200 dark:border-neutral-700">
+        <UnderlineTabs
+          ariaLabel="Document source"
+          tabs={[
+            { key: 'non-generated', label: 'Patient Documents' },
+            { key: 'generated', label: 'Staff Documents' },
+          ]}
+          activeKey={activeSubTab}
+          onChange={setActiveSubTab}
+        />
+      </div>
+      <PatientSectionCard
       title="Documents"
       right={
         <div className="flex items-center gap-2">
@@ -604,34 +646,18 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
         </div>
       }
     >
-      <div className="mb-3">
-        <label className="block text-xs font-medium text-secondary-700 dark:text-neutral-200">
+      <div className="mb-3 flex flex-wrap gap-2">
+        <label className="min-w-[220px] flex-1 text-xs font-medium text-secondary-700 dark:text-neutral-200">
           <span className="sr-only">Search documents by label</span>
           <input type="search" value={searchLabel} onChange={(event) => setSearchLabel(event.target.value)} placeholder="Search document label" className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-secondary-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-white dark:placeholder:text-neutral-400" />
         </label>
-      </div>
-      {/* Source sub-tabs, with the status filter on the right */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 border-b border-neutral-200 dark:border-neutral-700">
-        <UnderlineTabs
-          ariaLabel="Document source"
-          tabs={[
-            { key: 'non-generated', label: 'Non-Generated' },
-            { key: 'generated', label: 'Generated' },
-          ]}
-          activeKey={activeSubTab}
-          onChange={setActiveSubTab}
-        />
-        {/* The dot keeps the selected status color visible; generated documents have no status */}
         {activeSubTab !== 'generated' && (
-          <div className="ml-auto flex py-1">
-            <FilterDropdown
-              label="Status"
-              value={filter}
-              onChange={setFilter}
-              dotClassName={STATUS_DOT[filter]}
-              options={statuses.map(s => ({ value: s, label: `${s} (${statusCounts[s] ?? 0})` }))}
-            />
-          </div>
+          <label className="text-xs font-medium text-secondary-700 dark:text-neutral-200">
+            <span className="sr-only">Filter documents by status</span>
+            <select value={filter} onChange={(event) => setFilter(event.target.value)} className="rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-secondary-900 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-white">
+              {statuses.map((status) => <option key={status} value={status}>{status === 'All' ? 'All statuses' : `${status} (${statusCounts[status] ?? 0})`}</option>)}
+            </select>
+          </label>
         )}
       </div>
 
@@ -639,7 +665,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
         <>
           {/* Generated Summary */}
           <p className="m-0 mb-3 text-xs text-secondary-500 dark:text-neutral-400">
-            <span className="font-semibold text-secondary-800 dark:text-white">{filteredGeneratedDocuments.length}</span> shown
+            <span className="font-semibold text-secondary-800 dark:text-white">{visibleGeneratedDocuments.length}</span> shown
             {Object.entries(generatedSummaryByType).slice(0, 3).map(([type, count]) => ` · ${formatTemplateType(type)} ${count}`)}
           </p>
 
@@ -675,20 +701,20 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
           {/* Generated List */}
           {!generatedLoading && filteredGeneratedDocuments.length > 0 && (
             <div className="divide-y divide-neutral-100 dark:divide-neutral-700/60 -mx-3 -mb-3">
-              {filteredGeneratedDocuments.map((doc) => {
+              {visibleGeneratedDocuments.map((doc) => {
                 const isDownloading = downloadingGeneratedId === doc.id;
                 const isViewingGenerated = viewingGeneratedId === doc.id;
                 return (
-                  <div key={doc.id} className="px-3 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-700/30 transition-colors">
+          <div key={doc.id} className="px-3 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-700/30 transition-colors">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-secondary-800 dark:text-white truncate">
+                        <p className="text-sm font-medium leading-5 text-secondary-800 dark:text-white truncate">
                           {formatTemplateType(doc.templateType)}
                         </p>
-                        <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5">
+                        <p className="text-[11px] leading-4 text-secondary-600 dark:text-neutral-300 mt-0.5">
                           {doc.description || 'System-generated document'}
                         </p>
-                        <div className="mt-1.5 text-[11px] text-secondary-500 dark:text-neutral-400 flex flex-wrap items-center gap-3">
+                        <div className="mt-1 text-[10px] leading-4 text-secondary-600 dark:text-neutral-300 flex flex-wrap items-center gap-x-3 gap-y-0.5">
                           <span>Issued: {formatDate(doc.createdAt)}</span>
                           <span>Patient: {doc.patient?.name || patient?.name || 'Unknown'}</span>
                         </div>
@@ -697,7 +723,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                         <button
                           onClick={() => handleViewGenerated(doc.id, doc.templateType)}
                           disabled={isViewingGenerated}
-                          className="px-2.5 py-1 text-xs font-medium text-secondary-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-700/70 hover:bg-neutral-200 dark:hover:bg-neutral-600 rounded transition-colors disabled:opacity-50 inline-flex items-center gap-1"
+                          className="px-2 py-1 text-[11px] font-medium text-secondary-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-700/70 hover:bg-neutral-200 dark:hover:bg-neutral-600 rounded transition-colors disabled:opacity-50 inline-flex items-center gap-1"
                         >
                           {isViewingGenerated ? (
                             <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -715,7 +741,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                         <button
                           onClick={() => handleDownloadGenerated(doc.id, doc.templateType)}
                           disabled={isDownloading}
-                          className="px-2.5 py-1 text-xs font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/20 hover:bg-primary-100 dark:hover:bg-primary-900/40 rounded transition-colors disabled:opacity-50 inline-flex items-center gap-1"
+                          className="px-2 py-1 text-[11px] font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/20 hover:bg-primary-100 dark:hover:bg-primary-900/40 rounded transition-colors disabled:opacity-50 inline-flex items-center gap-1"
                         >
                           {isDownloading ? (
                             <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -734,6 +760,14 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                   </div>
                 );
               })}
+            </div>
+          )}
+          {!generatedLoading && visibleGeneratedDocuments.length < filteredGeneratedDocuments.length && (
+            <div className="py-2 text-center">
+              <div ref={loadMoreRef} aria-hidden="true" />
+              <button type="button" onClick={() => setVisibleCount((current) => Math.min(current + DOCUMENT_PAGE_SIZE, filteredGeneratedDocuments.length))} className="rounded-md border border-neutral-300 px-3 py-1 text-xs font-medium text-secondary-700 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-700">
+                Load more documents
+              </button>
             </div>
           )}
         </>
@@ -773,13 +807,12 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
         <ul className="m-0 list-none divide-y divide-neutral-100 overflow-hidden rounded-md border border-neutral-200 p-0 dark:divide-neutral-700/60 dark:border-neutral-700">
           {filter === 'Archived' ? (
             // Special rendering for Archived filter - show each submission as separate item
-            documents
-              .filter(doc => doc.archivedSubmissions && doc.archivedSubmissions.length > 0)
-              .flatMap((doc) => {
+            visibleDocuments
+              .map(({ doc, archived, index: idx }) => {
                 // IMPORTANT: Only show archivedSubmissions (never show current submission)
                 // Current submission should NEVER have status='Archived'
-                return doc.archivedSubmissions.map((archived, idx) => (
-                  <li key={`${doc.id}-archived-${archived.id}`} className="flex items-start gap-2.5 px-3 py-2.5">
+                return (
+                <li key={`${doc.id}-archived-${archived.id}`} className="flex items-start gap-2 px-2.5 py-2">
                     <DocumentIcon />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -807,11 +840,11 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                       </button>
                     )}
                   </li>
-                ));
+                );
               })
           ) : (
             // Default rendering for other filters
-            filtered.map((doc) => {
+            visibleDocuments.map((doc) => {
               const status = getDocStatus(doc);
               const isRequesting = requesting === doc.id;
               const isApproving = approving === doc.id;
@@ -821,7 +854,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
               const submittedAt = doc.submission?.submittedAt;
 
               return (
-                <li key={doc.id} className="flex items-start gap-2.5 px-3 py-2.5">
+                <li key={doc.id} className="flex items-start gap-2 px-2.5 py-2">
                   <DocumentIcon />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -847,7 +880,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
 
                     {/* Missing / Rejected: note + Request on one line */}
                     {(status === 'Missing' || status === 'Rejected') && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <input
                           type="text"
                           aria-label={`Note for ${doc.label}`}
@@ -865,7 +898,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
 
                     {/* Pending: review note + decision buttons */}
                     {status === 'Pending' && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <input
                           type="text"
                           aria-label={`Review notes for ${doc.label}`}
@@ -889,23 +922,6 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                       </div>
                     )}
 
-                    {/* Recorded: archive with an optional reason */}
-                    {status === 'Recorded' && doc.submission?.file && canManageDocuments && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <input
-                          type="text"
-                          aria-label={`Reason for archiving ${doc.label}`}
-                          value={notes[doc.id] || ''}
-                          onChange={(e) => setNotes(prev => ({ ...prev, [doc.id]: e.target.value }))}
-                          placeholder="Reason for archiving (optional)"
-                          className={NOTE_INPUT}
-                        />
-                        <button type="button" onClick={() => handleArchive(doc.id, doc.label)} disabled={isArchiving} className={BUTTON_NEUTRAL}>
-                          {isArchiving ? <Spinner /> : <Archive aria-hidden="true" className="h-3 w-3" />}
-                          Archive
-                        </button>
-                      </div>
-                    )}
                   </div>
 
                   {/* Row actions on the right */}
@@ -927,6 +943,12 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                       View file
                     </button>
                   )}
+                  {status === 'Recorded' && doc.submission?.file && canManageDocuments && (
+                    <button type="button" onClick={() => handleArchive(doc.id, doc.label)} disabled={isArchiving} className={BUTTON_NEUTRAL}>
+                      {isArchiving ? <Spinner /> : <Archive aria-hidden="true" className="h-3 w-3" />}
+                      Archive
+                    </button>
+                  )}
                 </li>
               );
             })
@@ -934,10 +956,23 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
         </ul>
       )}
 
+      {!loading && visibleDocuments.length < nonGeneratedItems.length && (
+        <div className="py-2 text-center">
+          <div ref={loadMoreRef} aria-hidden="true" />
+          <button type="button" onClick={() => setVisibleCount((current) => Math.min(current + DOCUMENT_PAGE_SIZE, nonGeneratedItems.length))} className="rounded-md border border-neutral-300 px-3 py-1 text-xs font-medium text-secondary-700 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-700">
+            Load more documents
+          </button>
+        </div>
+      )}
+
       {/* No results for filter */}
       {!loading && filtered.length === 0 && documents.length > 0 && (
         <div className="py-6 text-center">
-          <p className="text-xs text-secondary-400 dark:text-neutral-500">{searchLabel ? `No documents with status "${filter}" match that label.` : `No documents with status "${filter}"`}</p>
+          <p className="text-xs text-secondary-600 dark:text-neutral-300">
+            {searchLabel
+              ? `${filter === 'All' ? 'No documents' : `No documents with status "${filter}"`} match that label.`
+              : filter === 'All' ? 'No documents found.' : `No documents with status "${filter}"`}
+          </p>
         </div>
       )}
         </>
@@ -960,6 +995,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
         isLoading={rejecting === confirmModal.documentId || archiving === confirmModal.documentId || cancelling === confirmModal.documentId}
         {...getConfirmModalConfig()}
       />
-    </PatientSectionCard>
+      </PatientSectionCard>
+      </div>
   );
 }

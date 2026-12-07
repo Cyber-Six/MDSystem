@@ -4409,11 +4409,16 @@ const Mutation = {
 
   _confirmAdminTransfer: async (_, { verificationToken }, { user, res }) => {
     const currentUserId = user.id;
-    const client = await db.connect();
-
     const isBootstrapMode = process.env.ALLOW_BOOTSTRAP_ADMIN === 'true';
     const isBootstrapToken = verificationToken === 'BOOTSTRAP_ADMIN_TRANSFER';
+    if (isBootstrapToken && !isBootstrapMode) {
+      throwGraphQLError(res)
+        .message('Invalid or expired verification token.')
+        .status(400)
+        .throw();
+    }
 
+    const client = await db.connect();
     try {
       // Retrieve transfer session from Redis
       const transferSession = await getAdminTransferSession(verificationToken);

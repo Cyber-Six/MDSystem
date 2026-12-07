@@ -56,9 +56,15 @@ describe('patient appointment service', () => {
   });
 
   it.each([undefined, '', '   '])('rejects an empty appointment purpose (%p)', async (purpose) => {
-    await expect(submitAppointment('slot-1', '2026-09-26', SESSION.MORNING, [], purpose))
+    await expect(submitAppointment('slot-1', '2026-09-26', SESSION.MORNING, [], purpose, true))
       .rejects.toThrow('Purpose / reason for visit is required.');
     expect(sendGraphQLRequest).not.toHaveBeenCalled();
+  });
+
+  it('submits without a purpose when the scheduler does not require it', async () => {
+    sendGraphQLRequest.mockResolvedValue({ submitAppointment: { id: 'appointment-1' } });
+    await submitAppointment('slot-1', '2026-09-26', SESSION.MORNING, [], '', false);
+    expect(sendGraphQLRequest.mock.calls[0][1].purpose).toBeNull();
   });
 
   it('submits a normalized purpose and supplied requirements', async () => {

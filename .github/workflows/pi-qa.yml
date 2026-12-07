@@ -47,12 +47,17 @@ jobs:
           else
             [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == "refs/heads/$QA_BRANCH" &&
                ( "$QA_BRANCH" == deployment || "$QA_BRANCH" == development ) &&
-               "$QA_TARGET" == jrheypena && "$QA_OPERATION" == deploy &&
+               "$QA_TARGET" == jrheypena && "$QA_OPERATION" == "Deploy Server" &&
                "$QA_REVISION" == "$GITHUB_SHA" ]] || exit 1
           fi
           case "$QA_OPERATION" in
-            deploy) git check-ref-format "refs/heads/$QA_BRANCH" ;;
-            reset-database)
+            "Deploy Server") git check-ref-format "refs/heads/$QA_BRANCH" ;;
+            "Restart Server")
+              if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+                echo "Restarting QA services requires a manual workflow run."; exit 1;
+              fi
+              ;;
+            "Delete Database")
               if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$RESET_CONFIRMATION" != DELETE_DATABASE ]]; then
                 echo "Reset requires a manual run with DELETE_DATABASE"; exit 1
               fi
@@ -61,31 +66,31 @@ jobs:
           esac
 
       - name: Check out application branch
-        if: inputs.operation == 'deploy'
+        if: inputs.operation == 'Deploy Server'
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.revision || format('refs/heads/{0}', inputs.branch) }}
           persist-credentials: false
 
       - name: Record source revision
-        if: inputs.operation == 'deploy'
+        if: inputs.operation == 'Deploy Server'
         id: revision
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Node.js
-        if: inputs.operation == 'deploy' && github.event_name == 'workflow_dispatch'
+        if: inputs.operation == 'Deploy Server' && github.event_name == 'workflow_dispatch'
         uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
 
       - name: Check the selected branch
-        if: inputs.operation == 'deploy' && github.event_name == 'workflow_dispatch'
+        if: inputs.operation == 'Deploy Server' && github.event_name == 'workflow_dispatch'
         run: |
           npm ci
           npm ci --prefix mds-mobile
           npm test -- --selectProjects backend patient staff mobile
-          npm run build
+          npm run build:assets
           npx playwright install --with-deps chromium
           npm run test:gui
 
@@ -105,7 +110,7 @@ jobs:
           persist-credentials: false
 
       - name: Check out verified application revision
-        if: inputs.operation == 'deploy'
+        if: inputs.operation == 'Deploy Server'
         uses: actions/checkout@v7
         with:
           ref: ${{ needs.source.outputs.revision }}

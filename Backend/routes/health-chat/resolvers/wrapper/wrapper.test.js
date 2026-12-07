@@ -30,6 +30,41 @@ beforeEach(() => {
   require('./helper').getParticipantInfoBatch.mockResolvedValue(new Map());
 });
 
+test.each([
+  ['branch colleague', 4, false, false],
+  ['assignee', 3, false, true],
+  ['admin', 4, true, true],
+])('branch inbox returns the right level of detail for a %s', async (_role, id, admin, canOpenChat) => {
+  require('../../../../services/authorization/permit').isMedicalAdmin.mockResolvedValueOnce(admin);
+  const row = { id: 7, patientId: 8, medicalId: 3, status: 'Ongoing' };
+  const ticket = {
+    ...row,
+    patient: { id: 8, firstName: 'Test', email: 'patient@example.test' },
+    medical: { id: 3, firstName: 'Clinic', lastName: 'Staff' },
+    purpose: 'private purpose',
+    notes: 'private notes',
+    lastMessage: { text: 'private message' },
+  };
+  mockQuery.mockResolvedValueOnce({ rows: [row] })
+    .mockResolvedValueOnce({ rows: [{ total: 1 }] })
+    .mockResolvedValueOnce({ rows: canOpenChat ? [row] : [] });
+  mockFormatChatRecordsBatch.mockResolvedValueOnce([ticket])
+    .mockResolvedValueOnce(canOpenChat ? [ticket] : []);
+
+  const result = await Query._getPatientConversations(null, { location: 'Manila' }, { user: { id }, res: {} });
+  const [conversation] = result.conversations;
+  expect(mockQuery.mock.calls[0][1]).toEqual(['Manila', 50, 0]);
+  expect(conversation).toMatchObject({ canOpenChat, latestTicket: { medical: ticket.medical } });
+  if (canOpenChat) {
+    expect(conversation.lastMessage).toEqual(ticket.lastMessage);
+  } else {
+    expect(conversation.tickets).toEqual([]);
+    expect(JSON.stringify(conversation)).not.toMatch(/private|patient@example\.test/);
+    mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [row] });
+    await expect(Query._getMessages(null, { chatId: 7 }, { user: { id }, res: {} })).rejects.toMatchObject({ status: 403 });
+  }
+});
+
 test('patient message pages use a validated timestamp/id cursor and preserve database precision', async () => {
   const helper = require('./helper');
   const cursor = '2026-04-05T08:09:10.123456+00:00|41';
