@@ -149,4 +149,4 @@ jobs:
       target: jrheypena
       branch: ${{ github.ref_name }}
       revision: ${{ github.sha }}
-      operation: deploy
+      operation: Deploy Server

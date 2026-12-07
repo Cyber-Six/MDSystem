@@ -16,13 +16,13 @@ function validateOperation(env) {
   if (!Object.hasOwn(targets, target)) throw new Error('Unknown QA target.');
   const branch = env.QA_BRANCH;
   const manual = event === 'workflow_dispatch' && env.GITHUB_REF?.startsWith('refs/heads/');
-  if (operation === 'reset-database') {
+  if (operation === 'Delete Database') {
     if (!manual || env.RESET_CONFIRMATION !== 'DELETE_DATABASE') {
       throw new Error('Reset requires a manual run with DELETE_DATABASE.');
     }
-  } else if (operation === 'restart-services') {
+  } else if (operation === 'Restart Server') {
     if (!manual) throw new Error('Restarting QA services requires a manual workflow run.');
-  } else if (operation !== 'deploy' || !/^[a-f0-9]{40}$/.test(env.QA_REVISION || '') ||
+  } else if (operation !== 'Deploy Server' || !/^[a-f0-9]{40}$/.test(env.QA_REVISION || '') ||
       (!manual && !(event === 'push' && target === 'jrheypena' &&
         ['deployment', 'development'].includes(branch) && env.GITHUB_REF === `refs/heads/${branch}` &&
         env.QA_REVISION === env.GITHUB_SHA))) {
@@ -86,8 +86,8 @@ function requireFrontendUrl(value, name) {
 function main(env = process.env) {
   validateOperation(env);
   const { directory, project, tag } = targets[env.QA_TARGET];
-  const resetting = env.QA_OPERATION === 'reset-database';
-  const restarting = env.QA_OPERATION === 'restart-services';
+  const resetting = env.QA_OPERATION === 'Delete Database';
+  const restarting = env.QA_OPERATION === 'Restart Server';
   const image = `mdsystem:${tag}`;
   const execution = {
     cwd: directory,
