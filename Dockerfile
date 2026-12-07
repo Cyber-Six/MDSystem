@@ -47,7 +47,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY --from=production-deps --chown=app:app /app/Backend/node_modules Backend/node_modules
 COPY --chown=app:app Backend Backend
-COPY --chown=app:app packages/core/src/config/upload-limits.json packages/core/src/config/upload-limits.json
 COPY --from=build --chown=app:app /app/mds-patient/dist mds-patient/dist
 COPY --from=build --chown=app:app /app/mds-staff/dist mds-staff/dist
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

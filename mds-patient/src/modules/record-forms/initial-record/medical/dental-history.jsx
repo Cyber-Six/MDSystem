@@ -1,3 +1,5 @@
+import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
+import { axiosRequest } from '../../../../packages-core-adapter';
 import DentalProcedureDateInput from '../../dental-procedure-date-input';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React from 'react';
@@ -7,6 +9,8 @@ import { searchOralApplianceCatalog, createOralApplianceCatalog } from '@core/se
 import RecordDisclosure from '../../record-disclosure';
 
 const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalProcedureCatalog = [], catalogsLoading = false, fieldErrors = {}, onClearFieldError = () => {}, onCatalogItemSelected }) => {
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
+  const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const [photoError, setPhotoError] = React.useState('');
   const [applianceError, setApplianceError] = React.useState('');
   const [proceduresOpen, setProceduresOpen] = React.useState(true);
@@ -58,7 +62,7 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
   const handleFileChange = (field, event) => {
     const file = event.target.files[0];
     if (file) {
-      const sizeError = getFileSizeError(file);
+      const sizeError = getFileSizeError(file, fileSizeMB);
       setPhotoError(sizeError ?? '');
       if (sizeError) {
         event.target.value = '';
@@ -348,7 +352,7 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
                 className="max-w-md rounded-lg border border-secondary-200"
               />
               <p className="text-xs text-secondary-500 mt-2">UPPER PHOTO SAMPLE</p>
-              <p className="text-xs text-secondary-500">Upload 1 supported file. Max 10 MB.</p>
+              <p className="text-xs text-secondary-500">Upload one supported file{uploadLimit}.</p>
             </div>
           )}
 
@@ -387,7 +391,7 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
                 className="max-w-md rounded-lg border border-secondary-200"
               />
               <p className="text-xs text-secondary-500 mt-2">LOWER PHOTO SAMPLE</p>
-              <p className="text-xs text-secondary-500">Upload 1 supported file. Max 10 MB.</p>
+              <p className="text-xs text-secondary-500">Upload one supported file{uploadLimit}.</p>
             </div>
           )}
 

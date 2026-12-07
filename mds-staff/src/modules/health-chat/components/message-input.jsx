@@ -1,3 +1,5 @@
+import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
+import { axiosRequest } from '../../../packages-core-adapter';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useRef, useCallback, useEffect } from 'react';
@@ -46,6 +48,8 @@ const resolveClipboardImageFile = (item) => {
 };
 
 const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate, onOpenConsultation }) => {
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
+  const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const { activeTicketId, selectedTicket, sendMessage, approveTicket, rejectTicket } = useHealthChat();
 
   const [inputValue, setInputValue]   = useState('');
@@ -88,14 +92,14 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
     if (!file) return;
     const allowed = ACCEPTED_TYPES.split(',');
     if (!allowed.includes(file.type)) { setActionError('Unsupported file type.'); return; }
-    const sizeError = getFileSizeError(file);
+    const sizeError = getFileSizeError(file, fileSizeMB);
     if (sizeError) { setActionError(sizeError); return; }
     try {
       setActionError(null);
       setIsUploading(true);
       const fileId = await uploadFile(file);
       setAttachedFile({ fileId, fileName: file.name, fileType: file.type, fileSize: file.size });
-    } catch { setActionError('Upload failed. Please try again.'); }
+    } catch (error) { setActionError(error.response?.data?.message || 'Upload failed. Please try again.'); }
     finally { setIsUploading(false); }
   }, []);
 
@@ -474,7 +478,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
                            disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
                 <span className="text-[15px] font-medium tracking-[-0.01em]">
-                  {isUploading ? 'Uploading…' : 'Attach file'}
+                  {isUploading ? 'Uploading…' : 'Attach file'}{!isUploading && uploadLimit}
                 </span>
                 <span className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-blue-100 dark:bg-[rgba(59,130,246,0.25)]">
                   {isUploading

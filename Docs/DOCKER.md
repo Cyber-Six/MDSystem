@@ -36,7 +36,7 @@ Wait until both services show `healthy`, then initialize the database:
 docker compose --profile setup run --rm schema-init
 ```
 
-The one-shot schema initializer waits for PostgreSQL, executes the SQL files mounted from `SCHEMA_SQL_PATH`, `POST_BUILD_SETUP_SQL_PATH`, and `STARTUP_SQL_PATH`, in that order. The post-build setup defaults to `Backend/config/data/post_build_setup.sql`; the startup bootstrap defaults to the tracked `schemas/startup.sql`. The default bootstrap account is `mdsystem@tip.edu.ph` with initial password `mdsystem`; only its bcrypt hash is stored. Change this password immediately after first login and complete the normal admin transfer process for the real administrator. Override `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH` in `.env` when deploying elsewhere. All configured steps must finish successfully before initialization is marked complete.
+The one-shot schema initializer waits for PostgreSQL, then applies the schema and supplemental SQL. The supplemental SQL defaults to `schemas/post_build_setup.sql`. Set `ADMIN_EMAIL` and a bcrypt `ADMIN_PASSWORD_HASH` in `.env` to create the first administrator using `schemas/startup.sql`. Compose skips account creation if either value is blank. All configured steps must finish successfully before initialization is marked complete. `ALLOW_BOOTSTRAP_ADMIN` applies to an existing administrator's transfer workflow and defaults to `false`.
 
 Start the application services:
 
@@ -82,6 +82,8 @@ The Redis command must be run inside the container. Git Bash does not automatica
 Compose sets PostgreSQL and Redis hostnames to their service names and binds application servers to `0.0.0.0` inside the containers. Ensure `.env` contains the required configuration listed in `Backend/config/config.js`, including SMTP credentials, JWT secret, Redis credentials, and TOTP encryption key. Redis uses authenticated ACL access, append-only persistence, and `noeviction` for BullMQ. Keep Redis's configured username/password consistent with the app.
 
 PostgreSQL, Redis, media uploads, and schema initialization state live in named volumes. The patient and staff services share the media volume so uploads are visible through either portal. Logs go to the container console. Use `docker compose logs -f patient staff email-worker postgres redis` to inspect them.
+
+Set `MEDIA_FILE` in `.env` to the maximum size of each staged file in MiB. It defaults to 5 and accepts a positive whole number. After changing it, recreate the patient and staff containers so both read the new value. Web and mobile clients read the limit from their API. If the deployment uses a reverse proxy, its request body limit must allow the file plus multipart overhead.
 
 Back up PostgreSQL with `docker compose exec -T postgres pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > mdsystem.sql` from a shell that has the matching variables loaded. Back up the `media-data` volume as well. To restore, stop the app services, restore the SQL dump into PostgreSQL, restore media files, and start the app services. Keep backup files outside the repository.
 

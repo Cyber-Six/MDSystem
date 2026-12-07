@@ -1,4 +1,5 @@
-import { FILE_UPLOAD_LIMIT_MB, getFileSizeError } from '@mdsystem/core/validation/file-upload';
+import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   getMyDocuments, 
@@ -55,6 +56,8 @@ function formatDateTime(dateStr) {
 }
 
 export default function MyDocumentsPage() {
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
+  const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const [documents, setDocuments] = useState([]);
   const [requestedDocs, setRequestedDocs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -135,7 +138,7 @@ export default function MyDocumentsPage() {
   }, [loadDocuments, loadRequestedDocuments]);
 
   const uploadFileToStaging = async (file) => {
-    const sizeError = getFileSizeError(file);
+    const sizeError = getFileSizeError(file, fileSizeMB);
     if (sizeError) throw new Error(sizeError);
     const body = new FormData();
     body.append('file', file);
@@ -616,7 +619,7 @@ export default function MyDocumentsPage() {
                                     Click to upload document
                                   </p>
                                   <p className="text-xs text-secondary-500 dark:text-neutral-400">
-                                    PDF or image files • Max {FILE_UPLOAD_LIMIT_MB} MB
+                                    PDF or image files{uploadLimit}
                                   </p>
                                 </div>
                               )}

@@ -1,3 +1,5 @@
+import { useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
+import { axiosRequest } from '../../../packages-core-adapter';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React, { useState } from 'react';
 import { Check, FileText, FileUp } from 'lucide-react';
@@ -5,6 +7,7 @@ import { BackButton, NextButton, Spinner, STEP_CARD, StepNav, StepTitle } from '
 import { stageFile, unstageFile } from '../patient-appointment-service';
 
 const RequirementsUpload = ({ requirements, uploadedFiles, onFileUpload, onNext, onBack }) => {
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
   const [uploading, setUploading] = useState({});
   const [uploadErrors, setUploadErrors] = useState({});
 
@@ -21,7 +24,7 @@ const RequirementsUpload = ({ requirements, uploadedFiles, onFileUpload, onNext,
 
   const validateFile = (file) => {
     // Check file size
-    const sizeError = getFileSizeError(file);
+    const sizeError = getFileSizeError(file, fileSizeMB);
     if (sizeError) return sizeError;
 
     // Check file type
@@ -77,6 +80,7 @@ const RequirementsUpload = ({ requirements, uploadedFiles, onFileUpload, onNext,
                 </span>
                 <div className="min-w-0 flex-1">
                   <label htmlFor={`req-${req.id}`} className="block text-sm font-semibold text-neutral-800 dark:text-neutral-100">{req.label}</label>
+                  {req.isDigital && fileSizeMB && <p className="m-0 mt-0.5 text-xs text-neutral-600 dark:text-neutral-300">Max {fileSizeMB} MB per file</p>}
                   {req.notes && <p className="m-0 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">{req.notes}</p>}
                 </div>
               </div>

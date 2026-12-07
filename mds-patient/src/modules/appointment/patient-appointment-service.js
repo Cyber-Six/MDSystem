@@ -1,4 +1,3 @@
-import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 /**
  * Patient Appointment Service
  * Handles all GraphQL queries and mutations for the patient appointment endpoint.
@@ -257,8 +256,6 @@ export const cancelAppointment = async () => {
  * @returns {Promise<string>} fileId (UUID) from the staging server
  */
 export const stageFile = async (file) => {
-  const sizeError = getFileSizeError(file);
-  if (sizeError) throw new Error(sizeError);
   const body = new FormData();
   body.append('file', file);
   const response = await axiosRequest.post('/media/stage/', body, {

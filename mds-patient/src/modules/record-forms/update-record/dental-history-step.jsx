@@ -1,3 +1,5 @@
+import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
+import { axiosRequest } from '../../../packages-core-adapter';
 import DentalProcedureDateInput from '../dental-procedure-date-input';
 import { getProcedureDateInput } from '../dental-procedure-date';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
@@ -11,6 +13,8 @@ import useCatalogSearch from '../use-catalog-search';
 import { searchOralApplianceCatalog, createOralApplianceCatalog } from '@core/services/emr-service';
 
 const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {} }) => {
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
+  const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const { clearAllBanners } = useBanner();
   const [activeAccordion, setActiveAccordion] = useState('visits');
   const [catalogs, setCatalogs] = useState({
@@ -274,11 +278,11 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
               )}
               <label className="cursor-pointer inline-flex items-center rounded-full bg-primary-500 px-4 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600">
                 <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
-                {formData.upperTeethPhoto ? 'Change file' : 'Add file'}
+                {formData.upperTeethPhoto ? 'Change file' : 'Add file'}{uploadLimit}
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => {
                   const file = e.target.files[0];
                   if (file) {
-                    const sizeError = getFileSizeError(file);
+                    const sizeError = getFileSizeError(file, fileSizeMB);
                     setPhotoError(sizeError ?? '');
                     if (sizeError) {
                       e.target.value = '';
@@ -307,11 +311,11 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
               )}
               <label className="cursor-pointer inline-flex items-center rounded-full bg-primary-500 px-4 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600">
                 <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
-                {formData.lowerTeethPhoto ? 'Change file' : 'Add file'}
+                {formData.lowerTeethPhoto ? 'Change file' : 'Add file'}{uploadLimit}
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => {
                   const file = e.target.files[0];
                   if (file) {
-                    const sizeError = getFileSizeError(file);
+                    const sizeError = getFileSizeError(file, fileSizeMB);
                     setPhotoError(sizeError ?? '');
                     if (sizeError) {
                       e.target.value = '';

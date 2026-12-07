@@ -1,3 +1,6 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
+import { formatMediaUploadLimit, useMediaUploadLimit } from '../../hooks/useMediaUploadLimit';
+import { axiosRequest } from '../../core';
 /**
  * Health Chat Screen - Patient-to-Staff Chat
  * Refactored to use modular sub-components + WebSocket integration
@@ -98,6 +101,8 @@ function computeGrouping(messages: TicketMessage[]) {
 // ─── Screen ─────────────────────────────────────────────────────────────────
 
 export const HealthChatScreen: React.FC = () => {
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
+  const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const { isDark } = useTheme();
   const navigation = useNavigation<any>();
   const { clearBadge } = useHealthChatBadge();
@@ -476,7 +481,7 @@ export const HealthChatScreen: React.FC = () => {
       }
     } catch (err: any) {
       if (activeMessagesChatIdRef.current === ticket.id) {
-        setError(err.message || 'Failed to send message.');
+        setError(err.response?.data?.message || err.message || 'Failed to send message.');
       }
     } finally {
       setIsLoading(false);
@@ -499,6 +504,11 @@ export const HealthChatScreen: React.FC = () => {
 
     if (!result.canceled && result.assets.length > 0) {
       const asset = result.assets[0];
+      const sizeError = getFileSizeError({ size: asset.fileSize }, fileSizeMB);
+      if (sizeError) {
+        setError(sizeError);
+        return;
+      }
       const name = asset.fileName ?? asset.uri.split('/').pop() ?? 'image.jpg';
       const type = asset.mimeType ?? 'image/jpeg';
       setPendingAttachment({ uri: asset.uri, name, type, kind: 'image' });
@@ -514,6 +524,11 @@ export const HealthChatScreen: React.FC = () => {
 
     if (!result.canceled && result.assets.length > 0) {
       const asset = result.assets[0];
+      const sizeError = getFileSizeError(asset, fileSizeMB);
+      if (sizeError) {
+        setError(sizeError);
+        return;
+      }
       const name = asset.name ?? asset.uri.split('/').pop() ?? 'attachment.pdf';
       const type = asset.mimeType ?? 'application/pdf';
       setPendingAttachment({ uri: asset.uri, name, type, kind: 'file' });
@@ -913,6 +928,7 @@ export const HealthChatScreen: React.FC = () => {
             onPickImage={handlePickImage}
             onPickFile={handlePickFile}
             pendingAttachment={pendingAttachment}
+            uploadLimit={uploadLimit}
             onClearPendingAttachment={() => {
               const stagedFileId = stagedAttachmentRef.current?.fileId;
               stagedAttachmentRef.current = null;

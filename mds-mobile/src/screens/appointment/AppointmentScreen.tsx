@@ -1,3 +1,6 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
+import { formatMediaUploadLimit, useMediaUploadLimit } from '../../hooks/useMediaUploadLimit';
+import { axiosRequest } from '../../core';
 /**
  * Appointment Screen - Multi-step booking wizard
  * Mirrors mds-patient appointment module
@@ -98,7 +101,7 @@ const mapUploadErrorMessage = (err: any) => {
   if (backendError === 'MAX_FILES_STAGING_EXCEEDED') {
     return 'You have uploaded too many files in staging. Please wait and try again.';
   }
-  return err?.message || 'Failed to upload file. Please try again.';
+  return err?.response?.data?.message || err?.message || 'Failed to upload file. Please try again.';
 };
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -214,6 +217,8 @@ const StepIndicator: React.FC<{ step: number; isDark: boolean }> = ({
 // ── Main Component ───────────────────────────────────────────────────────────
 
 export const AppointmentScreen: React.FC = () => {
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
+  const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const { isDark } = useTheme();
   const navigation = useNavigation<any>();
   const { recordStatus, isRecordLoading } = useRecordStatus();
@@ -540,6 +545,11 @@ export const AppointmentScreen: React.FC = () => {
     }
 
     const imageAsset = result.assets[0];
+    const sizeError = getFileSizeError({ size: imageAsset.fileSize }, fileSizeMB);
+    if (sizeError) {
+      setError(sizeError);
+      return;
+    }
     await stageRequirementAsset(reqId, {
       uri: imageAsset.uri,
       name: imageAsset.fileName || imageAsset.uri.split('/').pop(),
@@ -559,6 +569,11 @@ export const AppointmentScreen: React.FC = () => {
     }
 
     const fileAsset = result.assets[0];
+    const sizeError = getFileSizeError(fileAsset, fileSizeMB);
+    if (sizeError) {
+      setError(sizeError);
+      return;
+    }
     await stageRequirementAsset(reqId, {
       uri: fileAsset.uri,
       name: fileAsset.name || fileAsset.uri.split('/').pop(),
@@ -1255,7 +1270,7 @@ export const AppointmentScreen: React.FC = () => {
                             <Text style={[styles.reqUploadBtnText, {
                               color: isDark ? colors.primary[300] : colors.primary[700],
                             }]}>
-                              {isPickingThis ? 'Uploading...' : 'Tap to choose image or file'}
+                              {isPickingThis ? 'Uploading...' : 'Choose image or file' + uploadLimit}
                             </Text>
                           </TouchableOpacity>
                         )

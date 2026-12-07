@@ -10,4 +10,4 @@ process.env.SMTP_USER ||= 'test@example.invalid';
 process.env.SMTP_PASS ||= 'mdsystem_test';
 process.env.TOTP_ENCRYPTION_KEY ||= '0'.repeat(64);
 process.env.MEDIA_PATH ||= require('path').join(require('os').tmpdir(), 'mdsystem-jest-media');
-process.env.MEDIA_SIZE_MB ||= '50';
+process.env.MEDIA_FILE ||= '5';
