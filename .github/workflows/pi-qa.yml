@@ -90,7 +90,7 @@ jobs:
           npm ci
           npm ci --prefix mds-mobile
           npm test -- --selectProjects backend patient staff mobile
-          npm run build
+          npm run build:assets
           npx playwright install --with-deps chromium
           npm run test:gui
 

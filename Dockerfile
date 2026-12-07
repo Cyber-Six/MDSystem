@@ -25,7 +25,7 @@ ENV VITE_PATIENT_BACKEND_URL=$VITE_PATIENT_BACKEND_URL \
     VITE_RECAPTCHA_SITE_KEY=$VITE_RECAPTCHA_SITE_KEY \
     VITE_PATIENT_DEV_PORTAL=$VITE_PATIENT_DEV_PORTAL \
     VITE_STAFF_DEV_PORTAL=$VITE_STAFF_DEV_PORTAL
-RUN npm run build:patient && npm run build:staff
+RUN npm run build:assets
 
 FROM node:22-bookworm-slim AS production-deps
 RUN apt-get update && apt-get install -y --no-install-recommends \

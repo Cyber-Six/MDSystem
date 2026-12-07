@@ -66,7 +66,7 @@ jobs:
           npm run test:mobile
 
       - name: Build patient and staff portals
-        run: npm run build
+        run: npm run build:assets
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium

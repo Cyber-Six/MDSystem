@@ -22,7 +22,7 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix mds-mobile
       - run: npm run test:coverage
-      - run: npm run build
+      - run: npm run build:assets
       - run: npx playwright install --with-deps chromium
       - run: npm run test:gui
       - run: python3 -B -m unittest discover -s scripts/raspy -p 'test_*.py'
