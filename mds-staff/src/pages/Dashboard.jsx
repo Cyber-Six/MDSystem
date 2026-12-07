@@ -21,6 +21,7 @@ const AnnouncementManagement = lazy(() => import('../modules/anouncement/compone
 const StaffAnalytics = lazy(() => import('../modules/analytics/staff-analytics.jsx'));
 const SendNotificationView = lazy(() => import('../modules/notification/send-notification-view.jsx'));
 const StaffSettings = lazy(() => import('../modules/settings/staff-settings.jsx'));
+const AboutUsPage = lazy(() => import('@mdsystem/core/web/about-us-page'));
 const NotFound = lazy(() => import('./NotFound.jsx'));
 
 const RouteLoader = () => (
@@ -55,6 +56,7 @@ const Dashboard = () => {
                     <Route path="/notifications" element={<PermissionRoute moduleId="sendNotification"><SendNotificationView /></PermissionRoute>} />
                     <Route path="/settings/roles" element={<PermissionRoute adminOnly><RoleManagementPage /></PermissionRoute>} />
                     <Route path="/settings" element={<StaffSettings />} />
+                    <Route path="/about-us" element={<AboutUsPage />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </Suspense>

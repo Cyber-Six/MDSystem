@@ -5,7 +5,22 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const { load } = require('js-yaml');
-const { healthUrls, recreateQaServices, validateOperation, verifiedResetVolumes } = require('./deploy-pi-qa');
+const { healthUrls, qaSqlMigrations, recreateQaServices, validateOperation, verifiedResetVolumes } = require('./deploy-pi-qa');
+
+test('fresh, disposable E2E, and QA setups include both branches’ migrations', () => {
+  for (const [file, expectedSql] of [
+    ['20261205_emr_hospitalization_admission_optional.psql', /ALTER TABLE "HospitalizationRecord"\s+ALTER COLUMN "admissionDate" DROP NOT NULL/],
+    ['20261207_emr_operation_date_optional.psql', /ALTER TABLE "OperationRecord"\s+ALTER COLUMN "operationDate" DROP NOT NULL/],
+    ['20261207_appointment_scheduler_deletion.psql', /ALTER TABLE "slotScheduler"\s+ADD COLUMN IF NOT EXISTS "deletedAt"/],
+  ]) {
+    assert.equal(qaSqlMigrations.filter(migration => migration === file).length, 1);
+    assert.match(readFileSync(path.join(__dirname, '../schemas/migrations', file), 'utf8'), expectedSql);
+    for (const composeFile of ['../compose.yaml', '../e2e/compose.yaml']) {
+      const compose = load(readFileSync(path.join(__dirname, composeFile), 'utf8'));
+      assert.ok(compose.services['schema-init'].command.join('\n').includes(`/schema/migrations/${file}`), composeFile);
+    }
+  }
+});
 
 function workflow(name) {
   return load(readFileSync(path.join(__dirname, '../.github/workflows', name + '.yml'), 'utf8'));
@@ -43,6 +58,26 @@ test('each dispatch uses its own Pi and shares the deployment queue with automat
   });
   assert.deepEqual(e2e.on.workflow_dispatch.inputs.target.options, ['jrheypena', 'k1taru']);
   assert.equal(e2e.jobs['disposable-e2e']['runs-on'].at(-1), 'mdsystem-${{ inputs.target }}');
+});
+
+test('the jrheypena manual form runs the selected branch independently of automatic CI', () => {
+  const ci = workflow('ci-auto');
+  const manualWorkflow = workflow('ci-jrhey124');
+  const inputs = manualWorkflow.on.workflow_dispatch.inputs;
+  assert.equal(ci.on.workflow_dispatch, undefined);
+  assert.equal(ci.jobs['manual-pi'], undefined);
+  assert.deepEqual(Object.keys(inputs), ['branch', 'operation', 'confirm_database_reset']);
+  assert.equal(inputs.branch.default, undefined);
+  assert.deepEqual(inputs.operation.options, ['Deploy Server', 'Restart Server', 'Delete Database']);
+  assert.equal(inputs.operation.default, 'Deploy Server');
+  const manual = manualWorkflow.jobs.qa;
+  assert.equal(manual.uses, './.github/workflows/pi-qa.yml');
+  assert.deepEqual(manual.with, {
+    target: 'jrheypena',
+    branch: '${{ inputs.branch || github.ref_name }}',
+    operation: '${{ inputs.operation }}',
+    confirm_database_reset: '${{ inputs.confirm_database_reset }}',
+  });
 });
 
 test('automatic CI handles pull requests and pushes without manual dispatch', () => {
@@ -97,6 +132,18 @@ test('database reset requires the manual event and exact confirmation on both ta
     assert.throws(() => validateOperation({ ...reset, RESET_CONFIRMATION: '' }));
     assert.throws(() => validateOperation({ ...reset, GITHUB_EVENT_NAME: 'push' }));
     assert.throws(() => validateOperation({ ...reset, GITHUB_REF: 'refs/tags/qa' }));
+  }
+});
+
+test('server restart requires a manual branch dispatch on either target', () => {
+  for (const target of ['jrheypena', 'k1taru']) {
+    const restart = {
+      QA_TARGET: target, QA_OPERATION: 'Restart Server',
+      GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/development',
+    };
+    assert.doesNotThrow(() => validateOperation(restart));
+    assert.throws(() => validateOperation({ ...restart, GITHUB_EVENT_NAME: 'push' }));
+    assert.throws(() => validateOperation({ ...restart, GITHUB_REF: 'refs/tags/qa' }));
   }
 });
 

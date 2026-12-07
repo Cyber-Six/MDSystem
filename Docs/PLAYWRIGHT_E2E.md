@@ -212,6 +212,8 @@ Successful and failed reports stay under the ignored `e2e-results/` directory in
 
 ## GitHub Actions
 
+The **Raspy Release** workflow runs the disposable core suite on a GitHub-hosted runner after the hosted verification job passes for pushes and eligible same-repository pull requests to `development` and `frontend-jay`. The SQL fixtures come from Actions secrets. A failed core suite blocks image and manifest publication. Fork and Dependabot pull requests run the checks without fixture secrets. See [Raspy pull deployments](RASPY_PULL.md#prepare-github) for setup.
+
 Pushes and same-repository pull requests for `development` and `deployment` run `npm run test:all` on the self-hosted ARM64 runner. The command runs the coverage gate and then the disposable core suite. The Pi needs the local SQL configuration above. Fork pull requests run coverage and mocked GUI smoke tests on a hosted runner. A successful push to `deployment` or `development` updates jrheypena's QA services and preserves database data. The named [Raspberry Pi QA workflows](PI_QA_RUNNERS.md) provide manual database reset.
 
 For a manual run, select **Actions → Playwright E2E → Run workflow** on `deployment`, then choose the target Pi and either `core` or `full`. The `record_video` option is enabled by default and saves a video for each browser test. Download the workflow's `playwright-...` artifact and open the HTML report to view the videos alongside the test results. Turn `record_video` off to skip them. Automatic deployment-gate runs do not record video. Traces remain disabled.

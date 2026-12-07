@@ -1,5 +1,6 @@
+import { optionalSmokingNumber } from '../record-detail-validation';
 import { overlapsUpdateScope, updateScopes } from './record-update-scopes';
-import { getProcedureDateInput, getProcedureDatePayload } from '../dental-procedure-date';
+import { getProcedureDateInput, requireProcedureDatePayload } from '../dental-procedure-date';
 import { buildUpdateVisionInput, readUpdateVision, updateVisionGradesValid } from './update-vision';
 /**
  * Update Record Service
@@ -874,8 +875,8 @@ export async function createLifestyle(formData, request = sendGraphQLRequest) {
 
   const input = {
     smoker: isSmoker,
-    numberOfCigarettesPerDay: isSmoker ? (formData.smokerSticksPerDay ? parseInt(formData.smokerSticksPerDay) : null) : null,
-    yearsSmoked: isSmoker ? (formData.smokerYears ? parseInt(formData.smokerYears) : null) : null,
+    numberOfCigarettesPerDay: isSmoker ? optionalSmokingNumber(formData.smokerSticksPerDay) : null,
+    yearsSmoked: isSmoker ? optionalSmokingNumber(formData.smokerYears) : null,
     alcoholConsumer: isDrinker,
     frequencyOfAlcoholConsumption: isDrinker ? (formData.alcoholFrequency || null) : null,
     vapeUser: isVaper,
@@ -1227,7 +1228,7 @@ export async function createDentalProcedureProfile(formData, request = sendGraph
 
   const procedures = (formData.dentalProcedures || []).map(p => ({
     procedureTypeId: p.procedureTypeId,
-    ...getProcedureDatePayload(p.dateInput || getProcedureDateInput(p))
+    ...requireProcedureDatePayload(p.dateInput || getProcedureDateInput(p))
   }));
 
   const input = {
@@ -1391,6 +1392,10 @@ export async function submitDentalUpdate(formData, request = sendGraphQLRequest,
         unstageMediaFile(upperTeethFileId),
         unstageMediaFile(lowerTeethFileId),
       ]);
+    }
+    const uploadError = error.response?.data;
+    if (uploadError?.error === 'FILE_TOO_LARGE' && uploadError.message) {
+      throw new Error(uploadError.message, { cause: error });
     }
     throw error;
   }

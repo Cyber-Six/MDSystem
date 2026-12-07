@@ -590,13 +590,13 @@ input HospitalizationProfileInput {
 type operationRecord {
   id: ID!
   procedureId: ID!
-  operationDate: Date!
+  operationDate: Date
   notes: String
   }
 
 input operationRecordInput {
   procedureId: ID!
-  operationDate: Date!
+  operationDate: Date
   notes: String
   }
 

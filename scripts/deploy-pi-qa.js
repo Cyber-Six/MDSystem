@@ -10,6 +10,15 @@ const targets = {
 };
 const resetVolumes = ['postgres-data', 'schema-state'];
 const revisionLabel = '{{ index .Config.Labels "org.opencontainers.image.revision" }}';
+const qaSqlMigrations = [
+  '20261201_manual_consultation_diagnosis.psql',
+  '20261205_emr_history_na.psql',
+  '20261205_emr_dental_procedure_month.psql',
+  '20261205_emr_hospitalization_admission_optional.psql',
+  '20261205_medicine_request_transaction.psql',
+  '20261207_emr_operation_date_optional.psql',
+  '20261207_appointment_scheduler_deletion.psql',
+];
 
 function validateOperation(env) {
   const { QA_TARGET: target, QA_OPERATION: operation, GITHUB_EVENT_NAME: event } = env;
@@ -163,13 +172,7 @@ function main(env = process.env) {
       script('apply-document-label-migration.js');
       script('apply-prescription-template.js');
       script('apply-health-chat-migrations.js');
-      for (const file of [
-        '20261201_manual_consultation_diagnosis.psql',
-        '20261205_emr_history_na.psql',
-        '20261205_emr_dental_procedure_month.psql',
-        '20261205_medicine_request_transaction.psql',
-        '20261207_appointment_scheduler_deletion.psql',
-      ]) {
+      for (const file of qaSqlMigrations) {
         run('docker', [
           'compose', 'exec', '-T', 'postgres', 'sh', '-ec',
           'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1',
@@ -183,7 +186,7 @@ function main(env = process.env) {
       recreateQaServices(compose);
       fs.appendFileSync(env.GITHUB_STEP_SUMMARY, '- Recreated PostgreSQL, Redis, patient, staff, and email-worker containers from the current QA .env.\n');
     } else {
-      docker('image', 'tag', candidate, image);
+      if (!resetting) docker('image', 'tag', candidate, image);
       compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker');
     }
     for (const [index, url] of urls.entries()) {
@@ -202,4 +205,4 @@ function main(env = process.env) {
 
 if (require.main === module) main();
 
-module.exports = { healthUrls, recreateQaServices, validateOperation, verifiedResetVolumes };
+module.exports = { healthUrls, qaSqlMigrations, recreateQaServices, validateOperation, verifiedResetVolumes };

@@ -323,7 +323,7 @@ const ReviewForm = ({ formData, onEdit, certification, onCertificationChange, ca
                   alt="Upper teeth"
                   className="w-full max-w-xs rounded-lg border border-secondary-200"
                 />
-                  <p className="text-xs text-secondary-500">{formData.dentalHistory.upperTeethPhoto.name || 'Photo uploaded'}</p>
+                  <p className="text-xs text-secondary-500 break-words">{formData.dentalHistory.upperTeethPhoto.name || 'Photo uploaded'}</p>
               </div>
             )}
             {formData.dentalHistory?.lowerTeethPhoto?.preview && (
@@ -334,7 +334,7 @@ const ReviewForm = ({ formData, onEdit, certification, onCertificationChange, ca
                   alt="Lower teeth"
                   className="w-full max-w-xs rounded-lg border border-secondary-200"
                 />
-                  <p className="text-xs text-secondary-500">{formData.dentalHistory.lowerTeethPhoto.name || 'Photo uploaded'}</p>
+                  <p className="text-xs text-secondary-500 break-words">{formData.dentalHistory.lowerTeethPhoto.name || 'Photo uploaded'}</p>
               </div>
             )}
           </div>

@@ -24,7 +24,7 @@ test('mocked Student update uses program and student category fields', async () 
   await fillUpdateProfileFields(page, 'Student', { programSearch: 'Computer Science' });
   assert.deepEqual(page.actions, [
     ['fill', 'Type to search for your program...', 'Computer Science'],
-    ['click', 'button'],
+    ['click', 'option'],
     ['select', 'Student Category', 'Freshman'],
   ]);
 });

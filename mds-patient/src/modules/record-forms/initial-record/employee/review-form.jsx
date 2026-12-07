@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatProcedureDateInput } from '../../dental-procedure-date';
 import { Checkbox, Input } from '../medical/form-elements';
 import { InitialReviewVisionGrades, ReviewSectionHeader, ReviewDataRow, ReviewNote, resolveCatalogLabel, formatReviewDate, collectUnresolvedCatalogSelections } from '../review-components';
 
@@ -259,15 +260,21 @@ const EmployeeReviewForm = ({ formData, onEdit, certification, onCertificationCh
           <div className="mt-4">
             <h5 className="text-sm font-semibold text-secondary-700 mb-2">Dental Procedures</h5>
             <div className="flex flex-wrap gap-2">
-              {Object.entries(formData.dentalHistory.selectedDentalProcedures).filter(([, selected]) => selected).map(([id]) => (
-                <span key={id} className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-amber-100 text-amber-800 font-medium">{getCatalogName(catalogs?.dentalProcedureCatalog, id)}</span>
-              ))}
+              {Object.entries(formData.dentalHistory.selectedDentalProcedures).filter(([, selected]) => selected).map(([id]) => {
+                const name = getCatalogName(catalogs?.dentalProcedureCatalog, id);
+                const date = formatProcedureDateInput(formData.dentalHistory.procedureDates?.[id]);
+                return (
+                  <span key={id} className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-amber-100 text-amber-800 font-medium">
+                    {date ? `${name} (${date})` : name}
+                  </span>
+                );
+              })}
             </div>
           </div>
         )}
         <ReviewNote label="Appliance Notes" value={formData.dentalHistory?.applianceNotes} />
-        {formData.dentalHistory?.upperTeethPhoto?.preview && <img className="mt-3 max-w-xs rounded border" src={formData.dentalHistory.upperTeethPhoto.preview} alt="Upper teeth preview" />}
-        {formData.dentalHistory?.lowerTeethPhoto?.preview && <img className="mt-3 max-w-xs rounded border" src={formData.dentalHistory.lowerTeethPhoto.preview} alt="Lower teeth preview" />}
+        {formData.dentalHistory?.upperTeethPhoto?.preview && <img className="mt-3 h-auto max-w-[min(100%,20rem)] rounded border" src={formData.dentalHistory.upperTeethPhoto.preview} alt="Upper teeth preview" />}
+        {formData.dentalHistory?.lowerTeethPhoto?.preview && <img className="mt-3 h-auto max-w-[min(100%,20rem)] rounded border" src={formData.dentalHistory.lowerTeethPhoto.preview} alt="Lower teeth preview" />}
       </div>
 
       {/* OB-GYNE History (if female) */}

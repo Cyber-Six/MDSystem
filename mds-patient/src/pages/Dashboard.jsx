@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
-import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import Layout from '../components/layout/layout.jsx';
 import ErrorBoundary from '../components/error-boundary.jsx';
 import { checkInitialRecordStatus, fetchRevisionPrefill, getMyPatientType, getPatientProfile } from '../services/emr-service.js';
@@ -24,6 +24,7 @@ const MedicineRequestPage = lazy(() => import('../modules/medicine-request/medic
 const HealthChat = lazy(() => import('../modules/health-chat/health-chat.jsx'));
 const MyDocumentsPage = lazy(() => import('../modules/my-documents/my-documents-page.jsx'));
 const PatientSettings = lazy(() => import('../modules/settings/patient-settings.jsx'));
+const AboutUsPage = lazy(() => import('@mdsystem/core/web/about-us-page'));
 const NotFound = lazy(() => import('./NotFound.jsx'));
 
 const RouteLoader = () => (
@@ -35,6 +36,7 @@ const RouteLoader = () => (
 const Dashboard = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const isAboutUsPage = Boolean(useMatch('/about-us'));
   const { subscribe } = usePatientNotifications();
   const INACTIVE_REACTIVATION_LOCK_LEGACY_KEY = 'patient_inactive_reactivation_lock';
   const getPatientLockKey = () => {
@@ -357,6 +359,18 @@ const Dashboard = () => {
             <p className="text-secondary-600">Loading your dashboard...</p>
           </div>
         </div>
+      </Layout>
+    );
+  }
+
+  if (isAboutUsPage) {
+    return (
+      <Layout isInactive={shouldRestrictInactiveFlow} allowInactiveRecordUpdate={!hasSubmittedInactiveUpdate}>
+        <ErrorBoundary>
+          <Suspense fallback={<RouteLoader />}>
+            <AboutUsPage />
+          </Suspense>
+        </ErrorBoundary>
       </Layout>
     );
   }

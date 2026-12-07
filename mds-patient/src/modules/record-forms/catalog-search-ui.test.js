@@ -16,6 +16,9 @@ jest.mock('@core/services/emr-service', () => ({
 }), { virtual: true });
 jest.mock('./update-record/medical-history-service', () => ({ fetchAllMedicalCatalogs: jest.fn() }));
 jest.mock('../../context/use-banner.js', () => ({ useBanner: () => ({ clearAllBanners: jest.fn() }) }));
+jest.mock('../../packages-core-adapter', () => ({
+  axiosRequest: { get: jest.fn(async () => ({ data: {} })) },
+}));
 
 let root, container;
 beforeEach(() => {

@@ -1,3 +1,4 @@
+import LifestyleSmokingFields from '../lifestyle-smoking-fields';
 import { opensRecordSectionsByDefault } from '../record-form-breakpoint';
 import RecordDisclosure from '../record-disclosure';
 import VisualAcuityFields from '../visual-acuity-fields';
@@ -50,7 +51,7 @@ const ALLERGEN_TYPE_ORDER = ['Food', 'Drug', 'Environmental', 'Insect', 'Chemica
 
 // Reusable search+create "Others" hook
 
-const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {} }) => {
+const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {}, showSmokingErrors }) => {
   const { clearAllBanners } = useBanner();
   const [activeTab, setActiveTab] = useState('yourself');
   const [activeAccordion, setActiveAccordion] = useState(() => opensRecordSectionsByDefault() ? 'conditions' : null);
@@ -558,36 +559,23 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
           isOpen={activeAccordion === 'lifestyle'}
           onToggle={toggleAccordion}
         >
-          <div className="space-y-6">
+          <div className="record-lifestyle divide-y divide-neutral-200 dark:divide-neutral-700">
             {/* Smoker Section */}
-            <div className="border-l-4 border-warning-500 pl-4">
+            <div className="py-4 first:pt-0 last:pb-0">
               <h4 className="font-semibold text-secondary-700 dark:text-neutral-200 mb-3">Smoker</h4>
               <div className="flex gap-4 mb-4">
                 <RadioButton label="No" name="smoker" value="no" checked={formData.smoker === 'no'} onChange={(e) => handleInputChange('smoker', e.target.value)} />
                 <RadioButton label="Yes" name="smoker" value="yes" checked={formData.smoker === 'yes'} onChange={(e) => handleInputChange('smoker', e.target.value)} />
               </div>
               <RecordDisclosure open={formData.smoker === 'yes'}>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <Input
-                    label="Sticks per day"
-                    type="number"
-                    placeholder="Number of sticks"
-                    value={formData.smokerSticksPerDay || ''}
-                    onChange={(e) => handleInputChange('smokerSticksPerDay', e.target.value)}
-                  />
-                  <Input
-                    label="Number of years"
-                    type="number"
-                    placeholder="Years"
-                    value={formData.smokerYears || ''}
-                    onChange={(e) => handleInputChange('smokerYears', e.target.value)}
-                  />
+                <div className="mt-4">
+                  <LifestyleSmokingFields Input={Input} data={formData} onChange={handleInputChange} showErrors={showSmokingErrors} />
                 </div>
               </RecordDisclosure>
             </div>
 
             {/* Alcohol Section */}
-            <div className="border-l-4 border-accent-500 pl-4">
+            <div className="py-4 first:pt-0 last:pb-0">
               <h4 className="font-semibold text-secondary-700 dark:text-neutral-200 mb-3">Alcohol Drinker</h4>
               <div className="flex gap-4 mb-4">
                 <RadioButton label="No" name="alcoholDrinker" value="no" checked={formData.alcoholDrinker === 'no'} onChange={(e) => handleInputChange('alcoholDrinker', e.target.value)} />
@@ -604,7 +592,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
             </div>
 
             {/* Vaper Section */}
-            <div className="border-l-4 border-primary-500 pl-4">
+            <div className="py-4 first:pt-0 last:pb-0">
               <h4 className="font-semibold text-secondary-700 dark:text-neutral-200 mb-3">Vaper</h4>
               <div className="flex gap-4 mb-4">
                 <RadioButton label="No" name="vaper" value="no" checked={formData.vaper === 'no'} onChange={(e) => handleInputChange('vaper', e.target.value)} />
@@ -928,9 +916,9 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                           <RecordDisclosure open={isChecked}>
                             <div className="record-option-details sm:max-w-xs">
                               <Input
-                                label="Date of Operation" required
+                                label="Date of Operation"
                                 type="date"
-                                data-missing-record-detail={formData.operationDates?.[procedure.id] ? undefined : 'operation'}
+                                data-record-field="operationDate"
                                 value={formData.operationDates?.[procedure.id] || ''}
                                 onChange={(e) => handleInputChange('operationDates', { ...(formData.operationDates || {}), [procedure.id]: e.target.value })}
                               />
@@ -956,9 +944,9 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                           <RecordDisclosure open={isChecked}>
                             <div className="record-option-details sm:max-w-xs">
                               <Input
-                                label="Date of Operation" required
+                                label="Date of Operation"
                                 type="date"
-                                data-missing-record-detail={formData.operationDates?.[procedure.id] ? undefined : 'operation'}
+                                data-record-field="operationDate"
                                 value={formData.operationDates?.[procedure.id] || ''}
                                 onChange={(e) => handleInputChange('operationDates', { ...(formData.operationDates || {}), [procedure.id]: e.target.value })}
                               />
