@@ -12,17 +12,20 @@ function workflow(name) {
 }
 
 test('each dispatch uses its own Pi and shares the deployment queue with automatic CI', () => {
-  const ci = workflow('ci');
+  const ci = workflow('ci-auto');
   const shared = workflow('pi-qa');
   const e2e = workflow('playwright-e2e');
-  for (const owner of ['jrheypena', 'k1taru']) {
-    const manual = workflow(owner);
-    assert.equal(manual.name, owner);
+  for (const [name, owner] of [['ci-jrhey124', 'jrheypena'], ['ci-k1taru', 'k1taru']]) {
+    const manual = workflow(name);
+    assert.equal(manual.name, name);
     assert.equal(manual.jobs.qa.uses, './.github/workflows/pi-qa.yml');
     assert.equal(manual.jobs.qa.with.target, owner);
     assert.equal(manual.jobs.qa.with.branch, '${{ inputs.branch || github.ref_name }}');
     assert.equal(manual.on.workflow_dispatch.inputs.branch.default, undefined);
     assert.deepEqual(manual.on.workflow_dispatch.inputs.operation.options, ['Deploy Server', 'Restart Server', 'Delete Database']);
+    assert.equal(manual.on.workflow_dispatch.inputs.operation.default, 'Deploy Server');
+    assert.equal(manual.jobs.qa.with.operation, '${{ inputs.operation }}');
+    assert.equal(manual.jobs.qa.with.confirm_database_reset, '${{ inputs.confirm_database_reset }}');
   }
   assert.equal(ci.jobs['test-and-build']['runs-on'].at(-1), 'mdsystem-jrheypena');
   assert.equal(ci.jobs['deploy-pi'].uses, './.github/workflows/pi-qa.yml');
@@ -31,6 +34,7 @@ test('each dispatch uses its own Pi and shares the deployment queue with automat
     "github.event_name == 'push' && (github.ref == 'refs/heads/deployment' || github.ref == 'refs/heads/development')");
   assert.equal(ci.jobs['deploy-pi'].with.target, 'jrheypena');
   assert.equal(ci.jobs['deploy-pi'].with.branch, '${{ github.ref_name }}');
+  assert.equal(ci.jobs['deploy-pi'].with.revision, '${{ github.sha }}');
   assert.equal(ci.jobs['deploy-pi'].with.operation, 'Deploy Server');
   assert.equal(shared.jobs.apply['runs-on'].at(-1), 'mdsystem-${{ inputs.target }}');
   assert.deepEqual(shared.jobs.apply.concurrency, {
@@ -41,22 +45,11 @@ test('each dispatch uses its own Pi and shares the deployment queue with automat
   assert.equal(e2e.jobs['disposable-e2e']['runs-on'].at(-1), 'mdsystem-${{ inputs.target }}');
 });
 
-test('the existing CI manual form runs the selected branch on jrheypena', () => {
-  const ci = workflow('ci');
-  const inputs = ci.on.workflow_dispatch.inputs;
-  assert.deepEqual(Object.keys(inputs), ['operation', 'confirm_database_reset']);
-  assert.deepEqual(inputs.operation.options, ['Deploy Server', 'Restart Server', 'Delete Database']);
-  assert.equal(inputs.operation.default, 'Deploy Server');
-  assert.equal(ci.jobs['gui-smoke'].if, "github.event_name != 'workflow_dispatch'");
-  const manual = ci.jobs['manual-pi'];
-  assert.equal(manual.if, "github.event_name == 'workflow_dispatch'");
-  assert.equal(manual.uses, './.github/workflows/pi-qa.yml');
-  assert.deepEqual(manual.with, {
-    target: 'jrheypena',
-    branch: '${{ github.ref_name }}',
-    operation: '${{ inputs.operation }}',
-    confirm_database_reset: '${{ inputs.confirm_database_reset }}',
-  });
+test('automatic CI handles pull requests and pushes without manual dispatch', () => {
+  const ci = workflow('ci-auto');
+  assert.deepEqual(ci.on.pull_request.branches, ['development', 'deployment']);
+  assert.equal(ci.on.workflow_dispatch, undefined);
+  assert.equal(ci.jobs['deploy-pi'].needs, 'test-and-build');
 });
 
 test('pushes to deployment and development deploy their exact commit only to jrheypena', () => {
