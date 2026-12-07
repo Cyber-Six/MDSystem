@@ -10,6 +10,7 @@ jest.mock('../services/emr-service', () => ({
 }));
 jest.mock('react-router-dom', () => ({
   useNavigate: () => jest.fn(), useLocation: () => ({ pathname: '/' }),
+  useMatch: () => null,
   Routes: ({ children }) => <div>{children}</div>, Route: () => null, Navigate: () => null,
 }));
 jest.mock('../components/layout/layout.jsx', () => ({ children }) => <div>{children}</div>);

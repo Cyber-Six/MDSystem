@@ -98,6 +98,7 @@ const StaffTopBar = ({ onMenuClick }) => {
     if (path.includes('/notifications')) return 'Notifications';
     if (path.includes('/settings/roles')) return 'Management';
     if (path.includes('/settings')) return 'Settings';
+    if (path === '/about-us') return 'About Us';
     return 'Staff Portal';
   };
 
@@ -444,6 +445,22 @@ const StaffTopBar = ({ onMenuClick }) => {
                 className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
               >
                 Settings
+              </button>
+              <a
+                href="https://mail.google.com/mail/?view=cm&fs=1&to=mcjyabut%40tip.edu.ph"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setShowUserMenu(false)}
+                className="block w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+              >
+                Help &amp; Support
+              </a>
+              <button
+                type="button"
+                onClick={() => { setShowUserMenu(false); navigate('/about-us'); }}
+                className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+              >
+                About Us
               </button>
               <button
                 onClick={(e) => { e.stopPropagation(); toggleTheme(); }}
