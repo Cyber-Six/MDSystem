@@ -122,14 +122,17 @@ Handles appointment scheduling between patients and medical staff. Exposes **two
 |----------|------------|------------|-------------|
 | `createScheduler` | `appointment_allow_edit_configuration` | `input: SlotSchedulerInput!` | Creates a scheduler with weekly schedule (bitmask), optional custom dates and whitelist (transaction) |
 | `updateScheduler` | `appointment_allow_edit_configuration` | `schedulerId!, input!` | Dynamically updates scheduler fields |
-| `deleteScheduler` | `appointment_allow_edit_configuration` | `schedulerId!` | Deletes scheduler (blocked if any patient slots reference it) |
+| `deleteScheduler` | `appointment_allow_edit_configuration` | `schedulerId!` | Removes the scheduler from availability and configuration while preserving history. Blocked by Pending, Scheduled, or InProgress appointments |
+| `cancelSchedulerAppointments` | `appointment_allow_edit_configuration` and `appointment_allow_approval` for every affected patient | `schedulerId!` | Cancels all active appointments, closes booking for the scheduler, and notifies affected patients after commit. Deletion is a separate action |
 | `updateSchedulerRequirement` | `appointment_allow_edit_configuration` | `schedulerId!, input!` | Upserts a requirement by label |
-| `deleteSchedulerRequirement` | `appointment_allow_edit_configuration` | `schedulerId!, label!` | Deletes a requirement and its patient submissions |
+| `deleteSchedulerRequirement` | `appointment_allow_edit_configuration` | `schedulerId!, label!` | Deactivates the requirement for future bookings and preserves existing submissions |
 | `setCustomDates` | `appointment_allow_edit_configuration` | `schedulerId!, dates!` | Batch-inserts custom dates |
 | `unsetCustomDates` | `appointment_allow_edit_configuration` | `schedulerId!, dates!` | Batch-deletes custom dates |
 | `addEntryWhitelist` | `appointment_allow_edit_configuration` | `schedulerId!, patientIds!` | Batch-adds patients to whitelist |
 | `removeEntryWhitelist` | `appointment_allow_edit_configuration` | `schedulerId!, patientIds!` | Batch-removes patients from whitelist |
 | `updateDateIdentity` | `appointment_allow_edit_configuration` | `schedulerId!, date!, input!` | Update a specific `ScheduleDateEntity` (capacity overrides, allowDuring flag) |
+
+Apply [the scheduler deletion migration](../schemas/migrations/20261207_appointment_scheduler_deletion.psql) before starting the updated API servers against an existing database. The Compose deployment and QA setup include this migration.
 
 ---
 

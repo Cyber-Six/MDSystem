@@ -7,11 +7,19 @@ const { test } = require('node:test');
 const { load } = require('js-yaml');
 const { healthUrls, qaSqlMigrations, validateOperation, verifiedResetVolumes } = require('./deploy-pi-qa');
 
-test('QA deploy applies the existing nullable hospitalization admission migration', () => {
-  const admissionDateMigration = '20261205_emr_hospitalization_admission_optional.psql';
-  assert.equal(qaSqlMigrations.filter(file => file === admissionDateMigration).length, 1);
-  const sql = readFileSync(path.join(__dirname, '../schemas/migrations', admissionDateMigration), 'utf8');
-  assert.match(sql, /ALTER TABLE "HospitalizationRecord"\s+ALTER COLUMN "admissionDate" DROP NOT NULL/);
+test('fresh, disposable E2E, and QA setups include both branches’ migrations', () => {
+  for (const [file, expectedSql] of [
+    ['20261205_emr_hospitalization_admission_optional.psql', /ALTER TABLE "HospitalizationRecord"\s+ALTER COLUMN "admissionDate" DROP NOT NULL/],
+    ['20261207_emr_operation_date_optional.psql', /ALTER TABLE "OperationRecord"\s+ALTER COLUMN "operationDate" DROP NOT NULL/],
+    ['20261207_appointment_scheduler_deletion.psql', /ALTER TABLE "slotScheduler"\s+ADD COLUMN IF NOT EXISTS "deletedAt"/],
+  ]) {
+    assert.equal(qaSqlMigrations.filter(migration => migration === file).length, 1);
+    assert.match(readFileSync(path.join(__dirname, '../schemas/migrations', file), 'utf8'), expectedSql);
+    for (const composeFile of ['../compose.yaml', '../e2e/compose.yaml']) {
+      const compose = load(readFileSync(path.join(__dirname, composeFile), 'utf8'));
+      assert.ok(compose.services['schema-init'].command.join('\n').includes(`/schema/migrations/${file}`), composeFile);
+    }
+  }
 });
 
 function workflow(name) {
@@ -19,17 +27,20 @@ function workflow(name) {
 }
 
 test('each dispatch uses its own Pi and shares the deployment queue with automatic CI', () => {
-  const ci = workflow('ci');
+  const ci = workflow('ci-auto');
   const shared = workflow('pi-qa');
   const e2e = workflow('playwright-e2e');
-  for (const owner of ['jrheypena', 'k1taru']) {
-    const manual = workflow(owner);
-    assert.equal(manual.name, owner);
+  for (const [name, owner] of [['ci-jrhey124', 'jrheypena'], ['ci-k1taru', 'k1taru']]) {
+    const manual = workflow(name);
+    assert.equal(manual.name, name);
     assert.equal(manual.jobs.qa.uses, './.github/workflows/pi-qa.yml');
     assert.equal(manual.jobs.qa.with.target, owner);
     assert.equal(manual.jobs.qa.with.branch, '${{ inputs.branch || github.ref_name }}');
     assert.equal(manual.on.workflow_dispatch.inputs.branch.default, undefined);
-    assert.deepEqual(manual.on.workflow_dispatch.inputs.operation.options, ['deploy', 'reset-database']);
+    assert.deepEqual(manual.on.workflow_dispatch.inputs.operation.options, ['Deploy Server', 'Restart Server', 'Delete Database']);
+    assert.equal(manual.on.workflow_dispatch.inputs.operation.default, 'Deploy Server');
+    assert.equal(manual.jobs.qa.with.operation, '${{ inputs.operation }}');
+    assert.equal(manual.jobs.qa.with.confirm_database_reset, '${{ inputs.confirm_database_reset }}');
   }
   assert.equal(ci.jobs['test-and-build']['runs-on'].at(-1), 'mdsystem-jrheypena');
   assert.equal(ci.jobs['deploy-pi'].uses, './.github/workflows/pi-qa.yml');
@@ -38,7 +49,8 @@ test('each dispatch uses its own Pi and shares the deployment queue with automat
     "github.event_name == 'push' && (github.ref == 'refs/heads/deployment' || github.ref == 'refs/heads/development')");
   assert.equal(ci.jobs['deploy-pi'].with.target, 'jrheypena');
   assert.equal(ci.jobs['deploy-pi'].with.branch, '${{ github.ref_name }}');
-  assert.equal(ci.jobs['deploy-pi'].with.operation, 'deploy');
+  assert.equal(ci.jobs['deploy-pi'].with.revision, '${{ github.sha }}');
+  assert.equal(ci.jobs['deploy-pi'].with.operation, 'Deploy Server');
   assert.equal(shared.jobs.apply['runs-on'].at(-1), 'mdsystem-${{ inputs.target }}');
   assert.deepEqual(shared.jobs.apply.concurrency, {
     group: 'mdsystem-pi-qa-${{ inputs.target }}',
@@ -48,29 +60,18 @@ test('each dispatch uses its own Pi and shares the deployment queue with automat
   assert.equal(e2e.jobs['disposable-e2e']['runs-on'].at(-1), 'mdsystem-${{ inputs.target }}');
 });
 
-test('the existing CI manual form runs the selected branch on jrheypena', () => {
-  const ci = workflow('ci');
-  const inputs = ci.on.workflow_dispatch.inputs;
-  assert.deepEqual(Object.keys(inputs), ['operation', 'confirm_database_reset']);
-  assert.deepEqual(inputs.operation.options, ['deploy', 'reset-database']);
-  assert.equal(inputs.operation.default, 'deploy');
-  assert.equal(ci.jobs['gui-smoke'].if, "github.event_name != 'workflow_dispatch'");
-  const manual = ci.jobs['manual-pi'];
-  assert.equal(manual.if, "github.event_name == 'workflow_dispatch'");
-  assert.equal(manual.uses, './.github/workflows/pi-qa.yml');
-  assert.deepEqual(manual.with, {
-    target: 'jrheypena',
-    branch: '${{ github.ref_name }}',
-    operation: '${{ inputs.operation }}',
-    confirm_database_reset: '${{ inputs.confirm_database_reset }}',
-  });
+test('automatic CI handles pull requests and pushes without manual dispatch', () => {
+  const ci = workflow('ci-auto');
+  assert.deepEqual(ci.on.pull_request.branches, ['development', 'deployment']);
+  assert.equal(ci.on.workflow_dispatch, undefined);
+  assert.equal(ci.jobs['deploy-pi'].needs, 'test-and-build');
 });
 
 test('pushes to deployment and development deploy their exact commit only to jrheypena', () => {
   const revision = 'a'.repeat(40);
   for (const branch of ['deployment', 'development']) {
     const push = {
-      QA_TARGET: 'jrheypena', QA_OPERATION: 'deploy', QA_REVISION: revision, QA_BRANCH: branch,
+      QA_TARGET: 'jrheypena', QA_OPERATION: 'Deploy Server', QA_REVISION: revision, QA_BRANCH: branch,
       GITHUB_EVENT_NAME: 'push', GITHUB_REF: `refs/heads/${branch}`, GITHUB_SHA: revision,
     };
     assert.doesNotThrow(() => validateOperation(push));
@@ -82,7 +83,7 @@ test('pushes to deployment and development deploy their exact commit only to jrh
 
 test('either Pi can deploy a feature branch by manual dispatch', () => {
   const deploy = {
-    QA_OPERATION: 'deploy', QA_REVISION: 'a'.repeat(40), QA_BRANCH: 'feature/qa',
+    QA_OPERATION: 'Deploy Server', QA_REVISION: 'a'.repeat(40), QA_BRANCH: 'feature/qa',
     GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/feature/qa',
   };
   for (const target of ['jrheypena', 'k1taru']) {
@@ -95,13 +96,25 @@ test('either Pi can deploy a feature branch by manual dispatch', () => {
 test('database reset requires the manual event and exact confirmation on both targets', () => {
   for (const target of ['jrheypena', 'k1taru']) {
     const reset = {
-      QA_TARGET: target, QA_OPERATION: 'reset-database',
+      QA_TARGET: target, QA_OPERATION: 'Delete Database',
       GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/feature/qa', RESET_CONFIRMATION: 'DELETE_DATABASE',
     };
     assert.doesNotThrow(() => validateOperation(reset));
     assert.throws(() => validateOperation({ ...reset, RESET_CONFIRMATION: '' }));
     assert.throws(() => validateOperation({ ...reset, GITHUB_EVENT_NAME: 'push' }));
     assert.throws(() => validateOperation({ ...reset, GITHUB_REF: 'refs/tags/qa' }));
+  }
+});
+
+test('server restart requires a manual branch dispatch on either target', () => {
+  for (const target of ['jrheypena', 'k1taru']) {
+    const restart = {
+      QA_TARGET: target, QA_OPERATION: 'Restart Server',
+      GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/development',
+    };
+    assert.doesNotThrow(() => validateOperation(restart));
+    assert.throws(() => validateOperation({ ...restart, GITHUB_EVENT_NAME: 'push' }));
+    assert.throws(() => validateOperation({ ...restart, GITHUB_REF: 'refs/tags/qa' }));
   }
 });
 

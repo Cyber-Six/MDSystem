@@ -63,7 +63,7 @@ const resolveClipboardImageFile = (item) => {
  * Hook: attach to a textarea/input onPaste to intercept clipboard images.
  * Returns an onPaste handler that uploads pasted images as staged files.
  */
-export const useClipboardPaste = ({ onFileStaged, disabled, onError }) => {
+export const useClipboardPaste = ({ onFileStaged, disabled, onError, fileSizeMB }) => {
   const [isUploading, setIsUploading] = useState(false);
 
   const handlePaste = useCallback((e) => {
@@ -80,7 +80,7 @@ export const useClipboardPaste = ({ onFileStaged, disabled, onError }) => {
         if (!file) return;
         const ext = file.type.split('/')[1] || 'png';
         const named = new File([file], `paste-${Date.now()}.${ext}`, { type: file.type });
-        stageFileObject(named, onFileStaged, setIsUploading, onError);
+        stageFileObject(named, onFileStaged, setIsUploading, onError, fileSizeMB);
       });
       return;
     }
@@ -103,7 +103,7 @@ export const useClipboardPaste = ({ onFileStaged, disabled, onError }) => {
             for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
             const ext = mime.split('/')[1] || 'png';
             const file = new File([new Blob([ab], { type: mime })], `paste-${Date.now()}.${ext}`, { type: mime });
-            stageFileObject(file, onFileStaged, setIsUploading, onError);
+            stageFileObject(file, onFileStaged, setIsUploading, onError, fileSizeMB);
           }
         } else if (src.startsWith('https://') || src.startsWith('http://')) {
           e.preventDefault();
@@ -114,7 +114,7 @@ export const useClipboardPaste = ({ onFileStaged, disabled, onError }) => {
               if (blob.type.startsWith('image/') && ACCEPTED_MIME_LIST.includes(blob.type)) {
                 const ext = blob.type.split('/')[1] || 'png';
                 const file = new File([blob], `paste-${Date.now()}.${ext}`, { type: blob.type });
-                stageFileObject(file, onFileStaged, setIsUploading, onError);
+                stageFileObject(file, onFileStaged, setIsUploading, onError, fileSizeMB);
               }
             } catch {
               // CORS or network error — silently ignore
@@ -123,7 +123,7 @@ export const useClipboardPaste = ({ onFileStaged, disabled, onError }) => {
         }
       }
     }
-  }, [disabled, isUploading, onFileStaged, onError]);
+  }, [disabled, isUploading, onFileStaged, onError, fileSizeMB]);
 
   return { handlePaste, isUploadingFromClipboard: isUploading };
 };

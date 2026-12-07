@@ -17,6 +17,7 @@ const media = require('../../config/multer.js');
 const db = require('../../config/query.js');
 require('./media');
 const [, , parseStagedFile, stage] = mockRouter.post.mock.calls[0]; const unstage = mockRouter.delete.mock.calls[0][2]; const [, recordAuth, record] = mockRouter.get.mock.calls[0];
+const [, uploadLimit] = mockRouter.get.mock.calls.find(([route]) => route === '/upload-limit');
 const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn(), set: jest.fn(), vary: jest.fn(), sendFile: jest.fn() });
 const err = message => new Error(message);
 beforeEach(() => { jest.clearAllMocks(); });
@@ -120,6 +121,13 @@ test('returns 413 when multipart parsing rejects an oversized file', () => {
   expect(res.status).toHaveBeenCalledWith(413);
   expect(res.json).toHaveBeenCalledWith({ error: 'FILE_TOO_LARGE', message: 'Choose a file of 5 MB or smaller.' });
   expect(next).not.toHaveBeenCalled();
+});
+
+test('returns the enforced max upload size with caching disabled', () => {
+  const res = response();
+  uploadLimit({}, res);
+  expect(res.set).toHaveBeenCalledWith('Cache-Control', 'no-store');
+  expect(res.json).toHaveBeenCalledWith({ fileSizeMB: 5 });
 });
 
 test.each([[5242880, true], [5242881, false]])('handles a fully parsed %s-byte upload', (size, expected) => {

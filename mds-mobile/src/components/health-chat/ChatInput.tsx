@@ -17,6 +17,7 @@ interface ChatInputProps {
   onSend: () => void;
   // Media attachment
   onPickImage?: () => void;
+  uploadLimit?: string;
   onPickFile?: () => void;
   pendingAttachment?: { uri: string; name: string; type: string; kind: 'image' | 'file' } | null;
   onClearPendingAttachment?: () => void;
@@ -32,6 +33,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
   onSend,
   onPickImage,
   onPickFile,
+  uploadLimit = '',
   pendingAttachment,
   onClearPendingAttachment,
   isUploading = false,
@@ -204,7 +206,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
                     }}
                     activeOpacity={0.75}
                     accessibilityRole="button"
-                    accessibilityLabel="Attach image"
+                    accessibilityLabel={'Attach image' + uploadLimit}
                   >
                     <Ionicons
                       name="image"
@@ -212,7 +214,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
                       color={isDark ? colors.primary[300] : colors.primary[700]}
                     />
                     <Text style={[styles.attachMenuLabel, { color: isDark ? colors.neutral[100] : colors.secondary[900] }]}>
-                      Attach Image
+                      Attach Image{uploadLimit}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -235,7 +237,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
                     }}
                     activeOpacity={0.75}
                     accessibilityRole="button"
-                    accessibilityLabel="Attach file"
+                    accessibilityLabel={'Attach file' + uploadLimit}
                   >
                     <Ionicons
                       name="document-attach"
@@ -243,7 +245,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
                       color={isDark ? colors.primary[300] : colors.primary[700]}
                     />
                     <Text style={[styles.attachMenuLabel, { color: isDark ? colors.neutral[100] : colors.secondary[900] }]}>
-                      Attach File
+                      Attach File{uploadLimit}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -412,7 +414,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     bottom: 48,
-    width: 156,
+    width: 220,
     borderRadius: 12,
     borderWidth: 1,
     paddingVertical: 6,
@@ -427,6 +429,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   attachMenuLabel: {
+    flexShrink: 1,
     fontSize: 13,
     fontWeight: '600',
   },

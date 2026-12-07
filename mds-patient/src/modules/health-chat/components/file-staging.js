@@ -7,12 +7,12 @@ const ACCEPTED_MIME_LIST = ACCEPTED_TYPES.split(',');
 /**
  * Stage a raw File object — shared by file picker and clipboard paste.
  */
-export const stageFileObject = async (file, onFileStaged, setIsUploading, onError) => {
+export const stageFileObject = async (file, onFileStaged, setIsUploading, onError, fileSizeMB) => {
   if (!ACCEPTED_MIME_LIST.includes(file.type)) {
     onError?.('Unsupported file type.');
     return;
   }
-  const sizeError = getFileSizeError(file);
+  const sizeError = getFileSizeError(file, fileSizeMB);
   if (sizeError) {
     onError?.(sizeError);
     return;
@@ -23,7 +23,7 @@ export const stageFileObject = async (file, onFileStaged, setIsUploading, onErro
     onFileStaged?.({ fileId, fileName: file.name, fileType: file.type, fileSize: file.size });
   } catch (error) {
     console.error('[FileAttachment] Upload failed:', error);
-    onError?.('Failed to upload file. Please try again.');
+    onError?.(error.response?.data?.message || 'Failed to upload file. Please try again.');
   } finally {
     setIsUploading(false);
   }

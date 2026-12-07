@@ -1,6 +1,5 @@
 import { optionalSmokingNumber } from '../modules/record-forms/record-detail-validation';
 import { getProcedureDateInput, requireProcedureDatePayload } from '../modules/record-forms/dental-procedure-date';
-import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 /**
  * EMR Service - Handles all GraphQL mutations and queries for EMR data
  */
@@ -137,8 +136,6 @@ const cancelPersonalRecordLog = async () => {
 const uploadMediaFile = async (file) => {
   if (!file) return null;
 
-  const sizeError = getFileSizeError(file);
-  if (sizeError) throw new Error(sizeError);
   const body = new FormData();
   body.append('file', file);
 
@@ -150,6 +147,10 @@ const uploadMediaFile = async (file) => {
     return response.data.fileId;
   } catch (error) {
     console.error('[EMR Service] Failed to stage media file:', error.message);
+    const uploadError = error.response?.data;
+    if (uploadError?.error === 'FILE_TOO_LARGE' && uploadError.message) {
+      throw new Error(uploadError.message, { cause: error });
+    }
     throw error;
   }
 };

@@ -177,7 +177,9 @@ it('does not log approved patient records or contact details', async () => {
   }
 });
 
-jest.mock('../../../../packages-core-adapter', () => ({ axiosRequest: Object.assign(jest.fn(), { post: jest.fn() }) }));
+jest.mock('../../../../packages-core-adapter', () => ({
+  axiosRequest: Object.assign(jest.fn(), { post: jest.fn(), delete: jest.fn() }),
+}));
 
 it('preserves zero smoking years through Record Update prefill and submission', async () => {
   const form = await mapRevisionDataToFormData({
@@ -307,6 +309,22 @@ it('stops before record writes when a saved photo is unavailable', async () => {
   expect(axiosRequest.mock.calls.every(([config]) => config.method === 'GET')).toBe(true);
 });
 
+it('cleans up a staged dental update photo when the other exceeds the configured limit', async () => {
+  const message = 'Choose a file of 7 MB or smaller.';
+  const file = new File(['fixture'], 'synthetic-photo.png', { type: 'image/png' });
+  const request = jest.fn();
+  axiosRequest.delete.mockClear();
+  axiosRequest.post.mockReset()
+    .mockResolvedValueOnce({ data: { fileId: 'staged-upper' } })
+    .mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 413'), {
+      response: { status: 413, data: { error: 'FILE_TOO_LARGE', message } },
+    }));
+
+  await expect(submitDentalUpdate({ upperTeethPhoto: { file }, lowerTeethPhoto: { file } }, request))
+    .rejects.toThrow(message);
+  expect(axiosRequest.delete).toHaveBeenCalledWith('/media/unstage/staged-upper');
+  expect(request).not.toHaveBeenCalled();
+});
 
 test('round-trips multiple appliances and notes through a revision', async () => {
   const appliances = [

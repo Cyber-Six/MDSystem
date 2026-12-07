@@ -18,7 +18,15 @@ test.beforeAll(async () => {
       build.onLoad({ filter: /.*/, namespace: 'qa-patient-service' }, args => {
         let contents;
         if (args.path.endsWith('use-banner.js')) contents = 'export const useBanner=()=>({clearAllBanners(){},addBanner(){},showBanner(){}});';
-        else if (args.path.endsWith('packages-core-adapter')) contents = `export async function axiosRequest(){return {data:new Blob(['photo'])}}; axiosRequest.post=async()=>({data:{data:{searchStudentProgram:[{id:'109',label:'QA Computer Science'}]}}}); export const API_BASE_URL='';`;
+        else if (args.path.endsWith('packages-core-adapter')) contents = `
+          export async function axiosRequest(){return {data:new Blob(['photo'])}};
+          axiosRequest.get=async path=>{
+            if(path!=='/media/upload-limit') throw Error('Unexpected GET: '+path);
+            return {data:{fileSizeMB:1}};
+          };
+          axiosRequest.post=async()=>({data:{data:{searchStudentProgram:[{id:'109',label:'QA Computer Science'}]}}});
+          export const API_BASE_URL='';
+        `;
         else if (args.path.endsWith('graphql-client')) contents = 'export const sendGraphQLRequest=async()=>({});';
         else contents = `export const searchStudentProgram=async()=>[{id:'109',label:'QA Computer Science'}];
           export const fetchAllMedicalCatalogs=async()=>window.patientFixture.medicalCatalogs;
@@ -247,6 +255,7 @@ for (const [role, kind] of [['Student', 'initial'], ['Employee', 'initial'], ['S
       height: index === 0 ? 600 : 1200,
     }));
     for (const { card, filename, width, height } of cards) {
+      await expect(card.getByText(/Max 1 MB per file/)).toBeVisible();
       const base64 = await page.evaluate(({ width, height }) => {
         const canvas = document.createElement('canvas');
         canvas.width = width;
@@ -256,7 +265,13 @@ for (const [role, kind] of [['Student', 'initial'], ['Employee', 'initial'], ['S
         context.fillRect(0, 0, width, height);
         return canvas.toDataURL('image/png').split(',')[1];
       }, { width, height });
-      await card.locator('input[type="file"]').setInputFiles({ name: filename, mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') });
+      const input = card.locator('input[type="file"]');
+      const limit = 1024 * 1024;
+      const atLimit = Buffer.concat([Buffer.from(base64, 'base64')], limit);
+      await input.setInputFiles({ name: filename, mimeType: 'image/png', buffer: atLimit });
+      await expect(card.getByText(filename, { exact: true })).toBeVisible();
+      await input.setInputFiles({ name: 'oversized.png', mimeType: 'image/png', buffer: Buffer.concat([atLimit, Buffer.alloc(1)]) });
+      await expect(page.getByText('Choose a file of 1 MB or smaller.', { exact: true })).toBeVisible();
       await expect(card.getByText(filename, { exact: true })).toBeVisible();
     }
 
@@ -282,7 +297,7 @@ for (const [role, kind] of [['Student', 'initial'], ['Employee', 'initial'], ['S
           expect(rendered).toBeCloseTo(original, 1);
           if (!review) {
             await fitsHorizontally(card.getByText(filename, { exact: true }), card);
-            await fitsHorizontally(card.getByText(/^(Add|Change) file$/), card);
+            await fitsHorizontally(card.getByText(/^(Add|Change) file(?: · Max 1 MB per file)?$/), card);
           }
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

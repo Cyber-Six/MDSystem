@@ -12,7 +12,9 @@ jest.mock('@core/services/emr-service', () => ({
   ...jest.requireActual('../../../../services/emr-service'),
   fetchAllCatalogs: jest.fn(async () => ({})),
 }), { virtual: true });
-jest.mock('../../../../packages-core-adapter', () => ({ axiosRequest: {} }));
+jest.mock('../../../../packages-core-adapter', () => ({
+  axiosRequest: { get: jest.fn(async () => ({ data: { fileSizeMB: 7 } })) },
+}));
 jest.mock('../../../../utils/graphql-client', () => ({ sendGraphQLRequest: jest.fn() }));
 jest.mock('@core/utils/data-transformer', () => ({}), { virtual: true });
 jest.mock('@core/components/modals/validation-warning-modal', () => () => null, { virtual: true });

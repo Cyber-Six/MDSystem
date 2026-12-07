@@ -1,3 +1,4 @@
+import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
 import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -152,6 +153,8 @@ function formatDateTime(dateStr) {
 }
 
 export default function MyDocumentsPage() {
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
+  const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const [documents, setDocuments] = useState([]);
   const [requestedDocs, setRequestedDocs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -259,7 +262,7 @@ export default function MyDocumentsPage() {
   }, [subscribe, loadRequestedDocuments, loadDocuments]);
 
   const uploadFileToStaging = async (file) => {
-    const sizeError = getFileSizeError(file);
+    const sizeError = getFileSizeError(file, fileSizeMB);
     if (sizeError) throw new Error(sizeError);
     const body = new FormData();
     body.append('file', file);
@@ -702,7 +705,7 @@ export default function MyDocumentsPage() {
                                       Upload your document
                                     </p>
                                     <p className="m-0 mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                                      Choose a PDF or image
+                                      Choose a PDF or image{uploadLimit}
                                     </p>
                                   </div>
                                 </div>

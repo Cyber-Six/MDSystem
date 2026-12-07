@@ -17,6 +17,7 @@ const qaSqlMigrations = [
   '20261205_emr_hospitalization_admission_optional.psql',
   '20261205_medicine_request_transaction.psql',
   '20261207_emr_operation_date_optional.psql',
+  '20261207_appointment_scheduler_deletion.psql',
 ];
 
 function validateOperation(env) {
@@ -24,11 +25,13 @@ function validateOperation(env) {
   if (!Object.hasOwn(targets, target)) throw new Error('Unknown QA target.');
   const branch = env.QA_BRANCH;
   const manual = event === 'workflow_dispatch' && env.GITHUB_REF?.startsWith('refs/heads/');
-  if (operation === 'reset-database') {
+  if (operation === 'Delete Database') {
     if (!manual || env.RESET_CONFIRMATION !== 'DELETE_DATABASE') {
       throw new Error('Reset requires a manual run with DELETE_DATABASE.');
     }
-  } else if (operation !== 'deploy' || !/^[a-f0-9]{40}$/.test(env.QA_REVISION || '') ||
+  } else if (operation === 'Restart Server') {
+    if (!manual) throw new Error('Restarting QA services requires a manual workflow run.');
+  } else if (operation !== 'Deploy Server' || !/^[a-f0-9]{40}$/.test(env.QA_REVISION || '') ||
       (!manual && !(event === 'push' && target === 'jrheypena' &&
         ['deployment', 'development'].includes(branch) && env.GITHUB_REF === `refs/heads/${branch}` &&
         env.QA_REVISION === env.GITHUB_SHA))) {
@@ -92,7 +95,8 @@ function requireFrontendUrl(value, name) {
 function main(env = process.env) {
   validateOperation(env);
   const { directory, project, tag } = targets[env.QA_TARGET];
-  const resetting = env.QA_OPERATION === 'reset-database';
+  const resetting = env.QA_OPERATION === 'Delete Database';
+  const restarting = env.QA_OPERATION === 'Restart Server';
   const image = `mdsystem:${tag}`;
   const execution = {
     cwd: directory,
@@ -124,9 +128,9 @@ function main(env = process.env) {
     }
   }
 
-  const revision = resetting ? readDocker(['image', 'inspect', '--format', revisionLabel, image]) : env.QA_REVISION;
-  if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Deploy a source-labelled QA image before resetting.');
-  const source = resetting ? 'installed image' : env.QA_BRANCH;
+  const revision = resetting || restarting ? readDocker(['image', 'inspect', '--format', revisionLabel, image]) : env.QA_REVISION;
+  if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Deploy a source-labelled QA image before restarting or resetting.');
+  const source = resetting || restarting ? 'installed image' : env.QA_BRANCH;
   fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `Target: \`${env.QA_TARGET}\` · Source: \`${source}\` · Revision: \`${revision}\`\n\n`);
   const candidate = `mdsystem:qa-${env.QA_TARGET}-${revision}`;
   if (resetting) {
@@ -142,7 +146,7 @@ function main(env = process.env) {
     for (const volume of volumes) docker('volume', 'rm', volume);
     compose('up', '-d', '--wait', 'postgres', 'redis');
     compose('--profile', 'setup', 'run', '--rm', 'schema-init');
-  } else {
+  } else if (!restarting) {
     requireFrontendUrl(env.QA_PATIENT_URL, 'patient');
     requireFrontendUrl(env.QA_STAFF_URL, 'staff');
     run('docker', [
@@ -158,21 +162,28 @@ function main(env = process.env) {
   }
 
   try {
-    script('apply-employee-category-migration.js', path.join(__dirname, '../schemas/migrations/20261015_employee_category_other.psql'));
-    script('apply-document-label-migration.js');
-    script('apply-prescription-template.js');
-    script('apply-health-chat-migrations.js');
-    for (const file of qaSqlMigrations) {
-      run('docker', [
-        'compose', 'exec', '-T', 'postgres', 'sh', '-ec',
-        'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1',
-      ], {
-        input: fs.readFileSync(path.join(__dirname, '../schemas/migrations', file)),
-        stdio: ['pipe', 'inherit', 'inherit'],
-      });
+    if (!restarting) {
+      script('apply-employee-category-migration.js', path.join(__dirname, '../schemas/migrations/20261015_employee_category_other.psql'));
+      script('apply-document-label-migration.js');
+      script('apply-prescription-template.js');
+      script('apply-health-chat-migrations.js');
+      for (const file of qaSqlMigrations) {
+        run('docker', [
+          'compose', 'exec', '-T', 'postgres', 'sh', '-ec',
+          'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1',
+        ], {
+          input: fs.readFileSync(path.join(__dirname, '../schemas/migrations', file)),
+          stdio: ['pipe', 'inherit', 'inherit'],
+        });
+      }
     }
-    if (!resetting) docker('image', 'tag', candidate, image);
-    compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker');
+    if (restarting) {
+      compose('restart', 'postgres', 'redis', 'patient', 'staff', 'email-worker');
+      fs.appendFileSync(env.GITHUB_STEP_SUMMARY, '- Restarted PostgreSQL, Redis, patient, staff, and email-worker services.\n');
+    } else {
+      if (!resetting) docker('image', 'tag', candidate, image);
+      compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker');
+    }
     for (const [index, url] of urls.entries()) {
       const service = ['patient', 'staff'][index];
       run('curl', ['--fail', '--silent', '--show-error', '--retry-all-errors', '--retry', '8',

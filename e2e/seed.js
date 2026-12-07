@@ -93,6 +93,7 @@ async function main() {
             'ALLOW_TO_EDIT_INVENTORY',
             'ALLOW_TO_DISPENSE_MEDICINE',
             'ALLOW_TO_MANAGE_MEDICINE_REQUESTS',
+            'ALLOW_TO_APPROVE_MEDICINE_REQUEST',
             'ALLOW_TO_PRESCRIBE',
             'ALLOW_TO_CONFIGURE_INVENTORY',
             'ALLOW_TO_VIEW_PROFILE',

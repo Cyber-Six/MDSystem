@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const { signIn } = require('../core/auth');
+const { skipStaffTutorials } = require('../core/staff-tutorial');
 require('../core/sanitized-artifacts');
 
 test.setTimeout(90_000);
@@ -24,8 +25,10 @@ test('patient replaces a pending request, staff dispenses its replacement, and s
 
   const submitRequest = async reason => {
     await patient.getByPlaceholder(/Headache, Fever/).fill(reason);
-    await patient.getByRole('radio', { name: 'Arlegui' }).check();
-    await patient.getByRole('checkbox', { name: 'E2E Medicine', exact: true }).check();
+    await patient.locator('label').getByText('Arlegui', { exact: true }).click();
+    await expect(patient.getByRole('radio', { name: 'Arlegui' })).toBeChecked();
+    await patient.locator('label').getByText('E2E Medicine', { exact: true }).click();
+    await expect(patient.getByRole('checkbox', { name: 'E2E Medicine', exact: true })).toBeChecked();
     await patient.getByRole('button', { name: 'Submit Medicine Request' }).click();
   };
 
@@ -46,6 +49,7 @@ test('patient replaces a pending request, staff dispenses its replacement, and s
     await test.step('Branch staff verifies stock, reviews the request, and dispenses two units', async () => {
       await signIn(staff, staffUrl, process.env.E2E_STAFF_EMAIL);
       await staff.goto(`${staffUrl}/inventory`);
+      await skipStaffTutorials(staff);
       await expectStock(staff, 5);
       await staff.getByRole('button', { name: /^Dispense Queue/ }).click();
       await staff.getByRole('button', { name: 'Arlegui', exact: true }).click();
@@ -53,7 +57,18 @@ test('patient replaces a pending request, staff dispenses its replacement, and s
       await staffRequest.getByRole('button', { name: 'Approve', exact: true }).click();
       const approval = staff.getByRole('heading', { name: 'Approve Request' }).locator('xpath=../..');
       await approval.getByRole('spinbutton').fill('2');
-      await approval.getByRole('button', { name: 'Approve', exact: true }).click();
+      const [approvalResponse] = await Promise.all([
+        staff.waitForResponse(response => {
+          const request = response.request();
+          return request.method() === 'POST'
+            && new URL(response.url()).pathname === '/medical-inventory/medicine-request/medical'
+            && /\bmutation SetStatusMedicineRequest\b/.test(request.postDataJSON()?.query ?? '');
+        }, { timeout: 15_000 }),
+        approval.getByRole('button', { name: 'Approve', exact: true }).click(),
+      ]);
+      expect(approvalResponse.status(), 'Staff approval HTTP status').toBe(200);
+      const approvalResult = await approvalResponse.json();
+      expect(approvalResult.data?.setStatusMedicineRequest?.status, 'Staff approval result').toBe('Approved');
       await expect(staffRequest.getByText('Approved', { exact: true })).toBeVisible();
       await staffRequest.getByRole('button', { name: 'Dispense', exact: true }).click();
       await expect(staff.getByRole('heading', { name: 'Dispense Medicine' })).toBeVisible();

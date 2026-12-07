@@ -7,8 +7,7 @@ const { incrementMediaStagingCount, decrementMediaStagingCount } = require('./re
 const logger = require('../utils/logger.js');
 
 const MEDIA_PATH_ENV = path.resolve(process.env.MEDIA_PATH);
-const { fileSizeMB } = require('../../packages/core/src/config/upload-limits.json');
-const MAX_FILE_SIZE = fileSizeMB * 1024 * 1024;
+const { maxFileSize: MAX_FILE_SIZE } = require('./media-upload-limit.js');
 
 const ALLOWED_MIME_TYPES = {
   'image/jpeg': '.jpg',

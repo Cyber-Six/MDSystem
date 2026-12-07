@@ -1,7 +1,6 @@
 import { optionalSmokingNumber } from '../record-detail-validation';
 import { overlapsUpdateScope, updateScopes } from './record-update-scopes';
 import { getProcedureDateInput, requireProcedureDatePayload } from '../dental-procedure-date';
-import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { buildUpdateVisionInput, readUpdateVision, updateVisionGradesValid } from './update-vision';
 /**
  * Update Record Service
@@ -41,8 +40,6 @@ const normalizeMonthOrDateToISODate = (rawDate) => {
  */
 async function uploadMediaFile(file) {
   if (!file) return null;
-  const sizeError = getFileSizeError(file);
-  if (sizeError) throw new Error(sizeError);
   const body = new FormData();
   body.append('file', file);
   const response = await axiosRequest.post('/media/stage/', body, {
@@ -1395,6 +1392,10 @@ export async function submitDentalUpdate(formData, request = sendGraphQLRequest,
         unstageMediaFile(upperTeethFileId),
         unstageMediaFile(lowerTeethFileId),
       ]);
+    }
+    const uploadError = error.response?.data;
+    if (uploadError?.error === 'FILE_TOO_LARGE' && uploadError.message) {
+      throw new Error(uploadError.message, { cause: error });
     }
     throw error;
   }

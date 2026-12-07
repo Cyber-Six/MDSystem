@@ -1,3 +1,6 @@
+import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
+import { formatMediaUploadLimit, useMediaUploadLimit } from '../../hooks/useMediaUploadLimit';
+import { axiosRequest } from '../../core';
 /**
  * My Documents Screen
  *
@@ -238,6 +241,8 @@ interface MyDocumentsScreenProps {
 }
 
 export const MyDocumentsScreen: React.FC<MyDocumentsScreenProps> = () => {
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
+  const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const { isDark } = useTheme();
 
   const [documents, setDocuments] = useState<PatientDocument[]>([]);
@@ -318,6 +323,11 @@ export const MyDocumentsScreen: React.FC<MyDocumentsScreenProps> = () => {
     }
 
     const asset = pickerResult.assets[0];
+    const sizeError = getFileSizeError(asset, fileSizeMB);
+    if (sizeError) {
+      setError(sizeError);
+      return;
+    }
     setUploadingId(documentId);
     setError(null);
 
@@ -351,7 +361,7 @@ export const MyDocumentsScreen: React.FC<MyDocumentsScreenProps> = () => {
         },
       }));
     } catch (err: any) {
-      setError(err.message || 'Failed to stage selected file.');
+      setError(err.response?.data?.message || err.message || 'Failed to stage selected file.');
     } finally {
       setUploadingId(null);
     }
@@ -705,7 +715,7 @@ export const MyDocumentsScreen: React.FC<MyDocumentsScreenProps> = () => {
                               ) : (
                                 <>
                                   <Ionicons name="cloud-upload" size={20} color={isDark ? colors.primary[300] : colors.primary[700]} />
-                                  <Text style={[styles.uploadSelectText, { color: isDark ? colors.primary[300] : colors.primary[700] }]}>Select PDF or image</Text>
+                                  <Text style={[styles.uploadSelectText, { color: isDark ? colors.primary[300] : colors.primary[700] }]}>Select PDF or image{uploadLimit}</Text>
                                 </>
                               )}
                             </TouchableOpacity>

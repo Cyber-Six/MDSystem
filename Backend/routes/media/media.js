@@ -1,5 +1,4 @@
 const express = require('express');
-const { fileSizeMB } = require('../../../packages/core/src/config/upload-limits.json');
 const path = require('path');
 const dotenv = require("dotenv");
 const logger = require('../../utils/logger.js');
@@ -20,6 +19,7 @@ const {
 
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
+const { fileSizeMB, maxFileSize } = require('../../config/media-upload-limit.js');
 const mediaRouter = express.Router();
 
 // --------------------
@@ -28,7 +28,7 @@ const mediaRouter = express.Router();
 const parseUpload = upload.single('file');
 function parseStagedFile(req, res, next) {
   return parseUpload(req, res, (error) => {
-    if (error?.code === 'LIMIT_FILE_SIZE' || req.file?.size > fileSizeMB * 1024 * 1024) {
+    if (error?.code === 'LIMIT_FILE_SIZE' || req.file?.size > maxFileSize) {
       return res.status(413).json({
         error: 'FILE_TOO_LARGE',
         message: `Choose a file of ${fileSizeMB} MB or smaller.`,
@@ -179,6 +179,11 @@ mediaRouter.get('/record/:category/:fileId', jwtProtect("all"), async (req, res)
     logger.error('Error retrieving media file', { error: err.message, category, fileId });
     res.status(500).json({ error: 'MEDIA_RETRIEVAL_FAILED' });
   }
+});
+
+mediaRouter.get('/upload-limit', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ fileSizeMB });
 });
 
 module.exports = mediaRouter;

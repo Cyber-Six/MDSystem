@@ -72,7 +72,8 @@ async function signIn(page, baseUrl, email, {
     const invalidOtp = otp === '123456' ? '654321' : '123456';
     await enterOtp(page, invalidOtp);
     await page.getByRole('button', { name: 'Verify code' }).click();
-    await expect(page.getByText(/Invalid OTP code/)).toBeVisible();
+    await expect(page.getByRole('alert').getByText('Invalid verification code. Please try again.', { exact: true }))
+      .toBeVisible();
   }
 
   await enterOtp(page, otp);
