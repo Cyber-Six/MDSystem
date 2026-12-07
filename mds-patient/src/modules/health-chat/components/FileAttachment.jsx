@@ -1,3 +1,5 @@
+import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
+import { axiosRequest } from '../../../packages-core-adapter';
 import React, { useRef, useState } from 'react';
 import { Paperclip, X, File, Image, Film, Loader2 } from 'lucide-react';
 import { unstageFile, getFileUrl } from '../health-chat-service';
@@ -7,6 +9,8 @@ import { ACCEPTED_TYPES, stageFileObject } from './file-staging';
  * File attachment button with upload functionality
  */
 export const FileAttachButton = ({ onFileStaged, disabled, onError }) => {
+  const fileSizeMB = useMediaUploadLimit(axiosRequest);
+  const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const inputRef = useRef(null);
   const [isUploading, setIsUploading] = useState(false);
 
@@ -14,7 +18,7 @@ export const FileAttachButton = ({ onFileStaged, disabled, onError }) => {
     const file = e.target.files[0];
     if (!file) return;
     e.target.value = '';
-    await stageFileObject(file, onFileStaged, setIsUploading, onError);
+    await stageFileObject(file, onFileStaged, setIsUploading, onError, fileSizeMB);
   };
 
   return (
@@ -32,7 +36,8 @@ export const FileAttachButton = ({ onFileStaged, disabled, onError }) => {
         onClick={() => inputRef.current?.click()}
         disabled={disabled || isUploading}
         className="p-2 text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-        title="Attach file"
+        title={'Attach file' + uploadLimit}
+        aria-label={'Attach file' + uploadLimit}
       >
         {isUploading ? (
           <Loader2 className="w-5 h-5 animate-spin" />

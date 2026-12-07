@@ -226,6 +226,7 @@ type Query {
   getAppointmentStatusCounts(location: LOCATION_DESIGNATION, schedulerId: ID, date: Date): [StatusCount!]
   listSchedulerWhitelist(schedulerId: ID!, offset: Int, limit: Int): [WhitelistEntry!]
   checkDateOccupancy(schedulerId: ID!, date: Date!): DateOccupancy!
+  countSchedulerBookings(schedulerId: ID!): Int!
 }
 
 # Mutations
@@ -240,6 +241,7 @@ type Mutation {
   createScheduler(input: SlotSchedulerInput!): SlotScheduler
   updateScheduler(schedulerId: ID!, input: SlotSchedulerUpdateInput!): SlotScheduler
   deleteScheduler(schedulerId: ID!): Boolean
+  cancelSchedulerAppointments(schedulerId: ID!): Int!
 
   updateSchedulerRequirement(schedulerId: ID!, input: ScheduleRequirementInput!): ScheduleRequirement
   deleteSchedulerRequirement(schedulerId: ID!, label: String!): Boolean

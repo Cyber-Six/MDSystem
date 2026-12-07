@@ -13,7 +13,7 @@ const missingId = '23456789-abcd-4012-8e34-56789abcdef0';
 let restore, media, fs, redis, types;
 beforeEach(() => {
   jest.resetModules();
-  restore = withEnvironment({ MEDIA_PATH: path.resolve('test-media'), MEDIA_SIZE_MB: undefined });
+  restore = withEnvironment({ MEDIA_PATH: path.resolve('test-media'), MEDIA_FILE: '7' });
   fs = require('fs').promises; redis = require('./redis'); types = require('file-type');
   redis.incrementMediaStagingCount.mockResolvedValue(true);
   media = require('./multer');
@@ -22,7 +22,7 @@ afterEach(() => restore());
 test('configures in-memory uploads and media directories', async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
   expect(media.upload).toBe('upload-middleware');
-  expect(media.MAX_FILE_SIZE).toBe(5 * 1024 * 1024);
+  expect(media.MAX_FILE_SIZE).toBe(7 * 1024 * 1024);
   expect(require('multer')).toHaveBeenCalledWith({ storage: 'memory-storage', limits: { fileSize: media.MAX_FILE_SIZE + 1 } });
   expect(fs.mkdir).toHaveBeenCalledTimes(7);
 });

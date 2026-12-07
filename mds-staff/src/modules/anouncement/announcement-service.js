@@ -1,4 +1,3 @@
-import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 /**
  * Announcement Service
  * Handles REST API calls to the backend announcement endpoints
@@ -146,8 +145,6 @@ export const fetchAllAnnouncementsAdmin = async (location) => {
  * @returns {Promise<string>} The staged fileId (UUID)
  */
 export const uploadPubmat = async (file) => {
-  const sizeError = getFileSizeError(file);
-  if (sizeError) throw new Error(sizeError);
   const formData = new FormData();
   formData.append('file', file);
 

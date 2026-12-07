@@ -11,7 +11,7 @@ import { LoginScreen } from '../screens/auth/LoginScreen';
 const mockReceivePendingNotifications = jest.fn();
 
 jest.mock('../core', () => ({
-  axiosRequest: { post: jest.fn() },
+  axiosRequest: { get: jest.fn(async () => ({ data: { fileSizeMB: 7 } })), post: jest.fn() },
   TokenStorage: {
     getAccessToken: jest.fn(),
     getRefreshToken: jest.fn(),

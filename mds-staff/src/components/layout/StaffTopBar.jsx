@@ -48,12 +48,12 @@ const StaffTopBar = ({ onMenuClick }) => {
   const navigate = useNavigate();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [activeNotifTab, setActiveNotifTab] = useState('inventory');
+  const [activeNotifTab, setActiveNotifTab] = useState('requests');
 
-  const { notifications, unreadCount, markAsRead, markAllAsRead, inventoryAlerts, markInventoryAlertsAsSeen } = useStaffNotifications();
+  const { notifications, unreadCount, markAsRead, markAllAsRead, inventoryAlerts, unseenInventoryCount, markInventoryAlertsAsSeen } = useStaffNotifications();
   const { settings, updateSettings } = useSettings();
   const { profile } = useStaffProfile();
-  const { isAdmin, hasPermission } = usePermissions();
+  const { isAdmin, hasPermission, isLoading: permissionsLoading, searchPatientPermissionFlags } = usePermissions();
   const { clearTabs } = usePatientTabs();
   const { themeMode } = settings;
   const displayUnreadCount = settings.showBadges ? unreadCount : 0;
@@ -63,9 +63,19 @@ const StaffTopBar = ({ onMenuClick }) => {
     .trim() || profile?.fullName || profile?.name || 'Staff Member';
 
   const handleNotifClick = (notif) => {
+    const moduleId = { record: 'pendingRequests', appointment: 'appointments', medicine: 'inventory', chat: 'healthChat' }[notif.type];
+    if (moduleId && (permissionsLoading || !hasPermission(moduleId))) return;
+    if (notif.type === 'document' && (permissionsLoading || !searchPatientPermissionFlags?.document_allow_view)) return;
+
     markAsRead(notif.id);
+    if (!notif.route) return;
     setShowNotifications(false);
-    if (notif.route) navigate(notif.route, notif.routeState ? { state: notif.routeState } : {});
+    const patientId = notif.patientId ?? notif.routeState?.patientId;
+    const route = notif.type === 'document' && patientId
+      ? `/patient/${encodeURIComponent(patientId)}?tab=documents`
+      : notif.route;
+    const state = notif.type === 'appointment' ? { section: 'queue' } : notif.routeState;
+    navigate(route, { state });
   };
 
   const notifRef = useRef(null);
@@ -177,7 +187,7 @@ const StaffTopBar = ({ onMenuClick }) => {
             onClick={() => {
               const opening = !showNotifications;
               setShowNotifications(opening);
-              if (opening && activeNotifTab === 'inventory') markInventoryAlertsAsSeen();
+              if (opening && activeNotifTab === 'inventory' && !permissionsLoading && hasPermission('inventory')) markInventoryAlertsAsSeen();
             }}
             className="p-1.5 rounded-md text-secondary-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700 relative"
           >
@@ -193,89 +203,24 @@ const StaffTopBar = ({ onMenuClick }) => {
 
           {/* Notifications Dropdown */}
           {showNotifications && (() => {
-            // Only show modules the staff has permission for
-            const canSeeInventory   = isAdmin || hasPermission('inventory');
-            const canSeeAppointment = isAdmin || hasPermission('appointments');
-            const canSeeInventoryReqs = isAdmin || hasPermission('inventory');
-            const canSeeHealthChat  = isAdmin || hasPermission('healthChat');
-
-            const chatNotifs        = canSeeHealthChat  ? notifications.filter((n) => n.type === 'chat')        : [];
-            const medicineNotifs    = canSeeInventoryReqs ? notifications.filter((n) => n.type === 'medicine')  : [];
-            const generalNotifs     = notifications.filter((n) => n.type === 'general');
-            const appointmentNotifs = canSeeAppointment ? notifications.filter((n) => n.type === 'appointment') : [];
-            const inventoryCount    = canSeeInventory ? inventoryAlerts.length : 0;
-
-            const chatUnread        = chatNotifs.filter((n) => n.unread).length;
-            const medicineUnread    = medicineNotifs.filter((n) => n.unread).length;
-            const generalUnread     = generalNotifs.filter((n) => n.unread).length;
-            const appointmentUnread = appointmentNotifs.filter((n) => n.unread).length;
-
-            // Build only the tabs the staff is permitted to see
-            const allTabs = [
-              canSeeAppointment && {
-                key: 'appointment',
-                label: 'Appointments',
-                count: appointmentUnread,
-                urgent: false,
-                icon: (
-                  <svg className="w-[14px] h-[14px]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                  </svg>
-                ),
-              },
-              canSeeInventoryReqs && {
-                key: 'medicine',
-                label: 'Requests',
-                count: medicineUnread,
-                urgent: false,
-                icon: (
-                  <svg className="w-[14px] h-[14px]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                  </svg>
-                ),
-              },
-              canSeeInventory && {
-                key: 'inventory',
-                label: 'Inventory',
-                count: inventoryCount,
-                urgent: inventoryAlerts.some((a) => a.notificationType === 'expired' || a.notificationType === 'low-stock'),
-                icon: (
-                  <svg className="w-[14px] h-[14px]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-                  </svg>
-                ),
-              },
-              canSeeHealthChat && {
-                key: 'chat',
-                label: 'Health Chat',
-                count: chatUnread,
-                urgent: false,
-                icon: (
-                  <svg className="w-[14px] h-[14px]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                  </svg>
-                ),
-              },
-              {
-                key: 'general',
-                label: 'General',
-                count: generalUnread,
-                urgent: false,
-                icon: (
-                  <svg className="w-[14px] h-[14px]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
-                  </svg>
-                ),
-              },
-            ].filter(Boolean);
-
-            // Ensure the active tab is one the staff can see; fall back gracefully
-            const visibleKeys = allTabs.map((t) => t.key);
-            const resolvedTab = visibleKeys.includes(activeNotifTab) ? activeNotifTab : (visibleKeys[0] ?? 'general');
-            if (resolvedTab !== activeNotifTab) setActiveNotifTab(resolvedTab);
-
-            const activeTabMeta = allTabs.find((tab) => tab.key === resolvedTab) || null;
-            const activeTabUnread = activeTabMeta?.count || 0;
+            const canSee = (moduleId) => !permissionsLoading && hasPermission(moduleId);
+            const canSeeRecords = canSee('pendingRequests');
+            const canSeeDocuments = !permissionsLoading && searchPatientPermissionFlags?.document_allow_view;
+            const canSeeInventory = canSee('inventory');
+            const tabs = [
+              { key: 'requests', label: 'Requests', visible: canSeeRecords || canSeeDocuments,
+                matches: (n) => (canSeeRecords && n.type === 'record') || (canSeeDocuments && n.type === 'document') },
+              { key: 'appointment', label: 'Appointments', visible: canSee('appointments'), matches: (n) => n.type === 'appointment' },
+              { key: 'inventory', label: 'Inventory', visible: canSeeInventory, matches: (n) => n.type === 'medicine' },
+              { key: 'chat', label: 'Chats', visible: canSee('healthChat'), matches: (n) => n.type === 'chat' },
+              { key: 'general', label: 'Others', visible: true, matches: (n) => n.type === 'general' },
+            ].filter((tab) => tab.visible).map((tab) => {
+              const items = notifications.filter(tab.matches);
+              const count = items.filter((n) => n.unread).length + (tab.key === 'inventory' ? unseenInventoryCount : 0);
+              return { ...tab, items, count };
+            });
+            const activeTab = tabs.find((tab) => tab.key === activeNotifTab) ?? tabs[0];
+            const resolvedTab = activeTab.key;
 
             return (
               <div className="absolute right-0 mt-2 w-[400px] max-w-[calc(100vw-1rem)] bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 shadow-lg z-50 flex flex-col overflow-hidden">
@@ -285,7 +230,10 @@ const StaffTopBar = ({ onMenuClick }) => {
                   {unreadCount > 0 && (
                     <button
                       type="button"
-                      onClick={markAllAsRead}
+                      onClick={() => {
+                        markAllAsRead();
+                        if (canSeeInventory) markInventoryAlertsAsSeen();
+                      }}
                       className="rounded px-1 text-[11px] font-medium text-primary-900 dark:text-primary-400 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500"
                     >
                       Mark all read
@@ -310,7 +258,7 @@ const StaffTopBar = ({ onMenuClick }) => {
 
                 {/* Tabs — text labels with unread counts; scroll sideways if they don't fit */}
                 <div role="tablist" aria-label="Notification categories" className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-neutral-200 bg-white px-1.5 dark:border-neutral-700 dark:bg-neutral-800 [scrollbar-width:none]">
-                  {allTabs.map((tab) => {
+                  {tabs.map((tab) => {
                     const isActiveTab = resolvedTab === tab.key;
                     return (
                       <button
@@ -328,7 +276,6 @@ const StaffTopBar = ({ onMenuClick }) => {
                             : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 after:bg-transparent'
                         }`}
                       >
-                        <span aria-hidden="true" className="inline-flex [&>svg]:h-3.5 [&>svg]:w-3.5">{tab.icon}</span>
                         {tab.label}
                         {tab.count > 0 && (
                           <span className="inline-flex min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 py-0.5 text-[10px] font-semibold leading-none text-white">
@@ -343,22 +290,8 @@ const StaffTopBar = ({ onMenuClick }) => {
                 {/* Tab Content */}
                 <div className="min-h-[156px] max-h-[320px] overflow-y-auto flex-1 bg-white dark:bg-neutral-800">
 
-                  {/* ── No permissions state ── */}
-                  {allTabs.length === 1 && resolvedTab === 'general' && generalNotifs.length === 0 && (
-                    <div className="flex flex-col items-center justify-center py-10 text-center px-6">
-                      <div className="p-3 mb-3 rounded-full bg-neutral-100 dark:bg-neutral-700">
-                        <svg className="w-6 h-6 text-neutral-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-                        </svg>
-                      </div>
-                      <p className="text-xs font-medium text-neutral-700 dark:text-neutral-300">No module access</p>
-                      <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">Contact your administrator to be assigned module permissions.</p>
-                    </div>
-                  )}
-
-                  {/* ── Inventory Tab ── */}
                   {resolvedTab === 'inventory' && (
-                    inventoryAlerts.length === 0 ? (
+                    inventoryAlerts.length === 0 ? (activeTab.items.length ? null : (
                       <div className="flex flex-col items-center justify-center py-6 text-center px-4">
                         <div className="p-1.5 rounded-full bg-emerald-100 dark:bg-emerald-900/30 mb-1.5">
                           <svg className="w-5 h-5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -368,7 +301,7 @@ const StaffTopBar = ({ onMenuClick }) => {
                         <p className="text-xs font-medium text-neutral-700 dark:text-neutral-300">All clear</p>
                         <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">No inventory alerts at this time.</p>
                       </div>
-                    ) : (
+                    )) : (
                       <div className="divide-y-[0.5px] divide-neutral-200 dark:divide-neutral-700">
                         {inventoryAlerts.map((alert) => {
                           const isLowStock = alert.notificationType === 'low-stock';
@@ -391,7 +324,12 @@ const StaffTopBar = ({ onMenuClick }) => {
                             <button
                               key={alert.id}
                               type="button"
-                              onClick={() => { setShowNotifications(false); navigate('/inventory'); }}
+                              onClick={() => {
+                                if (permissionsLoading || !hasPermission('inventory')) return;
+                                markInventoryAlertsAsSeen();
+                                setShowNotifications(false);
+                                navigate('/inventory', { state: { section: 'items' } });
+                              }}
                               className="w-full text-left px-4 py-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
                             >
                               <div className="flex items-start gap-2.5">
@@ -418,157 +356,32 @@ const StaffTopBar = ({ onMenuClick }) => {
                     )
                   )}
 
-                  {/* ── Appointments Tab ── */}
-                  {resolvedTab === 'appointment' && (
-                    appointmentNotifs.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-6 text-center px-4">
-                        <div className="p-1.5 rounded-full bg-neutral-100 dark:bg-neutral-700 mb-1.5">
-                          <svg className="w-5 h-5 text-neutral-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                          </svg>
-                        </div>
-                        <p className="text-xs font-medium text-neutral-700 dark:text-neutral-300">No new appointments</p>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">New patient bookings will appear here.</p>
-                      </div>
-                    ) : (
-                      <div className="divide-y-[0.5px] divide-neutral-100 dark:divide-neutral-700">
-                        {appointmentNotifs.map((notif) => (
-                          <button key={notif.id} type="button" onClick={() => handleNotifClick(notif)}
-                            className="w-full text-left px-4 py-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
-                          >
-                            <div className="flex items-start gap-2.5">
-                              <span className={`mt-1.5 w-[7px] h-[7px] rounded-full shrink-0 ${notif.unread ? 'bg-blue-500' : 'bg-neutral-400'}`} />
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-start justify-between gap-2 mb-0.5">
-                                  <p className="text-[13px] font-medium text-neutral-900 dark:text-white truncate leading-tight m-0">{notif.title}</p>
-                                  <span className="text-[10px] text-neutral-400 dark:text-neutral-500 shrink-0">{formatRelativeTime(notif.time)}</span>
-                                </div>
-                                <p className="text-[11.5px] text-neutral-500 dark:text-neutral-400 truncate leading-snug m-0">{notif.message}</p>
-                              </div>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    )
+                  {activeTab.items.length > 0 ? (
+                    <div className="divide-y divide-neutral-100 dark:divide-neutral-700">
+                      {activeTab.items.map((notif) => (
+                        <button key={notif.id} type="button" onClick={() => handleNotifClick(notif)}
+                          className="w-full px-4 py-2.5 text-left transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-700">
+                          <span className="flex items-start gap-2.5">
+                            <span aria-hidden="true" className={`mt-1.5 h-[7px] w-[7px] shrink-0 rounded-full ${notif.unread ? 'bg-blue-500' : 'bg-neutral-400'}`} />
+                            <span className="min-w-0 flex-1">
+                              <span className="mb-0.5 flex items-start justify-between gap-2">
+                                <span className="text-[13px] font-medium leading-tight text-neutral-900 dark:text-white">{notif.title}</span>
+                                <span className="shrink-0 text-[10px] text-neutral-500 dark:text-neutral-400">{formatRelativeTime(notif.time)}</span>
+                              </span>
+                              <span className="block whitespace-pre-wrap break-words text-[11.5px] leading-snug text-neutral-600 dark:text-neutral-400">{notif.message}</span>
+                            </span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : resolvedTab !== 'inventory' && (
+                    <p className="px-4 py-8 text-center text-xs text-neutral-500 dark:text-neutral-400">No notifications in this category.</p>
                   )}
-
-                  {/* ── Medicine Requests Tab ── */}
-                  {resolvedTab === 'medicine' && (
-                    medicineNotifs.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-6 text-center px-4">
-                        <div className="p-1.5 rounded-full bg-neutral-100 dark:bg-neutral-700 mb-1.5">
-                          <svg className="w-5 h-5 text-neutral-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                          </svg>
-                        </div>
-                        <p className="text-xs font-medium text-neutral-700 dark:text-neutral-300">No requests</p>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">No new medicine requests.</p>
-                      </div>
-                    ) : (
-                      <div className="divide-y-[0.5px] divide-neutral-100 dark:divide-neutral-700">
-                        {medicineNotifs.map((notif) => (
-                          <button key={notif.id} type="button" onClick={() => handleNotifClick(notif)}
-                            className="w-full text-left px-4 py-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
-                          >
-                            <div className="flex items-start gap-2.5">
-                              <span className={`mt-1.5 w-[7px] h-[7px] rounded-full shrink-0 ${notif.unread ? 'bg-[#BA7517]' : 'bg-neutral-400'}`} />
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-start justify-between gap-2 mb-0.5">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <p className="text-[13px] font-medium text-neutral-900 dark:text-white truncate leading-tight m-0">{notif.title}</p>
-                                    <span className="text-[10px] font-medium px-2 py-[1px] rounded-[20px] bg-amber-50 dark:bg-amber-950/30 text-[#BA7517] dark:text-amber-300 border border-amber-200 dark:border-amber-700/50 shrink-0">Request</span>
-                                  </div>
-                                  <span className="text-[10px] text-neutral-400 dark:text-neutral-500 shrink-0">{formatRelativeTime(notif.time)}</span>
-                                </div>
-                                <p className="text-[11.5px] text-neutral-500 dark:text-neutral-400 truncate leading-snug m-0">
-                                  {notif.message}
-                                </p>
-                              </div>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    )
-                  )}
-
-                  {/* ── Health Chat Tab ── */}
-                  {resolvedTab === 'chat' && (
-                    chatNotifs.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-6 text-center px-4">
-                        <div className="p-1.5 rounded-full bg-neutral-100 dark:bg-neutral-700 mb-1.5">
-                          <svg className="w-5 h-5 text-neutral-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                          </svg>
-                        </div>
-                        <p className="text-xs font-medium text-neutral-700 dark:text-neutral-300">No messages</p>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">No new health chat notifications.</p>
-                      </div>
-                    ) : (
-                      <div className="divide-y-[0.5px] divide-neutral-100 dark:divide-neutral-700">
-                        {chatNotifs.map((notif) => (
-                          <button key={notif.id} type="button" onClick={() => handleNotifClick(notif)}
-                            className="w-full text-left px-4 py-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
-                          >
-                            <div className="flex items-start gap-2.5">
-                              <span className={`mt-1.5 w-[7px] h-[7px] rounded-full shrink-0 ${notif.unread ? 'bg-blue-500' : 'bg-neutral-400'}`} />
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-start justify-between gap-2 mb-0.5">
-                                  <p className="text-[13px] font-medium text-neutral-900 dark:text-white truncate leading-tight m-0">{notif.title}</p>
-                                  <span className="text-[10px] text-neutral-400 dark:text-neutral-500 shrink-0">{formatRelativeTime(notif.time)}</span>
-                                </div>
-                                <p className="text-[11.5px] text-neutral-500 dark:text-neutral-400 truncate leading-snug m-0">{notif.message}</p>
-                              </div>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    )
-                  )}
-
-                  {/* ── General Tab ── */}
-                  {resolvedTab === 'general' && (
-                    generalNotifs.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-6 text-center px-4">
-                        <div className="p-1.5 rounded-full bg-neutral-100 dark:bg-neutral-700 mb-1.5">
-                          <svg className="w-5 h-5 text-neutral-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
-                          </svg>
-                        </div>
-                        <p className="text-xs font-medium text-neutral-700 dark:text-neutral-300">No announcements</p>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">No general notifications yet.</p>
-                      </div>
-                    ) : (
-                      <div className="divide-y-[0.5px] divide-neutral-100 dark:divide-neutral-700">
-                        {generalNotifs.map((notif) => (
-                          <button key={notif.id} type="button" onClick={() => markAsRead(notif.id)}
-                            className="w-full text-left px-4 py-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
-                          >
-                            <div className="flex items-start gap-2.5">
-                              <span className={`mt-1.5 w-[7px] h-[7px] rounded-full shrink-0 ${notif.unread ? 'bg-blue-500' : 'bg-neutral-400'}`} />
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-start justify-between gap-2 mb-0.5">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <p className="text-[13px] font-medium text-neutral-900 dark:text-white truncate leading-tight m-0">{notif.title}</p>
-                                    {notif.from && (
-                                      <span className="text-[10px] font-medium px-2 py-[1px] rounded-[20px] bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-600 shrink-0">Staff</span>
-                                    )}
-                                  </div>
-                                  <span className="text-[10px] text-neutral-400 dark:text-neutral-500 shrink-0">{formatRelativeTime(notif.time)}</span>
-                                </div>
-                                <p className="text-[11.5px] text-neutral-500 dark:text-neutral-400 truncate leading-snug m-0">{notif.message}</p>
-                              </div>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    )
-                  )}
-
                 </div>
 
                 {/* Footer */}
                 <div className="px-4 py-2.5 border-t-[0.5px] border-neutral-200 dark:border-neutral-700 shrink-0 bg-white dark:bg-neutral-800 flex items-center justify-end gap-3">
-                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400">{activeTabUnread} unread</span>
+                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400">{activeTab.count} unread</span>
                 </div>
               </div>
             );

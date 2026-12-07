@@ -90,6 +90,7 @@ type HealthChatList {
 # NEW: Patient conversation grouping (1 row per patient)
 type PatientConversation {
   patientId: Int!
+  canOpenChat: Boolean!
   patient: ChatParticipant!
   latestTicket: HealthChat!
   lastMessage: HealthChatPrompt

@@ -33,10 +33,15 @@ const PatientList = () => {
   const visibleTickets = useMemo(() => {
     const filterStatuses = { active: ['Ongoing'], pending: ['Open'], archive: ['Closed', 'Expired'] };
     const allowedStatuses = new Set((selectedFilters || []).flatMap(f => filterStatuses[f] || []));
+    const statusPriority = { Ongoing: 0, Open: 1, Expired: 2, Closed: 3 };
     return tickets.filter(ticket => {
       const effectiveStatus = ticket.status === 'Ongoing' && ticket.expiresAt && new Date(ticket.expiresAt).getTime() < now
         ? 'Expired' : ticket.status;
       return allowedStatuses.has(effectiveStatus);
+    }).sort((a, b) => {
+      const getStatus = (ticket) => ticket.status === 'Ongoing' && ticket.expiresAt && new Date(ticket.expiresAt).getTime() < now
+        ? 'Expired' : ticket.status;
+      return (statusPriority[getStatus(a)] ?? 4) - (statusPriority[getStatus(b)] ?? 4);
     });
   }, [tickets, selectedFilters, now]);
 

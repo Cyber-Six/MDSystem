@@ -43,7 +43,7 @@ jobs:
         run: npm run test:coverage
 
       - name: Build patient and staff portals
-        run: npm run build
+        run: npm run build:assets
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
@@ -83,7 +83,7 @@ jobs:
         run: npm ci --prefix mds-mobile
 
       - name: Build patient and staff portals
-        run: npm run build
+        run: npm run build:assets
 
       - name: Validate Compose configuration
         env:
@@ -149,4 +149,4 @@ jobs:
       target: jrheypena
       branch: ${{ github.ref_name }}
       revision: ${{ github.sha }}
-      operation: deploy
+      operation: Deploy Server

@@ -146,12 +146,12 @@ function isWithinFutureTimeframe(date, nDays) {
   return targetDate >= today && targetDate <= latestAllowed;
 }
 
-async function validateSatisfiedAllRequirements(scheduleId, requirements, res) {
+async function validateSatisfiedAllRequirements(scheduleId, requirements, res, client = db) {
   // Fetch required IDs from DB
-  const result = await db.query(
+  const result = await client.query(
     `SELECT sr.id
      FROM "scheduleRequirement" sr
-     WHERE sr."slotId" = $1 AND sr."isActive" = true;`,
+     WHERE sr."slotId" = $1 AND sr."isActive" = true AND sr."isDigital" = true;`,
     [scheduleId]
   );
 
@@ -261,7 +261,7 @@ async function getBranchFromShedulerId(schedulerId) {
   const query = `
     SELECT location
     FROM "slotScheduler"
-    WHERE id = $1;
+    WHERE id = $1 AND "deletedAt" IS NULL;
   `;
 
   const result = await db.query(query, [schedulerId]);

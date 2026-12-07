@@ -17,7 +17,6 @@
       },
     jwt: { // JWT configuration
       secret: process.env.JWT_SECRET,
-      expiresIn: process.env.JWT_EXPIRES_IN || '1h', // Default to 1 hour
       issuer: process.env.JWT_ISSUER || 'mdssyme-auth',
       },
     redis : { // redis configuration

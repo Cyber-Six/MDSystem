@@ -23,7 +23,7 @@ let media;
 
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'mds-healthchat-media-'));
-  restoreEnvironment = withEnvironment({ MEDIA_PATH: root, MEDIA_SIZE_MB: undefined });
+  restoreEnvironment = withEnvironment({ MEDIA_PATH: root, MEDIA_FILE: '5' });
   jest.resetModules();
   jest.doMock('./redis', () => redis);
   jest.doMock('../utils/logger', () => require('../test-support/fixtures.cjs').loggerMock());

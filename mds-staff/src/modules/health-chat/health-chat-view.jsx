@@ -19,7 +19,8 @@ const LIST_WIDTH_STORAGE_KEY = 'mds-staff-health-chat-list-width';
 const HealthChatContent = () => {
   const { isConnected, emitTyping } = useHealthChatSocket();
   const { socketError, refreshMessages, selectChat, conversations, selectedPatientId } = useHealthChat();
-  const { state } = useLocation();
+  const { state, key: navigationKey } = useLocation();
+  const openedNotificationRef = useRef(null);
   const layoutRef = useRef(null);
   const [isResizing, setIsResizing] = useState(false);
   const [listWidth, setListWidth] = useState(DEFAULT_LIST_WIDTH);
@@ -104,12 +105,18 @@ const HealthChatContent = () => {
   // If we arrived here via a notification click that included a chatId,
   // auto-select that conversation once the list has loaded.
   useEffect(() => {
-    const chatId = state?.chatId;
-    if (!chatId || conversations.length === 0) return;
-    selectChat(chatId);
-    // Only fire once per navigation (state won't change while on this route)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state?.chatId, conversations.length > 0]);
+    if (openedNotificationRef.current === navigationKey || (!state?.chatId && !state?.patientId)) return;
+    const conversation = conversations.find((item) =>
+      (state.patientId && String(item.patientId) === String(state.patientId))
+      || (state.chatId && (
+        String(item.latestTicket?.id) === String(state.chatId)
+        || item.tickets?.some((ticket) => String(ticket.id) === String(state.chatId))
+      ))
+    );
+    if (!conversation) return;
+    openedNotificationRef.current = navigationKey;
+    if (conversation.canOpenChat !== false) selectChat(conversation.patientId);
+  }, [state, navigationKey, conversations, selectChat]);
 
   const connStatus = socketError
     ? { dot: '#F59E0B', label: 'Manual refresh' }
@@ -222,7 +229,7 @@ const HealthChatContent = () => {
 
         {/* Right panel */}
         <div className="health-chat-conversation" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: `${MIN_CHAT_WIDTH}px` }}>
-          <ChatPanel emitTyping={emitTyping} />
+          <ChatPanel emitTyping={emitTyping} connectionStatus={connStatus.label} />
         </div>
 
       </div>
