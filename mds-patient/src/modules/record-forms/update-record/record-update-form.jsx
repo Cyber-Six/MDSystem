@@ -1,7 +1,8 @@
+import { getApplianceArchErrors, getSmokingErrors, smokingFields } from '../record-detail-validation';
 import { recordValidationTarget, revealRecordValidationError } from '../record-validation-focus';
 import { overlapsUpdateScope, updateScopes } from './record-update-scopes';
 import { usePatientRefresh } from '../../../components/layout/patient-refresh';
-import { getProcedureDateInput, getProcedureDatePayload } from '../dental-procedure-date';
+import { getProcedureDateInput, getProcedureDatePayload, PROCEDURE_DATE_ERROR } from '../dental-procedure-date';
 import { restoreUpdateVisionDraft, updateVisionGradesValid } from './update-vision';
 import { fetchAllMedicalCatalogs } from './medical-history-service';
 import { fetchAllDentalCatalogs } from './dental-history-service';
@@ -386,18 +387,6 @@ const RecordUpdateForm = ({
         }
       }
     }
-    // If user said yes to surgeries, check at least one procedure is checked with an operation date
-    if (formData.hasSurgeries === 'yes') {
-      const conditions = formData.operationConditions || {};
-      const dates = formData.operationDates || {};
-      const checkedIds = Object.entries(conditions).filter(([, v]) => v).map(([k]) => k);
-      if (checkedIds.length > 0) {
-        const missingDate = checkedIds.some(id => !dates[id]);
-        if (missingDate) {
-        errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in the Operation Date for all selected surgeries.' });
-        }
-      }
-    }
     return errors;
   };
 
@@ -436,6 +425,7 @@ const RecordUpdateForm = ({
         errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in all Lifestyle Habits (Smoker, Alcohol Drinker) before proceeding.' });
       }
       errors.push(...getRequiredMedicalDetailsErrors());
+      errors.push(...getSmokingErrors(formData).map(issue => ({ ...issue, section: 'Medical History' })));
       // If user said yes to medications, check at least one medication is selected
       if (formData.hasMedications === 'yes') {
         const selected = formData.selectedMedications || {};
@@ -459,11 +449,16 @@ const RecordUpdateForm = ({
       if (formData.hasOralAppliances == null) {
         errors.push({ section: 'Dental History', sectionIndex: stepIndexForDental, message: 'Please indicate whether you wear an intra-oral appliance.' });
       }
+      if (formData.hasOralAppliances) {
+        const applianceCatalog = Object.values(formData.catalogRegistry?.oralAppliances || {});
+        errors.push(...getApplianceArchErrors(formData.oralAppliances || [], applianceCatalog)
+          .map(issue => ({ ...issue, section: 'Dental History' })));
+      }
       // Validate dental procedure dates if any were selected
       const procedures = formData.dentalProcedures || [];
       for (const proc of procedures) {
         if (!getProcedureDatePayload(proc.dateInput || getProcedureDateInput(proc))) {
-          errors.push({ section: 'Dental History', sectionIndex: stepIndexForDental, message: 'Enter the month and year for each selected dental procedure.' });
+          errors.push({ section: 'Dental History', sectionIndex: stepIndexForDental, field: 'dentalProcedureDate', message: PROCEDURE_DATE_ERROR });
           break;
         }
       }
@@ -539,7 +534,8 @@ const RecordUpdateForm = ({
     setReviewConfirmationError(false);
     setRecordDraft((previous) => {
       const domainItems = previous.catalogRegistry?.[domain] || {};
-      if (domainItems[String(item.id)]?.name === (item.name || item.allergen || item.allergy)) return previous;
+      const existing = domainItems[String(item.id)];
+      if (existing?.name === (item.name || item.allergen || item.allergy) && existing?.archable === item.archable) return previous;
       return {
         ...previous,
         catalogRegistry: {
@@ -728,9 +724,12 @@ const RecordUpdateForm = ({
       case 'Personal Info':
         return <PersonalInfoStep formData={formData} onChange={updateRecordDraft} />;
       case 'Medical History':
-        return <MedicalHistoryStep formData={formData} onChange={updateRecordDraft} onCatalogItemSelected={registerCatalogItem} />;
+        return <MedicalHistoryStep formData={formData} onChange={updateRecordDraft} onCatalogItemSelected={registerCatalogItem}
+          showSmokingErrors={validationErrors.some(error => smokingFields.some(rule => rule.field === error.field))} />;
       case 'Dental History':
-        return <DentalHistoryStep formData={formData} onChange={updateRecordDraft} onCatalogItemSelected={registerCatalogItem} />;
+        return <DentalHistoryStep formData={formData} onChange={updateRecordDraft} onCatalogItemSelected={registerCatalogItem}
+          showApplianceArchErrors={validationErrors.some(error => error.field === 'applianceArch')}
+          showProcedureDateErrors={validationErrors.some(error => error.field === 'dentalProcedureDate')} />;
       case 'Review & Submit':
         return (
           <ReviewStep 

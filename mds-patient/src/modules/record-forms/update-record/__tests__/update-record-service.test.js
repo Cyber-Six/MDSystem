@@ -1,5 +1,5 @@
 import { axiosRequest } from '../../../../packages-core-adapter';
-import { createImmunizationProfile, createMedicationProfile, createOralApplianceProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
+import { createDentalProcedureProfile, createImmunizationProfile, createLifestyle, createMedicationProfile, createOperationProfile, createOralApplianceProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
 import { changeUpdateVisionField, getUpdateVisionFields, updateVisionGradesValid } from '../update-vision';
 
 test.each(['StudentProfile', 'EmployeeProfile'])('preserves both sets of visual acuity grades for %s', async (__typename) => {
@@ -177,7 +177,45 @@ it('does not log approved patient records or contact details', async () => {
   }
 });
 
-jest.mock('../../../../packages-core-adapter', () => ({ axiosRequest: Object.assign(jest.fn(), { post: jest.fn() }) }));
+jest.mock('../../../../packages-core-adapter', () => ({
+  axiosRequest: Object.assign(jest.fn(), { post: jest.fn(), delete: jest.fn() }),
+}));
+
+it('preserves zero smoking years through Record Update prefill and submission', async () => {
+  const form = await mapRevisionDataToFormData({
+    lifestyle: { smoker: true, numberOfCigarettesPerDay: null, yearsSmoked: 0 },
+  });
+  const request = jest.fn().mockResolvedValue({});
+  await createLifestyle(form, request);
+  expect(request.mock.lastCall[1].input).toMatchObject({ numberOfCigarettesPerDay: null, yearsSmoked: 0 });
+});
+
+it('submits cleared and existing procedure dates without discarding selections', async () => {
+  const form = await mapRevisionDataToFormData({
+    operationProfile: { operations: [{ procedureId: '1', operationDate: '2025-01-02' }, { procedureId: '2', operationDate: null }] },
+    dentalProcedureProfile: { procedures: [
+      { procedureTypeId: '3', procedureDate: '2025-02-08' },
+      { procedureTypeId: '4', procedureMonth: '2025-03' },
+      { procedureTypeId: '5', procedureDate: '2025-04-02' },
+      { procedureTypeId: '6', procedureDate: null, procedureMonth: null },
+    ] },
+  });
+  form.operationDates[1] = '';
+  form.dentalProcedures[0].dateInput = { month: '', day: '' };
+  const request = jest.fn().mockResolvedValue({});
+  await createOperationProfile(form, request);
+  await createDentalProcedureProfile(form, request);
+  expect(request.mock.calls[0][1].input.operations).toEqual([
+    { procedureId: 1, operationDate: null },
+    { procedureId: 2, operationDate: null },
+  ]);
+  expect(request.mock.calls[1][1].input.procedures).toEqual([
+    { procedureTypeId: '3', procedureDate: null, procedureMonth: null },
+    { procedureTypeId: '4', procedureDate: null, procedureMonth: '2025-03' },
+    { procedureTypeId: '5', procedureDate: '2025-04-02', procedureMonth: null },
+    { procedureTypeId: '6', procedureDate: null, procedureMonth: null },
+  ]);
+});
 
 it('loads stored clinical details and stages copies of approved dental photos on submission', async () => {
   const createObjectURL = URL.createObjectURL;
@@ -271,6 +309,22 @@ it('stops before record writes when a saved photo is unavailable', async () => {
   expect(axiosRequest.mock.calls.every(([config]) => config.method === 'GET')).toBe(true);
 });
 
+it('cleans up a staged dental update photo when the other exceeds the configured limit', async () => {
+  const message = 'Choose a file of 7 MB or smaller.';
+  const file = new File(['fixture'], 'synthetic-photo.png', { type: 'image/png' });
+  const request = jest.fn();
+  axiosRequest.delete.mockClear();
+  axiosRequest.post.mockReset()
+    .mockResolvedValueOnce({ data: { fileId: 'staged-upper' } })
+    .mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 413'), {
+      response: { status: 413, data: { error: 'FILE_TOO_LARGE', message } },
+    }));
+
+  await expect(submitDentalUpdate({ upperTeethPhoto: { file }, lowerTeethPhoto: { file } }, request))
+    .rejects.toThrow(message);
+  expect(axiosRequest.delete).toHaveBeenCalledWith('/media/unstage/staged-upper');
+  expect(request).not.toHaveBeenCalled();
+});
 
 test('round-trips multiple appliances and notes through a revision', async () => {
   const appliances = [

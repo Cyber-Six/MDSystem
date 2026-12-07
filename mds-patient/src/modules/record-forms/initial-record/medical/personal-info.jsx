@@ -1,7 +1,7 @@
 import { calculateAgeFromDateOfBirth, getDateOfBirthBounds, getDateOfBirthError, personalInfoLimits, CONTACT_NUMBER_INPUT_LENGTH, limitContactNumberInput } from '@mdsystem/core/validation/personal-info';
 import React from 'react';
 import { Input, Select } from './form-elements';
-import { searchStudentProgram } from '../../../../services/emr-service';
+import ProgramSearch from '../../program-search';
 
 const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError = () => {} }) => {
   const handleChange = (field, value) => {
@@ -22,62 +22,6 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
     const contacts = [...data.emergencyContacts];
     contacts[index] = { ...contacts[index], [field]: value };
     onChange({ ...data, emergencyContacts: contacts });
-  };
-
-  const programOptions = [];
-
-  // Program search state
-  const [programInput, setProgramInput] = React.useState(data.program || '');
-  const [programSuggestions, setProgramSuggestions] = React.useState([]);
-  const [programSearching, setProgramSearching] = React.useState(false);
-  const [programFocused, setProgramFocused] = React.useState(false);
-  const programWrapperRef = React.useRef(null);
-  const programDebounceRef = React.useRef(null);
-
-  // Sync programInput display when data.program changes (e.g. revision prefill)
-  React.useEffect(() => {
-    setProgramInput(data.program || '');
-  }, [data.program]);
-
-  // Close dropdown on outside click
-  React.useEffect(() => {
-    const handler = (e) => {
-      if (programWrapperRef.current && !programWrapperRef.current.contains(e.target)) {
-        setProgramFocused(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  const handleProgramInputChange = (value) => {
-    setProgramInput(value);
-    // Clear the stored selection when user edits the field
-    if (data.programId) {
-      onChange({ ...data, program: '', programId: '' });
-    }
-    onClearFieldError('program');
-    if (programDebounceRef.current) clearTimeout(programDebounceRef.current);
-    if (value.trim().length < 3) { setProgramSuggestions([]); setProgramSearching(false); return; }
-    programDebounceRef.current = setTimeout(async () => {
-      setProgramSearching(true);
-      try {
-        const results = await searchStudentProgram(value.trim());
-        setProgramSuggestions(results);
-      } catch {
-        setProgramSuggestions([]);
-      } finally {
-        setProgramSearching(false);
-      }
-    }, 300);
-  };
-
-  const selectProgram = (item) => {
-    setProgramInput(item.label);
-    setProgramFocused(false);
-    setProgramSuggestions([]);
-    onChange({ ...data, program: item.label, programId: item.id });
-    onClearFieldError('program');
   };
 
   const studentCategoryOptions = [
@@ -254,50 +198,12 @@ const PersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFieldError 
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="md:col-span-2">
-            <label className="form-label">
-              Program <span className="text-red-500">*</span>
-            </label>
-            <div ref={programWrapperRef} className="relative">
-              <input
-                type="text"
-                className={`w-full px-3 py-2 text-sm border rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent placeholder:text-neutral-400 ${fieldErrors.program ? 'border-red-400' : 'border-neutral-300'} ${data.programId ? 'bg-primary-50 border-primary-300' : 'bg-white'}`}
-                placeholder="Type to search for your program..."
-                data-record-field="programId" value={programInput}
-                autoComplete="off"
-                onFocus={() => setProgramFocused(true)}
-                onChange={(e) => handleProgramInputChange(e.target.value)}
-              />
-              {data.programId && (
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-primary-600 font-medium pointer-events-none">✓</span>
-              )}
-              {programFocused && programInput.trim() && (
-                <div className="absolute z-10 mt-1 w-full border border-neutral-200 rounded-lg bg-white shadow-md max-h-60 overflow-y-auto">
-                  {programSearching && (
-                    <div className="px-4 py-2 text-xs text-secondary-400 italic">Searching...</div>
-                  )}
-                  {!programSearching && programInput.trim().length > 0 && programInput.trim().length < 3 && (
-                    <div className="px-3 py-2 text-xs text-secondary-500">Type at least 3 characters to search.</div>
-                  )}
-                  {!programSearching && programInput.trim().length >= 3 && programSuggestions.length === 0 && (
-                    <div className="px-4 py-2 text-xs text-secondary-400 italic">No programs found.</div>
-                  )}
-                  {programSuggestions.slice(0, 5).map(item => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="w-full text-left px-4 py-2 text-sm text-secondary-800 hover:bg-primary-50 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 last:border-0"
-                      onMouseDown={(e) => { e.preventDefault(); selectProgram(item); }}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            {fieldErrors.program && (
-              <p className="mt-1 text-xs text-red-500">{fieldErrors.program}</p>
-            )}
+          <div className="md:col-span-2 min-w-0">
+            <ProgramSearch program={data.program} programId={data.programId} error={fieldErrors.program}
+              onChange={item => {
+                onClearFieldError('program');
+                if (item || data.programId) onChange({ ...data, program: item?.label || '', programId: item?.id || '' });
+              }} />
           </div>
           <Input
             label="Student Number" data-record-field="studentNumber"

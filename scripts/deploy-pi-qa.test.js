@@ -5,7 +5,22 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const { load } = require('js-yaml');
-const { healthUrls, validateOperation, verifiedResetVolumes } = require('./deploy-pi-qa');
+const { healthUrls, qaSqlMigrations, validateOperation, verifiedResetVolumes } = require('./deploy-pi-qa');
+
+test('fresh, disposable E2E, and QA setups include both branches’ migrations', () => {
+  for (const [file, expectedSql] of [
+    ['20261205_emr_hospitalization_admission_optional.psql', /ALTER TABLE "HospitalizationRecord"\s+ALTER COLUMN "admissionDate" DROP NOT NULL/],
+    ['20261207_emr_operation_date_optional.psql', /ALTER TABLE "OperationRecord"\s+ALTER COLUMN "operationDate" DROP NOT NULL/],
+    ['20261207_appointment_scheduler_deletion.psql', /ALTER TABLE "slotScheduler"\s+ADD COLUMN IF NOT EXISTS "deletedAt"/],
+  ]) {
+    assert.equal(qaSqlMigrations.filter(migration => migration === file).length, 1);
+    assert.match(readFileSync(path.join(__dirname, '../schemas/migrations', file), 'utf8'), expectedSql);
+    for (const composeFile of ['../compose.yaml', '../e2e/compose.yaml']) {
+      const compose = load(readFileSync(path.join(__dirname, composeFile), 'utf8'));
+      assert.ok(compose.services['schema-init'].command.join('\n').includes(`/schema/migrations/${file}`), composeFile);
+    }
+  }
+});
 
 function workflow(name) {
   return load(readFileSync(path.join(__dirname, '../.github/workflows', name + '.yml'), 'utf8'));
@@ -108,6 +123,18 @@ test('database reset requires the manual event and exact confirmation on both ta
     assert.throws(() => validateOperation({ ...reset, RESET_CONFIRMATION: '' }));
     assert.throws(() => validateOperation({ ...reset, GITHUB_EVENT_NAME: 'push' }));
     assert.throws(() => validateOperation({ ...reset, GITHUB_REF: 'refs/tags/qa' }));
+  }
+});
+
+test('server restart requires a manual branch dispatch on either target', () => {
+  for (const target of ['jrheypena', 'k1taru']) {
+    const restart = {
+      QA_TARGET: target, QA_OPERATION: 'Restart Server',
+      GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/development',
+    };
+    assert.doesNotThrow(() => validateOperation(restart));
+    assert.throws(() => validateOperation({ ...restart, GITHUB_EVENT_NAME: 'push' }));
+    assert.throws(() => validateOperation({ ...restart, GITHUB_REF: 'refs/tags/qa' }));
   }
 });
 

@@ -1,3 +1,4 @@
+import ApplianceArchOptions from '../appliance-arch-options';
 import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
 import { axiosRequest } from '../../../packages-core-adapter';
 import DentalProcedureDateInput from '../dental-procedure-date-input';
@@ -12,7 +13,7 @@ import { useBanner } from '../../../context/use-banner.js';
 import useCatalogSearch from '../use-catalog-search';
 import { searchOralApplianceCatalog, createOralApplianceCatalog } from '@core/services/emr-service';
 
-const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {} }) => {
+const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {}, showProcedureDateErrors, showApplianceArchErrors }) => {
   const fileSizeMB = useMediaUploadLimit(axiosRequest);
   const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const { clearAllBanners } = useBanner();
@@ -31,7 +32,14 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
     if (!item) { setApplianceError('Unable to add the appliance. Please try again.'); return; }
     setApplianceError('');
     if (!(formData.oralAppliances || []).some(entry => String(entry.tagId) === String(item.id))) {
-      handleInputChange('oralAppliances', [...(formData.oralAppliances || []), { tagId: item.id, status: 'Active', dateIssued: new Date().toISOString().slice(0, 10), arch: 'None' }]);
+      onChange({
+        ...formData,
+        catalogRegistry: {
+          ...formData.catalogRegistry,
+          oralAppliances: { ...formData.catalogRegistry?.oralAppliances, [item.id]: item },
+        },
+        oralAppliances: [...(formData.oralAppliances || []), { tagId: item.id, status: 'Active', dateIssued: new Date().toISOString().slice(0, 10), arch: 'None' }],
+      });
     }
   };
   const hasDentalProcedures = formData.hasDentalProcedures ?? (formData.dentalProcedures?.length > 0 ? true : null);
@@ -187,7 +195,10 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                     const selected = (formData.oralAppliances || []).find(entry => String(entry.tagId) === String(appliance.id));
                     return <div key={appliance.id} className={'dental-option-card' + (selected ? ' is-selected' : '')}>
                       <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!selected} onChange={event => event.target.checked ? selectAppliance(appliance) : handleInputChange('oralAppliances', (formData.oralAppliances || []).filter(entry => String(entry.tagId) !== String(appliance.id)))} /><span className="text-sm">{appliance.name}</span></label>
-                      {selected && <div className="dental-option-details flex flex-wrap gap-x-3">{['Upper', 'Lower', 'Both'].map(loc => <label key={loc} className="flex items-center text-sm"><input type="radio" name={'update-appliance-arch-' + appliance.id} checked={selected.arch === loc} onChange={() => handleInputChange('oralAppliances', formData.oralAppliances.map(entry => String(entry.tagId) === String(appliance.id) ? { ...entry, arch: loc } : entry))} className="form-checkbox" /><span className="ml-1 text-secondary-700 dark:text-neutral-200">{loc}</span></label>)}</div>}
+                      {selected && <ApplianceArchOptions appliance={appliance} arch={selected.arch}
+                        onChange={arch => handleInputChange('oralAppliances', formData.oralAppliances.map(entry =>
+                          String(entry.tagId) === String(appliance.id) ? { ...entry, arch } : entry))}
+                        showError={showApplianceArchErrors} />}
                     </div>;
                   })}
                 </div>}
@@ -240,6 +251,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                         </label>
                         {selected && <DentalProcedureDateInput name={procedure.name}
                           value={selected.dateInput || getProcedureDateInput(selected)}
+                          showError={showProcedureDateErrors}
                           onChange={dateInput => handleInputChange('dentalProcedures', formData.dentalProcedures.map(item =>
                             item === selected ? { ...item, dateInput } : item
                           ))} />}
@@ -273,7 +285,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
               </label>
               {formData.upperTeethPhoto?.preview && (
                 <div className="mb-3">
-                  <img src={formData.upperTeethPhoto.preview} alt="Upper teeth preview" className="max-w-xs rounded-lg border border-neutral-200" />
+                  <img src={formData.upperTeethPhoto.preview} alt="Upper teeth preview" className="h-auto max-w-[min(100%,20rem)] rounded-lg border border-neutral-200" />
                 </div>
               )}
               <label className="cursor-pointer inline-flex items-center rounded-full bg-primary-500 px-4 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600">
@@ -295,7 +307,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                 }} />
               </label>
               {formData.upperTeethPhoto?.name && (
-                <p className="m-0 mt-2 text-xs text-secondary-500 dark:text-neutral-400">{formData.upperTeethPhoto.name}</p>
+                <p className="m-0 mt-2 text-xs text-secondary-500 dark:text-neutral-400 break-words">{formData.upperTeethPhoto.name}</p>
               )}
             </div>
 
@@ -306,7 +318,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
               </label>
               {formData.lowerTeethPhoto?.preview && (
                 <div className="mb-3">
-                  <img src={formData.lowerTeethPhoto.preview} alt="Lower teeth preview" className="max-w-xs rounded-lg border border-neutral-200" />
+                  <img src={formData.lowerTeethPhoto.preview} alt="Lower teeth preview" className="h-auto max-w-[min(100%,20rem)] rounded-lg border border-neutral-200" />
                 </div>
               )}
               <label className="cursor-pointer inline-flex items-center rounded-full bg-primary-500 px-4 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600">
@@ -328,7 +340,7 @@ const DentalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => {
                 }} />
               </label>
               {formData.lowerTeethPhoto?.name && (
-                <p className="m-0 mt-2 text-xs text-secondary-500 dark:text-neutral-400">{formData.lowerTeethPhoto.name}</p>
+                <p className="m-0 mt-2 text-xs text-secondary-500 dark:text-neutral-400 break-words">{formData.lowerTeethPhoto.name}</p>
               )}
             </div>
           </div>

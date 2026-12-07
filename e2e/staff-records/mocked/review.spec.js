@@ -76,6 +76,16 @@ test('staff review displays a hospitalization reason and discharge date without 
   await expect(entry).toHaveText(/^QA Hospitalization\s*\(Discharged February 7, 2024\)$/);
 });
 
+test('staff review retains surgery and dental procedure names without dates', async ({ page }) => {
+  const manifest = fixture();
+  manifest.record.operationProfile.operations[0].operationDate = null;
+  Object.assign(manifest.record.dentalProcedureProfile.procedures[0], { procedureDate: null, procedureMonth: null });
+  await mount(page, manifest);
+  const review = page.getByRole('dialog', { name: 'Record Review' });
+  await expect(review.locator('[data-review-entry="operationProfile:0"]')).toHaveText(/^QA Operation\s*\(Date not specified\)$/);
+  await expect(review.locator('[data-review-entry="dentalProcedureProfile:0"]')).toHaveText('QA Dental Procedure');
+});
+
 test('failed staff decision remains visible and does not report approval', async ({ page }) => {
   const manifest = fixture();
   await mount(page, manifest, { apiError: 'QA backend rejected approval' });

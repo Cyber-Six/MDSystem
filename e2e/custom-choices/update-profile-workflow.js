@@ -4,7 +4,7 @@ async function fillUpdateProfileFields(page, role, options = {}) {
   if (role === 'Student') {
     const program = page.getByPlaceholder('Type to search for your program...');
     await program.fill(options.programSearch || 'Computer');
-    await program.locator('..').getByRole('button').first().click();
+    await program.locator('..').getByRole('option').first().click();
     await page.getByLabel('Student Category').selectOption('Freshman');
     return;
   }

@@ -380,3 +380,30 @@
 .dark .record-form-ui .record-validation-target {
   outline-color: var(--color-error-400, #fb7185);
 }
+.program-search-option {
+  color: #292524;
+}
+
+.program-search-option:hover,
+.program-search-option[aria-selected="true"] {
+  background-color: #fef3c7;
+  color: #292524;
+}
+
+.dark .program-search-option {
+  color: #f5f5f4;
+}
+
+.dark .program-search-option:hover,
+.dark .program-search-option[aria-selected="true"] {
+  background-color: #44403c;
+  color: #fff;
+}
+
+.record-lifestyle select {
+  color-scheme: light;
+}
+
+.dark .record-lifestyle select {
+  color-scheme: dark;
+}

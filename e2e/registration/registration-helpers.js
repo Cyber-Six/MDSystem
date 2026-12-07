@@ -93,7 +93,7 @@ async function fillAndSubmitRecord(page, profile, index, account, hooks = {}) {
     await page.getByPlaceholder('Enter province/permanent address').fill(`${variant + 20} Sample Road, Cavite`);
     const program = page.getByPlaceholder('Type to search for your program...');
     await program.fill(process.env.E2E_PROGRAM_SEARCH || 'Computer');
-    await program.locator('..').getByRole('button').first().click();
+    await program.locator('..').getByRole('option').first().click();
     await choose('Student Category', ['Freshman', 'Sophomore', 'Junior', 'Senior', 'Returnee'][variant]);
   }
   const contacts = account.employee ? 1 : 2;

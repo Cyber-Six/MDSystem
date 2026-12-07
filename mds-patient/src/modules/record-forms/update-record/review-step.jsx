@@ -194,8 +194,8 @@ const ReviewStep = ({ formData, onEdit, steps = [], recordType, revisionNotes = 
           <ReviewGroup title="Intra-Oral Appliances">{renderRows(dentalRows, ['Intraoral appliances'])}{renderRows(dentalRows, ['Appliances'], true)}<ReviewNote label="Other appliance" value={formData.oralApplianceOtherDescription} />{formData.oralApplianceOtherDescription && <ReviewDataRow label="Other appliance location" value={formData.oralApplianceOtherArch} />}<ReviewNote label="Appliance notes" value={formData.oralApplianceNotes} /></ReviewGroup>
           <ReviewGroup title="Dental Procedures">{renderRows(dentalRows, ['Dental procedures'], true)}<ReviewNote label="Procedure notes" value={formData.dentalProcedureNotes} /></ReviewGroup>
           <ReviewGroup title="Dental Photos">{renderRows(dentalRows, ['Upper teeth photo', 'Lower teeth photo'])}
-            {formData.upperTeethPhoto?.preview && <img className="mt-3 max-w-full sm:max-w-xs rounded border" src={formData.upperTeethPhoto.preview} alt="Upper teeth preview" />}
-            {formData.lowerTeethPhoto?.preview && <img className="mt-3 max-w-full sm:max-w-xs rounded border" src={formData.lowerTeethPhoto.preview} alt="Lower teeth preview" />}
+            {formData.upperTeethPhoto?.preview && <img className="mt-3 h-auto max-w-[min(100%,20rem)] rounded border" src={formData.upperTeethPhoto.preview} alt="Upper teeth preview" />}
+            {formData.lowerTeethPhoto?.preview && <img className="mt-3 h-auto max-w-[min(100%,20rem)] rounded border" src={formData.lowerTeethPhoto.preview} alt="Lower teeth preview" />}
           </ReviewGroup>
         </div>
       </section>}

@@ -50,3 +50,33 @@ test('the EMR schema accepts and returns hospitalization reasons without an admi
     { conditionId: '2', admissionDate: null, dischargeDate: '2025-02-08' },
   ]);
 });
+
+test('the EMR schema accepts and returns surgery and dental procedure selections without dates', async () => {
+  const schema = buildSchema(readFileSync(join(__dirname, 'schema.graphql'), 'utf8'));
+  const result = await graphql({
+    schema,
+    source: `mutation {
+      createOperationProfile(input: { operations: [
+        { procedureId: "1" }, { procedureId: "2", operationDate: null }
+      ] }) { operations { procedureId operationDate } }
+      createDentalProcedureProfile(input: { procedures: [
+        { procedureTypeId: "3" }, { procedureTypeId: "4", procedureDate: null, procedureMonth: null }
+      ] }) { procedures { procedureTypeId procedureDate procedureMonth } }
+    }`,
+    rootValue: {
+      createOperationProfile: ({ input }) => ({ operations: input.operations }),
+      createDentalProcedureProfile: ({ input }) => ({ procedures: input.procedures }),
+    },
+  });
+  expect(result.errors).toBeUndefined();
+  expect(result.data).toEqual({
+    createOperationProfile: { operations: [
+      { procedureId: '1', operationDate: null },
+      { procedureId: '2', operationDate: null },
+    ] },
+    createDentalProcedureProfile: { procedures: [
+      { procedureTypeId: '3', procedureDate: null, procedureMonth: null },
+      { procedureTypeId: '4', procedureDate: null, procedureMonth: null },
+    ] },
+  });
+});

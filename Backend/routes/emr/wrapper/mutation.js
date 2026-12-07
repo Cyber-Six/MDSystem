@@ -21,6 +21,13 @@ const auditForRecord = (user, args) => user.role === "medical"
   ? { actorType: "Staff", changedBy: "Medical", targetId: args.userId }
   : { actorType: "Patient", changedBy: "Patient", targetId: user.id };
 
+const isValidRecordDate = (value) => {
+  if (typeof value !== 'string' && !(value instanceof Date)) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) &&
+    (typeof value !== 'string' || date.toISOString().slice(0, 10) === value.slice(0, 10));
+};
+
 // Staff update inputs are partial. UPDATE only supplied columns so omitted
 // booleans and dates are preserved, while explicit null still clears a field.
 const updateExistingFields = async (table, fields, recordId, input, res) => {
@@ -822,8 +829,8 @@ const Mutation = {
 
   _OperationProfile: async (_, {args, recordId}, { user, res }) => {
 
-    if (args.input.operations.some(item => !item.operationDate)) {
-      throwGraphQLError(res).status(400).message('Operation date is required for each surgery.').throw();
+    if (args.input.operations.some(({ operationDate }) => operationDate != null && !isValidRecordDate(operationDate))) {
+      throwGraphQLError(res).status(400).message('Enter a valid operation date.').throw();
     }
 
     await anchor.Operation(recordId);
@@ -851,7 +858,7 @@ const Mutation = {
           [
             recordId,
             operation.procedureId,
-            operation.operationDate,
+            operation.operationDate ?? null,
             operation.notes || null
             ]
           );
@@ -904,16 +911,11 @@ const Mutation = {
 
     for (const procedure of args.input.procedures) {
       const { procedureDate, procedureMonth } = procedure;
-      if ((procedureDate && procedureMonth) || (!procedureDate && !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(procedureMonth ?? ''))) {
-        throwGraphQLError(res).status(400).message('Enter a full date or a valid month and year for each dental procedure.').throw();
+      if (procedureMonth != null && (procedureDate != null || !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(procedureMonth))) {
+        throwGraphQLError(res).status(400).message('Enter a full date or a valid month and year for each selected dental procedure.').throw();
       }
-      if (procedureDate) {
-        const parsed = new Date(procedureDate);
-        const day = String(procedureDate).slice(0, 10);
-        if (!Number.isFinite(parsed.getTime()) ||
-            (typeof procedureDate === 'string' && parsed.toISOString().slice(0, 10) !== day)) {
-          throwGraphQLError(res).status(400).message('Enter a valid date for each dental procedure.').throw();
-        }
+      if (procedureDate != null && !isValidRecordDate(procedureDate)) {
+        throwGraphQLError(res).status(400).message('Enter a valid date for each selected dental procedure.').throw();
       }
     }
     await anchor.DentalProcedure(recordId);

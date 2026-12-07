@@ -1,5 +1,7 @@
+import { getInitialApplianceArchErrors } from '../../record-detail-validation';
+import { getInitialRecordMissingFieldError } from '../initial-record-submission-errors';
 import { recordValidationTarget, revealRecordValidationError } from '../../record-validation-focus';
-import { getProcedureDatePayload } from '../../dental-procedure-date';
+import { getProcedureDatePayload, PROCEDURE_DATE_ERROR } from '../../dental-procedure-date';
 import { getMedicalBackgroundErrors } from '../medical-background-validation';
 import { initialVisualGradesValid } from '../../visual-grade-validation';
 import { getDateOfBirthError, getPersonalInfoLengthErrors } from '@mdsystem/core/validation/personal-info';
@@ -322,9 +324,12 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
 
     // ---- Dental History (Step 3) ----
     const dh = data.dentalHistory || {};
+    errors.push(...getInitialApplianceArchErrors(dh, catalogs.oralApplianceCatalog).map(issue => ({
+      ...issue, section: 'Dental History', sectionIndex: 3,
+    })));
     if (!dh.firstTimeDentist) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'First time dentist question is required' });
     if (Object.entries(dh.selectedDentalProcedures || {}).some(([id, checked]) => checked && !getProcedureDatePayload(dh.procedureDates?.[id]))) {
-      errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Enter the month and year for each selected dental procedure.' });
+      errors.push({ section: 'Dental History', sectionIndex: 3, field: 'dentalProcedureDate', message: PROCEDURE_DATE_ERROR });
     }
     if (!dh.lastDentalCleaning) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Last dental cleaning is required' });
     if (!dh.hasIntraOralAppliance) errors.push({ section: 'Dental History', sectionIndex: 3, message: 'Intra-oral appliance question is required (Yes/No)' });
@@ -424,6 +429,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
     if (gqlMessages.length > 0) {
       gqlMessages.forEach(msg => {
         const lower = msg.toLowerCase();
+        const missingFieldError = getInitialRecordMissingFieldError(lower, 'A required field is missing. Please review all sections.');
         if (lower.includes('invalid input value for enum') || lower.includes('invalid value')) {
           if (lower.includes('sex') || lower.includes('gender')) {
             errors.push({ section: 'Personal Information', sectionIndex: 0, message: 'Gender contains an invalid value. Please re-select your gender.' });
@@ -434,8 +440,8 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
           } else {
             errors.push({ section: 'Submission Error', sectionIndex: null, message: `One or more fields contain an invalid value: ${msg}` });
           }
-        } else if (lower.includes('null value') || lower.includes('not-null') || lower.includes('violates not-null')) {
-          errors.push({ section: 'Submission Error', sectionIndex: null, message: 'A required field is missing. Please review all sections.' });
+        } else if (missingFieldError) {
+          errors.push({ section: 'Submission Error', sectionIndex: null, message: missingFieldError });
         } else if (lower.includes('unique constraint') || lower.includes('duplicate')) {
           errors.push({ section: 'Submission Error', sectionIndex: null, message: 'This record already exists. Your medical record may have already been submitted.' });
         } else if (lower.includes('unauthorized') || error.status === 401 || error.response?.status === 401) {

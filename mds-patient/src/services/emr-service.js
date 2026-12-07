@@ -1,4 +1,5 @@
-import { getProcedureDateInput, getProcedureDatePayload } from '../modules/record-forms/dental-procedure-date';
+import { optionalSmokingNumber } from '../modules/record-forms/record-detail-validation';
+import { getProcedureDateInput, requireProcedureDatePayload } from '../modules/record-forms/dental-procedure-date';
 /**
  * EMR Service - Handles all GraphQL mutations and queries for EMR data
  */
@@ -146,6 +147,10 @@ const uploadMediaFile = async (file) => {
     return response.data.fileId;
   } catch (error) {
     console.error('[EMR Service] Failed to stage media file:', error.message);
+    const uploadError = error.response?.data;
+    if (uploadError?.error === 'FILE_TOO_LARGE' && uploadError.message) {
+      throw new Error(uploadError.message, { cause: error });
+    }
     throw error;
   }
 };
@@ -444,6 +449,7 @@ export const fetchAllCatalogs = async () => {
       oralApplianceCatalog: getOralApplianceCatalogs(limit: 200) {
         id
         name
+        archable
         description
       }
       visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, limit: 200) {
@@ -945,9 +951,9 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
   inputs.lifestyle = {
     smoker: formData.medicalBackground.smoker === 'yes',
     numberOfCigarettesPerDay: formData.medicalBackground.smoker === 'yes'
-      ? parseInt(formData.medicalBackground.smokerSticksPerDay) || null : null,
+      ? optionalSmokingNumber(formData.medicalBackground.smokerSticksPerDay) : null,
     yearsSmoked: formData.medicalBackground.smoker === 'yes'
-      ? parseInt(formData.medicalBackground.smokerYears) || null : null,
+      ? optionalSmokingNumber(formData.medicalBackground.smokerYears) : null,
     alcoholConsumer: formData.medicalBackground.alcoholDrinker === 'yes',
     frequencyOfAlcoholConsumption: formData.medicalBackground.alcoholDrinker === 'yes'
       ? formData.medicalBackground.alcoholFrequency || null : null,
@@ -1000,7 +1006,7 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
   const validProcedureIds = new Set(dentalProcedureCatalog.map(c => c.id));
   const dentalProcedures = Object.entries(formData.dentalHistory.selectedDentalProcedures || {})
     .filter(([id, checked]) => checked && validProcedureIds.has(id))
-    .map(([id]) => ({ procedureTypeId: id, ...getProcedureDatePayload(formData.dentalHistory.procedureDates?.[id]) }));
+    .map(([id]) => ({ procedureTypeId: id, ...requireProcedureDatePayload(formData.dentalHistory.procedureDates?.[id]) }));
   inputs.dentalProcedureProfile = { procedures: dentalProcedures, notes: null };
 
   // Oral Appliance Profile — oral appliance catalog IDs
