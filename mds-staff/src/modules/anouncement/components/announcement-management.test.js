@@ -36,6 +36,10 @@ beforeEach(() => {
   container = document.createElement('div');
   root = createRoot(container);
   fetchAllAnnouncementsAdmin.mockResolvedValue({ data: [hidden] });
+  axiosRequest.get.mockImplementation(url => {
+    if (url === '/media/upload-limit') return Promise.resolve({ data: { fileSizeMB: 5 } });
+    return Promise.resolve({ data: new Blob([], { type: 'image/png' }) });
+  });
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -62,7 +66,6 @@ test('the list, editor and lightbox share one saved poster download', async () =
   const createObjectURL = URL.createObjectURL;
   URL.createObjectURL = jest.fn(() => 'blob:synthetic-poster');
   fetchAllAnnouncementsAdmin.mockResolvedValue({ data: [{ ...hidden, pubmat: 'synthetic-poster' }] });
-  axiosRequest.get.mockResolvedValue({ data: new Blob([], { type: 'image/png' }) });
 
   try {
     await act(async () => root.render(<AnnouncementManagement />));
@@ -72,7 +75,7 @@ test('the list, editor and lightbox share one saved poster download', async () =
     expect(container.querySelector(preview).src).toBe('blob:synthetic-poster');
     await click(preview);
     expect(container.querySelector('img[alt="Enlarged preview"]').src).toBe('blob:synthetic-poster');
-    expect(axiosRequest.get).toHaveBeenCalledTimes(1);
+    expect(axiosRequest.get.mock.calls.filter(([url]) => url !== '/media/upload-limit')).toHaveLength(1);
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
   } finally {
     URL.createObjectURL = createObjectURL;
