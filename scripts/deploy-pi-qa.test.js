@@ -5,7 +5,7 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const { load } = require('js-yaml');
-const { healthUrls, qaSqlMigrations, validateOperation, verifiedResetVolumes } = require('./deploy-pi-qa');
+const { healthUrls, qaSqlMigrations, recreateQaServices, validateOperation, verifiedResetVolumes } = require('./deploy-pi-qa');
 
 test('fresh, disposable E2E, and QA setups include both branches’ migrations', () => {
   for (const [file, expectedSql] of [
@@ -111,6 +111,15 @@ test('either Pi can deploy a feature branch by manual dispatch', () => {
     assert.throws(() => validateOperation({ ...deploy, QA_TARGET: target, GITHUB_EVENT_NAME: 'push' }));
     assert.throws(() => validateOperation({ ...deploy, QA_TARGET: target, GITHUB_REF: 'refs/tags/qa' }));
   }
+});
+
+test('restart recreates dependencies before application containers so they read the current env', () => {
+  const commands = [];
+  recreateQaServices((...args) => commands.push(args));
+  assert.deepEqual(commands, [
+    ['up', '-d', '--wait', '--no-build', '--no-deps', '--force-recreate', 'postgres', 'redis'],
+    ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker'],
+  ]);
 });
 
 test('database reset requires the manual event and exact confirmation on both targets', () => {
