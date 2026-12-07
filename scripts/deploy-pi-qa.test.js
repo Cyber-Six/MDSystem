@@ -12,12 +12,13 @@ function workflow(name) {
 }
 
 test('each dispatch uses its own Pi and shares the deployment queue with automatic CI', () => {
-  const ci = workflow('ci');
+  const ci = workflow('ci-auto');
   const shared = workflow('pi-qa');
   const e2e = workflow('playwright-e2e');
   for (const owner of ['jrheypena', 'k1taru']) {
-    const manual = workflow(owner);
-    assert.equal(manual.name, owner);
+    const workflowName = owner === 'jrheypena' ? 'ci-jrhey124' : 'ci-k1taru';
+    const manual = workflow(workflowName);
+    assert.equal(manual.name, workflowName);
     assert.equal(manual.jobs.qa.uses, './.github/workflows/pi-qa.yml');
     assert.equal(manual.jobs.qa.with.target, owner);
     assert.equal(manual.jobs.qa.with.branch, '${{ inputs.branch || github.ref_name }}');
@@ -41,19 +42,21 @@ test('each dispatch uses its own Pi and shares the deployment queue with automat
   assert.equal(e2e.jobs['disposable-e2e']['runs-on'].at(-1), 'mdsystem-${{ inputs.target }}');
 });
 
-test('the existing CI manual form runs the selected branch on jrheypena', () => {
-  const ci = workflow('ci');
-  const inputs = ci.on.workflow_dispatch.inputs;
-  assert.deepEqual(Object.keys(inputs), ['operation', 'confirm_database_reset']);
+test('the jrheypena manual form runs the selected branch independently of automatic CI', () => {
+  const ci = workflow('ci-auto');
+  const manualWorkflow = workflow('ci-jrhey124');
+  const inputs = manualWorkflow.on.workflow_dispatch.inputs;
+  assert.equal(ci.on.workflow_dispatch, undefined);
+  assert.equal(ci.jobs['manual-pi'], undefined);
+  assert.deepEqual(Object.keys(inputs), ['branch', 'operation', 'confirm_database_reset']);
+  assert.equal(inputs.branch.default, undefined);
   assert.deepEqual(inputs.operation.options, ['deploy', 'reset-database']);
   assert.equal(inputs.operation.default, 'deploy');
-  assert.equal(ci.jobs['gui-smoke'].if, "github.event_name != 'workflow_dispatch'");
-  const manual = ci.jobs['manual-pi'];
-  assert.equal(manual.if, "github.event_name == 'workflow_dispatch'");
+  const manual = manualWorkflow.jobs.qa;
   assert.equal(manual.uses, './.github/workflows/pi-qa.yml');
   assert.deepEqual(manual.with, {
     target: 'jrheypena',
-    branch: '${{ github.ref_name }}',
+    branch: '${{ inputs.branch || github.ref_name }}',
     operation: '${{ inputs.operation }}',
     confirm_database_reset: '${{ inputs.confirm_database_reset }}',
   });
