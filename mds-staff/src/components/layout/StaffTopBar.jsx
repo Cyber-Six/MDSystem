@@ -10,6 +10,7 @@ import { usePermissions } from '../../context/permissions-context';
 import { formatBranchLabel } from '../../utils/branch-utils';
 import { logoutStaffSession } from '../../services/auth-session-service';
 import { usePageCrumb } from './page-crumb-context';
+import FAQsModal from '../help-support/faqs-modal';
 
 function formatRelativeTime(iso) {
   const date = new Date(iso);
@@ -48,6 +49,8 @@ const StaffTopBar = ({ onMenuClick }) => {
   const navigate = useNavigate();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [userMenuPanel, setUserMenuPanel] = useState('main');
+  const [staffActiveModal, setStaffActiveModal] = useState(null);
   const [activeNotifTab, setActiveNotifTab] = useState('requests');
 
   const { notifications, unreadCount, markAsRead, markAllAsRead, inventoryAlerts, unseenInventoryCount, markInventoryAlertsAsSeen } = useStaffNotifications();
@@ -110,6 +113,7 @@ const StaffTopBar = ({ onMenuClick }) => {
       }
       if (userMenuRef.current && !userMenuRef.current.contains(event.target)) {
         setShowUserMenu(false);
+        setUserMenuPanel('main');
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -147,6 +151,7 @@ const StaffTopBar = ({ onMenuClick }) => {
   };
 
   return (
+    <>
     <header data-tutorial-shell="" data-tutorial-view="staff-top-bar" className="h-14 bg-white dark:bg-neutral-800 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between px-4 sticky top-0 z-20">
       {/* Left: Menu + Title */}
       <div className="flex items-center gap-3">
@@ -395,7 +400,7 @@ const StaffTopBar = ({ onMenuClick }) => {
             aria-label="Profile menu"
             aria-expanded={showUserMenu}
             {...tutorialStep("profile", "Profile menu", "Open your profile menu to change the theme, open Settings, or choose Show Tuitorial to revisit this workspace.")}
-            onClick={() => setShowUserMenu(!showUserMenu)}
+            onClick={() => { setShowUserMenu(!showUserMenu); setUserMenuPanel('main'); }}
             className="flex items-center gap-2 p-1 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700"
           >
             <div className="w-7 h-7 bg-primary-500 rounded-full flex items-center justify-center text-white text-xs font-medium">
@@ -408,102 +413,166 @@ const StaffTopBar = ({ onMenuClick }) => {
 
           {/* User Dropdown */}
           {showUserMenu && (
-            <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-neutral-800 rounded-lg shadow-lg border border-neutral-200 dark:border-neutral-700 py-1 z-50">
-              {/* User profile header with avatar */}
-              <div className="flex items-center gap-2.5 px-3 py-2 border-b border-neutral-200 dark:border-neutral-700">
-                <div className="w-10 h-10 rounded-full bg-primary-500 flex items-center justify-center text-white text-sm font-semibold flex-shrink-0">
-                  {profile?.firstName?.[0] ?? profile?.email?.[0]?.toUpperCase() ?? 'S'}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-secondary-800 dark:text-white truncate leading-tight m-0" title={displayName}>
-                    {displayName}
-                  </p>
-                  {profile?.email && (
-                    <p className="text-xs text-secondary-500 dark:text-neutral-400 truncate leading-tight mt-0.5 mb-0" title={profile.email}>
-                      {profile.email}
+            <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-neutral-800 rounded-lg shadow-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden z-50">
+              {/* Main Panel */}
+              <div className={`
+                transition-transform duration-300 ease-in-out bg-white dark:bg-neutral-800
+                ${userMenuPanel === 'main' ? 'translate-x-0 relative' : '-translate-x-full absolute top-0 left-0 w-full opacity-0 pointer-events-none'}
+              `}>
+                {/* User profile header with avatar */}
+                <div className="flex items-center gap-2.5 px-3 py-2 border-b border-neutral-200 dark:border-neutral-700">
+                  <div className="w-10 h-10 rounded-full bg-primary-500 flex items-center justify-center text-white text-sm font-semibold flex-shrink-0">
+                    {profile?.firstName?.[0] ?? profile?.email?.[0]?.toUpperCase() ?? 'S'}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-secondary-800 dark:text-white truncate leading-tight m-0" title={displayName}>
+                      {displayName}
                     </p>
-                  )}
-                  {(isAdmin || profile?.role || profile?.branch) && (
-                    <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 truncate" title={isAdmin ? 'Admin' : (profile?.role ?? '')}>
-                        {isAdmin ? 'Admin' : (profile?.role ?? '—')}
-                      </span>
-                      {profile?.branch && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-700 text-secondary-600 dark:text-neutral-300">
-                          {formatBranchLabel(profile.branch)}
+                    {profile?.email && (
+                      <p className="text-xs text-secondary-500 dark:text-neutral-400 truncate leading-tight mt-0.5 mb-0" title={profile.email}>
+                        {profile.email}
+                      </p>
+                    )}
+                    {(isAdmin || profile?.role || profile?.branch) && (
+                      <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 truncate" title={isAdmin ? 'Admin' : (profile?.role ?? '')}>
+                          {isAdmin ? 'Admin' : (profile?.role ?? '—')}
                         </span>
-                      )}
-                    </div>
+                        {profile?.branch && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-700 text-secondary-600 dark:text-neutral-300">
+                            {formatBranchLabel(profile.branch)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="py-1">
+                  <button className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700">
+                    Profile
+                  </button>
+                  <button
+                    onClick={() => { setShowUserMenu(false); setUserMenuPanel('main'); navigate('/settings'); }}
+                    className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                  >
+                    Settings
+                  </button>
+                  <button
+                    onClick={() => setUserMenuPanel('help')}
+                    className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 flex items-center justify-between"
+                  >
+                    <span>Help &amp; Support</span>
+                    <svg className="w-4 h-4 text-secondary-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setShowUserMenu(false); setUserMenuPanel('main'); navigate('/about-us'); }}
+                    className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                  >
+                    About Us
+                  </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); toggleTheme(); }}
+                    className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 flex items-center justify-between"
+                    title={`Theme: ${themeMode}`}
+                  >
+                    <span>Theme</span>
+                    <span className="flex items-center gap-1 text-xs">
+                      {getThemeIcon()}
+                      <span className="text-secondary-400 dark:text-neutral-500 capitalize">{themeMode}</span>
+                    </span>
+                  </button>
+                  {tutorial?.canReplay && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowUserMenu(false);
+                        setUserMenuPanel('main');
+                        avatarRef.current?.focus();
+                        tutorial.replayView();
+                      }}
+                      className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                    >
+                      Show Tuitorial
+                    </button>
                   )}
+                </div>
+                <div className="border-t border-neutral-200 dark:border-neutral-700 py-1">
+                  <button
+                    onClick={async () => {
+                      await logoutStaffSession({
+                        redirectToAuth: true,
+                        clearTabs,
+                      });
+                    }}
+                    className="w-full px-3 py-2 text-left text-sm text-error-600 dark:text-error-400 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                  >
+                    Logout
+                  </button>
                 </div>
               </div>
-              <button className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700">
-                Profile
-              </button>
-              <button
-                onClick={() => { setShowUserMenu(false); navigate('/settings'); }}
-                className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
-              >
-                Settings
-              </button>
-              <a
-                href="https://mail.google.com/mail/?view=cm&fs=1&to=mcjyabut%40tip.edu.ph"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setShowUserMenu(false)}
-                className="block w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
-              >
-                Help &amp; Support
-              </a>
-              <button
-                type="button"
-                onClick={() => { setShowUserMenu(false); navigate('/about-us'); }}
-                className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
-              >
-                About Us
-              </button>
-              <button
-                onClick={(e) => { e.stopPropagation(); toggleTheme(); }}
-                className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 flex items-center justify-between"
-                title={`Theme: ${themeMode}`}
-              >
-                <span>Theme</span>
-                <span className="flex items-center gap-1 text-xs">
-                  {getThemeIcon()}
-                  <span className="text-secondary-400 dark:text-neutral-500 capitalize">{themeMode}</span>
-                </span>
-              </button>
-              {tutorial?.canReplay && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowUserMenu(false);
-                    avatarRef.current?.focus();
-                    tutorial.replayView();
-                  }}
-                  className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
-                >
-                  Show Tuitorial
-                </button>
-              )}
-              <div className="border-t border-neutral-200 dark:border-neutral-700 mt-1 pt-1">
-                <button 
-                  onClick={async () => {
-                    await logoutStaffSession({
-                      redirectToAuth: true,
-                      clearTabs,
-                    });
-                  }}
-                  className="w-full px-3 py-2 text-left text-sm text-error-600 dark:text-error-400 hover:bg-neutral-50 dark:hover:bg-neutral-700"
-                >
-                  Logout
-                </button>
+
+              {/* Help & Support Panel */}
+              <div className={`
+                transition-transform duration-300 ease-in-out bg-white dark:bg-neutral-800
+                ${userMenuPanel === 'help' ? 'translate-x-0 relative' : 'translate-x-full absolute top-0 left-0 w-full opacity-0 pointer-events-none'}
+              `}>
+                <div className="px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
+                  <button
+                    onClick={() => setUserMenuPanel('main')}
+                    className="flex items-center gap-1.5 text-secondary-600 dark:text-neutral-300 hover:text-secondary-800 dark:hover:text-white transition-colors"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                    </svg>
+                    <span className="text-sm font-medium">Help &amp; Support</span>
+                  </button>
+                </div>
+                <div className="py-1">
+                  <button
+                    onClick={() => {
+                      setStaffActiveModal('faqs');
+                      setShowUserMenu(false);
+                      setUserMenuPanel('main');
+                    }}
+                    className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                  >
+                    FAQs / Knowledge Base
+                  </button>
+                  <a
+                    href="https://mail.google.com/mail/?view=cm&fs=1&to=mcjyabut%40tip.edu.ph"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Contact Support (opens in a new tab)"
+                    onClick={() => { setShowUserMenu(false); setUserMenuPanel('main'); }}
+                    className="block w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                  >
+                    Contact Support
+                  </a>
+                  <a
+                    href="https://forms.gle/V6Y2WCaxs8R5K73o8"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Feedback (opens in a new tab)"
+                    onClick={() => { setShowUserMenu(false); setUserMenuPanel('main'); }}
+                    className="block w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                  >
+                    Feedback
+                  </a>
+                </div>
               </div>
             </div>
           )}
         </div>
       </div>
     </header>
+    <FAQsModal
+      isOpen={staffActiveModal === 'faqs'}
+      onClose={() => setStaffActiveModal(null)}
+    />
+    </>
   );
 };
 
