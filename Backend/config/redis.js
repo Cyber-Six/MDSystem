@@ -265,9 +265,10 @@ async function verifyOTP(email, code, otpInput, portal) {
 
   const key = `otp:${portal}:${purpose}:${email}`;
   const storedHashedOtp = await client.get(key);
+  const bypass = DEBUG_BYPASS_OTP && code !== "settingsAction";
 
   // ✅ 2. If OTP does not exist → count as failure
-  if (!storedHashedOtp && !DEBUG_BYPASS_OTP) {
+  if (!storedHashedOtp && !bypass) {
     const failures = await incrementOTPFailure(email, purpose);
 
     if (failures > OTP_GLOBAL_ATTEMPT_LIMIT) {
@@ -283,11 +284,19 @@ async function verifyOTP(email, code, otpInput, portal) {
   }
 
   // ✅ 3. Correct OTP
-  if (storedHashedOtp === hashOTP(otpInput) || DEBUG_BYPASS_OTP) {
-    if (DEBUG_BYPASS_OTP) {
+  if (storedHashedOtp === hashOTP(otpInput) || bypass) {
+    if (bypass) {
       logger.warn(`⚠️ DEBUG_BYPASS_OTP is enabled - OTP verification bypassed for ${email}`);
       }
-    await client.del(key); // delete OTP
+    if (code === "settingsAction") {
+      const consumed = await client.eval(
+        "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
+        { keys: [key], arguments: [storedHashedOtp] }
+      );
+      if (consumed !== 1) return false;
+    } else {
+      await client.del(key);
+    }
     await client.del(`otp:fail:${purpose}:${email}`); // reset failures
     return true;
   }

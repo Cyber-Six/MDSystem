@@ -10,38 +10,11 @@ const change = mockRoutes.post.mock.calls[0][2]; const activity = mockRoutes.get
 const res = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn() });
 beforeEach(() => { jest.clearAllMocks(); });
 
-test('validates required and sufficiently long passwords', async () => {
-  let response = res(); await change({ body: {}, user: { id: 1 } }, response);
-  expect(response.status).toHaveBeenCalledWith(400);
-  response = res(); await change({ body: { currentPassword: 'x', newPassword: 'short' }, user: { id: 1 } }, response);
-  expect(response.status).toHaveBeenCalledWith(400);
-  expect(db.findEmailByUserId).not.toHaveBeenCalled();
-});
-
-test.each([
-  [{ findEmailByUserId: null }, 404],
-  [{ findEmailByUserId: 'person@tip.edu.ph', findUserByEmail: null }, 404],
-])('returns not found when email or user record is missing', async (config, expected) => {
-  db.findEmailByUserId.mockResolvedValue(config.findEmailByUserId);
-  db.findUserByEmail.mockResolvedValue(config.findUserByEmail);
-  const response = res(); await change({ body: { currentPassword: 'old', newPassword: 'newpassword' }, user: { id: 7 } }, response);
-  expect(response.status).toHaveBeenCalledWith(expected);
-});
-
-test('rejects an incorrect current password and updates after successful verification', async () => {
-  db.findEmailByUserId.mockResolvedValue('person@tip.edu.ph'); db.findUserByEmail.mockResolvedValue({ password_hash: 'hash' });
-  security.verifyPassword.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  let response = res(); await change({ body: { currentPassword: 'bad', newPassword: 'newpassword' }, user: { id: 7 } }, response);
-  expect(response.status).toHaveBeenCalledWith(401);
-  response = res(); await change({ body: { currentPassword: 'good', newPassword: 'newpassword' }, user: { id: 7 } }, response);
-  expect(db.updateUserPasswordById).toHaveBeenCalledWith(7, 'newpassword');
-  expect(response.json).toHaveBeenCalledWith({ ok: true, message: 'Password changed successfully.' });
-});
-
-test('returns an internal error when password update dependencies fail', async () => {
-  db.findEmailByUserId.mockRejectedValue(new Error('db down'));
-  const response = res(); await change({ body: { currentPassword: 'old', newPassword: 'newpassword' }, user: { id: 7 } }, response);
-  expect(response.status).toHaveBeenCalledWith(500);
+test('retired password endpoint requires the verified settings flow', async () => {
+  const response = res();
+  await change({ body: { currentPassword: 'old', newPassword: 'newpassword' }, user: { id: 7 } }, response);
+  expect(response.status).toHaveBeenCalledWith(410);
+  expect(db.updateUserPasswordById).not.toHaveBeenCalled();
 });
 
 test('maps login activity columns and serializes session metadata', async () => {

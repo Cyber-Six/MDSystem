@@ -103,6 +103,18 @@ test('accepts matching OTPs once and rejects locked accounts', async () => {
   await expect(store.verifyOTP('email', 'email2FA', '123', 'patient')).resolves.toBe(true);
   expect(client.del.mock.calls).toEqual([['otp:patient:email2FA:email'], ['otp:fail:email2FA:email']]);
 });
+test('password verification rejects a code already consumed by another request', async () => {
+  await store.initRedis();
+  client.exists.mockResolvedValue(0);
+  client.get.mockResolvedValue('hash:123456');
+  client.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+  await expect(store.verifyOTP('email', 'settingsAction', '123456', 'patient')).resolves.toBe(true);
+  await expect(store.verifyOTP('email', 'settingsAction', '123456', 'patient')).resolves.toBe(false);
+  expect(client.eval).toHaveBeenCalledWith(expect.stringContaining("redis.call('DEL'"), {
+    keys: ['otp:patient:settingsAction:email'],
+    arguments: ['hash:123456'],
+  });
+});
 test.each([false, true])('increments failures and locks missing/wrong OTPs (stored=%s)', async stored => {
   jest.useFakeTimers(); await store.initRedis();
   client.exists.mockResolvedValue(0); client.get.mockResolvedValue(stored ? 'wrong' : null);
