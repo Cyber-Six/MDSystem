@@ -130,14 +130,40 @@ test.each([false, true])('increments failures and locks missing/wrong OTPs (stor
   await expect(store.getOTPFailureCount('email', 'email2FA')).resolves.toBe(2);
   await expect(store.getOTPFailureCount('email', 'email2FA')).resolves.toBe(0);
 });
-test('supports explicit debug OTP bypass and configured expirations', async () => {
+test('allows the explicit test shortcut only for issued login and registration codes', async () => {
   for (const key of settings) process.env[key] = '120';
   process.env.DEBUG_BYPASS_OTP = 'true';
   jest.resetModules(); require('redis').createClient.mockReturnValue(client); store = require('./redis');
   await store.initRedis();
-  await expect(store.verifyOTP('email', 'email2FA', '123', 'patient')).resolves.toBe(true);
+  client.get.mockResolvedValue('hash:654321');
+  await expect(store.verifyOTP('email', 'email2FA', '123456', 'patient')).resolves.toBe(true);
+  await expect(store.verifyOTP('email', 'email2FA', '123456', 'medical')).resolves.toBe(true);
+  await expect(store.verifyOTP('email', 'emailVerification', '123456', 'patient')).resolves.toBe(true);
   await store.setOTP('email', '123', 'email2FA', 'patient');
   expect(client.set).toHaveBeenLastCalledWith('otp:patient:email2FA:email', 'hash:123', { EX: 120 });
+});
+
+test.each([
+  ['test', 'settingsAction', 'hash:654321'],
+  ['test', 'email2FA', null],
+  ['production', 'email2FA', 'hash:654321'],
+  ['development', 'emailVerification', 'hash:654321'],
+])('rejects wrong codes with the flag outside eligible test cases (%s, %s, %s)', async (environment, purpose, stored) => {
+  jest.useFakeTimers();
+  const restoreEnvironment = withEnvironment({ NODE_ENV: environment, DEBUG_BYPASS_OTP: 'true' });
+  try {
+    jest.resetModules();
+    require('redis').createClient.mockReturnValue(client);
+    store = require('./redis');
+    await store.initRedis();
+    client.get.mockResolvedValue(stored);
+    client.incr.mockResolvedValue(1);
+    const result = store.verifyOTP('email', purpose, '123456', 'patient');
+    await jest.runAllTimersAsync();
+    await expect(result).resolves.toBe(false);
+  } finally {
+    restoreEnvironment();
+  }
 });
 test.each([null, { id: 12 }, { id: 12, allow_email_2fa: true, totp_enabled: true, data_consent: true, data_consent_version: 'v1', data_consent_agreed: '2026-01-01' }])('creates verification sessions for account state %j', async user => {
   await store.initRedis(); require('./query').getUserConsentStateByEmail.mockResolvedValue(user);

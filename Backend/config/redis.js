@@ -248,7 +248,7 @@ async function setOTP(email, otp, code, portal) {
 }
 
 
-const DEBUG_BYPASS_OTP = process.env.DEBUG_BYPASS_OTP === "true";
+const DEBUG_BYPASS_OTP = process.env.NODE_ENV === "test" && process.env.DEBUG_BYPASS_OTP === "true";
 
 async function verifyOTP(email, code, otpInput, portal) {
   if (!client) throw new Error("Redis client not initialized");
@@ -265,10 +265,13 @@ async function verifyOTP(email, code, otpInput, portal) {
 
   const key = `otp:${portal}:${purpose}:${email}`;
   const storedHashedOtp = await client.get(key);
-  const bypass = DEBUG_BYPASS_OTP && code !== "settingsAction";
+  const bypass = DEBUG_BYPASS_OTP
+    && (code === "email2FA" || code === "emailVerification")
+    && Boolean(storedHashedOtp)
+    && typeof otpInput === "string" && /^\d{6}$/.test(otpInput);
 
   // ✅ 2. If OTP does not exist → count as failure
-  if (!storedHashedOtp && !bypass) {
+  if (!storedHashedOtp) {
     const failures = await incrementOTPFailure(email, purpose);
 
     if (failures > OTP_GLOBAL_ATTEMPT_LIMIT) {
@@ -286,8 +289,8 @@ async function verifyOTP(email, code, otpInput, portal) {
   // ✅ 3. Correct OTP
   if (storedHashedOtp === hashOTP(otpInput) || bypass) {
     if (bypass) {
-      logger.warn(`⚠️ DEBUG_BYPASS_OTP is enabled - OTP verification bypassed for ${email}`);
-      }
+      logger.warn(`[AUTH] Test OTP comparison skipped for ${purpose}`);
+    }
     if (code === "settingsAction") {
       const consumed = await client.eval(
         "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",

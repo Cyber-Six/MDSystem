@@ -1749,7 +1749,7 @@ ADMIN_TRANSFER_EXPIRATION=300  # 5 minutes
 
 # Logging
 LOG_LEVEL=debug
-DEBUG_BYPASS_OTP=true
+DEBUG_BYPASS_OTP=false
 EOF
 
 # 3. Start services
@@ -1764,6 +1764,8 @@ npm run seed
 # 6. Start backend
 npm run dev
 ```
+
+In isolated tests running with `NODE_ENV=test`, `DEBUG_BYPASS_OTP=true` skips the value comparison for issued login and registration email codes. It still requires a six-digit input and an unexpired issued code for that email and portal. Password changes and authenticator codes always require a valid code. Development and production ignore the flag.
 
 ### Local Testing
 
