@@ -75,7 +75,7 @@ async function mockedStaff(page, options = {}) {
         : json({ isAdmin, branch: 'Manila', modules: options.modules ?? permissions, searchPatientPermissions: searchFlags });
     }
     if (url.pathname === '/staff/me/profile') {
-      return json({ profile: { firstName: 'Test', lastName: 'Staff', isActive: true } });
+      return json(options.profile ?? { name: 'Test Staff', firstName: 'Test', lastName: 'Staff', email: 'test@example.test', role: 'Nurse', branch: 'Manila', isActive: true });
     }
     if (url.pathname === '/analytics/export/types' && options.canExport === false) {
       return json({ message: 'Export permission required' }, 403);
@@ -110,6 +110,35 @@ async function drainTutorials(page) {
   }
   throw new Error('Tutorial did not finish after 12 walkthroughs');
 }
+
+test('staff profile and settings menu match the account flows', async ({ page }) => {
+  const mutations = await mockedStaff(page);
+  await page.goto('/');
+  await skipStaffTutorials(page);
+  const menu = page.getByRole('button', { name: 'Profile menu' });
+  await menu.click();
+  await page.getByRole('button', { name: 'Profile', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Profile' });
+  await expect(dialog.getByText('Test Staff')).toBeVisible();
+  await expect(dialog.getByText('test@example.test')).toBeVisible();
+  await expect(dialog.getByText('Nurse', { exact: true }).first()).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Portal Preferences' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change Password' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Two-Factor Auth' })).toBeVisible();
+  await page.getByRole('button', { name: 'Login Activity' }).click();
+  await expect(page.getByRole('dialog', { name: 'Login Activity' })).toBeVisible();
+  await page.getByRole('dialog', { name: 'Login Activity' }).getByRole('button', { name: 'Close' }).click();
+  await menu.click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Change Password' }).click();
+  await expect(page).toHaveURL(/section=security/);
+  await expect(page.getByText('Account security', { exact: true })).toBeVisible();
+  expect(mutations).toEqual([]);
+});
 
 test('welcomes active staff once, resumes steps, and replays only the selected workspace', async ({ page }) => {
   const mutations = await mockedStaff(page);

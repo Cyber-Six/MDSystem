@@ -11,6 +11,8 @@ import { formatBranchLabel } from '../../utils/branch-utils';
 import { logoutStaffSession } from '../../services/auth-session-service';
 import { usePageCrumb } from './page-crumb-context';
 import FAQsModal from '../help-support/faqs-modal';
+import StaffAccountModal from '../profile/staff-account-modal';
+import { Sliders, Lock, ShieldCheck, Activity } from 'lucide-react';
 
 function formatRelativeTime(iso) {
   const date = new Date(iso);
@@ -399,7 +401,7 @@ const StaffTopBar = ({ onMenuClick }) => {
             ref={avatarRef}
             aria-label="Profile menu"
             aria-expanded={showUserMenu}
-            {...tutorialStep("profile", "Profile menu", "Open your profile menu to change the theme, open Settings, or choose Show Tutorial to revisit this workspace.")}
+            {...tutorialStep("profile", "Profile menu", "Open your profile menu to view your profile, change the theme, open Settings, or choose Show Tutorial to revisit this workspace.")}
             onClick={() => { setShowUserMenu(!showUserMenu); setUserMenuPanel('main'); }}
             className="flex items-center gap-2 p-1 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700"
           >
@@ -448,14 +450,14 @@ const StaffTopBar = ({ onMenuClick }) => {
                   </div>
                 </div>
                 <div className="py-1">
-                  <button className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700">
+                  <button type="button" onClick={() => { setShowUserMenu(false); setStaffActiveModal('profile'); }} className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700">
                     Profile
                   </button>
                   <button
-                    onClick={() => { setShowUserMenu(false); setUserMenuPanel('main'); navigate('/settings'); }}
-                    className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                    onClick={() => setUserMenuPanel('settings')}
+                    className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 flex items-center justify-between"
                   >
-                    Settings
+                    <span>Settings</span><span aria-hidden="true">&#8250;</span>
                   </button>
                   <button
                     onClick={() => setUserMenuPanel('help')}
@@ -514,6 +516,31 @@ const StaffTopBar = ({ onMenuClick }) => {
                 </div>
               </div>
 
+              {/* Settings Panel */}
+              {userMenuPanel === 'settings' && (
+                <div className="bg-white dark:bg-neutral-800">
+                  <div className="px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
+                    <button type="button" onClick={() => setUserMenuPanel('main')} className="text-sm font-medium text-secondary-600 dark:text-neutral-300">&#8249; &nbsp; Settings</button>
+                  </div>
+                  <div className="py-1">
+                    {[
+                      ['Portal Preferences', Sliders, 'preferences'],
+                      ['Change Password', Lock, 'password'],
+                      ['Two-Factor Auth', ShieldCheck, 'totp'],
+                      ['Login Activity', Activity, 'activity'],
+                    ].map(([label, Icon, action]) => (
+                      <button key={action} type="button" onClick={() => {
+                        setShowUserMenu(false); setUserMenuPanel('main');
+                        if (action === 'activity') setStaffActiveModal('activity');
+                        else navigate(action === 'preferences' ? '/settings' : '/settings?section=security&focus=' + action);
+                      }} className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm text-secondary-600 hover:bg-neutral-50 dark:text-neutral-300 dark:hover:bg-neutral-700">
+                        <Icon aria-hidden="true" className="h-4 w-4" />{label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Help & Support Panel */}
               <div className={`
                 transition-transform duration-300 ease-in-out bg-white dark:bg-neutral-800
@@ -568,6 +595,7 @@ const StaffTopBar = ({ onMenuClick }) => {
         </div>
       </div>
     </header>
+    <StaffAccountModal kind={staffActiveModal === 'profile' || staffActiveModal === 'activity' ? staffActiveModal : null} onClose={() => { setStaffActiveModal(null); requestAnimationFrame(() => avatarRef.current?.focus()); }} />
     <FAQsModal
       isOpen={staffActiveModal === 'faqs'}
       onClose={() => setStaffActiveModal(null)}

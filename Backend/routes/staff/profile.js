@@ -219,6 +219,30 @@ router.get('/me/profile', jwtProtect("medical"), async (req, res) => {
     }
 });
 
+// Current staff member's own medical-portal login activity.
+router.get('/me/login-activity', jwtProtect('medical'), async (req, res) => {
+    try {
+        const columns = await db.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'UserLoginAttempt'`);
+        const available = new Set(columns.rows.map((row) => row.column_name));
+        const timestamp = available.has('attempted_at') ? 'attempted_at' : available.has('created_at') ? 'created_at' : null;
+        // Without a portal discriminator, do not expose another portal's activity.
+        if (!timestamp || !available.has('type')) return res.json({ ok: true, sessions: [] });
+        const ip = available.has('ip_address') ? 'ip_address' : 'NULL::text AS ip_address';
+        const agent = available.has('user_agent') ? 'user_agent' : 'NULL::text AS user_agent';
+        const result = await db.query(`SELECT id, was_successful, ${timestamp} AS login_at, ${ip}, ${agent}
+            FROM "UserLoginAttempt" WHERE user_id = $1 AND type = 'Medical'
+            ORDER BY login_at DESC LIMIT 50`, [req.user.id]);
+        return res.json({ ok: true, sessions: result.rows.map((row) => ({
+            id: String(row.id), wasSuccessful: Boolean(row.was_successful), timestamp: row.login_at,
+            ipAddress: row.ip_address || null, userAgent: row.user_agent || null,
+        })) });
+    } catch (error) {
+        if (error?.code === '42P01' || error?.code === '42703') return res.json({ ok: true, sessions: [] });
+        logger.error('Error fetching own login activity:', error);
+        return res.status(500).json({ ok: false, message: 'Unable to load login activity.' });
+    }
+});
+
 // Route: Get current user's module permissions
 router.get('/me/permissions', jwtProtect("medical"), async (req, res) => {
     try {

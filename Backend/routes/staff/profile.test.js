@@ -147,3 +147,19 @@ test('email search validates, maps results and catches query errors', async () =
   mockQuery.mockRejectedValueOnce(new Error('query failed'));
   await run(req({ email: 'a@b.test', branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(500);
 });
+
+
+test('staff login activity is scoped to the authenticated medical account and handles errors', async () => {
+  const run = handler('/me/login-activity'); const response = res();
+  mockQuery.mockResolvedValueOnce({ rows: ['attempted_at', 'type', 'ip_address', 'user_agent'].map(column_name => ({ column_name })) });
+  mockQuery.mockResolvedValueOnce({ rows: [{ id: 3, was_successful: true, login_at: '2026-01-01', ip_address: null, user_agent: 'Browser' }] });
+  await run(req(), response);
+  expect(mockQuery).toHaveBeenLastCalledWith(expect.stringContaining("type = 'Medical'"), [12]);
+  expect(response.json).toHaveBeenLastCalledWith({ ok: true, sessions: [{ id: '3', wasSuccessful: true, timestamp: '2026-01-01', ipAddress: null, userAgent: 'Browser' }] });
+  mockQuery.mockResolvedValueOnce({ rows: [{ column_name: 'attempted_at' }] });
+  await run(req(), response);
+  expect(response.json).toHaveBeenLastCalledWith({ ok: true, sessions: [] });
+  mockQuery.mockRejectedValueOnce(new Error('database unavailable'));
+  await run(req(), response);
+  expect(response.status).toHaveBeenLastCalledWith(500);
+});
