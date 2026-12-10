@@ -399,7 +399,7 @@ const StaffTopBar = ({ onMenuClick }) => {
             ref={avatarRef}
             aria-label="Profile menu"
             aria-expanded={showUserMenu}
-            {...tutorialStep("profile", "Profile menu", "Open your profile menu to change the theme, open Settings, or choose Show Tuitorial to revisit this workspace.")}
+            {...tutorialStep("profile", "Profile menu", "Open your profile menu to change the theme, open Settings, or choose Show Tutorial to revisit this workspace.")}
             onClick={() => { setShowUserMenu(!showUserMenu); setUserMenuPanel('main'); }}
             className="flex items-center gap-2 p-1 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700"
           >
@@ -495,7 +495,7 @@ const StaffTopBar = ({ onMenuClick }) => {
                       }}
                       className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
                     >
-                      Show Tuitorial
+                      Show Tutorial
                     </button>
                   )}
                 </div>

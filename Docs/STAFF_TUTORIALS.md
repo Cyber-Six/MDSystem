@@ -1,10 +1,10 @@
 # Staff portal tutorials
 
-The staff portal shows a welcome once after the signed-in account passes its staff permission check. Each new page, tab, or dialog then introduces its own controls. The profile menu’s **Show Tuitorial** action replays the current module and the views staff open during that visit.
+The staff portal shows a welcome once after the signed-in account passes its staff permission check. Each new page, tab, or dialog then introduces its own controls. The profile menu’s **Show Tutorial** action replays the current module and the views staff open during that visit.
 
 The browser stores acknowledged step IDs per staff account and site origin. A different browser or cleared site data starts fresh. Tutorial progress uses browser storage exclusively. The tour opens after the existing access checks and can highlight only controls rendered by the feature.
 
-**Skip this walkthrough** dismisses the current guide. **Skip all tutorials** disables automatic guides for that account in the current browser, including after refresh and across tabs. The profile menu’s **Show Tuitorial** action still replays the current module without re-enabling automatic guides. This preference is stored alongside step progress as `tutorial/skip-all`.
+**Skip this walkthrough** dismisses the current guide. **Skip all tutorials** disables automatic guides for that account in the current browser, including after refresh and across tabs. The profile menu’s **Show Tutorial** action still replays the current module without re-enabling automatic guides. This preference is stored alongside step progress as `tutorial/skip-all`.
 
 When updating a staff module with Codex, use the [staff-tutorial skill](../.agents/skills/staff-tutorial/SKILL.md) to locate its walkthrough and choose the relevant regression checks.
 
