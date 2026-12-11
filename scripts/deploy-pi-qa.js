@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 const targets = {
   jrheypena: { directory: '/srv/projects/MDSystem', project: 'mdsystem', tag: 'local' },
@@ -97,6 +97,34 @@ function recreateQaServices(compose) {
   compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker');
 }
 
+function buildQaImage(args, execution) {
+  const attempts = 3;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const result = spawnSync('docker', args, {
+      ...execution,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 50 * 1024 * 1024,
+    });
+    const stdout = result.stdout?.toString() || '';
+    const stderr = result.stderr?.toString() || '';
+    if (stdout) process.stdout.write(stdout);
+    if (stderr) process.stderr.write(stderr);
+    if (!result.error && result.status === 0) return;
+
+    const output = `${stdout}\n${stderr}`;
+    const transientDockerHubTimeout = /TLS handshake timeout/i.test(output);
+    if (!transientDockerHubTimeout || attempt === attempts) {
+      if (result.error) throw result.error;
+      const error = new Error(`Docker image build failed with exit code ${result.status}.`);
+      error.status = result.status;
+      throw error;
+    }
+    const delaySeconds = attempt * 5;
+    console.warn(`Docker build hit a registry TLS handshake timeout (attempt ${attempt}/${attempts}); retrying in ${delaySeconds}s.`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delaySeconds * 1000);
+  }
+}
+
 function main(env = process.env) {
   validateOperation(env);
   const { directory, project, tag } = targets[env.QA_TARGET];
@@ -154,7 +182,7 @@ function main(env = process.env) {
   } else if (!restarting) {
     requireFrontendUrl(env.QA_PATIENT_URL, 'patient');
     requireFrontendUrl(env.QA_STAFF_URL, 'staff');
-    run('docker', [
+    buildQaImage([
       'build', '--target', 'runtime', '--tag', candidate,
       '--build-arg', `SOURCE_REVISION=${revision}`,
       '--build-arg', `VITE_PATIENT_BACKEND_URL=${env.QA_PATIENT_URL}`,
@@ -163,7 +191,7 @@ function main(env = process.env) {
         '--build-arg', `${key}=${config.services.patient.build?.args?.[key] || ''}`,
       ]),
       path.join(env.GITHUB_WORKSPACE, 'application'),
-    ]);
+    ], execution);
   }
 
   try {
