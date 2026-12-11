@@ -240,6 +240,7 @@ const SuccessModal = ({ message, onClose }) => (
 // ── Main Component ──
 const TotpSettings = () => {
   const [totpEnabled, setTotpEnabled] = useState(false);
+  const [totpAvailable, setTotpAvailable] = useState(true);
   const [loading, setLoading] = useState(true);
   const [showSetup, setShowSetup] = useState(false);
   const [showDisable, setShowDisable] = useState(false);
@@ -259,6 +260,7 @@ const TotpSettings = () => {
       const res = await axiosRequest.get('/settings/totp/status');
       if (res.data.ok) {
         setTotpEnabled(res.data.totpEnabled);
+        setTotpAvailable(res.data.totpAvailable !== false);
       }
     } catch {
       // Status fetch failed — default to disabled
@@ -368,14 +370,14 @@ const TotpSettings = () => {
               ? 'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400'
               : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-400'
           }`}>
-            {totpEnabled ? 'Enabled' : 'Disabled'}
+            {!totpAvailable ? 'Unavailable' : totpEnabled ? 'Enabled' : 'Disabled'}
           </span>
 
           {/* Action button */}
           {totpEnabled ? (
             <button
               onClick={() => { setError(''); setShowDisable(true); }}
-              disabled={actionLoading}
+              disabled={!totpAvailable || actionLoading}
               className="h-7 px-2.5 text-xs font-medium rounded-md text-error-600 dark:text-error-400 border border-error-300 dark:border-error-700 hover:bg-error-50 dark:hover:bg-error-900/20 transition-colors disabled:opacity-50"
             >
               Remove
@@ -383,7 +385,7 @@ const TotpSettings = () => {
           ) : (
             <button
               onClick={handleSetup}
-              disabled={actionLoading}
+              disabled={!totpAvailable || actionLoading}
               className="h-7 px-2.5 text-xs font-medium rounded-md border border-neutral-200 dark:border-neutral-600 text-secondary-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors disabled:opacity-50 flex items-center gap-1.5"
             >
               {actionLoading ? (

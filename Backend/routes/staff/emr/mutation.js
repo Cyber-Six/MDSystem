@@ -6,7 +6,7 @@ const path = require("path");
 const dotenv = require("dotenv");
 const { notifyDentalGradingCompletion } = require("../../../services/notifications/dental-grading.js");
 
-dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../.env") });
 
 // Configurable update lock duration in hours (default: 24 hours = 1 day)
 const UPDATE_LOCK_HOURS = parseInt(process.env.EMR_UPDATE_LOCK_HOURS, 10) || 24;

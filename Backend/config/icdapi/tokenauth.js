@@ -2,7 +2,7 @@ const redis = require("../redis.js");
 const path = require("path");
 const dotenv = require("dotenv");
 
-dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
 
 async function fetchAccessToken() {
   const res = await fetch("https://icdaccessmanagement.who.int/connect/token", {

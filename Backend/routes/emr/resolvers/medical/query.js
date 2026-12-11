@@ -7,7 +7,7 @@ const { setSystemAuditLog } = require("../../../../config/query.js");
 
 const path = require("path");
 const dotenv = require("dotenv");
-dotenv.config({ path: path.resolve(__dirname, "../../env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
 
 const reviewable_statuses = ["InProgress", "Pending", "RevisionSubmitted", "Revision", "Approved", "Rejected"];
 const ticketReviewStatuses = [...reviewable_statuses, "Cancelled", "Expired"];

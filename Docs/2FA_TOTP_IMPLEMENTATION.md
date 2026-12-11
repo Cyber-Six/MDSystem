@@ -167,13 +167,12 @@ function decryptTotpSecret(stored) {
 
 Generate a fresh key for each environment:
 ```bash
-cd Backend
-npm run setup:totp-key
+npm --prefix Backend run setup:totp-key
 ```
 
 The script:
 1. Generates 32 random bytes → 64-character hex string
-2. Appends `TOTP_ENCRYPTION_KEY=<key>` to `Backend/.env`
+2. Writes `TOTP_ENCRYPTION_KEY` to the repository root `.env`
 3. Is idempotent — skips if key already exists
 4. Warns if the key is not set at server startup
 
@@ -292,6 +291,7 @@ Returns the current 2FA status for the authenticated user.
 ```json
 {
   "ok": true,
+  "totpAvailable": true,
   "totpEnabled": false,
   "emailTwoFactorEnabled": true
 }
@@ -506,15 +506,16 @@ Any app implementing **RFC 6238 TOTP with HMAC-SHA1** will work. Tested/compatib
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `TOTP_ENCRYPTION_KEY` | ✅ Yes | 64-character hex string (32 bytes AES key) |
+| `TOTP_ENCRYPTION_KEY` | For TOTP | 64-character hex string (32 bytes AES key) |
+
+With the key missing or blank, the backend starts with authenticator actions unavailable. Accounts already enrolled still require an authenticator code at sign-in. Restore the original key to resume verification for those accounts. A nonempty malformed key is rejected at startup.
 | `VERIFICATION_SESSION_EXPIRATION` | Optional | Login session TTL in seconds (default: 900) |
 
 ### Generate the key
 
 ```bash
-cd Backend
-npm run setup:totp-key
-# Writes TOTP_ENCRYPTION_KEY to Backend/.env
+npm --prefix Backend run setup:totp-key
+# Writes TOTP_ENCRYPTION_KEY to the repository root .env
 # Idempotent — safe to run multiple times (skips if already set)
 ```
 
@@ -524,7 +525,7 @@ npm run setup:totp-key
 
 ### First Deployment
 
-1. Run `npm run setup:totp-key` to generate and write the encryption key
+1. Run `npm --prefix Backend run setup:totp-key` to generate and write the encryption key
 2. Run `Backend/config/data/post_build_setup.sql` against the database to add columns
 3. Deploy the backend
 
@@ -541,7 +542,7 @@ If TOTP secrets were stored as plaintext (before AES encryption was added):
 To rotate the encryption key:
 1. Disable TOTP for all users (requires migrating existing encrypted secrets)
 2. Delete the old `TOTP_ENCRYPTION_KEY` line from `.env`
-3. Run `npm run setup:totp-key` to generate a new key
+3. Run `npm --prefix Backend run setup:totp-key` to generate a new key
 4. Users must re-setup TOTP after rotation
 
 > ⚠️ **There is no automatic re-encryption on key rotation.** Plan user communication accordingly.

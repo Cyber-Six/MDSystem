@@ -33,10 +33,14 @@ test.each([
   ['POSTGRES_PASSWORD', 'DB config: PASSWORD'], ['POSTGRES_DB', 'DB config: NAME'],
   ['JWT_SECRET', 'JWT config: SECRET'], ['REDIS_PASSWORD', 'Redis config: PASSWORD'],
   ['SMTP_USER', 'SMTP AUTH config'], ['SMTP_PASS', 'SMTP AUTH config'],
-  ['TOTP_ENCRYPTION_KEY', 'TOTP_ENCRYPTION_KEY'],
 ])('fails fast for missing %s', (key, error) => {
   delete process.env[key];
   expect(() => require('./config')).toThrow(error);
+});
+test.each([undefined, ''])('allows startup with an unset TOTP key (%s)', (key) => {
+  if (key === undefined) delete process.env.TOTP_ENCRYPTION_KEY;
+  else process.env.TOTP_ENCRYPTION_KEY = key;
+  expect(require('./config').totp.encryptionKey).toBe(key);
 });
 test('rejects a TOTP encryption key of the wrong length', () => {
   process.env.TOTP_ENCRYPTION_KEY = 'short';

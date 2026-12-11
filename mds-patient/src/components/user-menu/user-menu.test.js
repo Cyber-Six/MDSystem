@@ -7,7 +7,6 @@ jest.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate }));
 jest.mock('@core/services/emr-service', () => ({ getPatientProfile: jest.fn(async () => ({ name: 'Synthetic patient', email: 'fixture@tip.edu.ph' })) }), { virtual: true });
 jest.mock('@core/components/profile/profile-modal', () => () => null, { virtual: true });
 jest.mock('@core/components/settings/change-password-modal', () => () => null, { virtual: true });
-jest.mock('@core/components/settings/two-factor-auth-modal', () => () => null, { virtual: true });
 jest.mock('@core/components/settings/login-activity-modal', () => () => null, { virtual: true });
 jest.mock('@core/components/help-support/faqs-modal', () => () => null, { virtual: true });
 

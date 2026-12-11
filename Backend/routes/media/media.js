@@ -17,7 +17,7 @@ const {
   isMediaId,
 } = require('../../config/multer.js');
 
-dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
 
 const { fileSizeMB, maxFileSize } = require('../../config/media-upload-limit.js');
 const mediaRouter = express.Router();

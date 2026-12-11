@@ -53,7 +53,7 @@ Keep `e2e.private.env` on the Pi and ignored by Git. The runner service account 
 
 ### Selecting portal URLs for the smoke suite
 
-The smoke suite reads `E2E_PATIENT_URL` and `E2E_STAFF_URL` from the repository-root `.env.e2e` file. Copy `.env.e2e.example` to `.env.e2e`, then edit the two URLs to select local preview servers or deployed portals. The local file is ignored by Git. Shell environment variables with the same names override the file.
+The smoke suite reads `E2E_PATIENT_URL` and `E2E_STAFF_URL` from the repository-root `.env` file. Use the entries in `.env.example` as a reference when selecting local preview servers or deployed portals. The local file is ignored by Git. Shell environment variables with the same names override the file.
 
 For the internet deployment:
 
@@ -110,9 +110,9 @@ E2E_CUSTOM_CHOICES_ENABLED=1 npm run test:e2e:custom-choices -- student-initial.
 E2E_CUSTOM_CHOICES_ENABLED=1 npm run test:e2e:custom-choices -- employee-update.spec.js --headed
 ```
 
-The target and test OTP use `.env.e2e` (`E2E_PATIENT_URL` and optional `E2E_TEST_OTP`). The opt-in authorizes persistent synthetic accounts, catalog entries, and pending records on this target. Initial tests reuse registration pacing. The custom-choice initial workflows automatically save generated patient credentials in the Git-ignored `.e2e-private/custom-choice-accounts.json`. Credentials are saved after registration; accounts become candidates only after successful Pending submission and saved-value verification. Earlier accounts are retained. Run the initial workflows, approve their records manually through staff, then run the matching update files with the existing commands. Updates choose the newest eligible saved account for the same role and deployment. Authenticated Active or Unverified accounts with Pending initial tickets cause the update workflow to be skipped with a manual-staff-approval reason. Keep this private credential file local. Previously created accounts without saved passwords cannot be recovered automatically.
+The target and test OTP use `.env` (`E2E_PATIENT_URL` and optional `E2E_TEST_OTP`). The opt-in authorizes persistent synthetic accounts, catalog entries, and pending records on this target. Initial tests reuse registration pacing. The custom-choice initial workflows automatically save generated patient credentials in the Git-ignored `.e2e-private/custom-choice-accounts.json`. Credentials are saved after registration; accounts become candidates only after successful Pending submission and saved-value verification. Earlier accounts are retained. Run the initial workflows, approve their records manually through staff, then run the matching update files with the existing commands. Updates choose the newest eligible saved account for the same role and deployment. Authenticated Active or Unverified accounts with Pending initial tickets cause the update workflow to be skipped with a manual-staff-approval reason. Keep this private credential file local. Previously created accounts without saved passwords cannot be recovered automatically.
 
-Optional explicit **patient** credentials in `.env.e2e` override automatic selection. Supply both values for a role, or remove both to use the registry:
+Optional explicit **patient** credentials in `.env` override automatic selection. Supply both values for a role, or remove both to use the registry:
 
 ```dotenv
 E2E_CUSTOM_STUDENT_EMAIL=your-approved-student-qa-email
@@ -135,7 +135,7 @@ Deployment images built by CI carry the source commit in the `org.opencontainers
 
 ### Saving and running recorded tests
 
-Save Codegen-based tests under `e2e/recorded/` with filenames ending in `.spec.js`. Start from `e2e/recorded/template.spec.js`, choose the patient or staff URL from `.env.e2e`, and paste Codegen's actions inside the `test()` callback. Codegen can open the selected portal directly:
+Save Codegen-based tests under `e2e/recorded/` with filenames ending in `.spec.js`. Start from `e2e/recorded/template.spec.js`, choose the patient or staff URL from `.env`, and paste Codegen's actions inside the `test()` callback. Codegen can open the selected portal directly:
 
 ```sh
 npx playwright codegen https://www.mdsystemtip.space/auth/login
@@ -153,11 +153,11 @@ Run the saved recorded tests explicitly from the repository root:
 npm run test:e2e:recorded
 ```
 
-This project is separate from smoke and is not run by `npm run test:e2e:smoke`. Recorded tests can submit forms and change data; use a local or disposable test environment when possible. If `.env.e2e` points to the deployed portals, actions may create or alter live records. Set `E2E_VISUAL_RECORDING=1` to save a video for each recorded test under `e2e-results/`.
+This project is separate from smoke and is not run by `npm run test:e2e:smoke`. Recorded tests can submit forms and change data; use a local or disposable test environment when possible. If `.env` points to the deployed portals, actions may create or alter live records. Set `E2E_VISUAL_RECORDING=1` to save a video for each recorded test under `e2e-results/`.
 
 If you organize tests in `e2e/review/`, run that folder with `npm run test:e2e:review`. It discovers `*.spec.js` files there and uses the same portal URL settings. Start from `e2e/review/template.spec.js` when adding a test.
 
-The read-only staff review test uses dedicated QA values in the ignored `.env.e2e` file. The patient must have exactly one pending initial record visible to that staff account. The test opens the record for review and leaves its status unchanged.
+The read-only staff review test uses dedicated QA values in the ignored `.env` file. The patient must have exactly one pending initial record visible to that staff account. The test opens the record for review and leaves its status unchanged.
 
 ```dotenv
 E2E_STAFF_URL=https://staff.mdsystemtip.space
@@ -230,11 +230,11 @@ If the Employee initial submission reports that `employee_profile.employmentCate
 
 ## Staff record decisions
 
-This suite is separate from the read-only `review` suite and the patient `custom-choices` suite. It has 12 independent scenarios: Student/Employee × initial/update × approve/reject/revise. One worker and zero retries prevent repeated decisions.
+This suite is separate from the read-only `review` suite and the patient `custom-choices` suite. It has 12 independent scenarios: Student/Employee ï¿½ initial/update ï¿½ approve/reject/revise. One worker and zero retries prevent repeated decisions.
 
 ### Prerequisites and saved evidence
 
-Use a dedicated QA staff account authorized for both medical and dental review. Configure these keys in the ignored `.env.e2e` file:
+Use a dedicated QA staff account authorized for both medical and dental review. Configure these keys in the ignored `.env` file:
 
 ```dotenv
 E2E_PATIENT_URL=https://www.mdsystemtip.space

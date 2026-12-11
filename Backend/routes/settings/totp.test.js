@@ -5,7 +5,7 @@ jest.mock('../../config/middleware/jwtProtect.js', () => ({ jwtProtect: jest.fn(
 jest.mock('../../config/middleware/ratelimiter.js', () => ({ ipRateLimiter: jest.fn(() => 'limit') }));
 jest.mock('../../config/query.js', () => ({ query: jest.fn() }));
 jest.mock('../../utils/logger.js', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
-jest.mock('../../utils/totp.js', () => ({ totpGenerateSecret: jest.fn(), totpVerify: jest.fn(), totpKeyUri: jest.fn(), encryptTotpSecret: jest.fn(), decryptTotpSecret: jest.fn() }));
+jest.mock('../../utils/totp.js', () => ({ totpGenerateSecret: jest.fn(), totpVerify: jest.fn(), totpKeyUri: jest.fn(), encryptTotpSecret: jest.fn(), decryptTotpSecret: jest.fn(), isTotpAvailable: jest.fn() }));
 jest.mock('../../config/redis.js', () => ({ getVerificationSession: jest.fn(), updateTotp2FAInSession: jest.fn(), recordTotpFailureForKey: jest.fn(), isTotpLockedForKey: jest.fn(), deleteVerificationSession: jest.fn() }));
 
 const qr = require('qrcode'); const db = require('../../config/query.js'); const totp = require('../../utils/totp.js');
@@ -13,21 +13,41 @@ const redis = require('../../config/redis.js'); const logger = require('../../ut
 require('./totp.js');
 const status = mockRouter.get.mock.calls[0].at(-1);
 const handlers = Object.fromEntries(mockRouter.post.mock.calls.map(args => [args[0], args.at(-1)]));
+const availabilityGuards = mockRouter.post.mock.calls.map(args => args.at(-2));
 const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn() });
 const request = body => ({ user: { id: 7 }, body });
 beforeEach(() => {
   jest.clearAllMocks(); totp.totpGenerateSecret.mockReturnValue('plain'); totp.encryptTotpSecret.mockReturnValue('cipher');
+  totp.isTotpAvailable.mockReturnValue(true);
   totp.decryptTotpSecret.mockReturnValue('plain'); totp.totpVerify.mockReturnValue(true); totp.totpKeyUri.mockReturnValue('otpauth://test'); qr.toDataURL.mockResolvedValue('data:image/png;base64,qr');
   redis.getVerificationSession.mockResolvedValue({ email: 'a@example.com' }); redis.isTotpLockedForKey.mockResolvedValue(false); redis.recordTotpFailureForKey.mockResolvedValue(false);
 });
 
 test('status returns enrollment flags, defaults missing flags, and maps missing account or database errors', async () => {
   db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: true, allow_email_2fa: true }] }); let res = response(); await status(request({}), res);
-  expect(res.json).toHaveBeenCalledWith({ ok: true, totpEnabled: true, emailTwoFactorEnabled: true });
+  expect(res.json).toHaveBeenCalledWith({ ok: true, totpAvailable: true, totpEnabled: true, emailTwoFactorEnabled: true });
   db.query.mockResolvedValueOnce({ rows: [{}] }); res = response(); await status(request({}), res);
-  expect(res.json).toHaveBeenCalledWith({ ok: true, totpEnabled: false, emailTwoFactorEnabled: false });
+  expect(res.json).toHaveBeenCalledWith({ ok: true, totpAvailable: true, totpEnabled: false, emailTwoFactorEnabled: false });
   db.query.mockResolvedValueOnce({ rows: [] }); res = response(); await status(request({}), res); expect(res.status).toHaveBeenCalledWith(404);
   db.query.mockRejectedValueOnce(Error('offline')); res = response(); await status(request({}), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'TOTP_STATUS_FAILED' }));
+});
+
+test('unavailable TOTP preserves enrollment and blocks every authenticator action', async () => {
+  totp.isTotpAvailable.mockReturnValue(false);
+  db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: true, allow_email_2fa: true }] });
+  const res = response();
+  await status(request({}), res);
+  expect(res.json).toHaveBeenCalledWith({ ok: true, totpAvailable: false, totpEnabled: true, emailTwoFactorEnabled: true });
+  expect(availabilityGuards).toHaveLength(4);
+  for (const guard of availabilityGuards) {
+    const next = jest.fn();
+    const blocked = response();
+    guard(request({}), blocked, next);
+    expect(blocked.status).toHaveBeenCalledWith(503);
+    expect(next).not.toHaveBeenCalled();
+  }
+  expect(db.query).toHaveBeenCalledTimes(1);
+  expect(redis.updateTotp2FAInSession).not.toHaveBeenCalled();
 });
 
 test('setup rejects missing or enrolled accounts, then encrypts secret and renders QR', async () => {

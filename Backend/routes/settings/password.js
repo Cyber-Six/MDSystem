@@ -5,7 +5,7 @@ const { jwtProtect } = require("../../config/middleware/jwtProtect.js");
 const { ipRateLimiter } = require("../../config/middleware/ratelimiter.js");
 const { findEmailByUserId } = require("../../config/query.js");
 const { verifyPassword, hashPassword } = require("../../utils/security.js");
-const { totpVerify, decryptTotpSecret } = require("../../utils/totp.js");
+const { totpVerify, decryptTotpSecret, isTotpAvailable } = require("../../utils/totp.js");
 const { verifyOTP, getOTPLockoutTTL,
         rateLimitEmailCooldown, rateLimitEmailAttempts,
         deleteAllUserSessions, deleteStaffAnchor, isTotpLockedForKey, recordTotpFailureForKey } = require("../../config/redis.js");
@@ -197,6 +197,9 @@ router.post(
       }
 
       if (credentials.totp_enabled) {
+        if (!isTotpAvailable()) {
+          return res.status(503).json({ ok: false, error: "TOTP_UNAVAILABLE", message: "Authenticator verification is unavailable. Contact support." });
+        }
         if (!validCode(totpToken) || emailOtp != null) {
           return res.status(400).json({ ok: false, error: "TOTP_REQUIRED", message: "A 6-digit authenticator code is required." });
         }

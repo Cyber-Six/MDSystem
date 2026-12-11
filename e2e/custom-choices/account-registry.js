@@ -31,7 +31,7 @@ function candidates(role, url, env = process.env, file = filename) {
   const password = env[`${prefix}_PASSWORD`];
   if (email && password) {
     if (isPlaceholder(email) && isPlaceholder(password)) {
-      // Documentation examples in .env.e2e should not mask usable saved QA accounts.
+      // Documentation examples in .env should not mask usable saved QA accounts.
     } else if (isPlaceholder(email) || isPlaceholder(password)) {
       throw new Error(`Only one of ${prefix}_EMAIL and ${prefix}_PASSWORD contains a sample value. Replace both with real patient QA credentials, or remove both to use saved accounts.`);
     } else {

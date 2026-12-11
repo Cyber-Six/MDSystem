@@ -1,6 +1,6 @@
   const path = require('path');
   const dotenv = require('dotenv');
-  dotenv.config({ path: path.resolve(__dirname, '../.env') });
+  dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
   // .env loading complete, now build config object
   const config = {
@@ -68,8 +68,8 @@
     throw new Error(`❌ Missing required SMTP AUTH config: USER or PASS in .env`);
   }
 
-  if (!config.totp.encryptionKey || config.totp.encryptionKey.length !== 64) {
-    throw new Error(`❌ TOTP_ENCRYPTION_KEY must be set to a 64-character hex string in .env. Generate one with: npm run setup:totp-key`);
+  if (config.totp.encryptionKey && !/^[a-f0-9]{64}$/i.test(config.totp.encryptionKey)) {
+    throw new Error(`❌ TOTP_ENCRYPTION_KEY must be set to a 64-character hex string in the root .env. Generate one with: npm --prefix Backend run setup:totp-key`);
   }
 
   module.exports = config;

@@ -7,7 +7,7 @@ const { emitToRoom } = require("../../../../config/sockets");
 const logger = require("../../../../utils/logger.js");
 const db = require("../../../../config/query.js");
 const { getBranchFromShedulerId } = require("../wrapper/helper.js");
-dotenv.config({ path: path.resolve(__dirname, "../../env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
 
 // creating of updateTicket
 // In-progress do expire after nth time

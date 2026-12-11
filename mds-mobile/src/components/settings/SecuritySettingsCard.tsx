@@ -45,6 +45,7 @@ const SecuritySettingsCard: React.FC = () => {
   const { setAuthenticated } = useAuth();
 
   const [totpEnabled, setTotpEnabled] = useState(false);
+  const [totpAvailable, setTotpAvailable] = useState(true);
   const [statusLoading, setStatusLoading] = useState(true);
   const [feedback, setFeedback] = useState<FeedbackState>(null);
 
@@ -80,6 +81,7 @@ const SecuritySettingsCard: React.FC = () => {
       const res = await axiosRequest.get('/settings/totp/status');
       if (res.data?.ok) {
         setTotpEnabled(Boolean(res.data.totpEnabled));
+        setTotpAvailable(res.data.totpAvailable !== false);
       }
     } catch {
       // Keep previous state when status is unavailable.
@@ -316,7 +318,7 @@ const SecuritySettingsCard: React.FC = () => {
           fontWeight: '600',
         }}
       >
-        {totpEnabled ? 'Enabled' : 'Disabled'}
+        {!totpAvailable ? 'Unavailable' : totpEnabled ? 'Enabled' : 'Disabled'}
       </Text>
     </View>
   );
@@ -341,10 +343,10 @@ const SecuritySettingsCard: React.FC = () => {
                 styles.actionButton,
                 {
                   backgroundColor: totpEnabled ? colors.error[500] : colors.primary[500],
-                  opacity: setupLoading || disableLoading ? 0.6 : 1,
+                  opacity: !totpAvailable || setupLoading || disableLoading ? 0.6 : 1,
                 },
               ]}
-              disabled={setupLoading || disableLoading}
+              disabled={!totpAvailable || setupLoading || disableLoading}
               onPress={() => {
                 setFeedback(null);
                 if (totpEnabled) {

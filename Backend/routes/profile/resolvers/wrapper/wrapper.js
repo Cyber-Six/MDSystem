@@ -6,7 +6,7 @@ const { throwGraphQLError, GraphQLError } = require("../../../../utils/graphql-h
 const logger = require("../../../../utils/logger.js");
 const path = require("path");
 const dotenv = require("dotenv");
-dotenv.config({ path: path.resolve(__dirname, "../../env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
 
 const UPDATE_TICKET_EXPIRY_SEC = parseInt(process.env.UPDATE_TICKET_EXPIRY_SEC, 10) || 604800; // default 7 days
 const DEFAULT_DATE_STRING = '1970-01-01T00:00:00Z';

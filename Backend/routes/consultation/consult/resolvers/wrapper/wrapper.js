@@ -6,7 +6,7 @@ const logger = require("../../../../../utils/logger.js");
 const { notifyDentalGradingCompletion } = require("../../../../../services/notifications/dental-grading.js");
 const path = require("path");
 const dotenv = require("dotenv");
-dotenv.config({ path: path.resolve(__dirname, "../../env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../../../.env") });
 
 const Query = {
   _getConsultations: async (_, { patientId, offset, limit }, { user, res }) => {

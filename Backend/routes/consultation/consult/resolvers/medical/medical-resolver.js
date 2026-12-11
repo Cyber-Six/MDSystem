@@ -5,7 +5,7 @@ const { throwGraphQLError } = require("../../../../../utils/graphql-helper.js");
 const permit = require("../../../../../services/authorization/permit.js");
 const { getPatientIdFromConsultationId, getPatientIdFromOutcomeId } = require("../wrapper/helper.js");
 const { setSystemAuditLog } = require("../../../../../config/query.js");
-dotenv.config({ path: path.resolve(__dirname, "../../env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../../../.env") });
 
 // creating of updateTicket
 // In-progress do expire after nth time

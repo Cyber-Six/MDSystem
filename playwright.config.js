@@ -1,15 +1,13 @@
 const { defineConfig } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
+const { parseEnv } = require('node:util');
 
-// Load local Playwright targets without adding a runtime dependency. Shell
-// environment variables take precedence over values in .env.e2e.
-const targetFile = path.join(__dirname, '.env.e2e');
+// Load only Playwright settings. Shell variables take precedence.
+const targetFile = path.join(__dirname, '.env');
 if (fs.existsSync(targetFile)) {
-  for (const line of fs.readFileSync(targetFile, 'utf8').split(/\r?\n/)) {
-    const match = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
-    if (!match || match[1] in process.env) continue;
-    process.env[match[1]] = match[2].replace(/^(["'])(.*)\1$/, '$2');
+  for (const [key, value] of Object.entries(parseEnv(fs.readFileSync(targetFile, 'utf8')))) {
+    if (key.startsWith('E2E_') && !(key in process.env)) process.env[key] = value;
   }
 }
 

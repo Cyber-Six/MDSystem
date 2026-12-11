@@ -6,7 +6,7 @@ const permit = require("../../../../services/authorization/permit.js");
 const logger = require("../../../../utils/logger.js");
 const { setSystemAuditLog } = require("../../../../config/query.js");
 
-dotenv.config({ path: path.resolve(__dirname, "../../env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
 
 // creating of updateTicket
 // In-progress do expire after nth time

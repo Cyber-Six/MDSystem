@@ -6,11 +6,21 @@ const { ipRateLimiter } = require("../../config/middleware/ratelimiter.js");
 const query = require("../../config/query.js");
 const logger = require("../../utils/logger.js");
 const { totpGenerateSecret, totpVerify, totpKeyUri,
-        encryptTotpSecret, decryptTotpSecret } = require("../../utils/totp.js");
+        encryptTotpSecret, decryptTotpSecret, isTotpAvailable } = require("../../utils/totp.js");
 
 const router = express.Router();
 
 const TOTP_ISSUER = "MDSystem";
+
+function requireTotpAvailability(req, res, next) {
+  if (!isTotpAvailable()) {
+    return res.status(503).json({
+      error: "TOTP_UNAVAILABLE",
+      message: "Authenticator verification is unavailable. Contact support if your account uses an authenticator app.",
+    });
+  }
+  return next();
+}
 
 // ========================================
 // GET /settings/totp/status
@@ -33,6 +43,7 @@ router.get("/status", jwtProtect("all"), async (req, res) => {
 
     return res.status(200).json({
       ok: true,
+      totpAvailable: isTotpAvailable(),
       totpEnabled: totp_enabled || false,
       emailTwoFactorEnabled: allow_email_2fa || false,
     });
@@ -47,7 +58,7 @@ router.get("/status", jwtProtect("all"), async (req, res) => {
 // Generate a new TOTP secret + QR code
 // Does NOT enable TOTP yet — user must verify first
 // ========================================
-router.post("/setup", jwtProtect("all"), async (req, res) => {
+router.post("/setup", jwtProtect("all"), requireTotpAvailability, async (req, res) => {
   const userId = req.user.id;
 
   try {
@@ -111,7 +122,7 @@ router.post("/setup", jwtProtect("all"), async (req, res) => {
 // Verify a TOTP code and enable 2FA
 // Body: { token: "123456" }
 // ========================================
-router.post("/verify", jwtProtect("all"), ipRateLimiter("strictLimiter"), async (req, res) => {
+router.post("/verify", jwtProtect("all"), ipRateLimiter("strictLimiter"), requireTotpAvailability, async (req, res) => {
   const userId = req.user.id;
   const { token } = req.body;
 
@@ -183,7 +194,7 @@ router.post("/verify", jwtProtect("all"), ipRateLimiter("strictLimiter"), async 
 // Disable TOTP 2FA (requires current authenticator code)
 // Body: { token: "123456" }
 // ========================================
-router.post("/disable", jwtProtect("all"), ipRateLimiter("strictLimiter"), async (req, res) => {
+router.post("/disable", jwtProtect("all"), ipRateLimiter("strictLimiter"), requireTotpAvailability, async (req, res) => {
   const userId = req.user.id;
   const { token } = req.body;
 
@@ -248,7 +259,7 @@ router.post("/disable", jwtProtect("all"), ipRateLimiter("strictLimiter"), async
 // This is called from the login flow, not from settings
 // Body: { token: "123456", verificationKey: "..." }
 // ========================================
-router.post("/validate", ipRateLimiter("strictLimiter"), async (req, res) => {
+router.post("/validate", ipRateLimiter("strictLimiter"), requireTotpAvailability, async (req, res) => {
   const { token, verificationKey, email } = req.body;
 
   if (!token || !verificationKey || !email) {

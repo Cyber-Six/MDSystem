@@ -1,5 +1,6 @@
 import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useSettings } from '../../context/settings-context';
 import TotpSettings from './totp-settings';
 import ChangePasswordSettings from './change-password-settings';
@@ -201,7 +202,14 @@ const PatientSettings = () => {
   // Track if user has interacted with any control
   const [hasUserInteracted, setHasUserInteracted] = useState(false);
   // Active settings category (same tabs as the staff Settings page)
-  const [activeTab, setActiveTab] = useState(SETTINGS_TABS[0].id);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') || SETTINGS_TABS[0].id;
+  const setActiveTab = (id) => setSearchParams((params) => {
+    const next = new URLSearchParams(params);
+    if (id === SETTINGS_TABS[0].id) next.delete('tab');
+    else next.set('tab', id);
+    return next;
+  }, { replace: true });
   // 'back' = user hit browser back; null = user clicked Cancel in save bar
   const pendingActionRef = useRef(null);
 

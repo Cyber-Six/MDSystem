@@ -6,7 +6,7 @@ const { recordAccessToken, isValidUserId } = require("../utils/access-token-sess
 const { getRefreshSession, getStaffAnchor, saveRotatedRefreshSession, saveLoginSession } = require("./redis.js");
 const { assertAccountAllowed } = require("../utils/authentication-state");
 const logger = require("../utils/logger.js");
-dotenv.config({ path: path.resolve(__dirname, "../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
 if (!process.env.JWT_SECRET) {
   throw new Error("JWT_SECRET must be set in environment variables");

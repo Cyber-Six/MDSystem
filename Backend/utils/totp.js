@@ -83,11 +83,15 @@ function totpKeyUri(account, secret, issuer = "MDSystem") {
 // ========================================
 // TOTP Secret Encryption (AES-256-GCM)
 // Requires TOTP_ENCRYPTION_KEY env var: 64 hex chars (32 bytes)
-// Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+// Generate with: npm --prefix Backend run setup:totp-key
 // ========================================
+function isTotpAvailable() {
+  return /^[a-f0-9]{64}$/i.test(process.env.TOTP_ENCRYPTION_KEY || "");
+}
+
 function _getEncryptionKey() {
   const keyHex = process.env.TOTP_ENCRYPTION_KEY;
-  if (!keyHex || keyHex.length !== 64) {
+  if (!isTotpAvailable()) {
     throw new Error("TOTP_ENCRYPTION_KEY must be set to a 64-character hex string (32 bytes).");
   }
   return Buffer.from(keyHex, "hex");
@@ -104,18 +108,18 @@ function encryptTotpSecret(plaintext) {
 
 function decryptTotpSecret(stored) {
   const key = _getEncryptionKey();
-  const parts = stored.split(":");
-  if (parts.length !== 3) {
+  const parts = typeof stored === "string" && /^([a-f0-9]{24}):([a-f0-9]{32}):((?:[a-f0-9]{2})+)$/i.exec(stored);
+  if (!parts) {
     throw new Error("Invalid encrypted TOTP secret format. Re-run TOTP setup to re-encrypt.");
   }
-  const [ivHex, authTagHex, encryptedHex] = parts;
+  const [, ivHex, authTagHex, encryptedHex] = parts;
   const iv = Buffer.from(ivHex, "hex");
   const authTag = Buffer.from(authTagHex, "hex");
   const encrypted = Buffer.from(encryptedHex, "hex");
-  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
   decipher.setAuthTag(authTag);
   return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
 }
 
 module.exports = { totpGenerateSecret, totpGetToken, totpVerify, totpKeyUri,
-                   encryptTotpSecret, decryptTotpSecret };
+                   encryptTotpSecret, decryptTotpSecret, isTotpAvailable };

@@ -10,7 +10,7 @@ const requiredSettings = [
 
 test('staff can open a pending patient record for read-only review', async ({ page }) => {
   for (const [key, label] of requiredSettings) {
-    expect(process.env[key]?.trim(), `Set ${key} (${label}) in .env.e2e`).toBeTruthy();
+    expect(process.env[key]?.trim(), `Set ${key} (${label}) in .env`).toBeTruthy();
   }
 
   const staffUrl = process.env.E2E_STAFF_URL.replace(/\/+$/, '');

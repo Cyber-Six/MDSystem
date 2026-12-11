@@ -4,7 +4,7 @@ jest.mock('../../config/middleware/jwtProtect.js', () => ({ jwtProtect: jest.fn(
 jest.mock('../../config/middleware/ratelimiter.js', () => ({ ipRateLimiter: jest.fn(() => 'limit') }));
 jest.mock('../../config/query.js', () => ({ query: jest.fn(), findUserByEmail: jest.fn(), findEmailByUserId: jest.fn(), connect: jest.fn(), setSystemAuditLog: jest.fn() }));
 jest.mock('../../utils/security.js', () => ({ verifyPassword: jest.fn(), hashPassword: jest.fn() }));
-jest.mock('../../utils/totp.js', () => ({ totpVerify: jest.fn(), decryptTotpSecret: jest.fn() }));
+jest.mock('../../utils/totp.js', () => ({ totpVerify: jest.fn(), decryptTotpSecret: jest.fn(), isTotpAvailable: () => true }));
 jest.mock('../../config/redis.js', () => ({ verifyOTP: jest.fn(), getOTPFailureCount: jest.fn(), getOTPLockoutTTL: jest.fn(), rateLimitEmailCooldown: jest.fn(), rateLimitEmailAttempts: jest.fn(), deleteEmailCooldown: jest.fn(), deleteEmailAttempts: jest.fn(), deleteStaffAnchor: jest.fn(), deleteAllUserSessions: jest.fn(), isTotpLockedForKey: jest.fn(), recordTotpFailureForKey: jest.fn() }));
 jest.mock('../../utils/portal.js', () => ({ detectPortalFromSubdomain: jest.fn() }));
 jest.mock('../../services/email/emailservice.js', () => ({ enqueueSettingsOTP: jest.fn() }));

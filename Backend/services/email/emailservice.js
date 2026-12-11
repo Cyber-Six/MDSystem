@@ -7,7 +7,7 @@ const logger = require('../../utils/logger.js');
 const path = require('path');
 const dotenv = require('dotenv');
 
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 function getResetBaseUrl(envName, legacySubdomain) {
   const configured = process.env[envName]?.trim();
