@@ -179,6 +179,28 @@ async function rateLimitEmailCooldownTTL(email, portal = "", route = "") {
   return ttl > 0 ? ttl : 0;
 }
 
+async function createPasswordResetResendToken(email, portal, ttl) {
+  const token = generateRandomKey();
+  const key = `resetpw:resend:${portal}:${email.toLowerCase()}:${hashOTP(token)}`;
+  await getClient().set(key, "1", { EX: ttl });
+  return token;
+}
+
+async function consumePasswordResetResendToken(email, portal, token) {
+  if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return -1;
+  const normalizedEmail = email.toLowerCase();
+  const tokenKey = `resetpw:resend:${portal}:${normalizedEmail}:${hashOTP(token)}`;
+  const cooldownKey = `rl:${portal}:resetpw:ec:${normalizedEmail}`;
+  return getClient().eval(
+    `if redis.call('EXISTS', KEYS[1]) == 0 then return -1 end
+     local ttl = redis.call('TTL', KEYS[2])
+     if ttl >= 0 then return math.max(1, ttl) end
+     redis.call('DEL', KEYS[1])
+     return 0`,
+    { keys: [tokenKey, cooldownKey], arguments: [] }
+  );
+}
+
 async function deleteEmailCooldown(email, portal = "", route = "") {
   if (!client) throw new Error("Redis client not initialized");
 
@@ -1532,6 +1554,8 @@ module.exports = {
   getIPRateLimitTTL,
   rateLimitEmailCooldown,
   rateLimitEmailCooldownTTL,
+  createPasswordResetResendToken,
+  consumePasswordResetResendToken,
   deleteEmailCooldown,
   rateLimitEmailAttempts,
   deleteEmailAttempts,

@@ -6,6 +6,7 @@ const logger = require('../../../utils/logger.js');
 const { isValidEmail, validatePassword } = require('../../../utils/validator.js');
 const { detectPortalFromSubdomain } = require('../../../utils/portal.js');
 const { rateLimitEmailCooldown, rateLimitEmailAttempts, rateLimitEmailCooldownTTL,
+  createPasswordResetResendToken, consumePasswordResetResendToken,
   deleteVerificationSession, getVerificationSession, deleteAllUserSessions, deleteStaffAnchor,
   recordResetPwFailure, clearResetPwFailures, isResetPwLocked } = require('../../../config/redis.js');
 const { rateLimitMatrix } = require('../../../config/data/matrix.js');
@@ -27,7 +28,7 @@ router.post("/forget-password", ipRateLimiter("strictLimiter", "password-reset-s
       });
     }
 
-    const { email, recaptchaToken } = req.body;
+    const { email, recaptchaToken, resendToken } = req.body;
 
     // ✅ 1. Required fields
     if (!email) {
@@ -49,29 +50,37 @@ router.post("/forget-password", ipRateLimiter("strictLimiter", "password-reset-s
       });
     }
 
-    if (isRecaptchaRequired()) {
-      if (!recaptchaToken) {
-        return res.status(400).json({ error: 'RECAPTCHA_REQUIRED', message: 'Complete the security check to request a reset link.' });
-      }
-      if (!(await verifyRecaptcha(recaptchaToken))) {
-        return res.status(400).json({ error: 'INVALID_RECAPTCHA', message: 'The security check failed. Please try again.' });
-      }
-    }
-
-    // ✅ 3. Rate limiting
     const portal = detectPortalFromSubdomain(req).toLowerCase();
     const profileName = portal === "patient" ? "PatientAuthentication" : "staffAuthentication";
     const profile = rateLimitMatrix[profileName];
     const purpose = "resetpw";
+    const cooldownResponse = ttl => res.status(429).json({
+      error: "EMAIL_COOLDOWN_ACTIVE",
+      message: `Too many attempts. Please try again in ${ttl} seconds.`,
+      retryAfterSeconds: ttl
+    });
 
+    let challengeVerified = false;
+    if (isRecaptchaRequired()) {
+      if (recaptchaToken) {
+        challengeVerified = await verifyRecaptcha(recaptchaToken);
+        if (!challengeVerified) {
+          return res.status(400).json({ error: 'INVALID_RECAPTCHA', message: 'The security check failed. Please try again.' });
+        }
+      } else {
+        const resendStatus = await consumePasswordResetResendToken(email, portal, resendToken);
+        if (resendStatus > 0) return cooldownResponse(resendStatus);
+        if (resendStatus !== 0) {
+          return res.status(400).json({ error: 'RECAPTCHA_REQUIRED', message: 'Complete the security check to request a reset link.' });
+        }
+      }
+    }
+
+    // ✅ 3. Rate limiting
     const cooldownActive = await rateLimitEmailCooldown(email, portal, purpose, profile.emailCooldown_resetpw);
     if (cooldownActive) {
       const ttl = await rateLimitEmailCooldownTTL(email, portal, purpose);
-      return res.status(429).json({
-        error: "EMAIL_COOLDOWN_ACTIVE",
-        message: `Too many attempts. Please try again in ${ttl} seconds.`,
-        retryAfterSeconds: ttl
-      });
+      return cooldownResponse(ttl);
     }
 
     const attemptsExceeded = await rateLimitEmailAttempts(
@@ -91,19 +100,18 @@ router.post("/forget-password", ipRateLimiter("strictLimiter", "password-reset-s
     await clearResetPwFailures(ip);
 
     const existing = await query.findUserByEmail(email);
-    if (!existing) {
-        logger.debug(`Cant send password reset, user not found: ${email}`);
-        return res.status(200).json({
-            ok: true,
-            message: "If your account is eligible, a reset link will arrive by email."
-        });
-    }
-    logger.debug(`Enqueuing password reset for user: ${email}`);
-    await enqueueResetPassword(email, portal);
-    
-    return res.status(200).json({
+    if (existing) await enqueueResetPassword(email, portal);
+
+    // A solved challenge allows one resend within five minutes after the cooldown.
+    const nextResendToken = challengeVerified
+      ? await createPasswordResetResendToken(email, portal, profile.emailCooldown_resetpw + 300)
+      : undefined;
+    const retryAfterSeconds = await rateLimitEmailCooldownTTL(email, portal, purpose);
+    return res.status(200).set("Cache-Control", "no-store").json({
       ok: true,
-      message: "If your account is eligible, a reset link will arrive by email."
+      message: "If your account is eligible, a reset link will arrive by email.",
+      retryAfterSeconds,
+      resendToken: nextResendToken
     });
 
   } catch (err) {

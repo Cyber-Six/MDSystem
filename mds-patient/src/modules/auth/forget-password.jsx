@@ -1,3 +1,4 @@
+import { useResendCountdown } from '@mdsystem/core/web/use-resend-countdown';
 import { useRecaptcha } from '@mdsystem/core/web/use-recaptcha';
 import { useState, useRef } from 'react';
 import { axiosRequest } from '../../packages-core-adapter.js';
@@ -14,19 +15,23 @@ const ForgetPassword = ({ onBackToLogin }) => {
   const [error, setError] = useState('');
   const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
   const [captchaRequired, setCaptchaRequired] = useState(Boolean(siteKey));
-  const { container, token, reset, unavailable } = useRecaptcha(siteKey, captchaRequired);
+  const [resendToken, setResendToken] = useState();
+  const { secondsRemaining, startCountdown } = useResendCountdown();
+  const showCaptcha = captchaRequired && !resendToken && secondsRemaining === 0;
+  const { container, token, reset, unavailable } = useRecaptcha(siteKey, showCaptcha);
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({
       ...prev,
       [name]: value
     }));
+    setResendToken(undefined);
     setError('');
   };
 
   const handleSendResetLink = async (e) => {
     e.preventDefault();
-    if (requestPending.current || (captchaRequired && !token)) return;
+    if (requestPending.current || secondsRemaining > 0 || (showCaptcha && !token)) return;
     setError('');
     setSuccessMessage('');
 
@@ -34,15 +39,20 @@ const ForgetPassword = ({ onBackToLogin }) => {
     setLoading(true);
 
     try {
-      await axiosRequest.post('/auth/password/forget-password', {
+      const response = await axiosRequest.post('/auth/password/forget-password', {
         email: formData.email,
         recaptchaToken: token,
+        ...(resendToken ? { resendToken } : {}),
       });
 
+      setResendToken(response.data?.resendToken);
+      startCountdown(response.data?.retryAfterSeconds);
       setLinkRequested(true);
       setSuccessMessage('If your account is eligible, a reset link will arrive by email.');
     } catch (err) {
+      startCountdown(err.response?.data?.retryAfterSeconds);
       if (['RECAPTCHA_REQUIRED', 'INVALID_RECAPTCHA'].includes(err.response?.data?.error)) {
+        setResendToken(undefined);
         setCaptchaRequired(true);
       }
       if (err.response?.data?.error === 'INVALID_INSTITUTION_EMAIL') {
@@ -114,10 +124,10 @@ const ForgetPassword = ({ onBackToLogin }) => {
           />
         </div>
 
-        {captchaRequired && (
-          <div>
-            <div ref={container} className="flex w-full justify-center" />
-            {unavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
+        {showCaptcha && (
+          <div className="space-y-2">
+            <div ref={container} className="flex w-full justify-start" />
+            {unavailable && <p role="alert" className="text-xs text-error-600">The security check is unavailable. Reload the page to try again.</p>}
           </div>
         )}
         <div className="flex gap-3 pt-2">
@@ -135,7 +145,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
           </button>
           <button
             type="submit"
-            disabled={loading || (captchaRequired && !token)}
+            disabled={loading || secondsRemaining > 0 || (showCaptcha && !token)}
             className="flex-1 px-4 py-2.5 text-sm font-semibold text-white
                      bg-primary-500 hover:bg-primary-600 active:bg-primary-700
                     
@@ -152,7 +162,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
                 Sending...
               </>
             ) : (
-              linkRequested ? 'Resend reset link' : 'Send reset link'
+              secondsRemaining > 0 ? 'Resend in ' + secondsRemaining + 's' : linkRequested ? 'Resend reset link' : 'Send reset link'
             )}
           </button>
         </div>

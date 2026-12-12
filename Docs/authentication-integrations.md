@@ -14,7 +14,7 @@ MDSystem uses reCAPTCHA v2 checkbox challenges with Google's audio alternative. 
 
 - Password sign-in asks for a challenge after repeated failures for the same email and portal. Set the threshold with `RECAPTCHA_FAIL_ATTEMPT_THRESHOLD` (default 3).
 - Registration email-code requests and resends require a challenge, as do forgot-password email requests.
-- Both web portals show the forgot-password checkbox when the form opens if the public site key is configured. Each reset email request or resend needs a fresh token.
+- Both web portals show the forgot-password checkbox when the form opens if the public site key is configured. A completed check allows one resend for the same email and portal after the countdown. The resend permission expires five minutes after the cooldown. Further requests require a fresh challenge.
 - Google sign-in, TOTP and email code entry, and opening or submitting an emailed password reset link have no additional challenge.
 
 Set `RECAPTCHA_SECRET_KEY` in the backend environment and `VITE_RECAPTCHA_SITE_KEY` when building both web portals. Set the same public site key as `RECAPTCHA_SITE_KEY` in the patient backend environment for the mobile challenge page. Include each portal and the patient API hostname in Google's key domain settings. If using `RECAPTCHA_ALLOWED_HOSTNAMES`, supply the same permitted hostnames as a comma-separated list.
