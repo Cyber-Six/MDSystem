@@ -93,8 +93,12 @@ function requireFrontendUrl(value, name) {
 }
 
 function recreateQaServices(compose) {
-  compose('up', '-d', '--wait', '--no-build', '--no-deps', '--force-recreate', 'postgres', 'redis');
-  compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker');
+  for (const service of ['postgres', 'redis']) {
+    compose('up', '-d', '--wait', '--no-build', '--no-deps', '--force-recreate', service);
+  }
+  for (const service of ['patient', 'staff', 'email-worker']) {
+    compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', service);
+  }
 }
 
 function buildQaImage(args, execution) {
