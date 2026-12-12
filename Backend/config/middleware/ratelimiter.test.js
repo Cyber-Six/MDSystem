@@ -28,6 +28,7 @@ const { ipRateLimiter, roleBasedIpRateLimiter, portalBasedIpRateLimiter } = requ
 function mockReqRes(ip = "127.0.0.1", body = {}) {
   const req = { ip, body };
   const res = {
+    setHeader: jest.fn(),
     status: jest.fn().mockReturnThis(),
     json: jest.fn()
   };
@@ -53,7 +54,7 @@ describe("ipRateLimiter", () => {
     rateLimitIP.mockResolvedValue(false);
     const { req, res, next } = mockReqRes();
     await ipRateLimiter()(req, res, next);
-    expect(rateLimitIP).toHaveBeenCalledWith("127.0.0.1", "r", expect.any(Number), expect.any(Number));
+    expect(rateLimitIP).toHaveBeenCalledWith("127.0.0.1", "genericLimiter", expect.any(Number), expect.any(Number));
     expect(next).toHaveBeenCalled();
   });
 
@@ -68,7 +69,7 @@ describe("ipRateLimiter", () => {
       error: "RATE_LIMITED",
       retryAfterSeconds: 30
     }));
-    expect(delayRandom).toHaveBeenCalled();
+    expect(res.setHeader).toHaveBeenCalledWith("Retry-After", "30");
     expect(next).not.toHaveBeenCalled();
   });
 
@@ -79,7 +80,7 @@ describe("ipRateLimiter", () => {
     const { req, res, next } = mockReqRes();
     await ipRateLimiter('roleManagement', 'role-management')(req, res, next);
     expect(rateLimitIP).toHaveBeenCalledWith('127.0.0.1', 'role-management', 60, 60);
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ message: 'Too many requests. Please try again now.', retryAfterSeconds: 0 }));
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ message: 'Too many requests. Please try again now.', retryAfterSeconds: 1 }));
   });
 });
 

@@ -11,7 +11,7 @@ require('./emailauth');
 const redis = require('../../../config/redis.js'); const emails = require('../../../services/email/emailservice.js'); const captcha = require('../../../services/auth/recaptcha.js'); const portal = require('../../../utils/portal.js');
 const [send, verify] = mockRouter.post.mock.calls.map(call => call[2]);
 const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn() });
-beforeEach(() => { jest.clearAllMocks(); captcha.isRecaptchaRequired.mockReturnValue(false); redis.getVerificationSession.mockResolvedValue({ email: 'user@tip.edu.ph' }); redis.update2FAInSession.mockResolvedValue(true); portal.detectPortalFromSubdomain.mockReturnValue('patient'); redis.rateLimitEmailCooldown.mockResolvedValue(false); redis.rateLimitEmailCooldownTTL.mockResolvedValue(2); redis.rateLimitEmailAttempts.mockResolvedValue(false); redis.verifyOTP.mockResolvedValue(true); });
+beforeEach(() => { jest.clearAllMocks(); captcha.isRecaptchaRequired.mockReturnValue(false); redis.getVerificationSession.mockResolvedValue({ email: 'user@tip.edu.ph', user_exists: 'true', account_type: 'patient' }); redis.update2FAInSession.mockResolvedValue(true); portal.detectPortalFromSubdomain.mockReturnValue('patient'); redis.rateLimitEmailCooldown.mockResolvedValue(false); redis.rateLimitEmailCooldownTTL.mockResolvedValue(2); redis.rateLimitEmailAttempts.mockResolvedValue(false); redis.verifyOTP.mockResolvedValue(true); });
 
 test('validates OTP sending purpose, email, captcha requirement, and institutional address', async () => {
   for (const [body, purpose, error] of [[{}, 'other', 'INVALID_PERFORM_ACTION'], [{}, 'verification', 'MISSING_FIELDS'], [{ email: 'bad@domain.com', recaptchaToken: 'x' }, 'verification', 'INVALID_INSTITUTION_EMAIL']]) {
@@ -19,19 +19,31 @@ test('validates OTP sending purpose, email, captcha requirement, and institution
   }
 });
 
+test('does not send a login code without a pending session for the portal and email', async () => {
+  const email = 'user@tip.edu.ph';
+  redis.getVerificationSession.mockResolvedValueOnce({ email, user_exists: 'true', account_type: 'medical' });
+  for (const body of [{ email }, { email, verificationKey: 'other-portal' }]) {
+    const res = response();
+    await send({ body, params: { purpose: '2fa' } }, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+  }
+  expect(emails.enqueueEmail2FA).not.toHaveBeenCalled();
+});
+
 test('sends verification and 2FA messages after cooldown and attempt checks', async () => {
   let res = response(); await send({ body: { email: 'user@tip.edu.ph', recaptchaToken: 'token' }, params: { purpose: 'verification' } }, res);
   expect(emails.enqueueEmailVerification).toHaveBeenCalledWith('user@tip.edu.ph'); expect(captcha.verifyRecaptcha).not.toHaveBeenCalled(); expect(res.status).toHaveBeenCalledWith(200);
   expect(redis.rateLimitEmailCooldown).toHaveBeenCalledWith('user@tip.edu.ph', 'patient', 'verification', 30);
   expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ retryAfterSeconds: 2 }));
-  res = response(); await send({ body: { email: 'user@tip.edu.ph' }, params: { purpose: '2FA' } }, res);
+  res = response(); await send({ body: { email: 'user@tip.edu.ph', verificationKey: '2fa-key' }, params: { purpose: '2FA' } }, res);
   expect(emails.enqueueEmail2FA).toHaveBeenCalledWith('user@tip.edu.ph', 'patient'); expect(redis.rateLimitEmailCooldown).toHaveBeenLastCalledWith('user@tip.edu.ph', 'patient', '2fa', 30);
 });
 
 test('uses staff rate limits and sends staff 2FA through the staff portal', async () => {
   portal.detectPortalFromSubdomain.mockReturnValue('staff');
+  redis.getVerificationSession.mockResolvedValueOnce({ email: 'user@tip.edu.ph', user_exists: 'true', account_type: 'staff' });
   const res = response();
-  await send({ body: { email: 'user@tip.edu.ph' }, params: { purpose: '2fa' } }, res);
+  await send({ body: { email: 'user@tip.edu.ph', verificationKey: '2fa-key' }, params: { purpose: '2fa' } }, res);
   expect(redis.rateLimitEmailCooldown).toHaveBeenCalledWith('user@tip.edu.ph', 'staff', '2fa', 30);
   expect(redis.rateLimitEmailAttempts).toHaveBeenCalledWith('user@tip.edu.ph', 'staff', '2fa', 8, 10);
   expect(emails.enqueueEmail2FA).toHaveBeenCalledWith('user@tip.edu.ph', 'staff');

@@ -1,11 +1,11 @@
-jest.mock('../../../../../config/query.js', () => ({ connect: jest.fn(), query: jest.fn(), setSystemAuditLog: jest.fn() }));
+jest.mock('../../../../../config/query.js', () => ({ connect: jest.fn(), query: jest.fn(), setSystemAuditLog: jest.fn(), findEmailByUserId: jest.fn(), findUserByEmail: jest.fn(), isActiveMedicalPersonnel: jest.fn(), isUserValidated: jest.fn(), getUserConsentStateByEmail: jest.fn() }));
 jest.mock('../../../../../services/authorization/permit.js', () => ({
   permissions: { is_admin: 'ADMIN' }, MODULE_PERMISSION_MAP: {}, MODULE_LABELS: {}, PERMISSION_GROUP_DEFINITIONS: {},
 }));
-jest.mock('../../../../../config/redis.js', () => ({}));
-jest.mock('../../../../../services/email/emailservice.js', () => ({}));
+jest.mock('../../../../../config/redis.js', () => ({ rateLimitIP: jest.fn(), getAdminTransferSession: jest.fn(), isAdminTransferPasswordLocked: jest.fn(), recordAdminTransferAttempt: jest.fn(), getAdminActivePendingTransfer: jest.fn(), clearAdminTransferPasswordFailures: jest.fn(), createAdminTransferSession: jest.fn() }));
+jest.mock('../../../../../services/email/emailservice.js', () => ({ enqueueAdminTransferEmail: jest.fn() }));
 jest.mock('../../../../../config/sockets', () => ({}));
-jest.mock('../../../../../utils/security.js', () => ({}));
+jest.mock('../../../../../utils/security.js', () => ({ verifyPassword: jest.fn(), generateOTP: jest.fn() }));
 jest.mock('../../../../../utils/logger.js', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }));
 jest.mock('../../../../../utils/graphql-helper.js', () => ({
   throwGraphQLError: jest.fn(() => { const c = { message: jest.fn(), status: jest.fn(), throw: jest.fn() }; c.message.mockReturnValue(c); c.status.mockReturnValue(c); c.throw.mockImplementation(() => { throw new Error(`GraphQL ${c.status.mock.lastCall[0]}: ${c.message.mock.lastCall[0]}`); }); return c; }),
@@ -13,12 +13,16 @@ jest.mock('../../../../../utils/graphql-helper.js', () => ({
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 
 const db = require('../../../../../config/query.js');
+const redis = require('../../../../../config/redis.js');
+const { rateLimitIP } = redis;
+const { enqueueAdminTransferEmail } = require('../../../../../services/email/emailservice.js');
+const { verifyPassword, generateOTP } = require('../../../../../utils/security.js');
 const { withEnvironment } = require('../../../../../test-support/fixtures.cjs');
 const { Query, Mutation } = require('./wrapper.js');
 
 beforeEach(() => jest.clearAllMocks());
 
-test('rejects confirmation of an outstanding bootstrap transfer after bootstrap mode is disabled', async () => {
+test('rejects the bootstrap confirmation when bootstrap mode is disabled', async () => {
   const restore = withEnvironment({ ALLOW_BOOTSTRAP_ADMIN: 'false' });
   try {
     await expect(Mutation._confirmAdminTransfer(
@@ -30,6 +34,55 @@ test('rejects confirmation of an outstanding bootstrap transfer after bootstrap 
   } finally {
     restore();
   }
+});
+
+test.each([true, false])('uses the correct second-factor policy at initiation (bootstrap=%s)', async bootstrap => {
+  const restore = withEnvironment({ ALLOW_BOOTSTRAP_ADMIN: String(bootstrap) });
+  try {
+    redis.isAdminTransferPasswordLocked.mockResolvedValueOnce({ locked: false });
+    redis.recordAdminTransferAttempt.mockResolvedValueOnce({ allowed: true });
+    redis.getAdminActivePendingTransfer.mockResolvedValueOnce({ hasPending: false });
+    redis.createAdminTransferSession.mockImplementationOnce(async (_oldId, _newId, token) => token);
+    db.findEmailByUserId.mockResolvedValueOnce('current@example.test').mockResolvedValueOnce('incoming@example.test');
+    db.findUserByEmail.mockResolvedValueOnce({ password_hash: 'synthetic-hash' });
+    db.isActiveMedicalPersonnel.mockResolvedValueOnce(true);
+    db.isUserValidated.mockResolvedValueOnce(true);
+    db.getUserConsentStateByEmail.mockResolvedValue({ allow_email_2fa: !bootstrap });
+    verifyPassword.mockResolvedValueOnce(true);
+    generateOTP.mockReturnValueOnce('12345678');
+    await expect(Mutation._initiateAdminTransfer(null, { newAdminUserId: '2', password: 'synthetic-password' },
+      { user: { id: '1' }, res: {} })).resolves.toMatchObject({ ok: true, bootstrapMode: bootstrap, verificationRequired: !bootstrap });
+    expect(verifyPassword).toHaveBeenCalledWith('synthetic-password', 'synthetic-hash');
+    expect(redis.createAdminTransferSession).toHaveBeenCalledWith('1', '2', bootstrap ? 'BOOTSTRAP_ADMIN_TRANSFER' : '12345678');
+    if (bootstrap) expect(enqueueAdminTransferEmail).not.toHaveBeenCalled();
+    else expect(enqueueAdminTransferEmail).toHaveBeenCalledWith('current@example.test', '12345678', 'incoming@example.test');
+  } finally {
+    restore();
+  }
+});
+
+test('requires a pending transfer even in bootstrap mode', async () => {
+  const restore = withEnvironment({ ALLOW_BOOTSTRAP_ADMIN: 'true' });
+  try {
+    const client = { query: jest.fn(), release: jest.fn() };
+    db.connect.mockResolvedValueOnce(client);
+    redis.getAdminTransferSession.mockResolvedValueOnce(null);
+    await expect(Mutation._confirmAdminTransfer(null, { verificationToken: 'BOOTSTRAP_ADMIN_TRANSFER' },
+      { user: { id: '1' }, res: {} })).rejects.toThrow('Invalid or expired verification token.');
+    expect(redis.getAdminTransferSession).toHaveBeenCalledWith('BOOTSTRAP_ADMIN_TRANSFER');
+    expect(client.query).not.toHaveBeenCalledWith('BEGIN');
+    expect(client.release).toHaveBeenCalled();
+  } finally {
+    restore();
+  }
+});
+
+test('caps verification attempts per admin before opening a database connection', async () => {
+  rateLimitIP.mockResolvedValueOnce(true);
+  await expect(Mutation._confirmAdminTransfer(null, { verificationToken: '12345678' },
+    { user: { id: 7 }, res: {} })).rejects.toThrow('GraphQL 429: Too many confirmation attempts');
+  expect(rateLimitIP).toHaveBeenCalledWith('7', 'admin-transfer-confirm', 8, 300);
+  expect(db.connect).not.toHaveBeenCalled();
 });
 
 test('lists staff accounts and normalizes permission, name, branch, and status fields', async () => {

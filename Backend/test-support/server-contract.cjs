@@ -14,7 +14,7 @@ const graphQL = {
   'dashboard': ['initDashboardGraphQL', 'initPatientDashboardGraphQL'],
 };
 const routeModules = [
-  'auth/user/register', 'auth/user/login', 'auth/user/user-password', 'auth/email/emailauth',
+  'auth/user/register', 'auth/user/login', 'auth/user/captcha', 'auth/user/user-password', 'auth/email/emailauth',
   'auth/email/emailpassword-reset', 'auth/jwt/refresh', 'auth/jwt/logout', 'auth/push-token', 'auth/oauth/google',
   'info/compliance/consent', 'media/media', 'info/announcement/announcement',
   'documents/document/document-patient', 'documents/document/document-staff',
@@ -26,7 +26,7 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
     let restore, app, server, io, redis, sockets, hooks, exit, jwtGuard, graphqlInitializers, cors;
     beforeEach(() => {
       jest.resetModules();
-      restore = withEnvironment({ CORS_ALLOWED_ORIGINS: undefined, CHATBOT_URL: undefined, [portVariable]: undefined, HOST: '127.0.0.1' });
+      restore = withEnvironment({ CORS_ALLOWED_ORIGINS: undefined, CHATBOT_URL: undefined, TRUSTED_PROXY_CIDRS: undefined, [portVariable]: undefined, HOST: '127.0.0.1' });
       server = { close: jest.fn(callback => callback()) };
       io = { close: jest.fn() };
       app = { locals: {}, use: jest.fn(), get: jest.fn(), set: jest.fn(), listen: jest.fn((_port, _host, callback) => { callback(); return server; }) };
@@ -52,7 +52,7 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
         startDocumentReconciliation: jest.fn(() => stopDocumentReconciliation),
       }));
       jest.doMock(path.join(root, 'utils/logger.js'), () => loggerMock());
-      jest.doMock(path.join(root, 'config/middleware/chatbotProxy.js'), () => ({ chatbotProxy: 'chatbot' }));
+      jest.doMock(path.join(root, 'config/middleware/chatbotProxy.js'), () => ({ protectedChatbotProxy: jest.fn(role => ['chatbot', role]) }));
       jest.doMock(path.join(root, 'config/middleware/jwtProtect.js'), () => ({ jwtProtect: jest.fn(() => jwtGuard) }));
       for (const module of ['health-chat-events', 'notification-events', 'acknowledgement-events']) {
         jest.doMock(path.join(root, `config/sockets/${module}.js`), () => ({}));
@@ -74,14 +74,14 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       for (let i = 0; i < 8; i++) await Promise.resolve();
     }
     test.each([false, true])('starts guarded routes and handles requests (configured=%s)', async configured => {
-      if (configured) Object.assign(process.env, { CORS_ALLOWED_ORIGINS: 'https://one.invalid,https://two.invalid', CHATBOT_URL: 'http://chatbot.invalid', [portVariable]: '4000' });
+      if (configured) Object.assign(process.env, { CORS_ALLOWED_ORIGINS: 'https://one.invalid,https://two.invalid', CHATBOT_URL: 'http://chatbot.invalid', TRUSTED_PROXY_CIDRS: '192.0.2.1, 198.51.100.0/24', [portVariable]: '4000' });
       await load();
       expect(app.locals.authPortal).toBe(portal === 'staff' ? 'Medical' : 'Patient');
       expect(cors).toHaveBeenCalledWith({ origin: 'test' === process.env.NODE_ENV ? true : (configured ? ['https://one.invalid', 'https://two.invalid'] : false), credentials: true });
       expect(app.listen).toHaveBeenCalledWith(configured ? '4000' : defaultPort, '127.0.0.1', expect.any(Function));
       expect(redis.initRedis).toHaveBeenCalledTimes(1);
       expect(sockets.initSocket).toHaveBeenCalledWith(server);
-      expect(app.set).toHaveBeenCalledWith('trust proxy', true);
+      expect(app.set).toHaveBeenCalledWith('trust proxy', configured ? ['192.0.2.1', '198.51.100.0/24'] : false);
       for (const route of requiredRoutes) expect(app.use.mock.calls.map(call => call[0])).toContain(route);
       for (const name of initializers) expect(graphqlInitializers[name]).toHaveBeenCalledWith(app);
       const functions = app.use.mock.calls.map(call => call[0]).filter(value => typeof value === 'function');
@@ -101,13 +101,7 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       const fallback = app.get.mock.calls.find(([route]) => route === '*path')[1];
       fallback({}, response);
       expect(response.sendFile).toHaveBeenCalledWith(path.resolve(root, `../mds-${portal}/dist/index.html`));
-      if (portal === 'staff') {
-        const guard = app.use.mock.calls.find(([route]) => route === '/econsultation/chat')[1];
-        guard({ path: '/staff/message' }, response, next);
-        expect(jwtGuard).toHaveBeenCalledTimes(1);
-        guard({ path: '/health' }, response, next);
-        expect(jwtGuard).toHaveBeenCalledTimes(1);
-      }
+      expect(app.use).toHaveBeenCalledWith('/econsultation/chat', ['chatbot', portal === 'staff' ? 'medical' : 'patient']);
       hooks.SIGTERM();
       expect(io.close).toHaveBeenCalledTimes(1);
       sockets.getIO.mockReturnValue(null);

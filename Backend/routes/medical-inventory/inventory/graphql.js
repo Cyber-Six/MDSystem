@@ -1,4 +1,4 @@
-const { graphqlHTTP } = require("express-graphql");
+const { graphqlHTTP } = require("../../../config/middleware/graphql-guard.js");
 const { makeExecutableSchema } = require("@graphql-tools/schema");
 const fs = require("fs");
 const path = require("path");

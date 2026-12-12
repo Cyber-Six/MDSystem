@@ -7,7 +7,7 @@ dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
 const rateLimitMatrix = {
   PatientAuthentication: {
     ipWindow: Number(process.env.PATIENT_AUTH_RATE_LIMIT_WINDOW) || 60,
-    ipMax: Number(process.env.PATIENT_AUTH_RATE_LIMIT_MAX_REQUESTS) || 8,
+    ipMax: Number(process.env.PATIENT_AUTH_RATE_LIMIT_MAX_REQUESTS) || 40,
     emailCooldown_2fa: Number(process.env.PATIENT_EMAIL_COOLDOWN_2FA) || 30, // seconds
     emailAttemptMax_2fa: Number(process.env.PATIENT_EMAIL_ATTEMPTS_2FA) || 2,
     emailCooldown_emailv: Number(process.env.PATIENT_EMAIL_COOLDOWN_EMAILV) || 30,
@@ -20,7 +20,7 @@ const rateLimitMatrix = {
 
   staffAuthentication: {
     ipWindow: Number(process.env.STAFF_AUTH_RATE_LIMIT_WINDOW) || 60,
-    ipMax: Number(process.env.STAFF_AUTH_RATE_LIMIT_MAX_REQUESTS) || 3,
+    ipMax: Number(process.env.STAFF_AUTH_RATE_LIMIT_MAX_REQUESTS) || 30,
     emailCooldown_2fa: Number(process.env.STAFF_EMAIL_COOLDOWN_2FA) || 30, // seconds
     emailAttemptMax_2fa: Number(process.env.STAFF_EMAIL_ATTEMPTS_2FA) || 2,
     emailCooldown_emailv: Number(process.env.STAFF_EMAIL_COOLDOWN_EMAILV) || 30,

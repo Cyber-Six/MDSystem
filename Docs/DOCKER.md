@@ -1,5 +1,7 @@
 ﻿# Docker deployment
 
+Set TRUSTED_PROXY_CIDRS to the actual proxies that connect to Express. Configure trusted ingress to overwrite forwarding headers and restrict direct origin access. Verify the proxy source from inside each container before configuring a tunnel deployment. Leave this setting blank for direct connections.
+
 The Compose stack runs the patient API and portal, staff API and portal, email worker, PostgreSQL, and Redis. SMTP and the chatbot remain external. On the Raspberry Pi, keep Cloudflare Tunnel on the host and route the patient hostname to `http://127.0.0.1:3000` and staff hostname to `http://127.0.0.1:3001`.
 
 ## Prerequisites

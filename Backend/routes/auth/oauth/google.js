@@ -49,7 +49,7 @@ function isCredentialTemporarilyLocked(lockState) {
  *
  * Google sign-in continues to the same second-factor flow as password sign-in.
  */
-router.post("/google", portalBasedIpRateLimiter(), async (req, res) => {
+router.post("/google", portalBasedIpRateLimiter("oauth"), async (req, res) => {
   // ✅ Feature flag — set GOOGLE_OAUTH_ENABLED=false to disable
   if (!GOOGLE_OAUTH_ENABLED) {
     return res.status(503).json({

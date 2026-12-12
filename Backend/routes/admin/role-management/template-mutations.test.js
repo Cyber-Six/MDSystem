@@ -8,7 +8,7 @@ jest.mock('../../../config/middleware/jwtProtect.js', () => ({
     next();
   },
 }));
-jest.mock('../../../config/redis.js', () => ({}));
+jest.mock('../../../config/redis.js', () => ({ rateLimitIP: jest.fn(async () => false) }));
 jest.mock('../../../services/email/emailservice.js', () => ({}));
 jest.mock('../../../config/sockets', () => ({ emitToUser: jest.fn() }));
 jest.mock('../../../utils/logger.js', () => ({

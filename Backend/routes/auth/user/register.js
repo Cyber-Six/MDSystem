@@ -11,20 +11,15 @@ const logger = require('../../../utils/logger.js');
 const router = express.Router();
 
 function getRequestAuditMetadata(req) {
-    const forwardedFor = req.headers['x-forwarded-for'];
-    const forwardedIp = Array.isArray(forwardedFor)
-        ? forwardedFor[0]
-        : String(forwardedFor || '').split(',')[0];
-
     const ipAddress = String(
-        forwardedIp || req.ip || req.socket?.remoteAddress || ''
+        req.ip || req.socket?.remoteAddress || ''
     ).trim() || null;
     const userAgent = String(req.headers['user-agent'] || '').trim() || null;
 
     return { ipAddress, userAgent };
 }
 
-router.post('/', async (req, res) => {
+router.post('/', portalBasedIpRateLimiter('register-start'), async (req, res) => {
     const { email, password } = req.body;
     const auditMetadata = getRequestAuditMetadata(req);
     const recordAttempt = async (wasSuccessful, targetEmail = email, userId = null) => {
@@ -71,18 +66,6 @@ router.post('/', async (req, res) => {
         error: "INVALID_PASSWORD",
         message: "Password must be between 8 and 64 characters."
     });
-    }
-
-    // ✅ 4. Check if user already exists
-    const existingCount = await query.countUserByEmail(email);
-    if (existingCount > 0) {
-        const existing = await query.findUserByEmail(email);
-        await recordAttempt(false, email, existing?.id || null);
-        return res.status(200).json({
-            ok: true,
-            userExists: true,
-            message: "Account already exists. You may now log in."
-        });
     }
 
     // ✅ SUCCESS

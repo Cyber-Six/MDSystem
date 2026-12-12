@@ -124,7 +124,7 @@ router.post("/setup", jwtProtect("all"), requireTotpAvailability, async (req, re
 // Verify a TOTP code and enable 2FA
 // Body: { token: "123456" }
 // ========================================
-router.post("/verify", jwtProtect("all"), ipRateLimiter("strictLimiter"), requireTotpAvailability, async (req, res) => {
+router.post("/verify", jwtProtect("all"), ipRateLimiter("strictLimiter", "totp-setup-verify"), requireTotpAvailability, async (req, res) => {
   const userId = req.user.id;
   const { token } = req.body;
 
@@ -200,7 +200,7 @@ router.post("/verify", jwtProtect("all"), ipRateLimiter("strictLimiter"), requir
 // Disable TOTP 2FA (requires current authenticator code)
 // Body: { token: "123456" }
 // ========================================
-router.post("/disable", jwtProtect("all"), ipRateLimiter("strictLimiter"), requireTotpAvailability, async (req, res) => {
+router.post("/disable", jwtProtect("all"), ipRateLimiter("strictLimiter", "totp-disable"), requireTotpAvailability, async (req, res) => {
   const userId = req.user.id;
   const { token } = req.body;
 
@@ -269,7 +269,7 @@ router.post("/disable", jwtProtect("all"), ipRateLimiter("strictLimiter"), requi
 // This is called from the login flow, not from settings
 // Body: { token: "123456", verificationKey: "..." }
 // ========================================
-router.post("/validate", ipRateLimiter("strictLimiter"), requireTotpAvailability, async (req, res) => {
+router.post("/validate", ipRateLimiter("strictLimiter", "totp-login"), requireTotpAvailability, async (req, res) => {
   const { token, verificationKey, email } = req.body;
 
   if (!token || !verificationKey || !email) {

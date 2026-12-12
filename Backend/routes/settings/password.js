@@ -82,7 +82,7 @@ async function revokeSessions(userId) {
 router.post(
   "/change/otp/send",
   requirePortalAccount,
-  ipRateLimiter("strictLimiter"),
+  ipRateLimiter("strictLimiter", "password-change-send"),
   async (req, res) => {
     const userId = req.user.id;
     const portal = detectPortalFromSubdomain(req).toLowerCase();
@@ -141,7 +141,7 @@ router.post(
 router.post(
   "/change",
   requirePortalAccount,
-  ipRateLimiter("strictLimiter"),
+  ipRateLimiter("strictLimiter", "password-change"),
   async (req, res) => {
     const userId = req.user.id;
     const portal = detectPortalFromSubdomain(req).toLowerCase();

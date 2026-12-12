@@ -116,14 +116,6 @@ const Register = ({ onBackToLogin, onStepChange }) => {
       });
 
       if (response.data.ok) {
-        // Account already exists — redirect to login
-        if (response.data.userExists) {
-          setError('Account already exists. Redirecting to login...');
-          setTimeout(() => {
-            onBackToLogin();
-          }, 2000);
-          return;
-        }
         // Auto-send OTP immediately after successful registration
         try {
           const sent = await axiosRequest.post('/auth/email/verification', {

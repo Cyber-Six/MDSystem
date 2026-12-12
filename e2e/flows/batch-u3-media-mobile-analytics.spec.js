@@ -71,7 +71,7 @@ async function login(request, email, { medical = false, verifyGate = false } = {
     await denied(await client.post('/auth/login/complete', { LoginKey }), 400, '2FA_NOT_VERIFIED');
   }
   const previous = await latestMessageId(email);
-  expect(await json(await client.post('/auth/email/2fa', { email }))).toMatchObject({ ok: true });
+  expect(await json(await client.post('/auth/email/2fa', { email, verificationKey: LoginKey }))).toMatchObject({ ok: true });
   const otp = await readLatestOtp(email, previous);
   const verified = await json(await client.post('/auth/email/2fa/verify', { email, otp, verificationKey: LoginKey }));
   expect(verified.ok).toBe(true);

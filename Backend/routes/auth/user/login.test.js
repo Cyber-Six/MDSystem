@@ -76,7 +76,7 @@ test('medical portal rejects suspended and inactive staff, while valid staff and
   portal.detectPortalFromSubdomain.mockReturnValueOnce('Patient'); db.findUserByEmail.mockResolvedValueOnce({ ...user, totp_enabled: true });
   res = response(); await start(req(login, { headers: { 'x-forwarded-for': [' 10.0.0.1 '], 'user-agent': ' Browser ' } }), res);
   expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ requiresTotp: true }));
-  expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ ipAddress: '10.0.0.1', userAgent: 'Browser', userId: 9, wasSuccessful: false }));
+  expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ ipAddress: '127.0.0.1', userAgent: 'Browser', userId: 9, wasSuccessful: false }));
 });
 
 test('stage-one audit and unexpected dependency failures produce stable responses', async () => {
@@ -131,7 +131,7 @@ test('completion records success, clears failure state, and tolerates audit fail
   expect(redis.deleteVerificationSession).toHaveBeenCalledWith('key', '2fa');
   expect(redis.resetLoginFailures).toHaveBeenCalledWith(login.email, 'Patient');
   expect(AuthSession.create).toHaveBeenCalledWith(request, 9);
-  expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ userId: 9, wasSuccessful: true, ipAddress: '10.0.0.4' }));
+  expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ userId: 9, wasSuccessful: true, ipAddress: '127.0.0.1' }));
   expect(res.json).toHaveBeenCalledWith({ ok: true, accessToken: 'token', message: 'Login successful.' });
   db.recordLoginAttempt.mockRejectedValueOnce({});
   res = response(); await complete(req({ LoginKey: 'key' }, { ip: null, socket: {} }), res); expect(res.status).toHaveBeenCalledWith(200);

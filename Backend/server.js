@@ -32,7 +32,7 @@ const { initPatientEMRGraphQL, initMedicalEMRGraphQL } = require('./routes/emr/g
 const { initStaffEMRGraphQL } = require('./routes/staff/emr/graphql.js');
 const { initPatientProfileGraphQL } = require('./routes/profile/graphql.js');
 const { initPatientAppointmentGraphQL, initMedicalAppointmentGraphQL } = require('./routes/appointment/graphql.js');
-const { chatbotProxy } = require('./config/middleware/chatbotProxy');
+const { protectedChatbotProxy } = require('./config/middleware/chatbotProxy');
 const { initSocket, getIO } = require('./config/sockets');
 require('./config/sockets/health-chat-events'); // Register health chat socket handlers
 require('./config/sockets/notification-events'); // Register notification socket handlers
@@ -82,7 +82,8 @@ app.use(helmet({
 }));
 app.use(compression());
 app.use(express.json({ limit: '1mb' }));
-app.set("trust proxy", true);
+const trustedProxyCidrs = (process.env.TRUSTED_PROXY_CIDRS || "").split(",").map(value => value.trim()).filter(Boolean);
+app.set("trust proxy", trustedProxyCidrs.length ? trustedProxyCidrs : false);
 
 // ✅ Ensure req.body is always an object (prevents destructuring crashes)
 app.use((req, res, next) => {
@@ -118,7 +119,7 @@ initPatientDashboardGraphQL(app);
 
 // AI Medical Chatbot — proxied to MDS-Chatbot microservice
 // Requests to /econsultation/chat/* are forwarded to CHATBOT_URL (localhost or remote)
-app.use('/econsultation/chat', chatbotProxy);
+app.use('/econsultation/chat', protectedChatbotProxy('patient'));
 logger.info(`✅ Chatbot proxy registered at /econsultation/chat → ${process.env.CHATBOT_URL || '(not configured)'}`);
 
 app.use('/auth/register', registerRoutes);

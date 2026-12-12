@@ -15,12 +15,19 @@ const { detectPortalFromSubdomain } = require('../../../utils/portal.js');
 
 const router = express.Router();
 
+async function isPendingLogin(verificationKey, email, portal) {
+  if (typeof verificationKey !== 'string' || !verificationKey) return false;
+  const session = await getVerificationSession(verificationKey, '2fa');
+  return session?.user_exists === 'true' && session.account_type === portal &&
+    session.email?.toLowerCase() === email.toLowerCase() &&
+    session.email_2fa_verified !== 'true' && session.totp_2fa_verified !== 'true';
+}
 function isValidOtpPurpose(purpose) {
   return ["verification", "2fa"].includes(purpose);
   }
 
-router.post("/:purpose", portalBasedIpRateLimiter(), async (req, res) => {
-    const { email, recaptchaToken } = req.body;
+router.post("/:purpose", portalBasedIpRateLimiter("email-send"), async (req, res) => {
+    const { email, recaptchaToken, verificationKey } = req.body;
     const purpose = req.params.purpose.toLowerCase();
     
     // ✅ Validate purpose
@@ -57,6 +64,10 @@ router.post("/:purpose", portalBasedIpRateLimiter(), async (req, res) => {
     }
 
     const portal = detectPortalFromSubdomain(req).toLowerCase();
+
+    if (purpose === "2fa" && !(await isPendingLogin(verificationKey, email, portal))) {
+      return res.status(400).json({ error: "INVALID_SESSION", message: "Sign in again to request a code." });
+    }
 
     const profileName = portal.toLowerCase() === "patient" ? "PatientAuthentication" : "staffAuthentication";
     const profile = rateLimitMatrix[profileName];
@@ -104,7 +115,7 @@ router.post("/:purpose", portalBasedIpRateLimiter(), async (req, res) => {
   }
 );
 
-router.post('/:purpose/verify', portalBasedIpRateLimiter(), async (req, res) => {
+router.post('/:purpose/verify', portalBasedIpRateLimiter("email-verify"), async (req, res) => {
     const { email, otp, verificationKey } = req.body;
     const purpose = req.params.purpose.toLowerCase();
 
@@ -137,15 +148,11 @@ router.post('/:purpose/verify', portalBasedIpRateLimiter(), async (req, res) => 
         });
     }
 
-    if (purpose === '2fa') {
-      const session = await getVerificationSession(verificationKey, purpose);
-      if (session?.email?.toLowerCase() !== email.toLowerCase()) {
-        return res.status(400).json({ error: 'INVALID_SESSION', message: 'Login session is invalid or expired.' });
-      }
-    }
-
-    const code = purpose === "verification" ? "emailVerification" : "email2FA";
     const portal = detectPortalFromSubdomain(req).toLowerCase();
+    if (purpose === '2fa' && !(await isPendingLogin(verificationKey, email, portal))) {
+      return res.status(400).json({ error: 'INVALID_SESSION', message: 'Login session is invalid or expired.' });
+    }
+    const code = purpose === "verification" ? "emailVerification" : "email2FA";
 
     // ✅ Verify OTP using Redis (with lockout protection)
     const result = await verifyOTP(email, code, otp, portal);

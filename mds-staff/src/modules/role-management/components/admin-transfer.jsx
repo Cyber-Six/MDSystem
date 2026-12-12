@@ -6,7 +6,6 @@ import { formatBranchLabel } from '../../../utils/branch-utils';
 /**
  * Admin Transfer Component
  * Normal flow:    initiate (select target + password) → verify (email OTP) → success
- * Bootstrap flow: initiate (select target + password) → bootstrap (direct confirm) → success
  */
 const AdminTransfer = () => {
   const [step, setStep] = useState('initiate'); // 'initiate' | 'verify' | 'bootstrap' | 'success'
@@ -86,7 +85,7 @@ const AdminTransfer = () => {
 
   const handleConfirm = async (e) => {
     e.preventDefault();
-    if (!verificationToken.trim()) return;
+    if (!/^\d{8}$/.test(verificationToken)) return;
     setConfirmError(null);
     setIsConfirming(true);
     try {
@@ -126,7 +125,7 @@ const AdminTransfer = () => {
             <p className="text-xs font-semibold text-error-700 dark:text-error-400">Irreversible Action</p>
             <p className="text-[11px] text-error-600 dark:text-error-300 mt-0.5">
               Transferring admin privileges cannot be undone. You will lose admin access permanently.
-              A verification code will be sent to your email unless the system is in bootstrap mode.
+              Outside bootstrap mode, a verification code is sent to your email.
             </p>
           </div>
         </div>
@@ -270,7 +269,7 @@ const AdminTransfer = () => {
         </div>
       )}
 
-      {/* ── Step 3: Verify (normal flow) ── */}
+      {/* Step 3: Verify (normal flow) ── */}
       {step === 'verify' && (
         <form {...tutorialStep("confirm", "Confirm admin transfer", "Review the pending transfer and follow the verification instructions before confirming.")} onSubmit={handleConfirm} className="space-y-4">
           <div className="px-3.5 py-3 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-lg">
@@ -294,9 +293,11 @@ const AdminTransfer = () => {
             <input
               type="text"
               value={verificationToken}
-              onChange={(e) => setVerificationToken(e.target.value)}
+              onChange={(e) => setVerificationToken(e.target.value.replace(/\D/g, "").slice(0, 8))}
+              inputMode="numeric"
+              autoComplete="one-time-code"
               required
-              placeholder="Enter the 8-character code from your email"
+              placeholder="Enter the 8-digit code from your email"
               autoFocus
               className="w-full px-3 py-2 text-sm font-mono tracking-wider bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-600 rounded-lg text-secondary-800 dark:text-white placeholder-neutral-400 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none text-center"
             />
@@ -319,7 +320,7 @@ const AdminTransfer = () => {
             </button>
             <button
               type="submit"
-              disabled={isConfirming || !verificationToken.trim()}
+              disabled={isConfirming || verificationToken.length !== 8}
               className="flex-1 px-4 py-2 text-sm font-medium bg-error-500 text-white rounded-lg hover:bg-error-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
             >
               {isConfirming && <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}

@@ -6,7 +6,7 @@ const logger = require('../../../utils/logger.js');
 const { isValidEmail, validatePassword } = require('../../../utils/validator.js');
 const { detectPortalFromSubdomain } = require('../../../utils/portal.js');
 const { rateLimitEmailCooldown, rateLimitEmailAttempts, rateLimitEmailCooldownTTL,
-  deleteVerificationSession, getVerificationSession,
+  deleteVerificationSession, getVerificationSession, deleteAllUserSessions, deleteStaffAnchor,
   recordResetPwFailure, clearResetPwFailures, isResetPwLocked } = require('../../../config/redis.js');
 const { rateLimitMatrix } = require('../../../config/data/matrix.js');
 const query = require('../../../config/query.js');
@@ -14,7 +14,7 @@ const { enqueueResetPassword } = require('../../../services/email/emailservice.j
 const { isRecaptchaRequired, verifyRecaptcha } = require('../../../services/auth/recaptcha.js');
 const { delayRandom } = require('../../../utils/security.js');
 
-router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res) => {
+router.post("/forget-password", ipRateLimiter("strictLimiter", "password-reset-send"), async (req, res) => {
   const ip = req.ip;
   try {
 
@@ -115,7 +115,7 @@ router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res)
   }
 });
 
-router.get("/reset-password/check/:verificationKey", ipRateLimiter("strictLimiter"), async (req, res) => {
+router.get("/reset-password/check/:verificationKey", ipRateLimiter("strictLimiter", "password-reset-check"), async (req, res) => {
   try {
     const { verificationKey } = req.params;
     const purpose = "resetpassword";
@@ -137,7 +137,7 @@ router.get("/reset-password/check/:verificationKey", ipRateLimiter("strictLimite
   }
 });
 
-router.post("/reset-password/:verificationKey", ipRateLimiter("strictLimiter"), async (req, res) => {
+router.post("/reset-password/:verificationKey", ipRateLimiter("strictLimiter", "password-reset"), async (req, res) => {
   try {
     const { newPassword } = req.body;
     const verificationKey = req.params.verificationKey;
@@ -184,11 +184,11 @@ router.post("/reset-password/:verificationKey", ipRateLimiter("strictLimiter"), 
 
     const userId = session.user_id;
 
-    // ✅ 4. Update password in DB
+    if (!(await deleteVerificationSession(verificationKey, purpose))) {
+      return res.status(400).json({ error: "INVALID_OR_EXPIRED_KEY", message: "The verification key is invalid or has expired." });
+    }
     await query.updateUserPasswordById(userId, newPassword);
-
-    // ✅ 6. Cleanup verification session
-    await deleteVerificationSession(verificationKey, purpose);
+    await Promise.all([deleteAllUserSessions(userId), deleteStaffAnchor(userId)]);
 
     // ✅ 7. Clear IP failures on success
     await clearResetPwFailures(ip);

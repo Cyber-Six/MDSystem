@@ -131,17 +131,19 @@ async function lRangeDelKey(key) {
 
 // ------------------------------------------------
 
+async function incrementExpiringCounter(key, windowSeconds) {
+  return client.eval(`
+    local count = redis.call('INCR', KEYS[1])
+    if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+    return count
+  `, { keys: [key], arguments: [String(windowSeconds)] });
+}
+
 async function rateLimitIP(ip, route = "", limit = 10, windowSeconds = 60) {
   if (!client) throw new Error("Redis client not initialized");
 
   const key = `rl:${route}:ip:${ip}`; // rate-limit "route"
-  // Atomically increment the counter
-  const current = await client.incr(key);
-
-  // If this is the first hit, set the expiration window
-  if (current === 1) {
-    await client.expire(key, windowSeconds);
-  }
+  const current = await incrementExpiringCounter(key, windowSeconds);
 
   // Return true if over the limit (meaning: BLOCK)
   return current > limit;
@@ -165,17 +167,13 @@ async function getIPRateLimitTTL(ip, route = "") {
 async function rateLimitEmailCooldown(email, portal = "", route = "", cooldownSeconds = 30) {
   if (!client) throw new Error("Redis client not initialized");
 
-  const key = `rl:${portal}:${route}:ec:${email}`; // rate limit "email cooldown"
-  const exists = await client.exists(key);
-  if (exists) return true; // still in cooldown → block
-
-  await client.set(key, "1", { EX: cooldownSeconds });
-  return false; // allowed
+  const key = `rl:${portal}:${route}:ec:${email.toLowerCase()}`; // rate limit "email cooldown"
+  return (await client.set(key, "1", { EX: cooldownSeconds, NX: true })) !== "OK";
 }
 
 async function rateLimitEmailCooldownTTL(email, portal = "", route = "") {
   if (!client) throw new Error("Redis client not initialized");
-  const key = `rl:${portal}:${route}:ec:${email}`;
+  const key = `rl:${portal}:${route}:ec:${email.toLowerCase()}`;
   const ttl = await client.ttl(key);
 
   return ttl > 0 ? ttl : 0;
@@ -184,7 +182,7 @@ async function rateLimitEmailCooldownTTL(email, portal = "", route = "") {
 async function deleteEmailCooldown(email, portal = "", route = "") {
   if (!client) throw new Error("Redis client not initialized");
 
-  const key = `rl:${portal}:${route}:ec:${email}`;
+  const key = `rl:${portal}:${route}:ec:${email.toLowerCase()}`;
   const deleted = await client.del(key);
 
   return deleted > 0; // true if key existed and was removed
@@ -194,13 +192,9 @@ async function deleteEmailCooldown(email, portal = "", route = "") {
 async function rateLimitEmailAttempts(email, portal = "", route = "", limit = 5, windowSeconds = 300) {
   if (!client) throw new Error("Redis client not initialized");
 
-  const key = `rl:${portal}:${route}:ea:${email}`; // rate limit "email attempts"
+  const key = `rl:${portal}:${route}:ea:${email.toLowerCase()}`; // rate limit "email attempts"
 
-  const current = await client.incr(key);
-
-  if (current === 1) {
-    await client.expire(key, windowSeconds);
-  }
+  const current = await incrementExpiringCounter(key, windowSeconds);
 
   return current > limit; // true = block
 }
@@ -208,7 +202,7 @@ async function rateLimitEmailAttempts(email, portal = "", route = "", limit = 5,
 async function deleteEmailAttempts(email, portal = "", route = "") {
   if (!client) throw new Error("Redis client not initialized");
 
-  const key = `rl:${portal}:${route}:ea:${email}`;
+  const key = `rl:${portal}:${route}:ea:${email.toLowerCase()}`;
   const deleted = await client.del(key);
 
   return deleted > 0;
@@ -349,12 +343,7 @@ async function getOTPFailureCount(email, purpose) {
 
 async function incrementOTPFailure(email, purpose) {
   const key = `otp:fail:${purpose}:${email}`;
-  const count = await client.incr(key);
-
-  // Set TTL on first failure
-  if (count === 1) {
-    await client.expire(key, OTP_GLOBAL_LOCKOUT_SECONDS);
-  }
+  const count = await incrementExpiringCounter(key, OTP_GLOBAL_LOCKOUT_SECONDS);
 
   return count;
 }
@@ -1054,11 +1043,7 @@ async function revokeRefreshSession(userId, deviceId, expectedToken = null, dele
 // ✅ Generic failure recorder
 async function recordFailure(prefix, ip, failTtl, threshold, lockTtl) {
   const failKey = `${prefix}:fail:${ip}`;
-  const attempts = await client.incr(failKey);
-
-  if (attempts === 1) {
-    await client.expire(failKey, failTtl);
-  }
+  const attempts = await incrementExpiringCounter(failKey, failTtl);
 
   if (attempts >= threshold) {
     const lockKey = `${prefix}:lock:${ip}`;
@@ -1342,12 +1327,7 @@ async function recordAdminTransferPasswordFailure(adminId) {
   }
 
   // Increment failure count
-  const failures = await client.incr(failKey);
-
-  if (failures === 1) {
-    // Set TTL on first failure
-    await client.expire(failKey, ADMIN_TRANSFER_PASSWORD_FAIL_TTL);
-  }
+  const failures = await incrementExpiringCounter(failKey, ADMIN_TRANSFER_PASSWORD_FAIL_TTL);
 
   // Lock if threshold reached
   if (failures >= ADMIN_TRANSFER_PASSWORD_FAIL_THRESHOLD) {
@@ -1420,11 +1400,7 @@ async function incrementLoginFailure(email, portal) {
   
   const prefix = LoginFailureMatrix[portal].prefix;
   const failKey = `${prefix}:fail:${email.toLowerCase()}`;
-  const count = await client.incr(failKey);
-
-  if (count === 1) { // first failure → set TTL
-    await client.expire(failKey, LoginFailureMatrix[portal].failTtl);
-  }
+  const count = await incrementExpiringCounter(failKey, LoginFailureMatrix[portal].failTtl);
 
   const threshold = LoginFailureMatrix[portal].threshold;
   if (count >= threshold) {
@@ -1514,10 +1490,7 @@ function getClient() {
 async function recordTotpFailureForKey(verificationKey, purpose, maxAttempts = 5) {
   if (!client) throw new Error("Redis client not initialized");
   const key = `totp_fail:${purpose}:${verificationKey}`;
-  const count = await client.incr(key);
-  if (count === 1) {
-    await client.expire(key, Number(process.env.VERIFICATION_SESSION_EXPIRATION) || 900);
-  }
+  const count = await incrementExpiringCounter(key, Number(process.env.VERIFICATION_SESSION_EXPIRATION) || 900);
   return count >= maxAttempts;
 }
 

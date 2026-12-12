@@ -43,7 +43,7 @@ function mapPath(originalPath) {
   // Strip the mount prefix (handled by Express routing)
   // At this point, req.path is relative to the mount point (/econsultation/chat)
   
-  if (originalPath.startsWith('/staff')) {
+  if (/^\/staff(?:\/|$)/.test(originalPath)) {
     return `/api${originalPath}`;
   }
   
@@ -179,7 +179,7 @@ function proxyRequest(req, res, targetPath) {
   });
 
   // Handle client disconnect
-  req.on('close', () => {
+  res.once('close', () => {
     proxyReq.destroy();
   });
 
@@ -200,4 +200,42 @@ function chatbotProxy(req, res) {
   proxyRequest(req, res, targetPath);
 }
 
-module.exports = { chatbotProxy, mapPath };
+const { jwtProtect } = require('./jwtProtect');
+const { ipRateLimiter } = require('./ratelimiter');
+const { getClient, rateLimitIP } = require('../redis');
+
+function protectedChatbotProxy(role) {
+  const authorize = jwtProtect(role);
+  return [ipRateLimiter('genericLimiter', 'chatbot:' + role), authorize, async (req, res) => {
+    // Reject ambiguous paths before routing to a service-authenticated upstream.
+    if (/%(?:2f|5c|25)|\\/i.test(req.path)) return res.sendStatus(400);
+    const staffPath = /^\/staff(?:\/|$)/.test(req.path);
+    if (staffPath !== (role === 'medical') && req.path !== '/health') return res.sendStatus(403);
+    const target = new URL(mapPath(req.path), 'https://chatbot.invalid');
+    const prefix = staffPath ? '/api/staff' : '/api/patient';
+    if (req.path !== '/health' && target.pathname !== prefix && !target.pathname.startsWith(prefix + '/')) {
+      return res.sendStatus(400);
+    }
+    if (await rateLimitIP(String(req.user.id), 'chatbot-user', 20, 60)) {
+      return res.status(429).set('Retry-After', '60').json({ error: 'RATE_LIMITED' });
+    }
+    const redis = getClient();
+    const lease = 'chatbot:active:' + req.user.id;
+    const id = crypto.randomUUID();
+    if (!(await redis.set(lease, id, { NX: true, PX: PROXY_TIMEOUT_MS + 30000 }))) {
+      return res.status(429).set('Retry-After', '5').json({ error: 'CHATBOT_REQUEST_IN_PROGRESS' });
+    }
+    const release = () => redis.eval("if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end",
+        { keys: [lease], arguments: [id] }).catch(error => logger.error('Could not release chatbot request slot:', error.message));
+    if (res.destroyed) { await release(); return; }
+    const deadline = setTimeout(() => res.destroy(), PROXY_TIMEOUT_MS);
+    deadline.unref?.();
+    res.once('close', () => {
+      clearTimeout(deadline);
+      void release();
+    });
+    chatbotProxy(req, res);
+  }];
+}
+
+module.exports = { chatbotProxy, mapPath, protectedChatbotProxy };

@@ -123,14 +123,6 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       });
 
       if (response.data.ok) {
-        // Account already exists — redirect to login
-        if (response.data.userExists) {
-          setError('Account already exists. Please login instead.');
-          setTimeout(() => {
-            onNavigateToLogin();
-          }, 2000);
-          return;
-        }
         // Auto-send OTP immediately after successful registration
         try {
           const sent = await axiosRequest.post(

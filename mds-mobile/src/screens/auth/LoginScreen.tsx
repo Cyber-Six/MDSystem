@@ -87,7 +87,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         if (res.data.requiresTotp) {
           setCurrentStep('totp');
         } else if (res.data.requires2FA) {
-          await handleSend2FA(googleEmail);
+          await handleSend2FA(googleEmail, res.data.LoginKey);
           setCurrentStep('2fa');
         } else {
           await completeLoginWithKey(res.data.LoginKey, { promptConsentIfRequired: true });
@@ -115,9 +115,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   // Send 2FA code
-  const handleSend2FA = async (targetEmail = email) => {
+  const handleSend2FA = async (targetEmail = email, key = verificationKey) => {
     try {
-      const response = await axiosRequest.post('/auth/email/2fa', { email: targetEmail });
+      const response = await axiosRequest.post('/auth/email/2fa', { email: targetEmail, verificationKey: key });
       startCooldown(response.data?.retryAfterSeconds, 30);
     } catch (err: any) {
       if (err.response?.data?.error === 'EMAIL_COOLDOWN_ACTIVE') {
@@ -161,7 +161,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         if (response.data.requiresTotp) {
           setCurrentStep('totp');
         } else if (response.data.requires2FA) {
-          await handleSend2FA(email);
+          await handleSend2FA(email, response.data.LoginKey);
           setCurrentStep('2fa');
         } else {
           await completeLoginWithKey(response.data.LoginKey, { promptConsentIfRequired: true });
@@ -267,7 +267,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setIsLoading(true);
 
     try {
-      const response = await axiosRequest.post('/auth/email/2fa', { email });
+      const response = await axiosRequest.post('/auth/email/2fa', { email, verificationKey });
       startCooldown(response.data?.retryAfterSeconds, 30);
     } catch (err: any) {
       const errorCode = err.response?.data?.error;

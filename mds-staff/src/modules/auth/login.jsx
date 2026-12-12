@@ -127,7 +127,7 @@ const Login = ({ onVerificationViewChange }) => {
         if (res.data.requiresTotp) {
           setShowTotpVerify(true);
         } else {
-          const sent = await handleSend2FA(loginEmail);
+          const sent = await handleSend2FA(loginEmail, loginKey);
           if (sent) setShowTwoFactor(true);
         }
       }
@@ -169,7 +169,7 @@ const Login = ({ onVerificationViewChange }) => {
     return () => clearInterval(timer);
   }, [handleGoogleCredential]);
 
-  const handleSend2FA = async (emailOverride) => {
+  const handleSend2FA = async (emailOverride, key = verificationKey) => {
     const targetEmail = String(emailOverride || email || '').trim();
 
     if (!targetEmail) {
@@ -178,7 +178,7 @@ const Login = ({ onVerificationViewChange }) => {
     }
 
     try {
-      const response = await axiosRequest.post('/auth/email/2fa', { email: targetEmail });
+      const response = await axiosRequest.post('/auth/email/2fa', { email: targetEmail, verificationKey: key });
       startCooldown(response.data?.retryAfterSeconds, 30);
       if (targetEmail !== email) {
         setEmail(targetEmail);
@@ -221,7 +221,7 @@ const Login = ({ onVerificationViewChange }) => {
         if (response.data.requiresTotp) {
           setShowTotpVerify(true);
         } else {
-          const sent = await handleSend2FA(email);
+          const sent = await handleSend2FA(email, response.data.LoginKey);
           if (sent) setShowTwoFactor(true);
         }
       }

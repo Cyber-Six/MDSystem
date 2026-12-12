@@ -4,7 +4,7 @@ jest.mock('../../../config/middleware/ratelimiter.js', () => ({ ipRateLimiter: j
 jest.mock('../../../utils/logger.js', () => ({ debug: jest.fn(), error: jest.fn() }));
 jest.mock('../../../utils/validator.js', () => ({ isValidEmail: jest.fn(), validatePassword: jest.fn() }));
 jest.mock('../../../utils/portal.js', () => ({ detectPortalFromSubdomain: jest.fn() }));
-jest.mock('../../../config/redis.js', () => ({ rateLimitEmailCooldown: jest.fn(), rateLimitEmailAttempts: jest.fn(), rateLimitEmailCooldownTTL: jest.fn(), deleteVerificationSession: jest.fn(), getVerificationSession: jest.fn(), recordResetPwFailure: jest.fn(), clearResetPwFailures: jest.fn(), isResetPwLocked: jest.fn() }));
+jest.mock('../../../config/redis.js', () => ({ rateLimitEmailCooldown: jest.fn(), rateLimitEmailAttempts: jest.fn(), rateLimitEmailCooldownTTL: jest.fn(), deleteVerificationSession: jest.fn(), deleteAllUserSessions: jest.fn(), deleteStaffAnchor: jest.fn(), getVerificationSession: jest.fn(), recordResetPwFailure: jest.fn(), clearResetPwFailures: jest.fn(), isResetPwLocked: jest.fn() }));
 jest.mock('../../../config/data/matrix.js', () => ({ rateLimitMatrix: { PatientAuthentication: { emailCooldown_resetpw: 30, emailAttemptMax_resetpw: 3, penaltyCooldown_resetpw: 600 }, staffAuthentication: { emailCooldown_resetpw: 40, emailAttemptMax_resetpw: 4, penaltyCooldown_resetpw: 700 } } }));
 jest.mock('../../../config/query.js', () => ({ findUserByEmail: jest.fn(), updateUserPasswordById: jest.fn() }));
 jest.mock('../../../services/email/emailservice.js', () => ({ enqueueResetPassword: jest.fn() }));
@@ -23,7 +23,7 @@ const response = () => ({ status: jest.fn().mockReturnThis(), set: jest.fn().moc
 const req = (body = {}, verificationKey = 'key') => ({ ip: '127.0.0.1', body, params: { verificationKey } });
 beforeEach(() => {
   jest.clearAllMocks(); captcha.isRecaptchaRequired.mockReturnValue(false); redis.isResetPwLocked.mockResolvedValue(false); redis.rateLimitEmailCooldown.mockResolvedValue(false); redis.rateLimitEmailAttempts.mockResolvedValue(false);
-  redis.getVerificationSession.mockResolvedValue({ user_id: 7 }); validator.isValidEmail.mockReturnValue(true); validator.validatePassword.mockReturnValue(true);
+  redis.deleteVerificationSession.mockResolvedValue(true); redis.getVerificationSession.mockResolvedValue({ user_id: 7 }); validator.isValidEmail.mockReturnValue(true); validator.validatePassword.mockReturnValue(true);
   portal.detectPortalFromSubdomain.mockReturnValue('Patient'); db.findUserByEmail.mockResolvedValue({ id: 7 });
 });
 
@@ -101,9 +101,19 @@ test('password reset validates fields, password policy, lockout and session', as
   expect(db.updateUserPasswordById).not.toHaveBeenCalled();
 });
 
+test('a reset token already consumed by another request cannot change the password', async () => {
+  redis.deleteVerificationSession.mockResolvedValueOnce(false);
+  const res = response();
+  await reset(req({ newPassword: 'synthetic-password' }), res);
+  expect(res.status).toHaveBeenCalledWith(400);
+  expect(db.updateUserPasswordById).not.toHaveBeenCalled();
+});
+
 test('valid reset changes password and clears session and IP failures', async () => {
   const res = response(); await reset(req({ newPassword: 'newpassword' }), res);
   expect(db.updateUserPasswordById).toHaveBeenCalledWith(7, 'newpassword');
+  expect(redis.deleteAllUserSessions).toHaveBeenCalledWith(7);
+  expect(redis.deleteStaffAnchor).toHaveBeenCalledWith(7);
   expect(redis.deleteVerificationSession).toHaveBeenCalledWith('key', 'resetpassword');
   expect(redis.clearResetPwFailures).toHaveBeenCalledWith('127.0.0.1');
   expect(res.json).toHaveBeenCalledWith({ ok: true, message: 'Password has been reset successfully.' });

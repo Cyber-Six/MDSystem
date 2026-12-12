@@ -19,13 +19,8 @@ const router = express.Router();
 const VERIFICATIONKEY_PURPOSE = "2fa";
 
 function getRequestAuditMetadata(req) {
-  const forwardedFor = req.headers['x-forwarded-for'];
-  const forwardedIp = Array.isArray(forwardedFor)
-    ? forwardedFor[0]
-    : String(forwardedFor || '').split(',')[0];
-
   const ipAddress = String(
-    forwardedIp || req.ip || req.socket?.remoteAddress || ''
+    req.ip || req.socket?.remoteAddress || ''
   ).trim() || null;
   const userAgent = String(req.headers['user-agent'] || '').trim() || null;
 
@@ -39,7 +34,7 @@ function isCredentialTemporarilyLocked(lockState) {
   return status === 'locked';
 }
 
-router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
+router.post("/", portalBasedIpRateLimiter("login-start"), async (req, res) => {
   try {
   const { email, password, recaptchaToken } = req.body;
   let account_type = detectPortalFromSubdomain(req);
@@ -196,7 +191,7 @@ router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
 
 
 
-router.post("/complete", portalBasedIpRateLimiter(), async (req, res) => {
+router.post("/complete", portalBasedIpRateLimiter("login-complete"), async (req, res) => {
   try {
   const { LoginKey: verificationKey } = req.body;
   const portal = detectPortalFromSubdomain(req);

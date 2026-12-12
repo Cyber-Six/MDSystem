@@ -33,6 +33,7 @@ const {
   createAdminTransferSession,
   getAdminTransferSession,
   consumeAdminTransferSession,
+  rateLimitIP,
   deleteAdminTransferSession,
   recordAdminTransferAttempt,
   getAdminActivePendingTransfer,
@@ -4350,12 +4351,13 @@ const Mutation = {
           .throw();
       }
 
-      // Send verification email to current admin (skip if bootstrap mode)
       if (!isBootstrapMode) {
-        logger.warn('[ADMIN_TRANSFER_DEBUG] Step 15: enqueueAdminTransferEmail');
-        await enqueueAdminTransferEmail(oldAdminEmail, verificationToken, newAdminUser);
-      } else {
-        logger.warn(`[BOOTSTRAP_MODE] Skipping email notification for adminId=${oldAdminId}`);
+        try {
+          await enqueueAdminTransferEmail(oldAdminEmail, verificationToken, newAdminUser);
+        } catch (error) {
+          await deleteAdminTransferSession(verificationToken);
+          throw error;
+        }
       }
 
       // Log successful initiation
@@ -4411,11 +4413,17 @@ const Mutation = {
     const currentUserId = user.id;
     const isBootstrapMode = process.env.ALLOW_BOOTSTRAP_ADMIN === 'true';
     const isBootstrapToken = verificationToken === 'BOOTSTRAP_ADMIN_TRANSFER';
-    if (isBootstrapToken && !isBootstrapMode) {
+    const validConfirmation = isBootstrapToken ? isBootstrapMode :
+      typeof verificationToken === 'string' && /^\d{8}$/.test(verificationToken);
+    if (!validConfirmation) {
       throwGraphQLError(res)
         .message('Invalid or expired verification token.')
         .status(400)
         .throw();
+    }
+
+    if (await rateLimitIP(String(currentUserId), 'admin-transfer-confirm', 8, 300)) {
+      throwGraphQLError(res).message('Too many confirmation attempts. Try again in a few minutes.').status(429).throw();
     }
 
     const client = await db.connect();
