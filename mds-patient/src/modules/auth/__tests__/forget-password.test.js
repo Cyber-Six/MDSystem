@@ -14,7 +14,7 @@ const staffRequest = require('../../../../../mds-staff/src/packages-core-adapter
 test.each([
   ['patient', PatientReset, patientRequest],
   ['staff', StaffReset, staffRequest],
-])('%s submits an email-only reset request and can resend after a cooldown', async (_, ResetForm, request) => {
+])('%s submits a reset request and can resend after a cooldown', async (_, ResetForm, request) => {
   request.post.mockReset().mockResolvedValueOnce({}).mockRejectedValueOnce({
     response: { data: { error: 'EMAIL_COOLDOWN_ACTIVE', message: 'Try again in 20 seconds.' } },
   }).mockResolvedValueOnce({});
@@ -42,7 +42,7 @@ test.each([
     await submit();
     expect(request.post).toHaveBeenCalledTimes(3);
     for (const args of request.post.mock.calls) {
-      expect(args).toEqual(['/auth/password/forget-password', { email: 'fixture@tip.edu.ph' }]);
+      expect(args).toEqual(['/auth/password/forget-password', { email: 'fixture@tip.edu.ph', recaptchaToken: '' }]);
     }
   } finally {
     act(() => root.unmount());
