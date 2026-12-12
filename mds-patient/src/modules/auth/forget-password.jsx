@@ -12,8 +12,9 @@ const ForgetPassword = ({ onBackToLogin }) => {
   const [linkRequested, setLinkRequested] = useState(false);
   const requestPending = useRef(false);
   const [error, setError] = useState('');
-  const [captchaRequired, setCaptchaRequired] = useState(false);
-  const { container, token, reset, unavailable } = useRecaptcha(import.meta.env.VITE_RECAPTCHA_SITE_KEY, captchaRequired);
+  const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
+  const [captchaRequired, setCaptchaRequired] = useState(Boolean(siteKey));
+  const { container, token, reset, unavailable } = useRecaptcha(siteKey, captchaRequired);
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({
@@ -115,7 +116,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
 
         {captchaRequired && (
           <div>
-            <div ref={container} />
+            <div ref={container} className="flex w-full justify-center" />
             {unavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
           </div>
         )}

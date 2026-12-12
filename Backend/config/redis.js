@@ -1428,7 +1428,10 @@ async function isLoginLocked(email, portal) {
 // ── Adaptive reCAPTCHA ──────────────────────────────────────────────────
 // Threshold at which the server starts requiring reCAPTCHA for an email.
 // Below this, login requests are accepted without a captcha token.
-const RECAPTCHA_FAIL_THRESHOLD = Number(process.env.RECAPTCHA_FAIL_ATTEMPT_THRESHOLD) || 3;
+const configuredRecaptchaThreshold = Number(process.env.RECAPTCHA_FAIL_ATTEMPT_THRESHOLD);
+const RECAPTCHA_FAIL_THRESHOLD = Number.isSafeInteger(configuredRecaptchaThreshold) && configuredRecaptchaThreshold > 0
+  ? configuredRecaptchaThreshold
+  : 3;
 
 /**
  * Read the current consecutive-failure count for an email + portal.

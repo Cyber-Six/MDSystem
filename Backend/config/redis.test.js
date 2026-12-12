@@ -399,6 +399,10 @@ test('tracks and clears admin-transfer password lockouts', async () => {
   expect(client.del).toHaveBeenCalledWith('admin:transfer:pw:lock:12');
 });
 test.each([['patient', 'patient'], ['medical', 'staff']])('tracks login failures and CAPTCHA thresholds for %s', async (portal, prefix) => {
+  process.env.RECAPTCHA_FAIL_ATTEMPT_THRESHOLD = '2';
+  jest.resetModules();
+  require('redis').createClient.mockReturnValue(client);
+  store = require('./redis');
   await store.initRedis();
   client.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(5);
   await expect(store.incrementLoginFailure('email', portal)).resolves.toBe(1);
@@ -410,7 +414,8 @@ test.each([['patient', 'patient'], ['medical', 'staff']])('tracks login failures
   await expect(store.isLoginLocked('email', portal)).resolves.toBe(0);
   await expect(store.isLoginLocked('email', portal)).resolves.toBe(20);
   await expect(store.isLoginLocked('email', portal)).resolves.toBe(0);
-  client.get.mockResolvedValueOnce('3').mockResolvedValueOnce(null);
+  client.get.mockResolvedValueOnce('1').mockResolvedValueOnce('2').mockResolvedValueOnce(null);
+  await expect(store.shouldRequireRecaptcha('email', portal)).resolves.toBe(false);
   await expect(store.shouldRequireRecaptcha('email', portal)).resolves.toBe(true);
   await expect(store.getLoginFailureCount('email', portal)).resolves.toBe(0);
   await store.resetLoginFailures('email', portal);
