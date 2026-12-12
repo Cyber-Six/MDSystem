@@ -1,3 +1,4 @@
+import { useRecaptchaRequired } from '@mdsystem/core/web/use-recaptcha-required';
 import { useRecaptcha } from '@mdsystem/core/web/use-recaptcha';
 import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
 import { useState, useEffect } from 'react';
@@ -35,9 +36,10 @@ const Register = ({ onBackToLogin, onStepChange }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
+  const captchaEnabled = useRecaptchaRequired(axiosRequest, RECAPTCHA_SITE_KEY);
   // reCAPTCHA state
   const { container: recaptchaRef, token: recaptchaToken, reset: resetRecaptcha, unavailable: captchaUnavailable } =
-    useRecaptcha(RECAPTCHA_SITE_KEY, RECAPTCHA_SITE_KEY && (currentStep === 1 || (currentStep === 2 && showResendCaptcha)) ? currentStep : false);
+    useRecaptcha(RECAPTCHA_SITE_KEY, captchaEnabled && (currentStep === 1 || (currentStep === 2 && showResendCaptcha)) ? currentStep : false);
 
   useEffect(() => {
     onStepChange?.(currentStep);
@@ -92,7 +94,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
       return;
     }
 
-    if (RECAPTCHA_SITE_KEY && !recaptchaToken) {
+    if (captchaEnabled && !recaptchaToken) {
       setError('Please complete the reCAPTCHA check.');
       setLoading(false);
       return;
@@ -193,7 +195,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
   // Resend OTP
   const handleResendOTP = async () => {
     if (secondsRemaining > 0 || loading) return;
-    if (RECAPTCHA_SITE_KEY && !showResendCaptcha) {
+    if (captchaEnabled && !showResendCaptcha) {
       setError('');
       setShowResendCaptcha(true);
       return;
@@ -203,7 +205,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
     setLoading(true);
 
     try {
-      if (RECAPTCHA_SITE_KEY && !recaptchaToken) {
+      if (captchaEnabled && !recaptchaToken) {
         setError('Please complete the reCAPTCHA check to resend.');
         setLoading(false);
         return;
@@ -417,7 +419,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
         </div>
 
         {/* reCAPTCHA widget */}
-        {RECAPTCHA_SITE_KEY && (
+        {captchaEnabled && (
           <div className="flex flex-col items-center mt-2">
             <div ref={recaptchaRef} className="flex w-full justify-center" />
             {captchaUnavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
@@ -507,7 +509,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
         </button>
 
         {/* Delivering another email requires a fresh challenge. */}
-        {RECAPTCHA_SITE_KEY && showResendCaptcha && (
+        {captchaEnabled && showResendCaptcha && (
           <div className="flex flex-col items-center">
             <p className="mb-2 text-sm text-neutral-600">Complete the security check to resend your code.</p>
             <div ref={recaptchaRef} className="flex w-full justify-center" />

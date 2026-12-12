@@ -1,4 +1,5 @@
 import { useResendCountdown } from '@mdsystem/core/web/use-resend-countdown';
+import { useRecaptchaRequired } from '@mdsystem/core/web/use-recaptcha-required';
 import { useRecaptcha } from '@mdsystem/core/web/use-recaptcha';
 import { useState, useRef } from 'react';
 import { axiosRequest } from '../../packages-core-adapter.js';
@@ -14,10 +15,11 @@ const ForgetPassword = ({ onBackToLogin }) => {
   const requestPending = useRef(false);
   const [error, setError] = useState('');
   const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
-  const [captchaRequired, setCaptchaRequired] = useState(Boolean(siteKey));
+  const captchaEnabled = useRecaptchaRequired(axiosRequest, siteKey);
+  const [captchaRequested, setCaptchaRequested] = useState(false);
   const [resendToken, setResendToken] = useState();
   const { secondsRemaining, startCountdown } = useResendCountdown();
-  const showCaptcha = captchaRequired && !resendToken && secondsRemaining === 0;
+  const showCaptcha = (captchaEnabled || captchaRequested) && !resendToken && secondsRemaining === 0;
   const { container, token, reset, unavailable } = useRecaptcha(siteKey, showCaptcha);
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -53,7 +55,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
       startCountdown(err.response?.data?.retryAfterSeconds);
       if (['RECAPTCHA_REQUIRED', 'INVALID_RECAPTCHA'].includes(err.response?.data?.error)) {
         setResendToken(undefined);
-        setCaptchaRequired(true);
+        setCaptchaRequested(true);
       }
       if (err.response?.data?.error === 'INVALID_INSTITUTION_EMAIL') {
         setError('Email must follow TIP institutional format (@tip.edu.ph).');

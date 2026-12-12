@@ -516,6 +516,10 @@ async function updateTotp2FAInSession(token, userId, step) {
   return result;
 }
 
+async function claimAdminTransferTotpStep(userId, step) {
+  return (await getClient().set(`totp:login:${userId}:${step}`, 'admin-transfer', { NX: true, EX: 90 })) === 'OK';
+}
+
 async function deleteVerificationSession(token, purpose) {
   if (!client) throw new Error("Redis client not initialized");
 
@@ -1416,18 +1420,26 @@ const LoginFailureMatrix = {
   },
 };
 
+// Failed password attempts before the next login requires a challenge.
+const configuredRecaptchaThreshold = Number(process.env.RECAPTCHA_FAIL_ATTEMPT_THRESHOLD);
+const RECAPTCHA_FAIL_THRESHOLD = Number.isSafeInteger(configuredRecaptchaThreshold) && configuredRecaptchaThreshold > 0
+  ? configuredRecaptchaThreshold
+  : 3;
+
 async function incrementLoginFailure(email, portal) {
   if (!client) throw new Error("Redis client not initialized");
   if (!LoginFailureMatrix[portal]) throw new Error(`Unknown portal for login failure: ${portal}`);
   
-  const prefix = LoginFailureMatrix[portal].prefix;
-  const failKey = `${prefix}:fail:${email.toLowerCase()}`;
-  const count = await incrementExpiringCounter(failKey, LoginFailureMatrix[portal].failTtl);
+  const { prefix, failTtl, threshold, lockdownSeconds } = LoginFailureMatrix[portal];
+  const normalizedEmail = email.toLowerCase();
+  const count = await incrementExpiringCounter(`${prefix}:fail:${normalizedEmail}`, failTtl);
 
-  const threshold = LoginFailureMatrix[portal].threshold;
   if (count >= threshold) {
-    const lockdownSeconds = LoginFailureMatrix[portal].lockdownSeconds;
-    await client.set(`${prefix}:lock:${email.toLowerCase()}`, "1", { EX: lockdownSeconds });
+    if (count >= RECAPTCHA_FAIL_THRESHOLD) {
+      // The failure counter can expire while the account is still locked.
+      await client.set(`${prefix}:captcha:${normalizedEmail}`, "1", { EX: lockdownSeconds + failTtl });
+    }
+    await client.set(`${prefix}:lock:${normalizedEmail}`, "1", { EX: lockdownSeconds });
     logger.warn("Login failure threshold exceeded", { email, portal, count, threshold });
   }
 
@@ -1448,13 +1460,6 @@ async function isLoginLocked(email, portal) {
 }
 
 // ── Adaptive reCAPTCHA ──────────────────────────────────────────────────
-// Threshold at which the server starts requiring reCAPTCHA for an email.
-// Below this, login requests are accepted without a captcha token.
-const configuredRecaptchaThreshold = Number(process.env.RECAPTCHA_FAIL_ATTEMPT_THRESHOLD);
-const RECAPTCHA_FAIL_THRESHOLD = Number.isSafeInteger(configuredRecaptchaThreshold) && configuredRecaptchaThreshold > 0
-  ? configuredRecaptchaThreshold
-  : 3;
-
 /**
  * Read the current consecutive-failure count for an email + portal.
  * Returns 0 when no failures are recorded (key absent or expired).
@@ -1474,7 +1479,9 @@ async function getLoginFailureCount(email, portal) {
  */
 async function shouldRequireRecaptcha(email, portal) {
   const count = await getLoginFailureCount(email, portal);
-  return count >= RECAPTCHA_FAIL_THRESHOLD;
+  if (count >= RECAPTCHA_FAIL_THRESHOLD) return true;
+  const { prefix } = LoginFailureMatrix[portal];
+  return (await client.exists(`${prefix}:captcha:${email.toLowerCase()}`)) === 1;
 }
 
 /**
@@ -1486,6 +1493,7 @@ async function resetLoginFailures(email, portal) {
   if (!LoginFailureMatrix[portal]) return; // unknown portal — no-op
   const prefix = LoginFailureMatrix[portal].prefix;
   await client.del(`${prefix}:fail:${email.toLowerCase()}`);
+  await client.del(`${prefix}:captcha:${email.toLowerCase()}`);
 }
 
 // ------------------------------------------------
@@ -1572,6 +1580,7 @@ module.exports = {
   updateConsentInSession,
   update2FAInSession,
   updateTotp2FAInSession,
+  claimAdminTransferTotpStep,
   deleteVerificationSession,
   getUserIdFromVerificationSession,
 

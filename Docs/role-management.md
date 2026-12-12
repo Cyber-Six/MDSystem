@@ -331,8 +331,8 @@ Secure handoff of admin privileges with multi-factor verification and audit logg
 **Flow:**
 1. Current admin initiates with `newAdminUserId` and their `password`
 2. Backend verifies password, validates target (active, validated, 2FA enabled)
-3. In normal mode, an 8-digit code is sent to the current admin's email. In bootstrap mode, the current admin confirms directly after entering their password.
-4. Current admin confirms with `verificationToken`
+3. The current admin uses a 6-digit authenticator code when TOTP is enabled. Otherwise, the system sends an 8-digit code by email. In bootstrap mode, the current admin confirms after entering their password.
+4. Current admin confirms with the code, or the bootstrap confirmation when that mode is enabled.
 5. System re-validates target, then atomically transfers admin privileges (DB transaction)
 6. Audit log records all actions
 

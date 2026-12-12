@@ -9,6 +9,13 @@ const captcha = require('./captcha');
 const { isRecaptchaRequired } = require('../../../services/auth/recaptcha');
 const { withEnvironment } = require('../../../test-support/fixtures.cjs');
 
+test.each([true, false])('reports whether the backend requires a challenge (%s)', async required => {
+  const app = express();
+  app.use('/auth/captcha', captcha);
+  isRecaptchaRequired.mockReturnValueOnce(required);
+  await request(app).get('/auth/captcha/status').expect('Cache-Control', 'no-store').expect(200, { required });
+});
+
 test('returns a non-cacheable challenge page only when configured', async () => {
   const restore = withEnvironment({ RECAPTCHA_SITE_KEY: 'synthetic-key' });
   try {

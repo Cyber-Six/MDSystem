@@ -4,6 +4,10 @@ const { portalBasedIpRateLimiter } = require('../../../config/middleware/ratelim
 
 const router = express.Router();
 
+router.get('/status', portalBasedIpRateLimiter('captcha-status'), (_req, res) => {
+  return res.set('Cache-Control', 'no-store').json({ required: isRecaptchaRequired() });
+});
+
 router.get('/', portalBasedIpRateLimiter("captcha"), (req, res) => {
   const siteKey = process.env.RECAPTCHA_SITE_KEY || process.env.VITE_RECAPTCHA_SITE_KEY || '';
   if (!isRecaptchaRequired() || !/^[\w-]+$/.test(siteKey)) {

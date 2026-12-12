@@ -401,14 +401,15 @@ const GQL_INITIATE_ADMIN_TRANSFER = `
       ok
       message
       verificationRequired
+      transferKey
       bootstrapMode
     }
   }
 `;
 
 const GQL_CONFIRM_ADMIN_TRANSFER = `
-  mutation ConfirmAdminTransfer($verificationToken: String!) {
-    confirmAdminTransfer(verificationToken: $verificationToken) {
+  mutation ConfirmAdminTransfer($verificationToken: String!, $totpCode: String) {
+    confirmAdminTransfer(verificationToken: $verificationToken, totpCode: $totpCode) {
       ok
       message
       oldAdminId
@@ -833,7 +834,7 @@ export const initiateAdminTransfer = async (newAdminUserId, password) => {
   return data.initiateAdminTransfer;
 };
 
-export const confirmAdminTransfer = async (verificationToken) => {
-  const data = await sendGraphQL(GQL_CONFIRM_ADMIN_TRANSFER, { verificationToken });
+export const confirmAdminTransfer = async (verificationToken, totpCode) => {
+  const data = await sendGraphQL(GQL_CONFIRM_ADMIN_TRANSFER, { verificationToken, totpCode });
   return data.confirmAdminTransfer;
 };

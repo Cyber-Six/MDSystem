@@ -36,8 +36,8 @@ test('rejects the bootstrap confirmation when bootstrap mode is disabled', async
   }
 });
 
-test.each([true, false])('uses the correct second-factor policy at initiation (bootstrap=%s)', async bootstrap => {
-  const restore = withEnvironment({ ALLOW_BOOTSTRAP_ADMIN: String(bootstrap) });
+test.each([[true, false], [false, false], [false, true]])('uses the correct second-factor policy (bootstrap=%s, TOTP=%s)', async (bootstrap, totp) => {
+  const restore = withEnvironment({ ALLOW_BOOTSTRAP_ADMIN: String(bootstrap), TOTP_ENCRYPTION_KEY: 'a'.repeat(64) });
   try {
     redis.isAdminTransferPasswordLocked.mockResolvedValueOnce({ locked: false });
     redis.recordAdminTransferAttempt.mockResolvedValueOnce({ allowed: true });
@@ -47,14 +47,17 @@ test.each([true, false])('uses the correct second-factor policy at initiation (b
     db.findUserByEmail.mockResolvedValueOnce({ password_hash: 'synthetic-hash' });
     db.isActiveMedicalPersonnel.mockResolvedValueOnce(true);
     db.isUserValidated.mockResolvedValueOnce(true);
-    db.getUserConsentStateByEmail.mockResolvedValue({ allow_email_2fa: !bootstrap });
+    db.getUserConsentStateByEmail.mockResolvedValue({ allow_email_2fa: !bootstrap && !totp, totp_enabled: totp });
     verifyPassword.mockResolvedValueOnce(true);
     generateOTP.mockReturnValueOnce('12345678');
-    await expect(Mutation._initiateAdminTransfer(null, { newAdminUserId: '2', password: 'synthetic-password' },
-      { user: { id: '1' }, res: {} })).resolves.toMatchObject({ ok: true, bootstrapMode: bootstrap, verificationRequired: !bootstrap });
+    const result = await Mutation._initiateAdminTransfer(null, { newAdminUserId: '2', password: 'synthetic-password' },
+      { user: { id: '1' }, res: {} });
+    expect(result).toMatchObject({ ok: true, bootstrapMode: bootstrap, verificationRequired: !bootstrap });
+    if (totp) expect(result.transferKey).toMatch(/^[a-f0-9]{64}$/);
+    else expect(result.transferKey).toBeNull();
     expect(verifyPassword).toHaveBeenCalledWith('synthetic-password', 'synthetic-hash');
-    expect(redis.createAdminTransferSession).toHaveBeenCalledWith('1', '2', bootstrap ? 'BOOTSTRAP_ADMIN_TRANSFER' : '12345678');
-    if (bootstrap) expect(enqueueAdminTransferEmail).not.toHaveBeenCalled();
+    expect(redis.createAdminTransferSession).toHaveBeenCalledWith('1', '2', bootstrap ? 'BOOTSTRAP_ADMIN_TRANSFER' : (result.transferKey || '12345678'));
+    if (bootstrap || totp) expect(enqueueAdminTransferEmail).not.toHaveBeenCalled();
     else expect(enqueueAdminTransferEmail).toHaveBeenCalledWith('current@example.test', '12345678', 'incoming@example.test');
   } finally {
     restore();

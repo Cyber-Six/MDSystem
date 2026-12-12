@@ -122,6 +122,7 @@ initDashboardGraphQL(app);
 
 app.use('/auth/login', loginRoutes);
 app.use('/auth/password', passwordResetRoutes);
+app.use('/auth/captcha', require('./routes/auth/user/captcha.js'));
 app.use('/auth/email', emailAuthRoutes);
 app.use('/auth/refresh', refreshAuthRoutes);
 app.use('/auth/logout', logoutAuthRoutes);

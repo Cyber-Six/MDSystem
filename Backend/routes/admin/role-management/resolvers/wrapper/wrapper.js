@@ -33,6 +33,7 @@ const {
   createAdminTransferSession,
   getAdminTransferSession,
   consumeAdminTransferSession,
+  claimAdminTransferTotpStep,
   rateLimitIP,
   deleteAdminTransferSession,
   recordAdminTransferAttempt,
@@ -45,6 +46,7 @@ const { enqueueAdminTransferEmail } = require('../../../../../services/email/ema
 const { emitToUser, getIO } = require('../../../../../config/sockets');
 const { generateOTP, verifyPassword, 
   delayRandom, generateUUID } = require('../../../../../utils/security.js');
+const { isTotpAvailable, decryptTotpSecret, totpMatchStep } = require('../../../../../utils/totp.js');
 const crypto = require('crypto');
 const { isAccessTokenExpired } = require('../../../../../utils/access-token-session');
 const logger = require('../../../../../utils/logger.js');
@@ -4333,9 +4335,17 @@ const Mutation = {
       let verificationToken;
       const isBootstrapMode = process.env.ALLOW_BOOTSTRAP_ADMIN === 'true';
 
+      const requiresTotp = !isBootstrapMode && Boolean(oldAdminData?.totp_enabled);
+
+      if (requiresTotp && !isTotpAvailable()) {
+        throwGraphQLError(res).message('Authenticator verification is unavailable.').status(503).throw();
+      }
+
       if (isBootstrapMode) {
         logger.warn(`[BOOTSTRAP_MODE] Skipping OTP generation for adminId=${oldAdminId}, newAdminId=${newAdminUserId}`);
         verificationToken = 'BOOTSTRAP_ADMIN_TRANSFER';
+      } else if (requiresTotp) {
+        verificationToken = crypto.randomBytes(32).toString('hex');
       } else {
         logger.warn('[ADMIN_TRANSFER_DEBUG] Step 13: generateOTP');
         verificationToken = generateOTP(8);
@@ -4351,7 +4361,7 @@ const Mutation = {
           .throw();
       }
 
-      if (!isBootstrapMode) {
+      if (!isBootstrapMode && !requiresTotp) {
         try {
           await enqueueAdminTransferEmail(oldAdminEmail, verificationToken, newAdminUser);
         } catch (error) {
@@ -4382,8 +4392,11 @@ const Mutation = {
         ok: true,
         message: isBootstrapMode
           ? 'Bootstrap mode: Admin transfer ready to confirm (no email required).'
-          : 'Verification email sent. Please check your email and use the token to confirm the transfer.',
+          : requiresTotp
+            ? 'Enter a code from your authenticator app to confirm the transfer.'
+            : 'Verification email sent. Please check your email and use the token to confirm the transfer.',
         verificationRequired: !isBootstrapMode,
+        transferKey: requiresTotp ? verificationToken : null,
         bootstrapMode: isBootstrapMode,
       };
     } catch (error) {
@@ -4409,12 +4422,14 @@ const Mutation = {
     }
   },
 
-  _confirmAdminTransfer: async (_, { verificationToken }, { user, res }) => {
+  _confirmAdminTransfer: async (_, { verificationToken, totpCode }, { user, res }) => {
     const currentUserId = user.id;
     const isBootstrapMode = process.env.ALLOW_BOOTSTRAP_ADMIN === 'true';
     const isBootstrapToken = verificationToken === 'BOOTSTRAP_ADMIN_TRANSFER';
+    const isTotpTransfer = typeof verificationToken === 'string' && /^[a-f0-9]{64}$/.test(verificationToken);
     const validConfirmation = isBootstrapToken ? isBootstrapMode :
-      typeof verificationToken === 'string' && /^\d{8}$/.test(verificationToken);
+      isTotpTransfer ? typeof totpCode === 'string' && /^\d{6}$/.test(totpCode) :
+        typeof verificationToken === 'string' && /^\d{8}$/.test(verificationToken);
     if (!validConfirmation) {
       throwGraphQLError(res)
         .message('Invalid or expired verification token.')
@@ -4601,7 +4616,7 @@ const Mutation = {
       // Serialize confirmations and recheck both accounts while their records
       // are locked so eligibility cannot change between validation and transfer.
       const lockedAccounts = await client.query(
-        `SELECT mp.id, mp.is_active, uc.credentials_status
+        `SELECT mp.id, mp.is_active, uc.credentials_status, uc.allow_email_2fa, uc.totp_enabled, uc.totp_secret
            FROM "MedicalPersonnel" mp
            JOIN "UserCredentials" uc ON uc.id = mp.id
           WHERE mp.id = ANY($1::int[])
@@ -4626,6 +4641,23 @@ const Mutation = {
           .message('Admin transfer eligibility changed. Start a new transfer after reviewing both accounts.')
           .status(409)
           .throw();
+      }
+
+      if (!isBootstrapToken && (Boolean(lockedOldAdmin.totp_enabled) !== isTotpTransfer ||
+          (!isTotpTransfer && !lockedOldAdmin.allow_email_2fa))) {
+        throwGraphQLError(res).message('Your verification method changed. Start a new transfer.').status(409).throw();
+      }
+      if (isTotpTransfer) {
+        if (!isTotpAvailable() || !lockedOldAdmin.totp_secret) {
+          throwGraphQLError(res).message('Authenticator verification is unavailable.').status(503).throw();
+        }
+        const step = totpMatchStep(totpCode, decryptTotpSecret(lockedOldAdmin.totp_secret));
+        if (step === null) {
+          throwGraphQLError(res).message('Invalid authenticator code.').status(400).throw();
+        }
+        if (!(await claimAdminTransferTotpStep(oldAdminId, step))) {
+          throwGraphQLError(res).message('That code was already used. Wait for the next code and try again.').status(400).throw();
+        }
       }
 
       // Grant admin to new user - raw SQL
