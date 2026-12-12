@@ -29,6 +29,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const [showResendCaptcha, setShowResendCaptcha] = useState(false);
   const [resendAvailableAt, setResendAvailableAt] = useState(0);
   const [secondsRemaining, setSecondsRemaining] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
@@ -36,7 +37,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
   // reCAPTCHA state
   const { container: recaptchaRef, token: recaptchaToken, reset: resetRecaptcha, unavailable: captchaUnavailable } =
-    useRecaptcha(RECAPTCHA_SITE_KEY, RECAPTCHA_SITE_KEY && currentStep <= 2 ? currentStep : false);
+    useRecaptcha(RECAPTCHA_SITE_KEY, RECAPTCHA_SITE_KEY && (currentStep === 1 || (currentStep === 2 && showResendCaptcha)) ? currentStep : false);
 
   useEffect(() => {
     onStepChange?.(currentStep);
@@ -191,7 +192,12 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
   // Resend OTP
   const handleResendOTP = async () => {
-    if (secondsRemaining > 0) return;
+    if (secondsRemaining > 0 || loading) return;
+    if (RECAPTCHA_SITE_KEY && !showResendCaptcha) {
+      setError('');
+      setShowResendCaptcha(true);
+      return;
+    }
     setError('');
     setSuccessMessage('');
     setLoading(true);
@@ -210,6 +216,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
       if (response.data.ok) {
         startResendCooldown(Math.max(30, response.data.retryAfterSeconds || 0));
+        setShowResendCaptcha(false);
         setSuccessMessage('A new verification code has been sent!');
         setOtp('');
       }
@@ -411,8 +418,8 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
         {/* reCAPTCHA widget */}
         {RECAPTCHA_SITE_KEY && (
-          <div className="flex justify-center mt-2">
-            <div ref={recaptchaRef} />
+          <div className="flex flex-col items-center mt-2">
+            <div ref={recaptchaRef} className="flex w-full justify-center" />
             {captchaUnavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
           </div>
         )}
@@ -499,10 +506,11 @@ const Register = ({ onBackToLogin, onStepChange }) => {
           {loading ? 'Verifying...' : 'Verify code'}
         </button>
 
-        {/* reCAPTCHA widget for resend */}
-        {RECAPTCHA_SITE_KEY && (
-          <div className="flex justify-center">
-            <div ref={recaptchaRef} />
+        {/* Delivering another email requires a fresh challenge. */}
+        {RECAPTCHA_SITE_KEY && showResendCaptcha && (
+          <div className="flex flex-col items-center">
+            <p className="mb-2 text-sm text-neutral-600">Complete the security check to resend your code.</p>
+            <div ref={recaptchaRef} className="flex w-full justify-center" />
             {captchaUnavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
           </div>
         )}
@@ -511,7 +519,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
           <button
             type="button"
             onClick={handleResendOTP}
-            disabled={loading || secondsRemaining > 0}
+            disabled={loading || secondsRemaining > 0 || (showResendCaptcha && !recaptchaToken)}
             className="w-full bg-neutral-100 hover:bg-neutral-200
                    text-secondary-700 font-medium py-3 sm:py-2.5 rounded-md
                    border border-neutral-300
@@ -521,7 +529,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
           </button>
           <button
             type="button"
-            onClick={() => { setCurrentStep(1); setOtp(''); setError(''); setSuccessMessage(''); }}
+            onClick={() => { setShowResendCaptcha(false); setCurrentStep(1); setOtp(''); setError(''); setSuccessMessage(''); }}
             disabled={loading}
             className="w-full bg-white hover:bg-neutral-50
                    text-secondary-700 font-medium py-3 sm:py-2.5 rounded-md

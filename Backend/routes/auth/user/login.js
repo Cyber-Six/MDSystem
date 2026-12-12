@@ -75,7 +75,8 @@ router.post("/", portalBasedIpRateLimiter("login-start"), async (req, res) => {
     await recordAttempt(false, email);
     return res.status(403).json({
       error: "ACCOUNT_LOCKED",
-      message: `Too many failed login attempts. Please try in ${loginTtl} seconds.`
+      message: `Too many failed login attempts. Please try in ${loginTtl} seconds.`,
+      requiresCaptcha: isRecaptchaRequired() && await shouldRequireRecaptcha(email, account_type)
     });
   }
 
