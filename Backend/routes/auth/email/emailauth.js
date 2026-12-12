@@ -3,21 +3,15 @@ const express = require('express');
 const { isValidEmail } = require('../../../utils/validator.js');
 const { portalBasedIpRateLimiter } = require('../../../config/middleware/ratelimiter.js');
 const { verifyOTP, getOTPFailureCount, getOTPLockoutTTL,
-        createVerificationSession,
+        createVerificationSession, getVerificationSession,
         rateLimitEmailCooldown, rateLimitEmailCooldownTTL, rateLimitEmailAttempts,
         deleteEmailCooldown, deleteEmailAttempts,
         update2FAInSession} = require('../../../config/redis.js');
 const { rateLimitMatrix } = require('../../../config/data/matrix.js');
-const { verifyRecaptcha } = require('../../../services/auth/recaptcha.js');
+const { isRecaptchaRequired, verifyRecaptcha } = require('../../../services/auth/recaptcha.js');
 
 const { enqueueEmailVerification, enqueueEmail2FA } = require('../../../services/email/emailservice.js');
 const { detectPortalFromSubdomain } = require('../../../utils/portal.js');
-
-const path = require("path");
-const dotenv = require("dotenv");
-dotenv.config({ path: path.resolve(__dirname, "../../../../.env") });
-
-const recaptchaTestMode = process.env.RECAPTCHA_TEST_MODE === 'true';
 
 const router = express.Router();
 
@@ -45,15 +39,6 @@ router.post("/:purpose", portalBasedIpRateLimiter(), async (req, res) => {
       });
     }
 
-    // For the login 2FA flow, reCAPTCHA was already verified at the login endpoint
-    if (purpose !== '2fa' && !recaptchaToken && !recaptchaTestMode) {
-      return res.status(400).json({
-        error: "MISSING_FIELDS",
-        message: "Email and reCAPTCHA token are required."
-      });
-    }
-
-
     // ✅ Institutional email validation
     if (!isValidEmail(email)) {
       return res.status(400).json({
@@ -62,18 +47,15 @@ router.post("/:purpose", portalBasedIpRateLimiter(), async (req, res) => {
       });
     }
 
-    // ✅ Verify reCAPTCHA (not required for login 2FA, and skipped in test mode)
-    if (purpose !== '2fa' && !recaptchaTestMode) {
-      const recaptchaValid = await verifyRecaptcha(recaptchaToken);
-      if (!recaptchaValid) {
-        return res.status(400).json({
-          error: "INVALID_RECAPTCHA",
-          message: "reCAPTCHA verification failed."
-        });
+    if (purpose === 'verification' && isRecaptchaRequired()) {
+      if (!recaptchaToken) {
+        return res.status(400).json({ error: 'RECAPTCHA_REQUIRED', message: 'Complete the security check to request an email code.' });
+      }
+      if (!(await verifyRecaptcha(recaptchaToken))) {
+        return res.status(400).json({ error: 'INVALID_RECAPTCHA', message: 'The security check failed. Please try again.' });
       }
     }
 
-    //add bearing for staff dashboard
     const portal = detectPortalFromSubdomain(req).toLowerCase();
 
     const profileName = portal.toLowerCase() === "patient" ? "PatientAuthentication" : "staffAuthentication";
@@ -155,6 +137,13 @@ router.post('/:purpose/verify', portalBasedIpRateLimiter(), async (req, res) => 
         });
     }
 
+    if (purpose === '2fa') {
+      const session = await getVerificationSession(verificationKey, purpose);
+      if (session?.email?.toLowerCase() !== email.toLowerCase()) {
+        return res.status(400).json({ error: 'INVALID_SESSION', message: 'Login session is invalid or expired.' });
+      }
+    }
+
     const code = purpose === "verification" ? "emailVerification" : "email2FA";
     const portal = detectPortalFromSubdomain(req).toLowerCase();
 
@@ -198,7 +187,9 @@ router.post('/:purpose/verify', portalBasedIpRateLimiter(), async (req, res) => 
       finalVerificationKey = await createVerificationSession(email, purpose, account_type);
       }
     else { // purpose validation above limits this path to 2FA
-      await update2FAInSession(verificationKey, email, purpose);
+      if (!(await update2FAInSession(verificationKey, email, purpose))) {
+        return res.status(400).json({ error: 'INVALID_SESSION', message: 'Login session is invalid or expired.' });
+      }
       finalVerificationKey = verificationKey;
     }
 

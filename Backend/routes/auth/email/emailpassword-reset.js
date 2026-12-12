@@ -11,6 +11,7 @@ const { rateLimitEmailCooldown, rateLimitEmailAttempts, rateLimitEmailCooldownTT
 const { rateLimitMatrix } = require('../../../config/data/matrix.js');
 const query = require('../../../config/query.js');
 const { enqueueResetPassword } = require('../../../services/email/emailservice.js');
+const { isRecaptchaRequired, verifyRecaptcha } = require('../../../services/auth/recaptcha.js');
 const { delayRandom } = require('../../../utils/security.js');
 
 router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res) => {
@@ -26,7 +27,7 @@ router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res)
       });
     }
 
-    const { email } = req.body;
+    const { email, recaptchaToken } = req.body;
 
     // ✅ 1. Required fields
     if (!email) {
@@ -46,6 +47,15 @@ router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res)
         error: "INVALID_INSTITUTION_EMAIL",
         message: "Email must follow TIP institutional format."
       });
+    }
+
+    if (isRecaptchaRequired()) {
+      if (!recaptchaToken) {
+        return res.status(400).json({ error: 'RECAPTCHA_REQUIRED', message: 'Complete the security check to request a reset link.' });
+      }
+      if (!(await verifyRecaptcha(recaptchaToken))) {
+        return res.status(400).json({ error: 'INVALID_RECAPTCHA', message: 'The security check failed. Please try again.' });
+      }
     }
 
     // ✅ 3. Rate limiting

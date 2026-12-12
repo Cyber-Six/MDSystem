@@ -20,10 +20,8 @@ import { GoogleSignInSection } from '../../components/auth/GoogleSignInSection';
 import { useAuth } from '../../context/AuthContext';
 import { Input, Button, Alert } from '../../components/ui/FormComponents';
 import { DataConsent } from '../../components/auth/DataConsent';
-import {
-  mobileAuthFeatureConfig,
-  withOptionalRecaptcha,
-} from '../../config/authFeatures';
+import { mobileAuthFeatureConfig } from '../../config/authFeatures';
+import { requestRecaptchaToken } from '../../config/recaptcha';
 import { axiosRequest, TokenStorage } from '../../core';
 import { useResendCooldown } from '../../hooks/useResendCooldown';
 
@@ -32,20 +30,7 @@ const isValidTipEmail = (email: string): boolean => {
   return tipDomains.some(domain => email.toLowerCase().endsWith(domain));
 };
 
-// Sanitize error messages to remove reCAPTCHA references
-const sanitizeErrorMessage = (message: string): string => {
-  if (!message) return 'An error occurred. Please try again.';
-  const sanitized = message
-    .replace(/recaptcha/gi, '')
-    .replace(/reCAPTCHA/g, '')
-    .replace(/verification failed/gi, 'request failed')
-    .replace(/verify/gi, 'process')
-    .replace(/  +/g, ' ')
-    .trim();
-  return sanitized || 'An error occurred. Please try again.';
-};
-
-type LoginStep = 'credentials' | '2fa';
+type LoginStep = 'credentials' | '2fa' | 'totp';
 
 interface LoginScreenProps {
   onNavigateToRegister: () => void;
@@ -76,6 +61,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   // UI state
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [captchaRequired, setCaptchaRequired] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   const handleGoogleLogin = async (idToken: string) => {
@@ -85,9 +71,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     try {
       const res = await axiosRequest.post(
         '/auth/oauth/google',
-        withOptionalRecaptcha({
-          credential: idToken,
-        })
+        { credential: idToken }
       );
 
       if (res.data.ok) {
@@ -100,7 +84,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         } catch { /* non-critical */ }
         setEmail(googleEmail);
 
-        if (res.data.requires2FA) {
+        if (res.data.requiresTotp) {
+          setCurrentStep('totp');
+        } else if (res.data.requires2FA) {
           await handleSend2FA(googleEmail);
           setCurrentStep('2fa');
         } else {
@@ -121,7 +107,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           setError(errorMsg);
           break;
         default:
-          setError(sanitizeErrorMessage(errorMsg));
+          setError(errorMsg);
       }
     } finally {
       setIsGoogleLoading(false);
@@ -161,18 +147,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setIsLoading(true);
 
     try {
-      const response = await axiosRequest.post(
-        '/auth/login',
-        withOptionalRecaptcha({
-          email,
-          password,
-        })
-      );
+      const recaptchaToken = captchaRequired ? await requestRecaptchaToken() : undefined;
+      if (captchaRequired && !recaptchaToken) {
+        setError('Complete the security check to sign in.');
+        return;
+      }
+      const response = await axiosRequest.post('/auth/login', { email, password, recaptchaToken });
       
       if (response.data.ok) {
         setVerificationKey(response.data.LoginKey);
         
-        if (response.data.requires2FA) {
+        setCaptchaRequired(false);
+        if (response.data.requiresTotp) {
+          setCurrentStep('totp');
+        } else if (response.data.requires2FA) {
           await handleSend2FA(email);
           setCurrentStep('2fa');
         } else {
@@ -181,7 +169,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       }
     } catch (err: any) {
       const errorCode = err.response?.data?.error;
-      const errorMsg = err.response?.data?.message || 'Login failed. Please try again.';
+      const errorMsg = err.response?.data?.message || err.message || 'Login failed. Please try again.';
+      if (typeof err.response?.data?.requiresCaptcha === 'boolean') {
+        setCaptchaRequired(err.response.data.requiresCaptcha);
+      }
       
       switch (errorCode) {
         case 'MISSING_FIELDS':
@@ -189,7 +180,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           break;
         case 'RECAPTCHA_REQUIRED':
         case 'INVALID_RECAPTCHA':
-          setError('Login failed. Please try again.');
+          setCaptchaRequired(true);
+          setError('Complete the security check to sign in.');
           break;
         case 'INVALID_EMAIL_FORMAT':
           setError('Invalid email format.');
@@ -201,7 +193,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           setError('Email or password is incorrect.');
           break;
         default:
-          setError(sanitizeErrorMessage(errorMsg));
+          setError(errorMsg);
       }
     } finally {
       setIsLoading(false);
@@ -220,11 +212,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setIsLoading(true);
 
     try {
-      const response = await axiosRequest.post('/auth/email/2fa/verify', { 
-        email,
-        otp: code,
-        verificationKey
-      });
+      const response = currentStep === 'totp'
+        ? await axiosRequest.post('/settings/totp/validate', { email, token: code, verificationKey })
+        : await axiosRequest.post('/auth/email/2fa/verify', { email, otp: code, verificationKey });
       
       if (response.data.ok) {
         const newKey = response.data.verificationKey;
@@ -239,6 +229,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       const retryAfter = err.response?.data?.retryAfterSeconds;
       
       switch (errorCode) {
+        case 'INVALID_SESSION':
+          resetForm();
+          setError('Login session is invalid or expired. Please sign in again.');
+          break;
+        case 'INVALID_TOTP_CODE':
         case 'INVALID_OTP':
           setError('Invalid verification code. Please try again.');
           break;
@@ -248,6 +243,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         default:
           setError(errorMsg);
       }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const useEmailInstead = async () => {
+    setTwoFactorCode('');
+    setError('');
+    setIsLoading(true);
+    try {
+      await handleSend2FA();
+      setCurrentStep('2fa');
     } finally {
       setIsLoading(false);
     }
@@ -403,7 +410,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       </View>
 
       <Button
-        title={isLoading ? 'Signing in...' : 'Sign In'}
+        title={isLoading ? 'Signing in...' : captchaRequired ? 'Complete security check' : 'Sign In'}
         onPress={handleInitialLogin}
         loading={isLoading}
         disabled={isLoading}
@@ -446,35 +453,35 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   );
 
   // 2FA step
-  const renderTwoFactorStep = () => (
+  const renderTwoFactorStep = (authenticator = false) => (
     <View style={styles.stepContainer}>
       {/* Icon */}
       <View style={[
         styles.iconCircle,
         { backgroundColor: isDark ? 'rgba(241, 197, 38, 0.2)' : colors.primary[100] }
       ]}>
-        <Ionicons name="mail" size={40} color={colors.primary[500]} />
+        <Ionicons name={authenticator ? "shield-checkmark" : "mail"} size={40} color={colors.primary[500]} />
       </View>
 
       <Text style={[
         styles.stepTitle,
         { color: isDark ? colors.neutral[100] : colors.secondary[900] }
       ]}>
-        Verify Your Email
+        {authenticator ? 'Use your authenticator app' : 'Verify your email'}
       </Text>
       
       <Text style={[
         styles.stepSubtitle,
         { color: isDark ? colors.neutral[400] : colors.neutral[600] }
       ]}>
-        We've sent a 6-digit code to
+        {authenticator ? 'Enter the 6-digit code from your authenticator app.' : 'We sent a 6-digit code to'}
       </Text>
-      <Text style={[
+      {!authenticator && <Text style={[
         styles.emailText,
         { color: isDark ? colors.neutral[100] : colors.secondary[900] }
       ]}>
         {email}
-      </Text>
+      </Text>}
 
       <Alert message={error} type="error" />
 
@@ -503,10 +510,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       <View style={styles.buttonRow}>
         <View style={styles.flexOne}>
           <Button
-            title={secondsRemaining > 0 ? `Resend in ${secondsRemaining}s` : 'Resend Code'}
-            onPress={handleResend2FA}
+            title={authenticator ? 'Use email code instead' : secondsRemaining > 0 ? `Resend in ${secondsRemaining}s` : 'Resend Code'}
+            onPress={authenticator ? useEmailInstead : handleResend2FA}
             variant="secondary"
-            disabled={isLoading || secondsRemaining > 0}
+            disabled={isLoading || (!authenticator && secondsRemaining > 0)}
           />
         </View>
         <View style={styles.buttonSpacer} />
@@ -527,6 +534,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         return renderCredentialsStep();
       case '2fa':
         return renderTwoFactorStep();
+      case 'totp':
+        return renderTwoFactorStep(true);
       default:
         return null;
     }

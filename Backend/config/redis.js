@@ -488,26 +488,22 @@ async function update2FAInSession(token, email, purpose) {
   return true;
 }
 
-async function updateTotp2FAInSession(token, email, purpose) {
+async function updateTotp2FAInSession(token, userId, step) {
   if (!client) throw new Error("Redis client not initialized");
-
-  const key = `verify:${purpose}:${token}`;
-
-  const exists = await client.exists(key);
-  if (!exists) return false;
-
-  const storedEmail = await client.hGet(key, "email");
-  if (!storedEmail || storedEmail.toLowerCase() !== email.toLowerCase()) {
-    return false;
-  }
-
-  await client.hSet(key, {
-    totp_2fa_verified: "true"
+  // Keep the claim for the full previous/current/next acceptance window.
+  const result = await client.eval(`
+    if redis.call('HGET', KEYS[1], 'user_id') ~= ARGV[1] then return 'expired' end
+    local claimedBy = redis.call('GET', KEYS[2])
+    if claimedBy and claimedBy ~= KEYS[1] then return 'reused' end
+    if not claimedBy then redis.call('SET', KEYS[2], KEYS[1], 'EX', 90) end
+    redis.call('HSET', KEYS[1], 'totp_2fa_verified', 'true')
+    return 'verified'
+  `, {
+    keys: [`verify:2fa:${token}`, `totp:login:${userId}:${step}`],
+    arguments: [String(userId)],
   });
-
-  return true;
+  return result;
 }
-
 
 async function deleteVerificationSession(token, purpose) {
   if (!client) throw new Error("Redis client not initialized");
@@ -1423,7 +1419,7 @@ async function incrementLoginFailure(email, portal) {
   if (!LoginFailureMatrix[portal]) throw new Error(`Unknown portal for login failure: ${portal}`);
   
   const prefix = LoginFailureMatrix[portal].prefix;
-  const failKey = `${prefix}:fail:${email}`;
+  const failKey = `${prefix}:fail:${email.toLowerCase()}`;
   const count = await client.incr(failKey);
 
   if (count === 1) { // first failure → set TTL
@@ -1433,7 +1429,7 @@ async function incrementLoginFailure(email, portal) {
   const threshold = LoginFailureMatrix[portal].threshold;
   if (count >= threshold) {
     const lockdownSeconds = LoginFailureMatrix[portal].lockdownSeconds;
-    await client.set(`${prefix}:lock:${email}`, "1", { EX: lockdownSeconds });
+    await client.set(`${prefix}:lock:${email.toLowerCase()}`, "1", { EX: lockdownSeconds });
     logger.warn("Login failure threshold exceeded", { email, portal, count, threshold });
   }
 
@@ -1444,7 +1440,7 @@ async function isLoginLocked(email, portal) {
   if (!client) throw new Error("Redis client not initialized");
   if (!LoginFailureMatrix[portal]) throw new Error(`Unknown portal for login lock: ${portal}`);
   const prefix = LoginFailureMatrix[portal].prefix;
-  const lockKey = `${prefix}:lock:${email}`;
+  const lockKey = `${prefix}:lock:${email.toLowerCase()}`;
 
   const exists = await client.exists(lockKey);
   if (exists !== 1) return 0; // not locked
@@ -1466,7 +1462,7 @@ async function getLoginFailureCount(email, portal) {
   if (!client) throw new Error("Redis client not initialized");
   if (!LoginFailureMatrix[portal]) throw new Error(`Unknown portal for failure count: ${portal}`);
   const prefix = LoginFailureMatrix[portal].prefix;
-  const val = await client.get(`${prefix}:fail:${email}`);
+  const val = await client.get(`${prefix}:fail:${email.toLowerCase()}`);
   return val ? parseInt(val, 10) : 0;
 }
 
@@ -1488,7 +1484,7 @@ async function resetLoginFailures(email, portal) {
   if (!client) throw new Error("Redis client not initialized");
   if (!LoginFailureMatrix[portal]) return; // unknown portal — no-op
   const prefix = LoginFailureMatrix[portal].prefix;
-  await client.del(`${prefix}:fail:${email}`);
+  await client.del(`${prefix}:fail:${email.toLowerCase()}`);
 }
 
 // ------------------------------------------------

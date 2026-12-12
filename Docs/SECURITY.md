@@ -208,7 +208,7 @@ The admin privilege transfer system **requires the target user to have 2FA enabl
 | Phished password | Attacker also needs physical authenticator device |
 | Brute-forced TOTP | Per-session lock after 5 failures; IP rate limiting |
 | Secret database leak | AES-256-GCM encryption — key stored separately |
-| Token replay | 30-second window prevents reuse |
+| Token replay | Login claims each accepted code time step per account in Redis |
 
 ---
 
@@ -2036,18 +2036,18 @@ MDSystem uses Google reCAPTCHA v2 (checkbox) with an **adaptive** enforcement mo
 - **Unpredictable**: Attackers cannot pre-determine when the check will be required since the threshold is configurable and not exposed.
 - **Defense-in-depth**: Works alongside IP rate limiting and account lockout.
 
-### Mobile Exception
+### Mobile Challenge
 
-Mobile native apps bypass reCAPTCHA via a shared server-side secret (`RECAPTCHA_MOBILE_SECRET`). The secret is validated server-side without calling Google's API.
+The patient backend serves the Google reCAPTCHA checkbox in the system browser or an Expo web popup. The backend verifies the Google token before proceeding.
 
 ### Related Configuration
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `RECAPTCHA_FAIL_THRESHOLD` | `2` | Failures before reCAPTCHA is enforced |
+| `RECAPTCHA_FAIL_ATTEMPT_THRESHOLD` | `3` | Failures before reCAPTCHA is enforced |
 | `RECAPTCHA_SECRET_KEY` | — | Google reCAPTCHA v2 server secret |
-| `RECAPTCHA_MOBILE_SECRET` | — | Shared secret for mobile bypass |
-| `RECAPTCHA_TEST_MODE` | `false` | Skip verification in development |
+| `RECAPTCHA_SITE_KEY` | ? | Public checkbox site key for the mobile challenge page |
+| `RECAPTCHA_TEST_MODE` | `false` | Skip enforcement only when NODE_ENV=test |
 
 > Full details: [Google OAuth and reCAPTCHA](authentication-integrations.md)
 

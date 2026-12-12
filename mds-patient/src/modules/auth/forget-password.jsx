@@ -1,3 +1,4 @@
+import { useRecaptcha } from '@mdsystem/core/web/use-recaptcha';
 import { useState, useRef } from 'react';
 import { axiosRequest } from '../../packages-core-adapter.js';
 
@@ -11,6 +12,8 @@ const ForgetPassword = ({ onBackToLogin }) => {
   const [linkRequested, setLinkRequested] = useState(false);
   const requestPending = useRef(false);
   const [error, setError] = useState('');
+  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const { container, token, reset, unavailable } = useRecaptcha(import.meta.env.VITE_RECAPTCHA_SITE_KEY, captchaRequired);
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({
@@ -22,7 +25,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
 
   const handleSendResetLink = async (e) => {
     e.preventDefault();
-    if (requestPending.current) return;
+    if (requestPending.current || (captchaRequired && !token)) return;
     setError('');
     setSuccessMessage('');
 
@@ -32,11 +35,15 @@ const ForgetPassword = ({ onBackToLogin }) => {
     try {
       await axiosRequest.post('/auth/password/forget-password', {
         email: formData.email,
+        recaptchaToken: token,
       });
 
       setLinkRequested(true);
       setSuccessMessage('If your account is eligible, a reset link will arrive by email.');
     } catch (err) {
+      if (['RECAPTCHA_REQUIRED', 'INVALID_RECAPTCHA'].includes(err.response?.data?.error)) {
+        setCaptchaRequired(true);
+      }
       if (err.response?.data?.error === 'INVALID_INSTITUTION_EMAIL') {
         setError('Email must follow TIP institutional format (@tip.edu.ph).');
       } else if (err.response?.data?.error === 'EMAIL_COOLDOWN_ACTIVE') {
@@ -45,6 +52,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
         setError(err.response?.data?.message || 'Failed to send reset link. Please try again.');
       }
     } finally {
+      reset();
       requestPending.current = false;
       setLoading(false);
     }
@@ -84,12 +92,12 @@ const ForgetPassword = ({ onBackToLogin }) => {
       {/* Form */}
       <form onSubmit={handleSendResetLink} className="space-y-4">
         <div>
-          <label htmlFor="email" className="block text-xs font-medium text-secondary-700 mb-2">
+          <label htmlFor="fp-email" className="block text-xs font-medium text-secondary-700 mb-2">
             Email Address
           </label>
           <input
             type="email"
-            id="email"
+            id="fp-email"
             name="email"
             value={formData.email}
             onChange={handleInputChange}
@@ -105,7 +113,12 @@ const ForgetPassword = ({ onBackToLogin }) => {
           />
         </div>
 
-        {/* Buttons */}
+        {captchaRequired && (
+          <div>
+            <div ref={container} />
+            {unavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
+          </div>
+        )}
         <div className="flex gap-3 pt-2">
           <button
             type="button"
@@ -121,7 +134,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
           </button>
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || (captchaRequired && !token)}
             className="flex-1 px-4 py-2.5 text-sm font-semibold text-white
                      bg-primary-500 hover:bg-primary-600 active:bg-primary-700
                     

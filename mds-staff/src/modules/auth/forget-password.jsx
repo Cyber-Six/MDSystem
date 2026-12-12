@@ -1,3 +1,4 @@
+import { useRecaptcha } from '@mdsystem/core/web/use-recaptcha';
 import { useState, useRef } from 'react';
 import { axiosRequest } from '../../packages-core-adapter.js';
 
@@ -8,9 +9,11 @@ const ForgetPassword = ({ onBackToLogin }) => {
   const [linkRequested, setLinkRequested] = useState(false);
   const requestPending = useRef(false);
   const [error, setError] = useState('');
+  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const { container, token, reset, unavailable } = useRecaptcha(import.meta.env.VITE_RECAPTCHA_SITE_KEY, captchaRequired);
   const handleSendResetLink = async (e) => {
     e.preventDefault();
-    if (requestPending.current) return;
+    if (requestPending.current || (captchaRequired && !token)) return;
     setError('');
     setSuccessMessage('');
 
@@ -18,10 +21,13 @@ const ForgetPassword = ({ onBackToLogin }) => {
     setLoading(true);
 
     try {
-      await axiosRequest.post('/auth/password/forget-password', { email });
+      await axiosRequest.post('/auth/password/forget-password', { email, recaptchaToken: token });
       setLinkRequested(true);
       setSuccessMessage('If your account is eligible, a reset link will arrive by email.');
     } catch (err) {
+      if (['RECAPTCHA_REQUIRED', 'INVALID_RECAPTCHA'].includes(err.response?.data?.error)) {
+        setCaptchaRequired(true);
+      }
       const errorCode = err.response?.data?.error;
       switch (errorCode) {
         case 'INVALID_INSTITUTION_EMAIL': setError('Email must follow TIP institutional format (@tip.edu.ph).'); break;
@@ -29,6 +35,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
         default: setError(err.response?.data?.message || 'Failed to send reset link. Please try again.');
       }
     } finally {
+      reset();
       requestPending.current = false;
       setLoading(false);
     }
@@ -95,7 +102,12 @@ const ForgetPassword = ({ onBackToLogin }) => {
           />
         </div>
 
-        {/* Actions */}
+        {captchaRequired && (
+          <div>
+            <div ref={container} />
+            {unavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
+          </div>
+        )}
         <div className="flex gap-2.5 pt-1">
           <button
             type="button"
@@ -115,7 +127,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || (captchaRequired && !token)}
             className="flex-1 flex items-center justify-center gap-2
               text-sm font-semibold text-white
               bg-primary-500 hover:bg-primary-600 active:bg-primary-700

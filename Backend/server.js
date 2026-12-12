@@ -66,7 +66,7 @@ app.use(helmet({
       scriptSrc:      ["'self'", "'unsafe-inline'", "https://www.google.com", "https://accounts.google.com", "https://www.gstatic.com"],
       styleSrc:       ["'self'", "'unsafe-inline'"],
       imgSrc:         ["'self'", "data:", "https:", "blob:"],
-      connectSrc:     ["'self'", "wss:", "ws:"],
+      connectSrc:     ["'self'", "wss:", "ws:", "https://www.google.com"],
       frameSrc:       ["'self'", "https://www.google.com", "blob:"],
       fontSrc:        ["'self'", "data:"],
       objectSrc:      ["'none'"],
@@ -126,6 +126,7 @@ app.use('/auth/login', loginRoutes);
 app.use('/auth/user', userPasswordRoutes);
 app.use('/auth/password', passwordResetRoutes);
 app.use('/auth/email', emailAuthRoutes);
+app.use('/auth/captcha', require('./routes/auth/user/captcha.js'));
 app.use('/auth/refresh', refreshAuthRoutes);
 app.use('/auth/logout', logoutAuthRoutes);
 app.use('/auth/push-token', pushTokenRoutes);

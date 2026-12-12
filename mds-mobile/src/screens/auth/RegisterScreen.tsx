@@ -20,10 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { Input, Button, Alert } from '../../components/ui/FormComponents';
 import { DataConsent } from '../../components/auth/DataConsent';
-import {
-  mobileAuthFeatureConfig,
-  withOptionalRecaptcha,
-} from '../../config/authFeatures';
+import { requestRecaptchaToken } from '../../config/recaptcha';
 import { axiosRequest, TokenStorage } from '../../core';
 import { useResendCooldown } from '../../hooks/useResendCooldown';
 
@@ -41,18 +38,6 @@ const isValidTipEmail = (email: string): boolean => {
   return tipDomains.some(domain => email.toLowerCase().endsWith(domain));
 };
 
-// Sanitize error messages to remove reCAPTCHA references
-const sanitizeErrorMessage = (message: string): string => {
-  if (!message) return 'An error occurred. Please try again.';
-  const sanitized = message
-    .replace(/recaptcha/gi, '')
-    .replace(/reCAPTCHA/g, '')
-    .replace(/verification failed/gi, 'request failed')
-    .replace(/verify/gi, 'process')
-    .replace(/  +/g, ' ')
-    .trim();
-  return sanitized || 'An error occurred. Please try again.';
-};
 
 const TOTAL_STEPS = 4;
 
@@ -80,6 +65,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   });
 
   // Step-specific state
+  const [captchaRequired, setCaptchaRequired] = useState(false);
   const [otp, setOtp] = useState('');
   const [verificationKey, setVerificationKey] = useState('');
 
@@ -149,9 +135,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
         try {
           const sent = await axiosRequest.post(
             '/auth/email/verification',
-            withOptionalRecaptcha({
-              email: formData.email,
-            })
+            { email: formData.email }
           );
           startCooldown(sent.data?.retryAfterSeconds, 30);
           setSuccessMessage('Verification code sent to your email!');
@@ -159,13 +143,12 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
           const otpErrorCode = otpErr.response?.data?.error;
           if (otpErrorCode === 'EMAIL_COOLDOWN_ACTIVE') startCooldown(otpErr.response?.data?.retryAfterSeconds);
           if (otpErrorCode === 'RECAPTCHA_REQUIRED' || otpErrorCode === 'INVALID_RECAPTCHA') {
-            setError('Account created but failed to send verification code. Use resend below.');
+            setCaptchaRequired(true);
+            setError('Complete the security check to receive your email code.');
           } else {
             setError(
-              sanitizeErrorMessage(
-                otpErr.response?.data?.message ||
-                  'Account created but failed to send verification code. Use resend below.'
-              )
+              otpErr.response?.data?.message ||
+                  'The verification code could not be sent. Try requesting another code.'
             );
           }
         }
@@ -180,7 +163,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       } else if (errorCode === 'RECAPTCHA_REQUIRED' || errorCode === 'INVALID_RECAPTCHA') {
         setError('Registration failed. Please try again.');
       } else {
-        setError(sanitizeErrorMessage(errorMessage || 'Registration failed. Please try again.'));
+        setError(errorMessage || 'Registration failed. Please try again.');
       }
     } finally {
       setLoading(false);
@@ -236,12 +219,12 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
     setLoading(true);
 
     try {
-      const response = await axiosRequest.post(
-        '/auth/email/verification',
-        withOptionalRecaptcha({
-          email: formData.email,
-        })
-      );
+      const recaptchaToken = captchaRequired ? await requestRecaptchaToken() : undefined;
+      if (captchaRequired && !recaptchaToken) {
+        setError('Complete the security check to receive your email code.');
+        return;
+      }
+      const response = await axiosRequest.post('/auth/email/verification', { email: formData.email, recaptchaToken });
 
       if (response.data.ok) {
         startCooldown(response.data.retryAfterSeconds, 30);
@@ -252,7 +235,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       const errorCode = err.response?.data?.error;
 
       if (errorCode === 'RECAPTCHA_REQUIRED' || errorCode === 'INVALID_RECAPTCHA') {
-        setError('Failed to resend code. Please try again.');
+        setCaptchaRequired(true);
+        setError('Complete the security check to receive your email code.');
       } else if (errorCode === 'EMAIL_COOLDOWN_ACTIVE') {
         startCooldown(err.response?.data?.retryAfterSeconds);
         setError('Please wait before requesting another code.');
@@ -308,7 +292,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       } else if (errorCode === 'DATA_CONSENT_REQUIRED') {
         setError('You must agree to the data consent policy.');
       } else {
-        setError(sanitizeErrorMessage(errorMessage || 'Registration failed. Please try again.'));
+        setError(errorMessage || 'Registration failed. Please try again.');
       }
     } finally {
       setLoading(false);
@@ -444,7 +428,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
           styles.stepSubtitle,
           { color: isDark ? colors.neutral[400] : colors.neutral[600] }
         ]}>
-          We've sent a code to{'\n'}
+          {captchaRequired && !successMessage && secondsRemaining === 0 ? 'Request a code for' : 'Enter the code sent to'}{'\n'}
           <Text style={[
             styles.emailHighlight,
             { color: isDark ? colors.neutral[100] : colors.secondary[900] }
@@ -480,7 +464,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       />
 
       <Button
-        title={secondsRemaining > 0 ? `Resend in ${secondsRemaining}s` : 'Resend Code'}
+        title={captchaRequired && secondsRemaining === 0 ? 'Complete security check' : secondsRemaining > 0 ? `Resend in ${secondsRemaining}s` : 'Resend Code'}
         onPress={handleResendOTP}
         variant="secondary"
         disabled={loading || secondsRemaining > 0}

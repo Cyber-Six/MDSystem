@@ -1,5 +1,6 @@
+import { useRecaptcha } from '@mdsystem/core/web/use-recaptcha';
 import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { axiosRequest, TokenStorage } from '../../packages-core-adapter';
 import { validatePassword, passwordsMatch } from '@mdsystem/core/validation/password-validation';
@@ -34,9 +35,8 @@ const Register = ({ onBackToLogin, onStepChange }) => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // reCAPTCHA state
-  const [recaptchaToken, setRecaptchaToken] = useState('');
-  const [recaptchaWidgetId, setRecaptchaWidgetId] = useState(null);
-  const recaptchaRef = useRef(null);
+  const { container: recaptchaRef, token: recaptchaToken, reset: resetRecaptcha, unavailable: captchaUnavailable } =
+    useRecaptcha(RECAPTCHA_SITE_KEY, RECAPTCHA_SITE_KEY && currentStep <= 2 ? currentStep : false);
 
   useEffect(() => {
     onStepChange?.(currentStep);
@@ -61,44 +61,6 @@ const Register = ({ onBackToLogin, onStepChange }) => {
     }
   };
 
-  // ── reCAPTCHA v2 setup ────────────────────────────────────────────────
-  const renderRecaptcha = useCallback(() => {
-    if (!RECAPTCHA_SITE_KEY || !window.grecaptcha || !recaptchaRef.current) return;
-    if (recaptchaWidgetId !== null) return;
-
-    window.grecaptcha.ready(() => {
-      const id = window.grecaptcha.render(recaptchaRef.current, {
-        sitekey: RECAPTCHA_SITE_KEY,
-        callback: (token) => setRecaptchaToken(token),
-        'expired-callback': () => setRecaptchaToken(''),
-        'error-callback': () => setRecaptchaToken(''),
-      });
-      setRecaptchaWidgetId(id);
-    });
-  }, [recaptchaWidgetId]);
-
-  const resetRecaptcha = useCallback(() => {
-    setRecaptchaToken('');
-    if (recaptchaWidgetId !== null && window.grecaptcha) {
-      try { window.grecaptcha.reset(recaptchaWidgetId); } catch { /* noop */ }
-    }
-  }, [recaptchaWidgetId]);
-
-  useEffect(() => {
-    if (!RECAPTCHA_SITE_KEY) return;
-    // Re-render reCAPTCHA widget when switching steps that need it
-    if (currentStep !== 1 && currentStep !== 2) return;
-    // Reset widget ID so it can be re-rendered on the new DOM element
-    setRecaptchaWidgetId(null);
-    setRecaptchaToken('');
-    const timer = setInterval(() => {
-      if (window.grecaptcha && recaptchaRef.current && recaptchaWidgetId === null) {
-        renderRecaptcha();
-        clearInterval(timer);
-      }
-    }, 200);
-    return () => clearInterval(timer);
-  }, [currentStep, renderRecaptcha, recaptchaWidgetId]);
 
   // Handle input changes
   const handleInputChange = (e) => {
@@ -459,6 +421,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
         {RECAPTCHA_SITE_KEY && (
           <div className="flex justify-center mt-2">
             <div ref={recaptchaRef} />
+            {captchaUnavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
           </div>
         )}
 
@@ -548,6 +511,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
         {RECAPTCHA_SITE_KEY && (
           <div className="flex justify-center">
             <div ref={recaptchaRef} />
+            {captchaUnavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
           </div>
         )}
 

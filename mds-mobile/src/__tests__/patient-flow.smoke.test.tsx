@@ -76,7 +76,7 @@ function PatientScreens() {
 
 afterEach(() => jest.useRealTimers());
 
-test('a patient signs in, books an appointment, and opens its push notification', async () => {
+test('a patient signs in with TOTP, books an appointment, and opens its push notification', async () => {
   jest.useFakeTimers({
     now: new Date(2026, 5, 15, 12),
     doNotFake: [
@@ -97,7 +97,9 @@ test('a patient signs in, books an appointment, and opens its push notification'
   post.mockImplementation(async (url, body) => {
     switch (url) {
       case '/auth/login':
-        return { data: { ok: true, LoginKey: 'login-key' } };
+        return { data: { ok: true, LoginKey: 'login-key', requiresTotp: true, requires2FA: true } };
+      case '/settings/totp/validate':
+        return { data: { ok: true, verificationKey: 'login-key' } };
       case '/auth/login/complete':
         return { data: { ok: true, accessToken: 'access-token', refreshToken: 'refresh-token' } };
       case '/auth/push-token':
@@ -144,6 +146,8 @@ test('a patient signs in, books an appointment, and opens its push notification'
   fireEvent.changeText(await screen.findByPlaceholderText('your.email@tip.edu.ph'), 'patient@tip.edu.ph');
   fireEvent.changeText(screen.getByPlaceholderText('Enter your password'), 'patient-password');
   fireEvent.press(screen.getByText('Sign In'));
+  expect(await screen.findByText('Use your authenticator app')).toBeOnTheScreen();
+  fireEvent.changeText(screen.getByPlaceholderText('000000'), '123456');
   fireEvent.press(await screen.findByText('Clinic Consultation'));
   fireEvent.press(screen.getByText('16'));
   fireEvent.press(await screen.findByText('Morning'));
@@ -155,6 +159,10 @@ test('a patient signs in, books an appointment, and opens its push notification'
   expect(post).toHaveBeenCalledWith('/auth/login', expect.objectContaining({
     email: 'patient@tip.edu.ph', password: 'patient-password',
   }));
+  expect(post).toHaveBeenCalledWith('/settings/totp/validate', {
+    email: 'patient@tip.edu.ph', token: '123456', verificationKey: 'login-key',
+  });
+  expect(post).not.toHaveBeenCalledWith('/auth/email/2fa', expect.anything());
   expect(post).toHaveBeenCalledWith('/auth/login/complete', { LoginKey: 'login-key' });
   expect(TokenStorage.setTokens).toHaveBeenCalledWith('access-token', 'refresh-token');
   expect(post).toHaveBeenCalledWith('/appointment/patient', {

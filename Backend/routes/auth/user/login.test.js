@@ -5,7 +5,7 @@ jest.mock('../../../config/middleware/ratelimiter.js', () => ({ portalBasedIpRat
 jest.mock('../../../config/redis.js', () => ({ createVerificationSession: jest.fn(), getVerificationSession: jest.fn(), deleteVerificationSession: jest.fn(), incrementLoginFailure: jest.fn(), isLoginLocked: jest.fn(), shouldRequireRecaptcha: jest.fn(), resetLoginFailures: jest.fn() }));
 jest.mock('../../../config/query.js', () => ({ findUserByEmail: jest.fn(), recordLoginAttempt: jest.fn(), isActiveMedicalPersonnel: jest.fn(), getMedicalPersonnelStatus: jest.fn(), getCredentialLockStateByUserId: jest.fn() }));
 jest.mock('../../../utils/security.js', () => ({ verifyPassword: jest.fn(), generateRandomKey: jest.fn() }));
-jest.mock('../../../services/auth/recaptcha.js', () => ({ verifyRecaptcha: jest.fn() }));
+jest.mock('../../../services/auth/recaptcha.js', () => ({ isRecaptchaRequired: jest.fn(), verifyRecaptcha: jest.fn() }));
 jest.mock('../../../utils/portal.js', () => ({ detectPortalFromSubdomain: jest.fn() }));
 jest.mock('../../../utils/authSession.js', () => ({ create: jest.fn() }));
 jest.mock('../../../utils/consent.js', () => ({ DATA_CONSENT_REQUIRED: 'DATA_CONSENT_REQUIRED', OUTDATED_CONSENT: 'OUTDATED_CONSENT', getConsentGateError: jest.fn() }));
@@ -28,7 +28,7 @@ beforeEach(() => {
   redis.isLoginLocked.mockResolvedValue(0); redis.shouldRequireRecaptcha.mockResolvedValue(false); redis.incrementLoginFailure.mockResolvedValue(2);
   redis.createVerificationSession.mockResolvedValue('login-key'); redis.getVerificationSession.mockResolvedValue(session); db.findUserByEmail.mockResolvedValue(user);
   db.isActiveMedicalPersonnel.mockResolvedValue(true); db.getMedicalPersonnelStatus.mockResolvedValue(true); db.getCredentialLockStateByUserId.mockResolvedValue(null);
-  security.verifyPassword.mockResolvedValue(true); captcha.verifyRecaptcha.mockResolvedValue(true); consent.getConsentGateError.mockReturnValue(null);
+  security.verifyPassword.mockResolvedValue(true); captcha.isRecaptchaRequired.mockReturnValue(true); captcha.verifyRecaptcha.mockResolvedValue(true); consent.getConsentGateError.mockReturnValue(null);
   AuthSession.create.mockResolvedValue({ accessToken: 'token' });
 });
 afterAll(() => { if (originalConsentVersion === undefined) delete process.env.DATA_CONSENT_VERSION; else process.env.DATA_CONSENT_VERSION = originalConsentVersion; });
@@ -49,6 +49,14 @@ test('stage-one adaptive captcha rejects missing or invalid token and permits a 
   redis.shouldRequireRecaptcha.mockResolvedValueOnce(true);
   res = response(); await start(req({ ...login, recaptchaToken: 'captcha' }), res); expect(res.status).toHaveBeenCalledWith(200);
   expect(captcha.verifyRecaptcha).toHaveBeenCalledWith('captcha');
+});
+
+test('disabled reCAPTCHA retains password validation without requesting a challenge', async () => {
+  captcha.isRecaptchaRequired.mockReturnValue(false);
+  redis.shouldRequireRecaptcha.mockResolvedValue(true);
+  const res = response(); await start(req(login), res);
+  expect(res.status).toHaveBeenCalledWith(200);
+  expect(captcha.verifyRecaptcha).not.toHaveBeenCalled();
 });
 
 test('stage-one rejects unknown, locked and bad-password accounts without creating a session', async () => {

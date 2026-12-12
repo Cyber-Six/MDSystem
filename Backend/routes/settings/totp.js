@@ -5,7 +5,7 @@ const { jwtProtect } = require("../../config/middleware/jwtProtect.js");
 const { ipRateLimiter } = require("../../config/middleware/ratelimiter.js");
 const query = require("../../config/query.js");
 const logger = require("../../utils/logger.js");
-const { totpGenerateSecret, totpVerify, totpKeyUri,
+const { totpGenerateSecret, totpVerify, totpMatchStep, totpKeyUri,
         encryptTotpSecret, decryptTotpSecret, isTotpAvailable } = require("../../utils/totp.js");
 
 const router = express.Router();
@@ -87,12 +87,6 @@ router.post("/setup", jwtProtect("all"), requireTotpAvailability, async (req, re
     // Encrypt secret before storing
     const encryptedSecret = encryptTotpSecret(secret);
 
-    // Store encrypted secret in DB (not yet enabled — user must verify first)
-    await query.query(
-      `UPDATE "UserCredentials" SET totp_secret = $1, totp_enabled = false WHERE id = $2`,
-      [encryptedSecret, userId]
-    );
-
     // Build otpauth URI using plain secret (for QR code only — not returned in response)
     const otpauthUrl = totpKeyUri(email, secret);
 
@@ -102,6 +96,14 @@ router.post("/setup", jwtProtect("all"), requireTotpAvailability, async (req, re
       margin: 2,
       color: { dark: "#000000", light: "#FFFFFF" },
     });
+
+    const saved = await query.query(
+      `UPDATE "UserCredentials" SET totp_secret = $1, totp_enabled = false WHERE id = $2 AND totp_enabled IS NOT TRUE RETURNING id`,
+      [encryptedSecret, userId]
+    );
+    if (saved.rowCount !== 1) {
+      return res.status(409).json({ error: 'TOTP_STATE_CHANGED', message: 'Authenticator settings changed. Reload and try again.' });
+    }
 
     logger.info(`[TOTP] Setup initiated userId=${userId}`);
 
@@ -172,10 +174,14 @@ router.post("/verify", jwtProtect("all"), ipRateLimiter("strictLimiter"), requir
     }
 
     // Enable TOTP
-    await query.query(
-      `UPDATE "UserCredentials" SET totp_enabled = true WHERE id = $1`,
-      [userId]
+    const saved = await query.query(
+      `UPDATE "UserCredentials" SET totp_enabled = true
+       WHERE id = $1 AND totp_enabled IS NOT TRUE AND totp_secret = $2 RETURNING id`,
+      [userId, totp_secret]
     );
+    if (saved.rowCount !== 1) {
+      return res.status(409).json({ error: 'TOTP_STATE_CHANGED', message: 'Authenticator setup changed. Start setup again.' });
+    }
 
     logger.info(`[TOTP] 2FA enabled userId=${userId}`);
 
@@ -236,10 +242,14 @@ router.post("/disable", jwtProtect("all"), ipRateLimiter("strictLimiter"), requi
     }
 
     // Disable TOTP and clear secret
-    await query.query(
-      `UPDATE "UserCredentials" SET totp_enabled = false, totp_secret = NULL WHERE id = $1`,
-      [userId]
+    const saved = await query.query(
+      `UPDATE "UserCredentials" SET totp_enabled = false, totp_secret = NULL
+       WHERE id = $1 AND totp_enabled IS TRUE AND totp_secret = $2 RETURNING id`,
+      [userId, totp_secret]
     );
+    if (saved.rowCount !== 1) {
+      return res.status(409).json({ error: 'TOTP_STATE_CHANGED', message: 'Authenticator settings changed. Reload and try again.' });
+    }
 
     logger.info(`[TOTP] 2FA disabled userId=${userId}`);
 
@@ -283,7 +293,7 @@ router.post("/validate", ipRateLimiter("strictLimiter"), requireTotpAvailability
 
     // Validate the verification session exists
     const session = await getVerificationSession(verificationKey, "2fa");
-    if (!session || !session.email) {
+    if (!session?.email || !session.user_id) {
       return res.status(400).json({
         error: "INVALID_SESSION",
         message: "Login session is invalid or expired.",
@@ -310,7 +320,7 @@ router.post("/validate", ipRateLimiter("strictLimiter"), requireTotpAvailability
     // Get user's TOTP secret
     const result = await query.query(
       `SELECT totp_secret, totp_enabled FROM "UserCredentials" WHERE email = $1`,
-      [email]
+      [session.email]
     );
 
     if (result.rows.length === 0) {
@@ -328,9 +338,9 @@ router.post("/validate", ipRateLimiter("strictLimiter"), requireTotpAvailability
 
     // Decrypt secret and verify the TOTP code
     const plainSecret = decryptTotpSecret(totp_secret);
-    const isValid = totpVerify(token, plainSecret);
+    const step = totpMatchStep(token, plainSecret);
 
-    if (!isValid) {
+    if (step === null) {
       const locked = await recordTotpFailureForKey(verificationKey, "2fa");
       if (locked) await deleteVerificationSession(verificationKey, "2fa");
       return res.status(400).json({
@@ -340,9 +350,13 @@ router.post("/validate", ipRateLimiter("strictLimiter"), requireTotpAvailability
     }
 
     // Mark 2FA as verified in the session
-    await updateTotp2FAInSession(verificationKey, email, "2fa");
-
-    logger.info(`[TOTP] Login TOTP validated for email=${email}`);
+    const resultState = await updateTotp2FAInSession(verificationKey, session.user_id, step);
+    if (resultState === 'reused') {
+      return res.status(400).json({ error: 'TOTP_CODE_USED', message: 'This code was already used. Wait for the next code and try again.' });
+    }
+    if (resultState !== 'verified') {
+      return res.status(400).json({ error: 'INVALID_SESSION', message: 'Login session is invalid or expired.' });
+    }
 
     return res.status(200).json({
       ok: true,

@@ -5,7 +5,7 @@ jest.mock('../../config/middleware/jwtProtect.js', () => ({ jwtProtect: jest.fn(
 jest.mock('../../config/middleware/ratelimiter.js', () => ({ ipRateLimiter: jest.fn(() => 'limit') }));
 jest.mock('../../config/query.js', () => ({ query: jest.fn() }));
 jest.mock('../../utils/logger.js', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
-jest.mock('../../utils/totp.js', () => ({ totpGenerateSecret: jest.fn(), totpVerify: jest.fn(), totpKeyUri: jest.fn(), encryptTotpSecret: jest.fn(), decryptTotpSecret: jest.fn(), isTotpAvailable: jest.fn() }));
+jest.mock('../../utils/totp.js', () => ({ totpGenerateSecret: jest.fn(), totpVerify: jest.fn(), totpMatchStep: jest.fn(), totpKeyUri: jest.fn(), encryptTotpSecret: jest.fn(), decryptTotpSecret: jest.fn(), isTotpAvailable: jest.fn() }));
 jest.mock('../../config/redis.js', () => ({ getVerificationSession: jest.fn(), updateTotp2FAInSession: jest.fn(), recordTotpFailureForKey: jest.fn(), isTotpLockedForKey: jest.fn(), deleteVerificationSession: jest.fn() }));
 
 const qr = require('qrcode'); const db = require('../../config/query.js'); const totp = require('../../utils/totp.js');
@@ -19,8 +19,8 @@ const request = body => ({ user: { id: 7 }, body });
 beforeEach(() => {
   jest.clearAllMocks(); totp.totpGenerateSecret.mockReturnValue('plain'); totp.encryptTotpSecret.mockReturnValue('cipher');
   totp.isTotpAvailable.mockReturnValue(true);
-  totp.decryptTotpSecret.mockReturnValue('plain'); totp.totpVerify.mockReturnValue(true); totp.totpKeyUri.mockReturnValue('otpauth://test'); qr.toDataURL.mockResolvedValue('data:image/png;base64,qr');
-  redis.getVerificationSession.mockResolvedValue({ email: 'a@example.com' }); redis.isTotpLockedForKey.mockResolvedValue(false); redis.recordTotpFailureForKey.mockResolvedValue(false);
+  totp.decryptTotpSecret.mockReturnValue('plain'); totp.totpVerify.mockReturnValue(true); totp.totpMatchStep.mockReturnValue(123); totp.totpKeyUri.mockReturnValue('otpauth://test'); qr.toDataURL.mockResolvedValue('data:image/png;base64,qr');
+  redis.getVerificationSession.mockResolvedValue({ email: 'a@example.com', user_id: '7' }); redis.isTotpLockedForKey.mockResolvedValue(false); redis.updateTotp2FAInSession.mockResolvedValue('verified'); redis.recordTotpFailureForKey.mockResolvedValue(false);
 });
 
 test('status returns enrollment flags, defaults missing flags, and maps missing account or database errors', async () => {
@@ -53,7 +53,7 @@ test('unavailable TOTP preserves enrollment and blocks every authenticator actio
 test('setup rejects missing or enrolled accounts, then encrypts secret and renders QR', async () => {
   db.query.mockResolvedValueOnce({ rows: [] }); let res = response(); await handlers['/setup'](request({}), res); expect(res.status).toHaveBeenCalledWith(404);
   db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: true, email: 'a@example.com' }] }); res = response(); await handlers['/setup'](request({}), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'TOTP_ALREADY_ENABLED' }));
-  db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: false, email: 'a@example.com' }] }); db.query.mockResolvedValueOnce({ rows: [] });
+  db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: false, email: 'a@example.com' }] }); db.query.mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 7 }] });
   res = response(); await handlers['/setup'](request({}), res);
   expect(db.query.mock.calls.at(-1)[1]).toEqual(['cipher', 7]);
   expect(totp.totpKeyUri).toHaveBeenCalledWith('a@example.com', 'plain');
@@ -63,7 +63,7 @@ test('setup rejects missing or enrolled accounts, then encrypts secret and rende
 });
 
 test('setup reports QR rendering failures without enabling TOTP', async () => {
-  db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: false, email: 'a@example.com' }] }).mockResolvedValueOnce({ rows: [] });
+  db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: false, email: 'a@example.com' }] });
   qr.toDataURL.mockRejectedValueOnce(Error('render'));
   const res = response(); await handlers['/setup'](request({}), res);
   expect(res.status).toHaveBeenCalledWith(500); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'TOTP_SETUP_FAILED' }));
@@ -76,9 +76,9 @@ test('setup verification validates token, account, secret, enrollment and code',
   db.query.mockResolvedValueOnce({ rows: [{ totp_secret: 'cipher', totp_enabled: true }] }); res = response(); await handlers['/verify'](request({ token: '123456' }), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'TOTP_ALREADY_ENABLED' }));
   db.query.mockResolvedValueOnce({ rows: [{ totp_secret: 'cipher', totp_enabled: false }] }); totp.totpVerify.mockReturnValueOnce(false);
   res = response(); await handlers['/verify'](request({ token: '123456' }), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'INVALID_TOTP_CODE' }));
-  db.query.mockResolvedValueOnce({ rows: [{ totp_secret: 'cipher', totp_enabled: false }] }).mockResolvedValueOnce({ rows: [] });
+  db.query.mockResolvedValueOnce({ rows: [{ totp_secret: 'cipher', totp_enabled: false }] }).mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 7 }] });
   res = response(); await handlers['/verify'](request({ token: '123456' }), res); expect(res.status).toHaveBeenCalledWith(200);
-  expect(db.query.mock.calls.at(-1)[1]).toEqual([7]);
+  expect(db.query.mock.calls.at(-1)[1]).toEqual([7, 'cipher']);
   db.query.mockRejectedValueOnce(Error('offline')); res = response(); await handlers['/verify'](request({ token: '123456' }), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'TOTP_VERIFY_FAILED' }));
 });
 
@@ -88,7 +88,7 @@ test('disabling TOTP validates the current code and clears the encrypted secret'
   db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: false }] }); res = response(); await handlers['/disable'](request({ token: '123456' }), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'TOTP_NOT_ENABLED' }));
   db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: true, totp_secret: 'cipher' }] }); totp.totpVerify.mockReturnValueOnce(false);
   res = response(); await handlers['/disable'](request({ token: '123456' }), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'INVALID_TOTP_CODE' }));
-  db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: true, totp_secret: 'cipher' }] }).mockResolvedValueOnce({ rows: [] });
+  db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: true, totp_secret: 'cipher' }] }).mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 7 }] });
   res = response(); await handlers['/disable'](request({ token: '123456' }), res); expect(res.status).toHaveBeenCalledWith(200);
   expect(db.query.mock.calls.at(-1)[0]).toContain('totp_secret = NULL');
   db.query.mockRejectedValueOnce(Error('offline')); res = response(); await handlers['/disable'](request({ token: '123456' }), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'TOTP_DISABLE_FAILED' }));
@@ -114,15 +114,19 @@ test('login validation checks enrollment, records failures, and marks a valid se
   for (const row of [{ totp_enabled: false, totp_secret: 'cipher' }, { totp_enabled: true, totp_secret: null }]) {
     db.query.mockResolvedValueOnce({ rows: [row] }); res = response(); await handlers['/validate']({ body: base }, res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'TOTP_NOT_ENABLED' }));
   }
-  db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: true, totp_secret: 'cipher' }] }); totp.totpVerify.mockReturnValueOnce(false);
+  db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: true, totp_secret: 'cipher' }] }); totp.totpMatchStep.mockReturnValueOnce(null);
   res = response(); await handlers['/validate']({ body: base }, res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'INVALID_TOTP_CODE' }));
   expect(redis.deleteVerificationSession).not.toHaveBeenCalled();
-  db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: true, totp_secret: 'cipher' }] }); totp.totpVerify.mockReturnValueOnce(false); redis.recordTotpFailureForKey.mockResolvedValueOnce(true);
+  db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: true, totp_secret: 'cipher' }] }); totp.totpMatchStep.mockReturnValueOnce(null); redis.recordTotpFailureForKey.mockResolvedValueOnce(true);
   res = response(); await handlers['/validate']({ body: base }, res); expect(redis.deleteVerificationSession).toHaveBeenCalledWith('key', '2fa');
   db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: true, totp_secret: 'cipher' }] });
   res = response(); await handlers['/validate']({ body: base }, res); expect(res.status).toHaveBeenCalledWith(200);
-  expect(redis.updateTotp2FAInSession).toHaveBeenCalledWith('key', 'A@example.com', '2fa');
-  expect(db.query.mock.calls.at(-1)[1]).toEqual(['A@example.com']);
+  expect(redis.updateTotp2FAInSession).toHaveBeenCalledWith('key', '7', 123);
+  expect(db.query.mock.calls.at(-1)[1]).toEqual(['a@example.com']);
+  db.query.mockResolvedValueOnce({ rows: [{ totp_enabled: true, totp_secret: 'cipher' }] });
+  redis.updateTotp2FAInSession.mockResolvedValueOnce('reused');
+  res = response(); await handlers['/validate']({ body: base }, res);
+  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'TOTP_CODE_USED' }));
   redis.getVerificationSession.mockRejectedValueOnce(Error('redis down'));
   res = response(); await handlers['/validate']({ body: base }, res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'TOTP_VALIDATE_FAILED' }));
   expect(logger.error).toHaveBeenCalled();

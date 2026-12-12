@@ -69,7 +69,7 @@ app.use(helmet({
       scriptSrc:      ["'self'", "'unsafe-inline'", "https://www.google.com", "https://accounts.google.com", "https://www.gstatic.com"],
       styleSrc:       ["'self'", "'unsafe-inline'"],
       imgSrc:         ["'self'", "data:", "https:", "blob:"],
-      connectSrc:     ["'self'", "wss:", "ws:"],
+      connectSrc:     ["'self'", "wss:", "ws:", "https://www.google.com"],
       frameSrc:       ["'self'", "https://www.google.com", "blob:"],
       fontSrc:        ["'self'", "data:"],
       objectSrc:      ["'none'"],

@@ -10,11 +10,17 @@ The client sends a Google ID-token credential. The backend verifies the token si
 
 ## reCAPTCHA
 
-The web clients read `VITE_RECAPTCHA_SITE_KEY`. The site key is embedded in the built browser application and is public. The backend reads `RECAPTCHA_SECRET_KEY` to verify tokens with Google's siteverify endpoint. Login routes can require a token after repeated failures; the current threshold is configured by `RECAPTCHA_FAIL_ATTEMPT_THRESHOLD` and defaults to 3. Registration and email authentication flows may have their own verification checks; consult their route behavior when changing the flow.
+MDSystem uses reCAPTCHA v2 checkbox challenges with Google's audio alternative. The backend verifies each token with Google before it handles the protected action. Google tokens expire after two minutes and are single use.
 
-Mobile clients use `EXPO_PUBLIC_ENABLE_RECAPTCHA` and `EXPO_PUBLIC_RECAPTCHA_MOBILE_SECRET` in the current auth feature configuration. That value is bundled into a client application and must be treated as public; it is not equivalent to a secret held only by a trusted server. The backend accepts it as the mobile token when it matches `RECAPTCHA_MOBILE_SECRET`.
+- Password sign-in asks for a challenge after repeated failures for the same email and portal. Set the threshold with `RECAPTCHA_FAIL_ATTEMPT_THRESHOLD` (default 3).
+- Registration email-code requests and resends require a challenge, as do forgot-password email requests.
+- Google sign-in, TOTP and email code entry, and opening or submitting an emailed password reset link have no additional challenge.
 
-`RECAPTCHA_TEST_MODE=true` makes the backend verification service accept tokens without calling Google. Keep test mode disabled in production.
+Set `RECAPTCHA_SECRET_KEY` in the backend environment and `VITE_RECAPTCHA_SITE_KEY` when building both web portals. Set the same public site key as `RECAPTCHA_SITE_KEY` in the patient backend environment for the mobile challenge page. Include each portal and the patient API hostname in Google's key domain settings. If using `RECAPTCHA_ALLOWED_HOSTNAMES`, supply the same permitted hostnames as a comma-separated list.
+
+Mobile opens the challenge in the system browser on iOS and Android and in a popup on Expo web. Update existing mobile builds before enabling the server key. Remove the retired mobile shared-secret settings from the deployment environment.
+
+With a blank server key, authentication continues with rate limits and without reCAPTCHA enforcement. The disposable test stack can use `RECAPTCHA_TEST_MODE=true` only with `NODE_ENV=test`.
 
 ## Configuration locations
 

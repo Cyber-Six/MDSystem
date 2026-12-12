@@ -8,7 +8,7 @@ const {createVerificationSession, getVerificationSession, deleteVerificationSess
 
 const query = require("../../../config/query.js");
 const { verifyPassword, generateRandomKey } = require("../../../utils/security.js");
-const { verifyRecaptcha } = require('../../../services/auth/recaptcha.js');
+const { isRecaptchaRequired, verifyRecaptcha } = require('../../../services/auth/recaptcha.js');
 
 const { detectPortalFromSubdomain } = require("../../../utils/portal.js");
 const AuthSession = require("../../../utils/authSession.js");
@@ -65,7 +65,7 @@ router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
   };
 
   // ✅ Required fields
-  if (!email || !password) {
+  if (typeof email !== 'string' || !email || typeof password !== 'string' || !password) {
     await recordAttempt(false, email);
     return res.status(400).json({
       error: "MISSING_FIELDS",
@@ -94,7 +94,7 @@ router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
   }
 
   // ✅ Adaptive reCAPTCHA — required after threshold of failed attempts
-  const captchaRequired = await shouldRequireRecaptcha(email, account_type);
+  const captchaRequired = isRecaptchaRequired() && await shouldRequireRecaptcha(email, account_type);
   if (captchaRequired) {
     if (!recaptchaToken) {
       await recordAttempt(false, email);
@@ -119,7 +119,7 @@ router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
   const user = await query.findUserByEmail(email);
   if (!user) {
     const count = await incrementLoginFailure(email, account_type);
-    const nextRequiresCaptcha = await shouldRequireRecaptcha(email, account_type);
+    const nextRequiresCaptcha = isRecaptchaRequired() && await shouldRequireRecaptcha(email, account_type);
     await recordAttempt(false, email);
     return res.status(400).json({
       error: "INVALID_CREDENTIALS",
@@ -145,7 +145,7 @@ router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
   if (!passwordValid) {
     const count = await incrementLoginFailure(email, account_type);
     await recordAttempt(false, email, user.id);
-    const nextRequiresCaptcha = await shouldRequireRecaptcha(email, account_type);
+    const nextRequiresCaptcha = isRecaptchaRequired() && await shouldRequireRecaptcha(email, account_type);
     return res.status(400).json({
       error: "INVALID_CREDENTIALS",
       message: `Email or password is incorrect. ${count} failed attempts.`,
@@ -158,7 +158,7 @@ router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
     const isMedical = await query.isActiveMedicalPersonnel(user.id);
     if (!isMedical) {
       const count = await incrementLoginFailure(email, account_type);
-      const nextRequiresCaptcha = await shouldRequireRecaptcha(email, account_type);
+      const nextRequiresCaptcha = isRecaptchaRequired() && await shouldRequireRecaptcha(email, account_type);
       const isActive = await query.getMedicalPersonnelStatus(user.id);
       if (isActive === false) {
         await recordAttempt(false, email, user.id);

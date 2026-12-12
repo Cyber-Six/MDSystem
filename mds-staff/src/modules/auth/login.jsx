@@ -1,3 +1,4 @@
+import { useRecaptcha } from '@mdsystem/core/web/use-recaptcha';
 import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
 import useResendCooldown from '@mdsystem/core/web/resend-cooldown';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -7,7 +8,6 @@ import ForgetPassword from './forget-password.jsx';
 import DataConsent from './data-consent/data-consent.jsx';
 
 const RECAPTCHA_SITE_KEY = import.meta.env.VITE_RECAPTCHA_SITE_KEY || '';
-const RECAPTCHA_ENABLED = !!RECAPTCHA_SITE_KEY;
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 const GOOGLE_OAUTH_ENABLED = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED !== 'false' && !!GOOGLE_CLIENT_ID;
 
@@ -93,48 +93,14 @@ const Login = ({ onVerificationViewChange }) => {
   const [totpCode, setTotpCode] = useState('');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [captchaRequired, setCaptchaRequired] = useState(false);
-  const [recaptchaToken, setRecaptchaToken] = useState('');
-  const [recaptchaWidgetId, setRecaptchaWidgetId] = useState(null);
-  const recaptchaRef = useRef(null);
+  const { container: recaptchaRef, token: recaptchaToken, reset: resetRecaptcha, unavailable: captchaUnavailable } =
+    useRecaptcha(RECAPTCHA_SITE_KEY, captchaRequired && !showForgotPassword && !showTwoFactor && !showTotpVerify && !showConsent);
   const googleBtnRef = useRef(null);
   const navigate = useNavigate();
 
   useEffect(() => {
     onVerificationViewChange?.(showTwoFactor || showTotpVerify);
   }, [showTwoFactor, showTotpVerify, onVerificationViewChange]);
-
-  // ── reCAPTCHA v2 setup ────────────────────────────────────────────────
-  const renderRecaptcha = useCallback(() => {
-    if (!RECAPTCHA_SITE_KEY || !window.grecaptcha || !recaptchaRef.current) return;
-    if (recaptchaWidgetId !== null) return;
-    window.grecaptcha.ready(() => {
-      const id = window.grecaptcha.render(recaptchaRef.current, {
-        sitekey: RECAPTCHA_SITE_KEY,
-        callback: (token) => setRecaptchaToken(token),
-        'expired-callback': () => setRecaptchaToken(''),
-        'error-callback': () => setRecaptchaToken(''),
-      });
-      setRecaptchaWidgetId(id);
-    });
-  }, [recaptchaWidgetId]);
-
-  const resetRecaptcha = useCallback(() => {
-    setRecaptchaToken('');
-    if (recaptchaWidgetId !== null && window.grecaptcha) {
-      try { window.grecaptcha.reset(recaptchaWidgetId); } catch { /* noop */ }
-    }
-  }, [recaptchaWidgetId]);
-
-  useEffect(() => {
-    if (!captchaRequired || !RECAPTCHA_SITE_KEY) return;
-    const timer = setInterval(() => {
-      if (window.grecaptcha && recaptchaRef.current && recaptchaWidgetId === null) {
-        renderRecaptcha();
-        clearInterval(timer);
-      }
-    }, 200);
-    return () => clearInterval(timer);
-  }, [captchaRequired, renderRecaptcha, recaptchaWidgetId]);
 
   // ── Google Sign-In setup ──────────────────────────────────────────────
   const handleGoogleCredential = useCallback(async (response) => {
@@ -242,13 +208,15 @@ const Login = ({ onVerificationViewChange }) => {
   const handleInitialLogin = async (e) => {
     e.preventDefault();
     setError('');
-    if (captchaRequired && RECAPTCHA_ENABLED && !recaptchaToken) { setError('Please complete the reCAPTCHA check.'); return; }
+    if (captchaRequired && !recaptchaToken) { setError('Please complete the reCAPTCHA check.'); return; }
     setIsLoading(true);
     try {
       const payload = { email, password };
       if (recaptchaToken) payload.recaptchaToken = recaptchaToken;
       const response = await axiosRequest.post('/auth/login', payload);
       if (response.data.ok) {
+        resetRecaptcha();
+        setCaptchaRequired(false);
         setVerificationKey(response.data.LoginKey);
         if (response.data.requiresTotp) {
           setShowTotpVerify(true);
@@ -260,7 +228,9 @@ const Login = ({ onVerificationViewChange }) => {
     } catch (err) {
       const errorMsg = err.response?.data?.message || 'Login failed. Please try again.';
       const errorCode = err.response?.data?.error;
-      if (err.response?.data?.requiresCaptcha) setCaptchaRequired(true);
+      if (typeof err.response?.data?.requiresCaptcha === 'boolean') {
+        setCaptchaRequired(err.response.data.requiresCaptcha);
+      }
       resetRecaptcha();
       switch (errorCode) {
         case 'RECAPTCHA_REQUIRED':       setError('Too many failed attempts. Please complete the reCAPTCHA check.'); break;
@@ -572,14 +542,17 @@ const Login = ({ onVerificationViewChange }) => {
           </div>
 
           {/* reCAPTCHA — only rendered when enabled and triggered by the backend */}
-          {captchaRequired && RECAPTCHA_ENABLED && (
-            <div ref={recaptchaRef} id="staff-recaptcha-container" className="flex justify-center" />
+          {captchaRequired && (
+            <div>
+              <div ref={recaptchaRef} id="staff-recaptcha-container" className="flex justify-center" />
+              {captchaUnavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
+            </div>
           )}
 
           <div className="mt-10">
             <PrimaryBtn
               loading={isLoading} loadingLabel="Signing in…" label="Sign in"
-              disabled={captchaRequired && RECAPTCHA_ENABLED && !recaptchaToken}
+              disabled={captchaRequired && !recaptchaToken}
             />
           </div>
         </form>

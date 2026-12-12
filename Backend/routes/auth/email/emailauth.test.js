@@ -2,20 +2,16 @@ const mockRouter = { post: jest.fn() };
 jest.mock('express', () => ({ Router: () => mockRouter }));
 jest.mock('../../../utils/validator.js', () => ({ isValidEmail: jest.fn(value => value === 'user@tip.edu.ph') }));
 jest.mock('../../../config/middleware/ratelimiter.js', () => ({ portalBasedIpRateLimiter: jest.fn(() => 'limiter') }));
-jest.mock('../../../config/redis.js', () => ({ verifyOTP: jest.fn(), getOTPFailureCount: jest.fn(), getOTPLockoutTTL: jest.fn(), createVerificationSession: jest.fn(), rateLimitEmailCooldown: jest.fn(), rateLimitEmailCooldownTTL: jest.fn(), rateLimitEmailAttempts: jest.fn(), deleteEmailCooldown: jest.fn(), deleteEmailAttempts: jest.fn(), update2FAInSession: jest.fn() }));
+jest.mock('../../../config/redis.js', () => ({ verifyOTP: jest.fn(), getOTPFailureCount: jest.fn(), getOTPLockoutTTL: jest.fn(), createVerificationSession: jest.fn(), getVerificationSession: jest.fn(), rateLimitEmailCooldown: jest.fn(), rateLimitEmailCooldownTTL: jest.fn(), rateLimitEmailAttempts: jest.fn(), deleteEmailCooldown: jest.fn(), deleteEmailAttempts: jest.fn(), update2FAInSession: jest.fn() }));
 jest.mock('../../../config/data/matrix.js', () => ({ rateLimitMatrix: { PatientAuthentication: { emailCooldown_2fa: 1, emailCooldown_emailv: 2, emailAttemptMax_2fa: 3, emailAttemptMax_emailv: 4, penaltyCooldown_resetpw: 5 }, staffAuthentication: { emailCooldown_2fa: 6, emailCooldown_emailv: 7, emailAttemptMax_2fa: 8, emailAttemptMax_emailv: 9, penaltyCooldown_resetpw: 10 } } }));
-jest.mock('../../../services/auth/recaptcha.js', () => ({ verifyRecaptcha: jest.fn() }));
+jest.mock('../../../services/auth/recaptcha.js', () => ({ isRecaptchaRequired: jest.fn(), verifyRecaptcha: jest.fn() }));
 jest.mock('../../../services/email/emailservice.js', () => ({ enqueueEmailVerification: jest.fn(), enqueueEmail2FA: jest.fn() }));
 jest.mock('../../../utils/portal.js', () => ({ detectPortalFromSubdomain: jest.fn(() => 'patient') }));
-const initialRecaptchaTestMode = process.env.RECAPTCHA_TEST_MODE;
-process.env.RECAPTCHA_TEST_MODE = 'true';
 require('./emailauth');
-if (initialRecaptchaTestMode === undefined) delete process.env.RECAPTCHA_TEST_MODE;
-else process.env.RECAPTCHA_TEST_MODE = initialRecaptchaTestMode;
 const redis = require('../../../config/redis.js'); const emails = require('../../../services/email/emailservice.js'); const captcha = require('../../../services/auth/recaptcha.js'); const portal = require('../../../utils/portal.js');
 const [send, verify] = mockRouter.post.mock.calls.map(call => call[2]);
 const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn() });
-beforeEach(() => { jest.clearAllMocks(); portal.detectPortalFromSubdomain.mockReturnValue('patient'); redis.rateLimitEmailCooldown.mockResolvedValue(false); redis.rateLimitEmailCooldownTTL.mockResolvedValue(2); redis.rateLimitEmailAttempts.mockResolvedValue(false); redis.verifyOTP.mockResolvedValue(true); });
+beforeEach(() => { jest.clearAllMocks(); captcha.isRecaptchaRequired.mockReturnValue(false); redis.getVerificationSession.mockResolvedValue({ email: 'user@tip.edu.ph' }); redis.update2FAInSession.mockResolvedValue(true); portal.detectPortalFromSubdomain.mockReturnValue('patient'); redis.rateLimitEmailCooldown.mockResolvedValue(false); redis.rateLimitEmailCooldownTTL.mockResolvedValue(2); redis.rateLimitEmailAttempts.mockResolvedValue(false); redis.verifyOTP.mockResolvedValue(true); });
 
 test('validates OTP sending purpose, email, captcha requirement, and institutional address', async () => {
   for (const [body, purpose, error] of [[{}, 'other', 'INVALID_PERFORM_ACTION'], [{}, 'verification', 'MISSING_FIELDS'], [{ email: 'bad@domain.com', recaptchaToken: 'x' }, 'verification', 'INVALID_INSTITUTION_EMAIL']]) {
@@ -42,12 +38,11 @@ test('uses staff rate limits and sends staff 2FA through the staff portal', asyn
 });
 
 test('enforces CAPTCHA in production mode and blocks cooldown or excessive attempts', async () => {
-  const prev = process.env.RECAPTCHA_TEST_MODE; process.env.RECAPTCHA_TEST_MODE = 'false'; jest.resetModules();
-  const freshRedis = require('../../../config/redis.js'); const freshCaptcha = require('../../../services/auth/recaptcha.js');
+  const freshRedis = redis; const freshCaptcha = captcha; const sendHandler = send;
+  freshCaptcha.isRecaptchaRequired.mockReturnValue(true);
   freshCaptcha.verifyRecaptcha.mockResolvedValue(false);
-  require('./emailauth'); const sendHandler = mockRouter.post.mock.calls.at(-2)[2];
   let res = response(); await sendHandler({ body: { email: 'user@tip.edu.ph' }, params: { purpose: 'verification' } }, res);
-  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'MISSING_FIELDS' }));
+  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'RECAPTCHA_REQUIRED' }));
   res = response(); await sendHandler({ body: { email: 'user@tip.edu.ph', recaptchaToken: 'bad' }, params: { purpose: 'verification' } }, res);
   expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'INVALID_RECAPTCHA' }));
   freshCaptcha.verifyRecaptcha.mockResolvedValue(true); freshRedis.rateLimitEmailCooldown.mockResolvedValueOnce(true);
@@ -58,7 +53,6 @@ test('enforces CAPTCHA in production mode and blocks cooldown or excessive attem
   freshRedis.rateLimitEmailCooldown.mockResolvedValue(false); freshRedis.rateLimitEmailAttempts.mockResolvedValueOnce(true);
   res = response(); await sendHandler({ body: { email: 'user@tip.edu.ph', recaptchaToken: 'ok' }, params: { purpose: 'verification' } }, res);
   expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'EMAIL_ATTEMPT_LIMIT_REACHED' }));
-  if (prev === undefined) delete process.env.RECAPTCHA_TEST_MODE; else process.env.RECAPTCHA_TEST_MODE = prev;
 });
 
 test('validates OTP submission and requires verification key for two-factor confirmation', async () => {

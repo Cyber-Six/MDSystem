@@ -6,8 +6,8 @@ MDSystem supports two distinct 2FA mechanisms depending on the user type:
 
 | Mechanism | Portal | Method |
 |-----------|--------|--------|
-| **TOTP (Authenticator App)** | Staff (`mds-staff`) | RFC 6238 — Google Authenticator, Authy, etc. |
-| **Email OTP** | Patient (`mds-patient`), Mobile (`mds-mobile`) | 6-digit code via email |
+| **TOTP (Authenticator App)** | Patient web, staff web, mobile | RFC 6238 — Google Authenticator, Authy, etc. |
+| **Email OTP** | Patient web, staff web, mobile | 6-digit code via email |
 
 This document covers the **TOTP implementation only**. Email OTP is part of the general auth flow.
 
@@ -34,7 +34,7 @@ This document covers the **TOTP implementation only**. Email OTP is part of the 
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    Staff Login Flow                      │
+│                    TOTP Login Flow                      │
 │                                                          │
 │  1. Credentials → POST /auth/login                       │
 │       └→ Returns { LoginKey, requiresTotp: true/false }  │
@@ -277,7 +277,7 @@ POST /auth/login/complete
 
 **Base path**: `/settings/totp`
 
-All endpoints except `/validate` require `Authorization: Bearer <JWT>` (staff portal JWT).
+All endpoints except the login validation endpoint require a patient or staff JWT.
 
 ---
 
@@ -285,7 +285,7 @@ All endpoints except `/validate` require `Authorization: Bearer <JWT>` (staff po
 
 Returns the current 2FA status for the authenticated user.
 
-**Auth**: JWT required (`medical`)
+**Auth**: Patient or staff JWT required
 
 **Response**:
 ```json
@@ -303,7 +303,7 @@ Returns the current 2FA status for the authenticated user.
 
 Generates a new TOTP secret and QR code. Does **not** enable TOTP — user must verify first.
 
-**Auth**: JWT required (`medical`)
+**Auth**: Patient or staff JWT required
 
 **Response**:
 ```json
@@ -323,7 +323,7 @@ Generates a new TOTP secret and QR code. Does **not** enable TOTP — user must 
 
 Verifies a code from the authenticator app and enables TOTP.
 
-**Auth**: JWT required (`medical`) + `strictLimiter`
+**Auth**: Patient or staff JWT required + `strictLimiter`
 
 **Body**:
 ```json
@@ -344,7 +344,7 @@ Verifies a code from the authenticator app and enables TOTP.
 
 Disables TOTP. Requires a valid authenticator code (not a password).
 
-**Auth**: JWT required (`medical`) + `strictLimiter`
+**Auth**: Patient or staff JWT required + `strictLimiter`
 
 **Body**:
 ```json
@@ -396,7 +396,7 @@ Staff User
     │
     ├─ POST /auth/login { email, password }
     │       ↓
-    │   { ok: true, LoginKey, requiresTotp: true, requires2FA: false }
+    │   { ok: true, LoginKey, requiresTotp: true, requires2FA: true }
     │       ↓
     ├─ (show TOTP input)
     │       ↓
@@ -410,12 +410,12 @@ Staff User
 **Key flag from `/auth/login`**:
 ```json
 {
-  "requires2FA": false,       // Email 2FA (patient flow)
-  "requiresTotp": true        // Authenticator TOTP (staff flow)
+  "requires2FA": true,       // Email code is available
+  "requiresTotp": true        // Authenticator code is available
 }
 ```
 
-The frontend uses `requiresTotp` to decide whether to show the TOTP input step.
+The clients offer an authenticator code first for enrolled accounts, with an email code available as an alternative. Once a login session accepts a TOTP time step, Redis prevents another login session for the same account from using that step.
 
 ---
 
@@ -470,7 +470,7 @@ Disabling 2FA requires a valid authenticator code — not a password. This preve
 | `INVALID_TOTP_CODE` | 400 | Token does not match secret |
 | `INVALID_SESSION` | 400 | `verificationKey` not found or expired/locked |
 | `EMAIL_MISMATCH` | 400 | Email doesn't match the session |
-| `TOTP_NOT_VERIFIED` | 400 | `/login/complete` called before TOTP validated |
+| TOTP_CODE_USED | 400 | The time step was already accepted for a different login session |
 | `MISSING_FIELDS` | 400 | Required fields missing from request body |
 | `USER_NOT_FOUND` | 404 | No DB record for the user |
 | `TOTP_SETUP_FAILED` | 500 | Unexpected DB or crypto error |
@@ -508,7 +508,7 @@ Any app implementing **RFC 6238 TOTP with HMAC-SHA1** will work. Tested/compatib
 |----------|----------|-------------|
 | `TOTP_ENCRYPTION_KEY` | For TOTP | 64-character hex string (32 bytes AES key) |
 
-With the key missing or blank, the backend starts with authenticator actions unavailable. Accounts already enrolled still require an authenticator code at sign-in. Restore the original key to resume verification for those accounts. A nonempty malformed key is rejected at startup.
+With the key missing or blank, the backend starts with authenticator actions unavailable. Existing enrollments stay enabled, and users can sign in with an email code. Restore the original key to resume authenticator verification for those accounts. A nonempty malformed key is rejected at startup.
 | `VERIFICATION_SESSION_EXPIRATION` | Optional | Login session TTL in seconds (default: 900) |
 
 ### Generate the key

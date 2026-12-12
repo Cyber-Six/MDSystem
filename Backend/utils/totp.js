@@ -63,16 +63,20 @@ function totpGetToken(secret, timestamp = Date.now()) {
   return code.toString().padStart(6, "0");
 }
 
-function totpVerify(token, secret, window = 1) {
+function totpMatchStep(token, secret, window = 1) {
   token = String(token);
-  if (token.length !== 6) return false;
-  const now = Date.now();
+  if (!/^\d{6}$/.test(token)) return null;
+  const step = Math.floor(Date.now() / 30000);
   const tokenBuf = Buffer.from(token);
   for (let i = -window; i <= window; i++) {
-    const expected = Buffer.from(totpGetToken(secret, now + i * 30000));
-    if (crypto.timingSafeEqual(expected, tokenBuf)) return true;
+    const expected = Buffer.from(totpGetToken(secret, (step + i) * 30000));
+    if (crypto.timingSafeEqual(expected, tokenBuf)) return step + i;
   }
-  return false;
+  return null;
+}
+
+function totpVerify(token, secret, window = 1) {
+  return totpMatchStep(token, secret, window) !== null;
 }
 
 function totpKeyUri(account, secret, issuer = "MDSystem") {
@@ -121,5 +125,5 @@ function decryptTotpSecret(stored) {
   return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
 }
 
-module.exports = { totpGenerateSecret, totpGetToken, totpVerify, totpKeyUri,
+module.exports = { totpGenerateSecret, totpGetToken, totpVerify, totpMatchStep, totpKeyUri,
                    encryptTotpSecret, decryptTotpSecret, isTotpAvailable };

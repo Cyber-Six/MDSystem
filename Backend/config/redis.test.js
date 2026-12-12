@@ -192,7 +192,7 @@ test('updates consent for existing sessions and synchronizes existing users', as
   client.exists.mockResolvedValue(0);
   await expect(store.getUserIdFromVerificationSession('token', 'login')).resolves.toBeNull();
 });
-test.each([['update2FAInSession', 'email_2fa_verified'], ['updateTotp2FAInSession', 'totp_2fa_verified']])('%s verifies matching emails case-insensitively', async (method, field) => {
+test.each([['update2FAInSession', 'email_2fa_verified']])('%s verifies matching emails case-insensitively', async (method, field) => {
   await store.initRedis();
   client.exists.mockResolvedValueOnce(0).mockResolvedValue(1);
   await expect(store[method]('token', 'EMAIL', 'login')).resolves.toBe(false);
@@ -202,6 +202,16 @@ test.each([['update2FAInSession', 'email_2fa_verified'], ['updateTotp2FAInSessio
   await expect(store[method]('token', 'EMAIL', 'login')).resolves.toBe(true);
   expect(client.hSet).toHaveBeenCalledWith('verify:login:token', { [field]: 'true' });
 });
+test('claims a TOTP time step per account when marking the login session verified', async () => {
+  await store.initRedis();
+  client.eval.mockResolvedValueOnce('verified').mockResolvedValueOnce('reused');
+  await expect(store.updateTotp2FAInSession('session', '12', 123)).resolves.toBe('verified');
+  expect(client.eval).toHaveBeenCalledWith(expect.any(String), {
+    keys: ['verify:2fa:session', 'totp:login:12:123'], arguments: ['12'],
+  });
+  await expect(store.updateTotp2FAInSession('other', '12', 123)).resolves.toBe('reused');
+});
+
 test('validates refresh session and staff anchor identifiers', async () => {
   await store.initRedis();
   for (const method of ['saveRefreshSession', 'getRefreshSession', 'saveStaffAnchor']) {

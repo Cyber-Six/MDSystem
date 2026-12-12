@@ -36,7 +36,7 @@ function isCredentialTemporarilyLocked(lockState) {
  * POST /auth/oauth/google
  *
  * Google OAuth login endpoint.
- * Accepts a Google ID token + reCAPTCHA token, verifies both server-side,
+ * Accepts and verifies a Google ID token server-side,
  * then creates a verification session (same as password login).
  *
  * Security layers:
@@ -47,10 +47,7 @@ function isCredentialTemporarilyLocked(lockState) {
  *  5. Login lockout check
  *  6. Portal-based account type validation
  *
- * reCAPTCHA is no longer verified here. After OAuth credential verification
- * succeeds, the frontend presents the reCAPTCHA gate before allowing the user
- * to proceed to 2FA. Email OTP sending is gated server-side by reCAPTCHA in
- * the /auth/email/2fa endpoint.
+ * Google sign-in continues to the same second-factor flow as password sign-in.
  */
 router.post("/google", portalBasedIpRateLimiter(), async (req, res) => {
   // ✅ Feature flag — set GOOGLE_OAUTH_ENABLED=false to disable
