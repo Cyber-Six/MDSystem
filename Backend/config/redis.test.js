@@ -404,12 +404,15 @@ test.each([['patient', 'patient'], ['medical', 'staff']])('tracks login failures
   require('redis').createClient.mockReturnValue(client);
   store = require('./redis');
   await store.initRedis();
-  client.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(5);
+  client.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(2).mockResolvedValueOnce(5);
   await expect(store.incrementLoginFailure('email', portal)).resolves.toBe(1);
+  expect(client.set).not.toHaveBeenCalled();
+  await expect(store.incrementLoginFailure('email', portal)).resolves.toBe(2);
+  expect(client.set).toHaveBeenCalledTimes(1);
+  expect(client.set).toHaveBeenCalledWith(`login:${prefix}:captcha:email`, '1', { EX: 86400 });
   await expect(store.incrementLoginFailure('email', portal)).resolves.toBe(5);
   expect(client.eval).toHaveBeenCalledWith(expect.any(String), { keys: [`login:${prefix}:fail:email`], arguments: ["300"] });
   expect(client.set).toHaveBeenCalledWith(`login:${prefix}:lock:email`, '1', { EX: 300 });
-  expect(client.set).toHaveBeenCalledWith(`login:${prefix}:captcha:email`, '1', { EX: 600 });
   client.exists.mockResolvedValueOnce(0).mockResolvedValue(1);
   client.ttl.mockResolvedValueOnce(20).mockResolvedValueOnce(-1);
   await expect(store.isLoginLocked('email', portal)).resolves.toBe(0);

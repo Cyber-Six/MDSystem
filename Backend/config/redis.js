@@ -1425,6 +1425,7 @@ const configuredRecaptchaThreshold = Number(process.env.RECAPTCHA_FAIL_ATTEMPT_T
 const RECAPTCHA_FAIL_THRESHOLD = Number.isSafeInteger(configuredRecaptchaThreshold) && configuredRecaptchaThreshold > 0
   ? configuredRecaptchaThreshold
   : 3;
+const RECAPTCHA_FAILURE_TTL_SECONDS = 24 * 60 * 60;
 
 async function incrementLoginFailure(email, portal) {
   if (!client) throw new Error("Redis client not initialized");
@@ -1433,12 +1434,17 @@ async function incrementLoginFailure(email, portal) {
   const { prefix, failTtl, threshold, lockdownSeconds } = LoginFailureMatrix[portal];
   const normalizedEmail = email.toLowerCase();
   const count = await incrementExpiringCounter(`${prefix}:fail:${normalizedEmail}`, failTtl);
+  const captchaKey = `${prefix}:captcha:${normalizedEmail}`;
+  const captchaTtl = Math.max(RECAPTCHA_FAILURE_TTL_SECONDS, lockdownSeconds + failTtl);
+
+  // Keep the challenge active independently of the short password failure window.
+  if (count >= RECAPTCHA_FAIL_THRESHOLD) {
+    await client.set(captchaKey, "1", { EX: captchaTtl });
+  } else {
+    await client.expire(captchaKey, captchaTtl);
+  }
 
   if (count >= threshold) {
-    if (count >= RECAPTCHA_FAIL_THRESHOLD) {
-      // The failure counter can expire while the account is still locked.
-      await client.set(`${prefix}:captcha:${normalizedEmail}`, "1", { EX: lockdownSeconds + failTtl });
-    }
     await client.set(`${prefix}:lock:${normalizedEmail}`, "1", { EX: lockdownSeconds });
     logger.warn("Login failure threshold exceeded", { email, portal, count, threshold });
   }

@@ -157,7 +157,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       if (response.data.ok) {
         setVerificationKey(response.data.LoginKey);
         
-        setCaptchaRequired(false);
         if (response.data.requiresTotp) {
           setCurrentStep('totp');
         } else if (response.data.requires2FA) {
