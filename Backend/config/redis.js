@@ -1427,21 +1427,19 @@ const RECAPTCHA_FAIL_THRESHOLD = Number.isSafeInteger(configuredRecaptchaThresho
   : 3;
 const RECAPTCHA_FAILURE_TTL_SECONDS = 24 * 60 * 60;
 
-async function incrementLoginFailure(email, portal) {
+async function incrementLoginFailure(email, portal, { captchaVerified = false } = {}) {
   if (!client) throw new Error("Redis client not initialized");
   if (!LoginFailureMatrix[portal]) throw new Error(`Unknown portal for login failure: ${portal}`);
   
   const { prefix, failTtl, threshold, lockdownSeconds } = LoginFailureMatrix[portal];
   const normalizedEmail = email.toLowerCase();
   const count = await incrementExpiringCounter(`${prefix}:fail:${normalizedEmail}`, failTtl);
-  const captchaKey = `${prefix}:captcha:${normalizedEmail}`;
-  const captchaTtl = Math.max(RECAPTCHA_FAILURE_TTL_SECONDS, lockdownSeconds + failTtl);
-
-  // Keep the challenge active independently of the short password failure window.
-  if (count >= RECAPTCHA_FAIL_THRESHOLD) {
-    await client.set(captchaKey, "1", { EX: captchaTtl });
-  } else {
-    await client.expire(captchaKey, captchaTtl);
+  if (!captchaVerified) {
+    const captchaKey = `${prefix}:captcha-fail:${normalizedEmail}`;
+    const captchaCount = await incrementExpiringCounter(captchaKey, failTtl);
+    if (captchaCount >= RECAPTCHA_FAIL_THRESHOLD) {
+      await client.expire(captchaKey, Math.max(RECAPTCHA_FAILURE_TTL_SECONDS, lockdownSeconds + failTtl));
+    }
   }
 
   if (count >= threshold) {
@@ -1484,10 +1482,21 @@ async function getLoginFailureCount(email, portal) {
  * enforce the captcha check.
  */
 async function shouldRequireRecaptcha(email, portal) {
-  const count = await getLoginFailureCount(email, portal);
-  if (count >= RECAPTCHA_FAIL_THRESHOLD) return true;
+  if (!client) throw new Error("Redis client not initialized");
+  if (!LoginFailureMatrix[portal]) throw new Error(`Unknown portal for CAPTCHA: ${portal}`);
   const { prefix } = LoginFailureMatrix[portal];
-  return (await client.exists(`${prefix}:captcha:${email.toLowerCase()}`)) === 1;
+  const normalizedEmail = email.toLowerCase();
+  const count = await client.get(`${prefix}:captcha-fail:${normalizedEmail}`);
+  if (Number(count) >= RECAPTCHA_FAIL_THRESHOLD) return true;
+  // Honor outstanding challenges created before the counters were separated.
+  return (await client.exists(`${prefix}:captcha:${normalizedEmail}`)) === 1;
+}
+
+async function resetLoginCaptcha(email, portal) {
+  if (!client) throw new Error("Redis client not initialized");
+  const { prefix } = LoginFailureMatrix[portal];
+  const normalizedEmail = email.toLowerCase();
+  await client.del([`${prefix}:captcha-fail:${normalizedEmail}`, `${prefix}:captcha:${normalizedEmail}`]);
 }
 
 /**
@@ -1499,7 +1508,7 @@ async function resetLoginFailures(email, portal) {
   if (!LoginFailureMatrix[portal]) return; // unknown portal — no-op
   const prefix = LoginFailureMatrix[portal].prefix;
   await client.del(`${prefix}:fail:${email.toLowerCase()}`);
-  await client.del(`${prefix}:captcha:${email.toLowerCase()}`);
+  await resetLoginCaptcha(email, portal);
 }
 
 // ------------------------------------------------
@@ -1579,6 +1588,7 @@ module.exports = {
   isLoginLocked,
   getLoginFailureCount,
   shouldRequireRecaptcha,
+  resetLoginCaptcha,
   resetLoginFailures,
 
   createVerificationSession,

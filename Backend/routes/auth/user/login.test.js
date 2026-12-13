@@ -2,7 +2,7 @@ const mockRouter = { post: jest.fn() };
 jest.mock('express', () => ({ Router: () => mockRouter }));
 jest.mock('../../../utils/validator.js', () => ({ isValidEmail: jest.fn() }));
 jest.mock('../../../config/middleware/ratelimiter.js', () => ({ portalBasedIpRateLimiter: jest.fn(() => 'limit') }));
-jest.mock('../../../config/redis.js', () => ({ createVerificationSession: jest.fn(), getVerificationSession: jest.fn(), deleteVerificationSession: jest.fn(), incrementLoginFailure: jest.fn(), isLoginLocked: jest.fn(), shouldRequireRecaptcha: jest.fn(), resetLoginFailures: jest.fn() }));
+jest.mock('../../../config/redis.js', () => ({ createVerificationSession: jest.fn(), getVerificationSession: jest.fn(), deleteVerificationSession: jest.fn(), incrementLoginFailure: jest.fn(), isLoginLocked: jest.fn(), shouldRequireRecaptcha: jest.fn(), resetLoginCaptcha: jest.fn(), resetLoginFailures: jest.fn() }));
 jest.mock('../../../config/query.js', () => ({ findUserByEmail: jest.fn(), recordLoginAttempt: jest.fn(), isActiveMedicalPersonnel: jest.fn(), getMedicalPersonnelStatus: jest.fn(), getCredentialLockStateByUserId: jest.fn() }));
 jest.mock('../../../utils/security.js', () => ({ verifyPassword: jest.fn(), generateRandomKey: jest.fn() }));
 jest.mock('../../../services/auth/recaptcha.js', () => ({ isRecaptchaRequired: jest.fn(), verifyRecaptcha: jest.fn() }));
@@ -46,6 +46,7 @@ test('stage-one adaptive captcha rejects missing or invalid token and permits a 
   redis.shouldRequireRecaptcha.mockResolvedValueOnce(true); let res = response(); await start(req(login), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'RECAPTCHA_REQUIRED' }));
   redis.shouldRequireRecaptcha.mockResolvedValueOnce(true); captcha.verifyRecaptcha.mockResolvedValueOnce(false);
   res = response(); await start(req({ ...login, recaptchaToken: 'captcha' }), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'INVALID_RECAPTCHA' }));
+  expect(redis.resetLoginCaptcha).not.toHaveBeenCalled();
   redis.shouldRequireRecaptcha.mockResolvedValueOnce(true);
   res = response(); await start(req({ ...login, recaptchaToken: 'captcha' }), res); expect(res.status).toHaveBeenCalledWith(200);
   expect(captcha.verifyRecaptcha).toHaveBeenCalledWith('captcha');
@@ -57,6 +58,16 @@ test('disabled reCAPTCHA retains password validation without requesting a challe
   const res = response(); await start(req(login), res);
   expect(res.status).toHaveBeenCalledWith(200);
   expect(captcha.verifyRecaptcha).not.toHaveBeenCalled();
+});
+
+test('a solved challenge clears CAPTCHA before checking a wrong password', async () => {
+  redis.shouldRequireRecaptcha.mockResolvedValueOnce(true);
+  security.verifyPassword.mockResolvedValueOnce(false);
+  const res = response();
+  await start(req({ ...login, recaptchaToken: 'captcha' }), res);
+  expect(redis.resetLoginCaptcha).toHaveBeenCalledWith(login.email, 'patient');
+  expect(redis.incrementLoginFailure).toHaveBeenCalledWith(login.email, 'patient', { captchaVerified: true });
+  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'INVALID_CREDENTIALS', requiresCaptcha: false }));
 });
 
 test('stage-one rejects unknown, locked and bad-password accounts without creating a session', async () => {
@@ -129,7 +140,7 @@ test('completion records success, clears failure state, and tolerates audit fail
   const request = req({ LoginKey: 'key' }, { headers: { 'x-forwarded-for': ' 10.0.0.4, 10.0.0.5 ' } });
   let res = response(); await complete(request, res);
   expect(redis.deleteVerificationSession).toHaveBeenCalledWith('key', '2fa');
-  expect(redis.resetLoginFailures).toHaveBeenCalledWith(login.email, 'Patient');
+  expect(redis.resetLoginFailures).toHaveBeenCalledWith(login.email, 'patient');
   expect(AuthSession.create).toHaveBeenCalledWith(request, 9);
   expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ userId: 9, wasSuccessful: true, ipAddress: '127.0.0.1' }));
   expect(res.json).toHaveBeenCalledWith({ ok: true, accessToken: 'token', message: 'Login successful.' });

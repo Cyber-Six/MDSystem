@@ -155,6 +155,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       const response = await axiosRequest.post('/auth/login', { email, password, recaptchaToken });
       
       if (response.data.ok) {
+        setCaptchaRequired(false);
         setVerificationKey(response.data.LoginKey);
         
         if (response.data.requiresTotp) {

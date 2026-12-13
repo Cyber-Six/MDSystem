@@ -12,7 +12,7 @@ The client sends a Google ID-token credential. The backend verifies the token si
 
 MDSystem uses reCAPTCHA v2 checkbox challenges with Google's audio alternative. The backend verifies each token with Google before it handles the protected action. Google tokens expire after two minutes and are single use.
 
-- Password sign-in asks for a fresh challenge on each attempt after repeated failures for the same email and portal. Set the threshold with `RECAPTCHA_FAIL_ATTEMPT_THRESHOLD` (default 3). The challenge stays required through lockouts and clears after a completed sign-in or at least 24 hours without another failed password attempt.
+- Password sign-in asks for a challenge after repeated failures for the same email and portal. Set the threshold with `RECAPTCHA_FAIL_ATTEMPT_THRESHOLD` (default 3). Solving the challenge clears the CAPTCHA counter. Another challenge requires a fresh set of failures. The separate password lockout counter still counts every failed password attempt.
 - Registration email-code requests and resends require a challenge, as do forgot-password email requests.
 - Both web portals show the forgot-password checkbox when the form opens if the public site key is configured. A completed check allows one resend for the same email and portal after the countdown. The resend permission expires five minutes after the cooldown. Further requests require a fresh challenge.
 - Google sign-in, TOTP and email code entry, and opening or submitting an emailed password reset link have no additional challenge.

@@ -215,6 +215,7 @@ const Login = ({ onVerificationViewChange }) => {
       if (recaptchaToken) payload.recaptchaToken = recaptchaToken;
       const response = await axiosRequest.post('/auth/login', payload);
       if (response.data.ok) {
+        setCaptchaRequired(false);
         resetRecaptcha();
         setVerificationKey(response.data.LoginKey);
         if (response.data.requiresTotp) {
