@@ -1,6 +1,6 @@
 jest.mock('../../../../../config/query.js', () => ({ connect: jest.fn(), query: jest.fn(), setSystemAuditLog: jest.fn(), findEmailByUserId: jest.fn(), findUserByEmail: jest.fn(), isActiveMedicalPersonnel: jest.fn(), isUserValidated: jest.fn(), getUserConsentStateByEmail: jest.fn() }));
 jest.mock('../../../../../services/authorization/permit.js', () => ({
-  permissions: { is_admin: 'ADMIN' }, MODULE_PERMISSION_MAP: {}, MODULE_LABELS: {}, PERMISSION_GROUP_DEFINITIONS: {},
+  permissions: { is_admin: 'ADMIN' }, isMedicalPermitted: jest.fn(), MODULE_PERMISSION_MAP: {}, MODULE_LABELS: {}, PERMISSION_GROUP_DEFINITIONS: {},
 }));
 jest.mock('../../../../../config/redis.js', () => ({ rateLimitIP: jest.fn(), getAdminTransferSession: jest.fn(), isAdminTransferPasswordLocked: jest.fn(), recordAdminTransferAttempt: jest.fn(), getAdminActivePendingTransfer: jest.fn(), clearAdminTransferPasswordFailures: jest.fn(), createAdminTransferSession: jest.fn() }));
 jest.mock('../../../../../services/email/emailservice.js', () => ({ enqueueAdminTransferEmail: jest.fn() }));
@@ -16,6 +16,7 @@ const db = require('../../../../../config/query.js');
 const redis = require('../../../../../config/redis.js');
 const { rateLimitIP } = redis;
 const { enqueueAdminTransferEmail } = require('../../../../../services/email/emailservice.js');
+const { isMedicalPermitted } = require('../../../../../services/authorization/permit.js');
 const { verifyPassword, generateOTP } = require('../../../../../utils/security.js');
 const { withEnvironment } = require('../../../../../test-support/fixtures.cjs');
 const { Query, Mutation } = require('./wrapper.js');
@@ -36,20 +37,34 @@ test('rejects the bootstrap confirmation when bootstrap mode is disabled', async
   }
 });
 
-test.each([[true, false], [false, false], [false, true]])('uses the correct second-factor policy (bootstrap=%s, TOTP=%s)', async (bootstrap, totp) => {
+test.each([
+  [true, false, true],
+  [false, false, true],
+  [false, true, true],
+  [true, false, false],
+  [false, true, false],
+])('checks transfer enrollment (bootstrap=%s, current TOTP=%s, incoming TOTP=%s)', async (bootstrap, totp, incomingTotp) => {
   const restore = withEnvironment({ ALLOW_BOOTSTRAP_ADMIN: String(bootstrap), TOTP_ENCRYPTION_KEY: 'a'.repeat(64) });
   try {
     redis.isAdminTransferPasswordLocked.mockResolvedValueOnce({ locked: false });
     redis.recordAdminTransferAttempt.mockResolvedValueOnce({ allowed: true });
     redis.getAdminActivePendingTransfer.mockResolvedValueOnce({ hasPending: false });
-    redis.createAdminTransferSession.mockImplementationOnce(async (_oldId, _newId, token) => token);
     db.findEmailByUserId.mockResolvedValueOnce('current@example.test').mockResolvedValueOnce('incoming@example.test');
     db.findUserByEmail.mockResolvedValueOnce({ password_hash: 'synthetic-hash' });
     db.isActiveMedicalPersonnel.mockResolvedValueOnce(true);
     db.isUserValidated.mockResolvedValueOnce(true);
-    db.getUserConsentStateByEmail.mockResolvedValue({ allow_email_2fa: !bootstrap && !totp, totp_enabled: totp });
+    db.getUserConsentStateByEmail.mockResolvedValueOnce({ allow_email_2fa: true, totp_enabled: incomingTotp });
     verifyPassword.mockResolvedValueOnce(true);
-    generateOTP.mockReturnValueOnce('12345678');
+    if (!incomingTotp) {
+      await expect(Mutation._initiateAdminTransfer(null, { newAdminUserId: '2', password: 'synthetic-password' },
+        { user: { id: '1' }, res: {} })).rejects.toThrow('The incoming admin must enable an authenticator app');
+      expect(redis.createAdminTransferSession).not.toHaveBeenCalled();
+      expect(enqueueAdminTransferEmail).not.toHaveBeenCalled();
+      return;
+    }
+    db.getUserConsentStateByEmail.mockResolvedValueOnce({ allow_email_2fa: !bootstrap && !totp, totp_enabled: totp });
+    redis.createAdminTransferSession.mockImplementationOnce(async (_oldId, _newId, token) => token);
+    if (!bootstrap && !totp) generateOTP.mockReturnValueOnce('12345678');
     const result = await Mutation._initiateAdminTransfer(null, { newAdminUserId: '2', password: 'synthetic-password' },
       { user: { id: '1' }, res: {} });
     expect(result).toMatchObject({ ok: true, bootstrapMode: bootstrap, verificationRequired: !bootstrap });
@@ -59,6 +74,32 @@ test.each([[true, false], [false, false], [false, true]])('uses the correct seco
     expect(redis.createAdminTransferSession).toHaveBeenCalledWith('1', '2', bootstrap ? 'BOOTSTRAP_ADMIN_TRANSFER' : (result.transferKey || '12345678'));
     if (bootstrap || totp) expect(enqueueAdminTransferEmail).not.toHaveBeenCalled();
     else expect(enqueueAdminTransferEmail).toHaveBeenCalledWith('current@example.test', '12345678', 'incoming@example.test');
+  } finally {
+    restore();
+  }
+});
+
+test.each([true, false])('blocks confirmation when the locked recipient account has no authenticator (bootstrap=%s)', async (bootstrap) => {
+  const restore = withEnvironment({ ALLOW_BOOTSTRAP_ADMIN: String(bootstrap) });
+  try {
+    const client = { query: jest.fn(), release: jest.fn() };
+    db.connect.mockResolvedValueOnce(client);
+    redis.getAdminTransferSession.mockResolvedValueOnce({ oldAdminId: '1', newAdminId: '2' });
+    isMedicalPermitted.mockResolvedValueOnce({ permitted: true });
+    db.isActiveMedicalPersonnel.mockResolvedValueOnce(true);
+    db.isUserValidated.mockResolvedValueOnce(true);
+    client.query.mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ rows: [
+        { id: 1, is_active: true, credentials_status: 'Active', allow_email_2fa: true },
+        { id: 2, is_active: true, credentials_status: 'Active', allow_email_2fa: true, totp_enabled: false },
+      ] })
+      .mockResolvedValueOnce({ rowCount: 1 });
+    const verificationToken = bootstrap ? 'BOOTSTRAP_ADMIN_TRANSFER' : '12345678';
+    await expect(Mutation._confirmAdminTransfer(null, { verificationToken }, { user: { id: '1' }, res: {} }))
+      .rejects.toThrow('The incoming admin must enable an authenticator app');
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('FOR UPDATE OF mp, uc'), [[1, 2]]);
+    expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "rolesMap"'), expect.anything());
+    expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
   } finally {
     restore();
   }

@@ -131,7 +131,7 @@ const AdminTransfer = () => {
             <p className="text-xs font-semibold text-error-700 dark:text-error-400">Irreversible Action</p>
             <p className="text-[11px] text-error-600 dark:text-error-300 mt-0.5">
               Transferring admin privileges cannot be undone. You will lose admin access permanently.
-              Verify with your authenticator app if enabled, or with an email code otherwise.
+              The incoming admin must enable an authenticator app in Settings before the transfer.
             </p>
           </div>
         </div>
@@ -224,8 +224,8 @@ const AdminTransfer = () => {
               <div>
                 <p className="text-xs font-semibold text-warning-700 dark:text-warning-400">Bootstrap Mode Active</p>
                 <p className="text-[11px] text-warning-600 dark:text-warning-300 mt-0.5">
-                  The system is running in bootstrap mode. 2FA verification and email confirmation are bypassed.
-                  The transfer will complete immediately upon confirmation.
+                  Your password authorizes this bootstrap transfer. The incoming admin must have
+                  an authenticator app enabled when you confirm.
                 </p>
               </div>
             </div>

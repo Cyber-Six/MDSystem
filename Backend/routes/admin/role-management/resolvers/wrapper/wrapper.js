@@ -4250,43 +4250,25 @@ const Mutation = {
 
       const allowBootstrapAdmin = process.env.ALLOW_BOOTSTRAP_ADMIN === 'true';
 
-      // Check if new admin has 2FA enabled (bypass in bootstrap mode)
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 11: getUserConsentStateByEmail(newAdminUser)');
       const newAdminData = await db.getUserConsentStateByEmail(newAdminUser);
-      if (!newAdminData?.allow_email_2fa && !newAdminData?.totp_enabled) {
-        if (allowBootstrapAdmin) {
-          logger.warn(`[BOOTSTRAP_BYPASS] Target user 2FA check bypassed for newAdminId=${newAdminUserId} (ALLOW_BOOTSTRAP_ADMIN=true)`);
-          await db.setSystemAuditLog({
-            eventType: 'ADMIN_TRANSFER_BOOTSTRAP_BYPASS',
-            actorId: oldAdminId,
-            actorType: 'Staff',
-            targetId: newAdminUserId,
-            action: 'INITIATE_ADMIN_TRANSFER',
-            details: JSON.stringify({
-              reason: 'Bootstrap mode: Target user 2FA check bypassed (ALLOW_BOOTSTRAP_ADMIN=true)',
-              timestamp: new Date().toISOString(),
-            }),
-            changedBy: 'Medical',
-          });
-        } else {
-          await db.setSystemAuditLog({
-            eventType: 'ADMIN_TRANSFER_FAILED',
-            actorId: oldAdminId,
-            actorType: 'Staff',
-            targetId: newAdminUserId,
-            action: 'INITIATE_ADMIN_TRANSFER',
-            details: JSON.stringify({
-              reason: 'Target user has no 2FA enabled (email 2FA or authenticator app required)',
-              timestamp: new Date().toISOString(),
-            }),
-            changedBy: 'Medical',
-          });
+      if (!newAdminData?.totp_enabled) {
+        await db.setSystemAuditLog({
+          eventType: 'ADMIN_TRANSFER_FAILED',
+          actorId: oldAdminId,
+          actorType: 'Staff',
+          targetId: newAdminUserId,
+          action: 'INITIATE_ADMIN_TRANSFER',
+          details: JSON.stringify({
+            reason: 'Incoming admin has not enabled an authenticator app',
+            timestamp: new Date().toISOString(),
+          }),
+          changedBy: 'Medical',
+        });
 
-          throwGraphQLError(res)
-            .message('Target user must have 2FA enabled (email 2FA or authenticator app) before becoming admin.')
-            .status(400)
-            .throw();
-        }
+        throwGraphQLError(res)
+          .message('The incoming admin must enable an authenticator app in Settings before the transfer.')
+          .status(400)
+          .throw();
       }
 
       // Check if current admin has 2FA enabled (bypass in bootstrap mode)
@@ -4569,45 +4551,6 @@ const Mutation = {
       }
 
       const newAdminEmail = await db.findEmailByUserId(newAdminId);
-      const newAdminData = await db.getUserConsentStateByEmail(newAdminEmail);
-      if (!newAdminData?.allow_email_2fa && !newAdminData?.totp_enabled) {
-        // Allow bypass in bootstrap mode
-        if (isBootstrapMode && isBootstrapToken) {
-          logger.warn(`[BOOTSTRAP_BYPASS] Target user 2FA check bypassed for newAdminId=${newAdminId} (ALLOW_BOOTSTRAP_ADMIN=true)`);
-          await db.setSystemAuditLog({
-            eventType: 'ADMIN_TRANSFER_BOOTSTRAP_BYPASS',
-            actorId: oldAdminId,
-            actorType: 'Staff',
-            targetId: newAdminId,
-            action: 'CONFIRM_ADMIN_TRANSFER',
-            details: JSON.stringify({
-              reason: 'Bootstrap mode: Target user 2FA check bypassed (ALLOW_BOOTSTRAP_ADMIN=true)',
-              timestamp: new Date().toISOString(),
-            }),
-            changedBy: 'Medical',
-          });
-        } else {
-          await deleteAdminTransferSession(verificationToken);
-          await db.setSystemAuditLog({
-            eventType: 'ADMIN_TRANSFER_FAILED',
-            actorId: oldAdminId,
-            actorType: 'Staff',
-            targetId: newAdminId,
-            action: 'CONFIRM_ADMIN_TRANSFER',
-            details: JSON.stringify({
-              reason: 'Target user no longer has 2FA enabled (email 2FA or authenticator app required)',
-              timestamp: new Date().toISOString(),
-            }),
-            changedBy: 'Medical',
-          });
-
-          throwGraphQLError(res)
-            .message('Target user no longer has 2FA enabled (email 2FA or authenticator app required).')
-            .status(400)
-            .throw();
-        }
-      }
-
       const oldAdminEmail = await db.findEmailByUserId(oldAdminId);
 
       // Perform atomic transfer using database transaction with raw SQL
@@ -4639,6 +4582,13 @@ const Mutation = {
           lockedNewAdmin.credentials_status !== 'Active' || currentAdminPermission.rowCount === 0) {
         throwGraphQLError(res)
           .message('Admin transfer eligibility changed. Start a new transfer after reviewing both accounts.')
+          .status(409)
+          .throw();
+      }
+
+      if (!lockedNewAdmin.totp_enabled || !lockedNewAdmin.totp_secret) {
+        throwGraphQLError(res)
+          .message('The incoming admin must enable an authenticator app in Settings before the transfer.')
           .status(409)
           .throw();
       }
