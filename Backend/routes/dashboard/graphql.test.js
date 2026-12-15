@@ -1,6 +1,6 @@
 const mockRouter = { use: jest.fn(), post: jest.fn() };
 jest.mock('express', () => ({ Router: () => mockRouter }));
-jest.mock('express-graphql', () => ({ graphqlHTTP: jest.fn(options => ({ graphql: true, options })) }));
+jest.mock('../../config/middleware/graphql-guard.js', () => ({ graphqlHTTP: jest.fn(options => ({ graphql: true, options })) }));
 jest.mock('@graphql-tools/schema', () => ({ makeExecutableSchema: jest.fn(options => options) }));
 jest.mock('fs', () => ({ readFileSync: jest.fn(() => 'type Query { dashboard: String }') }));
 jest.mock('../../config/query.js', () => ({ query: jest.fn() }));
@@ -8,7 +8,7 @@ jest.mock('../../config/middleware/ratelimiter.js', () => ({ ipRateLimiter: jest
 jest.mock('../../config/middleware/jwtProtect.js', () => ({ jwtProtect: jest.fn(role => `jwt:${role}`) }));
 jest.mock('../../utils/logger.js', () => ({ error: jest.fn() }));
 jest.mock('./resolvers/dashboard-resolver.js', () => ({ Query: { getPatientDashboardData: jest.fn() } }));
-const api = require('./graphql'); const db = require('../../config/query.js'); const resolver = require('./resolvers/dashboard-resolver.js'); const { graphqlHTTP } = require('express-graphql');
+const api = require('./graphql'); const db = require('../../config/query.js'); const resolver = require('./resolvers/dashboard-resolver.js'); const { graphqlHTTP } = require('../../config/middleware/graphql-guard.js');
 const response = () => ({ statusCode: 200, status: jest.fn(function(code){ this.statusCode = code; return this; }), json: jest.fn(function(data){ this.body = data; return this; }) });
 beforeEach(() => { jest.clearAllMocks(); mockRouter.use.mockClear(); mockRouter.post.mockClear(); });
 

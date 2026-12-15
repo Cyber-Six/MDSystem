@@ -33,6 +33,8 @@ const {
   createAdminTransferSession,
   getAdminTransferSession,
   consumeAdminTransferSession,
+  claimAdminTransferTotpStep,
+  rateLimitIP,
   deleteAdminTransferSession,
   recordAdminTransferAttempt,
   getAdminActivePendingTransfer,
@@ -44,6 +46,7 @@ const { enqueueAdminTransferEmail } = require('../../../../../services/email/ema
 const { emitToUser, getIO } = require('../../../../../config/sockets');
 const { generateOTP, verifyPassword, 
   delayRandom, generateUUID } = require('../../../../../utils/security.js');
+const { isTotpAvailable, decryptTotpSecret, totpMatchStep } = require('../../../../../utils/totp.js');
 const crypto = require('crypto');
 const { isAccessTokenExpired } = require('../../../../../utils/access-token-session');
 const logger = require('../../../../../utils/logger.js');
@@ -51,7 +54,7 @@ const { throwGraphQLError } = require('../../../../../utils/graphql-helper.js');
 
 const path = require("path");
 const dotenv = require("dotenv");
-dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../../../.env") });
 
 const REFRESH_SESSION_TTL_SECONDS = Number(process.env.JWT_REFRESH_EXPIRATION) || 604800;
 const REFRESH_SESSION_TTL_MS = REFRESH_SESSION_TTL_SECONDS * 1000;
@@ -4247,43 +4250,25 @@ const Mutation = {
 
       const allowBootstrapAdmin = process.env.ALLOW_BOOTSTRAP_ADMIN === 'true';
 
-      // Check if new admin has 2FA enabled (bypass in bootstrap mode)
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 11: getUserConsentStateByEmail(newAdminUser)');
       const newAdminData = await db.getUserConsentStateByEmail(newAdminUser);
-      if (!newAdminData?.allow_email_2fa && !newAdminData?.totp_enabled) {
-        if (allowBootstrapAdmin) {
-          logger.warn(`[BOOTSTRAP_BYPASS] Target user 2FA check bypassed for newAdminId=${newAdminUserId} (ALLOW_BOOTSTRAP_ADMIN=true)`);
-          await db.setSystemAuditLog({
-            eventType: 'ADMIN_TRANSFER_BOOTSTRAP_BYPASS',
-            actorId: oldAdminId,
-            actorType: 'Staff',
-            targetId: newAdminUserId,
-            action: 'INITIATE_ADMIN_TRANSFER',
-            details: JSON.stringify({
-              reason: 'Bootstrap mode: Target user 2FA check bypassed (ALLOW_BOOTSTRAP_ADMIN=true)',
-              timestamp: new Date().toISOString(),
-            }),
-            changedBy: 'Medical',
-          });
-        } else {
-          await db.setSystemAuditLog({
-            eventType: 'ADMIN_TRANSFER_FAILED',
-            actorId: oldAdminId,
-            actorType: 'Staff',
-            targetId: newAdminUserId,
-            action: 'INITIATE_ADMIN_TRANSFER',
-            details: JSON.stringify({
-              reason: 'Target user has no 2FA enabled (email 2FA or authenticator app required)',
-              timestamp: new Date().toISOString(),
-            }),
-            changedBy: 'Medical',
-          });
+      if (!newAdminData?.totp_enabled) {
+        await db.setSystemAuditLog({
+          eventType: 'ADMIN_TRANSFER_FAILED',
+          actorId: oldAdminId,
+          actorType: 'Staff',
+          targetId: newAdminUserId,
+          action: 'INITIATE_ADMIN_TRANSFER',
+          details: JSON.stringify({
+            reason: 'Incoming admin has not enabled an authenticator app',
+            timestamp: new Date().toISOString(),
+          }),
+          changedBy: 'Medical',
+        });
 
-          throwGraphQLError(res)
-            .message('Target user must have 2FA enabled (email 2FA or authenticator app) before becoming admin.')
-            .status(400)
-            .throw();
-        }
+        throwGraphQLError(res)
+          .message('The incoming admin must enable an authenticator app in Settings before the transfer.')
+          .status(400)
+          .throw();
       }
 
       // Check if current admin has 2FA enabled (bypass in bootstrap mode)
@@ -4332,9 +4317,17 @@ const Mutation = {
       let verificationToken;
       const isBootstrapMode = process.env.ALLOW_BOOTSTRAP_ADMIN === 'true';
 
+      const requiresTotp = !isBootstrapMode && Boolean(oldAdminData?.totp_enabled);
+
+      if (requiresTotp && !isTotpAvailable()) {
+        throwGraphQLError(res).message('Authenticator verification is unavailable.').status(503).throw();
+      }
+
       if (isBootstrapMode) {
         logger.warn(`[BOOTSTRAP_MODE] Skipping OTP generation for adminId=${oldAdminId}, newAdminId=${newAdminUserId}`);
         verificationToken = 'BOOTSTRAP_ADMIN_TRANSFER';
+      } else if (requiresTotp) {
+        verificationToken = crypto.randomBytes(32).toString('hex');
       } else {
         logger.warn('[ADMIN_TRANSFER_DEBUG] Step 13: generateOTP');
         verificationToken = generateOTP(8);
@@ -4350,12 +4343,13 @@ const Mutation = {
           .throw();
       }
 
-      // Send verification email to current admin (skip if bootstrap mode)
-      if (!isBootstrapMode) {
-        logger.warn('[ADMIN_TRANSFER_DEBUG] Step 15: enqueueAdminTransferEmail');
-        await enqueueAdminTransferEmail(oldAdminEmail, verificationToken, newAdminUser);
-      } else {
-        logger.warn(`[BOOTSTRAP_MODE] Skipping email notification for adminId=${oldAdminId}`);
+      if (!isBootstrapMode && !requiresTotp) {
+        try {
+          await enqueueAdminTransferEmail(oldAdminEmail, verificationToken, newAdminUser);
+        } catch (error) {
+          await deleteAdminTransferSession(verificationToken);
+          throw error;
+        }
       }
 
       // Log successful initiation
@@ -4380,8 +4374,11 @@ const Mutation = {
         ok: true,
         message: isBootstrapMode
           ? 'Bootstrap mode: Admin transfer ready to confirm (no email required).'
-          : 'Verification email sent. Please check your email and use the token to confirm the transfer.',
+          : requiresTotp
+            ? 'Enter a code from your authenticator app to confirm the transfer.'
+            : 'Verification email sent. Please check your email and use the token to confirm the transfer.',
         verificationRequired: !isBootstrapMode,
+        transferKey: requiresTotp ? verificationToken : null,
         bootstrapMode: isBootstrapMode,
       };
     } catch (error) {
@@ -4407,15 +4404,23 @@ const Mutation = {
     }
   },
 
-  _confirmAdminTransfer: async (_, { verificationToken }, { user, res }) => {
+  _confirmAdminTransfer: async (_, { verificationToken, totpCode }, { user, res }) => {
     const currentUserId = user.id;
     const isBootstrapMode = process.env.ALLOW_BOOTSTRAP_ADMIN === 'true';
     const isBootstrapToken = verificationToken === 'BOOTSTRAP_ADMIN_TRANSFER';
-    if (isBootstrapToken && !isBootstrapMode) {
+    const isTotpTransfer = typeof verificationToken === 'string' && /^[a-f0-9]{64}$/.test(verificationToken);
+    const validConfirmation = isBootstrapToken ? isBootstrapMode :
+      isTotpTransfer ? typeof totpCode === 'string' && /^\d{6}$/.test(totpCode) :
+        typeof verificationToken === 'string' && /^\d{8}$/.test(verificationToken);
+    if (!validConfirmation) {
       throwGraphQLError(res)
         .message('Invalid or expired verification token.')
         .status(400)
         .throw();
+    }
+
+    if (await rateLimitIP(String(currentUserId), 'admin-transfer-confirm', 8, 300)) {
+      throwGraphQLError(res).message('Too many confirmation attempts. Try again in a few minutes.').status(429).throw();
     }
 
     const client = await db.connect();
@@ -4546,45 +4551,6 @@ const Mutation = {
       }
 
       const newAdminEmail = await db.findEmailByUserId(newAdminId);
-      const newAdminData = await db.getUserConsentStateByEmail(newAdminEmail);
-      if (!newAdminData?.allow_email_2fa && !newAdminData?.totp_enabled) {
-        // Allow bypass in bootstrap mode
-        if (isBootstrapMode && isBootstrapToken) {
-          logger.warn(`[BOOTSTRAP_BYPASS] Target user 2FA check bypassed for newAdminId=${newAdminId} (ALLOW_BOOTSTRAP_ADMIN=true)`);
-          await db.setSystemAuditLog({
-            eventType: 'ADMIN_TRANSFER_BOOTSTRAP_BYPASS',
-            actorId: oldAdminId,
-            actorType: 'Staff',
-            targetId: newAdminId,
-            action: 'CONFIRM_ADMIN_TRANSFER',
-            details: JSON.stringify({
-              reason: 'Bootstrap mode: Target user 2FA check bypassed (ALLOW_BOOTSTRAP_ADMIN=true)',
-              timestamp: new Date().toISOString(),
-            }),
-            changedBy: 'Medical',
-          });
-        } else {
-          await deleteAdminTransferSession(verificationToken);
-          await db.setSystemAuditLog({
-            eventType: 'ADMIN_TRANSFER_FAILED',
-            actorId: oldAdminId,
-            actorType: 'Staff',
-            targetId: newAdminId,
-            action: 'CONFIRM_ADMIN_TRANSFER',
-            details: JSON.stringify({
-              reason: 'Target user no longer has 2FA enabled (email 2FA or authenticator app required)',
-              timestamp: new Date().toISOString(),
-            }),
-            changedBy: 'Medical',
-          });
-
-          throwGraphQLError(res)
-            .message('Target user no longer has 2FA enabled (email 2FA or authenticator app required).')
-            .status(400)
-            .throw();
-        }
-      }
-
       const oldAdminEmail = await db.findEmailByUserId(oldAdminId);
 
       // Perform atomic transfer using database transaction with raw SQL
@@ -4593,7 +4559,7 @@ const Mutation = {
       // Serialize confirmations and recheck both accounts while their records
       // are locked so eligibility cannot change between validation and transfer.
       const lockedAccounts = await client.query(
-        `SELECT mp.id, mp.is_active, uc.credentials_status
+        `SELECT mp.id, mp.is_active, uc.credentials_status, uc.allow_email_2fa, uc.totp_enabled, uc.totp_secret
            FROM "MedicalPersonnel" mp
            JOIN "UserCredentials" uc ON uc.id = mp.id
           WHERE mp.id = ANY($1::int[])
@@ -4618,6 +4584,30 @@ const Mutation = {
           .message('Admin transfer eligibility changed. Start a new transfer after reviewing both accounts.')
           .status(409)
           .throw();
+      }
+
+      if (!lockedNewAdmin.totp_enabled || !lockedNewAdmin.totp_secret) {
+        throwGraphQLError(res)
+          .message('The incoming admin must enable an authenticator app in Settings before the transfer.')
+          .status(409)
+          .throw();
+      }
+
+      if (!isBootstrapToken && (Boolean(lockedOldAdmin.totp_enabled) !== isTotpTransfer ||
+          (!isTotpTransfer && !lockedOldAdmin.allow_email_2fa))) {
+        throwGraphQLError(res).message('Your verification method changed. Start a new transfer.').status(409).throw();
+      }
+      if (isTotpTransfer) {
+        if (!isTotpAvailable() || !lockedOldAdmin.totp_secret) {
+          throwGraphQLError(res).message('Authenticator verification is unavailable.').status(503).throw();
+        }
+        const step = totpMatchStep(totpCode, decryptTotpSecret(lockedOldAdmin.totp_secret));
+        if (step === null) {
+          throwGraphQLError(res).message('Invalid authenticator code.').status(400).throw();
+        }
+        if (!(await claimAdminTransferTotpStep(oldAdminId, step))) {
+          throwGraphQLError(res).message('That code was already used. Wait for the next code and try again.').status(400).throw();
+        }
       }
 
       // Grant admin to new user - raw SQL

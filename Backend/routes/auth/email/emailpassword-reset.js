@@ -6,14 +6,16 @@ const logger = require('../../../utils/logger.js');
 const { isValidEmail, validatePassword } = require('../../../utils/validator.js');
 const { detectPortalFromSubdomain } = require('../../../utils/portal.js');
 const { rateLimitEmailCooldown, rateLimitEmailAttempts, rateLimitEmailCooldownTTL,
-  deleteVerificationSession, getVerificationSession,
+  createPasswordResetResendToken, consumePasswordResetResendToken,
+  deleteVerificationSession, getVerificationSession, deleteAllUserSessions, deleteStaffAnchor,
   recordResetPwFailure, clearResetPwFailures, isResetPwLocked } = require('../../../config/redis.js');
 const { rateLimitMatrix } = require('../../../config/data/matrix.js');
 const query = require('../../../config/query.js');
 const { enqueueResetPassword } = require('../../../services/email/emailservice.js');
+const { isRecaptchaRequired, verifyRecaptcha } = require('../../../services/auth/recaptcha.js');
 const { delayRandom } = require('../../../utils/security.js');
 
-router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res) => {
+router.post("/forget-password", ipRateLimiter("strictLimiter", "password-reset-send"), async (req, res) => {
   const ip = req.ip;
   try {
 
@@ -26,7 +28,7 @@ router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res)
       });
     }
 
-    const { email } = req.body;
+    const { email, recaptchaToken, resendToken } = req.body;
 
     // ✅ 1. Required fields
     if (!email) {
@@ -48,20 +50,37 @@ router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res)
       });
     }
 
-    // ✅ 3. Rate limiting
     const portal = detectPortalFromSubdomain(req).toLowerCase();
     const profileName = portal === "patient" ? "PatientAuthentication" : "staffAuthentication";
     const profile = rateLimitMatrix[profileName];
     const purpose = "resetpw";
+    const cooldownResponse = ttl => res.status(429).json({
+      error: "EMAIL_COOLDOWN_ACTIVE",
+      message: `Too many attempts. Please try again in ${ttl} seconds.`,
+      retryAfterSeconds: ttl
+    });
 
+    let challengeVerified = false;
+    if (isRecaptchaRequired()) {
+      if (recaptchaToken) {
+        challengeVerified = await verifyRecaptcha(recaptchaToken);
+        if (!challengeVerified) {
+          return res.status(400).json({ error: 'INVALID_RECAPTCHA', message: 'The security check failed. Please try again.' });
+        }
+      } else {
+        const resendStatus = await consumePasswordResetResendToken(email, portal, resendToken);
+        if (resendStatus > 0) return cooldownResponse(resendStatus);
+        if (resendStatus !== 0) {
+          return res.status(400).json({ error: 'RECAPTCHA_REQUIRED', message: 'Complete the security check to request a reset link.' });
+        }
+      }
+    }
+
+    // ✅ 3. Rate limiting
     const cooldownActive = await rateLimitEmailCooldown(email, portal, purpose, profile.emailCooldown_resetpw);
     if (cooldownActive) {
       const ttl = await rateLimitEmailCooldownTTL(email, portal, purpose);
-      return res.status(429).json({
-        error: "EMAIL_COOLDOWN_ACTIVE",
-        message: `Too many attempts. Please try again in ${ttl} seconds.`,
-        retryAfterSeconds: ttl
-      });
+      return cooldownResponse(ttl);
     }
 
     const attemptsExceeded = await rateLimitEmailAttempts(
@@ -81,19 +100,18 @@ router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res)
     await clearResetPwFailures(ip);
 
     const existing = await query.findUserByEmail(email);
-    if (!existing) {
-        logger.debug(`Cant send password reset, user not found: ${email}`);
-        return res.status(200).json({
-            ok: true,
-            message: "If your account is eligible, a reset link will arrive by email."
-        });
-    }
-    logger.debug(`Enqueuing password reset for user: ${email}`);
-    await enqueueResetPassword(email, portal);
-    
-    return res.status(200).json({
+    if (existing) await enqueueResetPassword(email, portal);
+
+    // A solved challenge allows one resend within five minutes after the cooldown.
+    const nextResendToken = challengeVerified
+      ? await createPasswordResetResendToken(email, portal, profile.emailCooldown_resetpw + 300)
+      : undefined;
+    const retryAfterSeconds = await rateLimitEmailCooldownTTL(email, portal, purpose);
+    return res.status(200).set("Cache-Control", "no-store").json({
       ok: true,
-      message: "If your account is eligible, a reset link will arrive by email."
+      message: "If your account is eligible, a reset link will arrive by email.",
+      retryAfterSeconds,
+      resendToken: nextResendToken
     });
 
   } catch (err) {
@@ -105,7 +123,7 @@ router.post("/forget-password", ipRateLimiter("strictLimiter"), async (req, res)
   }
 });
 
-router.get("/reset-password/check/:verificationKey", ipRateLimiter("strictLimiter"), async (req, res) => {
+router.get("/reset-password/check/:verificationKey", ipRateLimiter("strictLimiter", "password-reset-check"), async (req, res) => {
   try {
     const { verificationKey } = req.params;
     const purpose = "resetpassword";
@@ -127,7 +145,7 @@ router.get("/reset-password/check/:verificationKey", ipRateLimiter("strictLimite
   }
 });
 
-router.post("/reset-password/:verificationKey", ipRateLimiter("strictLimiter"), async (req, res) => {
+router.post("/reset-password/:verificationKey", ipRateLimiter("strictLimiter", "password-reset"), async (req, res) => {
   try {
     const { newPassword } = req.body;
     const verificationKey = req.params.verificationKey;
@@ -174,11 +192,11 @@ router.post("/reset-password/:verificationKey", ipRateLimiter("strictLimiter"), 
 
     const userId = session.user_id;
 
-    // ✅ 4. Update password in DB
+    if (!(await deleteVerificationSession(verificationKey, purpose))) {
+      return res.status(400).json({ error: "INVALID_OR_EXPIRED_KEY", message: "The verification key is invalid or has expired." });
+    }
     await query.updateUserPasswordById(userId, newPassword);
-
-    // ✅ 6. Cleanup verification session
-    await deleteVerificationSession(verificationKey, purpose);
+    await Promise.all([deleteAllUserSessions(userId), deleteStaffAnchor(userId)]);
 
     // ✅ 7. Clear IP failures on success
     await clearResetPwFailures(ip);

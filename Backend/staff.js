@@ -40,8 +40,7 @@ const logoutAuthRoutes = require('./routes/auth/jwt/logout.js');
 const googleOAuthRoutes = require('./routes/auth/oauth/google.js');
 
 
-const { chatbotProxy } = require('./config/middleware/chatbotProxy');
-const { jwtProtect } = require('./config/middleware/jwtProtect');
+const { protectedChatbotProxy } = require('./config/middleware/chatbotProxy');
 const { initSocket, getIO } = require('./config/sockets');
 require('./config/sockets/health-chat-events'); // Register health chat socket handlers
 require('./config/sockets/notification-events'); // Register notification socket handlers
@@ -69,7 +68,7 @@ app.use(helmet({
       scriptSrc:      ["'self'", "'unsafe-inline'", "https://www.google.com", "https://accounts.google.com", "https://www.gstatic.com"],
       styleSrc:       ["'self'", "'unsafe-inline'"],
       imgSrc:         ["'self'", "data:", "https:", "blob:"],
-      connectSrc:     ["'self'", "wss:", "ws:"],
+      connectSrc:     ["'self'", "wss:", "ws:", "https://www.google.com"],
       frameSrc:       ["'self'", "https://www.google.com", "blob:"],
       fontSrc:        ["'self'", "data:"],
       objectSrc:      ["'none'"],
@@ -85,7 +84,8 @@ app.use(helmet({
 }));
 app.use(compression());
 app.use(express.json({ limit: '1mb' }));
-app.set("trust proxy", true);
+const trustedProxyCidrs = (process.env.TRUSTED_PROXY_CIDRS || "").split(",").map(value => value.trim()).filter(Boolean);
+app.set("trust proxy", trustedProxyCidrs.length ? trustedProxyCidrs : false);
 
 // ✅ Ensure req.body is always an object (prevents destructuring crashes)
 app.use((req, res, next) => {
@@ -122,6 +122,7 @@ initDashboardGraphQL(app);
 
 app.use('/auth/login', loginRoutes);
 app.use('/auth/password', passwordResetRoutes);
+app.use('/auth/captcha', require('./routes/auth/user/captcha.js'));
 app.use('/auth/email', emailAuthRoutes);
 app.use('/auth/refresh', refreshAuthRoutes);
 app.use('/auth/logout', logoutAuthRoutes);
@@ -143,12 +144,7 @@ app.use('/settings', settingsRoutes);
 // Staff routes: JWT validated first, then forwarded with staff identity
 // Patient routes on staff portal are also proxied (for staff-side patient chat views)
 // IMPORTANT: Single mount point so Express doesn't strip the /staff prefix
-app.use('/econsultation/chat', (req, res, next) => {
-  if (req.path.startsWith('/staff')) {
-    return jwtProtect('medical')(req, res, next);
-  }
-  next();
-}, chatbotProxy);
+app.use('/econsultation/chat', protectedChatbotProxy('medical'));
 logger.info(`✅ Chatbot proxy registered at /econsultation/chat → ${process.env.CHATBOT_URL || '(not configured)'}`);
 
 // ======================================

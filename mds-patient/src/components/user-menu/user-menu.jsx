@@ -4,7 +4,6 @@ import { User, Settings, Moon, Sun, Monitor, HelpCircle, Info, LogOut, ChevronRi
 import ProfileModal from '@core/components/profile/profile-modal';
 import { getPatientProfile } from '@core/services/emr-service';
 import ChangePasswordModal from '@core/components/settings/change-password-modal';
-import TwoFactorAuthModal from '@core/components/settings/two-factor-auth-modal';
 import LoginActivityModal from '@core/components/settings/login-activity-modal';
 import FAQsModal from '@core/components/help-support/faqs-modal';
 
@@ -149,7 +148,11 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
       id: '2fa',
       icon: ShieldCheck,
       label: 'Two-Factor Auth',
-      onClick: () => handleOpenModal('2fa')
+      onClick: () => {
+        setIsOpen(false);
+        setCurrentPanel('main');
+        navigate('/settings?tab=security');
+      }
     },
     {
       id: 'login-activity',
@@ -393,10 +396,6 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
       />
       <ChangePasswordModal 
         isOpen={activeModal === 'change-password'} 
-        onClose={handleCloseModal} 
-      />
-      <TwoFactorAuthModal 
-        isOpen={activeModal === '2fa'} 
         onClose={handleCloseModal} 
       />
       <LoginActivityModal 

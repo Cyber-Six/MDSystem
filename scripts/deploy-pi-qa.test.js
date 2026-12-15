@@ -117,8 +117,11 @@ test('restart recreates dependencies before application containers so they read 
   const commands = [];
   recreateQaServices((...args) => commands.push(args));
   assert.deepEqual(commands, [
-    ['up', '-d', '--wait', '--no-build', '--no-deps', '--force-recreate', 'postgres', 'redis'],
-    ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker'],
+    ['up', '-d', '--wait', '--no-build', '--no-deps', '--force-recreate', 'postgres'],
+    ['up', '-d', '--wait', '--no-build', '--no-deps', '--force-recreate', 'redis'],
+    ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient'],
+    ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'staff'],
+    ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'email-worker'],
   ]);
 });
 

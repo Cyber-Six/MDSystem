@@ -7,7 +7,7 @@ const logger = require("../utils/logger.js");
 
 const path = require("path");
 const dotenv = require("dotenv");
-dotenv.config({ path: path.resolve(__dirname, "../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
 let client;
 async function initRedis(options = {}) {
@@ -131,17 +131,19 @@ async function lRangeDelKey(key) {
 
 // ------------------------------------------------
 
+async function incrementExpiringCounter(key, windowSeconds) {
+  return client.eval(`
+    local count = redis.call('INCR', KEYS[1])
+    if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+    return count
+  `, { keys: [key], arguments: [String(windowSeconds)] });
+}
+
 async function rateLimitIP(ip, route = "", limit = 10, windowSeconds = 60) {
   if (!client) throw new Error("Redis client not initialized");
 
   const key = `rl:${route}:ip:${ip}`; // rate-limit "route"
-  // Atomically increment the counter
-  const current = await client.incr(key);
-
-  // If this is the first hit, set the expiration window
-  if (current === 1) {
-    await client.expire(key, windowSeconds);
-  }
+  const current = await incrementExpiringCounter(key, windowSeconds);
 
   // Return true if over the limit (meaning: BLOCK)
   return current > limit;
@@ -165,26 +167,44 @@ async function getIPRateLimitTTL(ip, route = "") {
 async function rateLimitEmailCooldown(email, portal = "", route = "", cooldownSeconds = 30) {
   if (!client) throw new Error("Redis client not initialized");
 
-  const key = `rl:${portal}:${route}:ec:${email}`; // rate limit "email cooldown"
-  const exists = await client.exists(key);
-  if (exists) return true; // still in cooldown → block
-
-  await client.set(key, "1", { EX: cooldownSeconds });
-  return false; // allowed
+  const key = `rl:${portal}:${route}:ec:${email.toLowerCase()}`; // rate limit "email cooldown"
+  return (await client.set(key, "1", { EX: cooldownSeconds, NX: true })) !== "OK";
 }
 
 async function rateLimitEmailCooldownTTL(email, portal = "", route = "") {
   if (!client) throw new Error("Redis client not initialized");
-  const key = `rl:${portal}:${route}:ec:${email}`;
+  const key = `rl:${portal}:${route}:ec:${email.toLowerCase()}`;
   const ttl = await client.ttl(key);
 
   return ttl > 0 ? ttl : 0;
 }
 
+async function createPasswordResetResendToken(email, portal, ttl) {
+  const token = generateRandomKey();
+  const key = `resetpw:resend:${portal}:${email.toLowerCase()}:${hashOTP(token)}`;
+  await getClient().set(key, "1", { EX: ttl });
+  return token;
+}
+
+async function consumePasswordResetResendToken(email, portal, token) {
+  if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return -1;
+  const normalizedEmail = email.toLowerCase();
+  const tokenKey = `resetpw:resend:${portal}:${normalizedEmail}:${hashOTP(token)}`;
+  const cooldownKey = `rl:${portal}:resetpw:ec:${normalizedEmail}`;
+  return getClient().eval(
+    `if redis.call('EXISTS', KEYS[1]) == 0 then return -1 end
+     local ttl = redis.call('TTL', KEYS[2])
+     if ttl >= 0 then return math.max(1, ttl) end
+     redis.call('DEL', KEYS[1])
+     return 0`,
+    { keys: [tokenKey, cooldownKey], arguments: [] }
+  );
+}
+
 async function deleteEmailCooldown(email, portal = "", route = "") {
   if (!client) throw new Error("Redis client not initialized");
 
-  const key = `rl:${portal}:${route}:ec:${email}`;
+  const key = `rl:${portal}:${route}:ec:${email.toLowerCase()}`;
   const deleted = await client.del(key);
 
   return deleted > 0; // true if key existed and was removed
@@ -194,13 +214,9 @@ async function deleteEmailCooldown(email, portal = "", route = "") {
 async function rateLimitEmailAttempts(email, portal = "", route = "", limit = 5, windowSeconds = 300) {
   if (!client) throw new Error("Redis client not initialized");
 
-  const key = `rl:${portal}:${route}:ea:${email}`; // rate limit "email attempts"
+  const key = `rl:${portal}:${route}:ea:${email.toLowerCase()}`; // rate limit "email attempts"
 
-  const current = await client.incr(key);
-
-  if (current === 1) {
-    await client.expire(key, windowSeconds);
-  }
+  const current = await incrementExpiringCounter(key, windowSeconds);
 
   return current > limit; // true = block
 }
@@ -208,7 +224,7 @@ async function rateLimitEmailAttempts(email, portal = "", route = "", limit = 5,
 async function deleteEmailAttempts(email, portal = "", route = "") {
   if (!client) throw new Error("Redis client not initialized");
 
-  const key = `rl:${portal}:${route}:ea:${email}`;
+  const key = `rl:${portal}:${route}:ea:${email.toLowerCase()}`;
   const deleted = await client.del(key);
 
   return deleted > 0;
@@ -248,7 +264,7 @@ async function setOTP(email, otp, code, portal) {
 }
 
 
-const DEBUG_BYPASS_OTP = process.env.DEBUG_BYPASS_OTP === "true";
+const DEBUG_BYPASS_OTP = process.env.NODE_ENV === "test" && process.env.DEBUG_BYPASS_OTP === "true";
 
 async function verifyOTP(email, code, otpInput, portal) {
   if (!client) throw new Error("Redis client not initialized");
@@ -265,9 +281,13 @@ async function verifyOTP(email, code, otpInput, portal) {
 
   const key = `otp:${portal}:${purpose}:${email}`;
   const storedHashedOtp = await client.get(key);
+  const bypass = DEBUG_BYPASS_OTP
+    && (code === "email2FA" || code === "emailVerification")
+    && Boolean(storedHashedOtp)
+    && typeof otpInput === "string" && /^\d{6}$/.test(otpInput);
 
   // ✅ 2. If OTP does not exist → count as failure
-  if (!storedHashedOtp && !DEBUG_BYPASS_OTP) {
+  if (!storedHashedOtp) {
     const failures = await incrementOTPFailure(email, purpose);
 
     if (failures > OTP_GLOBAL_ATTEMPT_LIMIT) {
@@ -283,11 +303,19 @@ async function verifyOTP(email, code, otpInput, portal) {
   }
 
   // ✅ 3. Correct OTP
-  if (storedHashedOtp === hashOTP(otpInput) || DEBUG_BYPASS_OTP) {
-    if (DEBUG_BYPASS_OTP) {
-      logger.warn(`⚠️ DEBUG_BYPASS_OTP is enabled - OTP verification bypassed for ${email}`);
-      }
-    await client.del(key); // delete OTP
+  if (storedHashedOtp === hashOTP(otpInput) || bypass) {
+    if (bypass) {
+      logger.warn(`[AUTH] Test OTP comparison skipped for ${purpose}`);
+    }
+    if (code === "settingsAction") {
+      const consumed = await client.eval(
+        "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
+        { keys: [key], arguments: [storedHashedOtp] }
+      );
+      if (consumed !== 1) return false;
+    } else {
+      await client.del(key);
+    }
     await client.del(`otp:fail:${purpose}:${email}`); // reset failures
     return true;
   }
@@ -337,12 +365,7 @@ async function getOTPFailureCount(email, purpose) {
 
 async function incrementOTPFailure(email, purpose) {
   const key = `otp:fail:${purpose}:${email}`;
-  const count = await client.incr(key);
-
-  // Set TTL on first failure
-  if (count === 1) {
-    await client.expire(key, OTP_GLOBAL_LOCKOUT_SECONDS);
-  }
+  const count = await incrementExpiringCounter(key, OTP_GLOBAL_LOCKOUT_SECONDS);
 
   return count;
 }
@@ -476,26 +499,26 @@ async function update2FAInSession(token, email, purpose) {
   return true;
 }
 
-async function updateTotp2FAInSession(token, email, purpose) {
+async function updateTotp2FAInSession(token, userId, step) {
   if (!client) throw new Error("Redis client not initialized");
-
-  const key = `verify:${purpose}:${token}`;
-
-  const exists = await client.exists(key);
-  if (!exists) return false;
-
-  const storedEmail = await client.hGet(key, "email");
-  if (!storedEmail || storedEmail.toLowerCase() !== email.toLowerCase()) {
-    return false;
-  }
-
-  await client.hSet(key, {
-    totp_2fa_verified: "true"
+  // Keep the claim for the full previous/current/next acceptance window.
+  const result = await client.eval(`
+    if redis.call('HGET', KEYS[1], 'user_id') ~= ARGV[1] then return 'expired' end
+    local claimedBy = redis.call('GET', KEYS[2])
+    if claimedBy and claimedBy ~= KEYS[1] then return 'reused' end
+    if not claimedBy then redis.call('SET', KEYS[2], KEYS[1], 'EX', 90) end
+    redis.call('HSET', KEYS[1], 'totp_2fa_verified', 'true')
+    return 'verified'
+  `, {
+    keys: [`verify:2fa:${token}`, `totp:login:${userId}:${step}`],
+    arguments: [String(userId)],
   });
-
-  return true;
+  return result;
 }
 
+async function claimAdminTransferTotpStep(userId, step) {
+  return (await getClient().set(`totp:login:${userId}:${step}`, 'admin-transfer', { NX: true, EX: 90 })) === 'OK';
+}
 
 async function deleteVerificationSession(token, purpose) {
   if (!client) throw new Error("Redis client not initialized");
@@ -1046,11 +1069,7 @@ async function revokeRefreshSession(userId, deviceId, expectedToken = null, dele
 // ✅ Generic failure recorder
 async function recordFailure(prefix, ip, failTtl, threshold, lockTtl) {
   const failKey = `${prefix}:fail:${ip}`;
-  const attempts = await client.incr(failKey);
-
-  if (attempts === 1) {
-    await client.expire(failKey, failTtl);
-  }
+  const attempts = await incrementExpiringCounter(failKey, failTtl);
 
   if (attempts >= threshold) {
     const lockKey = `${prefix}:lock:${ip}`;
@@ -1334,12 +1353,7 @@ async function recordAdminTransferPasswordFailure(adminId) {
   }
 
   // Increment failure count
-  const failures = await client.incr(failKey);
-
-  if (failures === 1) {
-    // Set TTL on first failure
-    await client.expire(failKey, ADMIN_TRANSFER_PASSWORD_FAIL_TTL);
-  }
+  const failures = await incrementExpiringCounter(failKey, ADMIN_TRANSFER_PASSWORD_FAIL_TTL);
 
   // Lock if threshold reached
   if (failures >= ADMIN_TRANSFER_PASSWORD_FAIL_THRESHOLD) {
@@ -1406,22 +1420,30 @@ const LoginFailureMatrix = {
   },
 };
 
-async function incrementLoginFailure(email, portal) {
+// Failed password attempts before the next login requires a challenge.
+const configuredRecaptchaThreshold = Number(process.env.RECAPTCHA_FAIL_ATTEMPT_THRESHOLD);
+const RECAPTCHA_FAIL_THRESHOLD = Number.isSafeInteger(configuredRecaptchaThreshold) && configuredRecaptchaThreshold > 0
+  ? configuredRecaptchaThreshold
+  : 3;
+const RECAPTCHA_FAILURE_TTL_SECONDS = 24 * 60 * 60;
+
+async function incrementLoginFailure(email, portal, { captchaVerified = false } = {}) {
   if (!client) throw new Error("Redis client not initialized");
   if (!LoginFailureMatrix[portal]) throw new Error(`Unknown portal for login failure: ${portal}`);
   
-  const prefix = LoginFailureMatrix[portal].prefix;
-  const failKey = `${prefix}:fail:${email}`;
-  const count = await client.incr(failKey);
-
-  if (count === 1) { // first failure → set TTL
-    await client.expire(failKey, LoginFailureMatrix[portal].failTtl);
+  const { prefix, failTtl, threshold, lockdownSeconds } = LoginFailureMatrix[portal];
+  const normalizedEmail = email.toLowerCase();
+  const count = await incrementExpiringCounter(`${prefix}:fail:${normalizedEmail}`, failTtl);
+  if (!captchaVerified) {
+    const captchaKey = `${prefix}:captcha-fail:${normalizedEmail}`;
+    const captchaCount = await incrementExpiringCounter(captchaKey, failTtl);
+    if (captchaCount >= RECAPTCHA_FAIL_THRESHOLD) {
+      await client.expire(captchaKey, Math.max(RECAPTCHA_FAILURE_TTL_SECONDS, lockdownSeconds + failTtl));
+    }
   }
 
-  const threshold = LoginFailureMatrix[portal].threshold;
   if (count >= threshold) {
-    const lockdownSeconds = LoginFailureMatrix[portal].lockdownSeconds;
-    await client.set(`${prefix}:lock:${email}`, "1", { EX: lockdownSeconds });
+    await client.set(`${prefix}:lock:${normalizedEmail}`, "1", { EX: lockdownSeconds });
     logger.warn("Login failure threshold exceeded", { email, portal, count, threshold });
   }
 
@@ -1432,7 +1454,7 @@ async function isLoginLocked(email, portal) {
   if (!client) throw new Error("Redis client not initialized");
   if (!LoginFailureMatrix[portal]) throw new Error(`Unknown portal for login lock: ${portal}`);
   const prefix = LoginFailureMatrix[portal].prefix;
-  const lockKey = `${prefix}:lock:${email}`;
+  const lockKey = `${prefix}:lock:${email.toLowerCase()}`;
 
   const exists = await client.exists(lockKey);
   if (exists !== 1) return 0; // not locked
@@ -1442,10 +1464,6 @@ async function isLoginLocked(email, portal) {
 }
 
 // ── Adaptive reCAPTCHA ──────────────────────────────────────────────────
-// Threshold at which the server starts requiring reCAPTCHA for an email.
-// Below this, login requests are accepted without a captcha token.
-const RECAPTCHA_FAIL_THRESHOLD = Number(process.env.RECAPTCHA_FAIL_ATTEMPT_THRESHOLD) || 3;
-
 /**
  * Read the current consecutive-failure count for an email + portal.
  * Returns 0 when no failures are recorded (key absent or expired).
@@ -1454,7 +1472,7 @@ async function getLoginFailureCount(email, portal) {
   if (!client) throw new Error("Redis client not initialized");
   if (!LoginFailureMatrix[portal]) throw new Error(`Unknown portal for failure count: ${portal}`);
   const prefix = LoginFailureMatrix[portal].prefix;
-  const val = await client.get(`${prefix}:fail:${email}`);
+  const val = await client.get(`${prefix}:fail:${email.toLowerCase()}`);
   return val ? parseInt(val, 10) : 0;
 }
 
@@ -1464,8 +1482,21 @@ async function getLoginFailureCount(email, portal) {
  * enforce the captcha check.
  */
 async function shouldRequireRecaptcha(email, portal) {
-  const count = await getLoginFailureCount(email, portal);
-  return count >= RECAPTCHA_FAIL_THRESHOLD;
+  if (!client) throw new Error("Redis client not initialized");
+  if (!LoginFailureMatrix[portal]) throw new Error(`Unknown portal for CAPTCHA: ${portal}`);
+  const { prefix } = LoginFailureMatrix[portal];
+  const normalizedEmail = email.toLowerCase();
+  const count = await client.get(`${prefix}:captcha-fail:${normalizedEmail}`);
+  if (Number(count) >= RECAPTCHA_FAIL_THRESHOLD) return true;
+  // Honor outstanding challenges created before the counters were separated.
+  return (await client.exists(`${prefix}:captcha:${normalizedEmail}`)) === 1;
+}
+
+async function resetLoginCaptcha(email, portal) {
+  if (!client) throw new Error("Redis client not initialized");
+  const { prefix } = LoginFailureMatrix[portal];
+  const normalizedEmail = email.toLowerCase();
+  await client.del([`${prefix}:captcha-fail:${normalizedEmail}`, `${prefix}:captcha:${normalizedEmail}`]);
 }
 
 /**
@@ -1476,7 +1507,8 @@ async function resetLoginFailures(email, portal) {
   if (!client) throw new Error("Redis client not initialized");
   if (!LoginFailureMatrix[portal]) return; // unknown portal — no-op
   const prefix = LoginFailureMatrix[portal].prefix;
-  await client.del(`${prefix}:fail:${email}`);
+  await client.del(`${prefix}:fail:${email.toLowerCase()}`);
+  await resetLoginCaptcha(email, portal);
 }
 
 // ------------------------------------------------
@@ -1506,10 +1538,7 @@ function getClient() {
 async function recordTotpFailureForKey(verificationKey, purpose, maxAttempts = 5) {
   if (!client) throw new Error("Redis client not initialized");
   const key = `totp_fail:${purpose}:${verificationKey}`;
-  const count = await client.incr(key);
-  if (count === 1) {
-    await client.expire(key, Number(process.env.VERIFICATION_SESSION_EXPIRATION) || 900);
-  }
+  const count = await incrementExpiringCounter(key, Number(process.env.VERIFICATION_SESSION_EXPIRATION) || 900);
   return count >= maxAttempts;
 }
 
@@ -1548,6 +1577,8 @@ module.exports = {
   getIPRateLimitTTL,
   rateLimitEmailCooldown,
   rateLimitEmailCooldownTTL,
+  createPasswordResetResendToken,
+  consumePasswordResetResendToken,
   deleteEmailCooldown,
   rateLimitEmailAttempts,
   deleteEmailAttempts,
@@ -1557,6 +1588,7 @@ module.exports = {
   isLoginLocked,
   getLoginFailureCount,
   shouldRequireRecaptcha,
+  resetLoginCaptcha,
   resetLoginFailures,
 
   createVerificationSession,
@@ -1564,6 +1596,7 @@ module.exports = {
   updateConsentInSession,
   update2FAInSession,
   updateTotp2FAInSession,
+  claimAdminTransferTotpStep,
   deleteVerificationSession,
   getUserIdFromVerificationSession,
 

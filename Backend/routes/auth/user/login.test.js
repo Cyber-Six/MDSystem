@@ -2,10 +2,10 @@ const mockRouter = { post: jest.fn() };
 jest.mock('express', () => ({ Router: () => mockRouter }));
 jest.mock('../../../utils/validator.js', () => ({ isValidEmail: jest.fn() }));
 jest.mock('../../../config/middleware/ratelimiter.js', () => ({ portalBasedIpRateLimiter: jest.fn(() => 'limit') }));
-jest.mock('../../../config/redis.js', () => ({ createVerificationSession: jest.fn(), getVerificationSession: jest.fn(), deleteVerificationSession: jest.fn(), incrementLoginFailure: jest.fn(), isLoginLocked: jest.fn(), shouldRequireRecaptcha: jest.fn(), resetLoginFailures: jest.fn() }));
+jest.mock('../../../config/redis.js', () => ({ createVerificationSession: jest.fn(), getVerificationSession: jest.fn(), deleteVerificationSession: jest.fn(), incrementLoginFailure: jest.fn(), isLoginLocked: jest.fn(), shouldRequireRecaptcha: jest.fn(), resetLoginCaptcha: jest.fn(), resetLoginFailures: jest.fn() }));
 jest.mock('../../../config/query.js', () => ({ findUserByEmail: jest.fn(), recordLoginAttempt: jest.fn(), isActiveMedicalPersonnel: jest.fn(), getMedicalPersonnelStatus: jest.fn(), getCredentialLockStateByUserId: jest.fn() }));
 jest.mock('../../../utils/security.js', () => ({ verifyPassword: jest.fn(), generateRandomKey: jest.fn() }));
-jest.mock('../../../services/auth/recaptcha.js', () => ({ verifyRecaptcha: jest.fn() }));
+jest.mock('../../../services/auth/recaptcha.js', () => ({ isRecaptchaRequired: jest.fn(), verifyRecaptcha: jest.fn() }));
 jest.mock('../../../utils/portal.js', () => ({ detectPortalFromSubdomain: jest.fn() }));
 jest.mock('../../../utils/authSession.js', () => ({ create: jest.fn() }));
 jest.mock('../../../utils/consent.js', () => ({ DATA_CONSENT_REQUIRED: 'DATA_CONSENT_REQUIRED', OUTDATED_CONSENT: 'OUTDATED_CONSENT', getConsentGateError: jest.fn() }));
@@ -28,7 +28,7 @@ beforeEach(() => {
   redis.isLoginLocked.mockResolvedValue(0); redis.shouldRequireRecaptcha.mockResolvedValue(false); redis.incrementLoginFailure.mockResolvedValue(2);
   redis.createVerificationSession.mockResolvedValue('login-key'); redis.getVerificationSession.mockResolvedValue(session); db.findUserByEmail.mockResolvedValue(user);
   db.isActiveMedicalPersonnel.mockResolvedValue(true); db.getMedicalPersonnelStatus.mockResolvedValue(true); db.getCredentialLockStateByUserId.mockResolvedValue(null);
-  security.verifyPassword.mockResolvedValue(true); captcha.verifyRecaptcha.mockResolvedValue(true); consent.getConsentGateError.mockReturnValue(null);
+  security.verifyPassword.mockResolvedValue(true); captcha.isRecaptchaRequired.mockReturnValue(true); captcha.verifyRecaptcha.mockResolvedValue(true); consent.getConsentGateError.mockReturnValue(null);
   AuthSession.create.mockResolvedValue({ accessToken: 'token' });
 });
 afterAll(() => { if (originalConsentVersion === undefined) delete process.env.DATA_CONSENT_VERSION; else process.env.DATA_CONSENT_VERSION = originalConsentVersion; });
@@ -46,9 +46,28 @@ test('stage-one adaptive captcha rejects missing or invalid token and permits a 
   redis.shouldRequireRecaptcha.mockResolvedValueOnce(true); let res = response(); await start(req(login), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'RECAPTCHA_REQUIRED' }));
   redis.shouldRequireRecaptcha.mockResolvedValueOnce(true); captcha.verifyRecaptcha.mockResolvedValueOnce(false);
   res = response(); await start(req({ ...login, recaptchaToken: 'captcha' }), res); expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'INVALID_RECAPTCHA' }));
+  expect(redis.resetLoginCaptcha).not.toHaveBeenCalled();
   redis.shouldRequireRecaptcha.mockResolvedValueOnce(true);
   res = response(); await start(req({ ...login, recaptchaToken: 'captcha' }), res); expect(res.status).toHaveBeenCalledWith(200);
   expect(captcha.verifyRecaptcha).toHaveBeenCalledWith('captcha');
+});
+
+test('disabled reCAPTCHA retains password validation without requesting a challenge', async () => {
+  captcha.isRecaptchaRequired.mockReturnValue(false);
+  redis.shouldRequireRecaptcha.mockResolvedValue(true);
+  const res = response(); await start(req(login), res);
+  expect(res.status).toHaveBeenCalledWith(200);
+  expect(captcha.verifyRecaptcha).not.toHaveBeenCalled();
+});
+
+test('a solved challenge clears CAPTCHA before checking a wrong password', async () => {
+  redis.shouldRequireRecaptcha.mockResolvedValueOnce(true);
+  security.verifyPassword.mockResolvedValueOnce(false);
+  const res = response();
+  await start(req({ ...login, recaptchaToken: 'captcha' }), res);
+  expect(redis.resetLoginCaptcha).toHaveBeenCalledWith(login.email, 'patient');
+  expect(redis.incrementLoginFailure).toHaveBeenCalledWith(login.email, 'patient', { captchaVerified: true });
+  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'INVALID_CREDENTIALS', requiresCaptcha: false }));
 });
 
 test('stage-one rejects unknown, locked and bad-password accounts without creating a session', async () => {
@@ -68,7 +87,7 @@ test('medical portal rejects suspended and inactive staff, while valid staff and
   portal.detectPortalFromSubdomain.mockReturnValueOnce('Patient'); db.findUserByEmail.mockResolvedValueOnce({ ...user, totp_enabled: true });
   res = response(); await start(req(login, { headers: { 'x-forwarded-for': [' 10.0.0.1 '], 'user-agent': ' Browser ' } }), res);
   expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ requiresTotp: true }));
-  expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ ipAddress: '10.0.0.1', userAgent: 'Browser', userId: 9, wasSuccessful: false }));
+  expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ ipAddress: '127.0.0.1', userAgent: 'Browser', userId: 9, wasSuccessful: false }));
 });
 
 test('stage-one audit and unexpected dependency failures produce stable responses', async () => {
@@ -121,9 +140,9 @@ test('completion records success, clears failure state, and tolerates audit fail
   const request = req({ LoginKey: 'key' }, { headers: { 'x-forwarded-for': ' 10.0.0.4, 10.0.0.5 ' } });
   let res = response(); await complete(request, res);
   expect(redis.deleteVerificationSession).toHaveBeenCalledWith('key', '2fa');
-  expect(redis.resetLoginFailures).toHaveBeenCalledWith(login.email, 'Patient');
+  expect(redis.resetLoginFailures).toHaveBeenCalledWith(login.email, 'patient');
   expect(AuthSession.create).toHaveBeenCalledWith(request, 9);
-  expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ userId: 9, wasSuccessful: true, ipAddress: '10.0.0.4' }));
+  expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ userId: 9, wasSuccessful: true, ipAddress: '127.0.0.1' }));
   expect(res.json).toHaveBeenCalledWith({ ok: true, accessToken: 'token', message: 'Login successful.' });
   db.recordLoginAttempt.mockRejectedValueOnce({});
   res = response(); await complete(req({ LoginKey: 'key' }, { ip: null, socket: {} }), res); expect(res.status).toHaveBeenCalledWith(200);

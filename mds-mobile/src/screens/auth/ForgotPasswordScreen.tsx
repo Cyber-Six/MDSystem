@@ -17,6 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, colors } from '../../context/ThemeContext';
 import { Input, Button, Alert } from '../../components/ui/FormComponents';
+import { requestRecaptchaToken } from '../../config/recaptcha';
 import { axiosRequest } from '../../core';
 
 interface ForgotPasswordScreenProps {
@@ -28,6 +29,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
 }) => {
   const { isDark } = useTheme();
   const [email, setEmail] = useState('');
+  const [captchaRequired, setCaptchaRequired] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -43,19 +45,27 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
     setSuccess('');
 
     try {
-      await axiosRequest.post('/auth/password/forget-password', { email: email.trim() });
+      const recaptchaToken = captchaRequired ? await requestRecaptchaToken() : undefined;
+      if (captchaRequired && !recaptchaToken) {
+        setError('Complete the security check to request a reset link.');
+        return;
+      }
+      await axiosRequest.post('/auth/password/forget-password', { email: email.trim(), recaptchaToken });
 
       setSuccess('If your account is eligible, a reset link will arrive by email.');
       setEmail('');
       setTimeout(() => onBackToLogin(), 3000);
     } catch (err: any) {
       const errorCode = err.response?.data?.error;
-      if (errorCode === 'INVALID_INSTITUTION_EMAIL') {
+      if (errorCode === 'RECAPTCHA_REQUIRED' || errorCode === 'INVALID_RECAPTCHA') {
+        setCaptchaRequired(true);
+        setError('Complete the security check to request a reset link.');
+      } else if (errorCode === 'INVALID_INSTITUTION_EMAIL') {
         setError('Email must follow TIP institutional format (@tip.edu.ph).');
       } else if (errorCode === 'EMAIL_COOLDOWN_ACTIVE') {
         setError('Too many attempts. Please try again later.');
       } else {
-        setError(err.response?.data?.message || 'Failed to send reset link. Please try again.');
+        setError(err.response?.data?.message || err.message || 'Failed to send reset link. Please try again.');
       }
     } finally {
       setLoading(false);
@@ -134,7 +144,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                 />
 
                 <Button
-                  title={loading ? 'Sending...' : 'Send Reset Link'}
+                  title={loading ? 'Sending...' : captchaRequired ? 'Complete security check' : 'Send Reset Link'}
                   onPress={handleSubmit}
                   disabled={loading || !!success || !email.trim()}
                   loading={loading}

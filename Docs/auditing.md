@@ -2,6 +2,8 @@
 
 MDSystem stores operational audit events in `SystemAuditLog`. Audit details should describe the action and its scope without copying medical or notification content. Database changes that must not exist without their audit event write both through the same PostgreSQL transaction client.
 
+Authenticated patient and staff password changes record `PASSWORD_CHANGE` / `CHANGE_PASSWORD` in the same transaction as the credential update. The event identifies the account and verification method. Failed verification and session revocation failures are reported in application security logs. Passwords, hashes, codes, and tokens are omitted from these records.
+
 ## Covered workflows
 
 - **Role management:** staff permission changes, role/template create, update, delete, and template application. Permission changes are recorded with the actor, target, changed permission keys, and template or module context.

@@ -35,16 +35,12 @@ test('precheck audits missing fields and invalid email or password', async () =>
   expect(db.recordLoginAttempt).toHaveBeenCalledTimes(5);
 });
 
-test('precheck preserves account non-enumeration and records the existing user ID', async () => {
-  db.countUserByEmail.mockResolvedValueOnce(1); db.findUserByEmail.mockResolvedValueOnce({ id: 4 });
-  let res = response(); await precheck(req(base, { headers: { 'x-forwarded-for': [' 10.0.0.1 ', '10.0.0.2'], 'user-agent': ' Browser ' } }), res);
-  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: true, userExists: true }));
-  expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ email: base.email, userId: 4, wasSuccessful: false, ipAddress: '10.0.0.1', userAgent: 'Browser' }));
-  db.countUserByEmail.mockResolvedValueOnce(1); db.findUserByEmail.mockResolvedValueOnce(null);
-  res = response(); await precheck(req(base), res); expect(res.status).toHaveBeenCalledWith(200);
-  res = response(); await precheck(req(base, { ip: null, socket: { remoteAddress: ' 10.0.0.3 ' }, headers: { 'x-forwarded-for': '' } }), res);
+test('precheck returns a neutral response without looking up the account', async () => {
+  const res = response();
+  await precheck(req(base, { headers: { 'x-forwarded-for': '192.0.2.1', 'user-agent': 'Browser' } }), res);
   expect(res.json).toHaveBeenCalledWith({ ok: true });
-  expect(db.recordLoginAttempt).toHaveBeenLastCalledWith(expect.objectContaining({ ipAddress: '10.0.0.3' }));
+  expect(db.countUserByEmail).not.toHaveBeenCalled();
+  expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ ipAddress: '127.0.0.1', userAgent: 'Browser' }));
 });
 
 test('registration audit failures do not suppress precheck responses', async () => {
@@ -86,7 +82,7 @@ test('verified existing accounts return a stable response and new accounts recei
   expect(db.createUser).toHaveBeenCalledWith({ email: base.email, password: base.password, role: 'Patient', data_consent_version: 'v2' });
   expect(db.createPatient).toHaveBeenCalledWith({ id: 9, email: base.email });
   expect(AuthSession.create).toHaveBeenCalledWith(request, 9);
-  expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ userId: 9, wasSuccessful: true, ipAddress: '10.0.0.1' }));
+  expect(db.recordLoginAttempt).toHaveBeenCalledWith(expect.objectContaining({ userId: 9, wasSuccessful: true, ipAddress: '127.0.0.1' }));
   expect(res.json).toHaveBeenCalledWith({ ok: true, accessToken: 'token', message: 'Account created successfully.' });
   expect(redis.deleteVerificationSession).toHaveBeenCalledWith('key', 'verification');
 });

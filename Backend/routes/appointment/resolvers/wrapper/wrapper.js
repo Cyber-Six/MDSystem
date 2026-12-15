@@ -4,7 +4,7 @@ const { throwGraphQLError, GraphQLError } = require("../../../../utils/graphql-h
 const logger = require("../../../../utils/logger.js");
 const path = require("path");
 const dotenv = require("dotenv");
-dotenv.config({ path: path.resolve(__dirname, "../../env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
 
 const { copyStagedFile, unstageFile, deleteFile } = require("../../../../config/multer.js");
 const { encodeSchedulingFlags, decodeSchedulingFlags, validateSchedulerDate,

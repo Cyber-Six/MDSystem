@@ -18,7 +18,7 @@ const logger = require('../../utils/logger');
 const router = express.Router();
 
 // POST /auth/push-token
-router.post('/', jwtProtect('patient'), portalBasedIpRateLimiter(), async (req, res) => {
+router.post('/', jwtProtect('patient'), portalBasedIpRateLimiter("push-token"), async (req, res) => {
   const { token } = req.body;
   const userId = req.user?.id;
 
@@ -35,7 +35,7 @@ router.post('/', jwtProtect('patient'), portalBasedIpRateLimiter(), async (req, 
 });
 
 // DELETE /auth/push-token
-router.delete('/', jwtProtect('patient'), portalBasedIpRateLimiter(), async (req, res) => {
+router.delete('/', jwtProtect('patient'), portalBasedIpRateLimiter("push-token"), async (req, res) => {
   const userId = req.user?.id;
   await deletePushToken(String(userId));
   logger.info(`[PUSH_TOKEN] Unregistered token for user:${userId}`);

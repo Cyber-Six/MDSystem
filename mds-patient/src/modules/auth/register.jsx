@@ -1,5 +1,7 @@
+import { useRecaptchaRequired } from '@mdsystem/core/web/use-recaptcha-required';
+import { useRecaptcha } from '@mdsystem/core/web/use-recaptcha';
 import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { axiosRequest, TokenStorage } from '../../packages-core-adapter';
 import { validatePassword, passwordsMatch } from '@mdsystem/core/validation/password-validation';
@@ -28,15 +30,16 @@ const Register = ({ onBackToLogin, onStepChange }) => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const [showResendCaptcha, setShowResendCaptcha] = useState(false);
   const [resendAvailableAt, setResendAvailableAt] = useState(0);
   const [secondsRemaining, setSecondsRemaining] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
+  const captchaEnabled = useRecaptchaRequired(axiosRequest, RECAPTCHA_SITE_KEY);
   // reCAPTCHA state
-  const [recaptchaToken, setRecaptchaToken] = useState('');
-  const [recaptchaWidgetId, setRecaptchaWidgetId] = useState(null);
-  const recaptchaRef = useRef(null);
+  const { container: recaptchaRef, token: recaptchaToken, reset: resetRecaptcha, unavailable: captchaUnavailable } =
+    useRecaptcha(RECAPTCHA_SITE_KEY, captchaEnabled && (currentStep === 1 || (currentStep === 2 && showResendCaptcha)) ? currentStep : false);
 
   useEffect(() => {
     onStepChange?.(currentStep);
@@ -61,44 +64,6 @@ const Register = ({ onBackToLogin, onStepChange }) => {
     }
   };
 
-  // ── reCAPTCHA v2 setup ────────────────────────────────────────────────
-  const renderRecaptcha = useCallback(() => {
-    if (!RECAPTCHA_SITE_KEY || !window.grecaptcha || !recaptchaRef.current) return;
-    if (recaptchaWidgetId !== null) return;
-
-    window.grecaptcha.ready(() => {
-      const id = window.grecaptcha.render(recaptchaRef.current, {
-        sitekey: RECAPTCHA_SITE_KEY,
-        callback: (token) => setRecaptchaToken(token),
-        'expired-callback': () => setRecaptchaToken(''),
-        'error-callback': () => setRecaptchaToken(''),
-      });
-      setRecaptchaWidgetId(id);
-    });
-  }, [recaptchaWidgetId]);
-
-  const resetRecaptcha = useCallback(() => {
-    setRecaptchaToken('');
-    if (recaptchaWidgetId !== null && window.grecaptcha) {
-      try { window.grecaptcha.reset(recaptchaWidgetId); } catch { /* noop */ }
-    }
-  }, [recaptchaWidgetId]);
-
-  useEffect(() => {
-    if (!RECAPTCHA_SITE_KEY) return;
-    // Re-render reCAPTCHA widget when switching steps that need it
-    if (currentStep !== 1 && currentStep !== 2) return;
-    // Reset widget ID so it can be re-rendered on the new DOM element
-    setRecaptchaWidgetId(null);
-    setRecaptchaToken('');
-    const timer = setInterval(() => {
-      if (window.grecaptcha && recaptchaRef.current && recaptchaWidgetId === null) {
-        renderRecaptcha();
-        clearInterval(timer);
-      }
-    }, 200);
-    return () => clearInterval(timer);
-  }, [currentStep, renderRecaptcha, recaptchaWidgetId]);
 
   // Handle input changes
   const handleInputChange = (e) => {
@@ -129,7 +94,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
       return;
     }
 
-    if (RECAPTCHA_SITE_KEY && !recaptchaToken) {
+    if (captchaEnabled && !recaptchaToken) {
       setError('Please complete the reCAPTCHA check.');
       setLoading(false);
       return;
@@ -154,14 +119,6 @@ const Register = ({ onBackToLogin, onStepChange }) => {
       });
 
       if (response.data.ok) {
-        // Account already exists — redirect to login
-        if (response.data.userExists) {
-          setError('Account already exists. Redirecting to login...');
-          setTimeout(() => {
-            onBackToLogin();
-          }, 2000);
-          return;
-        }
         // Auto-send OTP immediately after successful registration
         try {
           const sent = await axiosRequest.post('/auth/email/verification', {
@@ -237,13 +194,18 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
   // Resend OTP
   const handleResendOTP = async () => {
-    if (secondsRemaining > 0) return;
+    if (secondsRemaining > 0 || loading) return;
+    if (captchaEnabled && !showResendCaptcha) {
+      setError('');
+      setShowResendCaptcha(true);
+      return;
+    }
     setError('');
     setSuccessMessage('');
     setLoading(true);
 
     try {
-      if (RECAPTCHA_SITE_KEY && !recaptchaToken) {
+      if (captchaEnabled && !recaptchaToken) {
         setError('Please complete the reCAPTCHA check to resend.');
         setLoading(false);
         return;
@@ -256,6 +218,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
       if (response.data.ok) {
         startResendCooldown(Math.max(30, response.data.retryAfterSeconds || 0));
+        setShowResendCaptcha(false);
         setSuccessMessage('A new verification code has been sent!');
         setOtp('');
       }
@@ -456,9 +419,10 @@ const Register = ({ onBackToLogin, onStepChange }) => {
         </div>
 
         {/* reCAPTCHA widget */}
-        {RECAPTCHA_SITE_KEY && (
-          <div className="flex justify-center mt-2">
-            <div ref={recaptchaRef} />
+        {captchaEnabled && (
+          <div className="flex flex-col items-center mt-2">
+            <div ref={recaptchaRef} className="flex w-full justify-center" />
+            {captchaUnavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
           </div>
         )}
 
@@ -544,10 +508,12 @@ const Register = ({ onBackToLogin, onStepChange }) => {
           {loading ? 'Verifying...' : 'Verify code'}
         </button>
 
-        {/* reCAPTCHA widget for resend */}
-        {RECAPTCHA_SITE_KEY && (
-          <div className="flex justify-center">
-            <div ref={recaptchaRef} />
+        {/* Delivering another email requires a fresh challenge. */}
+        {captchaEnabled && showResendCaptcha && (
+          <div className="flex flex-col items-center">
+            <p className="mb-2 text-sm text-neutral-600">Complete the security check to resend your code.</p>
+            <div ref={recaptchaRef} className="flex w-full justify-center" />
+            {captchaUnavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
           </div>
         )}
 
@@ -555,7 +521,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
           <button
             type="button"
             onClick={handleResendOTP}
-            disabled={loading || secondsRemaining > 0}
+            disabled={loading || secondsRemaining > 0 || (showResendCaptcha && !recaptchaToken)}
             className="w-full bg-neutral-100 hover:bg-neutral-200
                    text-secondary-700 font-medium py-3 sm:py-2.5 rounded-md
                    border border-neutral-300
@@ -565,7 +531,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
           </button>
           <button
             type="button"
-            onClick={() => { setCurrentStep(1); setOtp(''); setError(''); setSuccessMessage(''); }}
+            onClick={() => { setShowResendCaptcha(false); setCurrentStep(1); setOtp(''); setError(''); setSuccessMessage(''); }}
             disabled={loading}
             className="w-full bg-white hover:bg-neutral-50
                    text-secondary-700 font-medium py-3 sm:py-2.5 rounded-md

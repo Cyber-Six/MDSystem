@@ -11,7 +11,7 @@ const LOGOUT_OK_RESPONSE = Object.freeze({ ok: true });
 
 // POST /auth/logout
 // Atomically revoke the device refresh session and every tracked access token.
-router.post('/', jwtProtect('all'), portalBasedIpRateLimiter('r'), async (req, res) => {
+router.post('/', jwtProtect('all'), portalBasedIpRateLimiter("logout"), async (req, res) => {
   try {
     const parsed = parseRefreshToken(req.body?.refreshToken);
     if (!parsed) {

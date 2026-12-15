@@ -5,12 +5,22 @@ const { jwtProtect } = require("../../config/middleware/jwtProtect.js");
 const { ipRateLimiter } = require("../../config/middleware/ratelimiter.js");
 const query = require("../../config/query.js");
 const logger = require("../../utils/logger.js");
-const { totpGenerateSecret, totpVerify, totpKeyUri,
-        encryptTotpSecret, decryptTotpSecret } = require("../../utils/totp.js");
+const { totpGenerateSecret, totpVerify, totpMatchStep, totpKeyUri,
+        encryptTotpSecret, decryptTotpSecret, isTotpAvailable } = require("../../utils/totp.js");
 
 const router = express.Router();
 
 const TOTP_ISSUER = "MDSystem";
+
+function requireTotpAvailability(req, res, next) {
+  if (!isTotpAvailable()) {
+    return res.status(503).json({
+      error: "TOTP_UNAVAILABLE",
+      message: "Authenticator verification is unavailable. Contact support if your account uses an authenticator app.",
+    });
+  }
+  return next();
+}
 
 // ========================================
 // GET /settings/totp/status
@@ -33,6 +43,7 @@ router.get("/status", jwtProtect("all"), async (req, res) => {
 
     return res.status(200).json({
       ok: true,
+      totpAvailable: isTotpAvailable(),
       totpEnabled: totp_enabled || false,
       emailTwoFactorEnabled: allow_email_2fa || false,
     });
@@ -47,7 +58,7 @@ router.get("/status", jwtProtect("all"), async (req, res) => {
 // Generate a new TOTP secret + QR code
 // Does NOT enable TOTP yet — user must verify first
 // ========================================
-router.post("/setup", jwtProtect("all"), async (req, res) => {
+router.post("/setup", jwtProtect("all"), requireTotpAvailability, async (req, res) => {
   const userId = req.user.id;
 
   try {
@@ -76,12 +87,6 @@ router.post("/setup", jwtProtect("all"), async (req, res) => {
     // Encrypt secret before storing
     const encryptedSecret = encryptTotpSecret(secret);
 
-    // Store encrypted secret in DB (not yet enabled — user must verify first)
-    await query.query(
-      `UPDATE "UserCredentials" SET totp_secret = $1, totp_enabled = false WHERE id = $2`,
-      [encryptedSecret, userId]
-    );
-
     // Build otpauth URI using plain secret (for QR code only — not returned in response)
     const otpauthUrl = totpKeyUri(email, secret);
 
@@ -91,6 +96,14 @@ router.post("/setup", jwtProtect("all"), async (req, res) => {
       margin: 2,
       color: { dark: "#000000", light: "#FFFFFF" },
     });
+
+    const saved = await query.query(
+      `UPDATE "UserCredentials" SET totp_secret = $1, totp_enabled = false WHERE id = $2 AND totp_enabled IS NOT TRUE RETURNING id`,
+      [encryptedSecret, userId]
+    );
+    if (saved.rowCount !== 1) {
+      return res.status(409).json({ error: 'TOTP_STATE_CHANGED', message: 'Authenticator settings changed. Reload and try again.' });
+    }
 
     logger.info(`[TOTP] Setup initiated userId=${userId}`);
 
@@ -111,7 +124,7 @@ router.post("/setup", jwtProtect("all"), async (req, res) => {
 // Verify a TOTP code and enable 2FA
 // Body: { token: "123456" }
 // ========================================
-router.post("/verify", jwtProtect("all"), ipRateLimiter("strictLimiter"), async (req, res) => {
+router.post("/verify", jwtProtect("all"), ipRateLimiter("strictLimiter", "totp-setup-verify"), requireTotpAvailability, async (req, res) => {
   const userId = req.user.id;
   const { token } = req.body;
 
@@ -161,10 +174,14 @@ router.post("/verify", jwtProtect("all"), ipRateLimiter("strictLimiter"), async 
     }
 
     // Enable TOTP
-    await query.query(
-      `UPDATE "UserCredentials" SET totp_enabled = true WHERE id = $1`,
-      [userId]
+    const saved = await query.query(
+      `UPDATE "UserCredentials" SET totp_enabled = true
+       WHERE id = $1 AND totp_enabled IS NOT TRUE AND totp_secret = $2 RETURNING id`,
+      [userId, totp_secret]
     );
+    if (saved.rowCount !== 1) {
+      return res.status(409).json({ error: 'TOTP_STATE_CHANGED', message: 'Authenticator setup changed. Start setup again.' });
+    }
 
     logger.info(`[TOTP] 2FA enabled userId=${userId}`);
 
@@ -183,7 +200,7 @@ router.post("/verify", jwtProtect("all"), ipRateLimiter("strictLimiter"), async 
 // Disable TOTP 2FA (requires current authenticator code)
 // Body: { token: "123456" }
 // ========================================
-router.post("/disable", jwtProtect("all"), ipRateLimiter("strictLimiter"), async (req, res) => {
+router.post("/disable", jwtProtect("all"), ipRateLimiter("strictLimiter", "totp-disable"), requireTotpAvailability, async (req, res) => {
   const userId = req.user.id;
   const { token } = req.body;
 
@@ -225,10 +242,14 @@ router.post("/disable", jwtProtect("all"), ipRateLimiter("strictLimiter"), async
     }
 
     // Disable TOTP and clear secret
-    await query.query(
-      `UPDATE "UserCredentials" SET totp_enabled = false, totp_secret = NULL WHERE id = $1`,
-      [userId]
+    const saved = await query.query(
+      `UPDATE "UserCredentials" SET totp_enabled = false, totp_secret = NULL
+       WHERE id = $1 AND totp_enabled IS TRUE AND totp_secret = $2 RETURNING id`,
+      [userId, totp_secret]
     );
+    if (saved.rowCount !== 1) {
+      return res.status(409).json({ error: 'TOTP_STATE_CHANGED', message: 'Authenticator settings changed. Reload and try again.' });
+    }
 
     logger.info(`[TOTP] 2FA disabled userId=${userId}`);
 
@@ -248,7 +269,7 @@ router.post("/disable", jwtProtect("all"), ipRateLimiter("strictLimiter"), async
 // This is called from the login flow, not from settings
 // Body: { token: "123456", verificationKey: "..." }
 // ========================================
-router.post("/validate", ipRateLimiter("strictLimiter"), async (req, res) => {
+router.post("/validate", ipRateLimiter("strictLimiter", "totp-login"), requireTotpAvailability, async (req, res) => {
   const { token, verificationKey, email } = req.body;
 
   if (!token || !verificationKey || !email) {
@@ -272,7 +293,7 @@ router.post("/validate", ipRateLimiter("strictLimiter"), async (req, res) => {
 
     // Validate the verification session exists
     const session = await getVerificationSession(verificationKey, "2fa");
-    if (!session || !session.email) {
+    if (!session?.email || !session.user_id) {
       return res.status(400).json({
         error: "INVALID_SESSION",
         message: "Login session is invalid or expired.",
@@ -299,7 +320,7 @@ router.post("/validate", ipRateLimiter("strictLimiter"), async (req, res) => {
     // Get user's TOTP secret
     const result = await query.query(
       `SELECT totp_secret, totp_enabled FROM "UserCredentials" WHERE email = $1`,
-      [email]
+      [session.email]
     );
 
     if (result.rows.length === 0) {
@@ -317,9 +338,9 @@ router.post("/validate", ipRateLimiter("strictLimiter"), async (req, res) => {
 
     // Decrypt secret and verify the TOTP code
     const plainSecret = decryptTotpSecret(totp_secret);
-    const isValid = totpVerify(token, plainSecret);
+    const step = totpMatchStep(token, plainSecret);
 
-    if (!isValid) {
+    if (step === null) {
       const locked = await recordTotpFailureForKey(verificationKey, "2fa");
       if (locked) await deleteVerificationSession(verificationKey, "2fa");
       return res.status(400).json({
@@ -329,9 +350,13 @@ router.post("/validate", ipRateLimiter("strictLimiter"), async (req, res) => {
     }
 
     // Mark 2FA as verified in the session
-    await updateTotp2FAInSession(verificationKey, email, "2fa");
-
-    logger.info(`[TOTP] Login TOTP validated for email=${email}`);
+    const resultState = await updateTotp2FAInSession(verificationKey, session.user_id, step);
+    if (resultState === 'reused') {
+      return res.status(400).json({ error: 'TOTP_CODE_USED', message: 'This code was already used. Wait for the next code and try again.' });
+    }
+    if (resultState !== 'verified') {
+      return res.status(400).json({ error: 'INVALID_SESSION', message: 'Login session is invalid or expired.' });
+    }
 
     return res.status(200).json({
       ok: true,

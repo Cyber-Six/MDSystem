@@ -12,7 +12,7 @@ const { redis: redisConfig, smtp: smtpConfig } = require('../../config/config.js
 const logger = require('../../utils/logger.js');
 const { detectPortalFromSubdomain } = require('../../utils/portal.js');
 
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 // -------------------- SMTP Transporter --------------------
 const transporter = nodemailer.createTransport({

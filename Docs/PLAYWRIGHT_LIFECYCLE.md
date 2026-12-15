@@ -15,7 +15,7 @@ The command uses `e2e/compose.yaml`, generates an administrator for the run, and
 
 ## Configuration
 
-Configure the Git-ignored `.env.e2e` before running:
+Configure the Git-ignored `.env` before running:
 
 ```dotenv
 E2E_PATIENT_URL=https://www.mdsystemtip.space

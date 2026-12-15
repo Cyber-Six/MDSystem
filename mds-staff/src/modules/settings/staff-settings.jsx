@@ -1,6 +1,7 @@
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSettings } from '../../context/settings-context';
+import { useLocation } from 'react-router-dom';
 import { applyThemeClass, resolveIsDark } from '../../context/theme-dom';
 import { Bell, Monitor, Moon, Palette, ShieldCheck, Sun, Volume2 } from 'lucide-react';
 import ModuleHeader from '../../components/ui/ModuleHeader';
@@ -217,6 +218,7 @@ const deepEqual = (a, b) => {
  */
 const StaffSettings = () => {
   const { settings: savedSettings, updateSettings, DEFAULT_SETTINGS } = useSettings();
+  const location = useLocation();
 
   // Local draft state — only committed on save
   const [draft, setDraft] = useState(() => structuredClone(savedSettings));
@@ -229,8 +231,26 @@ const StaffSettings = () => {
     readPersistedViewState(SETTINGS_TAB_STORAGE_KEY, SETTINGS_TABS[0].id, isSettingsTab)
   ));
   useEffect(() => {
+    if (new URLSearchParams(location.search).get('section') === 'security') setActiveTab('security');
+  }, [location.key, location.search]);
+  useEffect(() => {
+    const focus = new URLSearchParams(location.search).get('focus');
+    if (activeTab === 'security' && (focus === 'password' || focus === 'totp')) {
+      const target = document.getElementById('staff-settings-' + focus);
+      target?.scrollIntoView({ block: 'center' });
+      target?.querySelector('button')?.focus();
+    }
+  }, [activeTab, location.key, location.search]);
+  useEffect(() => {
     writePersistedViewState(SETTINGS_TAB_STORAGE_KEY, activeTab);
   }, [activeTab]);
+  useEffect(() => {
+    const focus = new URLSearchParams(location.search).get('focus');
+    if (activeTab === 'security' && (focus === 'password' || focus === 'totp')) {
+      document.getElementById('staff-settings-' + focus)?.scrollIntoView({ block: 'center' });
+      document.getElementById('staff-settings-' + focus)?.querySelector('button')?.focus();
+    }
+  }, [activeTab, location.key, location.search]);
   // 'back' = user hit browser back; null = user clicked Cancel in save bar
   const pendingActionRef = useRef(null);
 
@@ -611,8 +631,8 @@ const StaffSettings = () => {
 
   const renderSecurityTab = () => (
     <Group tutorial={tutorialStep("security", "Security", "Use the available controls to update your password and manage account security.")} title="Account security" description="Protect your account. Changes here apply immediately (no Save needed).">
-      <TotpSettings />
-      <ChangePasswordSettings />
+      <div id="staff-settings-totp"><TotpSettings /></div>
+      <div id="staff-settings-password"><ChangePasswordSettings /></div>
     </Group>
   );
 

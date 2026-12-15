@@ -3,30 +3,31 @@ const express = require('express');
 const { isValidEmail } = require('../../../utils/validator.js');
 const { portalBasedIpRateLimiter } = require('../../../config/middleware/ratelimiter.js');
 const { verifyOTP, getOTPFailureCount, getOTPLockoutTTL,
-        createVerificationSession,
+        createVerificationSession, getVerificationSession,
         rateLimitEmailCooldown, rateLimitEmailCooldownTTL, rateLimitEmailAttempts,
         deleteEmailCooldown, deleteEmailAttempts,
         update2FAInSession} = require('../../../config/redis.js');
 const { rateLimitMatrix } = require('../../../config/data/matrix.js');
-const { verifyRecaptcha } = require('../../../services/auth/recaptcha.js');
+const { isRecaptchaRequired, verifyRecaptcha } = require('../../../services/auth/recaptcha.js');
 
 const { enqueueEmailVerification, enqueueEmail2FA } = require('../../../services/email/emailservice.js');
 const { detectPortalFromSubdomain } = require('../../../utils/portal.js');
 
-const path = require("path");
-const dotenv = require("dotenv");
-dotenv.config({ path: path.resolve(__dirname, "../../.env") });
-
-const recaptchaTestMode = process.env.RECAPTCHA_TEST_MODE === 'true';
-
 const router = express.Router();
 
+async function isPendingLogin(verificationKey, email, portal) {
+  if (typeof verificationKey !== 'string' || !verificationKey) return false;
+  const session = await getVerificationSession(verificationKey, '2fa');
+  return session?.user_exists === 'true' && session.account_type === portal &&
+    session.email?.toLowerCase() === email.toLowerCase() &&
+    session.email_2fa_verified !== 'true' && session.totp_2fa_verified !== 'true';
+}
 function isValidOtpPurpose(purpose) {
   return ["verification", "2fa"].includes(purpose);
   }
 
-router.post("/:purpose", portalBasedIpRateLimiter(), async (req, res) => {
-    const { email, recaptchaToken } = req.body;
+router.post("/:purpose", portalBasedIpRateLimiter("email-send"), async (req, res) => {
+    const { email, recaptchaToken, verificationKey } = req.body;
     const purpose = req.params.purpose.toLowerCase();
     
     // ✅ Validate purpose
@@ -45,15 +46,6 @@ router.post("/:purpose", portalBasedIpRateLimiter(), async (req, res) => {
       });
     }
 
-    // For the login 2FA flow, reCAPTCHA was already verified at the login endpoint
-    if (purpose !== '2fa' && !recaptchaToken && !recaptchaTestMode) {
-      return res.status(400).json({
-        error: "MISSING_FIELDS",
-        message: "Email and reCAPTCHA token are required."
-      });
-    }
-
-
     // ✅ Institutional email validation
     if (!isValidEmail(email)) {
       return res.status(400).json({
@@ -62,19 +54,20 @@ router.post("/:purpose", portalBasedIpRateLimiter(), async (req, res) => {
       });
     }
 
-    // ✅ Verify reCAPTCHA (not required for login 2FA, and skipped in test mode)
-    if (purpose !== '2fa' && !recaptchaTestMode) {
-      const recaptchaValid = await verifyRecaptcha(recaptchaToken);
-      if (!recaptchaValid) {
-        return res.status(400).json({
-          error: "INVALID_RECAPTCHA",
-          message: "reCAPTCHA verification failed."
-        });
+    if (purpose === 'verification' && isRecaptchaRequired()) {
+      if (!recaptchaToken) {
+        return res.status(400).json({ error: 'RECAPTCHA_REQUIRED', message: 'Complete the security check to request an email code.' });
+      }
+      if (!(await verifyRecaptcha(recaptchaToken))) {
+        return res.status(400).json({ error: 'INVALID_RECAPTCHA', message: 'The security check failed. Please try again.' });
       }
     }
 
-    //add bearing for staff dashboard
     const portal = detectPortalFromSubdomain(req).toLowerCase();
+
+    if (purpose === "2fa" && !(await isPendingLogin(verificationKey, email, portal))) {
+      return res.status(400).json({ error: "INVALID_SESSION", message: "Sign in again to request a code." });
+    }
 
     const profileName = portal.toLowerCase() === "patient" ? "PatientAuthentication" : "staffAuthentication";
     const profile = rateLimitMatrix[profileName];
@@ -122,7 +115,7 @@ router.post("/:purpose", portalBasedIpRateLimiter(), async (req, res) => {
   }
 );
 
-router.post('/:purpose/verify', portalBasedIpRateLimiter(), async (req, res) => {
+router.post('/:purpose/verify', portalBasedIpRateLimiter("email-verify"), async (req, res) => {
     const { email, otp, verificationKey } = req.body;
     const purpose = req.params.purpose.toLowerCase();
 
@@ -155,8 +148,11 @@ router.post('/:purpose/verify', portalBasedIpRateLimiter(), async (req, res) => 
         });
     }
 
-    const code = purpose === "verification" ? "emailVerification" : "email2FA";
     const portal = detectPortalFromSubdomain(req).toLowerCase();
+    if (purpose === '2fa' && !(await isPendingLogin(verificationKey, email, portal))) {
+      return res.status(400).json({ error: 'INVALID_SESSION', message: 'Login session is invalid or expired.' });
+    }
+    const code = purpose === "verification" ? "emailVerification" : "email2FA";
 
     // ✅ Verify OTP using Redis (with lockout protection)
     const result = await verifyOTP(email, code, otp, portal);
@@ -198,7 +194,9 @@ router.post('/:purpose/verify', portalBasedIpRateLimiter(), async (req, res) => 
       finalVerificationKey = await createVerificationSession(email, purpose, account_type);
       }
     else { // purpose validation above limits this path to 2FA
-      await update2FAInSession(verificationKey, email, purpose);
+      if (!(await update2FAInSession(verificationKey, email, purpose))) {
+        return res.status(400).json({ error: 'INVALID_SESSION', message: 'Login session is invalid or expired.' });
+      }
       finalVerificationKey = verificationKey;
     }
 

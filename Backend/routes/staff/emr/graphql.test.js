@@ -1,4 +1,4 @@
-jest.mock('express-graphql', () => ({ graphqlHTTP: jest.fn(options => options) }));
+jest.mock('../../../config/middleware/graphql-guard.js', () => ({ graphqlHTTP: jest.fn(options => options) }));
 jest.mock('@graphql-tools/schema', () => ({ makeExecutableSchema: jest.fn(input => input) }));
 jest.mock('./query', () => ({ testQuery: jest.fn() }));
 jest.mock('./mutation', () => ({ testMutation: jest.fn() }));

@@ -13,7 +13,7 @@ function endpointContract(directory, { resolvers, endpoints, userProfile = false
       credentialGuard = { guard: 'active-credentials' };
       rateLimiter = jest.fn((name, role) => ({ limiter: name, role }));
       graphqlHTTP = jest.fn(options => ({ options }));
-      jest.doMock('express-graphql', () => ({ graphqlHTTP }));
+      jest.doMock('../config/middleware/graphql-guard.js', () => ({ graphqlHTTP }));
       jest.doMock('@graphql-tools/schema', () => ({ makeExecutableSchema: jest.fn(input => {
         const schema = { ...input, marker: schemas.length };
         schemas.push(schema);

@@ -66,7 +66,7 @@ async function resolvePatientId({ userId, patientIdentifier, getStaffBranch, res
   return String(users[0].userId);
 }
 
-dotenv.config({ path: path.resolve(__dirname, "../../env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
 
 // creating of updateTicket
 // In-progress do expire after nth time

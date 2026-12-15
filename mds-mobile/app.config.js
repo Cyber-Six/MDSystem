@@ -18,10 +18,6 @@ process.env.EXPO_PUBLIC_ENABLE_GOOGLE_OAUTH =
   process.env.EXPO_PUBLIC_ENABLE_GOOGLE_OAUTH
   ?? process.env.ENABLE_GOOGLE_OAUTH
   ?? 'false';
-process.env.EXPO_PUBLIC_ENABLE_RECAPTCHA =
-  process.env.EXPO_PUBLIC_ENABLE_RECAPTCHA
-  ?? process.env.ENABLE_RECAPTCHA
-  ?? 'false';
 process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID =
   process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID
   ?? process.env.GOOGLE_CLIENT_ID
@@ -40,11 +36,6 @@ process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID =
   ?? process.env.SHARED_GOOGLE_MOBILE_ANDROID_CLIENT_ID
   ?? process.env.SHARED_GOOGLE_MOBILE_CLIENT_ID
   ?? process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID
-  ?? '';
-process.env.EXPO_PUBLIC_RECAPTCHA_MOBILE_SECRET =
-  process.env.EXPO_PUBLIC_RECAPTCHA_MOBILE_SECRET
-  ?? process.env.RECAPTCHA_MOBILE_SECRET
-  ?? process.env.SHARED_RECAPTCHA_MOBILE_SECRET
   ?? '';
 
 module.exports = ({ config }) => ({

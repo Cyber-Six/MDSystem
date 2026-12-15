@@ -2,7 +2,7 @@
 // assertions. Files ending in .js are not picked up by Playwright.
 const { test, expect } = require('@playwright/test');
 
-// Choose 'patient' or 'staff'. The URLs come from the root .env.e2e file.
+// Choose 'patient' or 'staff'. The URLs come from the root .env file.
 const portal = 'patient';
 const portals = {
   patient: {

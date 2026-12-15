@@ -57,17 +57,17 @@ test('serializes expiring keys and delegates set/list operations', async () => {
 });
 test('enforces IP/email rate limits, cooldowns and remaining TTL', async () => {
   await store.initRedis();
-  client.incr.mockResolvedValueOnce(1).mockResolvedValueOnce(11).mockResolvedValueOnce(1).mockResolvedValueOnce(6);
+  client.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(11).mockResolvedValueOnce(1).mockResolvedValueOnce(6);
   await expect(store.rateLimitIP('ip')).resolves.toBe(false);
   await expect(store.rateLimitIP('ip', 'login', 10, 60)).resolves.toBe(true);
   await expect(store.rateLimitEmailAttempts('email')).resolves.toBe(false);
   await expect(store.rateLimitEmailAttempts('email', 'patient', 'login', 5, 300)).resolves.toBe(true);
-  expect(client.expire).toHaveBeenCalledWith('rl::ip:ip', 60);
-  expect(client.expire).toHaveBeenCalledWith('rl:::ea:email', 300);
-  client.exists.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+  expect(client.eval).toHaveBeenCalledWith(expect.any(String), { keys: ['rl::ip:ip'], arguments: ['60'] });
+  expect(client.eval).toHaveBeenCalledWith(expect.any(String), { keys: ['rl:::ea:email'], arguments: ['300'] });
+  client.set.mockResolvedValueOnce(null).mockResolvedValueOnce('OK');
   await expect(store.rateLimitEmailCooldown('email')).resolves.toBe(true);
   await expect(store.rateLimitEmailCooldown('email', 'patient', 'login', 20)).resolves.toBe(false);
-  expect(client.set).toHaveBeenCalledWith('rl:patient:login:ec:email', '1', { EX: 20 });
+  expect(client.set).toHaveBeenCalledWith('rl:patient:login:ec:email', '1', { EX: 20, NX: true });
   for (const method of ['getIPRateLimitTTL', 'rateLimitEmailCooldownTTL', 'getOTPLockoutTTL']) {
     client.ttl.mockResolvedValueOnce(10).mockResolvedValueOnce(-1);
     await expect(store[method]('key')).resolves.toBe(10);
@@ -103,29 +103,67 @@ test('accepts matching OTPs once and rejects locked accounts', async () => {
   await expect(store.verifyOTP('email', 'email2FA', '123', 'patient')).resolves.toBe(true);
   expect(client.del.mock.calls).toEqual([['otp:patient:email2FA:email'], ['otp:fail:email2FA:email']]);
 });
+test('password verification rejects a code already consumed by another request', async () => {
+  await store.initRedis();
+  client.exists.mockResolvedValue(0);
+  client.get.mockResolvedValue('hash:123456');
+  client.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+  await expect(store.verifyOTP('email', 'settingsAction', '123456', 'patient')).resolves.toBe(true);
+  await expect(store.verifyOTP('email', 'settingsAction', '123456', 'patient')).resolves.toBe(false);
+  expect(client.eval).toHaveBeenCalledWith(expect.stringContaining("redis.call('DEL'"), {
+    keys: ['otp:patient:settingsAction:email'],
+    arguments: ['hash:123456'],
+  });
+});
 test.each([false, true])('increments failures and locks missing/wrong OTPs (stored=%s)', async stored => {
   jest.useFakeTimers(); await store.initRedis();
   client.exists.mockResolvedValue(0); client.get.mockResolvedValue(stored ? 'wrong' : null);
   for (const count of [1, 4, 6]) {
-    client.incr.mockResolvedValue(count);
+    client.eval.mockResolvedValue(count);
     const pending = store.verifyOTP('email', 'email2FA', '123', 'patient');
     await jest.runAllTimersAsync();
     await expect(pending).resolves.toBe(count > 5 ? 'LOCKED_OUT' : false);
   }
-  expect(client.expire).toHaveBeenCalledWith('otp:fail:email2FA:email', 3600);
+  expect(client.eval).toHaveBeenCalledWith(expect.any(String), { keys: ['otp:fail:email2FA:email'], arguments: ['3600'] });
   expect(client.set).toHaveBeenCalledWith('otp:lock:email2FA:email', '1', { EX: 3600 });
   client.get.mockResolvedValueOnce('2').mockResolvedValueOnce(null);
   await expect(store.getOTPFailureCount('email', 'email2FA')).resolves.toBe(2);
   await expect(store.getOTPFailureCount('email', 'email2FA')).resolves.toBe(0);
 });
-test('supports explicit debug OTP bypass and configured expirations', async () => {
+test('allows the explicit test shortcut only for issued login and registration codes', async () => {
   for (const key of settings) process.env[key] = '120';
   process.env.DEBUG_BYPASS_OTP = 'true';
   jest.resetModules(); require('redis').createClient.mockReturnValue(client); store = require('./redis');
   await store.initRedis();
-  await expect(store.verifyOTP('email', 'email2FA', '123', 'patient')).resolves.toBe(true);
+  client.get.mockResolvedValue('hash:654321');
+  await expect(store.verifyOTP('email', 'email2FA', '123456', 'patient')).resolves.toBe(true);
+  await expect(store.verifyOTP('email', 'email2FA', '123456', 'medical')).resolves.toBe(true);
+  await expect(store.verifyOTP('email', 'emailVerification', '123456', 'patient')).resolves.toBe(true);
   await store.setOTP('email', '123', 'email2FA', 'patient');
   expect(client.set).toHaveBeenLastCalledWith('otp:patient:email2FA:email', 'hash:123', { EX: 120 });
+});
+
+test.each([
+  ['test', 'settingsAction', 'hash:654321'],
+  ['test', 'email2FA', null],
+  ['production', 'email2FA', 'hash:654321'],
+  ['development', 'emailVerification', 'hash:654321'],
+])('rejects wrong codes with the flag outside eligible test cases (%s, %s, %s)', async (environment, purpose, stored) => {
+  jest.useFakeTimers();
+  const restoreEnvironment = withEnvironment({ NODE_ENV: environment, DEBUG_BYPASS_OTP: 'true' });
+  try {
+    jest.resetModules();
+    require('redis').createClient.mockReturnValue(client);
+    store = require('./redis');
+    await store.initRedis();
+    client.get.mockResolvedValue(stored);
+    client.eval.mockResolvedValue(1);
+    const result = store.verifyOTP('email', purpose, '123456', 'patient');
+    await jest.runAllTimersAsync();
+    await expect(result).resolves.toBe(false);
+  } finally {
+    restoreEnvironment();
+  }
 });
 test.each([null, { id: 12 }, { id: 12, allow_email_2fa: true, totp_enabled: true, data_consent: true, data_consent_version: 'v1', data_consent_agreed: '2026-01-01' }])('creates verification sessions for account state %j', async user => {
   await store.initRedis(); require('./query').getUserConsentStateByEmail.mockResolvedValue(user);
@@ -154,7 +192,7 @@ test('updates consent for existing sessions and synchronizes existing users', as
   client.exists.mockResolvedValue(0);
   await expect(store.getUserIdFromVerificationSession('token', 'login')).resolves.toBeNull();
 });
-test.each([['update2FAInSession', 'email_2fa_verified'], ['updateTotp2FAInSession', 'totp_2fa_verified']])('%s verifies matching emails case-insensitively', async (method, field) => {
+test.each([['update2FAInSession', 'email_2fa_verified']])('%s verifies matching emails case-insensitively', async (method, field) => {
   await store.initRedis();
   client.exists.mockResolvedValueOnce(0).mockResolvedValue(1);
   await expect(store[method]('token', 'EMAIL', 'login')).resolves.toBe(false);
@@ -164,6 +202,16 @@ test.each([['update2FAInSession', 'email_2fa_verified'], ['updateTotp2FAInSessio
   await expect(store[method]('token', 'EMAIL', 'login')).resolves.toBe(true);
   expect(client.hSet).toHaveBeenCalledWith('verify:login:token', { [field]: 'true' });
 });
+test('claims a TOTP time step per account when marking the login session verified', async () => {
+  await store.initRedis();
+  client.eval.mockResolvedValueOnce('verified').mockResolvedValueOnce('reused');
+  await expect(store.updateTotp2FAInSession('session', '12', 123)).resolves.toBe('verified');
+  expect(client.eval).toHaveBeenCalledWith(expect.any(String), {
+    keys: ['verify:2fa:session', 'totp:login:12:123'], arguments: ['12'],
+  });
+  await expect(store.updateTotp2FAInSession('other', '12', 123)).resolves.toBe('reused');
+});
+
 test('validates refresh session and staff anchor identifiers', async () => {
   await store.initRedis();
   for (const method of ['saveRefreshSession', 'getRefreshSession', 'saveStaffAnchor']) {
@@ -239,10 +287,10 @@ test.each([
   ['rt', 'recordRefreshTokenFailure', 'getRefreshTokenFailures', 'isRefreshTokenLocked', 'clearRefreshTokenFailures', 'RT'],
 ])('enforces %s failure limits and resets counters', async (prefix, record, get, locked, clear, envPrefix) => {
   await store.initRedis();
-  client.incr.mockResolvedValueOnce(1).mockResolvedValueOnce(10);
+  client.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(10);
   await expect(store[record]('ip')).resolves.toBe(1);
   await expect(store[record]('ip')).resolves.toBe(10);
-  expect(client.expire).toHaveBeenCalledWith(`${prefix}:fail:ip`, 300);
+  expect(client.eval).toHaveBeenCalledWith(expect.any(String), { keys: [`${prefix}:fail:ip`], arguments: ["300"] });
   expect(client.set).toHaveBeenCalledWith(`${prefix}:lock:ip`, '1', { EX: 1800 });
   client.get.mockResolvedValueOnce('2').mockResolvedValueOnce(null);
   await expect(store[get]('ip')).resolves.toBe(2);
@@ -254,7 +302,7 @@ test.each([
   expect(client.del).toHaveBeenCalledWith(`${prefix}:fail:ip`);
   expect(client.del).toHaveBeenCalledWith(`${prefix}:lock:ip`);
   Object.assign(process.env, { [`${envPrefix}_FAIL_TTL`]: '10', [`${envPrefix}_LOCK_THRESHOLD`]: '2', [`${envPrefix}_LOCK_TTL`]: '30' });
-  client.incr.mockResolvedValue(2);
+  client.eval.mockResolvedValue(2);
   await store[record]('ip');
   expect(client.set).toHaveBeenLastCalledWith(`${prefix}:lock:ip`, '1', { EX: 30 });
 });
@@ -336,7 +384,7 @@ test('reports admin-transfer cooldowns and owned pending transfers', async () =>
 });
 test('tracks and clears admin-transfer password lockouts', async () => {
   await store.initRedis();
-  client.exists.mockResolvedValue(0); client.incr.mockResolvedValueOnce(1).mockResolvedValueOnce(3);
+  client.exists.mockResolvedValue(0); client.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(3);
   await expect(store.recordAdminTransferPasswordFailure(12)).resolves.toEqual({ failures: 1, locked: false, lockoutTTL: 0 });
   await expect(store.recordAdminTransferPasswordFailure(12)).resolves.toEqual({ failures: 3, locked: true, lockoutTTL: 1800 });
   await expect(store.isAdminTransferPasswordLocked(12)).resolves.toEqual({ locked: false, ttl: 0 });
@@ -351,37 +399,54 @@ test('tracks and clears admin-transfer password lockouts', async () => {
   expect(client.del).toHaveBeenCalledWith('admin:transfer:pw:lock:12');
 });
 test.each([['patient', 'patient'], ['medical', 'staff']])('tracks login failures and CAPTCHA thresholds for %s', async (portal, prefix) => {
+  process.env.RECAPTCHA_FAIL_ATTEMPT_THRESHOLD = '2';
+  jest.resetModules();
+  require('redis').createClient.mockReturnValue(client);
+  store = require('./redis');
   await store.initRedis();
-  client.incr.mockResolvedValueOnce(1).mockResolvedValueOnce(5);
+  client.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(1)
+    .mockResolvedValueOnce(2).mockResolvedValueOnce(2).mockResolvedValueOnce(5);
   await expect(store.incrementLoginFailure('email', portal)).resolves.toBe(1);
-  await expect(store.incrementLoginFailure('email', portal)).resolves.toBe(5);
-  expect(client.expire).toHaveBeenCalledWith(`login:${prefix}:fail:email`, 300);
+  expect(client.expire).not.toHaveBeenCalled();
+  await expect(store.incrementLoginFailure('email', portal)).resolves.toBe(2);
+  expect(client.expire).toHaveBeenCalledWith(`login:${prefix}:captcha-fail:email`, 86400);
+  await store.resetLoginCaptcha('Email', portal);
+  expect(client.del).toHaveBeenCalledWith([`login:${prefix}:captcha-fail:email`, `login:${prefix}:captcha:email`]);
+  expect(client.del).not.toHaveBeenCalledWith(`login:${prefix}:fail:email`);
+  await expect(store.incrementLoginFailure('email', portal, { captchaVerified: true })).resolves.toBe(5);
+  expect(client.eval).toHaveBeenCalledTimes(5);
+  expect(client.eval).toHaveBeenCalledWith(expect.any(String), { keys: [`login:${prefix}:fail:email`], arguments: ["300"] });
   expect(client.set).toHaveBeenCalledWith(`login:${prefix}:lock:email`, '1', { EX: 300 });
   client.exists.mockResolvedValueOnce(0).mockResolvedValue(1);
   client.ttl.mockResolvedValueOnce(20).mockResolvedValueOnce(-1);
   await expect(store.isLoginLocked('email', portal)).resolves.toBe(0);
   await expect(store.isLoginLocked('email', portal)).resolves.toBe(20);
   await expect(store.isLoginLocked('email', portal)).resolves.toBe(0);
-  client.get.mockResolvedValueOnce('3').mockResolvedValueOnce(null);
+  client.exists.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+  client.get.mockResolvedValueOnce('1').mockResolvedValueOnce('2').mockResolvedValue(null);
+  await expect(store.shouldRequireRecaptcha('email', portal)).resolves.toBe(false);
   await expect(store.shouldRequireRecaptcha('email', portal)).resolves.toBe(true);
+  await expect(store.shouldRequireRecaptcha('email', portal)).resolves.toBe(true);
+  expect(client.exists).toHaveBeenLastCalledWith(`login:${prefix}:captcha:email`);
   await expect(store.getLoginFailureCount('email', portal)).resolves.toBe(0);
   await store.resetLoginFailures('email', portal);
   expect(client.del).toHaveBeenCalledWith(`login:${prefix}:fail:email`);
+  expect(client.del).toHaveBeenCalledWith([`login:${prefix}:captcha-fail:email`, `login:${prefix}:captcha:email`]);
   for (const method of ['incrementLoginFailure', 'isLoginLocked', 'getLoginFailureCount']) await expect(store[method]('email', 'invalid')).rejects.toThrow('Unknown portal');
   await expect(store.resetLoginFailures('email', 'invalid')).resolves.toBeUndefined();
 });
 test('locks TOTP keys at the threshold and expires the first failure', async () => {
   await store.initRedis();
-  client.incr.mockResolvedValueOnce(1).mockResolvedValueOnce(5);
+  client.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(5);
   await expect(store.recordTotpFailureForKey('token', '2fa')).resolves.toBe(false);
   await expect(store.recordTotpFailureForKey('token', '2fa', 5)).resolves.toBe(true);
-  expect(client.expire).toHaveBeenCalledWith('totp_fail:2fa:token', 900);
+  expect(client.eval).toHaveBeenCalledWith(expect.any(String), { keys: ['totp_fail:2fa:token'], arguments: ['900'] });
   client.get.mockResolvedValueOnce(null).mockResolvedValueOnce('5');
   await expect(store.isTotpLockedForKey('token', '2fa')).resolves.toBe(false);
   await expect(store.isTotpLockedForKey('token', '2fa', 5)).resolves.toBe(true);
-  process.env.VERIFICATION_SESSION_EXPIRATION = '30'; client.incr.mockResolvedValue(1);
+  process.env.VERIFICATION_SESSION_EXPIRATION = '30'; client.eval.mockResolvedValue(1);
   await store.recordTotpFailureForKey('token', '2fa');
-  expect(client.expire).toHaveBeenLastCalledWith('totp_fail:2fa:token', 30);
+  expect(client.eval).toHaveBeenLastCalledWith(expect.any(String), { keys: ['totp_fail:2fa:token'], arguments: ['30'] });
 });
 
 test('blacklist lookups reflect expiring token keys without persistent membership sets', async () => {

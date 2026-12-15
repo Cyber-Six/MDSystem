@@ -239,7 +239,8 @@ const SuccessModal = ({ message, onClose }) => (
 
 // ── Main Component ──
 const TotpSettings = () => {
-  const [totpEnabled, setTotpEnabled] = useState(false);
+  const [totpEnabled, setTotpEnabled] = useState(null);
+  const [totpAvailable, setTotpAvailable] = useState(true);
   const [loading, setLoading] = useState(true);
   const [showSetup, setShowSetup] = useState(false);
   const [showDisable, setShowDisable] = useState(false);
@@ -253,14 +254,18 @@ const TotpSettings = () => {
   }, []);
 
   const fetchStatus = async () => {
+    setError('');
     try {
       setLoading(true);
       const res = await axiosRequest.get('/settings/totp/status');
-      if (res.data.ok) {
-        setTotpEnabled(res.data.totpEnabled);
+      if (!res.data.ok || typeof res.data.totpEnabled !== 'boolean') {
+        throw new Error('Invalid 2FA status response.');
       }
+      setTotpEnabled(res.data.totpEnabled);
+      setTotpAvailable(res.data.totpAvailable !== false);
     } catch {
-      // Status fetch failed — default to disabled
+      setTotpEnabled(null);
+      setError('Could not load authenticator status. Try again.');
     } finally {
       setLoading(false);
     }
@@ -272,12 +277,14 @@ const TotpSettings = () => {
     setActionLoading(true);
     try {
       const res = await axiosRequest.post('/settings/totp/setup');
-      if (res.data.ok) {
+      if (res.data.ok && res.data.qrCode && res.data.secret) {
         setSetupData({
           qrCode: res.data.qrCode,
           secret: res.data.secret,
         });
         setShowSetup(true);
+      } else {
+        setError('Failed to start 2FA setup.');
       }
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to start 2FA setup.';
@@ -349,6 +356,20 @@ const TotpSettings = () => {
     );
   }
 
+  if (totpEnabled === null) {
+    return (
+      <div className="flex items-center justify-between gap-4 py-3.5">
+        <div>
+          <p className="text-sm font-semibold">Authenticator 2FA</p>
+          <p role="alert" className="text-sm">{error}</p>
+        </div>
+        <button type="button" onClick={fetchStatus} className="shrink-0 rounded-lg border px-3 py-2 text-sm">
+          Retry
+        </button>
+      </div>
+    );
+  }
+
   return (
     <>
       <div className="flex items-center justify-between gap-4 py-3.5">
@@ -367,14 +388,14 @@ const TotpSettings = () => {
               ? 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300'
               : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'
           }`}>
-            {totpEnabled ? 'Enabled' : 'Disabled'}
+            {!totpAvailable ? 'Unavailable' : totpEnabled ? 'Enabled' : 'Disabled'}
           </span>
 
           {/* Action button */}
           {totpEnabled ? (
             <button
               onClick={() => { setError(''); setShowDisable(true); }}
-              disabled={actionLoading}
+              disabled={!totpAvailable || actionLoading}
               className="cursor-pointer px-3.5 py-1.5 text-xs font-semibold rounded-full bg-white text-red-600 dark:bg-neutral-900 dark:text-red-400 border border-solid border-red-200 dark:border-red-800/60 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors disabled:opacity-50"
             >
               Remove
@@ -382,7 +403,7 @@ const TotpSettings = () => {
           ) : (
             <button
               onClick={handleSetup}
-              disabled={actionLoading}
+              disabled={!totpAvailable || actionLoading}
               className="cursor-pointer px-3.5 py-1.5 text-xs font-semibold rounded-full border-0 bg-primary-500 text-neutral-800 hover:bg-primary-600 transition-colors disabled:opacity-50 flex items-center gap-1.5"
             >
               {actionLoading ? (
@@ -396,6 +417,10 @@ const TotpSettings = () => {
           )}
         </div>
       </div>
+
+      {error && !showSetup && !showDisable && (
+        <p role="alert" className="pb-3 text-sm text-error-600 dark:text-error-400">{error}</p>
+      )}
 
       {/* Setup Modal */}
       {showSetup && setupData && (

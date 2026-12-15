@@ -120,7 +120,7 @@ Run these commands from the root after installing the dependencies for the relev
 | `npm run test:gui` | Run Playwright smoke tests against configured portal URLs or local previews. Install Chromium with `npx playwright install chromium` and build both portals before testing local previews. |
 | `npm run test:e2e:core` or `npm run test:e2e:full` | Exercise workflows against a disposable Compose stack with synthetic accounts. These suites need Docker and the SQL fixtures documented in the E2E guide. |
 
-Check the selected portal URLs before running browser suites. Playwright can load `.env.e2e`, and registration or staff decision scenarios can create or change records on that target. [Jest configuration](jest.config.js) · [Testing guide](Docs/TESTING.md) · [Playwright setup](Docs/PLAYWRIGHT_E2E.md) · [Patient and staff lifecycle tests](Docs/PLAYWRIGHT_LIFECYCLE.md)
+Check the selected portal URLs before running browser suites. Playwright can load `.env`, and registration or staff decision scenarios can create or change records on that target. [Jest configuration](jest.config.js) · [Testing guide](Docs/TESTING.md) · [Playwright setup](Docs/PLAYWRIGHT_E2E.md) · [Patient and staff lifecycle tests](Docs/PLAYWRIGHT_LIFECYCLE.md)
 
 ## Deployment and operations
 

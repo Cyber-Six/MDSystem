@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, colors } from '../../context/ThemeContext';
-import { axiosRequest } from '../../core';
+import { axiosRequest, logout } from '../../core';
+import { useAuth } from '../../context/AuthContext';
 
 type PasswordStep = 'passwords' | 'verify-totp' | 'verify-email';
 type FeedbackType = 'success' | 'error';
@@ -25,6 +26,7 @@ type TotpSetupData = {
 type FeedbackState = {
   type: FeedbackType;
   message: string;
+  signInRequired?: boolean;
 } | null;
 
 const codeInput = (value: string) => value.replace(/\D/g, '').slice(0, 6);
@@ -40,8 +42,10 @@ const SETTINGS_PASSWORD_FIELDS = {
 
 const SecuritySettingsCard: React.FC = () => {
   const { isDark } = useTheme();
+  const { setAuthenticated } = useAuth();
 
   const [totpEnabled, setTotpEnabled] = useState(false);
+  const [totpAvailable, setTotpAvailable] = useState(true);
   const [statusLoading, setStatusLoading] = useState(true);
   const [feedback, setFeedback] = useState<FeedbackState>(null);
 
@@ -77,6 +81,7 @@ const SecuritySettingsCard: React.FC = () => {
       const res = await axiosRequest.get('/settings/totp/status');
       if (res.data?.ok) {
         setTotpEnabled(Boolean(res.data.totpEnabled));
+        setTotpAvailable(res.data.totpAvailable !== false);
       }
     } catch {
       // Keep previous state when status is unavailable.
@@ -185,8 +190,8 @@ const SecuritySettingsCard: React.FC = () => {
   }, [pwCurrent, pwNew, pwConfirm]);
 
   const sendPasswordEmailOtp = useCallback(async () => {
-    await axiosRequest.post('/settings/password/change/otp/send');
-  }, []);
+    await axiosRequest.post('/settings/password/change/otp/send', { currentPassword: pwCurrent });
+  }, [pwCurrent]);
 
   const continuePasswordFlow = useCallback(async () => {
     if (!passwordsValid) return;
@@ -214,26 +219,6 @@ const SecuritySettingsCard: React.FC = () => {
     }
   }, [passwordsValid, sendPasswordEmailOtp, totpEnabled]);
 
-  const useEmailInstead = useCallback(async () => {
-    setPwError(null);
-    setPwTotpToken('');
-    setPwLoading(true);
-    try {
-      await sendPasswordEmailOtp();
-      setPasswordStep('verify-email');
-    } catch (err: any) {
-      const code = err?.response?.data?.error;
-      const msg = err?.response?.data?.message || 'Failed to send verification code.';
-      if (code === 'EMAIL_COOLDOWN_ACTIVE') {
-        setPwError('Please wait before requesting another code.');
-      } else {
-        setPwError(msg);
-      }
-    } finally {
-      setPwLoading(false);
-    }
-  }, [sendPasswordEmailOtp]);
-
   const submitPasswordChange = useCallback(async () => {
     setPwError(null);
     setPwLoading(true);
@@ -252,7 +237,11 @@ const SecuritySettingsCard: React.FC = () => {
       const res = await axiosRequest.post('/settings/password/change', payload);
       if (res.data?.ok) {
         clearPasswordState();
-        setFeedback({ type: 'success', message: res.data?.message || 'Password changed successfully.' });
+        setFeedback({
+          type: 'success',
+          message: res.data?.message || 'Password changed. Sign in with your new password.',
+          signInRequired: true,
+        });
       }
     } catch (err: any) {
       const code = err?.response?.data?.error;
@@ -296,9 +285,15 @@ const SecuritySettingsCard: React.FC = () => {
         ]}
       >
         <Text style={{ color: isSuccess ? colors.success[500] : colors.error[500], flex: 1 }}>{feedback.message}</Text>
-        <TouchableOpacity onPress={() => setFeedback(null)}>
-          <Ionicons name="close" size={16} color={isSuccess ? colors.success[500] : colors.error[500]} />
-        </TouchableOpacity>
+        {feedback.signInRequired ? (
+          <TouchableOpacity accessibilityRole="button" onPress={() => { void logout(false).finally(() => setAuthenticated(false)); }}>
+            <Text style={{ color: colors.success[500], fontWeight: '600' }}>Sign in</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity onPress={() => setFeedback(null)}>
+            <Ionicons name="close" size={16} color={isSuccess ? colors.success[500] : colors.error[500]} />
+          </TouchableOpacity>
+        )}
       </View>
     );
   };
@@ -323,7 +318,7 @@ const SecuritySettingsCard: React.FC = () => {
           fontWeight: '600',
         }}
       >
-        {totpEnabled ? 'Enabled' : 'Disabled'}
+        {!totpAvailable ? 'Unavailable' : totpEnabled ? 'Enabled' : 'Disabled'}
       </Text>
     </View>
   );
@@ -348,10 +343,10 @@ const SecuritySettingsCard: React.FC = () => {
                 styles.actionButton,
                 {
                   backgroundColor: totpEnabled ? colors.error[500] : colors.primary[500],
-                  opacity: setupLoading || disableLoading ? 0.6 : 1,
+                  opacity: !totpAvailable || setupLoading || disableLoading ? 0.6 : 1,
                 },
               ]}
-              disabled={setupLoading || disableLoading}
+              disabled={!totpAvailable || setupLoading || disableLoading}
               onPress={() => {
                 setFeedback(null);
                 if (totpEnabled) {
@@ -654,11 +649,7 @@ const SecuritySettingsCard: React.FC = () => {
                 )}
               </View>
 
-              {passwordStep === 'verify-totp' && (
-                <TouchableOpacity disabled={pwLoading} onPress={() => { void useEmailInstead(); }}>
-                  <Text style={[styles.linkText, { color: isDark ? colors.primary[300] : colors.primary[700], marginTop: 8 }]}>Use email code instead</Text>
-                </TouchableOpacity>
-              )}
+
             </ScrollView>
           </View>
         </View>

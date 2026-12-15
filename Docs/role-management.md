@@ -330,18 +330,18 @@ Secure handoff of admin privileges with multi-factor verification and audit logg
 
 **Flow:**
 1. Current admin initiates with `newAdminUserId` and their `password`
-2. Backend verifies password, validates target (active, validated, 2FA enabled)
-3. Verification token (8-char OTP) sent to current admin's email
-4. Current admin confirms with `verificationToken`
-5. System re-validates target, then atomically transfers admin privileges (DB transaction)
+2. Backend verifies the password and checks that the incoming admin is active, validated, and has an authenticator app enabled.
+3. The current admin uses a 6-digit authenticator code when TOTP is enabled. Otherwise, the system sends an 8-digit code by email. In bootstrap mode, the current admin confirms after entering their password.
+4. Current admin confirms with the code, or the bootstrap confirmation when that mode is enabled.
+5. The backend checks the incoming admin's authenticator enrollment again while locking their account in the transfer transaction.
 6. Audit log records all actions
 
 **Requirements:**
 - Current admin password authentication
 - New admin must be active medical personnel with validated account
-- Both admins must have email 2FA enabled
+- The incoming admin must have an authenticator app enabled in every mode. Outside bootstrap, the outgoing admin must have email or authenticator 2FA enabled.
 - Password failures locked after 3 attempts (Redis-based)
-- Transfer attempts rate-limited to 1 every 5 minutes (Redis-based)
+- Transfer initiation is rate-limited. Confirmations are capped at eight per admin in five minutes.
 - Only one pending transfer at a time per admin
 
 ---

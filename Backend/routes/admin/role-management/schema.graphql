@@ -220,6 +220,7 @@ type InitiateAdminTransferResult {
   message: String!
   verificationRequired: Boolean!
   bootstrapMode: Boolean!
+  transferKey: String
 }
 
 type ConfirmAdminTransferResult {
@@ -498,5 +499,5 @@ type Mutation {
   initiateAdminTransfer(newAdminUserId: ID!, password: String!): InitiateAdminTransferResult!
 
   # Admin Transfer - Confirm with verification token
-  confirmAdminTransfer(verificationToken: String!): ConfirmAdminTransferResult!
+  confirmAdminTransfer(verificationToken: String!, totpCode: String): ConfirmAdminTransferResult!
 }

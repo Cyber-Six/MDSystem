@@ -1,6 +1,7 @@
 import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
 import { useState, useEffect, useRef } from 'react';
 import { axiosRequest } from '../../packages-core-adapter.js';
+import { logoutStaffSession } from '../../services/auth-session-service';
 
 // ── Modal Backdrop ──
 const ModalBackdrop = ({ children, onClose }) => (
@@ -41,7 +42,7 @@ const PasswordField = ({ id, label, value, onChange, placeholder, disabled, auto
           placeholder={placeholder}
           disabled={disabled}
           autoFocus={autoFocus}
-          autoComplete="off"
+          autoComplete={id === 'cp-current' ? 'current-password' : 'new-password'}
           className="w-full px-3 py-2.5 pr-10 text-sm bg-neutral-50 dark:bg-neutral-900 text-secondary-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
         />
         <button
@@ -82,58 +83,32 @@ const ChangePasswordModal = ({ totpEnabled, onSuccess, onCancel }) => {
     newPassword === confirmPassword &&
     newPassword !== currentPassword;
 
-  // Step 1 → Step 2
-  const handleContinue = async (e) => {
-    e.preventDefault();
-    if (!passwordsValid) return;
+  const sendEmailCode = async () => {
     setError('');
-
-    if (totpEnabled) {
-      setStep('verify-totp');
-    } else {
-      // No TOTP — send email OTP immediately
-      setIsLoading(true);
-      try {
-        await axiosRequest.post('/settings/password/change/otp/send');
-        setStep('verify-email');
-      } catch (err) {
-        const code = err.response?.data?.error;
-        const msg = err.response?.data?.message || 'Failed to send verification code.';
-        if (code === 'EMAIL_COOLDOWN_ACTIVE') {
-          setError('Please wait before requesting another code.');
-        } else {
-          setError(msg);
-        }
-      } finally {
-        setIsLoading(false);
-      }
-    }
-  };
-
-  // Switch from TOTP step to email OTP step
-  const handleUseEmailInstead = async () => {
-    setError('');
-    setTotpToken('');
     setIsLoading(true);
     try {
-      await axiosRequest.post('/settings/password/change/otp/send');
+      await axiosRequest.post('/settings/password/change/otp/send', { currentPassword });
+      setEmailOtp('');
       setStep('verify-email');
     } catch (err) {
-      const code = err.response?.data?.error;
-      const msg = err.response?.data?.message || 'Failed to send verification code.';
-      if (code === 'EMAIL_COOLDOWN_ACTIVE') {
-        setError('Please wait before requesting another code.');
-      } else {
-        setError(msg);
-      }
+      setError(err.response?.data?.message || 'Failed to send verification code.');
     } finally {
       setIsLoading(false);
     }
   };
 
+  const handleContinue = async (event) => {
+    event.preventDefault();
+    if (!passwordsValid || isLoading) return;
+    setError('');
+    if (totpEnabled) setStep('verify-totp');
+    else await sendEmailCode();
+  };
+
   // Final submit with TOTP or email OTP
   const handleVerifyAndSubmit = async (e) => {
     e.preventDefault();
+    if (isLoading) return;
     setError('');
     setIsLoading(true);
     try {
@@ -167,7 +142,7 @@ const ChangePasswordModal = ({ totpEnabled, onSuccess, onCancel }) => {
         case 'OTP_EXPIRED':
           setError('Verification code has expired. Please request a new one.');
           break;
-        case 'WRONG_CURRENT_PASSWORD':
+        case 'INVALID_CURRENT_PASSWORD':
           setError('Current password is incorrect.');
           setStep('passwords');
           break;
@@ -325,14 +300,6 @@ const ChangePasswordModal = ({ totpEnabled, onSuccess, onCancel }) => {
                 ) : 'Confirm Change'}
               </button>
             </div>
-            <button
-              type="button"
-              onClick={handleUseEmailInstead}
-              disabled={isLoading}
-              className="w-full text-sm text-accent-600 dark:text-accent-400 hover:underline py-1 transition-colors"
-            >
-              Use email code instead
-            </button>
           </form>
         )}
 
@@ -349,6 +316,7 @@ const ChangePasswordModal = ({ totpEnabled, onSuccess, onCancel }) => {
                 Email verification code
               </label>
               <VerificationCodeInput firstInputRef={otpRef} id="cp-otp" value={emailOtp} onChange={setEmailOtp} disabled={isLoading} />
+              <button type="button" onClick={sendEmailCode} disabled={isLoading} className="mt-2 text-sm underline disabled:opacity-50">Resend code</button>
             </div>
 
             {error && (
@@ -443,7 +411,7 @@ const ChangePasswordSettings = () => {
           <p className="m-0 text-sm font-medium leading-tight text-secondary-700 dark:text-neutral-200">Change Password</p>
           <p className="m-0 mt-0.5 text-xs text-secondary-400 dark:text-neutral-500">
             {totpEnabled
-              ? 'Authenticator or email verification required to confirm the change'
+              ? 'Authenticator verification required to confirm the change'
               : 'An email verification code will be required to confirm the change'}
           </p>
         </div>
@@ -467,7 +435,7 @@ const ChangePasswordSettings = () => {
       {successMessage && (
         <SuccessModal
           message={successMessage}
-          onClose={() => setSuccessMessage(null)}
+          onClose={() => void logoutStaffSession()}
         />
       )}
     </>

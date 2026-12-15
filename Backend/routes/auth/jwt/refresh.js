@@ -11,7 +11,7 @@ const logger = require('../../../utils/logger.js');
 // adjust path as needed
 
 // POST /auth/refresh
-router.post("/", portalBasedIpRateLimiter("r"), async (req, res) => {
+router.post("/", portalBasedIpRateLimiter("refresh"), async (req, res) => {
   const ip = req.ip;
   try {
     // ✅ 0. Check if this IP is locked from refresh attempts

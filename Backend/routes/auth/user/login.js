@@ -4,11 +4,11 @@ const { isValidEmail } = require("../../../utils/validator.js");
 const { portalBasedIpRateLimiter } = require("../../../config/middleware/ratelimiter.js");
 
 const {createVerificationSession, getVerificationSession, deleteVerificationSession,
-        incrementLoginFailure, isLoginLocked, shouldRequireRecaptcha, resetLoginFailures } = require("../../../config/redis.js");
+        incrementLoginFailure, isLoginLocked, shouldRequireRecaptcha, resetLoginCaptcha, resetLoginFailures } = require("../../../config/redis.js");
 
 const query = require("../../../config/query.js");
 const { verifyPassword, generateRandomKey } = require("../../../utils/security.js");
-const { verifyRecaptcha } = require('../../../services/auth/recaptcha.js');
+const { isRecaptchaRequired, verifyRecaptcha } = require('../../../services/auth/recaptcha.js');
 
 const { detectPortalFromSubdomain } = require("../../../utils/portal.js");
 const AuthSession = require("../../../utils/authSession.js");
@@ -19,13 +19,8 @@ const router = express.Router();
 const VERIFICATIONKEY_PURPOSE = "2fa";
 
 function getRequestAuditMetadata(req) {
-  const forwardedFor = req.headers['x-forwarded-for'];
-  const forwardedIp = Array.isArray(forwardedFor)
-    ? forwardedFor[0]
-    : String(forwardedFor || '').split(',')[0];
-
   const ipAddress = String(
-    forwardedIp || req.ip || req.socket?.remoteAddress || ''
+    req.ip || req.socket?.remoteAddress || ''
   ).trim() || null;
   const userAgent = String(req.headers['user-agent'] || '').trim() || null;
 
@@ -39,7 +34,7 @@ function isCredentialTemporarilyLocked(lockState) {
   return status === 'locked';
 }
 
-router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
+router.post("/", portalBasedIpRateLimiter("login-start"), async (req, res) => {
   try {
   const { email, password, recaptchaToken } = req.body;
   let account_type = detectPortalFromSubdomain(req);
@@ -65,7 +60,7 @@ router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
   };
 
   // ✅ Required fields
-  if (!email || !password) {
+  if (typeof email !== 'string' || !email || typeof password !== 'string' || !password) {
     await recordAttempt(false, email);
     return res.status(400).json({
       error: "MISSING_FIELDS",
@@ -80,7 +75,8 @@ router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
     await recordAttempt(false, email);
     return res.status(403).json({
       error: "ACCOUNT_LOCKED",
-      message: `Too many failed login attempts. Please try in ${loginTtl} seconds.`
+      message: `Too many failed login attempts. Please try in ${loginTtl} seconds.`,
+      requiresCaptcha: isRecaptchaRequired() && await shouldRequireRecaptcha(email, account_type)
     });
   }
 
@@ -94,7 +90,7 @@ router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
   }
 
   // ✅ Adaptive reCAPTCHA — required after threshold of failed attempts
-  const captchaRequired = await shouldRequireRecaptcha(email, account_type);
+  const captchaRequired = isRecaptchaRequired() && await shouldRequireRecaptcha(email, account_type);
   if (captchaRequired) {
     if (!recaptchaToken) {
       await recordAttempt(false, email);
@@ -113,13 +109,14 @@ router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
         requiresCaptcha: true,
       });
     }
+    await resetLoginCaptcha(email, account_type);
   }
 
   // ✅ Fetch user
   const user = await query.findUserByEmail(email);
   if (!user) {
-    const count = await incrementLoginFailure(email, account_type);
-    const nextRequiresCaptcha = await shouldRequireRecaptcha(email, account_type);
+    const count = await incrementLoginFailure(email, account_type, { captchaVerified: captchaRequired });
+    const nextRequiresCaptcha = isRecaptchaRequired() && await shouldRequireRecaptcha(email, account_type);
     await recordAttempt(false, email);
     return res.status(400).json({
       error: "INVALID_CREDENTIALS",
@@ -137,15 +134,16 @@ router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
     return res.status(403).json({
       error: 'ACCOUNT_LOCKED',
       message: 'This account is locked.',
+      requiresCaptcha: false,
     });
   }
 
   // ✅ Check password
   const passwordValid = await verifyPassword(password, user.password_hash);
   if (!passwordValid) {
-    const count = await incrementLoginFailure(email, account_type);
+    const count = await incrementLoginFailure(email, account_type, { captchaVerified: captchaRequired });
     await recordAttempt(false, email, user.id);
-    const nextRequiresCaptcha = await shouldRequireRecaptcha(email, account_type);
+    const nextRequiresCaptcha = isRecaptchaRequired() && await shouldRequireRecaptcha(email, account_type);
     return res.status(400).json({
       error: "INVALID_CREDENTIALS",
       message: `Email or password is incorrect. ${count} failed attempts.`,
@@ -157,14 +155,15 @@ router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
   if (account_type === "medical") {
     const isMedical = await query.isActiveMedicalPersonnel(user.id);
     if (!isMedical) {
-      const count = await incrementLoginFailure(email, account_type);
-      const nextRequiresCaptcha = await shouldRequireRecaptcha(email, account_type);
+      const count = await incrementLoginFailure(email, account_type, { captchaVerified: captchaRequired });
+      const nextRequiresCaptcha = isRecaptchaRequired() && await shouldRequireRecaptcha(email, account_type);
       const isActive = await query.getMedicalPersonnelStatus(user.id);
       if (isActive === false) {
         await recordAttempt(false, email, user.id);
         return res.status(403).json({
           error: "STAFF_ACCOUNT_SUSPENDED",
           message: "Your staff account has been suspended.",
+          requiresCaptcha: nextRequiresCaptcha,
         });
       }
       await recordAttempt(false, email, user.id);
@@ -196,7 +195,7 @@ router.post("/", portalBasedIpRateLimiter(), async (req, res) => {
 
 
 
-router.post("/complete", portalBasedIpRateLimiter(), async (req, res) => {
+router.post("/complete", portalBasedIpRateLimiter("login-complete"), async (req, res) => {
   try {
   const { LoginKey: verificationKey } = req.body;
   const portal = detectPortalFromSubdomain(req);
@@ -302,7 +301,7 @@ router.post("/complete", portalBasedIpRateLimiter(), async (req, res) => {
   //const authToken = await query.createAuthToken(session.user_id);
 
   await recordAttempt(true, session.email, session.user_id);
-  await resetLoginFailures(session.email, portal);     // clear failure count so next login starts fresh
+  await resetLoginFailures(session.email, portal.toLowerCase());
   const tokens = await AuthSession.create(req, session.user_id);
   return res.status(200).json({
     ok: true,
