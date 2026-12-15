@@ -11,6 +11,7 @@ test('fresh, disposable E2E, and QA setups include both branches’ migrations',
   for (const [file, expectedSql] of [
     ['20261205_emr_hospitalization_admission_optional.psql', /ALTER TABLE "HospitalizationRecord"\s+ALTER COLUMN "admissionDate" DROP NOT NULL/],
     ['20261207_emr_operation_date_optional.psql', /ALTER TABLE "OperationRecord"\s+ALTER COLUMN "operationDate" DROP NOT NULL/],
+    ['20261215_scheduler.psql', /CREATE TABLE IF NOT EXISTS service_schedule/],
     ['20261207_appointment_scheduler_deletion.psql', /ALTER TABLE "slotScheduler"\s+ADD COLUMN IF NOT EXISTS "deletedAt"/],
   ]) {
     assert.equal(qaSqlMigrations.filter(migration => migration === file).length, 1);
@@ -122,6 +123,7 @@ test('restart recreates dependencies before application containers so they read 
     ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient'],
     ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'staff'],
     ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'email-worker'],
+    ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'scheduler'],
   ]);
 });
 

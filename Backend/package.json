@@ -21,6 +21,7 @@
     "axios": "^1.14.0",
     "bcrypt": "^6.0.0",
     "bullmq": "^5.65.0",
+    "cron-parser": "4.9.0",
     "canvas": "^3.2.2",
     "chartjs-node-canvas": "^5.0.0",
     "compression": "^1.8.0",

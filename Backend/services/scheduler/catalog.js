@@ -1,0 +1,20 @@
+const cron = require('cron-parser');
+
+const catalog = {
+  staging: 'Remove staged uploads older than 24 hours',
+  documents: 'Reconcile and quarantine unreferenced documents',
+  chat: 'Expire inactive health chats',
+  appointments: 'Expire past pending appointments and count potential no-shows',
+  inventory: 'Report expired and expiring medicine stock',
+  storage: 'Check media disk space',
+  email: 'Check email backlog and failures',
+  notifications: 'Purge up to 1,000 expired notification history rows',
+};
+
+function nextRun(pattern, currentDate = new Date()) {
+  if (pattern === null) return null;
+  if (typeof pattern !== 'string' || pattern.length > 80 ||
+      !/^[-0-9*/,]+( [-0-9*/,]+){4}$/.test(pattern)) throw new Error('Invalid schedule');
+  return cron.parseExpression(pattern, { currentDate, tz: 'Asia/Manila' }).next().toDate();
+}
+module.exports = { catalog, nextRun };

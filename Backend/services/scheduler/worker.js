@@ -1,0 +1,64 @@
+const pool = require('../../config/db');
+const { nextRun } = require('./catalog');
+const jobs = require('./jobs');
+const { setTimeout: wait } = require('node:timers/promises');
+
+async function tick(client) {
+  await client.query('BEGIN');
+  const { rows: [task] } = await client.query(`SELECT * FROM service_schedule WHERE enabled AND NOT deleted
+    AND (requested_by IS NOT NULL OR triggered OR next_run<=now())
+    ORDER BY next_run NULLS FIRST,job LIMIT 1 FOR UPDATE`);
+  if (!task) {
+    await client.query('COMMIT');
+    return false;
+  }
+  const { job, requested_by: actor, parent, pattern } = task;
+  const source = actor ? 'Manual' : parent ? 'After ' + parent : 'Timer';
+  const { rows: [run] } = await client.query(`INSERT INTO schedule_run(job,source,actor,status)
+    VALUES ($1,$2,$3,'Running') RETURNING id`, [job, source, actor]);
+  await client.query(`UPDATE service_schedule SET requested_by=NULL,triggered=false,
+    next_run=CASE WHEN next_run<=now() THEN $2::timestamptz ELSE next_run END WHERE job=$1`,
+    [job, nextRun(pattern)]);
+  await client.query('COMMIT');
+
+  let detail, status = 'Succeeded';
+  try { detail = await jobs[job](); }
+  catch (err) {
+    status = 'Failed';
+    const code = /^[A-Z0-9_]{3,30}$/.test(err.code || '') ? err.code : 'JOB_ERROR';
+    detail = code + ' - Check worker logs and service availability.';
+    console.error('Schedule failed', job, run.id, code);
+  }
+  await client.query('BEGIN');
+  await client.query(`UPDATE schedule_run SET finished=now(),status=$2,detail=$3 WHERE id=$1`,
+    [run.id, status, detail || 'Completed']);
+  if (status === 'Succeeded') {
+    await client.query(`UPDATE service_schedule SET triggered=true WHERE parent=$1 AND enabled AND NOT deleted`, [job]);
+  }
+  await client.query('COMMIT');
+  return true;
+}
+
+async function main() {
+  const client = await pool.connect();
+  client.on('error', () => process.exit(1));
+  while (!(await client.query('SELECT pg_try_advisory_lock(91302751) AS acquired')).rows[0].acquired)
+    await wait(5000);
+  await client.query(`UPDATE schedule_run SET status='Failed',finished=now(),detail='Worker interrupted. Verify outcome before retrying.'
+    WHERE status='Running'`);
+  let stopping = false;
+  process.on('SIGTERM', () => { stopping = true; });
+  process.on('SIGINT', () => { stopping = true; });
+  while (!stopping) {
+    await client.query(`INSERT INTO scheduler_health(seen) VALUES(now())
+      ON CONFLICT(singleton) DO UPDATE SET seen=now()`);
+    if (!await tick(client)) await wait(5000);
+  }
+  client.release(true);
+  await pool.end();
+}
+if (require.main === module) main().catch(err => {
+  console.error('Scheduler stopped', err.code || 'WORKER_ERROR');
+  process.exit(1);
+});
+module.exports = { tick };

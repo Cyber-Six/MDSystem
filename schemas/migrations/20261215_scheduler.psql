@@ -1,0 +1,40 @@
+BEGIN;
+CREATE TABLE IF NOT EXISTS service_schedule (
+  job text PRIMARY KEY,
+  pattern text,
+  enabled boolean NOT NULL DEFAULT true,
+  next_run timestamptz,
+  requested_by integer,
+  parent text REFERENCES service_schedule(job),
+  triggered boolean NOT NULL DEFAULT false,
+  version bigint NOT NULL DEFAULT 1,
+  deleted boolean NOT NULL DEFAULT false
+);
+CREATE TABLE IF NOT EXISTS schedule_run (
+  id bigserial PRIMARY KEY,
+  job text NOT NULL,
+  source text NOT NULL,
+  actor integer,
+  started timestamptz DEFAULT now(),
+  finished timestamptz,
+  status text NOT NULL,
+  detail text
+);
+CREATE INDEX IF NOT EXISTS schedule_recent ON schedule_run(job,id DESC);
+CREATE TABLE IF NOT EXISTS schedule_change (
+  id bigserial PRIMARY KEY, actor integer NOT NULL, happened timestamptz DEFAULT now(),
+  action text NOT NULL, config jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS scheduler_health (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), seen timestamptz NOT NULL
+);
+INSERT INTO service_schedule(job,pattern,next_run) VALUES
+ ('staging','0 * * * *',now()),
+ ('documents','15 * * * *',now()),
+ ('chat','*/5 * * * *',now()),
+ ('appointments','*/15 * * * *',now()),
+ ('inventory','0 6 * * *',now()),
+ ('storage','*/15 * * * *',now()),
+ ('email','*/15 * * * *',now())
+ON CONFLICT DO NOTHING;
+COMMIT;

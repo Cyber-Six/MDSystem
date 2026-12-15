@@ -1,3 +1,4 @@
+import Schedules from './schedules';
 import React, { useState } from 'react';
 import ServiceManagement from './service-management';
 import RecordCatalogManagement from './record-catalog-management';
@@ -17,6 +18,7 @@ export default function ServiceManagementPage({ tab: controlledTab }) {
     <div data-tutorial-view={`management-service-${tab}`} id={`service-panel-${tab}`} role={isStandalone ? 'tabpanel' : 'region'} aria-labelledby={`service-tab-${tab}`} className="min-w-0">
       {tab === 'documents' && <ServiceManagement />}
       {tab === 'programs' && <RecordCatalogManagement catalogType="programs" />}
+      {tab === 'schedules' && <Schedules />}
       {tab === 'catalogs' && <RecordCatalogManagement catalogType="catalogs" />}
     </div>
   </div>;

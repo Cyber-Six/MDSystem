@@ -91,6 +91,7 @@ services:
           /schema/migrations/20261207_emr_operation_date_optional.psql \
           /schema/20261205_medicine_request_transaction.psql \
           /schema/migrations/20261207_appointment_scheduler_deletion.psql \
+          /schema/migrations/20261215_scheduler.psql \
           /schema/MDSystem_additionals.sql; do
           if [ ! -f "$$file" ] || [ ! -r "$$file" ] || [ ! -s "$$file" ]; then
             echo "Missing, unreadable or empty SQL file: $$file" >&2
@@ -119,6 +120,7 @@ services:
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261207_emr_operation_date_optional.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/20261205_medicine_request_transaction.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261207_appointment_scheduler_deletion.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261215_scheduler.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/MDSystem_additionals.sql
         touch /state/initialized
     networks: [backend]
@@ -178,6 +180,29 @@ services:
     environment: *app-environment
     ports:
       - "${STAFF_BIND_ADDRESS:-${PATIENT_BIND_ADDRESS:-127.0.0.1}}:${MEDICAL_PORT:-3001}:3001"
+    volumes:
+      - media-data:/app/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      schema-init:
+        condition: service_completed_successfully
+        required: false
+    restart: unless-stopped
+    networks: [backend]
+
+  scheduler:
+    image: ${MD_SYSTEM_IMAGE:-mdsystem}:${IMAGE_TAG:-local}
+    build:
+      context: .
+      target: runtime
+    command: ["node", "Backend/services/scheduler/worker.js"]
+    env_file:
+      - path: .env
+        required: false
+    environment: *app-environment
     volumes:
       - media-data:/app/media
     depends_on:

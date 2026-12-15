@@ -19,6 +19,7 @@ const qaSqlMigrations = [
   '20261205_medicine_request_transaction.psql',
   '20261207_emr_operation_date_optional.psql',
   '20261207_appointment_scheduler_deletion.psql',
+  '20261215_scheduler.psql',
 ];
 
 function validateOperation(env) {
@@ -97,7 +98,7 @@ function recreateQaServices(compose) {
   for (const service of ['postgres', 'redis']) {
     compose('up', '-d', '--wait', '--no-build', '--no-deps', '--force-recreate', service);
   }
-  for (const service of ['patient', 'staff', 'email-worker']) {
+  for (const service of ['patient', 'staff', 'email-worker', 'scheduler']) {
     compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', service);
   }
 }
@@ -160,7 +161,7 @@ function main(env = process.env) {
   const config = JSON.parse(readCompose('--profile', 'setup', 'config', '--format', 'json'));
   const urls = healthUrls(config, project);
   if (urls[0] === urls[1]) throw new Error('Patient and staff must use different QA ports.');
-  for (const service of ['patient', 'staff', 'email-worker']) {
+  for (const service of ['patient', 'staff', 'email-worker', 'scheduler']) {
     if (config.services[service]?.image !== image) {
       throw new Error(`Configure ${service} to use QA image ${image}.`);
     }
@@ -227,10 +228,10 @@ function main(env = process.env) {
     }
     if (restarting) {
       recreateQaServices(compose);
-      fs.appendFileSync(env.GITHUB_STEP_SUMMARY, '- Recreated PostgreSQL, Redis, patient, staff, and email-worker containers from the current QA .env.\n');
+      fs.appendFileSync(env.GITHUB_STEP_SUMMARY, '- Recreated PostgreSQL, Redis, patient, staff, email-worker, and scheduler containers from the current QA .env.\n');
     } else {
       if (!resetting) docker('image', 'tag', candidate, image);
-      compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker');
+      compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker', 'scheduler');
     }
     for (const [index, url] of urls.entries()) {
       const service = ['patient', 'staff'][index];
@@ -241,7 +242,7 @@ function main(env = process.env) {
     script('verify-image-revision.js', revision, `patient=${readCompose('ps', '-q', 'patient')}`, `staff=${readCompose('ps', '-q', 'staff')}`);
     fs.appendFileSync(env.GITHUB_STEP_SUMMARY, '- Both portal containers passed image revision verification.\n');
   } catch (error) {
-    try { compose('logs', '--tail=100', 'patient', 'staff', 'email-worker'); } catch { /* Preserve the deploy error. */ }
+    try { compose('logs', '--tail=100', 'patient', 'staff', 'email-worker', 'scheduler'); } catch { /* Preserve the deploy error. */ }
     throw error;
   }
 }

@@ -28,7 +28,7 @@ IMAGE = "ghcr.io/cyber-six/mdsystem"
 CURRENT_IMAGE = "mdsystem:raspy-current"
 PREVIOUS_IMAGE = "mdsystem:raspy-previous"
 ENVIRONMENT = "production-raspy"
-SERVICES = ("patient", "staff", "email-worker")
+SERVICES = ("patient", "staff", "email-worker", "scheduler")
 SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 

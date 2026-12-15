@@ -7,6 +7,7 @@ const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const INTERVAL_MS = 60 * 60 * 1000;
 
 async function cleanupStagedFiles(now = Date.now()) {
+  let removed = 0, failures = 0;
   const owners = await fs.readdir(MEDIA_PATH.staging, { withFileTypes: true });
   for (const owner of owners) {
     if (!owner.isDirectory() || !/^\d+$/.test(owner.name)) continue;
@@ -18,15 +19,17 @@ async function cleanupStagedFiles(now = Date.now()) {
         const filePath = path.join(directory, file.name);
         try {
           const stat = await fs.stat(filePath);
-          if (now - Math.max(stat.mtimeMs, stat.ctimeMs) >= MAX_AGE_MS) await fs.unlink(filePath);
+          if (now - Math.max(stat.mtimeMs, stat.ctimeMs) >= MAX_AGE_MS) { await fs.unlink(filePath); removed++; }
         } catch (error) {
-          if (error.code !== 'ENOENT') logger.warn('Staged file cleanup failed', { code: error.code });
+          if (error.code !== 'ENOENT') { failures++; logger.warn('Staged file cleanup failed', { code: error.code }); }
         }
       }
     } catch (error) {
-      if (error.code !== 'ENOENT') logger.warn('Staging directory cleanup failed', { code: error.code });
+      if (error.code !== 'ENOENT') { failures++; logger.warn('Staging directory cleanup failed', { code: error.code }); }
     }
   }
+  if (failures) throw Object.assign(new Error('Staging cleanup incomplete'), { code: 'STAGING_PARTIAL' });
+  return removed + ' files removed';
 }
 
 function startStagingCleanup() {

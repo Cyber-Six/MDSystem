@@ -1,0 +1,83 @@
+const router = require('express').Router();
+const pool = require('../../config/db');
+const { jwtProtect } = require('../../config/middleware/jwtProtect');
+const { isMedicalAdmin } = require('../../services/authorization/permit');
+const { catalog, nextRun } = require('../../services/scheduler/catalog');
+
+router.use(jwtProtect('medical'), async (req, res, next) => {
+  try {
+    if (await isMedicalAdmin(req.user.id)) return next();
+    return res.sendStatus(403);
+  } catch (err) { next(err); }
+});
+
+router.get('/', async (req, res, next) => {
+  try {
+    const schedules = await pool.query(`SELECT s.*, r.status,r.detail,r.started
+      FROM service_schedule s LEFT JOIN LATERAL (
+        SELECT * FROM schedule_run WHERE job=s.job ORDER BY id DESC LIMIT 1
+      ) r ON true WHERE NOT deleted ORDER BY s.job`);
+    const runs = await pool.query(`SELECT * FROM schedule_run WHERE ($1::text IS NULL OR job=$1)
+      ORDER BY id DESC LIMIT 100`, [req.query.job || null]);
+    const health = await pool.query('SELECT seen FROM scheduler_health');
+    res.json({ catalog, schedules: schedules.rows, runs: runs.rows, seen: health.rows[0]?.seen });
+  } catch (err) { next(err); }
+});
+
+async function change(req, res, next) {
+  const job = req.params.job || req.body?.job;
+  if (typeof job !== 'string' || !Object.hasOwn(catalog, job)) return res.sendStatus(400);
+  const action = req.params.job ? (req.method === 'POST' ? 'run' : req.method) : 'create';
+  const { pattern, parent = null, enabled } = req.body || {};
+  let due;
+  if (action === 'create' || action === 'PUT') {
+    if (typeof enabled !== 'boolean' || (parent !== null && (typeof parent !== 'string' ||
+        !Object.hasOwn(catalog, parent) || pattern !== null))) return res.sendStatus(400);
+    try { due = nextRun(pattern); }
+    catch { return res.status(400).json({ message: 'Enter a valid five-field cron expression.' }); }
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    await client.query('LOCK TABLE service_schedule IN SHARE ROW EXCLUSIVE MODE');
+    const { rows } = await client.query('SELECT * FROM service_schedule WHERE NOT deleted');
+    const current = rows.find(s => s.job === job);
+    const conflict = async message => {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ message });
+    };
+    if (action === 'create' ? current : !current || current.version !== req.body?.version)
+      return await conflict('Schedule changed. Refresh and try again.');
+    if (action === 'run') {
+      if (!current.enabled || current.requested_by || current.triggered ||
+          (await client.query("SELECT 1 FROM schedule_run WHERE job=$1 AND status='Running'", [job])).rowCount)
+        return await conflict('Schedule paused, queued or running.');
+      await client.query('UPDATE service_schedule SET requested_by=$2 WHERE job=$1', [job, req.user.id]);
+    } else if (action === 'DELETE') {
+      if (rows.some(s => s.parent === job)) return await conflict('Remove dependent triggers first.');
+      await client.query(`UPDATE service_schedule SET deleted=true,enabled=false,requested_by=NULL,
+        triggered=false,parent=NULL,version=version+1 WHERE job=$1`, [job]);
+    } else {
+      if (parent && !rows.some(s => s.job === parent)) return await conflict('Trigger source unavailable.');
+      for (let id = parent; id; id = rows.find(s => s.job === id)?.parent)
+        if (id === job) return await conflict('Triggers cannot form a cycle.');
+      await client.query(`INSERT INTO service_schedule(job,pattern,parent,enabled,next_run)
+        VALUES ($1,$2,$3,$4,$5) ON CONFLICT(job) DO UPDATE SET pattern=$2,parent=$3,enabled=$4,
+        next_run=$5,deleted=false,triggered=false,requested_by=NULL,version=service_schedule.version+1`,
+        [job, pattern, parent, enabled, enabled ? due : null]);
+    }
+    await client.query(`INSERT INTO schedule_change(actor,action,config)
+      SELECT $1,$2,to_jsonb(s) FROM service_schedule s WHERE job=$3`, [req.user.id, action, job]);
+    await client.query('COMMIT');
+    res.json({ success: true });
+  } catch (err) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
+    next(err);
+  } finally { client?.release(); }
+}
+router.post('/', change);
+router.put('/:job', change);
+router.delete('/:job', change);
+router.post('/:job/run', change);
+module.exports = router;

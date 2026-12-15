@@ -68,11 +68,11 @@ function resolveSqlPath(name, configured) {
 
 const hasSetupProfile = args.some((arg, index) => arg === 'setup' && args[index - 1] === '--profile' || arg === '--profile=setup');
 const command = args.find(arg => ['build', 'up', 'start', 'restart', 'run'].includes(arg));
-const composeServices = new Set(['postgres', 'redis', 'schema-init', 'patient', 'staff', 'email-worker']);
+const composeServices = new Set(['postgres', 'redis', 'schema-init', 'patient', 'staff', 'email-worker', 'scheduler']);
 const hasExplicitService = args.some(arg => composeServices.has(arg));
 const initializesSchema = ['up', 'start', 'run'].includes(command)
   && (args.includes('schema-init') || (hasSetupProfile && command === 'up' && !hasExplicitService));
-const appServices = new Set(['patient', 'staff', 'email-worker']);
+const appServices = new Set(['patient', 'staff', 'email-worker', 'scheduler']);
 const hasExplicitAppService = args.some(arg => appServices.has(arg));
 if (['build', 'up', 'start', 'restart'].includes(command) && (hasExplicitAppService || !hasExplicitService)) {
   const error = runtimeEnvError(fileEnv, env);
