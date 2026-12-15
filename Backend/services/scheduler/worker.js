@@ -1,5 +1,6 @@
 const pool = require('../../config/db');
 const { nextRun } = require('./catalog');
+const { evaluate, rules } = require('./automations');
 const jobs = require('./jobs');
 const { setTimeout: wait } = require('node:timers/promises');
 
@@ -13,7 +14,7 @@ async function tick(client) {
     return false;
   }
   const { job, requested_by: actor, parent, pattern } = task;
-  const source = actor ? 'Manual' : parent ? 'After ' + parent : 'Timer';
+  const source = actor ? 'Manual' : task.stock_event ? 'Stock change' : parent ? (task.after_failure ? 'After failure of ' : 'After ') + parent : 'Timer';
   const { rows: [run] } = await client.query(`INSERT INTO schedule_run(job,source,actor,status)
     VALUES ($1,$2,$3,'Running') RETURNING id`, [job, source, actor]);
   await client.query(`UPDATE service_schedule SET requested_by=NULL,triggered=false,
@@ -22,19 +23,32 @@ async function tick(client) {
   await client.query('COMMIT');
 
   let detail, status = 'Succeeded';
-  try { detail = await jobs[job](); }
+  try {
+    if (Object.hasOwn(rules, job)) {
+      const { sent } = await evaluate(job, task.threshold);
+      detail = sent + ' new in-app notices';
+    } else detail = await jobs[job]();
+  }
   catch (err) {
     status = 'Failed';
     const code = /^[A-Z0-9_]{3,30}$/.test(err.code || '') ? err.code : 'JOB_ERROR';
-    detail = code + ' - Check worker logs and service availability.';
+    const reasons = {
+      ENOENT: 'Media path missing. Check the shared volume.',
+      EACCES: 'Permission denied. Check media ownership.',
+      ECONNREFUSED: 'Service connection refused.',
+      '42P01': 'Table missing. Check database migrations.',
+      '42883': 'Database function missing. Check schema additions.',
+      STAGING_PARTIAL: 'Some staged files could not be checked or removed.',
+      DOCUMENT_PARTIAL: 'Some document references could not be reconciled.',
+    };
+    detail = code + ' - ' + (reasons[code] || 'Check service availability and worker logs.');
     console.error('Schedule failed', job, run.id, code);
   }
   await client.query('BEGIN');
   await client.query(`UPDATE schedule_run SET finished=now(),status=$2,detail=$3 WHERE id=$1`,
     [run.id, status, detail || 'Completed']);
-  if (status === 'Succeeded') {
-    await client.query(`UPDATE service_schedule SET triggered=true WHERE parent=$1 AND enabled AND NOT deleted`, [job]);
-  }
+  await client.query(`UPDATE service_schedule SET triggered=true
+    WHERE parent=$1 AND enabled AND NOT deleted AND after_failure=$2`, [job, status === 'Failed']);
   await client.query('COMMIT');
   return true;
 }

@@ -137,6 +137,7 @@ app.use('/info/consent', consentRoutes);
 app.use('/media', mediaRoutes);
 app.use('/announcement', AnnouncementRoutes);
 app.use('/documents', documentPatientRoutes);
+app.use('/automation-inbox', require('./routes/automation-inbox')('patient'));
 app.use('/settings', settingsRoutes);
 app.use('/settings/totp', totpRoutes);
 app.use('/settings/password', settingsPasswordRoutes);

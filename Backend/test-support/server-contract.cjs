@@ -18,7 +18,7 @@ const routeModules = [
   'auth/email/emailpassword-reset', 'auth/jwt/refresh', 'auth/jwt/logout', 'auth/push-token', 'auth/oauth/google',
   'info/compliance/consent', 'media/media', 'info/announcement/announcement',
   'documents/document/document-patient', 'documents/document/document-staff',
-  'settings/settings', 'settings/totp', 'settings/password', 'analytics/analytics', 'staff/profile', 'dashboard/rest-endpoint',
+  'settings/settings', 'settings/totp', 'settings/password', 'analytics/analytics', 'staff/profile', 'staff/schedules', 'dashboard/rest-endpoint',
 ];
 
 function serverContract(filename, { portal, defaultPort, portVariable, requiredRoutes, initializers }) {
@@ -57,6 +57,7 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       for (const module of ['health-chat-events', 'notification-events', 'acknowledgement-events']) {
         jest.doMock(path.join(root, `config/sockets/${module}.js`), () => ({}));
       }
+      jest.doMock(path.join(root, 'routes/automation-inbox.js'), () => role => ({ inbox: role }));
       for (const module of routeModules) jest.doMock(path.join(root, `routes/${module}.js`), () => ({ routeModule: module }));
       graphqlInitializers = {};
       for (const [module, names] of Object.entries(graphQL)) {
@@ -82,6 +83,8 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       expect(redis.initRedis).toHaveBeenCalledTimes(1);
       expect(sockets.initSocket).toHaveBeenCalledWith(server);
       expect(app.set).toHaveBeenCalledWith('trust proxy', configured ? ['192.0.2.1', '198.51.100.0/24'] : false);
+      expect(app.use).toHaveBeenCalledWith('/automation-inbox', { inbox: portal });
+      if (portal === 'staff') expect(app.use).toHaveBeenCalledWith('/schedules', { routeModule: 'staff/schedules' });
       for (const route of requiredRoutes) expect(app.use.mock.calls.map(call => call[0])).toContain(route);
       for (const name of initializers) expect(graphqlInitializers[name]).toHaveBeenCalledWith(app);
       const functions = app.use.mock.calls.map(call => call[0]).filter(value => typeof value === 'function');

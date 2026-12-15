@@ -1,7 +1,7 @@
 import { useNotificationHistory } from '@mdsystem/core/web/notification-history';
 import React, { createContext, useContext, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
 import { createSocketService } from '@mdsystem/core/services/socket-service';
-import { apiBaseUrlProvider, tokenService } from '../../packages-core-adapter';
+import { apiBaseUrlProvider, tokenService, axiosRequest } from '../../packages-core-adapter';
 import SettingsContext, { DEFAULT_SETTINGS as DEFAULT_PATIENT_SETTINGS } from '../../context/settings-context.jsx';
 import { playNotificationSound } from '../../utils/notification-sound';
 
@@ -263,7 +263,8 @@ export function PatientNotificationProvider({ children }) {
 function PatientSessionNotifications({ children, storageKey }) {
   const settingsContext = useContext(SettingsContext);
   const isCurrent = useCallback(() => storageKey === getStorageKey(), [storageKey]);
-  const { notifications, addEntry, markAsRead, markAsUnread, deleteNotification, markAllAsRead, clearAll } = useNotificationHistory(storageKey, isCurrent);
+  const { notifications: localNotices, addEntry, markAsRead, markAsUnread, deleteNotification, markAllAsRead, clearAll, automated } = useNotificationHistory(storageKey, isCurrent, axiosRequest);
+  const notifications = [...localNotices, ...automated].sort((a,b) => Date.parse(b.time) - Date.parse(a.time));
   const socketRef = useRef(null);
   const subscribersRef = useRef({});
   const settingsRef = useRef(settingsContext?.settings ?? DEFAULT_PATIENT_SETTINGS);

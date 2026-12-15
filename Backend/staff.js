@@ -137,6 +137,7 @@ app.use('/analytics', analyticsRoutes);
 app.use('/documents', documentStaffRoutes);
 app.use('/settings/totp', totpRoutes);
 app.use('/settings/password', settingsPasswordRoutes);
+app.use('/automation-inbox', require('./routes/automation-inbox')('staff'));
 app.use('/settings', settingsRoutes);
 
 // ======================================

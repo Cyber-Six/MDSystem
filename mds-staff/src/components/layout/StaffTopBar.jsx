@@ -221,7 +221,7 @@ const StaffTopBar = ({ onMenuClick }) => {
               { key: 'appointment', label: 'Appointments', visible: canSee('appointments'), matches: (n) => n.type === 'appointment' },
               { key: 'inventory', label: 'Inventory', visible: canSeeInventory, matches: (n) => n.type === 'medicine' },
               { key: 'chat', label: 'Chats', visible: canSee('healthChat'), matches: (n) => n.type === 'chat' },
-              { key: 'general', label: 'Others', visible: true, matches: (n) => n.type === 'general' },
+              { key: 'general', label: 'Others', visible: true, matches: (n) => n.type === 'general' || n.type === 'automation' },
             ].filter((tab) => tab.visible).map((tab) => {
               const items = notifications.filter(tab.matches);
               const count = items.filter((n) => n.unread).length + (tab.key === 'inventory' || tab.key === 'all' ? unseenInventoryCount : 0);

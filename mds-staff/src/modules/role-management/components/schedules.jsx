@@ -20,6 +20,7 @@ function Result({ row }) {
 export default function Schedules() {
   const [data, setData] = useState({ schedules: [], catalog: {}, runs: [] });
   const [draft, setDraft] = useState(null);
+  const [preview, setPreview] = useState(null);
   const [filter, setFilter] = useState('');
   const [error, setError] = useState('');
   const [offline, setOffline] = useState(false);
@@ -48,7 +49,7 @@ export default function Schedules() {
     setError('');
     try {
       const path = '/schedules' + (row.version ? '/' + row.job : '') + suffix;
-      const payload = { job: row.job, version: row.version, enabled: row.enabled, pattern: row.pattern, parent: row.parent };
+      const payload = { job: row.job, version: row.version, enabled: row.enabled, pattern: row.pattern, parent: row.parent, threshold: row.threshold, after_failure: row.after_failure, stock_event: row.stock_event };
       if (method === 'delete') await axiosRequest.delete(path, { data: payload });
       else await axiosRequest[method](path, payload);
       setDraft(null);
@@ -56,12 +57,22 @@ export default function Schedules() {
     finally { setBusy(false); setRevision(n => n + 1); }
   }
 
-  const mode = draft?.parent ? 'After success' : draft?.pattern === null ? 'Manual' : 'Timer';
+  const rule = data.rules?.[draft?.job];
+  async function previewRule() {
+    setBusy(true);
+    setError('');
+    try {
+      const { data } = await axiosRequest.post('/schedules/' + draft.job + '/preview', { threshold: draft.threshold });
+      setPreview({ draft, count: data.matches });
+    } catch { setError('Could not preview this rule. Check its threshold and database setup.'); }
+    finally { setBusy(false); }
+  }
+  const mode = draft?.stock_event ? 'Stock change' : draft?.parent ? (draft.after_failure ? 'After failure' : 'After success') : draft?.pattern === null ? 'Manual' : 'Timer';
   const update = values => setDraft({ ...draft, ...values });
   return <section className="space-y-5 text-sm text-secondary-900 dark:text-neutral-100">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="font-bold text-base">Schedules</h2>
-        <p className="mt-1 text-xs opacity-80">Manila time ? {stale ? 'Waiting for worker heartbeat' : 'Worker online'} ? Last heartbeat {date(seen)}</p>
+        <p className="mt-1 text-xs opacity-80">Manila time | {stale ? 'Waiting for worker heartbeat' : 'Worker online'} | Last heartbeat {date(seen)}</p>
       </div>
       <div className="flex gap-2"><button className={button} onClick={() => setRevision(n => n + 1)}>Refresh</button>
         <button className={primary} disabled={busy || !available.length || !!draft}
@@ -69,26 +80,52 @@ export default function Schedules() {
     </header>
     {offline && <p role="alert">Cannot load schedules. Check worker setup and administrator access.</p>}
     {error && <p role="alert" className="text-red-500">{error}</p>}
+    {!available.length && <p className="text-xs opacity-75">All tasks have schedules. Edit an existing schedule to change its trigger.</p>}
     {draft && <form className="space-y-4 rounded-xl border border-neutral-300 dark:border-neutral-600 p-4"
       onSubmit={e => { e.preventDefault(); change(draft, draft.version ? 'put' : 'post'); }}>
       <h3 className="font-bold">{draft.version ? 'Edit schedule' : 'New schedule'}</h3>
       <div className="flex flex-wrap items-end gap-4">
         <label className="grid gap-1 max-w-full">Task<select className={field + ' min-w-0'} disabled={!!draft.version}
-          value={draft.job} onChange={e => update({ job: e.target.value })}>
+          value={draft.job} onChange={e => update({ job: e.target.value, threshold: null, after_failure: false, stock_event: false })}>
           {(draft.version ? [draft.job] : available).map(key => <option key={key} value={key}>{catalog[key]}</option>)}
         </select></label>
         <label className="grid gap-1">Trigger<select className={field} value={mode} onChange={e => update({
           pattern: e.target.value === 'Timer' ? '0 * * * *' : null,
-          parent: e.target.value === 'After success' ? schedules.find(s => s.job !== draft.job)?.job : null,
+          stock_event: e.target.value === 'Stock change',
+          after_failure: e.target.value === 'After failure',
+          parent: e.target.value.startsWith('After') ? schedules.find(s => s.job !== draft.job)?.job : null,
         })}><option>Timer</option><option>Manual</option>
-          <option disabled={!schedules.some(s => s.job !== draft.job)}>After success</option></select></label>
-        {mode === 'Timer' && <label className="grid gap-1">Cron expression<input required className={field}
+          <option disabled={!schedules.some(s => s.job !== draft.job)}>After success</option>
+          {['lowStock', 'expiry'].includes(draft.job) && <option>Stock change</option>}
+          {rule && <option disabled={!schedules.some(s => s.job !== draft.job)}>After failure</option>}
+        </select></label>
+        {mode === 'Timer' && <label className="grid gap-1">Cron expression<input list="cron-presets" required className={field}
           value={draft.pattern} onChange={e => update({ pattern: e.target.value })}/></label>}
-        {mode === 'After success' && <label className="grid gap-1">Wait for<select className={field}
+        {draft.parent && <label className="grid gap-1">Wait for<select className={field}
           value={draft.parent} onChange={e => update({ parent: e.target.value })}>
           {schedules.filter(s => s.job !== draft.job).map(s => <option key={s.job}>{s.job}</option>)}
         </select></label>}
       </div>
+      {rule && <fieldset disabled={busy} className="space-y-3 rounded-lg bg-neutral-50 p-4 dark:bg-neutral-800">
+        <legend className="font-semibold">In-app automation</legend>
+        <label className="flex flex-wrap items-center gap-3">{rule.label}
+          <input className={field + ' w-28'} type="number" required min={1} max={rule.max}
+            value={draft.threshold ?? rule.initial}
+            onChange={e => update({ threshold: e.target.value === '' ? '' : Number(e.target.value) })}/>
+        </label>
+        <p className="text-xs">{draft.job === 'reminders'
+          ? 'Scheduled patients only. One reminder per appointment date.'
+          : 'Active administrators only. One notice per rule per Manila day. Clinic alerts respect assigned branches.'}</p>
+        <button type="button" className={button} onClick={previewRule}>Preview recipients</button>
+        {preview?.draft === draft && <span role="status">{preview.count} new notices if run now. Nothing sent.</span>}
+      </fieldset>}
+      <datalist id="cron-presets">
+        <option value="*/5 * * * *">Every five minutes</option>
+        <option value="*/15 * * * *">Every 15 minutes</option>
+        <option value="0 * * * *">Hourly</option>
+        <option value="0 6 * * *">Daily at 6 AM</option>
+        <option value="0 6 * * 1">Mondays at 6 AM</option>
+      </datalist>
       {mode === 'Timer' && <p className="text-xs">Minute, hour, day of month, month, weekday. Use */15 * * * * for every 15 minutes or 0 6 * * * for 6 AM daily.</p>}
       <div className="flex gap-3 items-center"><label><input type="checkbox" checked={draft.enabled}
         onChange={e => update({ enabled: e.target.checked })}/> Enabled</label>
@@ -98,7 +135,7 @@ export default function Schedules() {
     </form>}
     <div className="divide-y divide-neutral-200 dark:divide-neutral-700 rounded-xl border border-neutral-200 dark:border-neutral-700">
       {schedules.map(s => <article key={s.job} className="grid items-center gap-3 p-4 lg:grid-cols-[2fr_1fr_1.3fr_auto]">
-        <div><strong>{catalog[s.job]}</strong><p className="text-xs mt-1 opacity-75">{s.parent ? 'After ' + s.parent : s.pattern || 'Manual'}</p></div>
+        <div><strong>{catalog[s.job]}</strong><p className="text-xs mt-1 opacity-75">{s.stock_event ? 'Stock change' : s.parent ? (s.after_failure ? 'After failure of ' : 'After ') + s.parent : s.pattern || 'Manual'}</p>{data.rules?.[s.job] && <p className="text-xs">{data.rules[s.job].label} / {s.threshold}</p>}</div>
         <div className="text-xs">{!s.enabled ? 'Paused' : s.requested_by || s.triggered ? 'Queued' : s.next_run ? 'Next run ' + date(s.next_run) : 'Awaiting trigger'}</div>
         <div className="text-xs"><Result row={s}/></div>
         <fieldset disabled={busy || !!draft} className="flex flex-wrap text-xs">

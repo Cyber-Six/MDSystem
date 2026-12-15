@@ -1,6 +1,8 @@
 const cron = require('cron-parser');
 
+const { rules } = require('./automations');
 const catalog = {
+  ...Object.fromEntries(Object.entries(rules).map(([job, rule]) => [job, 'Notify: ' + rule.title])),
   staging: 'Remove staged uploads older than 24 hours',
   documents: 'Reconcile and quarantine unreferenced documents',
   chat: 'Expire inactive health chats',

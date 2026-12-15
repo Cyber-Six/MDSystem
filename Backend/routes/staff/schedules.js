@@ -1,3 +1,4 @@
+const { rules, thresholdFor, evaluate } = require('../../services/scheduler/automations');
 const router = require('express').Router();
 const pool = require('../../config/db');
 const { jwtProtect } = require('../../config/middleware/jwtProtect');
@@ -20,8 +21,18 @@ router.get('/', async (req, res, next) => {
     const runs = await pool.query(`SELECT * FROM schedule_run WHERE ($1::text IS NULL OR job=$1)
       ORDER BY id DESC LIMIT 100`, [req.query.job || null]);
     const health = await pool.query('SELECT seen FROM scheduler_health');
-    res.json({ catalog, schedules: schedules.rows, runs: runs.rows, seen: health.rows[0]?.seen });
+    res.json({ catalog, rules, schedules: schedules.rows, runs: runs.rows, seen: health.rows[0]?.seen });
   } catch (err) { next(err); }
+});
+
+router.post('/:job/preview', async (req, res, next) => {
+  const { job } = req.params;
+  if (!Object.hasOwn(rules, job)) return res.sendStatus(400);
+  let threshold;
+  try { threshold = thresholdFor(job, req.body?.threshold); }
+  catch { return res.sendStatus(400); }
+  try { res.json(await evaluate(job, threshold, true)); }
+  catch (err) { next(err); }
 });
 
 async function change(req, res, next) {
@@ -29,10 +40,17 @@ async function change(req, res, next) {
   if (typeof job !== 'string' || !Object.hasOwn(catalog, job)) return res.sendStatus(400);
   const action = req.params.job ? (req.method === 'POST' ? 'run' : req.method) : 'create';
   const { pattern, parent = null, enabled } = req.body || {};
-  let due;
+  const afterFailure = req.body?.after_failure === true;
+  const stockEvent = req.body?.stock_event === true;
+  let due, threshold;
   if (action === 'create' || action === 'PUT') {
     if (typeof enabled !== 'boolean' || (parent !== null && (typeof parent !== 'string' ||
         !Object.hasOwn(catalog, parent) || pattern !== null))) return res.sendStatus(400);
+    if (stockEvent && (!['lowStock', 'expiry'].includes(job) || pattern !== null || parent !== null))
+      return res.sendStatus(400);
+    if (afterFailure && (!parent || !Object.hasOwn(rules, job))) return res.sendStatus(400);
+    try { threshold = thresholdFor(job, req.body?.threshold); }
+    catch { return res.status(400).json({ message: 'Invalid automation threshold.' }); }
     try { due = nextRun(pattern); }
     catch { return res.status(400).json({ message: 'Enter a valid five-field cron expression.' }); }
   }
@@ -47,7 +65,7 @@ async function change(req, res, next) {
       await client.query('ROLLBACK');
       return res.status(409).json({ message });
     };
-    if (action === 'create' ? current : !current || current.version !== req.body?.version)
+    if (action === 'create' ? current : !current || String(current.version) !== String(req.body?.version))
       return await conflict('Schedule changed. Refresh and try again.');
     if (action === 'run') {
       if (!current.enabled || current.requested_by || current.triggered ||
@@ -62,10 +80,10 @@ async function change(req, res, next) {
       if (parent && !rows.some(s => s.job === parent)) return await conflict('Trigger source unavailable.');
       for (let id = parent; id; id = rows.find(s => s.job === id)?.parent)
         if (id === job) return await conflict('Triggers cannot form a cycle.');
-      await client.query(`INSERT INTO service_schedule(job,pattern,parent,enabled,next_run)
-        VALUES ($1,$2,$3,$4,$5) ON CONFLICT(job) DO UPDATE SET pattern=$2,parent=$3,enabled=$4,
-        next_run=$5,deleted=false,triggered=false,requested_by=NULL,version=service_schedule.version+1`,
-        [job, pattern, parent, enabled, enabled ? due : null]);
+      await client.query(`INSERT INTO service_schedule(job,pattern,parent,enabled,next_run,threshold,after_failure,stock_event)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(job) DO UPDATE SET pattern=$2,parent=$3,enabled=$4,
+        next_run=$5,threshold=$6,after_failure=$7,stock_event=$8,deleted=false,triggered=false,requested_by=NULL,version=service_schedule.version+1`,
+        [job, pattern, parent, enabled, enabled ? due : null, threshold, afterFailure, stockEvent]);
     }
     await client.query(`INSERT INTO schedule_change(actor,action,config)
       SELECT $1,$2,to_jsonb(s) FROM service_schedule s WHERE job=$3`, [req.user.id, action, job]);

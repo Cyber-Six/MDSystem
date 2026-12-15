@@ -24,7 +24,47 @@ function persistNotifications(storageKey, notifications) {
 }
 
 // Each portal remounts the provider when the account or branch key changes.
-export function useNotificationHistory(storageKey, isCurrent) {
+export function useNotificationHistory(storageKey, isCurrent, api) {
+  const [automated, setAutomated] = useState([]);
+  const generation = useRef(0);
+  useEffect(() => {
+    if (!api || !storageKey) return;
+    let disposed = false;
+    async function refresh() {
+      if (document.hidden || !isCurrent()) return;
+      const request = ++generation.current;
+      try {
+        const { data } = await api.get('/automation-inbox');
+        if (disposed || request !== generation.current || !isCurrent() || !Array.isArray(data)) return;
+        setAutomated(data.map(row => ({
+          ...row, type: row.event === 'automation:reminders' ? 'appointment' : 'automation',
+          route: row.event === 'automation:reminders' ? '/appointments' : null,
+        })));
+      } catch {
+        // Retry on focus or on the next poll.
+      }
+    }
+    refresh();
+    const timer = setInterval(refresh, 60000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [api, storageKey, isCurrent]);
+
+  const changeRemote = useCallback((ids, action) => {
+    if (!ids.length || !api || !isCurrent()) return;
+    ++generation.current;
+    api.patch('/automation-inbox', { ids, action }).then(() => {
+      if (!isCurrent()) return;
+      ++generation.current;
+      setAutomated(prev => action === 'delete' ? prev.filter(n => !ids.includes(n.id))
+        : prev.map(n => ids.includes(n.id) ? { ...n, unread: action === 'unread' } : n));
+    }).catch(() => {}); // Leave the original state visible on failure.
+  }, [api, isCurrent]);
+
   const [notifications, setNotifications] = useState(() => loadPersistedNotifications(storageKey) ?? []);
   const notificationsRef = useRef(notifications);
   useEffect(() => {
@@ -71,26 +111,31 @@ export function useNotificationHistory(storageKey, isCurrent) {
   ), [updateHistory]);
 
   const deleteNotification = useCallback(id => {
+    if (automated.some(n => n.id === id)) return changeRemote([id], 'delete');
     updateHistory(prev => prev.filter(item => item.id !== id));
-  }, [updateHistory]);
+  }, [updateHistory, automated, changeRemote]);
 
   const markAsUnread = useCallback(id => {
+    if (automated.some(n => n.id === id)) return changeRemote([id], 'unread');
     updateHistory(prev => prev.map(n => n.id === id ? { ...n, unread: true } : n));
-  }, [updateHistory]);
+  }, [updateHistory, automated, changeRemote]);
 
   const markAsRead = useCallback((id) => {
+    if (automated.some(n => n.id === id)) return changeRemote([id], 'read');
     updateHistory(prev => prev.map(n => n.id === id ? { ...n, unread: false } : n));
-  }, [updateHistory]);
+  }, [updateHistory, automated, changeRemote]);
 
   const markAllAsRead = useCallback(() => {
+    changeRemote(automated.map(n => n.id), 'read');
     updateHistory(prev => prev.map(n => ({ ...n, unread: false })));
-  }, [updateHistory]);
+  }, [updateHistory, automated, changeRemote]);
 
   const clearAll = useCallback(() => {
+    changeRemote(automated.map(n => n.id), 'delete');
     updateHistory(() => []);
-  }, [updateHistory]);
+  }, [updateHistory, automated, changeRemote]);
 
-  return { notifications, addEntry, updateHistory, markAsRead, markAsUnread, markAllAsRead, deleteNotification, clearAll };
+  return { notifications, automated, addEntry, updateHistory, markAsRead, markAsUnread, markAllAsRead, deleteNotification, clearAll };
 }
 
 export function NotificationActions({ notice, markAsRead, markAsUnread, deleteNotification }) {

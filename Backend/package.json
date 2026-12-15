@@ -9,6 +9,7 @@
     "test:documents": "node ../node_modules/jest/bin/jest.js --config jest.config.js --runInBand routes/documents/document/__tests__/document-*.integration.test.js",
     "test:dashboard": "node ../node_modules/jest/bin/jest.js --config jest.config.js --runInBand routes/dashboard/__tests__/dashboard-patient.integration.test.js",
     "start": "node server.js",
+    "scheduler": "node services/scheduler/worker.js",
     "setup:totp-key": "node config/setup-totp-key.js"
   },
   "keywords": [],

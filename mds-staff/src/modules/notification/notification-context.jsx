@@ -1,7 +1,7 @@
 import { useNotificationHistory } from '@mdsystem/core/web/notification-history';
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { createSocketService } from '@mdsystem/core/services/socket-service';
-import { apiBaseUrlProvider, tokenService } from '../../packages-core-adapter';
+import { apiBaseUrlProvider, tokenService, axiosRequest } from '../../packages-core-adapter';
 import { fetchMedicalItems, fetchAllBatchesForItems } from '../medical-inventory/medical-inventory-service';
 import { computeItemStats } from '../medical-inventory/inventory-seed-data';
 import { useStaffProfile } from '../../hooks/use-staff-profile';
@@ -333,12 +333,13 @@ const NOTIFICATION_MODULES = {
 
 function StaffSessionNotifications({ children, accountId, storageKey }) {
   const { profile } = useStaffProfile();
-  const { hasPermission, searchPatientPermissionFlags, isLoading, verifiedAccount, refetch: refetchPermissions, branch: permissionBranch } = usePermissions();
+  const { isAdmin, hasPermission, searchPatientPermissionFlags, isLoading, verifiedAccount, refetch: refetchPermissions, branch: permissionBranch } = usePermissions();
   const permissionsLoading = isLoading || !accountId || verifiedAccount !== accountId;
   const canViewDocuments = Boolean(searchPatientPermissionFlags?.document_allow_view);
   const { showBanner } = useBanner();
   const isCurrent = useCallback(() => accountId === getStaffAccountId(), [accountId]);
-  const { notifications, addEntry, updateHistory, markAsRead, markAsUnread, deleteNotification, markAllAsRead, clearAll } = useNotificationHistory(storageKey, isCurrent);
+  const { notifications: localNotices, addEntry, updateHistory, markAsRead, markAsUnread, deleteNotification, markAllAsRead, clearAll, automated } = useNotificationHistory(storageKey, isCurrent, axiosRequest);
+  const notifications = isAdmin ? [...localNotices, ...automated].sort((a,b) => Date.parse(b.time) - Date.parse(a.time)) : localNotices;
   const [inventoryAlerts, setInventoryAlerts] = useState([]);
   const alertKey = storageKey && storageKey + ':inventory';
   const [alertActions, setAlertActions] = useState(() => alertKey ? loadAlertActions(alertKey) : new Map());
