@@ -121,10 +121,30 @@ services:
       - ${E2E_POST_BUILD_SQL:?set E2E_POST_BUILD_SQL}:/schema/post_build_setup.sql:ro
       - ${E2E_STARTUP_SQL:?set E2E_STARTUP_SQL}:/schema/startup.sql:ro
       - ../schemas/migrations:/schema/migrations:ro
+      - ../schemas/MDSystem_additionals.sql:/schema/MDSystem_additionals.sql:ro
     entrypoint: ["sh", "-ec"]
     command:
       - |
-        test -s /schema/schema.psql && test -s /schema/post_build_setup.sql && test -s /schema/startup.sql
+        # Check every SQL input before executing the first statement.
+        for file in /schema/schema.psql \
+          /schema/post_build_setup.sql \
+          /schema/startup.sql \
+          /schema/migrations/20261129_healthchat_document_reference.psql \
+          /schema/migrations/20261129_healthchat_document_unique_index.psql \
+          /schema/migrations/20261129_healthchat_message_request_id.psql \
+          /schema/migrations/20261129_healthchat_message_request_id_index.psql \
+          /schema/migrations/20261205_emr_history_na.psql \
+          /schema/migrations/20261205_emr_dental_procedure_month.psql \
+          /schema/migrations/20261205_emr_hospitalization_admission_optional.psql \
+          /schema/migrations/20261205_medicine_request_transaction.psql \
+          /schema/migrations/20261207_emr_operation_date_optional.psql \
+          /schema/migrations/20261207_appointment_scheduler_deletion.psql \
+          /schema/MDSystem_additionals.sql; do
+          if [ ! -f "$$file" ] || [ ! -r "$$file" ] || [ ! -s "$$file" ]; then
+            echo "Missing, unreadable or empty SQL file: $$file" >&2
+            exit 1
+          fi
+        done
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/schema.psql
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/post_build_setup.sql
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -v ADMIN_EMAIL="$$ADMIN_EMAIL" -v ADMIN_PASSWORD_HASH="$$ADMIN_PASSWORD_HASH" -f /schema/startup.sql
@@ -138,6 +158,7 @@ services:
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261205_medicine_request_transaction.psql
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261207_emr_operation_date_optional.psql
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261207_appointment_scheduler_deletion.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/MDSystem_additionals.sql
     labels: { com.mdsystem.resource: e2e }
 
   patient:

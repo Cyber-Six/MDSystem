@@ -65,6 +65,7 @@ services:
       - ./schemas/migrations/20261205_emr_dental_procedure_month.psql:/schema/20261205_emr_dental_procedure_month.psql:ro
       - ./schemas/migrations/20261205_medicine_request_transaction.psql:/schema/20261205_medicine_request_transaction.psql:ro
       - ./schemas/migrations:/schema/migrations:ro
+      - ./schemas/MDSystem_additionals.sql:/schema/MDSystem_additionals.sql:ro
       - schema-state:/state
     entrypoint: ["sh", "-ec"]
     command:
@@ -73,7 +74,29 @@ services:
           echo 'Schema already initialized; skipping setup'
           exit 0
         fi
-        if [ ! -s /schema/schema.psql ]; then echo 'Schema path is missing or empty'; exit 1; fi
+        # Check every SQL input before executing the first statement.
+        for file in /schema/schema.psql \
+          /schema/post_build_setup.sql \
+          /schema/document_label_description.psql \
+          /schema/startup.sql \
+          /schema/prescription_template.psql \
+          /schema/healthchat_document_reference.psql \
+          /schema/healthchat_document_unique_index.psql \
+          /schema/migrations/20261129_healthchat_message_request_id.psql \
+          /schema/migrations/20261129_healthchat_message_request_id_index.psql \
+          /schema/manual_consultation_diagnosis.psql \
+          /schema/20261205_emr_history_na.psql \
+          /schema/20261205_emr_dental_procedure_month.psql \
+          /schema/migrations/20261205_emr_hospitalization_admission_optional.psql \
+          /schema/migrations/20261207_emr_operation_date_optional.psql \
+          /schema/20261205_medicine_request_transaction.psql \
+          /schema/migrations/20261207_appointment_scheduler_deletion.psql \
+          /schema/MDSystem_additionals.sql; do
+          if [ ! -f "$$file" ] || [ ! -r "$$file" ] || [ ! -s "$$file" ]; then
+            echo "Missing, unreadable or empty SQL file: $$file" >&2
+            exit 1
+          fi
+        done
         existing_tables=$$(psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Atqc "SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%')")
         if [ "$$existing_tables" = t ]; then echo 'Database already contains tables but the schema marker is missing; refusing to apply schema'; exit 1; fi
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/schema.psql
@@ -96,6 +119,7 @@ services:
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261207_emr_operation_date_optional.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/20261205_medicine_request_transaction.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261207_appointment_scheduler_deletion.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/MDSystem_additionals.sql
         touch /state/initialized
     networks: [backend]
 

@@ -2,7 +2,6 @@
 """Deploy the verified development image to the existing MDSystem Compose project."""
 
 import argparse
-import fcntl
 import hashlib
 import http.client
 import io
@@ -43,7 +42,7 @@ def git(project, *args):
 
 
 def install_inputs(project, revision):
-    tree = git(project, "ls-tree", "-r", "--full-tree", revision, "--", "compose.yaml", "schemas/migrations")
+    tree = git(project, "ls-tree", "-r", "--full-tree", revision, "--", "compose.yaml", "schemas/migrations", "schemas/MDSystem_additionals.sql")
     return checksum(tree)
 
 
@@ -411,6 +410,7 @@ def main():
     deploy = project / ".deploy"
     state_path = deploy / "state.json"
     host = Host(project)
+    import fcntl  # Only the Linux deployment host takes the lock.
     os.umask(0o077)
     with (deploy / "pull.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

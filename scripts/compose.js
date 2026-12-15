@@ -2,6 +2,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const { validateSchemaInputs } = require('./schema-preflight');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -82,6 +83,15 @@ if (initializesSchema) {
   resolveSqlPath('SCHEMA_SQL_PATH', value('SCHEMA_SQL_PATH').trim());
   resolveSqlPath('POST_BUILD_SETUP_SQL_PATH', value('POST_BUILD_SETUP_SQL_PATH').trim() || './schemas/post_build_setup.sql');
   resolveSqlPath('STARTUP_SQL_PATH', value('STARTUP_SQL_PATH').trim() || './schemas/startup.sql');
+  const config = spawnSync('docker', ['compose', '--profile', 'setup', 'config', '--format', 'json'], {
+    cwd: projectDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  if (config.status !== 0) fail('Cannot resolve schema-init mounts.');
+  try {
+    validateSchemaInputs(JSON.parse(config.stdout));
+  } catch (error) {
+    fail(error.message);
+  }
 }
 
 if (nodeEnv === 'test') {

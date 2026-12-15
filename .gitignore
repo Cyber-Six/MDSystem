@@ -8,6 +8,7 @@ Database/setup.psql
 /.deploy/
 *.service
 *.sql
+!/schemas/MDSystem_additionals.sql
 
 # ============================================
 # BACKUP GITIGNORE PATTERNS

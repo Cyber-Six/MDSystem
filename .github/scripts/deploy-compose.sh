@@ -35,6 +35,10 @@ if [[ ! "$SOURCE_REVISION" =~ ^[A-Fa-f0-9]{40,64}$ ]]; then
   exit 1
 fi
 
+for sql in schemas/MDSystem_additionals.sql schemas/migrations/20261207_appointment_scheduler_deletion.psql; do
+  [[ -f "$sql" && -r "$sql" && -s "$sql" ]] || { echo "Missing or empty SQL input: $sql" >&2; exit 1; }
+done
+
 install -d -m 700 "$HOME/.ssh"
 printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/mdsystem_deploy_key"
 printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
@@ -42,7 +46,7 @@ chmod 600 "$HOME/.ssh/mdsystem_deploy_key" "$HOME/.ssh/known_hosts"
 
 migration_command='psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'
 remote_migrate="cd '$DEPLOY_PATH' && docker compose exec -T postgres sh -ec '$migration_command'"
-{ node scripts/apply-health-chat-migrations.js --sql && cat schemas/migrations/20261207_appointment_scheduler_deletion.psql; } | ssh \
+{ node scripts/apply-health-chat-migrations.js --sql && cat schemas/migrations/20261207_appointment_scheduler_deletion.psql schemas/MDSystem_additionals.sql; } | ssh \
   -i "$HOME/.ssh/mdsystem_deploy_key" \
   -o IdentitiesOnly=yes \
   -o StrictHostKeyChecking=yes \

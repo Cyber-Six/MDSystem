@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const { requireSqlFile, validateSchemaInputs } = require('./schema-preflight');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 
@@ -165,19 +166,29 @@ function main(env = process.env) {
     }
   }
 
+  const schemaDir = path.join(__dirname, '../schemas');
+  const additions = path.join(schemaDir, 'MDSystem_additionals.sql');
+  if (!restarting) {
+    requireSqlFile(additions);
+    for (const file of [
+      '20261015_employee_category_other.psql',
+      '20261129_document_label_description.psql',
+      '20261130_prescription_template.psql',
+      '20261129_healthchat_document_reference.psql',
+      '20261129_healthchat_document_unique_index.psql',
+      '20261129_healthchat_message_request_id.psql',
+      '20261129_healthchat_message_request_id_index.psql',
+      ...qaSqlMigrations,
+    ]) requireSqlFile(path.join(schemaDir, 'migrations', file));
+  }
+
   const revision = resetting || restarting ? readDocker(['image', 'inspect', '--format', revisionLabel, image]) : env.QA_REVISION;
   if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Deploy a source-labelled QA image before restarting or resetting.');
   const source = resetting || restarting ? 'installed image' : env.QA_BRANCH;
   fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `Target: \`${env.QA_TARGET}\` · Source: \`${source}\` · Revision: \`${revision}\`\n\n`);
   const candidate = `mdsystem:qa-${env.QA_TARGET}-${revision}`;
   if (resetting) {
-    for (const mount of config.services['schema-init'].volumes) {
-      if (mount.type === 'bind') fs.accessSync(mount.source, fs.constants.R_OK);
-    }
-    const schema = config.services['schema-init'].volumes.find(mount => mount.target === '/schema/schema.psql');
-    if (schema?.type !== 'bind' || !fs.statSync(schema.source).isFile() || fs.statSync(schema.source).size === 0) {
-      throw new Error('A nonempty QA schema file is required before resetting.');
-    }
+    validateSchemaInputs(config);
     const volumes = verifiedResetVolumes(project, readDocker);
     compose('--profile', 'setup', 'down', '--remove-orphans');
     for (const volume of volumes) docker('volume', 'rm', volume);
@@ -204,12 +215,12 @@ function main(env = process.env) {
       script('apply-document-label-migration.js');
       script('apply-prescription-template.js');
       script('apply-health-chat-migrations.js');
-      for (const file of qaSqlMigrations) {
+      for (const file of [...qaSqlMigrations.map(name => path.join(schemaDir, 'migrations', name)), additions]) {
         run('docker', [
           'compose', 'exec', '-T', 'postgres', 'sh', '-ec',
           'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1',
         ], {
-          input: fs.readFileSync(path.join(__dirname, '../schemas/migrations', file)),
+          input: fs.readFileSync(file),
           stdio: ['pipe', 'inherit', 'inherit'],
         });
       }

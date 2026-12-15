@@ -192,3 +192,40 @@ test('health checks follow QA ports and Compose rejects volumes shared with prod
   config.services.postgres.volumes[0].type = 'bind';
   assert.throws(() => healthUrls(config, project), /Unexpected postgres storage/);
 });
+
+test('each initializer checks every SQL input before writing, including notification history', () => {
+  const { sqlInputs } = require('./schema-preflight');
+  for (const file of ['../compose.yaml', '../e2e/compose.yaml']) {
+    const setup = load(readFileSync(path.join(__dirname, file), 'utf8')).services['schema-init'];
+    const command = setup.command[0];
+    const checks = command.slice(0, command.indexOf('psql -h')).match(/\/schema\/[\w./-]+\.p?sql/g);
+    const inputs = sqlInputs(command);
+    assert.deepEqual(checks, inputs);
+    assert.equal(inputs.at(-1), '/schema/MDSystem_additionals.sql');
+    assert.ok(setup.volumes.some(m => m.endsWith(':/schema/MDSystem_additionals.sql:ro')));
+  }
+});
+
+test('reset validates direct mounts and nested migration files before taking down QA', () => {
+  const { sqlInputs, validateSchemaInputs } = require('./schema-preflight');
+  const command = load(readFileSync(path.join(__dirname, '../compose.yaml'), 'utf8')).services['schema-init'].command;
+  const source = path.resolve(__dirname, '../schemas/MDSystem_additionals.sql');
+  const volumes = sqlInputs(command[0]).filter(name => !name.includes('/migrations/'))
+    .map(target => ({ type: 'bind', source, target }));
+  const dir = { type: 'bind', target: '/schema/migrations', source: path.resolve(__dirname, '../schemas/migrations') };
+  volumes.push(dir);
+  const validate = () => validateSchemaInputs({ services: { 'schema-init': { command, volumes } } });
+  validate();
+  dir.source = __dirname;
+  assert.throws(validate, /required SQL file/);
+  dir.source = path.resolve(__dirname, '../schemas/migrations');
+  const extra = volumes.find(m => m.target.endsWith('additionals.sql'));
+  extra.source = __dirname;
+  assert.throws(validate, /required SQL file/);
+  extra.source = source;
+  command[0] = command[0].replace('-f /schema/MDSystem_additionals.sql', '');
+  assert.throws(validate, /Update the installed/);
+  const script = readFileSync(path.join(__dirname, 'deploy-pi-qa.js'), 'utf8');
+  assert.ok(script.indexOf('validateSchemaInputs(config)') > 0);
+  assert.ok(script.indexOf('validateSchemaInputs(config)') < script.indexOf("compose('--profile', 'setup', 'down'"));
+});
