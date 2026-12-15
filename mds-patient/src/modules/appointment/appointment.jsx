@@ -26,6 +26,7 @@ import DateSessionPicker from './components/DateSessionPicker';
 import RequirementsUpload from './components/RequirementsUpload';
 import ReviewSubmit from './components/ReviewSubmit';
 import InfoCard from './components/InfoCard';
+import AppointmentHistory from './components/AppointmentHistory';
 
 // ── Main Component ────────────────────────────────────────────────────────────
 
@@ -463,6 +464,7 @@ const PatientAppointment = () => {
       </header>
 
       <InfoCard />
+      <AppointmentHistory />
 
       {/* Messages */}
       {error && (

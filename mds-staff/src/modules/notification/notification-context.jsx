@@ -1,3 +1,4 @@
+import { useNotificationHistory } from '@mdsystem/core/web/notification-history';
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { createSocketService } from '@mdsystem/core/services/socket-service';
 import { apiBaseUrlProvider, tokenService } from '../../packages-core-adapter';
@@ -223,7 +224,6 @@ function computeInventoryAlerts(enrichedItems, batches) {
 }
 
 const STORAGE_KEY = 'staff_notifications';
-const SEEN_INVENTORY_KEY = 'staff_seen_inventory_alerts';
 const INVENTORY_ALERTS_BOOTSTRAP_TTL_MS = 5_000;
 
 let inventoryAlertsSnapshotCache = null;
@@ -275,23 +275,15 @@ async function fetchInventoryAlertsSnapshot(allowedLocations, options = {}) {
   return inventoryAlertsSnapshotInFlight;
 }
 
-function loadSeenInventoryIds() {
+// Inventory alerts are computed from current stock. Store only the user's
+// action for each active alert, never a copy of the inventory snapshot.
+function loadAlertActions(key) {
   try {
-    const raw = sessionStorage.getItem(SEEN_INVENTORY_KEY);
-    return raw ? new Set(JSON.parse(raw)) : new Set();
+    return new Map(JSON.parse(localStorage.getItem(key) || '[]'));
   } catch {
-    return new Set();
+    return new Map();
   }
 }
-
-function persistSeenInventoryIds(ids) {
-  try {
-    sessionStorage.setItem(SEEN_INVENTORY_KEY, JSON.stringify([...ids]));
-  } catch {
-    // ignore
-  }
-}
-const MAX_NOTIFICATIONS = 50;
 
 // Maps notification.type → soundByModule key
 const TYPE_TO_SOUND_MODULE = {
@@ -302,24 +294,6 @@ const TYPE_TO_SOUND_MODULE = {
   document: 'general',
   general: 'general',
 };
-
-function loadPersistedNotifications(storageKey) {
-  try {
-    const raw = storageKey && sessionStorage.getItem(storageKey);
-    const entries = raw ? JSON.parse(raw) : [];
-    return Array.isArray(entries) ? entries : [];
-  } catch {
-    return [];
-  }
-}
-
-function persistNotifications(storageKey, notifications) {
-  try {
-    if (storageKey) sessionStorage.setItem(storageKey, JSON.stringify(notifications.slice(0, MAX_NOTIFICATIONS)));
-  } catch {
-    // sessionStorage full — silently skip
-  }
-}
 
 const NotificationContext = createContext(null);
 
@@ -363,9 +337,34 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
   const permissionsLoading = isLoading || !accountId || verifiedAccount !== accountId;
   const canViewDocuments = Boolean(searchPatientPermissionFlags?.document_allow_view);
   const { showBanner } = useBanner();
-  const [notifications, setNotifications] = useState(() => loadPersistedNotifications(storageKey));
+  const isCurrent = useCallback(() => accountId === getStaffAccountId(), [accountId]);
+  const { notifications, addEntry, updateHistory, markAsRead, markAsUnread, deleteNotification, markAllAsRead, clearAll } = useNotificationHistory(storageKey, isCurrent);
   const [inventoryAlerts, setInventoryAlerts] = useState([]);
-  const [seenInventoryIds, setSeenInventoryIds] = useState(() => loadSeenInventoryIds());
+  const alertKey = storageKey && storageKey + ':inventory';
+  const [alertActions, setAlertActions] = useState(() => alertKey ? loadAlertActions(alertKey) : new Map());
+  useEffect(() => {
+    if (!alertKey) return;
+    const sync = event => {
+      if (event.key === alertKey || event.key === null) setAlertActions(loadAlertActions(alertKey));
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [alertKey]);
+
+  const updateAlerts = useCallback(change => {
+    if (!alertKey || !isCurrent()) return;
+    const actions = loadAlertActions(alertKey);
+    change(actions);
+    setAlertActions(actions);
+    try {
+      localStorage.setItem(alertKey, JSON.stringify([...actions]));
+    } catch {
+      // The menu still works if persistent storage is unavailable.
+    }
+  }, [alertKey, isCurrent]);
+  const setInventoryAction = useCallback((id, action) => {
+    updateAlerts(actions => actions.set(id, action));
+  }, [updateAlerts]);
   const socketRef = useRef(null);
   const subscribersRef = useRef({});
 
@@ -414,12 +413,7 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
       unread: true,
     };
 
-    setNotifications((prev) => {
-      if (prev.some(item => item.id === entry.id)) return prev;
-      const next = [entry, ...prev].slice(0, MAX_NOTIFICATIONS);
-      persistNotifications(storageKey, next);
-      return next;
-    });
+    if (!addEntry(entry).changed) return;
 
     // Play notification sound honoring per-module settings
     const soundModuleKey = TYPE_TO_SOUND_MODULE[notif.type] ?? 'general';
@@ -428,44 +422,15 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
       const moduleSound = s.soundFileByModule?.[soundModuleKey] ?? s.notificationSound;
       playNotificationSound(s.soundVolume, moduleSound, null);
     }
-  }, [storageKey]);
+  }, [addEntry]);
 
-  const markAsRead = useCallback((id) => {
-    setNotifications((prev) => {
-      const next = prev.map((n) => (n.id === id ? { ...n, unread: false } : n));
-      persistNotifications(storageKey, next);
-      return next;
-    });
-  }, [storageKey]);
-
-  const markAllAsRead = useCallback(() => {
-    setNotifications((prev) => {
-      const next = prev.map((n) => ({ ...n, unread: false }));
-      persistNotifications(storageKey, next);
-      return next;
-    });
-  }, [storageKey]);
-
-  const clearAll = useCallback(() => {
-    setNotifications([]);
-    persistNotifications(storageKey, []);
-  }, [storageKey]);
-
-  const clearNotificationsByType = useCallback((type) => {
-    setNotifications((prev) => {
-      const next = prev.filter((n) => n.type !== type);
-      persistNotifications(storageKey, next);
-      return next;
-    });
-  }, [storageKey]);
+  const clearNotificationsByType = useCallback(type => {
+    updateHistory(prev => prev.filter(n => n.type !== type));
+  }, [updateHistory]);
 
   const removeNotificationByRefId = useCallback((type, refId) => {
-    setNotifications((prev) => {
-      const next = prev.filter((n) => !(n.type === type && String(n.refId) === String(refId)));
-      persistNotifications(storageKey, next);
-      return next;
-    });
-  }, [storageKey]);
+    updateHistory(prev => prev.filter(n => !(n.type === type && String(n.refId) === String(refId))));
+  }, [updateHistory]);
 
   // Connect socket and subscribe to all staff notification events
   useEffect(() => {
@@ -647,12 +612,12 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
   }, []);
 
   const markInventoryAlertsAsSeen = useCallback(() => {
-    setSeenInventoryIds((prev) => {
-      const next = new Set([...prev, ...inventoryAlerts.map((a) => a.id)]);
-      persistSeenInventoryIds(next);
-      return next;
+    updateAlerts(actions => {
+      for (const alert of inventoryAlerts) {
+        if (actions.get(alert.id) !== 'deleted') actions.set(alert.id, 'read');
+      }
     });
-  }, [inventoryAlerts]);
+  }, [inventoryAlerts, updateAlerts]);
 
   const subscribe = useCallback((event, callback) => {
     const subs = subscribersRef.current;
@@ -691,12 +656,10 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
         const alerts = snapshot.alerts;
         console.log('[INVENTORY_ALERTS] Computed alerts:', alerts);
         setInventoryAlerts(alerts);
-        // Prune seen IDs that no longer exist so the set doesn't grow unbounded
-        const currentIds = new Set(alerts.map((a) => a.id));
-        setSeenInventoryIds((prev) => {
-          const pruned = new Set([...prev].filter((id) => currentIds.has(id)));
-          persistSeenInventoryIds(pruned);
-          return pruned;
+        // A resolved condition can generate a fresh alert if it recurs.
+        const currentIds = new Set(alerts.map(a => a.id));
+        updateAlerts(actions => {
+          for (const id of actions.keys()) if (!currentIds.has(id)) actions.delete(id);
         });
       } catch {
         console.warn('[Inventory notifications] Failed to fetch');
@@ -717,20 +680,19 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
   }, []);
 
   // When permissions finish loading, prune any persisted notifications from
-  // sessionStorage that the staff is no longer permitted to see.
+  // storage that the staff is no longer permitted to see.
   useEffect(() => {
     if (permissionsLoading) return;
-    setNotifications((prev) => {
+    updateHistory((prev) => {
       const next = prev.filter((n) => {
         if (n.type === 'document') return canViewDocuments;
         const requiredModule = NOTIFICATION_MODULES[n.type];
         if (!requiredModule) return true;
         return hasPermission(requiredModule);
       });
-      if (next.length !== prev.length) persistNotifications(storageKey, next);
-      return next;
+      return next.length === prev.length ? prev : next;
     });
-  }, [permissionsLoading, hasPermission, canViewDocuments, storageKey]);
+  }, [permissionsLoading, hasPermission, canViewDocuments, updateHistory]);
 
   // Play sound when new unseen inventory alerts arrive. Skip the very first
   // fetch so opening the app doesn't immediately chime.
@@ -752,7 +714,10 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
     }
   }, [inventoryAlerts]);
 
-  const unseenInventoryCount = inventoryAlerts.filter((a) => !seenInventoryIds.has(a.id)).length;
+  const menuAlerts = permissionsLoading || !hasPermission('inventory') ? [] : inventoryAlerts
+    .filter(alert => alertActions.get(alert.id) !== 'deleted')
+    .map(alert => ({ ...alert, unread: alertActions.get(alert.id) !== 'read' }));
+  const unseenInventoryCount = menuAlerts.filter(alert => alert.unread).length;
   const visibleNotifications = permissionsLoading ? [] : notifications.filter((n) => {
     if (n.type === 'document') return canViewDocuments;
     const moduleId = NOTIFICATION_MODULES[n.type];
@@ -767,7 +732,7 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
   }, []);
 
   return (
-    <NotificationContext.Provider value={{ notifications: visibleNotifications, unreadCount, markAsRead, markAllAsRead, clearAll, clearNotificationsByType, removeNotificationByRefId, subscribe, emit, inventoryAlerts, unseenInventoryCount, markInventoryAlertsAsSeen, refreshInventoryAlerts }}>
+    <NotificationContext.Provider value={{ notifications: visibleNotifications, unreadCount, markAsRead, markAsUnread, deleteNotification, markAllAsRead, clearAll, clearNotificationsByType, removeNotificationByRefId, subscribe, emit, inventoryAlerts: menuAlerts, setInventoryAction, unseenInventoryCount, markInventoryAlertsAsSeen, refreshInventoryAlerts }}>
       {children}
     </NotificationContext.Provider>
   );

@@ -14,6 +14,22 @@ dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
 // Unless if the user is unverified where the first ticket never expires
 
 const Query = {
+  myAppointmentHistory: async (_, { offset }, { user }) => {
+    // Fetch one extra row to indicate whether another page is available.
+    const result = await db.query(`
+      SELECT ps.id, ps.status, ps.session, ss.label AS "schedulerLabel", ss.location,
+             to_char(sde."scheduledDate", 'YYYY-MM-DD') AS "scheduledDate"
+      FROM "patientSlot" ps
+      LEFT JOIN "ScheduleDateEntity" sde ON sde.id = ps."slotEntityId"
+      LEFT JOIN "slotScheduler" ss ON ss.id = sde."slotId"
+      WHERE ps."patientId" = $1
+        AND ps.status IN ('Completed', 'Rejected', 'Expired', 'NoShow', 'CancelledByPatient', 'CancelledByMedical')
+      ORDER BY sde."scheduledDate" DESC NULLS LAST, ps.id DESC
+      LIMIT 11 OFFSET $2
+    `, [user.id, Math.max(0, offset ?? 0)]);
+    return result.rows;
+  },
+
   listOpenAppointments: async (_, { offset, limit }, { user, res }) => {
     return await Wrapper.Query._listOpenAppointments(_, { offset, limit }, { user, res });
   },

@@ -81,6 +81,7 @@ Handles appointment scheduling between patients and medical staff. Exposes **two
 | `listCustomDates` | `schedulerId!, offset?, limit?` | Lists custom date overrides for a scheduler |
 | `listAppointmentSchedule` | `schedulerId!, date!` | Gets the `ScheduleDateEntity` for a specific date. Creates the row if it doesn't exist. Enforces 7-day future timeframe |
 | `listAppointmentRequirements` | `schedulerId!, offset?, limit?` | Lists active requirements for a scheduler |
+| `myAppointmentHistory` | Optional offset, authenticated patient only | Up to 11 closed records for a ten-row page with lookahead. Returns date, session, clinic, service, ID and status without notes. |
 | `getAppointmentStatus` | (none, uses JWT `user.id`) | Returns the patient's most recent appointment record |
 
 ## Patient Mutations

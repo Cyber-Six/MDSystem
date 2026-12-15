@@ -2,7 +2,9 @@
 
 MDSystem delivers real-time events through Socket.IO and can queue offline notifications in Redis. Email fallback and push delivery are used where configured and supported by the event. Notification preferences are stored in `UsersPreferences.notification` and cached in Redis.
 
-The patient web notification menu retains up to 50 delivered notifications per account in local browser storage, including their read status. Signing out hides the history. Signing back into the same account on the same browser and site restores it, including after closing the tab. Open tabs share changes to the history. The staff menu retains history in the current tab, scoped to the assigned branch and filtered using current permissions. The Redis delivery queue is separate from this history.
+The patient and staff web menus keep up to 50 delivered notices in local storage per account on the same browser and site. Staff history is also scoped to the assigned branch and filtered by current permissions. Signing out hides history. Signing back in restores it. Open tabs share changes. The Redis delivery queue is separate.
+
+Opening a notice marks it read. Mark as read, Mark as unread and Delete work without navigating. Deleting a notice removes it from browser history only. Inventory alerts come from current stock, so the staff bell stores only the action for each alert ID. Once a refresh sees the condition resolve, a recurrence can appear as a new alert.
 
 ## Delivery and preferences
 

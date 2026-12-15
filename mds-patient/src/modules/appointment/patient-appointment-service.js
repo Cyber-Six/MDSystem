@@ -58,6 +58,17 @@ export const getAppointmentStatus = async () => {
   return data.getAppointmentStatus;
 };
 
+export async function getAppointmentHistory(offset) {
+  const data = await sendGraphQL(`
+    query MyAppointmentHistory($offset: Int!) {
+      myAppointmentHistory(offset: $offset) {
+        id scheduledDate schedulerLabel location session status
+      }
+    }
+  `, { offset });
+  return data.myAppointmentHistory;
+}
+
 /**
  * List open appointment schedulers the patient can book (respects whitelist).
  * @param {number} [offset=0]

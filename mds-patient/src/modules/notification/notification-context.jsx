@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useRef, useState, useCallback, useSyncExternalStore } from 'react';
+import { useNotificationHistory } from '@mdsystem/core/web/notification-history';
+import React, { createContext, useContext, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
 import { createSocketService } from '@mdsystem/core/services/socket-service';
 import { apiBaseUrlProvider, tokenService } from '../../packages-core-adapter';
 import SettingsContext, { DEFAULT_SETTINGS as DEFAULT_PATIENT_SETTINGS } from '../../context/settings-context.jsx';
@@ -235,28 +236,6 @@ function getStorageKey() {
   const patientId = tokenService.TokenStorage.getRefreshToken()?.split(':')[0];
   return patientId ? `patient_notifications:${patientId}` : null;
 }
-const MAX_NOTIFICATIONS = 50;
-
-function loadPersistedNotifications(storageKey) {
-  try {
-    const raw = storageKey && (localStorage.getItem(storageKey) || sessionStorage.getItem(storageKey));
-    const records = raw ? JSON.parse(raw) : [];
-    return Array.isArray(records) ? records.slice(0, MAX_NOTIFICATIONS) : [];
-  } catch {
-    return null;
-  }
-}
-
-function persistNotifications(storageKey, notifications) {
-  try {
-    if (!storageKey) return false;
-    localStorage.setItem(storageKey, JSON.stringify(notifications.slice(0, MAX_NOTIFICATIONS)));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** @type {React.Context} */
 const NotificationContext = createContext(null);
 
@@ -283,8 +262,8 @@ export function PatientNotificationProvider({ children }) {
 
 function PatientSessionNotifications({ children, storageKey }) {
   const settingsContext = useContext(SettingsContext);
-  const [notifications, setNotifications] = useState(() => loadPersistedNotifications(storageKey) ?? []);
-  const notificationsRef = useRef(notifications);
+  const isCurrent = useCallback(() => storageKey === getStorageKey(), [storageKey]);
+  const { notifications, addEntry, markAsRead, markAsUnread, deleteNotification, markAllAsRead, clearAll } = useNotificationHistory(storageKey, isCurrent);
   const socketRef = useRef(null);
   const subscribersRef = useRef({});
   const settingsRef = useRef(settingsContext?.settings ?? DEFAULT_PATIENT_SETTINGS);
@@ -292,33 +271,6 @@ function PatientSessionNotifications({ children, storageKey }) {
   useEffect(() => {
     settingsRef.current = settingsContext?.settings ?? DEFAULT_PATIENT_SETTINGS;
   }, [settingsContext]);
-
-  const showNotifications = useCallback((next) => {
-    notificationsRef.current = next;
-    setNotifications(next);
-  }, []);
-
-  useEffect(() => {
-    if (!storageKey) return;
-    const syncHistory = (event) => {
-      if (event.storageArea !== localStorage || (event.key !== storageKey && event.key !== null)) return;
-      if (storageKey !== getStorageKey()) return;
-      const saved = loadPersistedNotifications(storageKey);
-      if (saved) showNotifications(saved);
-    };
-    window.addEventListener('storage', syncHistory);
-    return () => window.removeEventListener('storage', syncHistory);
-  }, [showNotifications, storageKey]);
-
-  const updateHistory = useCallback((update) => {
-    if (!storageKey || storageKey !== getStorageKey()) return { saved: false, changed: false };
-    const stored = loadPersistedNotifications(storageKey);
-    const previous = stored ?? notificationsRef.current;
-    const next = update(previous);
-    const saved = persistNotifications(storageKey, next);
-    showNotifications(next);
-    return { saved, changed: next !== previous };
-  }, [showNotifications, storageKey]);
 
   const isWebNotificationEnabled = useCallback((event, data) => {
     const activeSettings = settingsRef.current ?? DEFAULT_PATIENT_SETTINGS;
@@ -340,10 +292,7 @@ function PatientSessionNotifications({ children, storageKey }) {
       unread: true,
     };
 
-    const { saved, changed } = updateHistory((prev) => {
-      if (prev.some(item => item.id === entry.id)) return prev;
-      return [entry, ...prev].slice(0, MAX_NOTIFICATIONS);
-    });
+    const { saved, changed } = addEntry(entry);
 
     // Play notification sound honoring global patient sound settings.
     const s = settingsRef.current ?? DEFAULT_PATIENT_SETTINGS;
@@ -351,19 +300,7 @@ function PatientSessionNotifications({ children, storageKey }) {
       playNotificationSound(s.soundVolume, s.notificationSound || 'synthesis');
     }
     return saved;
-  }, [isWebNotificationEnabled, updateHistory]);
-
-  const markAsRead = useCallback((id) => {
-    updateHistory(prev => prev.map(n => n.id === id ? { ...n, unread: false } : n));
-  }, [updateHistory]);
-
-  const markAllAsRead = useCallback(() => {
-    updateHistory(prev => prev.map(n => ({ ...n, unread: false })));
-  }, [updateHistory]);
-
-  const clearAll = useCallback(() => {
-    updateHistory(() => []);
-  }, [updateHistory]);
+  }, [isWebNotificationEnabled, addEntry]);
 
   // Connect socket for patient notifications and silent status updates.
   useEffect(() => {
@@ -444,7 +381,7 @@ function PatientSessionNotifications({ children, storageKey }) {
   const unreadCount = notifications.filter((n) => n.unread).length;
 
   return (
-    <NotificationContext.Provider value={{ notifications, unreadCount, markAsRead, markAllAsRead, clearAll, subscribe }}>
+    <NotificationContext.Provider value={{ notifications, unreadCount, markAsRead, markAsUnread, deleteNotification, markAllAsRead, clearAll, subscribe }}>
       {children}
     </NotificationContext.Provider>
   );
