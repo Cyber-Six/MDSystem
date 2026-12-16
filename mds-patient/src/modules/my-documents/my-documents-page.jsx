@@ -95,7 +95,7 @@ function StatusDropdown({ options, value, onChange }) {
         aria-expanded={open}
         aria-label={`Request status: ${current.label}`}
         onClick={() => setOpen((v) => !v)}
-        className={`flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-xl border border-solid bg-neutral-50 px-3.5 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700 dark:bg-neutral-900 dark:focus-visible:outline-primary-400 sm:h-10 sm:min-h-0 sm:bg-white sm:dark:bg-neutral-800 ${
+        className={`flex min-h-[44px] w-full cursor-pointer items-center gap-2 rounded-xl border border-solid bg-neutral-50 px-3.5 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700 dark:bg-neutral-900 dark:focus-visible:outline-primary-400 sm:h-10 sm:min-h-0 sm:bg-white sm:dark:bg-neutral-800 ${
           open
             ? 'border-primary-500 ring-2 ring-primary-500/20'
             : 'border-neutral-200 dark:border-neutral-600 sm:border-neutral-300 sm:hover:border-primary-500 sm:dark:border-neutral-600'
@@ -119,7 +119,7 @@ function StatusDropdown({ options, value, onChange }) {
                 <button
                   type="button"
                   onClick={() => { onChange(id); setOpen(false); }}
-                  className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border-0 px-3 py-2 text-left text-sm transition-colors sm:min-h-0 ${
+                  className={`flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 rounded-lg border-0 px-3 py-2 text-left text-sm transition-colors sm:min-h-0 ${
                     selected
                       ? 'bg-primary-50 font-semibold text-neutral-800 dark:bg-primary-500/15 dark:text-neutral-100 sm:bg-neutral-100 sm:dark:bg-neutral-700'
                       : 'bg-transparent text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-600'
