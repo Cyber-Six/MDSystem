@@ -1,0 +1,128 @@
+:root {
+  --dropdown-surface: var(--color-bg-primary);
+  --dropdown-border: var(--color-gray-300);
+  --dropdown-text: var(--color-gray-900);
+  --dropdown-muted: var(--color-gray-600);
+  --dropdown-active: var(--color-gray-100);
+  --dropdown-selected: var(--color-primary-100);
+  --dropdown-accent: var(--color-primary-900);
+  --dropdown-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%2357534e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.dark {
+  --dropdown-surface: var(--color-gray-800);
+  --dropdown-border: var(--color-gray-600);
+  --dropdown-text: var(--color-gray-50);
+  --dropdown-muted: var(--color-gray-300);
+  --dropdown-active: var(--color-gray-700);
+  --dropdown-selected: color-mix(in srgb, var(--color-primary-500) 15%, var(--dropdown-surface));
+  --dropdown-accent: var(--color-primary-300);
+  --dropdown-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23d5d1cb' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+html.dark select {
+  color-scheme: dark;
+}
+
+@media (forced-colors: none) {
+  select:not([multiple], [data-native-select]):is(:not([size]), [size="0"], [size="1"]) {
+    appearance: none;
+    padding-inline-end: 2.25rem;
+    background-image: var(--dropdown-chevron);
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+    background-size: 1rem;
+  }
+
+  select:where(:not([multiple], [data-native-select]):is(:not([size]), [size="0"], [size="1"])):dir(rtl) {
+    background-position: left 0.75rem center;
+  }
+
+  select:where(:not([multiple], [data-native-select], :disabled):is(:not([size]), [size="0"], [size="1"])) {
+    cursor: pointer;
+  }
+}
+
+select[data-select-open="true"]:not([aria-invalid="true"]) {
+  border-color: var(--dropdown-accent);
+}
+
+.app-select-menu,
+.form-picker-panel {
+  padding: 0.3125rem;
+  border: 1px solid var(--dropdown-border);
+  border-radius: 0.75rem;
+  background-color: var(--dropdown-surface);
+  color: var(--dropdown-text);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--color-gray-900) 22%, transparent);
+}
+
+.app-select-menu {
+  position: fixed;
+  z-index: 13000;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(26rem, calc(100% - 16px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.app-select-group {
+  padding: 0.625rem 0.625rem 0.25rem;
+  color: var(--dropdown-muted);
+  font-size: 0.8em;
+  font-weight: 600;
+}
+
+.app-select-option,
+.form-picker-option {
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.4375rem;
+  color: var(--dropdown-text);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.form-picker-option {
+  display: block;
+  width: 100%;
+  text-align: start;
+}
+
+.app-select-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.25rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.app-select-option[data-grouped] {
+  padding-inline-start: 1rem;
+}
+
+.app-select-option[aria-selected="true"] {
+  background-color: var(--dropdown-selected);
+  font-weight: 600;
+}
+
+.app-select-option[data-active]:not([aria-selected="true"]),
+.form-picker-option:where(:hover, :focus-visible, [aria-selected="true"]) {
+  background-color: var(--dropdown-active);
+}
+
+.app-select-option[data-active] {
+  box-shadow: inset 0 0 0 1px var(--dropdown-accent);
+}
+
+.app-select-option > svg {
+  flex-shrink: 0;
+  color: var(--dropdown-accent);
+}
+
+.app-select-option[aria-disabled="true"] {
+  color: var(--dropdown-muted);
+  cursor: not-allowed;
+}

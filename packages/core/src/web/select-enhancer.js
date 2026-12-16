@@ -1,5 +1,5 @@
 /**
- * Themed popup for every native <select> in the staff app — UI only.
+ * Themed popup for native <select> controls on the web.
  *
  * The <select> elements themselves are untouched: same markup, classes, labels,
  * values, form/validation behaviour, React onChange, and Playwright selectOption.
@@ -7,9 +7,8 @@
  * different per browser). Picking an item sets the real select's value and fires the
  * same `input` + `change` events a native pick would.
  *
- * Skipped (native popup kept): `multiple` / `size > 1` selects, disabled selects,
- * touch/pen input (the mobile OS picker is the better UX there), and any select
- * with the `data-native-select` attribute.
+ * Native pickers are used for touch and pen, forced colors, native dialogs,
+ * disabled or list-style selects, and selects with data-native-select.
  */
 
 const CHECK_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -26,7 +25,8 @@ export function isEnhanceableSelect(element, win = window) {
     && element instanceof win.HTMLSelectElement
     && !element.multiple
     && !(element.size > 1)
-    && !element.disabled
+    && !element.matches(':disabled')
+    && !element.closest('dialog[open]')
     && !element.hasAttribute('data-native-select');
 }
 
@@ -35,6 +35,8 @@ export function installSelectEnhancer(doc = document) {
   if (!win) return () => {};
   let state = null;
   let lastPointerType = 'mouse';
+  const forcedColors = win.matchMedia?.('(forced-colors: active)');
+  const canEnhance = (select) => !forcedColors?.matches && isEnhanceableSelect(select, win);
 
   const optionDisabled = (option) => option.disabled
     || (option.parentElement?.tagName === 'OPTGROUP' && option.parentElement.disabled);
@@ -46,21 +48,31 @@ export function installSelectEnhancer(doc = document) {
     const item = state.items[index];
     if (item) {
       state.select.setAttribute('aria-activedescendant', item.el.id);
-      if (scroll) item.el.scrollIntoView?.({ block: 'nearest' });
+      if (scroll) {
+        const { menu } = state;
+        const offset = item.el.getBoundingClientRect().top - menu.getBoundingClientRect().top - menu.clientTop;
+        if (offset < 0) menu.scrollTop += offset;
+        else if (offset + item.el.offsetHeight > menu.clientHeight) {
+          menu.scrollTop += offset + item.el.offsetHeight - menu.clientHeight;
+        }
+      }
     }
   }
 
   function step(from, delta) {
     if (!state) return from;
     const { items } = state;
-    let index = from;
-    for (let moved = 0; moved < items.length; moved += 1) {
-      const next = index + delta;
-      if (next < 0 || next >= items.length) break;
-      index = next;
-      if (!items[index].disabled) return index;
+    const direction = Math.sign(delta);
+    let active = from;
+    let remaining = Math.abs(delta);
+    for (let index = from + direction; index >= 0 && index < items.length; index += direction) {
+      if (!items[index].disabled) {
+        active = index;
+        remaining -= 1;
+        if (remaining === 0) break;
+      }
     }
-    return items[from] && !items[from].disabled ? from : index;
+    return active;
   }
 
   function firstEnabled(fromEnd = false) {
@@ -72,21 +84,23 @@ export function installSelectEnhancer(doc = document) {
   function position() {
     if (!state) return;
     const { select, menu } = state;
-    if (!select.isConnected) { close(); return; }
+    if (!select.isConnected || !canEnhance(select)) { close(); return; }
     const rect = select.getBoundingClientRect();
     if (rect.bottom < 0 || rect.top > win.innerHeight) { close(); return; }
-    menu.style.minWidth = `${rect.width}px`;
-    menu.style.maxHeight = '';
-    const naturalHeight = Math.min(menu.scrollHeight, MAX_HEIGHT);
+    const viewportWidth = doc.documentElement.clientWidth || win.innerWidth;
+    menu.style.minWidth = `${Math.min(rect.width, viewportWidth - VIEWPORT_MARGIN * 2)}px`;
+    const borderHeight = menu.offsetHeight - menu.clientHeight;
+    const naturalHeight = Math.min(menu.scrollHeight + borderHeight, MAX_HEIGHT);
     const below = win.innerHeight - rect.bottom - GAP - VIEWPORT_MARGIN;
     const above = rect.top - GAP - VIEWPORT_MARGIN;
     const openUp = below < naturalHeight && above > below;
-    const room = Math.max(120, Math.min(MAX_HEIGHT, openUp ? above : below));
+    const room = Math.max(0, Math.min(MAX_HEIGHT, openUp ? above : below));
+    if (room === 0) { close(); return; }
     menu.style.maxHeight = `${room}px`;
     const height = Math.min(naturalHeight, room);
     menu.style.top = `${openUp ? rect.top - GAP - height : rect.bottom + GAP}px`;
     const width = menu.offsetWidth || rect.width;
-    const maxLeft = win.innerWidth - VIEWPORT_MARGIN - width;
+    const maxLeft = viewportWidth - VIEWPORT_MARGIN - width;
     menu.style.left = `${Math.max(VIEWPORT_MARGIN, Math.min(rect.left, maxLeft))}px`;
     menu.dataset.placement = openUp ? 'top' : 'bottom';
   }
@@ -97,6 +111,7 @@ export function installSelectEnhancer(doc = document) {
     if (!item || item.disabled) return;
     const { select } = state;
     close();
+    if (!canEnhance(select) || item.option.closest('select') !== select) return;
     if (select.selectedIndex !== item.option.index) {
       select.selectedIndex = item.option.index;
       select.dispatchEvent(new win.Event('input', { bubbles: true }));
@@ -168,22 +183,39 @@ export function installSelectEnhancer(doc = document) {
   function open(select) {
     close();
     const { menu, items } = buildMenu(select);
-    if (!items.length) return;
+    if (!items.length) return false;
     const previous = Object.fromEntries(MANAGED_ATTRS.map((name) => [name, select.getAttribute(name)]));
     state = { select, menu, items, active: -1, previous, typed: '', typedAt: 0 };
-    doc.body.appendChild(menu);
+    // Mount outside the scroll pane while keeping the popup in the modal's accessibility tree.
+    const host = select.closest('[data-select-menu-host]') || doc.body;
+    host.appendChild(menu);
     select.setAttribute('aria-expanded', 'true');
     select.setAttribute('aria-controls', menu.id);
     select.dataset.selectOpen = 'true';
     position();
+    if (!state) return false;
     const selectedIndex = items.findIndex((item) => item.option.index === select.selectedIndex);
     setActive(selectedIndex >= 0 && !items[selectedIndex].disabled ? selectedIndex : firstEnabled());
+    if (win.IntersectionObserver) {
+      state.visibility = new win.IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting && state?.menu === menu) close();
+      });
+      state.visibility.observe(select);
+    }
+    state.optionsObserver = new win.MutationObserver(close);
+    state.optionsObserver.observe(select, {
+      subtree: true, childList: true, characterData: true, attributes: true,
+      attributeFilter: ['disabled', 'hidden', 'label', 'selected', 'value'],
+    });
+    return true;
   }
 
   function close() {
     if (!state) return;
-    const { select, menu, previous } = state;
+    const { select, menu, previous, visibility, optionsObserver } = state;
     state = null;
+    visibility?.disconnect();
+    optionsObserver?.disconnect();
     menu.remove();
     delete select.dataset.selectOpen;
     MANAGED_ATTRS.forEach((name) => {
@@ -207,17 +239,19 @@ export function installSelectEnhancer(doc = document) {
   }
 
   // ── Document listeners ──────────────────────────────────────────────────
-  const onPointerDown = (event) => { lastPointerType = event.pointerType || 'mouse'; };
+  const onPointerDown = (event) => {
+    lastPointerType = event.pointerType || 'mouse';
+    if (state && lastPointerType !== 'mouse' && !state.menu.contains(event.target)) close();
+  };
 
   const onMouseDown = (event) => {
     if (state?.menu.contains(event.target)) return;
     const select = event.target?.closest?.('select');
     if (state && select !== state.select) close();
-    if (!select || event.button !== 0 || lastPointerType !== 'mouse' || !isEnhanceableSelect(select, win)) return;
-    event.preventDefault(); // suppress the OS popup
-    if (state?.select === select) { close(); select.focus({ preventScroll: true }); return; }
+    if (!select || event.button !== 0 || lastPointerType !== 'mouse' || !canEnhance(select)) return;
+    if (state?.select === select) { event.preventDefault(); close(); return; }
     select.focus({ preventScroll: true });
-    open(select);
+    if (open(select)) event.preventDefault(); // suppress the OS popup
   };
 
   const onKeyDown = (event) => {
@@ -227,9 +261,8 @@ export function installSelectEnhancer(doc = document) {
       // closed select keep their native behaviour (they change the value directly).
       const opens = event.key === ' ' || event.key === 'F4'
         || ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && event.altKey);
-      if (opens && isEnhanceableSelect(select, win)) {
+      if (opens && canEnhance(select) && open(select)) {
         event.preventDefault();
-        open(select);
       }
       return;
     }
@@ -262,7 +295,10 @@ export function installSelectEnhancer(doc = document) {
   };
 
   const onFocusOut = (event) => { if (state && event.target === state.select) close(); };
-  const onScroll = (event) => { if (state && !state.menu.contains(event.target)) position(); };
+  const onScroll = (event) => {
+    if (state && (event.target === win || !state.menu.contains(event.target))) position();
+  };
+  const onChange = (event) => { if (state?.select === event.target) close(); };
   const onResize = () => position();
   const onWindowBlur = () => close();
 
@@ -270,9 +306,11 @@ export function installSelectEnhancer(doc = document) {
   doc.addEventListener('mousedown', onMouseDown, true);
   doc.addEventListener('keydown', onKeyDown, true);
   doc.addEventListener('focusout', onFocusOut, true);
+  doc.addEventListener('change', onChange, true);
   win.addEventListener('scroll', onScroll, true);
   win.addEventListener('resize', onResize);
   win.addEventListener('blur', onWindowBlur);
+  forcedColors?.addEventListener?.('change', close);
 
   return () => {
     close();
@@ -280,8 +318,10 @@ export function installSelectEnhancer(doc = document) {
     doc.removeEventListener('mousedown', onMouseDown, true);
     doc.removeEventListener('keydown', onKeyDown, true);
     doc.removeEventListener('focusout', onFocusOut, true);
+    doc.removeEventListener('change', onChange, true);
     win.removeEventListener('scroll', onScroll, true);
     win.removeEventListener('resize', onResize);
     win.removeEventListener('blur', onWindowBlur);
+    forcedColors?.removeEventListener?.('change', close);
   };
 }

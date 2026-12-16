@@ -85,6 +85,7 @@ const Modal = ({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
+      data-select-menu-host=""
       aria-labelledby="modal-title"
       style={{ 
         backgroundColor: `rgba(0, 0, 0, ${backdropOpacity})`,

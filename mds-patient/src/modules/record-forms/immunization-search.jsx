@@ -16,10 +16,10 @@ export default function ImmunizationSearch({ search, onSelect }) {
           placeholder="Type at least 3 characters to search..."
           className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg text-sm bg-white dark:bg-neutral-800 text-secondary-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400" />
         {search.focused && search.input.trim().length >= 3 && (
-          <div className="mt-1 border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 shadow-sm max-h-60 overflow-y-auto">
+          <div className="form-picker-panel mt-1 max-h-60 overflow-y-auto">
             {search.suggestions.slice(0, 5).map(item => (
               <button key={item.id} type="button" onClick={() => choose(item)}
-                className="w-full text-left px-4 py-2 text-sm text-secondary-800 dark:text-neutral-200 hover:bg-primary-50 dark:hover:bg-primary-500/10">
+                className="form-picker-option text-sm">
                 {item.name}
               </button>
             ))}

@@ -66,6 +66,7 @@ const InitialRecordModal = ({
       className="fixed inset-0 z-[9999] flex items-center justify-center"
       role="dialog"
       aria-modal="true"
+      data-select-menu-host=""
       aria-labelledby="initial-record-modal-title"
       style={{ 
         backgroundColor: 'rgba(0, 0, 0, 0.6)',

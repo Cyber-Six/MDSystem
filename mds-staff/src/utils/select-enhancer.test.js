@@ -1,6 +1,6 @@
 import React, { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { installSelectEnhancer } from './select-enhancer';
+import { installSelectEnhancer } from '@mdsystem/core/web/select-enhancer';
 
 let container;
 let root;
@@ -185,11 +185,41 @@ test('clicking the open select again closes the menu', async () => {
   expect(menu()).toBeNull();
 });
 
+test('keeps the listbox within its modal and focuses the original field on Escape', async () => {
+  await render(<div role="dialog" aria-label="Record" data-select-menu-host="">
+    <section><Controlled onChange={() => {}} /></section>
+  </div>);
+  const select = container.querySelector('select');
+  await mouseDown(select);
+  expect(menu().parentElement).toBe(container.querySelector('[role="dialog"]'));
+  await key(select, 'Escape');
+  expect(menu()).toBeNull();
+  expect(document.activeElement).toBe(select);
+});
+
+test('closes when the available choices change and reopens with the current selection', async () => {
+  const renderChoices = (choices, value) => render(
+    <select value={value} onChange={() => {}}>
+      {choices.map(choice => <option key={choice}>{choice}</option>)}
+    </select>
+  );
+  await renderChoices(['A', 'B'], 'A');
+  const select = container.querySelector('select');
+  await mouseDown(select);
+  await renderChoices(['A', 'C'], 'C');
+  expect(menu()).toBeNull();
+  await mouseDown(select);
+  expect(itemTexts()).toEqual(['A', 'C']);
+  expect(items()[1].getAttribute('aria-selected')).toBe('true');
+});
+
 test('leaves multiple, sized, disabled and opted-out selects fully native', async () => {
   await render(<>
     <select multiple aria-label="multi"><option>a</option></select>
     <select size={3} aria-label="sized"><option>a</option></select>
     <select disabled aria-label="disabled"><option>a</option></select>
+    <fieldset disabled><select aria-label="disabled by fieldset"><option>a</option></select></fieldset>
+    <dialog open><select aria-label="native dialog"><option>a</option></select></dialog>
     <select data-native-select aria-label="opt-out"><option>a</option></select>
   </>);
   for (const select of container.querySelectorAll('select')) {
