@@ -99,6 +99,16 @@ select[data-select-open="true"]:not([aria-invalid="true"]) {
   user-select: none;
 }
 
+.app-select-menu[data-direct-input] .app-select-option {
+  min-height: 44px;
+}
+
+@media (any-pointer: coarse), (max-width: 767px) {
+  .app-select-option {
+    min-height: 44px;
+  }
+}
+
 .app-select-option[data-grouped] {
   padding-inline-start: 1rem;
 }

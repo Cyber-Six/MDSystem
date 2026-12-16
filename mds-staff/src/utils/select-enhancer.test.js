@@ -242,6 +242,40 @@ test('touch input keeps the native mobile picker', async () => {
   expect(menu()).toBeNull();
 });
 
+test.each(['touch', 'pen'])('enhances %s only on a completed activation when enabled', async (pointerType) => {
+  uninstall();
+  uninstall = installSelectEnhancer(document, { enhanceTouch: true });
+  const onChange = jest.fn();
+  await render(<Controlled onChange={onChange} />);
+  const select = container.querySelector('select');
+  const pointerDown = async () => {
+    const pointer = new Event('pointerdown', { bubbles: true, cancelable: true });
+    pointer.pointerType = pointerType;
+    await act(async () => select.dispatchEvent(pointer));
+    expect(pointer.defaultPrevented).toBe(false);
+  };
+  const tap = async () => {
+    await pointerDown();
+    const mouse = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    await act(async () => select.dispatchEvent(mouse));
+    expect(mouse.defaultPrevented).toBe(true);
+    const activation = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+    await act(async () => select.dispatchEvent(activation));
+    expect(activation.defaultPrevented).toBe(true);
+  };
+
+  await pointerDown();
+  expect(menu()).toBeNull();
+  await tap();
+  expect(menu().hasAttribute('data-direct-input')).toBe(true);
+  await tap();
+  expect(menu()).toBeNull();
+  await tap();
+  await click(items()[2]);
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(select.value).toBe('Dental');
+});
+
 test('direct value changes (tests, Playwright selectOption) still work untouched', async () => {
   const onChange = jest.fn();
   await render(<Controlled onChange={onChange} />);

@@ -7,8 +7,8 @@
  * different per browser). Picking an item sets the real select's value and fires the
  * same `input` + `change` events a native pick would.
  *
- * Native pickers are used for touch and pen, forced colors, native dialogs,
- * disabled or list-style selects, and selects with data-native-select.
+ * Touch and pen use the native picker unless the portal opts in. Forced colors,
+ * native dialogs, disabled or list-style selects, and data-native-select stay native.
  */
 
 const CHECK_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -30,7 +30,7 @@ export function isEnhanceableSelect(element, win = window) {
     && !element.hasAttribute('data-native-select');
 }
 
-export function installSelectEnhancer(doc = document) {
+export function installSelectEnhancer(doc = document, { enhanceTouch = false } = {}) {
   const win = doc.defaultView;
   if (!win) return () => {};
   let state = null;
@@ -180,10 +180,11 @@ export function installSelectEnhancer(doc = document) {
     return { menu, items };
   }
 
-  function open(select) {
+  function open(select, directInput = false) {
     close();
     const { menu, items } = buildMenu(select);
     if (!items.length) return false;
+    menu.toggleAttribute('data-direct-input', directInput);
     const previous = Object.fromEntries(MANAGED_ATTRS.map((name) => [name, select.getAttribute(name)]));
     state = { select, menu, items, active: -1, previous, typed: '', typedAt: 0 };
     // Mount outside the scroll pane while keeping the popup in the modal's accessibility tree.
@@ -241,17 +242,38 @@ export function installSelectEnhancer(doc = document) {
   // ── Document listeners ──────────────────────────────────────────────────
   const onPointerDown = (event) => {
     lastPointerType = event.pointerType || 'mouse';
-    if (state && lastPointerType !== 'mouse' && !state.menu.contains(event.target)) close();
+    if (state && lastPointerType !== 'mouse' && !state.menu.contains(event.target)
+      && (!enhanceTouch || event.target.closest?.('select') !== state.select)) close();
   };
 
   const onMouseDown = (event) => {
     if (state?.menu.contains(event.target)) return;
     const select = event.target?.closest?.('select');
     if (state && select !== state.select) close();
-    if (!select || event.button !== 0 || lastPointerType !== 'mouse' || !canEnhance(select)) return;
+    if (!select || event.button !== 0 || !canEnhance(select)) return;
+    if (lastPointerType !== 'mouse') {
+      // A tap can synthesize mousedown before click. Suppress the native
+      // picker there, but leave the touch gesture itself free to scroll.
+      if (enhanceTouch) event.preventDefault();
+      return;
+    }
     if (state?.select === select) { event.preventDefault(); close(); return; }
     select.focus({ preventScroll: true });
     if (open(select)) event.preventDefault(); // suppress the OS popup
+  };
+
+  const onDirectClick = (event) => {
+    const pointerType = event.pointerType || lastPointerType;
+    if (event.detail === 0 || (pointerType !== 'touch' && pointerType !== 'pen')) return;
+    const select = event.target?.closest?.('select');
+    if (!canEnhance(select)) return;
+    if (state?.select === select) {
+      event.preventDefault();
+      close();
+      return;
+    }
+    select.focus({ preventScroll: true });
+    if (open(select, true)) event.preventDefault();
   };
 
   const onKeyDown = (event) => {
@@ -304,6 +326,7 @@ export function installSelectEnhancer(doc = document) {
 
   doc.addEventListener('pointerdown', onPointerDown, true);
   doc.addEventListener('mousedown', onMouseDown, true);
+  if (enhanceTouch) doc.addEventListener('click', onDirectClick, true);
   doc.addEventListener('keydown', onKeyDown, true);
   doc.addEventListener('focusout', onFocusOut, true);
   doc.addEventListener('change', onChange, true);
@@ -316,6 +339,7 @@ export function installSelectEnhancer(doc = document) {
     close();
     doc.removeEventListener('pointerdown', onPointerDown, true);
     doc.removeEventListener('mousedown', onMouseDown, true);
+    if (enhanceTouch) doc.removeEventListener('click', onDirectClick, true);
     doc.removeEventListener('keydown', onKeyDown, true);
     doc.removeEventListener('focusout', onFocusOut, true);
     doc.removeEventListener('change', onChange, true);

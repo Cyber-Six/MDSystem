@@ -20,7 +20,7 @@ const PageLoader = () => (
 );
 
 function App() {
-  useEffect(() => installSelectEnhancer(), []);
+  useEffect(() => installSelectEnhancer(document, { enhanceTouch: true }), []);
 
   return (
     <ErrorBoundary>
