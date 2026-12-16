@@ -529,16 +529,6 @@ const Login = ({ onVerificationViewChange }) => {
                 )}
               </button>
             </div>
-            <div className="flex justify-end mt-2">
-              <button
-                type="button"
-                onClick={() => setShowForgotPassword(true)}
-                className="text-xs text-accent-600 hover:text-accent-700 hover:underline transition-colors font-medium"
-              >
-                Forgot password?
-              </button>
-            </div>
-
           </div>
 
           {/* reCAPTCHA — only rendered when enabled and triggered by the backend */}
@@ -557,6 +547,16 @@ const Login = ({ onVerificationViewChange }) => {
             />
           </div>
         </form>
+
+        <div className="mt-2 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setShowForgotPassword(true)}
+            className="min-h-[44px] px-3 text-sm font-medium text-slate-700 hover:underline"
+          >
+            Forgot password?
+          </button>
+        </div>
 
         {/* Google OAuth divider + button */}
         {GOOGLE_OAUTH_ENABLED && (

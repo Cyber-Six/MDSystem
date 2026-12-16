@@ -29,7 +29,10 @@ const Auth = () => {
       </aside>
       <section
         aria-label="Staff account"
-        className="flex min-w-0 flex-col justify-center bg-gradient-to-r from-[#f2f8fa] to-[#ffffff] to-40% px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-10 md:px-8 xl:px-14"
+        data-auth-verification={isVerificationView}
+        className={`flex min-w-0 flex-col justify-center bg-gradient-to-r from-[#f2f8fa] to-[#ffffff] to-40% px-6 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-10 md:px-8 xl:px-14 ${
+          isVerificationView ? 'pb-[max(1.5rem,env(safe-area-inset-bottom))]' : 'pb-[calc(max(1.5rem,env(safe-area-inset-bottom))+3rem+49px)]'
+        }`}
       >
         <div className="mx-auto w-full max-w-[480px]">
           {!isVerificationView && (

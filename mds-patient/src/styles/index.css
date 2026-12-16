@@ -1,4 +1,5 @@
 @import "../../../packages/core/src/web/touch-form-controls.css";
+@import "../../../packages/core/src/web/verification-code-input.css";
 @import '../modules/record-forms/record-form.css';
 /* Tailwind CSS Directives */
 @tailwind base;
