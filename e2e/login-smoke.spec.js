@@ -106,9 +106,6 @@ for (const portal of portals) {
     });
 
     await page.goto(portal.url);
-    if (portal.name === 'staff') {
-      await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
-    }
     await expect(page.getByRole('heading', { name: portal.title })).toBeVisible();
 
     await page.getByLabel('Email address').fill('gui-smoke@example.invalid');

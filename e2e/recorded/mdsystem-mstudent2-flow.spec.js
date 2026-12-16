@@ -104,7 +104,6 @@ test('test', async ({ page }) => {
   await page.getByRole('button', { name: 'Continue' }).click();
   await page1.goto('http://staff.mdsystemtip.space/');
   await page1.goto('http://staff.mdsystemtip.space/auth/login');
-  await page1.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
   await page1.getByRole('textbox', { name: 'Email address' }).click();
   await page1.getByRole('textbox', { name: 'Email address' }).fill('mdsystem@tip.edu.ph');
   await page1.getByRole('textbox', { name: 'Password' }).click();
