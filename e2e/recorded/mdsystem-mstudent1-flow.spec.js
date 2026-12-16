@@ -140,7 +140,7 @@ test('test', async ({ page }) => {
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByText('BackStep 6 of 5Submit').click();
   await page.getByRole('button', { name: 'Submit' }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Initial Record Submitted Successfully', exact: true })).toBeVisible();
   await page1.goto('https://staff.mdsystemtip.space/auth/login');
   await page1.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
   await page1.getByRole('textbox', { name: 'Email address' }).click();

@@ -10,7 +10,6 @@ import ProgressStepper from './medical/progress-stepper';
 const InitialRecordModal = ({ 
   isOpen, 
   children,
-  onComplete,
   isRevision = false,
   revisionNote = null,
   onLogout = null

@@ -185,10 +185,9 @@ async function fillAndSubmitRecord(page, profile, index, account, hooks = {}) {
   await test.step('Validate medical-record batch submission', async () => {
     expect(submissionResult.ok, `Medical-record submission failed: ${submissionResult.details}`).toBe(true);
   });
-  await expect(page.getByText('Medical record submitted successfully. You can now access the system.', { exact: true })).toBeVisible({ timeout: 60_000 });
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Initial Record Submitted Successfully', exact: true })).toBeVisible({ timeout: 60_000 });
   await page.reload();
-  // Read the authenticated ticket again: a success modal alone cannot prove
+  // Read the authenticated ticket again: the confirmation screen alone cannot prove
   // that the backend retained a pending submission.
   const headers = Object.fromEntries(Object.entries(await submission.request().allHeaders())
     .filter(([name]) => ['authorization', 'content-type', 'x-csrf-token', 'x-xsrf-token', 'x-portal'].includes(name)));
