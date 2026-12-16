@@ -125,7 +125,7 @@ describe('analytics-query chartContext and oral findings prevalence', () => {
     const [populationSql, populationParams] = mockDbQuery.mock.calls[0];
     expect(populationSql).toContain('dr.created_at BETWEEN $1 AND $2');
     expect(populationSql).toContain('up."branch" = $3');
-    expect(populationSql).toContain('ep_df.department = $4 OR spg.label = $4');
+    expect(populationSql).toContain('COALESCE(ed_df.label, ep_df.department) = $4 OR spg.label = $4');
     expect(populationSql).toContain("LOWER(COALESCE(NULLIF(TRIM(up.sex::text), ''), 'unknown')) = LOWER($5)");
     expect(populationParams).toEqual(expect.arrayContaining([
       '2025-10-19',
