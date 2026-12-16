@@ -96,12 +96,12 @@ test('test', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Contact Number' }).first().fill('09989127311');
   await page.getByRole('textbox', { name: 'Contact Number' }).nth(1).click();
   await page.getByRole('textbox', { name: 'Contact Number' }).nth(1).fill('09981231923');
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await page.getByRole('button', { name: 'Next', exact: true }).dblclick();
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await page.getByRole('button', { name: 'Next', exact: true }).dblclick();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  for (let step = 0; step < 4; step += 1) {
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+  }
+  await page.getByRole('checkbox', { name: /I certify/ }).check();
+  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Initial Record Submitted Successfully', exact: true })).toBeVisible();
   await page1.goto('http://staff.mdsystemtip.space/');
   await page1.goto('http://staff.mdsystemtip.space/auth/login');
   await page1.getByRole('textbox', { name: 'Email address' }).click();

@@ -7,7 +7,6 @@ import ProgressStepper from './medical/progress-stepper';
 const InitialRecordModal = ({ 
   isOpen, 
   children,
-  onComplete,
   isRevision = false,
   revisionNote = null,
   onLogout = null
@@ -63,6 +62,7 @@ const InitialRecordModal = ({
       className="initial-record fixed inset-0 z-[9999]"
       role="dialog"
       aria-modal="true"
+      data-select-menu-host=""
       aria-labelledby="initial-record-modal-title"
     >
       <div

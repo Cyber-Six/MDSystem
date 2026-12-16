@@ -237,8 +237,8 @@ const Dashboard = () => {
           }
         }
         // If another change arrived during the read, re-read before applying it.
-        if (epoch !== statusRefreshEpochRef.current) return;
         if (statusRefreshQueuedRef.current) continue;
+        if (epoch !== statusRefreshEpochRef.current) return;
         setRevisionNote(status === 'Revision' ? notes || null : null);
         if (status === 'Revision' && needsInitialRecord && prefill !== undefined) {
           setRevisionData(prefill);
@@ -325,24 +325,19 @@ const Dashboard = () => {
   };
 
   // Handle successful completion of initial record
-  const handleInitialRecordComplete = async (result) => {
+  const handleInitialRecordComplete = (result) => {
     statusRefreshEpochRef.current += 1;
-    console.log('[Dashboard] Initial record completed:', result);
-    // Set pending status optimistically so the approval screen shows immediately
-    // without waiting for the API round-trip
-    setRecordStatus('Pending');
+    const submitStatus = result?.data?.submitStatus;
+    const waitingStatus = submitStatus === 'Pending' || submitStatus === 'RevisionSubmitted'
+      ? submitStatus
+      : (recordStatus === 'Revision' ? 'RevisionSubmitted' : 'Pending');
+    setRecordStatus(waitingStatus);
     setIsVerified(false);
     setShowInitialRecordModal(false);
     revisionLoadedKeyRef.current = null;
     setRevisionData(null);
-    
-    // Refresh the status in the background to confirm the actual value
-    try {
-      const { status } = await checkInitialRecordStatus();
-      setRecordStatus(status);
-    } catch (error) {
-      console.error('[Dashboard] Error refreshing status after completion:', error);
-    }
+    setRevisionNote(null);
+    if (location.pathname !== '/') navigate('/', { replace: true });
   };
 
   const handleForcedFlowLogout = async () => {
@@ -623,7 +618,6 @@ const Dashboard = () => {
       {/* Initial Medical Record Modal */}
       <InitialRecordModal 
         isOpen={showInitialRecordModal}
-        onComplete={handleInitialRecordComplete}
         isRevision={recordStatus === 'Revision'}
         revisionNote={revisionNote}
         onLogout={handleForcedFlowLogout}

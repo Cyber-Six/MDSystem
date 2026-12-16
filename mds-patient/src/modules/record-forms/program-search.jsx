@@ -109,11 +109,11 @@ export default function ProgramSearch({ program, programId, onChange, error, kin
             aria-label={`Clear ${label.toLowerCase()}`} onClick={() => { onChange(null); setQuery(''); close(); }}>Clear</button>
         )}
         {expanded && (
-          <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-neutral-200 bg-white shadow-md dark:border-neutral-600 dark:bg-neutral-800">
+          <div className="form-picker-panel absolute z-20 mt-1 max-h-60 w-full overflow-y-auto">
             <ul id={`${id}-results`} role="listbox" aria-label={label} className="m-0 list-none p-0">
               {results.map((item, index) => (
                 <li id={`${id}-option-${index}`} key={item.id} role="option" aria-selected={active === index}
-                  className="program-search-option cursor-pointer break-words px-4 py-2 text-sm"
+                  className="form-picker-option cursor-pointer text-sm"
                   onPointerDown={event => event.preventDefault()}
                   onClick={() => select(item)}>
                   {item.label}

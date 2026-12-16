@@ -2,6 +2,7 @@
 @import "../../../packages/core/src/web/verification-code-input.css";
 @import '../modules/record-forms/record-form.css';
 @import '../modules/record-forms/initial-record/initial-record.css';
+@import './form-dropdowns.css';
 /* Tailwind CSS Directives */
 @tailwind base;
 @tailwind components;

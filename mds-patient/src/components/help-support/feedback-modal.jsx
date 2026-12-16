@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Modal from '@core/components/modals/modal';
 
 const FeedbackModal = ({ isOpen, onClose }) => {
+  const categoryId = useId();
   const [formData, setFormData] = useState({
     category: 'general',
     rating: 0,
@@ -77,10 +78,11 @@ const FeedbackModal = ({ isOpen, onClose }) => {
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Category */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-neutral-300 mb-2">
+            <label htmlFor={categoryId} className="block text-sm font-medium text-gray-700 dark:text-neutral-300 mb-2">
               Category
             </label>
             <select
+              id={categoryId}
               name="category"
               value={formData.category}
               onChange={handleChange}

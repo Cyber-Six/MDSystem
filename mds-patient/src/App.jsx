@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
+import { installSelectEnhancer } from '@mdsystem/core/web/select-enhancer';
 import PrivateRoute from './routes/private-route';
 import { BannerProvider } from './context/banner-context';
 import { SettingsProvider } from './context/settings-context';
@@ -19,6 +20,8 @@ const PageLoader = () => (
 );
 
 function App() {
+  useEffect(() => installSelectEnhancer(document, { enhanceTouch: true }), []);
+
   return (
     <ErrorBoundary>
       <SettingsProvider>
