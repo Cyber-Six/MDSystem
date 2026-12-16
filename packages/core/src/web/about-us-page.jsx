@@ -65,7 +65,7 @@ const developers = [
     motto: "If I'm the UI/UX head, then someone should give me head.",
     photo: samaritaPhoto,
     roles: ['Frontend Developer', 'UI/UX Head'],
-    description: 'Frontend development and user experience design leadership.',
+    description: 'Frontend Development, Analytics, and User Experience Design Leadership.',
     linkedIn: 'https://www.linkedin.com/in/king-rey-mark-samarita/',
     github: 'https://github.com/nixxinix',
     email: '',
@@ -152,8 +152,10 @@ function DeveloperCallingCard({ developer, onOpen }) {
         <div className="flex items-start gap-3">
           <DeveloperAvatar name={name} photo={photo} photoZoom={photoZoom} />
           <div className="min-w-0 flex-1 space-y-2">
-            <h3 className="m-0 break-words font-heading text-base font-bold leading-snug text-neutral-900 dark:text-white sm:text-lg">{name}</h3>
-            <p className="m-0 text-xs leading-5 text-neutral-600 dark:text-neutral-300">Computer Engineering Student</p>
+            <div className="flex flex-col gap-0.5">
+              <h3 className="m-0 break-words font-heading text-base font-bold leading-snug text-neutral-900 dark:text-white sm:text-lg">{name}</h3>
+              <p className="m-0 text-xs leading-5 text-neutral-600 dark:text-neutral-300">Computer Engineering Student</p>
+            </div>
             <DeveloperRoles roles={roles} />
           </div>
         </div>
@@ -272,7 +274,7 @@ export default function AboutUsPage() {
             </p>
           </div>
         </div>
-        <div className="about-hero-art row-start-2 grid aspect-square w-72 max-w-full place-items-center justify-self-center sm:w-80 lg:col-start-2 lg:row-start-1 lg:w-full lg:max-w-sm" aria-hidden="true">
+        <div className="about-hero-art row-start-2 grid aspect-square w-60 max-w-full place-items-center justify-self-center sm:w-64 lg:col-start-2 lg:row-start-1 lg:w-full lg:max-w-xs" aria-hidden="true">
           <img src={cyberSixEmblem} alt="" width="1254" height="1254" className="about-hero-emblem relative block h-auto w-1/2 rounded-xl" />
         </div>
       </header>
