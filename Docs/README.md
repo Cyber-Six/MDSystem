@@ -11,6 +11,8 @@ Use these guides to find the relevant code and workflows, then verify behavior a
 
 ## Operations and testing
 
+- [Service schedules](scheduler.md) - worker deployment, triggers and execution history.
+
 - [Docker deployment](DOCKER.md) — prerequisites, first database initialization, routine start/stop, backups, and troubleshooting.
 - [CI and deployment](CI_CD.md) — GitHub Actions, selecting a release branch and version, staging use-case testing, and production promotion.
 - [Raspberry Pi QA workflows](PI_QA_RUNNERS.md) for runner installation, per-Pi deployment, and database reset.
@@ -34,6 +36,7 @@ Use these guides to find the relevant code and workflows, then verify behavior a
 - [Authentication integrations](authentication-integrations.md) — Google OAuth and reCAPTCHA configuration and behavior.
 - [TOTP two-factor authentication](2FA_TOTP_IMPLEMENTATION.md).
 - [Role management](role-management.md).
+- [Staff privilege review and proposed action list](staff-privilege-review.md).
 - [Socket.IO](sockets.md) — connection, Redis adapter, rooms, and events.
 - [User preferences API](USER_PREFERENCES_API.md).
 

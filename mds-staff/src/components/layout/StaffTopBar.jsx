@@ -1,3 +1,4 @@
+import { NotificationActions } from '@mdsystem/core/web/notification-history';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useRef, useEffect } from 'react';
 import { useTutorial } from '../../tutorial/TutorialProvider';
@@ -53,9 +54,9 @@ const StaffTopBar = ({ onMenuClick }) => {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [userMenuPanel, setUserMenuPanel] = useState('main');
   const [staffActiveModal, setStaffActiveModal] = useState(null);
-  const [activeNotifTab, setActiveNotifTab] = useState('requests');
+  const [activeNotifTab, setActiveNotifTab] = useState('all');
 
-  const { notifications, unreadCount, markAsRead, markAllAsRead, inventoryAlerts, unseenInventoryCount, markInventoryAlertsAsSeen } = useStaffNotifications();
+  const { notifications, unreadCount, markAsRead, markAsUnread, deleteNotification, markAllAsRead, setInventoryAction, inventoryAlerts, unseenInventoryCount, markInventoryAlertsAsSeen } = useStaffNotifications();
   const { settings, updateSettings } = useSettings();
   const { profile } = useStaffProfile();
   const { isAdmin, hasPermission, isLoading: permissionsLoading, searchPatientPermissionFlags } = usePermissions();
@@ -194,7 +195,6 @@ const StaffTopBar = ({ onMenuClick }) => {
             onClick={() => {
               const opening = !showNotifications;
               setShowNotifications(opening);
-              if (opening && activeNotifTab === 'inventory' && !permissionsLoading && hasPermission('inventory')) markInventoryAlertsAsSeen();
             }}
             className="p-1.5 rounded-md text-secondary-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700 relative"
           >
@@ -215,15 +215,16 @@ const StaffTopBar = ({ onMenuClick }) => {
             const canSeeDocuments = !permissionsLoading && searchPatientPermissionFlags?.document_allow_view;
             const canSeeInventory = canSee('inventory');
             const tabs = [
+              { key: 'all', label: 'All', visible: true, matches: () => true },
               { key: 'requests', label: 'Requests', visible: canSeeRecords || canSeeDocuments,
                 matches: (n) => (canSeeRecords && n.type === 'record') || (canSeeDocuments && n.type === 'document') },
               { key: 'appointment', label: 'Appointments', visible: canSee('appointments'), matches: (n) => n.type === 'appointment' },
               { key: 'inventory', label: 'Inventory', visible: canSeeInventory, matches: (n) => n.type === 'medicine' },
               { key: 'chat', label: 'Chats', visible: canSee('healthChat'), matches: (n) => n.type === 'chat' },
-              { key: 'general', label: 'Others', visible: true, matches: (n) => n.type === 'general' },
+              { key: 'general', label: 'Others', visible: true, matches: (n) => n.type === 'general' || n.type === 'automation' },
             ].filter((tab) => tab.visible).map((tab) => {
               const items = notifications.filter(tab.matches);
-              const count = items.filter((n) => n.unread).length + (tab.key === 'inventory' ? unseenInventoryCount : 0);
+              const count = items.filter((n) => n.unread).length + (tab.key === 'inventory' || tab.key === 'all' ? unseenInventoryCount : 0);
               return { ...tab, items, count };
             });
             const activeTab = tabs.find((tab) => tab.key === activeNotifTab) ?? tabs[0];
@@ -275,7 +276,6 @@ const StaffTopBar = ({ onMenuClick }) => {
                         aria-selected={isActiveTab}
                         onClick={() => {
                           setActiveNotifTab(tab.key);
-                          if (tab.key === 'inventory') markInventoryAlertsAsSeen();
                         }}
                         className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary-500 after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] ${
                           isActiveTab
@@ -297,7 +297,7 @@ const StaffTopBar = ({ onMenuClick }) => {
                 {/* Tab Content */}
                 <div className="min-h-[156px] max-h-[320px] overflow-y-auto flex-1 bg-white dark:bg-neutral-800">
 
-                  {resolvedTab === 'inventory' && (
+                  {(resolvedTab === 'inventory' || (resolvedTab === 'all' && inventoryAlerts.length > 0)) && (
                     inventoryAlerts.length === 0 ? (activeTab.items.length ? null : (
                       <div className="flex flex-col items-center justify-center py-6 text-center px-4">
                         <div className="p-1.5 rounded-full bg-emerald-100 dark:bg-emerald-900/30 mb-1.5">
@@ -328,12 +328,12 @@ const StaffTopBar = ({ onMenuClick }) => {
                             : 'soon';
 
                           return (
+                            <div key={alert.id}>
                             <button
-                              key={alert.id}
                               type="button"
                               onClick={() => {
                                 if (permissionsLoading || !hasPermission('inventory')) return;
-                                markInventoryAlertsAsSeen();
+                                setInventoryAction(alert.id, 'read');
                                 setShowNotifications(false);
                                 navigate('/inventory', { state: { section: 'items' } });
                               }}
@@ -357,6 +357,11 @@ const StaffTopBar = ({ onMenuClick }) => {
                                 </div>
                               </div>
                             </button>
+                            <NotificationActions notice={alert}
+                              markAsRead={id => setInventoryAction(id, 'read')}
+                              markAsUnread={id => setInventoryAction(id, 'unread')}
+                              deleteNotification={id => setInventoryAction(id, 'deleted')} />
+                            </div>
                           );
                         })}
                       </div>
@@ -366,7 +371,8 @@ const StaffTopBar = ({ onMenuClick }) => {
                   {activeTab.items.length > 0 ? (
                     <div className="divide-y divide-neutral-100 dark:divide-neutral-700">
                       {activeTab.items.map((notif) => (
-                        <button key={notif.id} type="button" onClick={() => handleNotifClick(notif)}
+                        <div key={notif.id}>
+                        <button type="button" onClick={() => handleNotifClick(notif)}
                           className="w-full px-4 py-2.5 text-left transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-700">
                           <span className="flex items-start gap-2.5">
                             <span aria-hidden="true" className={`mt-1.5 h-[7px] w-[7px] shrink-0 rounded-full ${notif.unread ? 'bg-blue-500' : 'bg-neutral-400'}`} />
@@ -379,9 +385,11 @@ const StaffTopBar = ({ onMenuClick }) => {
                             </span>
                           </span>
                         </button>
+                        <NotificationActions notice={notif} markAsRead={markAsRead} markAsUnread={markAsUnread} deleteNotification={deleteNotification} />
+                        </div>
                       ))}
                     </div>
-                  ) : resolvedTab !== 'inventory' && (
+                  ) : resolvedTab !== 'inventory' && !(resolvedTab === 'all' && inventoryAlerts.length) && (
                     <p className="px-4 py-8 text-center text-xs text-neutral-500 dark:text-neutral-400">No notifications in this category.</p>
                   )}
                 </div>

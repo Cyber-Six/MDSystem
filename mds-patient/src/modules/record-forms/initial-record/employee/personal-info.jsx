@@ -1,3 +1,4 @@
+import ProgramSearch from '../../program-search';
 import { calculateAgeFromDateOfBirth, getDateOfBirthBounds, getDateOfBirthError, personalInfoLimits, CONTACT_NUMBER_INPUT_LENGTH, limitContactNumberInput } from '@mdsystem/core/validation/personal-info';
 import React from 'react';
 import { Input, Select } from '../medical/form-elements';
@@ -206,14 +207,12 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <Input
-            label="Department" data-record-field="department"
-            required
-            maxLength={personalInfoLimits.department}
-            value={data.department || ''}
-            onChange={(e) => handleChange('department', e.target.value)}
-            placeholder="Enter department"
-            error={fieldErrors.department}
+          <ProgramSearch kind="department" label="Department" required={true}
+            program={data.department} programId={data.departmentId} error={fieldErrors.department}
+            onChange={item => {
+              onChange({ ...data, department: item?.label || '', departmentId: item?.id || '' });
+              onClearFieldError('department');
+            }}
           />
           <Select
             label="Employment Category" data-record-field="employmentCategory"
@@ -233,12 +232,12 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
               error={fieldErrors.employmentCategoryOther}
             />
           )}
-          <Input
-            label="Position" data-record-field="position"
-            maxLength={personalInfoLimits.position}
-            value={data.position || ''}
-            onChange={(e) => handleChange('position', e.target.value)}
-            placeholder="Enter position"
+          <ProgramSearch kind="position" label="Position" required={false}
+            program={data.position} programId={data.positionId} error={fieldErrors.position}
+            onChange={item => {
+              onChange({ ...data, position: item?.label || '', positionId: item?.id || '' });
+              onClearFieldError('position');
+            }}
           />
           <Select
             label="Campus Branch"

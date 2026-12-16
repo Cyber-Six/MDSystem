@@ -5,10 +5,11 @@ export const SERVICE_TABS = [
   { id: 'documents', label: 'Document' },
   { id: 'programs', label: 'Program' },
   { id: 'catalogs', label: 'Catalog' },
+  { id: 'schedules', label: 'Schedules' },
 ];
 
 export const serviceSectionsTutorial = tutorialStep(
   'sections',
   'Service management',
-  'Choose settings for document labels, school programs, or clinical record catalogs.',
+  'Choose settings for document labels, school programs, clinical record catalogs, or schedules.',
 );

@@ -17,7 +17,7 @@ const ALL_NAV_ITEMS = [
   { path: '/health-chat', icon: 'healthchat', label: 'Health Chat', moduleId: 'healthChat' },
   { path: '/notifications', icon: 'notifications', label: 'Notifications', moduleId: 'sendNotification' },
   { path: '/analytics', icon: 'analytics', label: 'Analytics', moduleId: 'analytics' },
-  { path: '/settings/roles', icon: 'roles', label: 'Management', adminOnly: true },
+  { path: '/settings/roles', icon: 'roles', label: 'Management', moduleId: 'management' },
 ];
 
 /**

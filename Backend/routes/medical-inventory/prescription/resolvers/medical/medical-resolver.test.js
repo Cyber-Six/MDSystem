@@ -1,5 +1,5 @@
 jest.mock('../wrapper/wrapper', () => ({ Query: { _getAvailableMedicine: jest.fn(), _getPatientPrescriptions: jest.fn() }, Mutation: { _issuePrescription: jest.fn() } }));
-jest.mock('../../../../../services/authorization/permit', () => ({ permissions: { inventory_allow_prescribe: 'prescribe', inventory_allow_dispense: 'dispense' }, isMedicalPermitted: jest.fn(), isMedicalPermittedPatientBased: jest.fn(), getAuthorizedInventoryLocations: jest.fn() }));
+jest.mock('../../../../../services/authorization/permit', () => ({ permissions: { prescription_allow_view: 'history', inventory_allow_prescribe: 'prescribe', inventory_allow_dispense: 'dispense' }, isMedicalPermitted: jest.fn(), isMedicalPermittedPatientBased: jest.fn(), getAuthorizedInventoryLocations: jest.fn() }));
 jest.mock('../../../../../utils/logger', () => ({ warn: jest.fn() }));
 const wrapper = require('../wrapper/wrapper');
 const permit = require('../../../../../services/authorization/permit');
@@ -33,7 +33,7 @@ test.each(cases)('%s forwards authorized input and propagates dependency failure
   const forwarded = name === 'issuePrescription' ? { ...args, issuedBy: 9, locations: ['Casal'] } : args;
   expect(operation).toHaveBeenCalledWith(null, forwarded, context);
   if (name === 'getAvailableMedicine') expect(permit.isMedicalPermitted).toHaveBeenCalledWith(9, 'prescribe');
-  else expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(9, 'prescribe', 3, false);
+  else expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(9, name === 'issuePrescription' ? 'prescribe' : 'history', 3, false);
   await expect(resolvers[name](null, args, context)).rejects.toThrow('database unavailable');
 });
 test.each([null, { batchId: '1', quantity: 1 }, { batchId: 1, quantity: 1.5 }, { batchId: 1, quantity: 0 }, { batchId: 1, quantity: -2 }])('rejects malformed prescription item %j', async item => {

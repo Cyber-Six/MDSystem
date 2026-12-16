@@ -2,7 +2,27 @@
 
 ## Overview
 
-GraphQL API for managing medical staff roles, permissions, access control, and admin transfers. Admin-only access.
+Role assignments, templates, direct grants and administrator transfer require administrator access. User and service operations have their own grants. The staff portal displays only sections and actions available to the signed-in account. The API verifies each action independently.
+
+Use the [staff privilege guide](staff-privilege-review.md) for the action groups and rollout considerations. The [action catalog](../Backend/services/authorization/actions.json) defines the supported keys and labels.
+
+Each template grant carries a campus scope. When staff have a single campus designation, their clinical grants stay within the intersection of that designation and the template scope. Global administration and service operations require a grant covering Both. The role editor preserves existing action scopes when changing other actions.
+
+Medicine request revision needs a patient resubmission workflow on web and mobile. The current catalog leaves that action out. Cross-sender notification history and standard form generation are exposed through their protected endpoints. The staff portal does not have standalone controls for those two actions. Scheduled job permissions cover the scheduler operations across both campuses. Rechecking a specific operator?s domain grants when a scheduled job runs remains an open item.
+
+### Raspberry Pi upgrade
+
+Apply [the staff actions migration](../schemas/migrations/20261216_staff_actions.psql) to the intended PostgreSQL database before deploying the updated staff and patient APIs. The Pi pull service stops automatic adoption when a tracked migration changes. Follow the [manual adoption procedure](RASPY_PULL.md) for this release.
+
+Fresh Compose setups and Pi QA database resets run the staff actions migration through the updated setup. QA deployments also apply it to existing QA databases. Use the command below to upgrade an existing production database in place.
+
+From the target checkout on the Pi after backing up the database, run the migration against the existing Compose project.
+
+```bash
+docker compose exec -T postgres sh -ec 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' < schemas/migrations/20261216_staff_actions.psql
+```
+
+The migration adds the action labels and copies existing grants to narrower read permissions while retaining database records used by the previous release. It does not create newly delegated administrative grants or grant the new write actions. Prepare explicit grants for the split write workflows as part of the cutover. Recheck branch scope and refresh staff sessions after upgrading. Do not use the QA database reset for this upgrade.
 
 **Endpoint:** `POST /rolemanagement/admin` (requires JWT auth)
 
@@ -26,7 +46,7 @@ Role Management uses a separate IP rate-limit bucket from staff authentication. 
 - **Granular Permissions:** Individual permission keys (e.g., `profile_allow_view`, `emr_allow_edit`) with branch designations (Manila, QuezonCity, Both)
 - **Module-Level Permissions:** High-level toggles (Appointments, Inventory, Medical Records, etc.) that map to multiple granular keys
 - **Permission Templates:** Reusable permission sets for common roles (Admin, Doctor, Nurse, etc.)
-- **Union Logic:** A granular permission is enabled if ANY module using it is ON; revoked only if ALL modules are OFF
+- **Module summary:** A module shows as available when at least one associated grant is enabled. Grant individual actions in the editor.
 
 ### Identity & Roles
 - **Identity Types:** Medical, Employee, Student, Superior

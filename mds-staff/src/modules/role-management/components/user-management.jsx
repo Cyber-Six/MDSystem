@@ -1,3 +1,4 @@
+import ActionGate, { useAction } from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -202,6 +203,7 @@ const TAB_HEADINGS = {
 };
 
 const UserManagement = ({ tab } = {}) => {
+  const can = useAction();
   const [internalTab, setActiveTab] = useState('patients-list');
   const isControlled = tab !== undefined;
   const activeTab = isControlled ? tab : internalTab;
@@ -510,6 +512,7 @@ const UserManagement = ({ tab } = {}) => {
   }, [loginHistoryLimit, markNetworkError, markRateLimited]);
 
   const loadTokenCount = useCallback(async () => {
+    if (!can('users_allow_counts')) return;
     if (rateLimitedRef.current) return;
 
     setTokenCountLoading(true);
@@ -536,6 +539,7 @@ const UserManagement = ({ tab } = {}) => {
   }, [markNetworkError, markRateLimited]);
 
   const loadActiveUsersInHours = useCallback(async (hours) => {
+    if (!can('users_allow_counts')) return;
     if (rateLimitedRef.current) return;
 
     setActiveUsersLoading(true);
@@ -562,6 +566,7 @@ const UserManagement = ({ tab } = {}) => {
   }, [markNetworkError, markRateLimited]);
 
   const loadSessionsPage = useCallback(async (nextOffset, nextLimit) => {
+    if (!can('users_allow_sessions')) return;
     if (rateLimitedRef.current) return;
 
     setSessionsLoading(true);
@@ -605,6 +610,7 @@ const UserManagement = ({ tab } = {}) => {
   }, [markNetworkError, markRateLimited]);
 
   const loadEligibleDropdownCandidates = useCallback(async () => {
+    if (!can('users_allow_delete')) return;
     if (rateLimitedRef.current) return;
 
     setEligibleDropdownLoading(true);
@@ -657,6 +663,7 @@ const UserManagement = ({ tab } = {}) => {
   }, [markNetworkError, markRateLimited]);
 
   const loadDeletionCandidates = useCallback(async () => {
+    if (!can('users_allow_delete')) return;
     if (rateLimitedRef.current) return;
 
     setDeletionLoading(true);
@@ -1173,7 +1180,7 @@ const UserManagement = ({ tab } = {}) => {
     setLoginHistoryOffset(0);
     setLoginHistoryHasMore(false);
     setLoginHistoryError(null);
-    await loadLoginHistory(normalizedPatient.id, 0, loginHistoryLimit);
+    if (can('users_allow_sessions')) await loadLoginHistory(normalizedPatient.id, 0, loginHistoryLimit);
   }, [loadLoginHistory, loginHistoryLimit]);
 
   const closePatientDetail = useCallback(() => {
@@ -1854,7 +1861,7 @@ const UserManagement = ({ tab } = {}) => {
             </div>
           )}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
+            <ActionGate action={'users_allow_counts'}><div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
               <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Active Session Token</p>
               {tokenCountLoading ? (
                 <div className="mt-2 w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
@@ -1863,9 +1870,9 @@ const UserManagement = ({ tab } = {}) => {
               ) : (
                 <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{tokenCount}</p>
               )}
-            </div>
+            </div></ActionGate>
 
-            <div className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800/60">
+            <ActionGate action={'users_allow_counts'}><div className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800/60">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Max Total Active Users in {formatWindowLabel(activeUsersWindowHours)}</p>
                 <label htmlFor="active-users-days" className="sr-only">Active user day window</label>
@@ -1889,7 +1896,7 @@ const UserManagement = ({ tab } = {}) => {
               ) : (
                 <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{activeUsersCount}</p>
               )}
-            </div>
+            </div></ActionGate>
 
             <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
               <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Access Mode</p>
@@ -1926,7 +1933,7 @@ const UserManagement = ({ tab } = {}) => {
             </div>
           ) : (
             <>
-              <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
+              <ActionGate action={'users_allow_sessions'}><div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
                 <div className="max-h-[520px] overflow-auto">
                   <table aria-label="Active session accounts" className="w-full min-w-[760px] text-sm">
                     <thead>
@@ -1974,7 +1981,7 @@ const UserManagement = ({ tab } = {}) => {
                     </tbody>
                   </table>
                 </div>
-              </div>
+              </div></ActionGate>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">{sessionRangeLabel}</p>
@@ -2030,7 +2037,7 @@ const UserManagement = ({ tab } = {}) => {
         <section id="user-management-panel" role={panelRole} aria-labelledby="user-management-tab-account-actions" className="space-y-4">
           {!isControlled && sectionHeading}
           <div className="space-y-4">
-              <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-4 dark:border-neutral-700 dark:bg-neutral-800/60 sm:p-5">
+              <ActionGate action={'users_allow_preview'}><div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-4 dark:border-neutral-700 dark:bg-neutral-800/60 sm:p-5">
                 <div>
                   <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Semestral Credential Action</p>
                   <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
@@ -2097,7 +2104,7 @@ const UserManagement = ({ tab } = {}) => {
                     {semestralApplying ? 'Applying...' : (semestralPreviewLoading ? 'Reviewing...' : 'Set Accounts to Inactive')}
                   </button>
                 </div>
-              </div>
+              </div></ActionGate>
 
               {semestralPreview && (
                 <div className="rounded-lg border border-warning-300 dark:border-warning-700 bg-warning-50 dark:bg-warning-900/20 px-3 py-2">
@@ -2134,7 +2141,7 @@ const UserManagement = ({ tab } = {}) => {
               )}
           </div>
 
-          <div className="space-y-4">
+          <ActionGate action={'users_allow_delete'}><div className="space-y-4">
               <div className="rounded-xl border border-error-200 bg-white p-4 space-y-4 dark:border-error-900/70 dark:bg-neutral-800/60 sm:p-5">
                 <div>
                   <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Account Delete Action</p>
@@ -2340,7 +2347,7 @@ const UserManagement = ({ tab } = {}) => {
                   </div>
                 </>
               )}
-          </div>
+          </div></ActionGate>
         </section>
       )}
 
@@ -2387,7 +2394,7 @@ const UserManagement = ({ tab } = {}) => {
               >
                 Cancel
               </button>
-              <button
+              <ActionGate action={'users_allow_inactivate'}><button
                 type="button"
                 onClick={() => {
                   void handleConfirmSemestralInactivation();
@@ -2396,7 +2403,7 @@ const UserManagement = ({ tab } = {}) => {
                 className="px-3 py-1.5 text-xs rounded border border-warning-300 dark:border-warning-700 text-warning-700 dark:text-warning-300 hover:bg-warning-50 dark:hover:bg-warning-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {semestralApplying ? 'Applying...' : 'Confirm and Apply'}
-              </button>
+              </button></ActionGate>
             </div>
           </div>
         </div>
@@ -2494,7 +2501,7 @@ const UserManagement = ({ tab } = {}) => {
               </div>
 
               <div className="flex items-center gap-2">
-                <button
+                <ActionGate action={'users_allow_lock'}><button
                   type="button"
                   onClick={() => {
                     setAccountActionConfirm({ type: 'lock' });
@@ -2505,9 +2512,9 @@ const UserManagement = ({ tab } = {}) => {
                   {lockingAccount
                     ? 'Updating...'
                     : (getStatusKey(selectedPatient.status) === 'locked' ? 'Unlock Account' : 'Lock Account')}
-                </button>
+                </button></ActionGate>
 
-                <button
+                <ActionGate action={'users_allow_superior'}><button
                   type="button"
                   onClick={() => {
                     setAccountActionConfirm({ type: 'superior' });
@@ -2518,7 +2525,7 @@ const UserManagement = ({ tab } = {}) => {
                   {settingSuperior
                     ? 'Updating...'
                     : (normalizeText(selectedPatient.type) === 'superior' ? 'Unset Superior' : 'Set Superior')}
-                </button>
+                </button></ActionGate>
 
                 <button
                   type="button"
@@ -2556,7 +2563,7 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
               </div>
 
-              <div>
+              <ActionGate action="users_allow_sessions"><div>
                 <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Login History</p>
                 <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0">Superior accounts are protected by stricter permission checks for non-admin staff.</p>
               </div>
@@ -2657,7 +2664,7 @@ const UserManagement = ({ tab } = {}) => {
                     </div>
                   </div>
                 </>
-              )}
+              )}</ActionGate>
             </div>
           </div>
         </div>
@@ -2722,7 +2729,7 @@ const UserManagement = ({ tab } = {}) => {
                   Refresh Tickets
                 </button>
 
-                <button
+                <ActionGate action={'users_allow_revoke_all'}><button
                   type="button"
                   onClick={() => {
                     void handleBulkSessionAction();
@@ -2731,7 +2738,7 @@ const UserManagement = ({ tab } = {}) => {
                   className="px-2.5 py-1 text-xs rounded border border-error-300 dark:border-error-700 text-error-700 dark:text-error-300 hover:bg-error-50 dark:hover:bg-error-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {bulkSessionAction === 'revoke' ? 'Revoking...' : 'Revoke All'}
-                </button>
+                </button></ActionGate>
 
 
 
@@ -2805,7 +2812,7 @@ const UserManagement = ({ tab } = {}) => {
                                 </td>
                                 <td className="py-2.5 px-3 text-xs text-secondary-500 dark:text-neutral-400">{formatDateTime(row.expiresAt)}</td>
                                 <td className="py-2.5 px-3">
-                                  <button
+                                  <ActionGate action={'users_allow_revoke'}><button
                                     type="button"
                                     onClick={() => {
                                       void handleRevokeSession(row);
@@ -2815,7 +2822,7 @@ const UserManagement = ({ tab } = {}) => {
                                     aria-label={`Revoke session for device ${row.deviceId}`}
                                   >
                                     {isRevoking ? 'Revoking...' : 'Revoke'}
-                                  </button>
+                                  </button></ActionGate>
                                 </td>
                               </tr>
                             );

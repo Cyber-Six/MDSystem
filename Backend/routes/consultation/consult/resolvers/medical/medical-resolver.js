@@ -125,6 +125,9 @@ const Mutation = {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
     const permitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.consultation_allow_edit, consultation.patientId);
     if (!permitted) throwGraphQLError(res).message("Not permitted to modify medical data").status(403).throw();
+    if (!await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.consultation_allow_finalize, consultation.patientId)) {
+      throwGraphQLError(res).message("Finalization permission required").status(403).throw();
+    }
     if ((vitalSigns || outcome.vitalSignsId) && !await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_set_vital_sign, consultation.patientId)) {
       throwGraphQLError(res).message("Not permitted to record vital signs").status(403).throw();
     }
@@ -167,7 +170,7 @@ const Mutation = {
     }
     
     const patientId = await getPatientIdFromConsultationId(consultationId);
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.consultation_allow_edit, patientId, true);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.consultation_allow_finalize, patientId, true);
     if (!isPermitted) {
       throwGraphQLError(res).message("Not permitted to modify medical data").status(403).throw();
     }
@@ -181,7 +184,7 @@ const Mutation = {
     }
     
     const patientId = await getPatientIdFromConsultationId(input.consultationId);
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.consultation_allow_edit, patientId, true);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.consultation_allow_reopen, patientId, true);
     if (!isPermitted) {
       throwGraphQLError(res).message("Not permitted to modify medical data").status(403).throw();
     }

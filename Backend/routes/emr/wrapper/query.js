@@ -79,13 +79,16 @@ const Query = {
       SELECT pr.id, pr.profile_type,
              sp."programId", sp.year,
              spd.label as program_label,
-             ep.department, ep.role, ep.position, ep."employmentCategoryOther",
+             ep."departmentId", ep."positionId", COALESCE(ed.label, ep.department) AS department,
+             ep.role, COALESCE(eps.label, ep.position) AS position, ep."employmentCategoryOther",
              pul.created_at, pul."patientId", pul.status
       FROM "profileRecord" pr
       JOIN "patientUpdateLog" pul ON pul.id = pr.id
       LEFT JOIN "student_profile" sp ON sp."profileId" = pr.id
       LEFT JOIN "student_programs" spd ON spd.id = sp."programId"
       LEFT JOIN "employee_profile" ep ON ep."profileId" = pr.id
+      LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
+      LEFT JOIN employee_positions eps ON eps.id = ep."positionId"
       WHERE pul."patientId" = $1 AND pul.created_at >= $4 AND
         (pul.status = ANY($5::"UpdateStatus"[]) OR $5 IS NULL)
         ${ticketId == null ? "" : "AND pul.id = $6"}
@@ -121,6 +124,8 @@ const Query = {
           __typename: "EmployeeProfile",
           id: row.id,
           profile_type: row.profile_type,
+          departmentId: row.departmentId,
+          positionId: row.positionId,
           department: row.department,
           role: row.role,
           position: row.position,
@@ -822,6 +827,16 @@ const Query = {
     return result.rows;
   },
 
+  _searchEmployeeCatalog: async (kind, { label, limit, offset }) => {
+    const table = kind === "department" ? "employee_departments" : "employee_positions";
+    const term = (label || "").trim().replace(/[\\%_]/g, "\\$&");
+    const result = await db.query(
+      `SELECT id, label FROM ${table} WHERE label ILIKE $1 ORDER BY label_key, id LIMIT $2 OFFSET $3`,
+      [`%${term}%`, Math.min(50, Math.max(1, limit ?? 20)), Math.max(0, offset ?? 0)]
+    );
+    return result.rows;
+  },
+
   _searchStudentProgram: async (_, { label, offset, limit }, { user, res }) => {
     const query = `
       SELECT id, label
@@ -928,7 +943,7 @@ const Query = {
         p.profile::"patientIdentity" AS profile_type,
         spd.label as program,
         sp.year,
-        ep.department,
+        COALESCE(ed.label, ep.department) AS department,
         ep.role,
         ep."employmentCategoryOther",
         uc.credentials_status,
@@ -1028,6 +1043,7 @@ const Query = {
       LEFT JOIN "student_profile" sp ON sp."profileId" = pr.id
       LEFT JOIN "student_programs" spd ON spd.id = sp."programId"
       LEFT JOIN "employee_profile" ep ON ep."profileId" = pr.id
+      LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
       WHERE up.id = $1
       LIMIT 1;
     `;
@@ -1064,7 +1080,7 @@ const Query = {
       'p.profile::"patientIdentity" AS profile_type',
       'spd.label as program',
       'sp.year',
-      'ep.department',
+      'COALESCE(ed.label, ep.department)',
       'ep.role',
       'ep."employmentCategoryOther"',
       'uc.credentials_status'
@@ -1118,6 +1134,7 @@ const Query = {
       LEFT JOIN "student_profile" sp ON sp."profileId" = pr.id
       LEFT JOIN "student_programs" spd ON spd.id = sp."programId"
       LEFT JOIN "employee_profile" ep ON ep."profileId" = pr.id
+      LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
       WHERE
         (
           $1::"UserDesignation" IS NULL

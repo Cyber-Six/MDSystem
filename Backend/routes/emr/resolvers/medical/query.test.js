@@ -9,7 +9,7 @@ jest.mock('../../../../utils/graphql-helper.js', () => ({ throwGraphQLError: jes
 jest.mock('../../../../utils/logger.js', () => ({ warn: jest.fn(), info: jest.fn(), error: jest.fn() }));
 jest.mock('../../../../services/authorization/permit.js', () => ({
   permissions: {
-    emr_allow_view: 'emr_allow_view', emr_allow_approval: 'emr_allow_approval',
+    dental_allow_view: 'dental_allow_view', patient_allow_search: 'patient_allow_search', emr_allow_view: 'emr_allow_view', emr_allow_approval: 'emr_allow_approval',
     appointment_allow_view_records: 'appointment_allow_view_records', profile_allow_view: 'profile_allow_view',
     inventory_allow_manage_requests: 'inventory_allow_manage_requests', consultation_allow_view: 'consultation_allow_view',
     document_allow_view: 'document_allow_view', privileged_to_perform_on_superior: 'privileged_to_perform_on_superior',
@@ -18,7 +18,7 @@ jest.mock('../../../../services/authorization/permit.js', () => ({
   isMedicalPermittedPatientBased: jest.fn(), isMedicalPermitted: jest.fn(),
   isMedicalPermittedPatientBasedMulti: jest.fn(), isMedicalPermittedLocationBasedMulti: jest.fn(),
   getStaffBranch: jest.fn().mockResolvedValue('Both'), isMedicalAdmin: jest.fn().mockResolvedValue(false),
-  getMedicalpermits: jest.fn().mockResolvedValue([{ label: 'profile_allow_view', branch: 'Both' }]),
+  getMedicalpermits: jest.fn().mockResolvedValue([{ label: 'patient_allow_search', branch: 'Both' }]),
 }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 
@@ -85,7 +85,7 @@ test.each([
   permit.isMedicalPermittedPatientBased.mockResolvedValue(true);
   Wrapper[wrapperName].mockResolvedValueOnce(record);
   const visibleRecord = await Query[resolverName](null, { ticketId: record.id }, context);
-  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(3, 'emr_allow_view', record.patientId);
+  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(3, resolverName.includes('Dental') ? 'dental_allow_view' : 'emr_allow_view', record.patientId);
   expect(visibleRecord).not.toHaveProperty('patientId');
 
   permit.isMedicalPermittedPatientBased.mockResolvedValue(false);

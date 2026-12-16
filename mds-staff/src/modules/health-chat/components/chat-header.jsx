@@ -1,3 +1,4 @@
+import ActionGate from '../../../context/action-gate';
 import React, { useState, useEffect } from 'react';
 import { X, Check, Clock, User, AlertCircle, ArrowRightLeft, ChevronLeft, RefreshCw } from 'lucide-react';
 import { useHealthChat } from '../context/health-chat-store';
@@ -143,7 +144,7 @@ export const ChatHeader = ({ onBack, connectionStatus }) => {
         <div className="health-chat-header-actions flex items-center gap-2 flex-shrink-0">
           {isPending && (
             <>
-              <button
+              <ActionGate action={'health_chat_allow_triage'}><button
                 onClick={handleApprove}
                 disabled={!!actionLoading}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold
@@ -153,8 +154,8 @@ export const ChatHeader = ({ onBack, connectionStatus }) => {
               >
                 <Check className="w-3.5 h-3.5" />
                 Approve
-              </button>
-              <button
+              </button></ActionGate>
+              <ActionGate action={'health_chat_allow_triage'}><button
                 onClick={() => setConfirmModal({ isOpen: true, type: 'reject', reason: '' })}
                 disabled={!!actionLoading}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium
@@ -164,14 +165,14 @@ export const ChatHeader = ({ onBack, connectionStatus }) => {
               >
                 <X className="w-3.5 h-3.5" />
                 Reject
-              </button>
+              </button></ActionGate>
             </>
           )}
 
           {isActive && (
             <>
               <button type="button" onClick={refreshMessages} aria-label="Refresh messages" title="Refresh messages" className="grid h-8 w-8 place-items-center rounded-full bg-neutral-100 text-neutral-500 hover:text-neutral-700 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200"><RefreshCw className="w-4 h-4" /></button>
-              <button
+              <ActionGate action={'health_chat_allow_transfer'}><button
                 onClick={() => setShowTransferModal(true)}
                 disabled={!!actionLoading}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium
@@ -181,8 +182,8 @@ export const ChatHeader = ({ onBack, connectionStatus }) => {
               >
                 <ArrowRightLeft className="w-3.5 h-3.5" />
                 Transfer
-              </button>
-              <button
+              </button></ActionGate>
+              <ActionGate action={'health_chat_allow_reply'}><button
                 onClick={() => setConfirmModal({ isOpen: true, type: 'close', reason: '' })}
                 disabled={!!actionLoading}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium
@@ -192,7 +193,7 @@ export const ChatHeader = ({ onBack, connectionStatus }) => {
               >
                 <X className="w-3.5 h-3.5" />
                 Close Ticket
-              </button>
+              </button></ActionGate>
             </>
           )}
 
@@ -315,13 +316,13 @@ export const ChatHeader = ({ onBack, connectionStatus }) => {
               >
                 Cancel
               </button>
-              <button
+              <ActionGate action={'health_chat_allow_triage'}><button
                 onClick={() => handleReject(confirmModal.reason)}
                 className="px-4 py-2 text-sm font-semibold rounded-lg transition-colors
                            bg-red-600 hover:bg-red-700 dark:bg-red-700 dark:hover:bg-red-600 text-white"
               >
                 Reject Ticket
-              </button>
+              </button></ActionGate>
             </div>
           </div>
         </div>

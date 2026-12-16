@@ -30,7 +30,6 @@ const staffRoutes = require('./routes/staff/profile.js');
 const dashboardRestRoutes = require('./routes/dashboard/rest-endpoint.js');
 const mediaRoutes = require('./routes/media/media.js');
 const documentStaffRoutes = require('./routes/documents/document/document-staff.js');
-const { startDocumentReconciliation } = require('./services/document-storage.js');
 const emailAuthRoutes = require('./routes/auth/email/emailauth.js');
 const settingsRoutes = require('./routes/settings/settings.js');
 const totpRoutes = require('./routes/settings/totp.js');
@@ -129,6 +128,7 @@ app.use('/auth/logout', logoutAuthRoutes);
 app.use('/auth/oauth', googleOAuthRoutes);
 
 app.use('/info/consent', consentRoutes);
+app.use('/schedules', require('./routes/staff/schedules'));
 app.use('/staff', staffRoutes);
 app.use('/dashboard/rest', dashboardRestRoutes);
 app.use('/media', mediaRoutes);
@@ -137,6 +137,7 @@ app.use('/analytics', analyticsRoutes);
 app.use('/documents', documentStaffRoutes);
 app.use('/settings/totp', totpRoutes);
 app.use('/settings/password', settingsPasswordRoutes);
+app.use('/automation-inbox', require('./routes/automation-inbox')('staff'));
 app.use('/settings', settingsRoutes);
 
 // ======================================
@@ -173,13 +174,9 @@ async function start() {
   });
 
   await initSocket(server);
-  const stopDocumentReconciliation = startDocumentReconciliation();
-  const stopStagingCleanup = require('./services/staging-cleanup.js').startStagingCleanup();
 
   // Graceful shutdown
   function shutdown(signal) {
-    stopDocumentReconciliation();
-    stopStagingCleanup();
     logger.info(`${signal} received, shutting down staff server gracefully...`);
     const io = getIO();
     if (io) io.close();

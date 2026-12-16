@@ -1,0 +1,59 @@
+BEGIN;
+CREATE TABLE IF NOT EXISTS service_schedule (
+  job text PRIMARY KEY,
+  pattern text,
+  enabled boolean NOT NULL DEFAULT true,
+  next_run timestamptz,
+  requested_by integer,
+  parent text REFERENCES service_schedule(job),
+  triggered boolean NOT NULL DEFAULT false,
+  version bigint NOT NULL DEFAULT 1,
+  deleted boolean NOT NULL DEFAULT false
+);
+ALTER TABLE service_schedule ADD COLUMN IF NOT EXISTS threshold integer;
+ALTER TABLE service_schedule ADD COLUMN IF NOT EXISTS after_failure boolean NOT NULL DEFAULT false;
+ALTER TABLE service_schedule ADD COLUMN IF NOT EXISTS stock_event boolean NOT NULL DEFAULT false;
+
+-- Statement-level triggers coalesce a batch of stock changes into one pending check.
+CREATE OR REPLACE FUNCTION queue_inventory_checks() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE service_schedule SET triggered=true
+    WHERE job IN ('lowStock','expiry') AND stock_event AND enabled AND NOT deleted AND NOT triggered;
+  RETURN NULL;
+END;
+$$;
+CREATE OR REPLACE TRIGGER schedule_stock_change
+  AFTER INSERT OR UPDATE OR DELETE ON "MedicineEntity"
+  FOR EACH STATEMENT EXECUTE FUNCTION queue_inventory_checks();
+CREATE OR REPLACE TRIGGER schedule_batch_change
+  AFTER INSERT OR UPDATE OR DELETE ON "MedicineBatch"
+  FOR EACH STATEMENT EXECUTE FUNCTION queue_inventory_checks();
+
+CREATE TABLE IF NOT EXISTS schedule_run (
+  id bigserial PRIMARY KEY,
+  job text NOT NULL,
+  source text NOT NULL,
+  actor integer,
+  started timestamptz DEFAULT now(),
+  finished timestamptz,
+  status text NOT NULL,
+  detail text
+);
+CREATE INDEX IF NOT EXISTS schedule_recent ON schedule_run(job,id DESC);
+CREATE TABLE IF NOT EXISTS schedule_change (
+  id bigserial PRIMARY KEY, actor integer NOT NULL, happened timestamptz DEFAULT now(),
+  action text NOT NULL, config jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS scheduler_health (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), seen timestamptz NOT NULL
+);
+INSERT INTO service_schedule(job,pattern,next_run) VALUES
+ ('staging','0 * * * *',now()),
+ ('documents','15 * * * *',now()),
+ ('chat','*/5 * * * *',now()),
+ ('appointments','*/15 * * * *',now()),
+ ('inventory','0 6 * * *',now()),
+ ('storage','*/15 * * * *',now()),
+ ('email','*/15 * * * *',now())
+ON CONFLICT DO NOTHING;
+COMMIT;

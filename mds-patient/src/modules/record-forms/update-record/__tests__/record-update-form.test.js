@@ -317,10 +317,10 @@ describe('approved patient opening an update', () => {
     expect(container.querySelector('[placeholder="Contact Name"]').value).toBe('Stored primary');
     expect(container.querySelector('[placeholder="Contact\'s home address"]').value).toBe('');
     if (profileType === 'Student') {
-      expect(container.querySelector('[placeholder="Type to search for your program..."]').value).toBe('Synthetic program');
+      expect(container.querySelector('[data-record-field="programId"]').value).toBe('Synthetic program');
       expect([...container.querySelectorAll('select')].some(select => select.value === 'Junior')).toBe(true);
     } else {
-      expect(container.querySelector('[placeholder="Enter position"]').value).toBe('Faculty');
+      expect(container.querySelector('[data-record-field="position"]').value).toBe('Faculty');
     }
   });
 
@@ -362,7 +362,7 @@ describe('approved patient opening an update', () => {
     await clickButton('Medical Update');
     expect(container.textContent).toContain(heading);
     if (profile.__typename === 'EmployeeProfile') {
-      expect(container.querySelector('[placeholder="Enter position"]').value).toBe('Consultant');
+      expect(container.querySelector('[data-record-field="position"]').value).toBe('Consultant');
       expect(container.querySelector('[placeholder="Enter your employment category"]').value).toBe('Research officer');
     } else {
       const label = [...container.querySelectorAll('label')].find(el => el.textContent.startsWith('Student Category'));

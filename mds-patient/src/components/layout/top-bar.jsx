@@ -1,3 +1,4 @@
+import { NotificationActions } from '@mdsystem/core/web/notification-history';
 import React, { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Bell, CalendarDays, FileText, Megaphone, MessageCircle, Pill } from 'lucide-react';
@@ -30,7 +31,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
   const navigate = useNavigate();
   const [showNotifications, setShowNotifications] = useState(false);
   const [visibleNotificationCount, setVisibleNotificationCount] = useState(10);
-  const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll } = usePatientNotifications();
+  const { notifications, unreadCount, markAsRead, markAsUnread, deleteNotification, markAllAsRead } = usePatientNotifications();
   const { settings, updateSettings } = useSettings();
   const displayUnreadCount = settings.showBadges ? unreadCount : 0;
 
@@ -158,7 +159,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
                       </span>
                     )}
                   </div>
-                  {displayUnreadCount > 0 && (
+                  {unreadCount > 0 && (
                     <button
                       type="button"
                       onClick={markAllAsRead}
@@ -211,10 +212,10 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
                         const TypeIcon = cfg.Icon;
 
                         return (
-                          <div
-                            key={notif.id}
+                          <div key={notif.id}>
+                          <button type="button"
                             onClick={() => handleNotifClick(notif)}
-                            className={`flex cursor-pointer items-start gap-3 rounded-xl p-2.5 transition-colors ${
+                            className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border-0 bg-transparent p-2.5 text-left transition-colors ${
                               notif.unread
                                 ? 'bg-primary-50 hover:bg-primary-100 dark:bg-primary-500/10 dark:hover:bg-primary-500/15'
                                 : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'
@@ -236,6 +237,8 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
                               )}
                             </div>
                             {notif.unread && <span aria-label="Unread" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary-500" />}
+                          </button>
+                          <NotificationActions notice={notif} markAsRead={markAsRead} markAsUnread={markAsUnread} deleteNotification={deleteNotification} />
                           </div>
                         );
                       })}

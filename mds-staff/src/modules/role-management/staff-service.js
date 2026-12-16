@@ -1,3 +1,4 @@
+import { MODULE_PERMISSION_MAP } from './role-permissions';
 /**
  * Staff Service — GraphQL client for the role-management module
  * Endpoint: /rolemanagement/admin (staff-only, admin-required)
@@ -6,7 +7,7 @@ import { axiosRequest } from '../../packages-core-adapter';
 
 const ENDPOINT = '/rolemanagement/admin';
 
-const sendGraphQL = async (query, variables = {}) => {
+export const sendGraphQL = async (query, variables = {}) => {
   let response;
   try {
     response = await axiosRequest.post(ENDPOINT, { query, variables });
@@ -420,11 +421,7 @@ const GQL_CONFIRM_ADMIN_TRANSFER = `
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 
-const DOCUMENT_TEMPLATE_PERMISSION_KEYS = Object.freeze([
-  'document_allow_view',
-  'document_allow_manage',
-  'document_allow_generate',
-]);
+const DOCUMENT_TEMPLATE_PERMISSION_KEYS = MODULE_PERMISSION_MAP.documents;
 
 function ensureDocumentTemplateKeys(granularPerms = {}) {
   const normalized = { ...(granularPerms || {}) };
@@ -454,13 +451,13 @@ function toGranularPermissions(permsResponse) {
 /**
  * Convert flat { key: boolean } to ExtendedPermissionInput[] for template mutations.
  */
-function granularToTemplatePerms(granularPerms, branch = 'Both') {
+function granularToTemplatePerms(granularPerms, branches = {}) {
   const normalizedPerms = ensureDocumentTemplateKeys(granularPerms);
 
-  return Object.entries(normalizedPerms).map(([key, enabled]) => ({
+  return Object.entries(normalizedPerms).filter(([key]) => Object.values(MODULE_PERMISSION_MAP).some(keys => keys.includes(key))).map(([key, enabled]) => ({
     key,
     enabled: Boolean(enabled),
-    branch,
+    branch: branches[key] || 'Both',
   }));
 }
 
@@ -772,6 +769,7 @@ export const fetchTemplates = async () => {
     createdBy: t.createdBy,
     createdAt: t.createdAt,
     permissions: templatePermsToGranular(t.permissions),
+    permissionBranches: Object.fromEntries((t.permissions || []).filter(p => p.enabled && p.branch).map(p => [p.key, p.branch])),
     permissionGroups: t.permissionGroups || [],
     permissionCount: t.permissionCount,
   }));
@@ -793,16 +791,17 @@ export const createTemplate = async (label, granularPerms) => {
   return {
     id: t.id, label: t.label, createdBy: t.createdBy, createdAt: t.createdAt,
     permissions: templatePermsToGranular(t.permissions),
+    permissionBranches: Object.fromEntries((t.permissions || []).filter(p => p.enabled && p.branch).map(p => [p.key, p.branch])),
     permissionGroups: t.permissionGroups || [],
     permissionCount: t.permissionCount,
   };
 };
 
-export const updateTemplate = async (templateId, label, granularPerms) => {
+export const updateTemplate = async (templateId, label, granularPerms, branches) => {
   const input = {};
   if (label !== undefined) input.label = label;
   if (granularPerms) {
-    input.permissions = granularToTemplatePerms(granularPerms);
+    input.permissions = granularToTemplatePerms(granularPerms, branches);
     input.defaultBranch = 'Both';
   }
   const data = await sendGraphQL(GQL_UPDATE_TEMPLATE, { templateId, input });
@@ -816,6 +815,7 @@ export const updateTemplate = async (templateId, label, granularPerms) => {
     template: {
       id: t.id, label: t.label, createdBy: t.createdBy, createdAt: t.createdAt,
       permissions: templatePermsToGranular(t.permissions),
+      permissionBranches: Object.fromEntries((t.permissions || []).filter(p => p.enabled && p.branch).map(p => [p.key, p.branch])),
       permissionGroups: t.permissionGroups || [],
       permissionCount: t.permissionCount,
     },

@@ -1,3 +1,4 @@
+import { ActionContext } from '../../../context/action-gate';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import AnnouncementManagement from './announcement-management';
@@ -50,7 +51,7 @@ afterEach(() => {
 const click = (selector) => act(async () => container.querySelector(selector).click());
 
 test('expands and edits from the list data without fetching the announcement again', async () => {
-  await act(async () => root.render(<AnnouncementManagement />));
+  await act(async () => root.render(<ActionContext.Provider value={() => true}><AnnouncementManagement /></ActionContext.Provider>));
 
   await click('button[aria-expanded]');
   expect(container.querySelector('#announcement-details-4').textContent).toContain('Clinic hours changed.');
@@ -68,7 +69,7 @@ test('the list, editor and lightbox share one saved poster download', async () =
   fetchAllAnnouncementsAdmin.mockResolvedValue({ data: [{ ...hidden, pubmat: 'synthetic-poster' }] });
 
   try {
-    await act(async () => root.render(<AnnouncementManagement />));
+    await act(async () => root.render(<ActionContext.Provider value={() => true}><AnnouncementManagement /></ActionContext.Provider>));
     await click('button[aria-expanded]');
     await click('button[aria-label="Edit Old clinic advisory"]');
     const preview = 'img[alt="Current announcement image"]';
@@ -80,4 +81,15 @@ test('the list, editor and lightbox share one saved poster download', async () =
   } finally {
     URL.createObjectURL = createObjectURL;
   }
+});
+
+test('staff with the list grant see announcements without edit and delete controls', async () => {
+  const can = action => action === 'announcement_allow_view';
+  await act(async () => root.render(
+    <ActionContext.Provider value={can}><AnnouncementManagement /></ActionContext.Provider>
+  ));
+  await click('button[aria-expanded]');
+  expect(container.querySelector('#announcement-details-4')).not.toBeNull();
+  expect(container.querySelector('button[aria-label="Edit Old clinic advisory"]')).toBeNull();
+  expect(container.querySelector('button[aria-label="Delete Old clinic advisory"]')).toBeNull();
 });

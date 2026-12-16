@@ -6,6 +6,7 @@ This guide describes the current staff analytics API and document routes. Analyt
 
 | Method and path | Purpose |
 | --- | --- |
+| `GET /analytics/filter-options?branch=Manila` | List programs, departments, and positions by ID for the authorized branch. |
 | `GET /analytics/queries` | List registered analytics query keys. |
 | `GET /analytics/query/:dataType` | Fetch one metric. Requires `branch`, `startDate`, and `endDate`; supports additional filters such as `groupBy`, `sex`, `department`, and `ageGroup`. |
 | `POST /analytics/batch` | Fetch multiple metrics for the same filter set. |
@@ -15,6 +16,12 @@ This guide describes the current staff analytics API and document routes. Analyt
 | `POST /analytics/export/single` | Export a single metric as PDF. |
 
 For analytics requests, valid branches are `Manila`, `QuezonCity`, and `Both`. Staff branch permissions are checked by the route. Use the running route implementation as the authority for request validation and response details; filters may be extended over time.
+
+## Patient demographics
+
+Use `population` with `All`, `Student`, or `Employee` to choose the patient population. The reporting filters accept `programId`, `departmentId`, and `positionId`, using the catalog IDs returned for the selected branch. With `All`, selecting a program and a department includes students in the selected program and employees in the selected department. Department and position filters on employees both apply. A single catalog selection limits the results to its population.
+
+Headcounts use current patient identity and current branch, with catalog assignments taken from the latest approved update that contains a profile. Patients without a recorded assignment appear as Unspecified in the corresponding headcount breakdown. Date ranges apply to activity metrics such as consultations.
 
 ## Export behavior
 

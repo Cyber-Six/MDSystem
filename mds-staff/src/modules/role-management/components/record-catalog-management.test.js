@@ -1,3 +1,4 @@
+import { ActionContext } from '../../../context/action-gate';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import RecordCatalogManagement from './record-catalog-management';
@@ -11,7 +12,7 @@ test('detects an HTML fallback and loads programs after retry', async () => {
   const root = createRoot(container);
   axiosRequest.get.mockResolvedValueOnce({ data: '<html>Not found</html>' })
     .mockResolvedValueOnce({ data: { success: true, items: [{ id: 1, name: 'Computer Engineering' }] } });
-  await act(async () => root.render(<RecordCatalogManagement catalogType="programs" />));
+  await act(async () => root.render(<ActionContext.Provider value={() => true}><RecordCatalogManagement catalogType="programs" /></ActionContext.Provider>));
   expect(container.querySelector('[role="alert"]').textContent).toContain('staff API');
   expect(container.textContent).not.toContain('0 programs');
   expect(container.querySelector('button[type="submit"], form button').disabled).toBe(true);
@@ -30,7 +31,7 @@ test('defaults to unvalidated entries and allows searching all entries', async (
     { id: 1, name: 'Pending allergen', active: false },
     { id: 2, name: 'Validated allergen', active: true },
   ] } });
-  await act(async () => root.render(<RecordCatalogManagement />));
+  await act(async () => root.render(<ActionContext.Provider value={() => true}><RecordCatalogManagement /></ActionContext.Provider>));
   expect(container.textContent).toContain('Pending allergen');
   expect(container.textContent).not.toContain('Validated allergen');
   const filter = container.querySelector('#catalog-validity');

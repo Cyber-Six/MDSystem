@@ -45,6 +45,8 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      EMPLOYEE_DEPARTMENT_SEED: '${EMPLOYEE_DEPARTMENT_SEED:-[]}'
+      EMPLOYEE_POSITION_SEED: '${EMPLOYEE_POSITION_SEED:-[]}'
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
@@ -65,6 +67,7 @@ services:
       - ./schemas/migrations/20261205_emr_dental_procedure_month.psql:/schema/20261205_emr_dental_procedure_month.psql:ro
       - ./schemas/migrations/20261205_medicine_request_transaction.psql:/schema/20261205_medicine_request_transaction.psql:ro
       - ./schemas/migrations:/schema/migrations:ro
+      - ./schemas/MDSystem_additionals.sql:/schema/MDSystem_additionals.sql:ro
       - schema-state:/state
     entrypoint: ["sh", "-ec"]
     command:
@@ -73,7 +76,34 @@ services:
           echo 'Schema already initialized; skipping setup'
           exit 0
         fi
-        if [ ! -s /schema/schema.psql ]; then echo 'Schema path is missing or empty'; exit 1; fi
+        # Check every SQL input before executing the first statement.
+        for file in /schema/schema.psql \
+          /schema/post_build_setup.sql \
+          /schema/document_label_description.psql \
+          /schema/startup.sql \
+          /schema/prescription_template.psql \
+          /schema/healthchat_document_reference.psql \
+          /schema/healthchat_document_unique_index.psql \
+          /schema/migrations/20261129_healthchat_message_request_id.psql \
+          /schema/migrations/20261129_healthchat_message_request_id_index.psql \
+          /schema/manual_consultation_diagnosis.psql \
+          /schema/20261205_emr_history_na.psql \
+          /schema/20261205_emr_dental_procedure_month.psql \
+          /schema/migrations/20261205_emr_hospitalization_admission_optional.psql \
+          /schema/migrations/20261207_emr_operation_date_optional.psql \
+          /schema/20261205_medicine_request_transaction.psql \
+          /schema/migrations/20261207_appointment_scheduler_deletion.psql \
+          /schema/migrations/20261215_scheduler.psql \
+          /schema/migrations/20261129_healthchat_active_ticket_unique.psql \
+          /schema/migrations/20261129_healthchat_message_cursor_index.psql \
+          /schema/migrations/20261216_staff_actions.psql \
+          /schema/migrations/20261217_employee_profile_catalogs.psql \
+          /schema/MDSystem_additionals.sql; do
+          if [ ! -f "$$file" ] || [ ! -r "$$file" ] || [ ! -s "$$file" ]; then
+            echo "Missing, unreadable or empty SQL file: $$file" >&2
+            exit 1
+          fi
+        done
         existing_tables=$$(psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Atqc "SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%')")
         if [ "$$existing_tables" = t ]; then echo 'Database already contains tables but the schema marker is missing; refusing to apply schema'; exit 1; fi
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/schema.psql
@@ -96,6 +126,14 @@ services:
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261207_emr_operation_date_optional.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/20261205_medicine_request_transaction.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261207_appointment_scheduler_deletion.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261215_scheduler.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261129_healthchat_active_ticket_unique.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261129_healthchat_message_cursor_index.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261216_staff_actions.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261217_employee_profile_catalogs.psql
+        printf '%s\n' "SELECT seed_employee_profile_catalogs(:'department_seed'::jsonb, :'position_seed'::jsonb);" |
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -v department_seed="$$EMPLOYEE_DEPARTMENT_SEED" -v position_seed="$$EMPLOYEE_POSITION_SEED"
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/MDSystem_additionals.sql
         touch /state/initialized
     networks: [backend]
 
@@ -154,6 +192,29 @@ services:
     environment: *app-environment
     ports:
       - "${STAFF_BIND_ADDRESS:-${PATIENT_BIND_ADDRESS:-127.0.0.1}}:${MEDICAL_PORT:-3001}:3001"
+    volumes:
+      - media-data:/app/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      schema-init:
+        condition: service_completed_successfully
+        required: false
+    restart: unless-stopped
+    networks: [backend]
+
+  scheduler:
+    image: ${MD_SYSTEM_IMAGE:-mdsystem}:${IMAGE_TAG:-local}
+    build:
+      context: .
+      target: runtime
+    command: ["node", "Backend/services/scheduler/worker.js"]
+    env_file:
+      - path: .env
+        required: false
+    environment: *app-environment
     volumes:
       - media-data:/app/media
     depends_on:

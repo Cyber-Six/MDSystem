@@ -1,163 +1,51 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import Login from '../modules/auth/login';
-import AuthSlides from '../modules/auth/auth-slides.jsx';
+import clinicDesk from '../assets/clinic-desk.webp';
 
 const Auth = () => {
-  const [isPanelOpen, setIsPanelOpen] = useState(false);
-  const [isPanelClosing, setIsPanelClosing] = useState(false);
-  const [shouldPopLoginButton, setShouldPopLoginButton] = useState(false);
   const [isVerificationView, setIsVerificationView] = useState(false);
-  const buttonRef = useRef(null);
-  const closeTimerRef = useRef(null);
-
-  // Blur button when panel closes to remove focus styling
-  useEffect(() => {
-    if (!isPanelOpen && !isPanelClosing && buttonRef.current) {
-      buttonRef.current.blur();
-    }
-  }, [isPanelOpen, isPanelClosing]);
-
-  useEffect(() => {
-    return () => {
-      if (closeTimerRef.current) {
-        window.clearTimeout(closeTimerRef.current);
-      }
-    };
-  }, []);
-
-  const finishPanelClose = () => {
-    setIsPanelClosing(false);
-    setShouldPopLoginButton(true);
-  };
-
-  const openPanel = () => {
-    if (closeTimerRef.current) {
-      window.clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-
-    setShouldPopLoginButton(false);
-    setIsPanelClosing(false);
-    setIsPanelOpen(true);
-  };
-
-  const closePanel = () => {
-    if (!isPanelOpen) {
-      return;
-    }
-
-    setShouldPopLoginButton(false);
-    setIsPanelClosing(true);
-    setIsPanelOpen(false);
-
-    if (closeTimerRef.current) {
-      window.clearTimeout(closeTimerRef.current);
-    }
-
-    closeTimerRef.current = window.setTimeout(() => {
-      finishPanelClose();
-      closeTimerRef.current = null;
-    }, 450);
-  };
-
-  const handlePanelTransitionEnd = (event) => {
-    if (event.target !== event.currentTarget || event.propertyName !== 'right') {
-      return;
-    }
-
-    if (!isPanelOpen && isPanelClosing) {
-      if (closeTimerRef.current) {
-        window.clearTimeout(closeTimerRef.current);
-        closeTimerRef.current = null;
-      }
-      finishPanelClose();
-    }
-  };
-
-  // Close panel when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (isPanelOpen && !event.target.closest('.auth-panel') && !event.target.closest('.toggle-btn')) {
-        closePanel();
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isPanelOpen]);
 
   return (
-    <div className="relative min-h-screen overflow-hidden">
-      {/* Fullscreen Landing Content with Slider */}
-      <AuthSlides isPanelOpen={isPanelOpen} activeView="login" />
-
-      {/* Toggle Button - Appears after the login panel fully closes */}
-      {!isPanelOpen && !isPanelClosing && (
-        <button 
-          ref={buttonRef}
-          className={`toggle-btn fixed top-6 right-6 px-6 py-3 !bg-primary-500 hover:!bg-primary-600 text-white font-semibold rounded-full shadow-lg cursor-pointer flex items-center gap-2 z-[12] transition-colors duration-200 hover:shadow-xl active:!bg-primary-700 focus:!ring-0 focus:!outline-none ${shouldPopLoginButton ? 'auth-login-toggle-pop' : ''}`}
-          onClick={openPanel}
-          onAnimationEnd={() => {
-            if (shouldPopLoginButton) {
-              setShouldPopLoginButton(false);
-            }
-          }}
-          aria-label="Open login panel"
-        >
-          Click here to login
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
-      )}
-
-      {/* Sliding Login Panel */}
-      <div
-        className={`auth-panel fixed top-0 h-[100dvh] w-full max-w-[420px] bg-white shadow-2xl z-10 overflow-y-auto transition-all duration-400 ease-out ${isPanelOpen ? 'right-0' : '-right-full'}`}
-        onTransitionEnd={handlePanelTransitionEnd}
+    <main className="grid min-h-dvh bg-[#e8f2f5] md:grid-cols-[minmax(0,1fr)_max(36%,400px)]">
+      <aside
+        aria-labelledby="staff-welcome"
+        className="relative isolate hidden min-w-0 flex-col justify-end overflow-hidden p-8 md:flex lg:p-14 xl:p-20"
       >
-        <div className="h-full flex flex-col px-5 sm:px-6 md:px-8 py-6 sm:py-8">
-          {/* X Close Button */}
-          <button
-            onClick={closePanel}
-            className="absolute top-6 right-6 p-2 hover:bg-neutral-100 rounded-full transition-colors z-20"
-            aria-label="Close login panel"
-          >
-            <svg className="w-6 h-6 text-secondary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-
-          <div className="flex-1 flex flex-col">
-            {/* Auth branding */}
-            {!isVerificationView && (
-              <div className="text-center mb-3 sm:mb-4 pt-4 sm:pt-6" style={{ gap: '10px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                <img
-                  src="/MDSystem.png"
-                  alt="MDSystem Logo"
-                  className="h-14 w-14 sm:h-20 sm:w-20 mx-auto"
-                />
-                <div style={{ marginTop: '4px' }}>
-                  <h1 className="text-xl sm:text-2xl font-bold text-secondary-900 font-heading" style={{ lineHeight: 1.3, margin: 0 }}>
-                    Staff Portal
-                  </h1>
-                  <p className="text-xs sm:text-sm text-neutral-600" style={{ lineHeight: 1.3, margin: '3px 0 0 0' }}>
-                    Sign in to your staff account
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* Centered Login Form */}
-            <div className="flex-1">
-              <Login onVerificationViewChange={setIsVerificationView} />
-            </div>
-          </div>
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 -scale-x-100 bg-no-repeat"
+          style={{
+            backgroundImage: `linear-gradient(to right, #e8f2f5, transparent 22%), linear-gradient(to top, #e8f2f5 8%, rgba(232,242,245,.87) 24%, transparent 55%), url("${clinicDesk}")`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center, center, right top clamp(-52px, -5vh, -24px)',
+          }}
+        />
+        <h2 id="staff-welcome" aria-label="Welcome to MDSystem" className="mb-3 font-heading text-3xl font-bold leading-tight tracking-tight text-slate-900 lg:text-4xl xl:text-5xl">
+          Welcome to <span className="whitespace-nowrap text-black"><span className="text-primary-500">MD</span>System</span>
+        </h2>
+        <p className="m-0 max-w-md text-base leading-relaxed text-slate-700 lg:text-lg">
+          Manage patient records and clinic appointments in one place.
+        </p>
+      </aside>
+      <section
+        aria-label="Staff account"
+        data-auth-verification={isVerificationView}
+        className={`flex min-w-0 flex-col justify-center bg-gradient-to-r from-[#f2f8fa] to-[#ffffff] to-40% px-6 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-10 md:px-8 xl:px-14 ${
+          isVerificationView ? 'pb-[max(1.5rem,env(safe-area-inset-bottom))]' : 'pb-[calc(max(1.5rem,env(safe-area-inset-bottom))+3rem+49px)]'
+        }`}
+      >
+        <div className="mx-auto w-full max-w-[480px]">
+          {!isVerificationView && (
+            <header className="mb-6 text-center">
+              <img src="/MDSystem.png" alt="MDSystem" className="mx-auto mb-4 h-16 w-16 mix-blend-multiply sm:h-20 sm:w-20" />
+              <h1 className="m-0 font-heading text-2xl font-bold text-secondary-900 sm:text-3xl">Staff Portal</h1>
+              <p className="mb-0 mt-1 text-base text-neutral-600">Sign in to your staff account</p>
+            </header>
+          )}
+          <Login onVerificationViewChange={setIsVerificationView} />
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 };
 

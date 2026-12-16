@@ -102,31 +102,23 @@ const AGE_GROUP_ALIASES = Object.freeze({
 });
 
 const STUDENT_TYPE_CANONICAL = Object.freeze([
-  'Freshman',
-  'Sophomore',
-  'Junior',
-  'Senior',
-  'Returnee',
+  'Grade11', 'Grade12', 'Freshman', 'Sophomore', 'Junior', 'Senior',
+  'Masteral', 'Doctorate', 'Transferee', 'Returnee',
 ]);
 
 const STUDENT_TYPE_ALIASES = Object.freeze({
-  freshman: 'Freshman',
+  ...Object.fromEntries(STUDENT_TYPE_CANONICAL.map(label => [label.toLowerCase(), label])),
   freshmen: 'Freshman',
   freshmennewstudent: 'Freshman',
   firstyear: 'Freshman',
   year1: 'Freshman',
-  sophomore: 'Sophomore',
-  transferee: 'Sophomore',
   secondyear: 'Sophomore',
   year2: 'Sophomore',
-  junior: 'Junior',
   oldstudent: 'Junior',
   thirdyear: 'Junior',
   year3: 'Junior',
-  senior: 'Senior',
   fourthyear: 'Senior',
   year4: 'Senior',
-  returnee: 'Returnee',
 });
 
 function normalizeStudentTypeValue(value) {
@@ -186,6 +178,51 @@ function ageGroupFilterClause(options = {}, patientIdExpr = 'p.id', startIdx = 3
  * @param {number} startIdx - Starting $N param index (after existing params)
  * @returns {{ clause: string, params: any[], nextIndex: number }}
  */
+const LATEST_APPROVED_PROFILE = `
+  SELECT DISTINCT ON (pul."patientId") pul."patientId", pr.id, pr.profile_type
+  FROM "patientUpdateLog" pul
+  JOIN "profileRecord" pr ON pr.id = pul.id
+  WHERE pul.status = 'Approved'
+  ORDER BY pul."patientId", pul.created_at DESC, pul.id DESC
+`;
+
+function patientCohortClause(options, patientId, startIndex) {
+  const { population, programId, departmentId, positionId } = options;
+  const employeeSelection = departmentId || positionId;
+  if (!population && !programId && !employeeSelection) return { clause: '', params: [] };
+
+  const params = [];
+  const bind = (value) => `$${startIndex + params.push(value) - 1}`;
+  const types = [];
+  if (population !== 'Employee' && (programId || !employeeSelection)) {
+    const program = programId ? ` AND sp."programId" = ${bind(programId)}` : '';
+    types.push(`(uc.identity = 'Student'${program})`);
+  }
+  if (population !== 'Student' && (employeeSelection || !programId)) {
+    const department = departmentId ? ` AND ep."departmentId" = ${bind(departmentId)}` : '';
+    const position = positionId ? ` AND ep."positionId" = ${bind(positionId)}` : '';
+    types.push(`(uc.identity = 'Employee'${department}${position})`);
+  }
+  const profileJoins = programId || employeeSelection ? `
+      LEFT JOIN LATERAL (
+        SELECT pr.id, pr.profile_type
+        FROM "patientUpdateLog" pul
+        JOIN "profileRecord" pr ON pr.id = pul.id
+        WHERE pul."patientId" = uc.id AND pul.status = 'Approved'
+        ORDER BY pul.created_at DESC, pul.id DESC LIMIT 1
+      ) profile ON TRUE
+      LEFT JOIN student_profile sp ON sp."profileId" = profile.id AND profile.profile_type = 'Student'
+      LEFT JOIN employee_profile ep ON ep."profileId" = profile.id AND profile.profile_type = 'Employee'` : '';
+  return {
+    clause: ` AND EXISTS (
+      SELECT 1 FROM "UserCredentials" uc ${profileJoins}
+      WHERE uc.id = ${patientId} AND up.branch IN ('Manila', 'QuezonCity')
+        AND (${types.join(' OR ') || 'FALSE'})
+    )`,
+    params,
+  };
+}
+
 function profileFilterClause(options = {}, patientIdExpr = 'p.id', startIdx = 3) {
   let clause = '';
   const params = [];
@@ -194,21 +231,22 @@ function profileFilterClause(options = {}, patientIdExpr = 'p.id', startIdx = 3)
   const cleanedDept = options.department ? String(options.department).trim() : '';
   const cleanedSex = options.sex ? String(options.sex).trim() : '';
 
+  const cohort = patientCohortClause(options, patientIdExpr, startIdx);
+  clause += cohort.clause;
+  params.push(...cohort.params);
+  startIdx += cohort.params.length;
+
   if (cleanedDept) {
     // Filter by department OR program (since both are treated as department filter from frontend)
     clause += ` AND ${patientIdExpr} IN (
-      SELECT DISTINCT latest_df."patientId" FROM (
-        SELECT DISTINCT ON (pul_latest."patientId") pul_latest."patientId", pul_latest.id
-        FROM "patientUpdateLog" pul_latest
-        WHERE pul_latest.status = 'Approved'
-        ORDER BY pul_latest."patientId", pul_latest.created_at DESC, pul_latest.id DESC
-      ) latest_df
+      SELECT latest_df."patientId" FROM (${LATEST_APPROVED_PROFILE}) latest_df
       LEFT JOIN "profileRecord" pr_df ON pr_df.id = latest_df.id AND pr_df.profile_type = 'Employee'
       LEFT JOIN "employee_profile" ep_df ON ep_df."profileId" = pr_df.id
       LEFT JOIN "profileRecord" pr_prog ON pr_prog.id = latest_df.id AND pr_prog.profile_type = 'Student'
       LEFT JOIN "student_profile" sp_prog ON sp_prog."profileId" = pr_prog.id
       LEFT JOIN "student_programs" spg ON spg.id = sp_prog."programId"
-      WHERE ep_df.department = $${startIdx} OR spg.label = $${startIdx}
+      LEFT JOIN employee_departments ed_df ON ed_df.id = ep_df."departmentId"
+      WHERE COALESCE(ed_df.label, ep_df.department) = $${startIdx} OR spg.label = $${startIdx}
     )`;
     params.push(cleanedDept);
     startIdx++;
@@ -1491,6 +1529,43 @@ async function appointmentsAccommodatedTrends(branch, startDate, endDate, option
 // DEMOGRAPHIC QUERY FUNCTIONS
 // ============================================================
 
+const POPULATION_BREAKDOWNS = {
+  identity: { expression: 'uc.identity::text' },
+  program: { expression: 'program.label', identity: 'Student' },
+  department: { expression: 'department.label', identity: 'Employee' },
+  position: { expression: 'position.label', identity: 'Employee' },
+  employmentCategory: { expression: 'ep.role::text', identity: 'Employee' },
+};
+
+function populationBreakdown(dimension) {
+  const { expression, identity } = POPULATION_BREAKDOWNS[dimension];
+  return async (branch, startDate, endDate, options = {}) => {
+    const bf = branchFilter(branch, 'up', 1);
+    const pf = profileFilterClause(options, 'p.id', bf.params.length + 1);
+    const profileJoins = identity ? `
+      LEFT JOIN latest_profile lp ON lp."patientId" = p.id
+      LEFT JOIN student_profile sp ON sp."profileId" = lp.id AND lp.profile_type = 'Student'
+      LEFT JOIN student_programs program ON program.id = sp."programId"
+      LEFT JOIN employee_profile ep ON ep."profileId" = lp.id AND lp.profile_type = 'Employee'
+      LEFT JOIN employee_departments department ON department.id = ep."departmentId"
+      LEFT JOIN employee_positions position ON position.id = ep."positionId"` : '';
+    const result = await db.query(`
+      WITH latest_profile AS (${LATEST_APPROVED_PROFILE})
+      SELECT COALESCE(${expression}, 'Unspecified') AS label, COUNT(DISTINCT p.id)::int AS count
+      FROM "Patients" p
+      JOIN "UsersPersonal" up ON up.id = p.id
+      JOIN "UserCredentials" uc ON uc.id = p.id
+      ${profileJoins}
+      WHERE up.branch IN ('Manila', 'QuezonCity')
+        AND uc.identity ${identity ? `= '${identity}'` : "IN ('Student', 'Employee')"}
+        ${bf.clause} ${pf.clause}
+      GROUP BY 1 ORDER BY count DESC, label
+    `, [...bf.params, ...pf.params]);
+    const values = result.rows.map(row => Number(row.count));
+    return { labels: result.rows.map(row => row.label), values, total: values.reduce((sum, count) => sum + count, 0) };
+  };
+}
+
 // Shared age-bracket CASE expression (institutional brackets used throughout)
 const AGE_BRACKET_EXPR = `
   CASE
@@ -1635,23 +1710,14 @@ async function studentsByType(branch, startDate, endDate, options = {}) {
   const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
 
   const result = await db.query(`
-    WITH latest_student_profile AS (
-      SELECT DISTINCT ON (pul."patientId")
-        pul."patientId",
-        sp.year::text AS student_year
-      FROM "patientUpdateLog" pul
-      INNER JOIN "profileRecord" pr ON pr.id = pul.id AND pr.profile_type = 'Student'
-      INNER JOIN "student_profile" sp ON sp."profileId" = pr.id
-      WHERE pul.status = 'Approved'
-        AND sp.year IS NOT NULL
-      ORDER BY pul."patientId", pul.created_at DESC
-    )
-    SELECT lsp.student_year, COUNT(DISTINCT p.id)::int AS count
+    WITH latest_profile AS (${LATEST_APPROVED_PROFILE})
+    SELECT sp.year::text AS student_year, COUNT(DISTINCT p.id)::int AS count
     FROM "Patients" p
     INNER JOIN "UsersPersonal" up ON up.id = p.id
-    INNER JOIN latest_student_profile lsp ON lsp."patientId" = p.id
-    WHERE 1 = 1 ${bf.clause} ${pf.clause}
-    GROUP BY lsp.student_year
+    INNER JOIN latest_profile lp ON lp."patientId" = p.id AND lp.profile_type = 'Student'
+    INNER JOIN student_profile sp ON sp."profileId" = lp.id
+    WHERE sp.year IS NOT NULL ${bf.clause} ${pf.clause}
+    GROUP BY sp.year
   `, [...baseParams, ...pf.params]);
 
   const countsByType = new Map(STUDENT_TYPE_CANONICAL.map((label) => [label, 0]));
@@ -1894,25 +1960,26 @@ async function consultationsByDepartment(branch, startDate, endDate, options = {
   params.push(...af.params);
   paramIndex = af.nextIndex;
 
+  const cohort = patientCohortClause(options, 'p.id', paramIndex);
+  params.push(...cohort.params);
+
   const result = await db.query(`
     WITH latest_approved_profile AS (
-      SELECT DISTINCT ON ("patientId") "patientId", id
-      FROM "patientUpdateLog"
-      WHERE status = 'Approved'
-      ORDER BY "patientId", created_at DESC, id DESC
+      ${LATEST_APPROVED_PROFILE}
     ), patient_dept AS (
-      SELECT latest."patientId", ep.department
+      SELECT latest."patientId", COALESCE(ed.label, ep.department) AS department
       FROM latest_approved_profile latest
       INNER JOIN "profileRecord" pr ON pr.id = latest.id AND pr.profile_type = 'Employee'
       INNER JOIN "employee_profile" ep ON ep."profileId" = pr.id
-      WHERE ep.department IS NOT NULL
+      LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
+      WHERE COALESCE(ed.label, ep.department) IS NOT NULL
     )
     SELECT pd.department, COUNT(*) as count
     FROM "Consultation" c
     INNER JOIN "Patients" p ON c."patientId" = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
     INNER JOIN patient_dept pd ON pd."patientId" = p.id
-    WHERE c."createdAt" BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter} ${scopedDeptFilter.clause}
+    WHERE c."createdAt" BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter} ${scopedDeptFilter.clause} ${cohort.clause}
     GROUP BY pd.department ORDER BY count DESC LIMIT 15
   `, params);
 
@@ -1951,12 +2018,12 @@ async function consultationsByProgram(branch, startDate, endDate, options = {}) 
   params.push(...af.params);
   paramIndex = af.nextIndex;
 
+  const cohort = patientCohortClause(options, 'p.id', paramIndex);
+  params.push(...cohort.params);
+
   const result = await db.query(`
     WITH latest_approved_profile AS (
-      SELECT DISTINCT ON ("patientId") "patientId", id
-      FROM "patientUpdateLog"
-      WHERE status = 'Approved'
-      ORDER BY "patientId", created_at DESC, id DESC
+      ${LATEST_APPROVED_PROFILE}
     ), patient_prog AS (
       SELECT latest."patientId", spg.label as program
       FROM latest_approved_profile latest
@@ -1970,7 +2037,7 @@ async function consultationsByProgram(branch, startDate, endDate, options = {}) 
     INNER JOIN "Patients" p ON c."patientId" = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
     INNER JOIN patient_prog pp ON pp."patientId" = p.id
-    WHERE c."createdAt" BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter} ${scopedProgramFilter.clause}
+    WHERE c."createdAt" BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter} ${scopedProgramFilter.clause} ${cohort.clause}
     GROUP BY pp.program ORDER BY count DESC LIMIT 15
   `, params);
 
@@ -2010,18 +2077,19 @@ async function lifestyleRisksByDepartment(branch, startDate, endDate, options = 
   params.push(...af.params);
   paramIndex = af.nextIndex;
 
+  const cohort = patientCohortClause(options, 'pul."patientId"', paramIndex);
+  params.push(...cohort.params);
+
   const result = await db.query(`
     WITH latest_approved_profile AS (
-      SELECT DISTINCT ON ("patientId") "patientId", id
-      FROM "patientUpdateLog"
-      WHERE status = 'Approved'
-      ORDER BY "patientId", created_at DESC, id DESC
+      ${LATEST_APPROVED_PROFILE}
     ), patient_dept AS (
-      SELECT latest."patientId", ep.department
+      SELECT latest."patientId", COALESCE(ed.label, ep.department) AS department
       FROM latest_approved_profile latest
       INNER JOIN "profileRecord" pr ON pr.id = latest.id AND pr.profile_type = 'Employee'
       INNER JOIN "employee_profile" ep ON ep."profileId" = pr.id
-      WHERE ep.department IS NOT NULL
+      LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
+      WHERE COALESCE(ed.label, ep.department) IS NOT NULL
     )
     SELECT pd.department,
       SUM(CASE WHEN l.smoker = true THEN 1 ELSE 0 END) as smokers,
@@ -2032,7 +2100,7 @@ async function lifestyleRisksByDepartment(branch, startDate, endDate, options = 
     INNER JOIN "patientUpdateLog" pul ON l.id = pul.id AND pul.status = 'Approved'
     INNER JOIN "UsersPersonal" up ON pul."patientId" = up.id
     INNER JOIN patient_dept pd ON pd."patientId" = pul."patientId"
-    WHERE pul.created_at BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter} ${scopedDeptFilter.clause}
+    WHERE pul.created_at BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter} ${scopedDeptFilter.clause} ${cohort.clause}
     GROUP BY pd.department ORDER BY total_records DESC LIMIT 15
   `, params);
 
@@ -2064,7 +2132,7 @@ async function sexAgeGroupMatrix(branch, startDate, endDate, options = {}) {
     INNER JOIN "UsersPersonal" up ON p.id = up.id
     WHERE TRUE ${bf.clause} ${pf.clause}
     GROUP BY 1, 2
-    ORDER BY up.sex, ${AGE_BRACKET_ORDER}
+    ORDER BY 1, ${AGE_BRACKET_ORDER}
   `, [...baseParams, ...pf.params]);
 
   const ageGroups = ['Under 17', '17–20', '21–25', '26–30', '31–40', '41+', 'Unknown'].filter(ag =>
@@ -2264,6 +2332,11 @@ const QUERY_HANDLERS = {
 
   // ── DEMOGRAPHICS ──────────────────────────────────────────
 
+  'patients-by-population': { handler: populationBreakdown('identity'), description: 'Patients by Population' },
+  'patients-by-program': { handler: populationBreakdown('program'), description: 'Students by Program' },
+  'patients-by-department': { handler: populationBreakdown('department'), description: 'Employees by Department' },
+  'patients-by-position': { handler: populationBreakdown('position'), description: 'Employees by Position' },
+  'patients-by-employment-category': { handler: populationBreakdown('employmentCategory'), description: 'Employees by Employment Category' },
   'patients-by-sex': {
     handler: patientsBySex,
     description: 'Patient population distribution by sex',
@@ -2427,7 +2500,8 @@ async function executeQuery(dataType, branch, startDate, endDate, options = {}) 
   const deptSuffix = options.department ? `:d=${encodeURIComponent(options.department)}` : '';
   const sexSuffix = options.sex ? `:sx=${encodeURIComponent(options.sex)}` : '';
   const ageGroupSuffix = options.ageGroup ? `:ag=${encodeURIComponent(options.ageGroup)}` : '';
-  const cacheKey = getCacheKey(dataType, branch, startDate, endDate) + groupSuffix + deptSuffix + sexSuffix + ageGroupSuffix;
+  const cohortKey = JSON.stringify([options.population, options.programId, options.departmentId, options.positionId]);
+  const cacheKey = getCacheKey(dataType, branch, startDate, endDate) + groupSuffix + deptSuffix + sexSuffix + ageGroupSuffix + `:cohort=${cohortKey}`;
   const cached = await getCachedResult(cacheKey);
   if (cached) return cached;
 
@@ -2479,6 +2553,30 @@ function hasQuery(dataType) {
 /**
  * Get distinct departments and sex values for filter dropdowns
  */
+async function getCohortFilterOptions(branch) {
+  const result = await db.query(`
+    WITH latest_profile AS (${LATEST_APPROVED_PROFILE})
+    SELECT DISTINCT sp."programId", program.label AS program,
+      ep."departmentId", ed.label AS department, ep."positionId", eps.label AS position
+    FROM latest_profile lp
+    JOIN "UsersPersonal" up ON up.id = lp."patientId"
+    JOIN "UserCredentials" uc ON uc.id = lp."patientId" AND uc.identity = lp.profile_type
+    LEFT JOIN student_profile sp ON sp."profileId" = lp.id AND lp.profile_type = 'Student'
+    LEFT JOIN student_programs program ON program.id = sp."programId"
+    LEFT JOIN employee_profile ep ON ep."profileId" = lp.id AND lp.profile_type = 'Employee'
+    LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
+    LEFT JOIN employee_positions eps ON eps.id = ep."positionId"
+    WHERE up.branch IN ('Manila', 'QuezonCity') AND ($1 = 'Both' OR up.branch::text = $1)
+  `, [branch]);
+  function options(field) {
+    return [...new Map(result.rows.filter(row => row[field])
+      .map(row => [row[`${field}Id`], { id: row[`${field}Id`], label: row[field] }])).values()]
+      .sort((a, b) => a.label.localeCompare(b.label) || a.id - b.id);
+  }
+  return { programs: options('program'), departments: options('department'), positions: options('position'),
+    sexes: ['Male', 'Female', 'Unknown'], ageGroups: AGE_GROUP_CANONICAL };
+}
+
 async function getFilterOptions(branch = 'Both') {
   const cacheKey = `${CACHE_PREFIX}filter-options:v5:${branch}`;
   const cached = await getCachedResult(cacheKey);
@@ -2565,31 +2663,22 @@ async function fetchRecordedDepartmentsAndPrograms(branch = 'Both') {
   const [deptResult, programResult] = await Promise.all([
     // Fetch all departments
     db.query(`
-      SELECT DISTINCT ep.department
+      SELECT DISTINCT COALESCE(ed.label, ep.department) AS department
       FROM "employee_profile" ep
       INNER JOIN "profileRecord" pr ON ep."profileId" = pr.id AND pr.profile_type = 'Employee'
-      INNER JOIN (
-        SELECT DISTINCT ON ("patientId") id, "patientId"
-        FROM "patientUpdateLog"
-        WHERE status = 'Approved'
-        ORDER BY "patientId", created_at DESC, id DESC
-      ) pul ON pul.id = pr.id
+      INNER JOIN (${LATEST_APPROVED_PROFILE}) pul ON pul.id = pr.id
       INNER JOIN "UsersPersonal" up ON up.id = pul."patientId"
-      WHERE ep.department IS NOT NULL AND ep.department <> ''
+      LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
+      WHERE NULLIF(COALESCE(ed.label, ep.department), '') IS NOT NULL
         AND ($1 = 'Both' OR up.branch::text = $1)
-      ORDER BY ep.department
+      ORDER BY department
     `, [branch]),
     // Fetch all programs
     db.query(`
       SELECT DISTINCT spg.label AS program
       FROM "student_profile" sp
       INNER JOIN "profileRecord" pr ON sp."profileId" = pr.id AND pr.profile_type = 'Student'
-      INNER JOIN (
-        SELECT DISTINCT ON ("patientId") id, "patientId"
-        FROM "patientUpdateLog"
-        WHERE status = 'Approved'
-        ORDER BY "patientId", created_at DESC, id DESC
-      ) pul ON pul.id = pr.id
+      INNER JOIN (${LATEST_APPROVED_PROFILE}) pul ON pul.id = pr.id
       INNER JOIN "UsersPersonal" up ON up.id = pul."patientId"
       INNER JOIN "student_programs" spg ON spg.id = sp."programId"
       WHERE spg.label IS NOT NULL AND spg.label <> ''
@@ -2619,6 +2708,7 @@ module.exports = {
   // Utilities
   hasQuery,
   getFilterOptions,
+  getCohortFilterOptions,
   getRecordedDepartmentOptions,
   toInclusiveEndBound,
 };

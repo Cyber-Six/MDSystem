@@ -80,11 +80,15 @@ const MedicalInventory = () => {
   const routerLocation = useLocation();
   const routeSection = routerLocation.state?.section;
   const { refreshInventoryAlerts } = useStaffNotifications();
-  const { hasPermission, branch: staffBranch } = usePermissions();
-  const [activeSection, setActiveSection] = useState(() => {
+  const { hasPermission, can, branch: staffBranch } = usePermissions();
+  const allowedSection = key => key === 'dispense' ? can('medicine_request_allow_view')
+    : key === 'direct-release' ? can('inventory_allow_prescribe') : can('inventory_allow_view');
+  const [requestedSection, setActiveSection] = useState(() => {
     if (isPersistableInventorySection(routeSection)) return routeSection;
     return readPersistedViewState(INVENTORY_SECTION_STORAGE_KEY, 'dashboard', isPersistableInventorySection);
   });
+  const activeSection = allowedSection(requestedSection) ? requestedSection
+    : ['dashboard', 'dispense', 'direct-release'].find(allowedSection);
   const [directReleaseLocation, setDirectReleaseLocation] = useState(null); // Will be set based on user's allowed locations
   const [isDirectReleaseSubmitting, setIsDirectReleaseSubmitting] = useState(false);
   const [items, setItems] = useState([]);
@@ -1091,7 +1095,7 @@ const MedicalInventory = () => {
         tabsTutorial={tutorialStep("sections", "Inventory workspaces", "Switch between the overview, item management, medicine requests, and walk-in releases. Check the active location before handling stock.")}
         title="Inventory"
         description="Manage medicines, supplies, batches, and dispense requests"
-        tabs={sections}
+        tabs={sections.filter(section => allowedSection(section.key))}
         activeKey={activeSection === 'detail' ? 'items' : activeSection}
         onChange={navigateToSection}
         ariaLabel="Inventory sections"

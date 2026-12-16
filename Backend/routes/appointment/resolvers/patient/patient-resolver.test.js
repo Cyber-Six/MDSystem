@@ -6,7 +6,7 @@ jest.mock('../wrapper/wrapper.js', () => ({
   },
   Mutation: { _submitAppointment: jest.fn(), _cancelAppointment: jest.fn() }
 }));
-jest.mock('../../../../config/query.js', () => ({ getUserBranch: jest.fn() }));
+jest.mock('../../../../config/query.js', () => ({ query: jest.fn(), getUserBranch: jest.fn() }));
 jest.mock('../wrapper/helper.js', () => ({ getBranchFromShedulerId: jest.fn() }));
 jest.mock('../../../../utils/validator.js', () => ({ getStudentBranchFromEmail: jest.fn(), ValidateBranchbyUserBranch: jest.fn() }));
 jest.mock('../../../../config/sockets', () => ({ emitToRoom: jest.fn() }));
@@ -21,6 +21,15 @@ const sockets = require('../../../../config/sockets');
 const logger = require('../../../../utils/logger.js');
 const { Query, Mutation } = require('./patient-resolver.js');
 const context = () => ({ user: { id: 7 }, res: { status: jest.fn().mockReturnThis() } });
+
+test('history uses the authenticated patient and pages only closed appointments', async () => {
+  db.query.mockResolvedValue({ rows: [{ id: 2, status: 'Completed' }] });
+  expect(await Query.myAppointmentHistory(null, { userId: 88, offset: -10 }, context())).toEqual([{ id: 2, status: 'Completed' }]);
+  expect(db.query).toHaveBeenCalledWith(expect.stringContaining('ps."patientId" = $1'), [7, 0]);
+  expect(db.query.mock.calls[0][0]).toContain("ps.status IN ('Completed', 'Rejected', 'Expired', 'NoShow', 'CancelledByPatient', 'CancelledByMedical')");
+  await Query.myAppointmentHistory(null, { offset: 10 }, context());
+  expect(db.query).toHaveBeenLastCalledWith(expect.stringContaining('LIMIT 11 OFFSET $2'), [7, 10]);
+});
 
 beforeEach(() => {
   jest.clearAllMocks();

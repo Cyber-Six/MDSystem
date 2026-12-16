@@ -175,7 +175,6 @@ const Mutation = {
         .throw();
       }
 
-    // Always record profile_type as 'Employee' so downstream queries expecting
     const client = await db.connect();
     try {
       await client.query('BEGIN');
@@ -185,31 +184,56 @@ const Mutation = {
         [recordId, "Employee"]
       );
 
-      let input = args.input;
+      const submitted = args.input;
+      let input = submitted;
       if (user.role === "medical") {
         const existing = await client.query(
-          `SELECT department, role, position, "employmentCategoryOther" FROM "employee_profile" WHERE "profileId" = $1 FOR UPDATE;`,
+          `SELECT department, role, position, "employmentCategoryOther", "departmentId", "positionId" FROM "employee_profile" WHERE "profileId" = $1 FOR UPDATE;`,
           [recordId]
         );
         input = { ...existing.rows[0], ...input };
       }
 
+      function catalogId(field) {
+        const key = `${field}Id`;
+        const id = Object.hasOwn(submitted, field) && !Object.hasOwn(submitted, key) ? null : input[key];
+        if (id != null && (!/^[1-9]\d*$/.test(String(id)) || Number(id) > 2147483647)) {
+          throwGraphQLError(res).status(400).message(`Invalid ${field} selection.`).throw();
+        }
+        return id ?? null;
+      }
+      const departmentId = catalogId("department");
+      const positionId = catalogId("position");
+      const department = Object.hasOwn(submitted, "departmentId") ? null : input.department?.trim().replace(/\s+/g, " ");
+      const position = Object.hasOwn(submitted, "positionId") ? null : input.position?.trim().replace(/\s+/g, " ");
+      if ((user.role !== "medical" || Object.hasOwn(submitted, "department") || Object.hasOwn(submitted, "departmentId"))
+          && !departmentId && !department) {
+        throwGraphQLError(res).status(400).message("Department is required.").throw();
+      }
+      if ([department, position].some(label => label?.length > 50)) {
+        throwGraphQLError(res).status(400).message("Department and position labels must be at most 50 characters.").throw();
+      }
+
       const result = await client.query(
         `INSERT INTO "employee_profile"
-         ("profileId", department, role, position, "employmentCategoryOther")
-         VALUES ($1, $2, $3, $4, $5)
+         ("profileId", department, role, position, "employmentCategoryOther", "departmentId", "positionId")
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT ("profileId") DO UPDATE
            SET department = EXCLUDED.department,
                role = EXCLUDED.role,
                position = EXCLUDED.position,
+               "departmentId" = EXCLUDED."departmentId",
+               "positionId" = EXCLUDED."positionId",
                "employmentCategoryOther" = EXCLUDED."employmentCategoryOther"
                RETURNING *;`,
         [
           recordId,
-          input.department,
+          department,
           roleForStorage(input.role),
-          input.position,
+          position,
           input.role === "Other" ? input.employmentCategoryOther?.trim() || null : null,
+          departmentId,
+          positionId,
         ]
       );
 
@@ -223,10 +247,12 @@ const Mutation = {
       });
 
       await client.query('COMMIT');
-      logger.debug("Upserted Employee Profile:", result.rows[0]);
-      return {...(args.input), id: recordId, archived_at: null};
+      return { ...input, ...result.rows[0], role: input.role, id: recordId, profile_type: "Employee", archived_at: null };
     } catch (error) {
       await client.query('ROLLBACK');
+      if (err.code === "23503" && err.message === "Selected employee catalog entry is unavailable") {
+        throwGraphQLError(res).status(400).message(err.message).throw();
+      }
       throw error;
     } finally {
       client.release();

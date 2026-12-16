@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const { requireSqlFile, validateSchemaInputs } = require('./schema-preflight');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 
@@ -18,6 +19,11 @@ const qaSqlMigrations = [
   '20261205_medicine_request_transaction.psql',
   '20261207_emr_operation_date_optional.psql',
   '20261207_appointment_scheduler_deletion.psql',
+  '20261215_scheduler.psql',
+  '20261129_healthchat_active_ticket_unique.psql',
+  '20261129_healthchat_message_cursor_index.psql',
+  '20261216_staff_actions.psql',
+  '20261217_employee_profile_catalogs.psql',
 ];
 
 function validateOperation(env) {
@@ -96,7 +102,7 @@ function recreateQaServices(compose) {
   for (const service of ['postgres', 'redis']) {
     compose('up', '-d', '--wait', '--no-build', '--no-deps', '--force-recreate', service);
   }
-  for (const service of ['patient', 'staff', 'email-worker']) {
+  for (const service of ['patient', 'staff', 'email-worker', 'scheduler']) {
     compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', service);
   }
 }
@@ -159,10 +165,26 @@ function main(env = process.env) {
   const config = JSON.parse(readCompose('--profile', 'setup', 'config', '--format', 'json'));
   const urls = healthUrls(config, project);
   if (urls[0] === urls[1]) throw new Error('Patient and staff must use different QA ports.');
-  for (const service of ['patient', 'staff', 'email-worker']) {
+  for (const service of ['patient', 'staff', 'email-worker', 'scheduler']) {
     if (config.services[service]?.image !== image) {
       throw new Error(`Configure ${service} to use QA image ${image}.`);
     }
+  }
+
+  const schemaDir = path.join(__dirname, '../schemas');
+  const additions = path.join(schemaDir, 'MDSystem_additionals.sql');
+  if (!restarting) {
+    requireSqlFile(additions);
+    for (const file of [
+      '20261015_employee_category_other.psql',
+      '20261129_document_label_description.psql',
+      '20261130_prescription_template.psql',
+      '20261129_healthchat_document_reference.psql',
+      '20261129_healthchat_document_unique_index.psql',
+      '20261129_healthchat_message_request_id.psql',
+      '20261129_healthchat_message_request_id_index.psql',
+      ...qaSqlMigrations,
+    ]) requireSqlFile(path.join(schemaDir, 'migrations', file));
   }
 
   const revision = resetting || restarting ? readDocker(['image', 'inspect', '--format', revisionLabel, image]) : env.QA_REVISION;
@@ -171,13 +193,7 @@ function main(env = process.env) {
   fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `Target: \`${env.QA_TARGET}\` · Source: \`${source}\` · Revision: \`${revision}\`\n\n`);
   const candidate = `mdsystem:qa-${env.QA_TARGET}-${revision}`;
   if (resetting) {
-    for (const mount of config.services['schema-init'].volumes) {
-      if (mount.type === 'bind') fs.accessSync(mount.source, fs.constants.R_OK);
-    }
-    const schema = config.services['schema-init'].volumes.find(mount => mount.target === '/schema/schema.psql');
-    if (schema?.type !== 'bind' || !fs.statSync(schema.source).isFile() || fs.statSync(schema.source).size === 0) {
-      throw new Error('A nonempty QA schema file is required before resetting.');
-    }
+    validateSchemaInputs(config);
     const volumes = verifiedResetVolumes(project, readDocker);
     compose('--profile', 'setup', 'down', '--remove-orphans');
     for (const volume of volumes) docker('volume', 'rm', volume);
@@ -204,22 +220,22 @@ function main(env = process.env) {
       script('apply-document-label-migration.js');
       script('apply-prescription-template.js');
       script('apply-health-chat-migrations.js');
-      for (const file of qaSqlMigrations) {
+      for (const file of [...qaSqlMigrations.map(name => path.join(schemaDir, 'migrations', name)), additions]) {
         run('docker', [
           'compose', 'exec', '-T', 'postgres', 'sh', '-ec',
           'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1',
         ], {
-          input: fs.readFileSync(path.join(__dirname, '../schemas/migrations', file)),
+          input: fs.readFileSync(file),
           stdio: ['pipe', 'inherit', 'inherit'],
         });
       }
     }
     if (restarting) {
       recreateQaServices(compose);
-      fs.appendFileSync(env.GITHUB_STEP_SUMMARY, '- Recreated PostgreSQL, Redis, patient, staff, and email-worker containers from the current QA .env.\n');
+      fs.appendFileSync(env.GITHUB_STEP_SUMMARY, '- Recreated PostgreSQL, Redis, patient, staff, email-worker, and scheduler containers from the current QA .env.\n');
     } else {
       if (!resetting) docker('image', 'tag', candidate, image);
-      compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker');
+      compose('up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient', 'staff', 'email-worker', 'scheduler');
     }
     for (const [index, url] of urls.entries()) {
       const service = ['patient', 'staff'][index];
@@ -230,7 +246,7 @@ function main(env = process.env) {
     script('verify-image-revision.js', revision, `patient=${readCompose('ps', '-q', 'patient')}`, `staff=${readCompose('ps', '-q', 'staff')}`);
     fs.appendFileSync(env.GITHUB_STEP_SUMMARY, '- Both portal containers passed image revision verification.\n');
   } catch (error) {
-    try { compose('logs', '--tail=100', 'patient', 'staff', 'email-worker'); } catch { /* Preserve the deploy error. */ }
+    try { compose('logs', '--tail=100', 'patient', 'staff', 'email-worker', 'scheduler'); } catch { /* Preserve the deploy error. */ }
     throw error;
   }
 }

@@ -1018,7 +1018,7 @@ const Query = {
       [
         chat.medicalId,
         permissions.is_admin,
-        permissions.health_chat_allow_access,
+        permissions.health_chat_allow_read,
         patientBranch,
         patientIdentity,
         permissions.privileged_to_perform_on_superior,
@@ -1777,7 +1777,7 @@ const Mutation = {
       getPatientBranch(chat.patientId),
       isMedicalPermittedPatientBased(
         toMedicalId,
-        permissions.health_chat_allow_access,
+        permissions.health_chat_allow_read,
         chat.patientId
       ),
     ]);

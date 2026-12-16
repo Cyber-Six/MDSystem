@@ -456,12 +456,12 @@ const Login = ({ onVerificationViewChange }) => {
 
   return (
     <>
-      <div className="w-full max-w-md mx-auto">
+      <div className="w-full">
         <ErrorBanner message={error} />
 
-        <form onSubmit={handleInitialLogin} className="auth-credentials mt-3.5 sm:mt-2.5 space-y-3">
+        <form onSubmit={handleInitialLogin} className="auth-credentials mt-4 space-y-4">
           <div>
-            <label htmlFor="email" className="block text-sm sm:text-xs font-medium text-secondary-700 mb-1">
+            <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-secondary-700">
               Email address
             </label>
             <input
@@ -469,8 +469,8 @@ const Login = ({ onVerificationViewChange }) => {
               placeholder="your.email@tip.edu.ph"
               value={email} onChange={(e) => { setEmail(e.target.value); setError(''); }}
               required disabled={isLoading}
-              className="w-full px-4 sm:px-3.5 py-3 sm:py-2.5 text-base sm:text-sm bg-neutral-50 text-secondary-900
-                border border-neutral-300 rounded-lg
+              className="min-h-[50px] w-full px-4 py-3 text-[16px] bg-white text-secondary-900
+                border border-neutral-300 rounded-xl
                 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                 placeholder:text-neutral-400 transition-all duration-200
                 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -478,11 +478,9 @@ const Login = ({ onVerificationViewChange }) => {
           </div>
 
           <div>
-            <div className="mb-1">
-              <label htmlFor="password" className="block text-sm sm:text-xs font-medium text-secondary-700">
-                Password
-              </label>
-            </div>
+            <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-secondary-700">
+              Password
+            </label>
             <div className="relative">
               <input
                 id="password"
@@ -490,15 +488,15 @@ const Login = ({ onVerificationViewChange }) => {
                 placeholder="Enter your password"
                 value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }}
                 required disabled={isLoading}
-                className="w-full px-4 sm:px-3.5 py-3 sm:py-2.5 pr-10 text-base sm:text-sm bg-neutral-50 text-secondary-900
-                  border border-neutral-300 rounded-lg
+                className="min-h-[50px] w-full pl-4 pr-12 py-3 text-[16px] bg-white text-secondary-900
+                  border border-neutral-300 rounded-xl
                   focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                   placeholder:text-neutral-400 transition-all duration-200
                   disabled:opacity-50 disabled:cursor-not-allowed"
               />
               <button type="button" onClick={() => setShowPassword(!showPassword)} disabled={isLoading}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-secondary-600 transition-colors disabled:opacity-50">
+                className="absolute inset-y-0 right-0 flex w-[48px] items-center justify-center rounded-xl text-neutral-500 hover:text-secondary-600 transition-colors disabled:opacity-50">
                 {showPassword ? (
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" />
@@ -512,16 +510,6 @@ const Login = ({ onVerificationViewChange }) => {
                 )}
               </button>
             </div>
-            <div className="flex justify-end mt-2">
-              <button
-                type="button"
-                onClick={() => setShowForgotPassword(true)}
-                className="text-sm sm:text-xs text-accent-600 hover:text-accent-700 hover:underline transition-colors font-medium"
-              >
-                Forgot password?
-              </button>
-            </div>
-
           </div>
 
           {/* reCAPTCHA — only rendered when enabled and triggered by the backend */}
@@ -532,13 +520,24 @@ const Login = ({ onVerificationViewChange }) => {
             </div>
           )}
 
-          <div className="mt-10">
+          <div className="pt-1">
             <PrimaryBtn
               loading={isLoading} loadingLabel="Signing in..." label="Sign in"
+              className="min-h-[48px] !rounded-full !text-base !text-secondary-950"
               disabled={captchaRequired && !recaptchaToken}
             />
           </div>
         </form>
+
+        <div className="mt-2 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setShowForgotPassword(true)}
+            className="min-h-[44px] px-3 text-sm font-medium text-slate-700 hover:underline"
+          >
+            Forgot password?
+          </button>
+        </div>
 
         {GOOGLE_OAUTH_ENABLED && (
           <>

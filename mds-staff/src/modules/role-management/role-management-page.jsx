@@ -1,3 +1,4 @@
+import PersonnelOperations from './components/personnel-operations';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useEffect, useState } from 'react';
 import RoleTemplates from './components/role-templates';
@@ -34,6 +35,7 @@ const ROLE_SECTIONS = [
 ];
 
 const USER_TABS = [
+  { key: 'personnel', label: 'Staff Operations' },
   { key: 'patients-list', label: 'Patients List' },
   { key: 'active-sessions', label: 'Active Sessions' },
   { key: 'account-actions', label: 'Account Actions' },
@@ -89,19 +91,28 @@ const RoleManagementPage = () => {
   const [activeServiceTab, setActiveServiceTab] = useState(() => (
     readPersistedViewState(SERVICE_TAB_STORAGE_KEY, 'documents', isIn(SERVICE_SUB_TABS))
   ));
-  const { refetch: refetchPermissions, isAdmin, isLoading } = usePermissions();
+  const { refetch: refetchPermissions, isAdmin, isLoading, can } = usePermissions();
 
-  useEffect(() => {
-    if (!isLoading && !isAdmin && activeModule === 'services') setActiveModule('roles');
-  }, [activeModule, isAdmin, isLoading]);
+  const userTabs = USER_TABS.filter(({ key }) => ({
+    personnel: can('personnel_allow_view'),
+    'patients-list': can('users_allow_view'),
+    'active-sessions': can('users_allow_sessions') || can('users_allow_counts'),
+    'account-actions': can('users_allow_preview') || can('users_allow_delete'),
+  })[key]);
+  const serviceTabs = SERVICE_SUB_TABS.filter(({ key }) => can((key === 'documents' ? 'labels' : key) + '_allow_view'));
+  const visibleModules = MODULES.filter(({ key }) =>
+    key === 'roles' ? isAdmin : key === 'users' ? userTabs.length > 0 : serviceTabs.length > 0);
+  const selected = (tabs, key) => tabs.find(tab => tab.key === key)?.key || tabs[0]?.key;
+  const current = selected(visibleModules, activeModule);
+  const userTab = selected(userTabs, activeUserTab);
+  const serviceTab = selected(serviceTabs, activeServiceTab);
 
   useEffect(() => { writePersistedViewState(ROLE_MANAGEMENT_MODULE_STORAGE_KEY, activeModule); }, [activeModule]);
   useEffect(() => { writePersistedViewState(ROLE_MANAGEMENT_SECTION_STORAGE_KEY, activeSection); }, [activeSection]);
   useEffect(() => { writePersistedViewState(USER_MANAGEMENT_TAB_STORAGE_KEY, activeUserTab); }, [activeUserTab]);
   useEffect(() => { writePersistedViewState(SERVICE_TAB_STORAGE_KEY, activeServiceTab); }, [activeServiceTab]);
 
-  // Service Management is admin-only.
-  const visibleModules = isAdmin ? MODULES : MODULES.filter((m) => m.key !== 'services');
+  if (!current || isLoading) return null;
 
   return (
     <div data-tutorial-page="roles" data-tutorial-view="roles" className="space-y-1">
@@ -110,13 +121,13 @@ const RoleManagementPage = () => {
         title="Management"
         description="Manage staff access, permissions, and patient account sessions"
         tabs={visibleModules}
-        activeKey={activeModule}
+        activeKey={current}
         onChange={setActiveModule}
         ariaLabel="Management modules"
       />
 
       <div className="bg-white dark:bg-neutral-800 rounded-lg shadow-sm border border-neutral-200 dark:border-neutral-700">
-        {activeModule === 'roles' && (
+        {current === 'roles' && (
           <>
             <SubTabs tutorial={tutorialStep("access", "Manage staff access", "Open Staff Accounts to assign roles, Role Templates to configure permissions, or Admin Transfer to review administrator handover.")} tabs={ROLE_SECTIONS} activeKey={activeSection} onChange={setActiveSection} label="Role management sections" />
             <div data-tutorial-view={`management-${activeSection}`} className="p-5">
@@ -127,20 +138,20 @@ const RoleManagementPage = () => {
           </>
         )}
 
-        {activeModule === 'users' && (
+        {current === 'users' && (
           <>
-            <SubTabs tabs={USER_TABS} activeKey={activeUserTab} onChange={setActiveUserTab} label="User management sections" idPrefix="user-management-tab" />
+            <SubTabs tabs={userTabs} activeKey={userTab} onChange={setActiveUserTab} label="User management sections" idPrefix="user-management-tab" />
             <div data-tutorial-view="management-users" className="p-3 sm:p-4">
-              <UserManagement tab={activeUserTab} />
+              {userTab === 'personnel' ? <PersonnelOperations /> : <UserManagement key={userTab} tab={userTab} />}
             </div>
           </>
         )}
 
-        {activeModule === 'services' && isAdmin && !isLoading && (
+        {current === 'services' && !isLoading && (
           <div data-tutorial-view="management-services">
-            <SubTabs tabs={SERVICE_SUB_TABS} activeKey={activeServiceTab} onChange={setActiveServiceTab} label="Service management sections" idPrefix="service-tab" tutorial={serviceSectionsTutorial} />
+            <SubTabs tabs={serviceTabs} activeKey={serviceTab} onChange={setActiveServiceTab} label="Service management sections" idPrefix="service-tab" tutorial={serviceSectionsTutorial} />
             <div className="p-5">
-              <ServiceManagementPage tab={activeServiceTab} />
+              <ServiceManagementPage tab={serviceTab} />
             </div>
           </div>
         )}

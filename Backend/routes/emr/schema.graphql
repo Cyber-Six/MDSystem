@@ -69,6 +69,8 @@ type StudentProfile implements UserProfile {
 
 type EmployeeProfile implements UserProfile {
   id: ID!
+  departmentId: ID
+  positionId: ID
   department: String
   role: String
   position: String
@@ -84,9 +86,11 @@ input StudentProfileInput{
 }
 
 input EmployeeProfileInput {
-  department: String!
+  departmentId: ID
+  positionId: ID
+  department: String
   role: String!
-  position: String!
+  position: String
   employmentCategoryOther: String
 }
 
@@ -96,6 +100,8 @@ input StudentProfileUpdateInput{
 }
 
 input EmployeeProfileUpdateInput {
+  departmentId: ID
+  positionId: ID
   department: String
   role: String
   position: String
@@ -273,6 +279,11 @@ type OralApplianceTag{
   archable: Boolean!
   isActive: Boolean!
   created_at: Date
+}
+
+type EmployeeCatalogEntry {
+  id: ID!
+  label: String!
 }
 
 type StudentProgram {
@@ -912,6 +923,8 @@ type Query {
   searchDomainCatalogs(domain: String, filterIsValid: Boolean, names: [String!]!): [DomainCatalog!]
   searchAllergenCatalogs(allergens: [String!]!, filterIsValid: Boolean): [AllergenCatalog!]
   searchOralApplianceCatalogs(names: [String!]!, filterIsValid: Boolean): [OralApplianceTag!]
+  searchEmployeeDepartment(label: String, offset: Int, limit: Int): [EmployeeCatalogEntry!]!
+  searchEmployeePosition(label: String, offset: Int, limit: Int): [EmployeeCatalogEntry!]!
   searchStudentProgram(label: String, offset: Int, limit: Int): [StudentProgram!]
 }
 

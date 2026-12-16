@@ -9,7 +9,7 @@ const { findEmailByUserId, setSystemAuditLog } = require("../../../../../config/
 const { getPatientIdByRequestId } = require("../wrapper/helper.js");
 
 async function getRequestLocations(user, res, location) {
-  const allowed = await permit.getAuthorizedInventoryLocations(user.id, permit.permissions.inventory_allow_manage_requests);
+  const allowed = await permit.getAuthorizedInventoryLocations(user.id, permit.permissions.medicine_request_allow_view);
   if (!allowed.length || (location && !allowed.includes(location))) {
     throwGraphQLError(res).message("Unauthorized").status(401).throw();
   }
@@ -28,7 +28,7 @@ const Query = {
     const allowedLocations = await getRequestLocations(user, res);
     const patientId = await getPatientIdByRequestId(args.requestId, allowedLocations);
     if (patientId == null) return null;
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.inventory_allow_manage_requests, patientId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.medicine_request_allow_view, patientId);
     if (!isPermitted) {
       logger.warn("Unauthorized medicine request view attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -38,7 +38,7 @@ const Query = {
 
   getMedicineRequests: async (_, args, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.inventory_allow_manage_requests, args.patientId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.medicine_request_allow_view, args.patientId);
     if (!isPermitted) {
       logger.warn("Unauthorized medicine request view attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -59,9 +59,12 @@ const Query = {
 const Mutation = {
   setStatusMedicineRequest: async (_, { requestId, status, notes }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const permission = status === 'Approved'
-      ? permit.permissions.medicine_request_allow_approve
-      : permit.permissions.inventory_allow_manage_requests;
+    const permission = {
+      Approved: permit.permissions.medicine_request_allow_approve,
+      Rejected: permit.permissions.medicine_request_allow_approve,
+      Cancelled: permit.permissions.medicine_request_allow_cancel,
+    }[status];
+    if (!permission) throwGraphQLError(res).message("Invalid status").status(403).throw();
     const allowedLocations = await permit.getAuthorizedInventoryLocations(user.id, permission);
     if (!allowedLocations.length) throwGraphQLError(res).message("Unauthorized").status(401).throw();
     const patientId = await getPatientIdByRequestId(requestId, allowedLocations);
@@ -70,10 +73,6 @@ const Mutation = {
     if (!isPermitted) {
       logger.warn("Unauthorized medicine request status change attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    }
-
-    if (!['Approved', 'Rejected', 'Cancelled'].includes(status)) {
-      throwGraphQLError(res).message("Invalid status. Must be Approved, Rejected, or Cancelled").status(400).throw();
     }
 
     const result = await Wrapper.Mutation._setStatusMedicineRequest(_, { requestId, patientId, allowedLocations, status, approvedBy: user.id, notes }, { user, res });

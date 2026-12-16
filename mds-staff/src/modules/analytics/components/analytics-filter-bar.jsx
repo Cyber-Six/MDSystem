@@ -18,9 +18,13 @@ const AnalyticsFilterBar = memo(({
   endDate,
   groupBy,
   sex,
-  department,
+  filters = {},
+  filterOptions = {},
+  onPopulationChange,
+  onProgramChange,
+  onPositionChange,
+  onAgeGroupChange,
   sexOptions = [],
-  departmentOptions = [],
   allowedBranches,
   onBranchChange,
   onStartDateChange,
@@ -87,15 +91,28 @@ const AnalyticsFilterBar = memo(({
         </select>
       </label>
 
-      <label className={`${pillClass} min-w-0 max-w-full`}>
-        <span className={pillLabelClass}>Department</span>
-        <select value={department} onChange={(e) => onDepartmentChange(e.target.value)} className={`${pillControlClass} max-w-[14rem] truncate`}>
-          <option value="">All</option>
-          {departmentOptions.map((d) => (
-            <option key={d} value={d}>{d}</option>
-          ))}
+      <label className={pillClass}>
+        <span className={pillLabelClass}>Population</span>
+        <select value={filters.population || 'All'} onChange={e => onPopulationChange(e.target.value)} className={pillControlClass}>
+          <option value="All">Students and employees</option>
+          <option value="Student">Students</option>
+          <option value="Employee">Employees</option>
         </select>
       </label>
+
+      <CatalogFilter label="Age group" value={filters.ageGroup} onChange={onAgeGroupChange}
+        options={filterOptions.ageGroups?.map(label => ({ id: label, label }))} />
+      {filters.population !== 'Employee' && <CatalogFilter label="Student program" value={filters.programId}
+        onChange={onProgramChange} options={filterOptions.programs} />}
+      {filters.population !== 'Student' && <>
+        <CatalogFilter label="Employee department" value={filters.departmentId}
+          onChange={onDepartmentChange} options={filterOptions.departments} />
+        <CatalogFilter label="Employee position" value={filters.positionId}
+          onChange={onPositionChange} options={filterOptions.positions} />
+      </>}
+      {filters.programId && (filters.departmentId || filters.positionId) &&
+        <span className="text-xs text-neutral-500">Includes matching students and employees.</span>}
+      {filterOptions.error && <span role="status" className="text-xs text-error-600">Filter options could not be loaded.</span>}
 
       <button
         type="button"
@@ -114,3 +131,14 @@ const AnalyticsFilterBar = memo(({
 AnalyticsFilterBar.displayName = 'AnalyticsFilterBar';
 
 export default AnalyticsFilterBar;
+
+function CatalogFilter({ label, value, onChange, options = [] }) {
+  return <label className={pillClass}>
+    <span className={pillLabelClass}>{label}</span>
+    <select value={value || ''} onChange={event => onChange(event.target.value)}
+      disabled={!options.length} className={`${pillControlClass} max-w-[14rem] truncate`}>
+      <option value="">All</option>
+      {options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+    </select>
+  </label>;
+}

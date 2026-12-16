@@ -573,10 +573,11 @@ async function getSemestralScopeSummary({ identities, normalizedBranch, normaliz
        FROM "UserCredentials" uc
        LEFT JOIN "UsersPersonal" up ON up.id = uc.id
        LEFT JOIN LATERAL (
-         SELECT ep.department
+         SELECT COALESCE(ed.label, ep.department) AS department
          FROM "patientUpdateLog" pul
          JOIN "profileRecord" pr ON pr.id = pul.id
          JOIN "employee_profile" ep ON ep."profileId" = pr.id
+         LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
          WHERE pul."patientId" = uc.id
            AND pr.profile_type = 'Employee'
          ORDER BY pul.created_at DESC
@@ -1180,6 +1181,8 @@ const Query = {
     const result = await db.query(
       `SELECT
          mp.id, mp.role, mp.title, mp.designation, mp.is_active,
+         NOT EXISTS (SELECT 1 FROM "rolesMap" rm JOIN "rolesTable" rt ON rt.id = rm."rolesId"
+           WHERE rm."personnelId" = mp.id AND rt.label = 'IS_ADMIN') AS can_modify,
          uc.email, uc.identity, uc.credentials_status,
          up.first_name, up.middle_name, up.last_name
        FROM "MedicalPersonnel" mp
@@ -1194,6 +1197,7 @@ const Query = {
     );
 
     const personnel = result.rows.map(row => ({
+      canModify: row.can_modify && String(row.id) !== String(user.id),
       id: row.id,
       role: row.role,
       title: row.title,
@@ -3197,10 +3201,11 @@ const Mutation = {
          FROM "UserCredentials" uc
          LEFT JOIN "UsersPersonal" up ON up.id = uc.id
          LEFT JOIN LATERAL (
-           SELECT ep.department
+           SELECT COALESCE(ed.label, ep.department) AS department
            FROM "patientUpdateLog" pul
            JOIN "profileRecord" pr ON pr.id = pul.id
            JOIN "employee_profile" ep ON ep."profileId" = pr.id
+         LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
            WHERE pul."patientId" = uc.id
              AND pr.profile_type = 'Employee'
            ORDER BY pul.created_at DESC
@@ -3312,6 +3317,9 @@ const Mutation = {
         const isLocked = normalizedStatus === 'locked';
         const isInactiveAndOld = normalizedStatus === 'inactive' && intervalElapsed;
 
+        if (!isCurrentUserAdminPermission && (isMedicalPersonnel || String(row.id) === currentUserId)) {
+          rowReasons.push('delegated deletion is limited to patient accounts');
+        }
         if (isAdminSelfDeleteAttempt(row.id, currentUserId, currentUserRoleForGuard)) {
           rowReasons.push('administrators cannot delete their own accounts');
         }

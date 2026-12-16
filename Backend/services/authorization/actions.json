@@ -1,0 +1,514 @@
+[
+  {
+    "id": "patientSearch",
+    "label": "Patient Search",
+    "icon": "search",
+    "actions": {
+      "patient_allow_search": {
+        "name": "Find patients",
+        "label": "PATIENT_ALLOW_SEARCH"
+      }
+    }
+  },
+  {
+    "id": "personalRecords",
+    "label": "Personal Records",
+    "icon": "profile",
+    "actions": {
+      "profile_allow_view": {
+        "name": "View profiles and history",
+        "label": "ALLOW_TO_VIEW_PROFILE"
+      },
+      "profile_allow_identifiers": {
+        "name": "View account identifiers",
+        "label": "PROFILE_ALLOW_IDENTIFIERS"
+      },
+      "profile_allow_edit": {
+        "name": "Edit personal details",
+        "label": "ALLOW_TO_EDIT_PROFILE"
+      },
+      "profile_allow_branch": {
+        "name": "Change patient branch and identifier",
+        "label": "PROFILE_ALLOW_BRANCH"
+      },
+      "profile_allow_approval": {
+        "name": "Approve or reject profile changes",
+        "label": "ALLOW_TO_APPROVE_PROFILE"
+      }
+    }
+  },
+  {
+    "id": "medicalRecords",
+    "label": "Medical Records",
+    "icon": "medical",
+    "actions": {
+      "emr_allow_view": {
+        "name": "View medical history",
+        "label": "ALLOW_TO_VIEW_EMR"
+      },
+      "emr_allow_edit": {
+        "name": "Edit medical history",
+        "label": "ALLOW_TO_EDIT_EMR"
+      },
+      "emr_allow_set_vital_sign": {
+        "name": "Record or correct vital signs",
+        "label": "ALLOW_TO_SET_VITAL_SIGN"
+      },
+      "emr_allow_approval": {
+        "name": "Review record changes",
+        "label": "ALLOW_TO_APPROVE_EMR"
+      }
+    }
+  },
+  {
+    "id": "dentalRecords",
+    "label": "Dental Records",
+    "icon": "dental",
+    "actions": {
+      "dental_allow_view": {
+        "name": "View dental history",
+        "label": "DENTAL_ALLOW_VIEW"
+      },
+      "dental_allow_edit": {
+        "name": "Edit dental history",
+        "label": "DENTAL_ALLOW_EDIT"
+      },
+      "emr_allow_set_dental_record": {
+        "name": "Record or correct dental charts",
+        "label": "ALLOW_TO_SET_DENTAL_RECORD"
+      }
+    }
+  },
+  {
+    "id": "consultation",
+    "label": "Consultations",
+    "icon": "consultation",
+    "actions": {
+      "consultation_allow_view": {
+        "name": "View consultations",
+        "label": "ALLOW_TO_VIEW_CONSULTATION"
+      },
+      "consultation_allow_edit": {
+        "name": "Create or edit open consultations",
+        "label": "ALLOW_TO_EDIT_CONSULTATION"
+      },
+      "consultation_allow_finalize": {
+        "name": "Finalize consultations",
+        "label": "CONSULTATION_ALLOW_FINALIZE"
+      },
+      "consultation_allow_reopen": {
+        "name": "Reopen finalized consultations",
+        "label": "CONSULTATION_ALLOW_REOPEN"
+      }
+    }
+  },
+  {
+    "id": "documents",
+    "label": "Documents",
+    "icon": "document",
+    "actions": {
+      "document_allow_view": {
+        "name": "View document lists and status",
+        "label": "ALLOW_TO_VIEW_DOCUMENTS"
+      },
+      "document_allow_submitted": {
+        "name": "Open submitted files",
+        "label": "DOCUMENT_ALLOW_SUBMITTED"
+      },
+      "document_allow_issued": {
+        "name": "Open issued documents",
+        "label": "DOCUMENT_ALLOW_ISSUED"
+      },
+      "document_allow_request": {
+        "name": "Request or cancel a submission",
+        "label": "DOCUMENT_ALLOW_REQUEST"
+      },
+      "document_allow_upload": {
+        "name": "Upload on behalf of patients",
+        "label": "DOCUMENT_ALLOW_UPLOAD"
+      },
+      "document_allow_review": {
+        "name": "Approve or reject submissions",
+        "label": "DOCUMENT_ALLOW_REVIEW"
+      },
+      "document_allow_archive": {
+        "name": "Archive required documents",
+        "label": "DOCUMENT_ALLOW_ARCHIVE"
+      },
+      "document_allow_custom": {
+        "name": "Add a custom requirement",
+        "label": "DOCUMENT_ALLOW_CUSTOM"
+      },
+      "document_allow_preview": {
+        "name": "Preview templates and drafts",
+        "label": "DOCUMENT_ALLOW_PREVIEW"
+      },
+      "document_allow_forms": {
+        "name": "Generate standard forms",
+        "label": "DOCUMENT_ALLOW_FORMS"
+      },
+      "document_allow_certificate": {
+        "name": "Issue medical certificates",
+        "label": "DOCUMENT_ALLOW_CERTIFICATE"
+      },
+      "document_allow_share": {
+        "name": "Share issued documents in chat",
+        "label": "DOCUMENT_ALLOW_SHARE"
+      }
+    }
+  },
+  {
+    "id": "appointments",
+    "label": "Appointments",
+    "icon": "calendar",
+    "actions": {
+      "appointment_allow_view_records": {
+        "name": "View bookings",
+        "label": "ALLOW_TO_VIEW_APPOINTMENT"
+      },
+      "appointment_allow_approval": {
+        "name": "Approve or decline bookings",
+        "label": "ALLOW_TO_APPROVE_APPOINTMENT"
+      },
+      "appointment_allow_attendance": {
+        "name": "Record attendance",
+        "label": "APPOINTMENT_ALLOW_ATTENDANCE"
+      },
+      "appointment_allow_cancel_bulk": {
+        "name": "Cancel bookings in bulk",
+        "label": "APPOINTMENT_ALLOW_CANCEL_BULK"
+      },
+      "appointment_allow_view_configuration": {
+        "name": "View schedule settings",
+        "label": "ALLOW_TO_VIEW_APPOINTMENT_CONFIGURATION"
+      },
+      "appointment_allow_edit_configuration": {
+        "name": "Edit schedules and requirements",
+        "label": "ALLOW_TO_EDIT_APPOINTMENT_CONFIGURATION"
+      },
+      "appointment_allow_eligibility": {
+        "name": "Change eligibility and whitelists",
+        "label": "APPOINTMENT_ALLOW_ELIGIBILITY"
+      }
+    }
+  },
+  {
+    "id": "inventory",
+    "label": "Inventory",
+    "icon": "inventory",
+    "actions": {
+      "inventory_allow_view": {
+        "name": "View stock and batches",
+        "label": "ALLOW_TO_VIEW_INVENTORY"
+      },
+      "inventory_allow_receive": {
+        "name": "Receive stock",
+        "label": "INVENTORY_ALLOW_RECEIVE"
+      },
+      "inventory_allow_edit": {
+        "name": "Adjust or split stock",
+        "label": "ALLOW_TO_EDIT_INVENTORY"
+      },
+      "inventory_allow_configure": {
+        "name": "Create or edit item definitions",
+        "label": "ALLOW_TO_CONFIGURE_INVENTORY"
+      },
+      "inventory_allow_delete": {
+        "name": "Delete item definitions",
+        "label": "INVENTORY_ALLOW_DELETE"
+      }
+    }
+  },
+  {
+    "id": "medicineRequests",
+    "label": "Medicine Requests and Prescriptions",
+    "icon": "inventory",
+    "actions": {
+      "medicine_request_allow_view": {
+        "name": "View requests",
+        "label": "MEDICINE_REQUEST_ALLOW_VIEW"
+      },
+      "medicine_request_allow_approve": {
+        "name": "Approve or reject requests",
+        "label": "ALLOW_TO_APPROVE_MEDICINE_REQUEST"
+      },
+      "medicine_request_allow_cancel": {
+        "name": "Cancel requests",
+        "label": "MEDICINE_REQUEST_ALLOW_CANCEL"
+      },
+      "prescription_allow_view": {
+        "name": "View prescription history",
+        "label": "PRESCRIPTION_ALLOW_VIEW"
+      },
+      "inventory_allow_prescribe": {
+        "name": "Issue prescriptions including documents",
+        "label": "ALLOW_TO_PRESCRIBE"
+      },
+      "inventory_allow_dispense": {
+        "name": "Dispense approved requests",
+        "label": "ALLOW_TO_DISPENSE_MEDICINE"
+      }
+    }
+  },
+  {
+    "id": "healthChat",
+    "label": "Health Chat",
+    "icon": "chat",
+    "actions": {
+      "health_chat_allow_queue": {
+        "name": "View chat queue",
+        "label": "HEALTH_CHAT_ALLOW_QUEUE"
+      },
+      "health_chat_allow_read": {
+        "name": "Read conversations",
+        "label": "HEALTH_CHAT_ALLOW_READ"
+      },
+      "health_chat_allow_triage": {
+        "name": "Accept or reject tickets",
+        "label": "HEALTH_CHAT_ALLOW_TRIAGE"
+      },
+      "health_chat_allow_reply": {
+        "name": "Reply, extend and close assigned chats",
+        "label": "HEALTH_CHAT_ALLOW_REPLY"
+      },
+      "health_chat_allow_transfer": {
+        "name": "Transfer assigned chats",
+        "label": "HEALTH_CHAT_ALLOW_TRANSFER"
+      },
+      "health_chat_allow_takeover": {
+        "name": "Take over active chats",
+        "label": "HEALTH_CHAT_ALLOW_TAKEOVER"
+      }
+    }
+  },
+  {
+    "id": "announcements",
+    "label": "Announcements",
+    "icon": "bell",
+    "actions": {
+      "announcement_allow_view": {
+        "name": "View management list",
+        "label": "ANNOUNCEMENT_ALLOW_VIEW"
+      },
+      "announcement_allow_publish": {
+        "name": "Publish or edit announcements",
+        "label": "ANNOUNCEMENT_ALLOW_PUBLISH"
+      },
+      "announcement_allow_delete": {
+        "name": "Delete announcements",
+        "label": "ANNOUNCEMENT_ALLOW_DELETE"
+      }
+    }
+  },
+  {
+    "id": "sendNotification",
+    "label": "Notifications",
+    "icon": "notification",
+    "actions": {
+      "notification_allow_send_to_patients": {
+        "name": "Notify selected patients",
+        "label": "ALLOW_TO_SEND_NOTIFICATION_TO_PATIENTS"
+      },
+      "notification_allow_groups": {
+        "name": "Notify patient groups",
+        "label": "NOTIFICATION_ALLOW_GROUPS"
+      },
+      "notification_allow_staff": {
+        "name": "Notify staff",
+        "label": "NOTIFICATION_ALLOW_STAFF"
+      },
+      "notification_allow_history": {
+        "name": "View delivery history across senders",
+        "label": "NOTIFICATION_ALLOW_HISTORY"
+      }
+    }
+  },
+  {
+    "id": "analytics",
+    "label": "Analytics",
+    "icon": "chart",
+    "actions": {
+      "analytics_allow_view": {
+        "name": "View reports",
+        "label": "ALLOW_TO_VIEW_ANALYTICS"
+      },
+      "analytics_allow_export": {
+        "name": "Export reports",
+        "label": "ALLOW_TO_EXPORT_ANALYTICS"
+      }
+    }
+  },
+  {
+    "id": "users",
+    "label": "User Management",
+    "icon": "profile",
+    "actions": {
+      "users_allow_view": {
+        "name": "Find accounts",
+        "label": "USERS_ALLOW_VIEW"
+      },
+      "users_allow_counts": {
+        "name": "View session counts",
+        "label": "USERS_ALLOW_COUNTS"
+      },
+      "users_allow_sessions": {
+        "name": "Inspect sessions and login attempts",
+        "label": "USERS_ALLOW_SESSIONS"
+      },
+      "users_allow_revoke": {
+        "name": "Revoke or restore a session",
+        "label": "USERS_ALLOW_REVOKE"
+      },
+      "users_allow_revoke_all": {
+        "name": "Revoke or restore all user sessions",
+        "label": "USERS_ALLOW_REVOKE_ALL"
+      },
+      "users_allow_lock": {
+        "name": "Lock or unlock accounts",
+        "label": "USERS_ALLOW_LOCK"
+      },
+      "users_allow_superior": {
+        "name": "Change protected patient status",
+        "label": "USERS_ALLOW_SUPERIOR"
+      },
+      "users_allow_preview": {
+        "name": "Preview semester inactivation",
+        "label": "USERS_ALLOW_PREVIEW"
+      },
+      "users_allow_inactivate": {
+        "name": "Apply semester inactivation",
+        "label": "USERS_ALLOW_INACTIVATE"
+      },
+      "users_allow_delete": {
+        "name": "Delete patients",
+        "label": "USERS_ALLOW_DELETE"
+      },
+      "users_allow_audit": {
+        "name": "Read audit history",
+        "label": "USERS_ALLOW_AUDIT"
+      }
+    }
+  },
+  {
+    "id": "personnel",
+    "label": "Staff Operations",
+    "icon": "profile",
+    "actions": {
+      "personnel_allow_view": {
+        "name": "View staff directory",
+        "label": "PERSONNEL_ALLOW_VIEW"
+      },
+      "personnel_allow_edit": {
+        "name": "Edit staff display details",
+        "label": "PERSONNEL_ALLOW_EDIT"
+      },
+      "personnel_allow_status": {
+        "name": "Suspend or reactivate staff",
+        "label": "PERSONNEL_ALLOW_STATUS"
+      },
+      "personnel_allow_sessions": {
+        "name": "Invalidate staff sessions",
+        "label": "PERSONNEL_ALLOW_SESSIONS"
+      }
+    }
+  },
+  {
+    "id": "labels",
+    "label": "Document Labels",
+    "icon": "document",
+    "actions": {
+      "labels_allow_view": {
+        "name": "View reusable labels",
+        "label": "LABELS_ALLOW_VIEW"
+      },
+      "labels_allow_edit": {
+        "name": "Create or edit labels",
+        "label": "LABELS_ALLOW_EDIT"
+      },
+      "labels_allow_delete": {
+        "name": "Delete labels",
+        "label": "LABELS_ALLOW_DELETE"
+      }
+    }
+  },
+  {
+    "id": "programs",
+    "label": "School Programs",
+    "icon": "settings",
+    "actions": {
+      "programs_allow_view": {
+        "name": "View programs",
+        "label": "PROGRAMS_ALLOW_VIEW"
+      },
+      "programs_allow_edit": {
+        "name": "Create or edit programs",
+        "label": "PROGRAMS_ALLOW_EDIT"
+      },
+      "programs_allow_delete": {
+        "name": "Delete programs",
+        "label": "PROGRAMS_ALLOW_DELETE"
+      }
+    }
+  },
+  {
+    "id": "catalogs",
+    "label": "Clinical Catalogs",
+    "icon": "settings",
+    "actions": {
+      "catalogs_allow_view": {
+        "name": "View clinical catalogs",
+        "label": "CATALOGS_ALLOW_VIEW"
+      },
+      "emr_allow_edit_catalogs": {
+        "name": "Create or edit catalog entries",
+        "label": "ALLOW_TO_EDIT_CATALOGS"
+      },
+      "catalogs_allow_status": {
+        "name": "Activate or retire entries",
+        "label": "CATALOGS_ALLOW_STATUS"
+      },
+      "catalogs_allow_transfer": {
+        "name": "Transfer linked records",
+        "label": "CATALOGS_ALLOW_TRANSFER"
+      },
+      "catalogs_allow_delete": {
+        "name": "Delete catalog entries",
+        "label": "CATALOGS_ALLOW_DELETE"
+      }
+    }
+  },
+  {
+    "id": "schedules",
+    "label": "Scheduled Jobs",
+    "icon": "settings",
+    "actions": {
+      "schedules_allow_view": {
+        "name": "View schedules and previews",
+        "label": "SCHEDULES_ALLOW_VIEW"
+      },
+      "schedules_allow_edit": {
+        "name": "Create or edit schedules",
+        "label": "SCHEDULES_ALLOW_EDIT"
+      },
+      "schedules_allow_delete": {
+        "name": "Remove schedules",
+        "label": "SCHEDULES_ALLOW_DELETE"
+      },
+      "schedules_allow_run": {
+        "name": "Run jobs now",
+        "label": "SCHEDULES_ALLOW_RUN"
+      }
+    }
+  },
+  {
+    "id": "superiorAccess",
+    "label": "Protected Patients",
+    "icon": "shield",
+    "actions": {
+      "privileged_to_perform_on_superior": {
+        "name": "Include protected patients in permitted actions",
+        "label": "PRIVILEGED_TO_PERFORM_ON_SUPERIOR"
+      }
+    }
+  }
+]

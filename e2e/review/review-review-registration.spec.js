@@ -21,9 +21,6 @@ test('staff can open a pending patient record for read-only review', async ({ pa
   expect(otp, 'E2E_TEST_OTP must contain exactly six digits').toMatch(/^\d{6}$/);
 
   await page.goto(`${staffUrl}/auth/login`);
-  const openLogin = page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ });
-  await expect(openLogin).toBeVisible();
-  await openLogin.click();
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

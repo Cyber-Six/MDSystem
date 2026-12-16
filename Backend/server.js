@@ -137,6 +137,7 @@ app.use('/info/consent', consentRoutes);
 app.use('/media', mediaRoutes);
 app.use('/announcement', AnnouncementRoutes);
 app.use('/documents', documentPatientRoutes);
+app.use('/automation-inbox', require('./routes/automation-inbox')('patient'));
 app.use('/settings', settingsRoutes);
 app.use('/settings/totp', totpRoutes);
 app.use('/settings/password', settingsPasswordRoutes);
@@ -170,11 +171,9 @@ async function start() {
   });
 
   await initSocket(server);
-  const stopStagingCleanup = require('./services/staging-cleanup.js').startStagingCleanup();
 
   // Graceful shutdown
   function shutdown(signal) {
-    stopStagingCleanup();
     logger.info(`${signal} received, shutting down gracefully...`);
     const io = getIO();
     if (io) io.close();

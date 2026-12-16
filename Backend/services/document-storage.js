@@ -25,7 +25,7 @@ async function reconcileDocumentFiles() {
   const { rows } = await db.query('SELECT DISTINCT file FROM "patientRawDocument" WHERE file IS NOT NULL');
   const referenced = new Set(rows.map(({ file }) => String(file).toLowerCase()));
   const filesOnDisk = new Set();
-  let quarantined = 0;
+  let quarantined = 0, failures = 0;
 
   for (const entry of entries) {
     if (!entry.isFile()) continue;
@@ -60,6 +60,7 @@ async function reconcileDocumentFiles() {
     } catch (err) {
       // An application cleanup or a reconciliation on another replica may win.
       if (err.code !== 'ENOENT') {
+        failures++;
         logger.warn('Could not reconcile a document attachment', { code: err.code });
       }
     }
@@ -76,6 +77,8 @@ async function reconcileDocumentFiles() {
     missing = current.rows.filter(({ file }) => !currentFiles.has(String(file).toLowerCase())).length;
   }
   if (quarantined || missing) logger.warn('Document storage reconciliation found discrepancies', { quarantined, missing });
+  if (failures) throw Object.assign(new Error('Reconciliation incomplete'), { code: 'DOCUMENT_PARTIAL' });
+  return quarantined + ' quarantined, ' + missing + ' missing';
 }
 
 function startDocumentReconciliation() {

@@ -28,6 +28,7 @@ const ALL_QUERY_KEYS = Object.keys(CHART_TYPE_MAP);
 // fetch and the export presets) but is no longer offered as its own sub-section.
 const DEMOGRAPHIC_DIMENSIONS = [
   { key: 'all',        label: 'All' },
+  { key: 'population', label: 'Population' },
   { key: 'sex',        label: 'Sex' },
   { key: 'age',        label: 'Age groups' },
   { key: 'studentType', label: 'Student type' },
@@ -36,15 +37,16 @@ const DEMOGRAPHIC_DIMENSIONS = [
   { key: 'matrix',     label: 'Cross-dimensional' },
 ];
 const DIMENSION_TABS = DEMOGRAPHIC_DIMENSIONS.filter((dimension) => dimension.key !== 'all');
-const DEFAULT_DIMENSION = 'sex';
+const DEFAULT_DIMENSION = 'population';
 
 const DEMOGRAPHIC_DIMENSION_QUERIES = {
   all:        QUERY_CATEGORIES.demographics?.queries || [],
   sex:        ['patients-by-sex', 'consultations-by-sex', 'top-diagnoses-by-sex'],
   age:        ['patients-by-age-group', 'consultations-by-age-group', 'bmi-by-age-group', 'diagnoses-by-age-group'],
   studentType: ['students-by-type'],
-  department: ['consultations-by-department', 'lifestyle-risks-by-department'],
-  program:    ['consultations-by-program'],
+  population: ['patients-by-population', 'patient-population-by-branch'],
+  department: ['patients-by-department', 'patients-by-position', 'patients-by-employment-category', 'consultations-by-department', 'lifestyle-risks-by-department'],
+  program:    ['patients-by-program', 'consultations-by-program'],
   matrix:     ['sex-age-group-matrix', 'diagnoses-sex-age'],
 };
 
@@ -164,7 +166,11 @@ const StaffAnalytics = () => {
   ));
 
   // Department / sex filter (global across analytics categories)
-  const [selectedDepartment, setSelectedDepartment] = useState('');
+  const [population, setPopulation] = useState('All');
+  const [programId, setProgramId] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const [positionId, setPositionId] = useState('');
+  const [ageGroup, setAgeGroup] = useState('');
   const [selectedSex, setSelectedSex] = useState('');
   const [filterOptions, setFilterOptions] = useState({ departments: [], sexes: [] });
   const [supportedQueryKeys, setSupportedQueryKeys] = useState(() => new Set(ALL_QUERY_KEYS));
@@ -193,7 +199,7 @@ const StaffAnalytics = () => {
   // Sync branch when permissions finish loading
   useEffect(() => {
     if (permBranch && !isAdmin && branch === 'Both' && permBranch !== 'Both') {
-      setBranch(permBranch);
+      changeBranch(permBranch);
     }
   }, [permBranch]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -238,36 +244,37 @@ const StaffAnalytics = () => {
     loadSupportedQueries();
   }, []);
 
-  // Load filter options on initial mount (not just demographics tab)
   useEffect(() => {
-    const loadFilters = async () => {
-      try {
-        const options = await fetchFilterOptions();
-        setFilterOptions({
-          departments: options.departments || [],
-          sexes: options.sexes || []
-        });
-      } catch (error) {
-        console.error('Failed to load filter options:', error);
-        // Set empty arrays as fallback so dropdowns don't show "Loading..."
-        setFilterOptions({
-          departments: [],
-          sexes: []
-        });
-      }
-    };
+    let current = true;
+    setFilterOptions({});
+    fetchFilterOptions(branch).then(options => {
+      if (current) setFilterOptions(options);
+    }).catch(() => {
+      if (current) setFilterOptions({ error: true });
+    });
+    return () => { current = false; };
+  }, [branch]);
 
-    // Load immediately on component mount.
-    loadFilters();
-  }, []); // Run once on mount
+  const activeFilters = useMemo(() => ({
+    population, programId, departmentId, positionId, ageGroup, sex: selectedSex,
+  }), [population, programId, departmentId, positionId, ageGroup, selectedSex]);
 
-  // Build filters object used by all analytics queries
-  const activeFilters = useMemo(() => {
-    const f = {};
-    if (selectedDepartment) f.department = selectedDepartment;
-    if (selectedSex) f.sex = selectedSex;
-    return f;
-  }, [selectedDepartment, selectedSex]);
+  function changeBranch(nextBranch) {
+    setProgramId('');
+    setDepartmentId('');
+    setPositionId('');
+    setFilterOptions({});
+    setBranch(nextBranch);
+  }
+
+  function changePopulation(nextPopulation) {
+    if (nextPopulation === 'Student') {
+      setDepartmentId('');
+      setPositionId('');
+    }
+    if (nextPopulation === 'Employee') setProgramId('');
+    setPopulation(nextPopulation);
+  }
 
   const getSupportedQueriesForCategory = useCallback((category, demoDimension = 'all') => {
     const categoryQueries = getQueriesForCategory(category, demoDimension);
@@ -327,10 +334,10 @@ const StaffAnalytics = () => {
   const loadActiveCategory = useCallback(async (force = false) => {
     if (!queryCatalogReady) return;
 
-    const deptSex = `:dept=${selectedDepartment || 'all'}:sex=${selectedSex || 'all'}`;
+    const filterKey = JSON.stringify(activeFilters);
     const catKey = activeCategory === 'demographics'
-      ? `demographics:${demographicDimension}${deptSex}`
-      : `${activeCategory}${deptSex}`;
+      ? `demographics:${demographicDimension}${filterKey}`
+      : `${activeCategory}${filterKey}`;
 
     if (!force && fetchedCategories.has(catKey)) return;
 
@@ -344,7 +351,7 @@ const StaffAnalytics = () => {
     await fetchQueries(queries, { force, filters });
 
     setFetchedCategories(prev => new Set(prev).add(catKey));
-  }, [queryCatalogReady, activeCategory, demographicDimension, selectedDepartment, selectedSex, getSupportedQueriesForCategory, activeFilters, fetchedCategories, fetchQueries]);
+  }, [queryCatalogReady, activeCategory, demographicDimension, getSupportedQueriesForCategory, activeFilters, fetchedCategories, fetchQueries]);
 
   // If a persisted demographics dimension is no longer supported by the backend, switch to the first available.
   useEffect(() => {
@@ -370,7 +377,7 @@ const StaffAnalytics = () => {
     setCache(new Map());
     setFetchedCategories(new Set());
     loadActiveCategory(true);
-  }, [branch, startDate, endDate, groupBy, selectedDepartment, selectedSex]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [branch, startDate, endDate, groupBy, activeFilters]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Manual refresh — force re-fetch active tab
   const handleRefresh = useCallback(() => {
@@ -464,11 +471,16 @@ const StaffAnalytics = () => {
             endDate={endDate}
             groupBy={groupBy}
             sex={selectedSex}
-            department={selectedDepartment}
+            filters={activeFilters}
+            filterOptions={filterOptions}
             sexOptions={filterOptions.sexes}
-            departmentOptions={filterOptions.departments}
+            onPopulationChange={changePopulation}
+            onProgramChange={setProgramId}
+            onDepartmentChange={setDepartmentId}
+            onPositionChange={setPositionId}
+            onAgeGroupChange={setAgeGroup}
             allowedBranches={allowedBranches()}
-            onBranchChange={setBranch}
+            onBranchChange={changeBranch}
             onStartDateChange={setStartDate}
             onEndDateChange={setEndDate}
             onGroupByChange={(g) => {
@@ -480,7 +492,6 @@ const StaffAnalytics = () => {
               }
             }}
             onSexChange={setSelectedSex}
-            onDepartmentChange={setSelectedDepartment}
             onRefresh={handleRefresh}
             loading={loading}
           />
@@ -527,7 +538,7 @@ const StaffAnalytics = () => {
                   startDate={startDate}
                   endDate={endDate}
                   groupBy={groupBy}
-                  department={selectedDepartment}
+                  filters={activeFilters}
                   sex={selectedSex}
                   canExport={canExport}
                 />
@@ -565,7 +576,7 @@ const StaffAnalytics = () => {
         startDate={startDate}
         endDate={endDate}
         groupBy={groupBy}
-        department={selectedDepartment}
+        filters={activeFilters}
         sex={selectedSex}
       />}
     </div>

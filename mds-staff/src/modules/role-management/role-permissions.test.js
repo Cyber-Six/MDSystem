@@ -20,16 +20,16 @@ describe('role permission helpers', () => {
     expect(allModules(false)).toEqual(allKeys(false));
   });
 
-  it('expands module switches without overwriting a shared enabled key', () => {
+  it('keeps patient search separate from medical and profile access', () => {
     const permissions = expandModulePermissions({ patientSearch: true, medicalRecords: false });
-    expect(permissions.profile_allow_view).toBe(true);
-    expect(permissions.emr_allow_view).toBe(true);
+    expect(permissions.patient_allow_search).toBe(true);
+    expect(permissions.emr_allow_view).toBe(false);
     expect(permissions.emr_allow_edit).toBe(false);
   });
 
   it.each([
     [{}, 'patientSearch', 'off'],
-    [{ profile_allow_view: true }, 'patientSearch', 'partial'],
+    [{ patient_allow_search: true }, 'patientSearch', 'on'],
     [Object.fromEntries(MODULE_PERMISSION_MAP.patientSearch.map((key) => [key, true])), 'patientSearch', 'on'],
     [{}, 'missing', 'off'],
   ])('reports module state %s', (permissions, moduleId, state) => {

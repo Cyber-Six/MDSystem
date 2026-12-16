@@ -1,57 +1,13 @@
 const logger = require('../../utils/logger.js');
 const db = require('../../config/db.js');
 const { setSystemAuditLog } = require('../../config/query.js');
-const permissions = {
-  is_admin: "IS_ADMIN",
-  is_staff: "IS_STAFF",
-  privileged_to_perform_on_superior: "PRIVILEGED_TO_PERFORM_ON_SUPERIOR",
-
-  emr_allow_approval: "ALLOW_TO_APPROVE_EMR",
-  emr_allow_edit: "ALLOW_TO_EDIT_EMR",
-  emr_allow_view: "ALLOW_TO_VIEW_EMR",
-  emr_allow_set_vital_sign: "ALLOW_TO_SET_VITAL_SIGN",
-  emr_allow_set_dental_record: "ALLOW_TO_SET_DENTAL_RECORD",
-  emr_allow_edit_catalogs: "ALLOW_TO_EDIT_CATALOGS",
-
-  profile_allow_approval: "ALLOW_TO_APPROVE_PROFILE",
-  profile_allow_view: "ALLOW_TO_VIEW_PROFILE",
-  profile_allow_edit: "ALLOW_TO_EDIT_PROFILE",
-  profile_allow_update_email_identifier: "ALLOW_TO_UPDATE_EMAIL_IDENTIFIER",
-
-  appointment_allow_approval: "ALLOW_TO_APPROVE_APPOINTMENT",
-  appointment_allow_view_records: "ALLOW_TO_VIEW_APPOINTMENT",
-  appointment_allow_view_configuration: "ALLOW_TO_VIEW_APPOINTMENT_CONFIGURATION",
-  appointment_allow_edit_configuration: "ALLOW_TO_EDIT_APPOINTMENT_CONFIGURATION",
-
-  announcement_allow_crud: "ALLOW_TO_CRUD_ANNOUNCEMENT",
-
-  consultation_allow_view: "ALLOW_TO_VIEW_CONSULTATION",
-  consultation_allow_edit: "ALLOW_TO_EDIT_CONSULTATION",
-
-  notification_allow_send_to_patients: "ALLOW_TO_SEND_NOTIFICATION_TO_PATIENTS",
-
-  inventory_allow_view: "ALLOW_TO_VIEW_INVENTORY",
-  inventory_allow_dispense: "ALLOW_TO_DISPENSE_MEDICINE",
-
-  medicine_request_allow_approve: "ALLOW_TO_APPROVE_MEDICINE_REQUEST",
-  inventory_allow_edit: "ALLOW_TO_EDIT_INVENTORY",
-  inventory_allow_manage_requests: "ALLOW_TO_MANAGE_MEDICINE_REQUESTS",
-  inventory_allow_prescribe: "ALLOW_TO_PRESCRIBE",
-  inventory_allow_configure: "ALLOW_TO_CONFIGURE_INVENTORY",
-
-  health_chat_allow_access: "ALLOW_TO_ACCESS_HEALTH_CHAT",
-
-  analytics_allow_view: "ALLOW_TO_VIEW_ANALYTICS",
-  analytics_allow_export: "ALLOW_TO_EXPORT_ANALYTICS",
-
-  document_allow_view: "ALLOW_TO_VIEW_DOCUMENTS",
-  document_allow_manage: "ALLOW_TO_MANAGE_DOCUMENTS",
-  document_allow_generate: "ALLOW_TO_GENERATE_DOCUMENTS",
-
-  role_management_allow_access: "ALLOW_TO_ACCESS_ROLE_MANAGEMENT",
-  role_management_allow_edit: "ALLOW_TO_EDIT_ROLE_MANAGEMENT",
-
-};
+const actions = require('./actions.json');
+const permissions = Object.freeze({
+  is_admin: 'IS_ADMIN',
+  is_staff: 'IS_STAFF',
+  ...Object.fromEntries(actions.flatMap(group =>
+    Object.entries(group.actions).map(([key, action]) => [key, action.label]))),
+});
 
 // ─── Admin-only permission keys — cannot be assigned via templates ────────────
 const ADMIN_ONLY_KEYS = new Set([
@@ -67,11 +23,7 @@ const PERMISSION_GROUP_DEFINITIONS = Object.freeze({
   documents: Object.freeze({
     id: 'documents',
     label: 'DOCUMENTS',
-    childKeys: Object.freeze([
-      'document_allow_view',
-      'document_allow_manage',
-      'document_allow_generate',
-    ]),
+    childKeys: Object.freeze(Object.keys(actions.find(group => group.id === 'documents').actions)),
   }),
 });
 
@@ -393,7 +345,7 @@ async function setStaffPermissionsExtended({ personnelId, permissionsList, assig
     const { key, enabled, branch } = perm;
     const label = permissions[key];
 
-    if (!label) {
+    if (!Object.hasOwn(permissions, key) || ADMIN_ONLY_KEYS.has(key)) {
       logger.error(`❌ Invalid permission key attempted: ${key}`);
       throw new Error(`Invalid permission key: ${key}`);
     }
@@ -654,7 +606,7 @@ async function insertTemplatePermissions({ templateId, permissionsList, defaultB
     const { key, enabled, branch } = perm;
 
     // Skip admin-only keys — they cannot be assigned via templates
-    if (ADMIN_ONLY_KEYS.has(key)) continue;
+    if (ADMIN_ONLY_KEYS.has(key) || key === 'is_staff') continue;
 
     const permLabel = permissions[key];
 
@@ -957,6 +909,18 @@ async function deletePermissionTemplate(templateId, { auditActorId } = {}) {
  * @param {Object} params.client - Optional database client for transaction support
  * @returns {Promise<Object>} Result with inserted permissions
  */
+function isGlobalAction(key) {
+  return /^(users|personnel|labels|programs|catalogs|schedules)_/.test(key)
+    || ['notification_allow_staff', 'notification_allow_history', 'emr_allow_edit_catalogs'].includes(key);
+}
+
+function inheritedScope(templatePermission, staffBranch) {
+  if (isGlobalAction(templatePermission.key)) return templatePermission.branch;
+  if (!staffBranch || staffBranch === 'Both') return templatePermission.branch;
+  if (!templatePermission.branch || templatePermission.branch === 'Both') return staffBranch;
+  return staffBranch === templatePermission.branch ? staffBranch : null;
+}
+
 async function applyTemplateToStaff({ personnelId, templateId, assignedBy, staffBranch, client }) {
   // Get template permissions
   const template = await getPermissionTemplate(templateId);
@@ -965,28 +929,10 @@ async function applyTemplateToStaff({ personnelId, templateId, assignedBy, staff
     throw new Error(`Template with id ${templateId} not found`);
   }
 
-  // Location-scoped permissions that should preserve template branch assignments
-  // These are permissions where the branch represents accessible locations
-  const LOCATION_SCOPED_KEYS = new Set([
-    'announcement_allow_crud',
-    'health_chat_allow_access'
-    // Add other location-based permissions here
-  ]);
-
-  // Filter only enabled permissions
-  // Preserve template branch for location-scoped permissions
-  // Use staffBranch as default for other permissions
   const enabledPermissions = template.permissions
-    .filter(p => p.enabled)
-    .map(p => ({
-      key: p.key,
-      enabled: true,
-      // For location-scoped permissions, use template branch
-      // For others, use staff branch or default to 'Both'
-      branch: LOCATION_SCOPED_KEYS.has(p.key) 
-        ? p.branch  // Keep template's branch for location-scoped
-        : (staffBranch || p.branch || 'Both')  // Use staff branch for non-location-scoped
-    }));
+    .filter(p => p.enabled && !ADMIN_ONLY_KEYS.has(p.key) && p.key !== 'is_staff')
+    .map(p => ({ key: p.key, enabled: true, branch: inheritedScope(p, staffBranch) }))
+    .filter(p => p.branch);
 
   // Apply permissions using existing function, passing client through
   await setStaffPermissionsExtended({
@@ -1021,7 +967,11 @@ async function propagateTemplatePermissions({ template, assignedBy, client }) {
   const staffResult = await client.query(
     `SELECT mp.id, mp.designation, mp.is_active
      FROM "MedicalPersonnel" mp
-     WHERE mp.role = $1`,
+     WHERE mp.role = $1
+       AND NOT EXISTS (
+         SELECT 1 FROM "rolesMap" rm JOIN "rolesTable" rt ON rt.id = rm."rolesId"
+         WHERE rm."personnelId" = mp.id AND rt.label = 'IS_ADMIN'
+       )`,
     [template.label]
   );
 
@@ -1042,12 +992,10 @@ async function propagateTemplatePermissions({ template, assignedBy, client }) {
     // Clear existing permissions (clean slate)
     await clearMedicalPermits(String(staff.id), client);
 
-    // Build full permissions: override template branches with staff's branch + is_staff with staff-specific branch
     const staffPermissions = [
-      ...enabledPermissions.map(p => ({
-        ...p,
-        branch: branch  // Override template branch with staff's actual branch
-      })),
+      ...enabledPermissions
+        .map(p => ({ ...p, branch: inheritedScope(p, branch) }))
+        .filter(p => p.branch),
       { key: 'is_staff', enabled: true, branch }
     ];
 
@@ -1078,86 +1026,12 @@ async function propagateTemplatePermissions({ template, assignedBy, client }) {
 // When a module is ON, ALL listed keys are granted.
 // When a module is OFF, keys are revoked ONLY if no other enabled module uses them (union logic).
 
-const MODULE_PERMISSION_MAP = {
-  patientSearch: [
-    'profile_allow_view',
-    'emr_allow_view',
-    'profile_allow_update_email_identifier',  // ← Added to match frontend
-  ],
-  pendingRequests: [
-    'emr_allow_approval',
-    'profile_allow_approval',
-    'appointment_allow_approval',
-    'medicine_request_allow_approve',
-  ],
-  medicalRecords: [
-    'emr_allow_view',
-    'emr_allow_edit',
-    'emr_allow_edit_catalogs',
-    'emr_allow_set_vital_sign',  // ← Added to match frontend
-    'consultation_allow_view',
-    'consultation_allow_edit',
-    'profile_allow_view',
-    'profile_allow_edit',
-  ],
-  dentalRecords: [
-    'emr_allow_view',
-    'emr_allow_edit',
-    'emr_allow_set_dental_record',
-    'consultation_allow_view',
-    'consultation_allow_edit',
-  ],
-  appointments: [
-    'appointment_allow_approval',
-    'appointment_allow_view_records',
-    'appointment_allow_view_configuration',
-    'appointment_allow_edit_configuration',
-  ],
-  inventory: [
-    'inventory_allow_view',
-    'inventory_allow_edit',
-    'inventory_allow_dispense',
-    'inventory_allow_manage_requests',
-    'inventory_allow_prescribe',
-    'inventory_allow_configure',  // ← Added to match frontend
-  ],
-  announcements: [
-    'announcement_allow_crud',
-  ],
-  healthChat: [
-    'health_chat_allow_access',
-  ],
-  sendNotification: [
-    'notification_allow_send_to_patients',
-  ],
-  analytics: [
-    'analytics_allow_view',
-  ],
-  documents: [
-    'document_allow_view',
-    'document_allow_manage',
-    'document_allow_generate',
-  ],
-  superiorAccess: [
-    'privileged_to_perform_on_superior',  // ← Added to match frontend
-  ],
-  // roleManagement intentionally excluded — admin-only via is_admin, not assignable via templates
-};
-
-const MODULE_LABELS = {
-  patientSearch: 'Search Patient',
-  pendingRequests: 'Pending Requests',
-  medicalRecords: 'Medical Records',
-  dentalRecords: 'Dental Records',
-  appointments: 'Appointments',
-  inventory: 'Inventory',
-  announcements: 'Announcements',
-  healthChat: 'Health Chat',
-  sendNotification: 'Send Notification',
-  analytics: 'Analytics',
-  documents: 'Documents',
-  superiorAccess: 'Superior Account Access',  // ← Added to match frontend
-  // roleManagement excluded — admin-only access
+const MODULE_PERMISSION_MAP = Object.fromEntries(actions.map(group => [group.id, Object.keys(group.actions)]));
+const MODULE_LABELS = Object.fromEntries(actions.map(group => [group.id, group.label]));
+const derivedModules = {
+  pendingRequests: ['emr_allow_approval'],
+  management: ['users', 'personnel', 'labels', 'programs', 'catalogs', 'schedules'].flatMap(id => MODULE_PERMISSION_MAP[id]),
+  inventory: [...MODULE_PERMISSION_MAP.inventory, ...MODULE_PERMISSION_MAP.medicineRequests],
 };
 
 /**
@@ -1246,14 +1120,14 @@ async function getStaffModulePermissions(personnelId) {
   }
 
   const modules = [];
-  for (const [moduleId, keys] of Object.entries(MODULE_PERMISSION_MAP)) {
+  for (const [moduleId, keys] of Object.entries({ ...MODULE_PERMISSION_MAP, ...derivedModules })) {
     let enabled;
     if (keys.length === 0) {
       // Modules with no keys mapped yet are considered disabled
       enabled = false;
     } else {
-      // Module is enabled only if ALL its keys are enabled
-      enabled = keys.every(key => enabledKeys.has(key));
+      // Navigation only. Each operation checks its own grant.
+      enabled = keys.some(key => enabledKeys.has(key));
     }
 
     modules.push({
@@ -1268,6 +1142,7 @@ async function getStaffModulePermissions(personnelId) {
 
 module.exports = {
   isMedicalAdmin,
+  isGlobalAction,
   setMedicalPermit,
   unsetMedicalPermit,
   isMedicalPermitted,

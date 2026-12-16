@@ -507,7 +507,7 @@ const Mutation = {
   deleteOralFindingCatalog: async (_, { id }, { user, res }) => {
     const { permitted } = await permit.isMedicalPermitted(
       user.id,
-      permit.permissions.emr_allow_edit_catalogs
+      permit.permissions.catalogs_allow_delete
     );
 
     if (!permitted) {

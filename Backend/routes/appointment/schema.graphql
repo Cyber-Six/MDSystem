@@ -172,6 +172,15 @@ input patientScheduleRequirementInput {
   filename: UUID!
 }
 
+type AppointmentHistoryEntry {
+  id: ID!
+  scheduledDate: String
+  schedulerLabel: String
+  location: LOCATION_DESIGNATION
+  session: SCHEDULE_SESSION
+  status: SCHEDULING_STATUS!
+}
+
 type patientSlot {
   id: ID!
   patientId: ID!
@@ -213,6 +222,7 @@ type Query {
   listAppointmentRequirements(schedulerId: ID!, offset: Int, limit: Int): [ScheduleRequirement!]
 
   getAppointmentStatus: patientSlot
+  myAppointmentHistory(offset: Int = 0): [AppointmentHistoryEntry!]
   #----------- --^ Patient and --v Medical
   getUserAppointmentStatus(userId: ID, patientIdentifier: String): SCHEDULING_STATUS
 

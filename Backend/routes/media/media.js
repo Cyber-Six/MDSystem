@@ -104,7 +104,7 @@ const privateMedia = {
       WHERE $1 IN (photo."upperTeeth", photo."lowerTeeth")`,
   },
   documents: {
-    permission: permit.permissions.document_allow_view,
+    permission: permit.permissions.document_allow_submitted,
     ownerQuery: 'SELECT "patientId" FROM "patientRawDocument" WHERE file = $1',
   },
   appointmentRequirement: {
@@ -115,7 +115,7 @@ const privateMedia = {
       WHERE attachment.filename = $1`,
   },
   eConsultation: {
-    permission: permit.permissions.health_chat_allow_access,
+    permission: permit.permissions.health_chat_allow_read,
     ownerQuery: `SELECT chat."patientId", chat."medicalId", chat.status, patient.branch
       FROM "HealthChatPrompt" attachment JOIN "HealthChat" chat ON chat.id = attachment."consultationVirtualId"
       JOIN "UsersPersonal" patient ON patient.id = chat."patientId"

@@ -42,7 +42,7 @@ router.get("/admin/all", jwtProtect("medical"), async (req, res) => {
         const userId = req.user.id;
 
         // Check if user has announcement permission at all
-        const { permitted } = await isMedicalPermitted(userId, permissions.announcement_allow_crud);
+        const { permitted } = await isMedicalPermitted(userId, permissions.announcement_allow_view);
         if (!permitted) {
             return res.status(403).json({ error: "FORBIDDEN", message: "Not authorized to manage announcements." });
         }
@@ -140,7 +140,7 @@ router.post("/", jwtProtect("medical"), async (req, res) => {
       }
 
         // Check permission
-        const permitted = await isMedicalPermittedLocationBased(userId, permissions.announcement_allow_crud, location);
+        const permitted = await isMedicalPermittedLocationBased(userId, permissions.announcement_allow_publish, location);
         if (!permitted) {
           await client.query("ROLLBACK");
             return res.status(403).json({ error: "FORBIDDEN", message: `Not authorized to create announcements for location: '${location}'.` });
@@ -245,7 +245,7 @@ router.put("/:id", jwtProtect("medical"), async (req, res) => {
 
     // Check permission for BOTH current and new location
     const locationToCheck = location || currentLocation;
-    const permitted = await isMedicalPermittedLocationBased(userId, permissions.announcement_allow_crud, locationToCheck);
+    const permitted = await isMedicalPermittedLocationBased(userId, permissions.announcement_allow_publish, locationToCheck);
     if (!permitted) {
       await client.query("ROLLBACK");
       return res.status(403).json({ error: "FORBIDDEN", message: `Not authorized to update announcements for location: '${locationToCheck}'.` });
@@ -253,7 +253,7 @@ router.put("/:id", jwtProtect("medical"), async (req, res) => {
 
     // Also verify permission for current location if changing location
     if (location && location !== currentLocation) {
-      const currentPermitted = await isMedicalPermittedLocationBased(userId, permissions.announcement_allow_crud, currentLocation);
+      const currentPermitted = await isMedicalPermittedLocationBased(userId, permissions.announcement_allow_publish, currentLocation);
       if (!currentPermitted) {
         await client.query("ROLLBACK");
         return res.status(403).json({ error: "FORBIDDEN", message: `Not authorized to modify announcements at current location: '${currentLocation}'.` });
@@ -386,7 +386,7 @@ router.delete("/:id", jwtProtect("medical"), async (req, res) => {
         const existingResult = qResult;
 
         // Check permission
-        const permitted = await isMedicalPermittedLocationBased(userId, permissions.announcement_allow_crud, location);
+        const permitted = await isMedicalPermittedLocationBased(userId, permissions.announcement_allow_delete, location);
         if (!permitted) {
             await client.query("ROLLBACK");
             return res.status(403).json({ error: "FORBIDDEN", message: "Not authorized to delete announcements" });

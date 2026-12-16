@@ -122,7 +122,7 @@ async function getExportErrorMessage(err) {
  * Analytics Export Modal
  * Allows the user to pick format, scope (preset), and trigger download.
  */
-const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, groupBy, department, sex }) => {
+const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, groupBy, department, sex, filters }) => {
   const [format, setFormat] = useState('pdf');
   const [scope, setScope] = useState('full-report');
   const [selectedMetrics, setSelectedMetrics] = useState([]);
@@ -199,6 +199,7 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
         endDate,
         groupBy,
       };
+      Object.assign(opts, filters);
       if (department) opts.department = department;
       if (sex) opts.sex = sex;
 
@@ -221,7 +222,7 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
     } finally {
       setLoading(false);
     }
-  }, [format, scope, selectedMetrics, branch, startDate, endDate, groupBy, department, sex, onClose]);
+  }, [format, scope, selectedMetrics, branch, startDate, endDate, groupBy, department, sex, filters, onClose]);
 
   if (!open) return null;
 
@@ -231,7 +232,8 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
     ['Branch', branchLabel],
     ['Period', `${startDate} to ${endDate}`],
     ['Grouping', groupByLabel],
-    ['Department', departmentLabel],
+    ['Population', filters?.population === 'Student' ? 'Students' : filters?.population === 'Employee' ? 'Employees' : 'Students and employees'],
+    ...(department ? [['Department', departmentLabel]] : []),
     ['Sex', sexLabel],
   ];
 

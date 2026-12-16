@@ -35,6 +35,10 @@ if [[ ! "$SOURCE_REVISION" =~ ^[A-Fa-f0-9]{40,64}$ ]]; then
   exit 1
 fi
 
+for sql in schemas/MDSystem_additionals.sql schemas/migrations/20261207_appointment_scheduler_deletion.psql schemas/migrations/20261215_scheduler.psql schemas/migrations/20261217_employee_profile_catalogs.psql; do
+  [[ -f "$sql" && -r "$sql" && -s "$sql" ]] || { echo "Missing or empty SQL input: $sql" >&2; exit 1; }
+done
+
 install -d -m 700 "$HOME/.ssh"
 printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/mdsystem_deploy_key"
 printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
@@ -42,14 +46,14 @@ chmod 600 "$HOME/.ssh/mdsystem_deploy_key" "$HOME/.ssh/known_hosts"
 
 migration_command='psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'
 remote_migrate="cd '$DEPLOY_PATH' && docker compose exec -T postgres sh -ec '$migration_command'"
-{ node scripts/apply-health-chat-migrations.js --sql && cat schemas/migrations/20261207_appointment_scheduler_deletion.psql; } | ssh \
+{ node scripts/apply-health-chat-migrations.js --sql && cat schemas/migrations/20261207_appointment_scheduler_deletion.psql schemas/migrations/20261215_scheduler.psql schemas/migrations/20261217_employee_profile_catalogs.psql schemas/MDSystem_additionals.sql; } | ssh \
   -i "$HOME/.ssh/mdsystem_deploy_key" \
   -o IdentitiesOnly=yes \
   -o StrictHostKeyChecking=yes \
   "$DEPLOY_USER@$DEPLOY_HOST" \
   "$remote_migrate"
 
-remote="cd '$DEPLOY_PATH' && MD_SYSTEM_IMAGE='$IMAGE_NAME' IMAGE_TAG='$IMAGE_TAG' docker compose pull patient staff email-worker && MD_SYSTEM_IMAGE='$IMAGE_NAME' IMAGE_TAG='$IMAGE_TAG' docker compose up -d --no-build --pull never patient staff email-worker && docker compose ps patient staff email-worker && for service in patient staff; do container=\$(MD_SYSTEM_IMAGE='$IMAGE_NAME' IMAGE_TAG='$IMAGE_TAG' docker compose ps -q \"\$service\"); test -n \"\$container\" || { echo \"No running container for \$service\" >&2; exit 1; }; image=\$(docker inspect --format '{{.Image}}' \"\$container\"); actual=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' \"\$image\"); if [ \"\$actual\" != '$SOURCE_REVISION' ]; then echo \"Image revision mismatch for \$service: expected $SOURCE_REVISION, got \$actual\" >&2; exit 1; fi; done"
+remote="cd '$DEPLOY_PATH' && MD_SYSTEM_IMAGE='$IMAGE_NAME' IMAGE_TAG='$IMAGE_TAG' docker compose pull patient staff email-worker scheduler && MD_SYSTEM_IMAGE='$IMAGE_NAME' IMAGE_TAG='$IMAGE_TAG' docker compose up -d --no-build --pull never patient staff email-worker scheduler && docker compose ps patient staff email-worker scheduler && for service in patient staff; do container=\$(MD_SYSTEM_IMAGE='$IMAGE_NAME' IMAGE_TAG='$IMAGE_TAG' docker compose ps -q \"\$service\"); test -n \"\$container\" || { echo \"No running container for \$service\" >&2; exit 1; }; image=\$(docker inspect --format '{{.Image}}' \"\$container\"); actual=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' \"\$image\"); if [ \"\$actual\" != '$SOURCE_REVISION' ]; then echo \"Image revision mismatch for \$service: expected $SOURCE_REVISION, got \$actual\" >&2; exit 1; fi; done"
 ssh \
   -i "$HOME/.ssh/mdsystem_deploy_key" \
   -o IdentitiesOnly=yes \

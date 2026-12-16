@@ -546,6 +546,9 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
                   <div className="flex justify-start">
                     <span className={`inline-block px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap ${STATUS_STYLES[apt.status] || 'bg-neutral-100 text-neutral-700'}`}>
                       {apt.status}
+                      {apt.status === 'Scheduled' && !apt.arrived_at && apt.scheduledDate &&
+                        new Date(apt.scheduledDate).toLocaleDateString('sv-SE', { timeZone: 'Asia/Manila' }) <
+                        new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Manila' }) && ' - Potential no-show'}
                     </span>
                   </div>
 

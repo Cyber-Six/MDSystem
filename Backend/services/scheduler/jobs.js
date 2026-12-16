@@ -1,0 +1,57 @@
+const pool = require('../../config/db');
+const { statfs } = require('node:fs/promises');
+const today = "(now() AT TIME ZONE 'Asia/Manila')::date";
+
+async function appointments() {
+  const { rows } = await pool.query(`WITH expired AS (
+    UPDATE "patientSlot" p SET status='Expired',updated_at=now()
+    FROM "ScheduleDateEntity" d WHERE d.id=p."slotEntityId" AND d."scheduledDate"::date < ${today}
+    AND p.status='Pending' AND p.arrived_at IS NULL RETURNING p.id,p."patientId"
+  ), audited AS (
+    INSERT INTO "SystemAuditLog"(event_type,"actorType","targetId",action,details)
+    SELECT 'APPOINTMENT_MANAGEMENT','System',"patientId",'EXPIRE_APPOINTMENT',
+      jsonb_build_object('slotId',id,'previousStatus','Pending','newStatus','Expired','reason','Past appointment date')
+    FROM expired RETURNING id
+  ) SELECT (SELECT count(*) FROM audited) AS expired,count(*) AS flagged FROM "patientSlot" p
+    JOIN "ScheduleDateEntity" d ON d.id=p."slotEntityId" WHERE d."scheduledDate"::date < ${today}
+    AND p.status='Scheduled' AND p.arrived_at IS NULL`);
+  return rows[0].expired + ' expired, ' + rows[0].flagged + ' potential no-shows';
+}
+
+async function inventory() {
+  const { rows } = await pool.query(`SELECT count(*) FILTER (WHERE b."expiryDate" <= ${today}) AS expired,
+    count(*) FILTER (WHERE b."expiryDate" > ${today}) AS soon
+    FROM "MedicineBatch" b WHERE b."expiryDate" <= ${today} + 30
+    AND EXISTS (SELECT 1 FROM "MedicineEntity" e WHERE e."batchId"=b.id AND e."transactionId" IS NULL)`);
+  return rows[0].expired + ' expired batches, ' + rows[0].soon + ' expiring within 30 days';
+}
+
+async function email() {
+  const { Queue } = require('bullmq');
+  const queue = new Queue('emailQueue', { connection: { ...require('../../config/config').redis,
+    enableOfflineQueue: false, maxRetriesPerRequest: 1, retryStrategy: () => null } });
+  queue.on('error', () => {});
+  try {
+    await queue.waitUntilReady();
+    const counts = await queue.getJobCounts('failed', 'waiting');
+    return counts.failed + ' failed, ' + counts.waiting + ' waiting';
+  } finally { await queue.close(); }
+}
+
+module.exports = {
+  appointments, inventory, email,
+  async storage() {
+    const disk = await statfs(process.env.MEDIA_PATH);
+    return Math.floor(disk.bavail * disk.bsize / 1048576) + ' MiB available';
+  },
+  async notifications() {
+    const result = await pool.query('SELECT purge_expired_notifications() AS removed');
+    return result.rows[0].removed + ' expired notifications removed';
+  },
+  async staging() { return require('../staging-cleanup').cleanupStagedFiles(); },
+  async documents() { return require('../document-storage').reconcileDocumentFiles(); },
+  async chat() {
+    const { autoExpireTickets } = require('../../routes/health-chat/resolvers/wrapper/helper');
+    return (await autoExpireTickets()) + ' chats expired';
+  },
+};

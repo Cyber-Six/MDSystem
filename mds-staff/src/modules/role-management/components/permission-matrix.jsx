@@ -2,33 +2,17 @@ import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState } from 'react';
 import {
   PERMISSION_MODULES, MAJOR_PERMISSION_SWITCHES, MODULE_PERMISSION_MAP, MODULE_PERMISSION_LABEL_OVERRIDES, PERMISSION_KEY_LABELS,
-  getModuleState, setModuleKeys,
+  getModuleState,
 } from '../role-permissions';
 
-/**
- * Permission Matrix Component
- * - Module-level toggle switches
- * - Expandable granular permission keys under each module
- * - Module OFF → all keys OFF (section disabled)
- * - Module ON → keys individually toggleable
- */
+
 const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
   const [expandedModules, setExpandedModules] = useState({});
-
-  const handleToggleModule = (moduleId) => {
-    if (readOnly) return;
-    const state = getModuleState(permissions, moduleId);
-    // OFF or partial → turn all ON; fully ON → turn all OFF
-    onChange(setModuleKeys(permissions, moduleId, state !== 'on'));
-  };
 
   const handleToggleKey = (key, checked) => {
     if (readOnly) return;
 
-    if (key === 'document_allow_view') {
-      onChange({ ...permissions, document_allow_view: Boolean(checked) });
-      return;
-    }
+
 
     onChange({ ...permissions, [key]: Boolean(checked) });
   };
@@ -90,12 +74,12 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
         const renderPermissionRow = (key, rowClassName = 'pl-7 pr-0.5') => {
           const keyEnabled = !!permissions[key];
           const keyLabel = moduleLabelOverrides[key] || PERMISSION_KEY_LABELS[key] || key;
-          const isKeyDisabled = readOnly || !isEnabled;
+          const isKeyDisabled = readOnly;
 
           return (
             <label key={key} className={`flex items-center justify-between gap-3 rounded-md py-1.5 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-700/30 ${isKeyDisabled ? 'cursor-default' : 'cursor-pointer'} ${rowClassName}`}>
               <span className="min-w-0 flex-1">
-                <span className={`block truncate text-xs ${keyEnabled ? 'font-medium text-secondary-800 dark:text-neutral-200' : 'text-secondary-500 dark:text-neutral-400'}`}>
+                <span className={`block text-xs ${keyEnabled ? 'font-medium text-secondary-800 dark:text-neutral-200' : 'text-secondary-500 dark:text-neutral-400'}`}>
                   {keyLabel}
                 </span>
                 <span className="hidden truncate font-mono text-[10px] text-secondary-400 dark:text-neutral-500 sm:block">
@@ -137,11 +121,6 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
                   <span className={`text-sm font-medium ${isEnabled ? 'text-secondary-800 dark:text-white' : 'text-secondary-500 dark:text-neutral-400'}`}>
                     {mod.label}
                   </span>
-                  {isPartial && (
-                    <span className="rounded-full bg-warning-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-warning-700 dark:bg-warning-900/30 dark:text-warning-400">
-                      {enabledKeyCount}/{keys.length}
-                    </span>
-                  )}
                 </div>
                 {mod.description && (
                   <span className="block truncate text-[11px] text-secondary-500 dark:text-neutral-400">
@@ -153,7 +132,7 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
               {/* Expand/Collapse Button */}
               {keys.length > 0 && (
                 <button
-                  onClick={() => handleToggleExpand(mod.id)}
+                  type="button" aria-expanded={isExpanded} aria-label={mod.label} onClick={() => handleToggleExpand(mod.id)}
                   className="p-1 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors flex-shrink-0"
                   title={isExpanded ? 'Collapse permissions' : 'Expand permissions'}
                 >
@@ -163,31 +142,9 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
                 </button>
               )}
 
-              {/* Module Toggle */}
-              {readOnly ? (
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold leading-none ${
-                  isEnabled
-                    ? isPartial
-                      ? 'text-warning-700 dark:text-warning-400 bg-warning-100 dark:bg-warning-900/30'
-                      : 'text-success-700 dark:text-success-400 bg-success-100 dark:bg-success-900/30'
-                    : 'text-neutral-400 dark:text-neutral-500 bg-neutral-100 dark:bg-neutral-800'
-                }`}>
-                  {isEnabled ? (isPartial ? 'Partial' : 'On') : 'Off'}
-                </span>
-              ) : (
-                <button
-                  onClick={() => handleToggleModule(mod.id)}
-                  className={`relative w-9 h-5 rounded-full transition-colors flex-shrink-0 ${
-                    isEnabled
-                      ? isPartial ? 'bg-warning-400' : 'bg-primary-500'
-                      : 'bg-neutral-300 dark:bg-neutral-600'
-                  }`}
-                >
-                  <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all duration-200 ${
-                    isEnabled ? 'left-[18px]' : 'left-0.5'
-                  }`} />
-                </button>
-              )}
+              <span className="text-xs tabular-nums text-secondary-600 dark:text-neutral-300">
+                {enabledKeyCount}/{keys.length}
+              </span>
             </div>
 
             {/* Expanded Granular Keys */}

@@ -48,7 +48,7 @@ async function canAccessChat(socket, chatId) {
     if (admin) return true;
     const permitted = await isMedicalPermittedPatientBased(
       userId,
-      permissions.health_chat_allow_access,
+      permissions.health_chat_allow_read,
       patientId
     );
     if (!permitted) return false;

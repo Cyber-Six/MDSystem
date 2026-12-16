@@ -102,7 +102,7 @@ test('rolls back role creation if its audit write fails', async () => {
   expect(client.release).toHaveBeenCalledTimes(1);
 });
 
-test('renames the role and reapplies permissions to its staff before committing', async () => {
+test('renames the role and excludes grants outside staff designation before committing', async () => {
   const client = mockTransaction({ previous: { ...template, label: 'Nurse' } });
   emitToUser.mockImplementation(() => expect(client.query).toHaveBeenLastCalledWith('COMMIT'));
   const response = await post(updateMutation, {
@@ -120,7 +120,7 @@ test('renames the role and reapplies permissions to its staff before committing'
   expect(staffLookup).toBeGreaterThan(rename);
   expect(calls[staffLookup][1]).toEqual(['Clinician']);
   expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "rolesMap"'), [
-    '27', '7', 'ALLOW_TO_VIEW_DOCUMENTS', 'QuezonCity', 'IS_STAFF', 'QuezonCity',
+    '27', '7', 'IS_STAFF', 'QuezonCity',
   ]);
   expect(auditWrites(client)).toEqual(expect.arrayContaining([
     expect.objectContaining({ eventType: 'DOCUMENT_PERMISSION_TEMPLATE_UPDATED', target: null }),

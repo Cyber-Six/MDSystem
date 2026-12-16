@@ -357,9 +357,9 @@ const InitialRecordFormScreen: React.FC = () => {
     setIsSubmitting(true);
     try {
       if (isUpdate) {
-        await submitUpdateRecord(formData, recordType);
+        await submitUpdateRecord(formData, recordType, isEmployee);
       } else {
-        await createInitialMedicalRecord(formData, { isRevision });
+        await createInitialMedicalRecord(formData, { isRevision, isEmployee });
       }
       await refreshRecordStatus();
       if (isUpdate) {

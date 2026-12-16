@@ -40,7 +40,7 @@ async function authorizePatientSearch(req, res, requestedBranch) {
         return null;
     }
 
-    const permissionCheck = await isMedicalPermitted(req.user.id, permissions.profile_allow_view);
+    const permissionCheck = await isMedicalPermitted(req.user.id, permissions.patient_allow_search);
     if (!permissionCheck?.permitted) {
         res.status(403).json({
             error: 'FORBIDDEN',
@@ -145,7 +145,7 @@ async function searchPatients(query, branch) {
                p.profile::text AS profile_type,
                spd.label AS program,
                sp.year,
-               ep.department,
+               COALESCE(ed.label, ep.department) AS department,
                ep.role
         FROM "UserCredentials" uc
         LEFT JOIN "UsersPersonal" up ON uc.id = up.id
@@ -161,6 +161,7 @@ async function searchPatients(query, branch) {
         LEFT JOIN "student_profile" sp ON sp."profileId" = pr.id
         LEFT JOIN "student_programs" spd ON spd.id = sp."programId"
         LEFT JOIN "employee_profile" ep ON ep."profileId" = pr.id
+        LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
         WHERE (
             up.first_name  ILIKE $1 OR
             up.middle_name ILIKE $1 OR
@@ -252,6 +253,7 @@ router.get('/me/permissions', jwtProtect("medical"), async (req, res) => {
             isMedicalPermitted,
             permissions: permKeys,
             getStaffBranch: getStaffDesignation,
+            isGlobalAction,
         } = require('../../services/authorization/permit.js');
         const modulePerms = await getStaffModulePermissions(req.user.id);
         const granularPerms = await getStaffPermissions(req.user.id);
@@ -261,28 +263,18 @@ router.get('/me/permissions', jwtProtect("medical"), async (req, res) => {
         const granularByKey = {};
         for (const perm of granularPerms?.permissions || []) {
             if (!perm?.key) continue;
-            granularByKey[perm.key] = Boolean(perm.enabled);
+            const global = isGlobalAction?.(perm.key) || false;
+            granularByKey[perm.key] = Boolean(perm.enabled && (!global || perm.branch === 'Both'));
         }
 
-        const searchPatientPermissions = {
-            profile_allow_view: Boolean(granularByKey.profile_allow_view),
-            emr_allow_view: Boolean(granularByKey.emr_allow_view),
-            emr_allow_set_vital_sign: Boolean(granularByKey.emr_allow_set_vital_sign),
-            emr_allow_set_dental_record: Boolean(granularByKey.emr_allow_set_dental_record),
-            consultation_allow_view: Boolean(granularByKey.consultation_allow_view),
-            consultation_allow_edit: Boolean(granularByKey.consultation_allow_edit),
-            appointment_allow_view_records: Boolean(granularByKey.appointment_allow_view_records),
-            inventory_allow_manage_requests: Boolean(granularByKey.inventory_allow_manage_requests),
-            document_allow_view: Boolean(granularByKey.document_allow_view),
-            document_allow_manage: Boolean(granularByKey.document_allow_manage),
-            document_allow_generate: Boolean(granularByKey.document_allow_generate),
-        };
+        const searchPatientPermissions = granularByKey;
 
         res.json({
             modules: modulePerms.modules,
             isAdmin: !!isAdmin,
             branch: branch || 'Both',
             searchPatientPermissions,
+            permissionBranches: Object.fromEntries((granularPerms?.permissions || []).filter(perm => perm.enabled).map(perm => [perm.key, perm.branch])),
         });
     } catch (error) {
         logger.error('Error fetching own permissions:', error);
