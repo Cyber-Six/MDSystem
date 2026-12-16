@@ -36,6 +36,7 @@ Use these guides to find the relevant code and workflows, then verify behavior a
 - [Authentication integrations](authentication-integrations.md) — Google OAuth and reCAPTCHA configuration and behavior.
 - [TOTP two-factor authentication](2FA_TOTP_IMPLEMENTATION.md).
 - [Role management](role-management.md).
+- [Staff privilege review and proposed action list](staff-privilege-review.md).
 - [Socket.IO](sockets.md) — connection, Redis adapter, rooms, and events.
 - [User preferences API](USER_PREFERENCES_API.md).
 

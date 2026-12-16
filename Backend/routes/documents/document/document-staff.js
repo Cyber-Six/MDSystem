@@ -42,9 +42,22 @@ const managedCatalogs = {
   appliances: { table: 'oralApplianceCatalog', name: 'name', max: 50, extra: 'appliance', reference: ['OralApplianceRecord', 'tagId'] },
 };
 
+async function canMaintain(userId, key) {
+  if (!permissions[key]) return false;
+  const grant = await isMedicalPermitted(userId, permissions[key]);
+  return grant.permitted && grant.branch === 'Both';
+}
+
+async function canShare(userId, patientId) {
+  for (const action of [permissions.document_allow_issued, permissions.document_allow_share, permissions.health_chat_allow_reply]) {
+    if (!await isMedicalPermittedPatientBased(userId, action, patientId)) return false;
+  }
+  return true;
+}
+
 router.get('/service-catalogs/:kind', jwtProtect('medical'), async (req, res) => {
   try {
-    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
+    if (!(await canMaintain(req.user.id, req.params.kind === 'programs' ? 'programs_allow_view' : 'catalogs_allow_view'))) return res.status(403).json({ message: 'Service permission required.' });
     const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
     if (!c) return res.status(404).json({ message: 'Catalog not found.' });
     const extra = c.extra === 'allergen' ? ', type::text AS type, "isValid" AS active' : c.extra === 'appliance' ? ', archable, description, "isActive" AS active' : c.domain ? ', description, "isValid" AS active' : '';
@@ -56,7 +69,7 @@ router.get('/service-catalogs/:kind', jwtProtect('medical'), async (req, res) =>
 router.post('/service-catalogs/:kind', jwtProtect('medical'), async (req, res) => {
   let client;
   try {
-    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
+    if (!(await canMaintain(req.user.id, req.params.kind === 'programs' ? 'programs_allow_edit' : 'emr_allow_edit_catalogs'))) return res.status(403).json({ message: 'Service permission required.' });
     const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
     if (!c) return res.status(404).json({ message: 'Catalog not found.' });
     const name = typeof req.body?.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
@@ -76,7 +89,7 @@ router.post('/service-catalogs/:kind', jwtProtect('medical'), async (req, res) =
 router.put('/service-catalogs/:kind/:id', jwtProtect('medical'), async (req, res) => {
   let client;
   try {
-    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
+    if (!(await canMaintain(req.user.id, req.params.kind === 'programs' ? 'programs_allow_edit' : 'emr_allow_edit_catalogs'))) return res.status(403).json({ message: 'Service permission required.' });
     const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
     if (!c) return res.status(404).json({ message: 'Catalog not found.' });
     const name = typeof req.body?.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
@@ -96,7 +109,7 @@ router.put('/service-catalogs/:kind/:id', jwtProtect('medical'), async (req, res
 router.delete('/service-catalogs/:kind/:id', jwtProtect('medical'), async (req, res) => {
   let client;
   try {
-    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
+    if (!(await canMaintain(req.user.id, req.params.kind === 'programs' ? 'programs_allow_delete' : 'catalogs_allow_delete'))) return res.status(403).json({ message: 'Service permission required.' });
     const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
     if (!c) return res.status(404).json({ message: 'Catalog not found.' });
     client = await connect();
@@ -113,7 +126,7 @@ router.delete('/service-catalogs/:kind/:id', jwtProtect('medical'), async (req, 
 router.patch('/service-catalogs/:kind/:id/status', jwtProtect('medical'), async (req, res) => {
   let client;
   try {
-    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
+    if (!(await canMaintain(req.user.id, req.params.kind === 'programs' ? 'programs_allow_status' : 'catalogs_allow_status'))) return res.status(403).json({ message: 'Service permission required.' });
     const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
     if (!c || (!c.domain && !c.extra)) return res.status(404).json({ message: 'Catalog not found.' });
     if (typeof req.body?.active !== 'boolean') return res.status(400).json({ message: 'A status is required.' });
@@ -133,7 +146,7 @@ router.patch('/service-catalogs/:kind/:id/status', jwtProtect('medical'), async 
 router.post('/service-catalogs/:kind/:id/transfer', jwtProtect('medical'), async (req, res) => {
   let client;
   try {
-    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ message: 'Admin access required.' });
+    if (!(await canMaintain(req.user.id, req.params.kind === 'programs' ? 'programs_allow_transfer' : 'catalogs_allow_transfer'))) return res.status(403).json({ message: 'Service permission required.' });
     const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
     if (!c?.reference) return res.status(404).json({ message: 'Catalog not found.' });
     const source = String(req.params.id), target = String(req.body?.targetId || '');
@@ -158,7 +171,7 @@ router.post('/service-catalogs/:kind/:id/transfer', jwtProtect('medical'), async
 
 router.get('/service-labels', jwtProtect('medical'), async (req, res) => {
   try {
-    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ error: 'FORBIDDEN' });
+    if (!(await canMaintain(req.user.id, 'labels_allow_view'))) return res.status(403).json({ error: 'FORBIDDEN' });
     const result = await db.query(`SELECT t.id, t.label, to_jsonb(t)->>'description' AS description, COUNT(p.id)::int AS "recordCount"
       FROM "rawDocumentTag" t LEFT JOIN "patientRawDocument" p ON p."documentTagId" = t.id
       WHERE t."isActive" = true GROUP BY t.id, t.label ORDER BY lower(t.label), t.id`);
@@ -173,7 +186,7 @@ router.post('/service-labels', jwtProtect('medical'), async (req, res) => {
   if (!description || Array.from(description).length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(description)) return res.status(400).json({ message: 'Enter a description of 1 to 2,000 characters.' });
   let client;
   try {
-    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ error: 'FORBIDDEN' });
+    if (!(await canMaintain(req.user.id, 'labels_allow_edit'))) return res.status(403).json({ error: 'FORBIDDEN' });
     client = await connect();
     await client.query('BEGIN');
     await client.query("SELECT pg_advisory_xact_lock(hashtext('rawDocumentTag'), hashtext(lower($1)))", [label]);
@@ -204,7 +217,7 @@ router.put('/service-labels/:id', jwtProtect('medical'), async (req, res) => {
   if (Array.from(description).length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(description)) return res.status(400).json({ message: 'Description must be 2,000 characters or fewer.' });
   let client;
   try {
-    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ error: 'FORBIDDEN' });
+    if (!(await canMaintain(req.user.id, 'labels_allow_edit'))) return res.status(403).json({ error: 'FORBIDDEN' });
     client = await connect();
     await client.query('BEGIN');
     await client.query("SELECT pg_advisory_xact_lock(hashtext('rawDocumentTag'), hashtext(lower($1)))", [label]);
@@ -223,7 +236,7 @@ router.put('/service-labels/:id', jwtProtect('medical'), async (req, res) => {
 router.delete('/service-labels/:id', jwtProtect('medical'), async (req, res) => {
   let client;
   try {
-    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ error: 'FORBIDDEN' });
+    if (!(await canMaintain(req.user.id, 'labels_allow_delete'))) return res.status(403).json({ error: 'FORBIDDEN' });
     client = await connect();
     await client.query('BEGIN');
     const tag = await client.query('SELECT id, label, description FROM "rawDocumentTag" WHERE id = $1 AND "isActive" = true FOR UPDATE', [req.params.id]);
@@ -416,7 +429,7 @@ async function resolveGeneratedDocumentMetaForStaff(documentId, medicalId, expec
   const docMeta = docResult.rows[0];
   const isPermitted = await isMedicalPermittedPatientBased(
     medicalId,
-    permissions.document_allow_view,
+    permissions.document_allow_issued,
     docMeta.patientId
   );
   if (!isPermitted) {
@@ -974,7 +987,7 @@ router.post('/healthchat/:chatId/attach/:documentId', jwtProtect('medical'), asy
     if (![PRESCRIPTION_DOC_TYPE, MEDICAL_CERTIFICATE_DOC_TYPE].includes(normalizedTemplate)) {
       return res.status(400).json({ error: 'UNSUPPORTED_DOCUMENT_TYPE' });
     }
-    if (!await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_generate, row.patientId)) {
+    if (!await canShare(req.user.id, row.patientId)) {
       return res.status(403).json({ error: 'FORBIDDEN' });
     }
     const label = normalizedTemplate === MEDICAL_CERTIFICATE_DOC_TYPE ? 'Medical Certificate' : 'Prescription';
@@ -1098,8 +1111,8 @@ router.post('/required/custom', jwtProtect('medical'), async (req, res) => {
   }
   let client;
   try {
-    if (!(await isMedicalAdmin(req.user.id))) return res.status(403).json({ error: 'FORBIDDEN', message: 'Admin access required to create document labels.' });
-    const permitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_manage, patientId);
+    if (!(await canMaintain(req.user.id, 'labels_allow_edit'))) return res.status(403).json({ error: 'FORBIDDEN', message: 'Label editing permission required to create document labels.' });
+    const permitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_custom, patientId);
     if (!permitted) return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
     client = await connect();
     await client.query('BEGIN');
@@ -1199,8 +1212,10 @@ router.get('/required', jwtProtect('medical'), async (req, res) => {
     });
 
     // Build response with all submissions categorized
+    const canReadFiles = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_submitted, patientId);
     const documents = tagsResult.rows.map((tag) => {
-      const allSubmissions = submissionsByTag[tag.id] || [];
+      const allSubmissions = (submissionsByTag[tag.id] || []).map(sub =>
+        canReadFiles ? sub : { id: sub.id, status: sub.status, submittedAt: sub.submittedAt, archivedAt: sub.archivedAt });
       
       // Current submission = first non-archived
       const currentSubmission = allSubmissions.find(s => s.status !== 'Archived') || null;
@@ -1241,7 +1256,7 @@ router.get('/required/:documentId', jwtProtect('medical'), async (req, res) => {
       return res.status(400).json({ error: 'PATIENT_ID_REQUIRED' });
     }
 
-    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_view, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_submitted, patientId);
     if (!isPermitted) {
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to view this patient\'s documents.' });
     }
@@ -1313,7 +1328,7 @@ router.post('/required/:documentId', jwtProtect('medical'), async (req, res) => 
       return res.status(400).json({ error: 'PATIENT_ID_REQUIRED' });
     }
 
-    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_manage, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_upload, patientId);
     if (!isPermitted) {
       await client.query('ROLLBACK');
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
@@ -1342,6 +1357,10 @@ router.post('/required/:documentId', jwtProtect('medical'), async (req, res) => 
 
     const currentSubmission = existingResult.rows[0]?.status === 'Rejected' ? null : existingResult.rows[0];
     const oldFile = currentSubmission?.file;
+    if (!file || (currentSubmission && currentSubmission.status !== 'Requested')) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'UPLOAD_NOT_ALLOWED', message: 'Provide a file for a missing or requested document.' });
+    }
 
     // Promote file if provided
     if (file) {
@@ -1360,17 +1379,17 @@ router.post('/required/:documentId', jwtProtect('medical'), async (req, res) => 
       // Update existing submission
       const updateResult = await client.query(
         `UPDATE "patientRawDocument"
-         SET status = 'Recorded', "recordedBy" = $1, file = COALESCE($2, file)
+         SET status = 'Pending', "recordedBy" = $1, file = $2
          WHERE id = $3
          RETURNING id`,
         [req.user.id, promotedFile || null, currentSubmission.id]
       );
       submissionId = updateResult.rows[0].id;
     } else {
-      // Create new submission with 'Recorded' status
+      // Create a submission for review
       const insertResult = await client.query(
         `INSERT INTO "patientRawDocument" ("documentTagId", "patientId", status, "recordedBy", file)
-         VALUES ($1, $2, 'Recorded', $3, $4)
+         VALUES ($1, $2, 'Pending', $3, $4)
          RETURNING id`,
         [documentId, patientId, req.user.id, promotedFile || null]
       );
@@ -1383,7 +1402,7 @@ router.post('/required/:documentId', jwtProtect('medical'), async (req, res) => 
       actorId: req.user.id,
       actorType: 'Staff',
       targetId: Number.isInteger(Number(patientId)) ? Number(patientId) : null,
-      action: 'RECORD_REQUIRED_DOCUMENT',
+      action: 'UPLOAD_REQUIRED_DOCUMENT',
       details: JSON.stringify({
         documentTagId: Number(documentId),
         patientId: Number(patientId),
@@ -1450,7 +1469,8 @@ router.post('/required/:documentId/approve', jwtProtect('medical'), async (req, 
       return res.status(400).json({ error: 'PATIENT_ID_REQUIRED' });
     }
 
-    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_manage, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_review, patientId)
+      && await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_submitted, patientId);
     if (!isPermitted) {
       await client.query('ROLLBACK');
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
@@ -1567,7 +1587,8 @@ router.post('/required/:documentId/reject', jwtProtect('medical'), async (req, r
       return res.status(400).json({ error: 'PATIENT_ID_REQUIRED' });
     }
 
-    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_manage, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_review, patientId)
+      && await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_submitted, patientId);
     if (!isPermitted) {
       await client.query('ROLLBACK');
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
@@ -1680,7 +1701,7 @@ router.delete('/required/:documentId/cancel', jwtProtect('medical'), async (req,
       return res.status(400).json({ error: 'PATIENT_ID_REQUIRED' });
     }
 
-    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_manage, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_request, patientId);
     if (!isPermitted) {
       await client.query('ROLLBACK');
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
@@ -1801,7 +1822,7 @@ router.post('/required/:documentId/request', jwtProtect('medical'), async (req, 
       return res.status(400).json({ error: 'PATIENT_ID_REQUIRED' });
     }
 
-    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_manage, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_request, patientId);
     if (!isPermitted) {
       await client.query('ROLLBACK');
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
@@ -1942,7 +1963,7 @@ router.post('/required/:documentId/archive', jwtProtect('medical'), async (req, 
       return res.status(400).json({ error: 'PATIENT_ID_REQUIRED' });
     }
 
-    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_manage, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_archive, patientId);
     if (!isPermitted) {
       await client.query('ROLLBACK');
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
@@ -2052,7 +2073,7 @@ router.post('/required/:documentId/archive', jwtProtect('medical'), async (req, 
 router.get('/templates', jwtProtect('medical'), async (req, res) => {
   try {
 
-    const { permitted } = await isMedicalPermitted(req.user.id, permissions.document_allow_generate);
+    const { permitted } = await isMedicalPermitted(req.user.id, permissions.document_allow_preview);
     if (!permitted) {
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to view document templates.' });
     }
@@ -2074,7 +2095,7 @@ router.get('/templates/:docType/sample', jwtProtect('medical'), async (req, res)
     const { docType } = req.params;
     const sampleData = docGen.getSampleData(docType);
 
-    const { permitted } = await isMedicalPermitted(req.user.id, permissions.document_allow_generate);
+    const { permitted } = await isMedicalPermitted(req.user.id, permissions.document_allow_preview);
     if (!permitted) {
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to view document templates.' });
     }
@@ -2105,7 +2126,7 @@ router.post('/:docType/preview', jwtProtect('medical'), async (req, res) => {
     const patientId = data?.patient?.id;
     const isPermitted = await isMedicalPermittedPatientBased(
       req.user.id,
-      permissions.document_allow_generate,
+      permissions.document_allow_preview,
       patientId
     );
     if (!isPermitted) {
@@ -2154,7 +2175,10 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
       requestChatId || data?.healthChatTicketId || data?.chatId
     );
 
-    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_generate, scopedPatientId);
+    const issueKey = docType === PRESCRIPTION_DOC_TYPE ? permissions.inventory_allow_prescribe
+      : docType === MEDICAL_CERTIFICATE_DOC_TYPE ? permissions.document_allow_certificate : permissions.document_allow_forms;
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, issueKey, scopedPatientId)
+      && (!scopedChatId || await canShare(req.user.id, scopedPatientId));
     if (!isPermitted) {
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to generate documents for this patient.' });
     }
@@ -2516,7 +2540,7 @@ router.get('/generated/prescription/patient/:patientId', jwtProtect('medical'), 
   try {
     const { patientId } = req.params;
 
-    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_view, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_issued, patientId);
     if (!isPermitted) {
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to view prescriptions for this patient.' });
     }
@@ -2600,7 +2624,7 @@ router.get('/generated/prescription/view/:documentId', jwtProtect('medical'), as
       return res.status(400).json({ error: 'NOT_A_PRESCRIPTION', message: 'Requested document is not a prescription.' });
     }
 
-    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_view, documentMeta.patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_issued, documentMeta.patientId);
     if (!isPermitted) {
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to view this prescription.' });
     }
@@ -2637,7 +2661,7 @@ router.get('/generated/medical-certificate/patient/:patientId', jwtProtect('medi
   try {
     const { patientId } = req.params;
 
-    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_view, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_issued, patientId);
     if (!isPermitted) {
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to view medical certificates for this patient.' });
     }
@@ -2721,7 +2745,7 @@ router.get('/generated/medical-certificate/view/:documentId', jwtProtect('medica
       return res.status(400).json({ error: 'NOT_A_MEDICAL_CERTIFICATE', message: 'Requested document is not a medical certificate.' });
     }
 
-    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_view, documentMeta.patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_issued, documentMeta.patientId);
     if (!isPermitted) {
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to view this medical certificate.' });
     }
@@ -2817,7 +2841,7 @@ router.get('/:docType/patient/:patientId', jwtProtect('medical'), async (req, re
   try {
     const { docType, patientId } = req.params;
 
-    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_view, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_issued, patientId);
     if (!isPermitted) {
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to view documents for this patient.' });
     }
@@ -2861,7 +2885,7 @@ router.get('/:docType/patients', jwtProtect('medical'), async (req, res) => {
   try {
     const { docType } = req.params;
 
-    const { permitted } = await isMedicalPermitted(req.user.id, permissions.document_allow_view);
+    const { permitted } = await isMedicalPermitted(req.user.id, permissions.document_allow_issued);
     if (!permitted) {
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to view documents.' });
     }
@@ -2881,7 +2905,7 @@ router.get('/:docType/patients', jwtProtect('medical'), async (req, res) => {
     );
 
     const permittedRows = await Promise.all(result.rows.map(async (row) => (
-      await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_view, row.patientId)
+      await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_issued, row.patientId)
         ? row
         : null
     )));
@@ -2907,7 +2931,7 @@ router.get('/:docType', jwtProtect('medical'), async (req, res) => {
   try {
     const { docType } = req.params;
 
-    const { permitted } = await isMedicalPermitted(req.user.id, permissions.document_allow_view);
+    const { permitted } = await isMedicalPermitted(req.user.id, permissions.document_allow_issued);
     if (!permitted) {
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to view documents.' });
     }
@@ -2928,7 +2952,7 @@ router.get('/:docType', jwtProtect('medical'), async (req, res) => {
     );
 
     const permittedRows = await Promise.all(result.rows.map(async (row) => (
-      await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_view, row.patientId)
+      await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_issued, row.patientId)
         ? row
         : null
     )));

@@ -39,11 +39,12 @@ async function requireAnalyticsAccess(req, res, next, requiredPermission = 'anal
       const viewGrant = permissions.find(({ key }) => key === 'analytics_allow_view');
       const requestedGrant = permissions.find(({ key }) => key === requiredPermission);
       const accessGrant = requiredPermission === 'analytics_allow_view' ? viewGrant : requestedGrant;
-      if (!accessGrant?.enabled) {
+      if (!viewGrant?.enabled || !accessGrant?.enabled) {
         await auditAnalyticsDenial(req, 'permission_denied', requiredPermission);
         return res.status(403).json({ error: requiredPermission === 'analytics_allow_view' ? 'ANALYTICS_ACCESS_DENIED' : 'ANALYTICS_EXPORT_ACCESS_DENIED' });
       }
-      req.analyticsBranch = intersectBranchScope(await getStaffBranch(staffId), accessGrant.branch);
+      const viewScope = intersectBranchScope(await getStaffBranch(staffId), viewGrant.branch);
+      req.analyticsBranch = viewScope && intersectBranchScope(viewScope, accessGrant.branch);
       if (!req.analyticsBranch) {
         await auditAnalyticsDenial(req, 'branch_scope_denied', requiredPermission);
         return res.status(403).json({ error: 'BRANCH_ACCESS_DENIED' });

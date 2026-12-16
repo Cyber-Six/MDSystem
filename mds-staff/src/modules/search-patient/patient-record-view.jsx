@@ -512,19 +512,7 @@ const TAB_ICONS = {
   documents: tabIcon('M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'),
 };
 
-const DEFAULT_TAB_PERMISSIONS = Object.freeze({
-  profile_allow_view: true,
-  emr_allow_view: true,
-  emr_allow_set_vital_sign: false,
-  emr_allow_set_dental_record: false,
-  consultation_allow_view: true,
-  consultation_allow_edit: false,
-  appointment_allow_view_records: true,
-  inventory_allow_manage_requests: true,
-  document_allow_view: true,
-  document_allow_manage: false,
-  document_allow_generate: false,
-});
+const DEFAULT_TAB_PERMISSIONS = Object.freeze({});
 
 export default function PatientRecordView({ patientId, initialTab: initialTabProp, embedded = false, onBack, permissions = null }) {
   const [searchParams] = useSearchParams();
@@ -581,6 +569,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
   }), [permissions]);
 
   const canViewPersonal = Boolean(tabPermissions.profile_allow_view);
+  const canViewDental = Boolean(tabPermissions.dental_allow_view);
   const canViewMedical = Boolean(tabPermissions.emr_allow_view);
   const canSetVitalSigns = Boolean(tabPermissions.emr_allow_set_vital_sign);
   const canSetDentalRecord = Boolean(tabPermissions.emr_allow_set_dental_record);
@@ -588,12 +577,11 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
   const canEditConsultation = Boolean(tabPermissions.consultation_allow_edit);
   const canViewAppointments = Boolean(tabPermissions.appointment_allow_view_records);
   const canManageAppointments = Boolean(tabPermissions.appointment_allow_approval);
-  const canViewMedicineRequests = Boolean(tabPermissions.inventory_allow_manage_requests);
+  const canViewMedicineRequests = Boolean(tabPermissions.medicine_request_allow_view);
   const canViewDocuments = Boolean(tabPermissions.document_allow_view);
-  const canManageDocuments = Boolean(tabPermissions.document_allow_manage);
-  const canGenerateDocuments = Boolean(tabPermissions.document_allow_generate);
+  const canGenerateDocuments = Boolean(tabPermissions.inventory_allow_prescribe);
   const hasAnyTabPermission = canViewPersonal
-    || canViewMedical
+    || canViewMedical || canViewDental
     || canViewConsultation
     || canViewAppointments
     || canViewMedicineRequests
@@ -675,10 +663,10 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
       };
     }
 
-    const shouldLoadFullEmrRecord = canViewMedical;
+    const shouldLoadFullEmrRecord = canViewMedical || canViewDental;
     const shouldLoadStaffVitals = canViewMedical || canSetVitalSigns;
     // Read permission includes dental history; only grading controls need edit access.
-    const shouldLoadStaffDentalDetails = canViewMedical || canSetDentalRecord;
+    const shouldLoadStaffDentalDetails = canViewDental || canSetDentalRecord;
 
     const loadRecord = async () => {
       try {
@@ -840,7 +828,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
     mockPatient,
     hasAnyTabPermission,
     canViewPersonal,
-    canViewMedical,
+    canViewMedical, canViewDental,
     canSetVitalSigns,
     canSetDentalRecord,
   ]);
@@ -945,6 +933,8 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
 
     if (canViewMedical) {
       visibleTabs.push({ id: 'medical', label: 'Medical Info' });
+    }
+    if (canViewDental) {
       visibleTabs.push({ id: 'dental', label: 'Dental Info' });
     }
 
@@ -972,7 +962,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
     return visibleTabs;
   }, [
     canViewPersonal,
-    canViewMedical,
+    canViewMedical, canViewDental,
     canViewConsultation,
     canViewAppointments,
     canViewMedicineRequests,
@@ -1200,7 +1190,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
         return dentalSubTab === 'dental-record'
           ? <PatientDentalRecordTab patient={patient} canSetDentalRecord={canSetDentalRecord} />
           : dentalSubTab === 'dental-grade-history'
-            ? <PatientDentalGradeHistoryTab patient={patient} canViewDentalRecord={canViewMedical} />
+            ? <PatientDentalGradeHistoryTab patient={patient} canViewDentalRecord={canViewDental} />
             : <DentalGradingTab patient={patient} />;
       case 'consultation':
         return consultationSubTab === 'consultation-form' && canEditConsultation ? (
@@ -1225,7 +1215,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
           />
         );
       case 'appointments':
-        return <PatientAppointmentsTab patient={patient} canManageAppointments={canManageAppointments} />;
+        return <PatientAppointmentsTab patient={patient} canManageAppointments={canManageAppointments} canRecordAttendance={Boolean(tabPermissions.appointment_allow_attendance)} />;
       case 'medicines':
         return (
           <PatientMedicineRequestsTab
@@ -1239,7 +1229,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
           />
         );
       case 'documents':
-        return <PatientDocumentsTab patient={patient} canManageDocuments={canManageDocuments} />;
+        return <PatientDocumentsTab patient={patient} actions={tabPermissions} />;
       case 'obgyne':
         return <PatientObgyneTab patient={patient} />;
       default:

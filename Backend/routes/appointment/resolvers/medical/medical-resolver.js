@@ -235,7 +235,10 @@ const Mutation = {
       throwGraphQLError(res).message("Either slotId or userId/patientIdentifier is required").status(400).throw();
     }
 
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_approval, patientId);
+    const permission = status === 'Completed'
+      ? permit.permissions.appointment_allow_attendance
+      : permit.permissions.appointment_allow_approval;
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permission, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -271,7 +274,7 @@ const Mutation = {
 
   recordAppointmentAttendance: async (_, { slotId, arrived_at }, { user, res }) => {
     const patientId = await getPatientIdFromSlotIdOrThrow(slotId, res);
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_approval, patientId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_attendance, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -321,10 +324,10 @@ const Mutation = {
   cancelSchedulerAppointments: async (_, { schedulerId }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
     const location = await getBranchFromShedulerId(schedulerId);
-    await requireSchedulerEdit(user, location, res);
+    if (!await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_cancel_bulk, location)) throwGraphQLError(res).message("Unauthorized").status(403).throw();
     const patients = await Wrapper.Query._listSchedulerBookingPatients(_, { schedulerId }, { user, res });
     for (const patientId of patients) {
-      if (!await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_approval, patientId)) {
+      if (!await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_cancel_bulk, patientId)) {
         throwGraphQLError(res).message("You need permission to cancel every affected appointment.").status(403).throw();
       }
     }
@@ -382,7 +385,7 @@ const Mutation = {
 
   addEntryWhitelist: async (_, { schedulerId, patientIds }, { user, res }) => {
     const scheduleBranch = await getBranchFromShedulerId(schedulerId);
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_edit_configuration, scheduleBranch);
+    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_eligibility, scheduleBranch);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -392,7 +395,7 @@ const Mutation = {
 
   removeEntryWhitelist: async (_, { schedulerId, patientIds }, { user, res }) => {
     const scheduleBranch = await getBranchFromShedulerId(schedulerId);
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_edit_configuration, scheduleBranch);
+    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_eligibility, scheduleBranch);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -402,7 +405,7 @@ const Mutation = {
 
   updateDateIdentity: async (_, { schedulerId, date, input }, { user, res }) => {
     const scheduleBranch = await getBranchFromShedulerId(schedulerId);
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_edit_configuration, scheduleBranch);
+    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_eligibility, scheduleBranch);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -412,7 +415,7 @@ const Mutation = {
 
   cancelDateAppointments: async (_, { schedulerId, date, reason }, { user, res }) => {
     const scheduleBranch = await getBranchFromShedulerId(schedulerId);
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_edit_configuration, scheduleBranch);
+    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_cancel_bulk, scheduleBranch);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }

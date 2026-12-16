@@ -1,0 +1,136 @@
+-- Apply before deploying both APIs and the staff portal. No new admin grants.
+BEGIN;
+INSERT INTO "rolesTable" (label, data) VALUES
+  ('PATIENT_ALLOW_SEARCH', 'Find patients'),
+  ('ALLOW_TO_VIEW_PROFILE', 'View profiles and history'),
+  ('PROFILE_ALLOW_IDENTIFIERS', 'View account identifiers'),
+  ('ALLOW_TO_EDIT_PROFILE', 'Edit personal details'),
+  ('PROFILE_ALLOW_BRANCH', 'Change patient branch and identifier'),
+  ('ALLOW_TO_APPROVE_PROFILE', 'Approve or reject profile changes'),
+  ('ALLOW_TO_VIEW_EMR', 'View medical history'),
+  ('ALLOW_TO_EDIT_EMR', 'Edit medical history'),
+  ('ALLOW_TO_SET_VITAL_SIGN', 'Record or correct vital signs'),
+  ('ALLOW_TO_APPROVE_EMR', 'Review record changes'),
+  ('DENTAL_ALLOW_VIEW', 'View dental history'),
+  ('DENTAL_ALLOW_EDIT', 'Edit dental history'),
+  ('ALLOW_TO_SET_DENTAL_RECORD', 'Record or correct dental charts'),
+  ('ALLOW_TO_VIEW_CONSULTATION', 'View consultations'),
+  ('ALLOW_TO_EDIT_CONSULTATION', 'Create or edit open consultations'),
+  ('CONSULTATION_ALLOW_FINALIZE', 'Finalize consultations'),
+  ('CONSULTATION_ALLOW_REOPEN', 'Reopen finalized consultations'),
+  ('ALLOW_TO_VIEW_DOCUMENTS', 'View document lists and status'),
+  ('DOCUMENT_ALLOW_SUBMITTED', 'Open submitted files'),
+  ('DOCUMENT_ALLOW_ISSUED', 'Open issued documents'),
+  ('DOCUMENT_ALLOW_REQUEST', 'Request or cancel a submission'),
+  ('DOCUMENT_ALLOW_UPLOAD', 'Upload on behalf of patients'),
+  ('DOCUMENT_ALLOW_REVIEW', 'Approve or reject submissions'),
+  ('DOCUMENT_ALLOW_ARCHIVE', 'Archive required documents'),
+  ('DOCUMENT_ALLOW_CUSTOM', 'Add a custom requirement'),
+  ('DOCUMENT_ALLOW_PREVIEW', 'Preview templates and drafts'),
+  ('DOCUMENT_ALLOW_FORMS', 'Generate standard forms'),
+  ('DOCUMENT_ALLOW_CERTIFICATE', 'Issue medical certificates'),
+  ('DOCUMENT_ALLOW_SHARE', 'Share issued documents in chat'),
+  ('ALLOW_TO_VIEW_APPOINTMENT', 'View bookings'),
+  ('ALLOW_TO_APPROVE_APPOINTMENT', 'Approve or decline bookings'),
+  ('APPOINTMENT_ALLOW_ATTENDANCE', 'Record attendance'),
+  ('APPOINTMENT_ALLOW_CANCEL_BULK', 'Cancel bookings in bulk'),
+  ('ALLOW_TO_VIEW_APPOINTMENT_CONFIGURATION', 'View schedule settings'),
+  ('ALLOW_TO_EDIT_APPOINTMENT_CONFIGURATION', 'Edit schedules and requirements'),
+  ('APPOINTMENT_ALLOW_ELIGIBILITY', 'Change eligibility and whitelists'),
+  ('ALLOW_TO_VIEW_INVENTORY', 'View stock and batches'),
+  ('INVENTORY_ALLOW_RECEIVE', 'Receive stock'),
+  ('ALLOW_TO_EDIT_INVENTORY', 'Adjust or split stock'),
+  ('ALLOW_TO_CONFIGURE_INVENTORY', 'Create or edit item definitions'),
+  ('INVENTORY_ALLOW_DELETE', 'Delete item definitions'),
+  ('MEDICINE_REQUEST_ALLOW_VIEW', 'View requests'),
+  ('ALLOW_TO_APPROVE_MEDICINE_REQUEST', 'Approve or reject requests'),
+  ('MEDICINE_REQUEST_ALLOW_CANCEL', 'Cancel requests'),
+  ('PRESCRIPTION_ALLOW_VIEW', 'View prescription history'),
+  ('ALLOW_TO_PRESCRIBE', 'Issue prescriptions including documents'),
+  ('ALLOW_TO_DISPENSE_MEDICINE', 'Dispense approved requests'),
+  ('HEALTH_CHAT_ALLOW_QUEUE', 'View chat queue'),
+  ('HEALTH_CHAT_ALLOW_READ', 'Read conversations'),
+  ('HEALTH_CHAT_ALLOW_TRIAGE', 'Accept or reject tickets'),
+  ('HEALTH_CHAT_ALLOW_REPLY', 'Reply, extend and close assigned chats'),
+  ('HEALTH_CHAT_ALLOW_TRANSFER', 'Transfer assigned chats'),
+  ('HEALTH_CHAT_ALLOW_TAKEOVER', 'Take over active chats'),
+  ('ANNOUNCEMENT_ALLOW_VIEW', 'View management list'),
+  ('ANNOUNCEMENT_ALLOW_PUBLISH', 'Publish or edit announcements'),
+  ('ANNOUNCEMENT_ALLOW_DELETE', 'Delete announcements'),
+  ('ALLOW_TO_SEND_NOTIFICATION_TO_PATIENTS', 'Notify selected patients'),
+  ('NOTIFICATION_ALLOW_GROUPS', 'Notify patient groups'),
+  ('NOTIFICATION_ALLOW_STAFF', 'Notify staff'),
+  ('NOTIFICATION_ALLOW_HISTORY', 'View delivery history across senders'),
+  ('ALLOW_TO_VIEW_ANALYTICS', 'View reports'),
+  ('ALLOW_TO_EXPORT_ANALYTICS', 'Export reports'),
+  ('USERS_ALLOW_VIEW', 'Find accounts'),
+  ('USERS_ALLOW_COUNTS', 'View session counts'),
+  ('USERS_ALLOW_SESSIONS', 'Inspect sessions and login attempts'),
+  ('USERS_ALLOW_REVOKE', 'Revoke or restore a session'),
+  ('USERS_ALLOW_REVOKE_ALL', 'Revoke or restore all user sessions'),
+  ('USERS_ALLOW_LOCK', 'Lock or unlock accounts'),
+  ('USERS_ALLOW_SUPERIOR', 'Change protected patient status'),
+  ('USERS_ALLOW_PREVIEW', 'Preview semester inactivation'),
+  ('USERS_ALLOW_INACTIVATE', 'Apply semester inactivation'),
+  ('USERS_ALLOW_DELETE', 'Delete patients'),
+  ('USERS_ALLOW_AUDIT', 'Read audit history'),
+  ('PERSONNEL_ALLOW_VIEW', 'View staff directory'),
+  ('PERSONNEL_ALLOW_EDIT', 'Edit staff display details'),
+  ('PERSONNEL_ALLOW_STATUS', 'Suspend or reactivate staff'),
+  ('PERSONNEL_ALLOW_SESSIONS', 'Invalidate staff sessions'),
+  ('LABELS_ALLOW_VIEW', 'View reusable labels'),
+  ('LABELS_ALLOW_EDIT', 'Create or edit labels'),
+  ('LABELS_ALLOW_DELETE', 'Delete labels'),
+  ('PROGRAMS_ALLOW_VIEW', 'View programs'),
+  ('PROGRAMS_ALLOW_EDIT', 'Create or edit programs'),
+  ('PROGRAMS_ALLOW_DELETE', 'Delete programs'),
+  ('CATALOGS_ALLOW_VIEW', 'View clinical catalogs'),
+  ('ALLOW_TO_EDIT_CATALOGS', 'Create or edit catalog entries'),
+  ('CATALOGS_ALLOW_STATUS', 'Activate or retire entries'),
+  ('CATALOGS_ALLOW_TRANSFER', 'Transfer linked records'),
+  ('CATALOGS_ALLOW_DELETE', 'Delete catalog entries'),
+  ('SCHEDULES_ALLOW_VIEW', 'View schedules and previews'),
+  ('SCHEDULES_ALLOW_EDIT', 'Create or edit schedules'),
+  ('SCHEDULES_ALLOW_DELETE', 'Remove schedules'),
+  ('SCHEDULES_ALLOW_RUN', 'Run jobs now'),
+  ('PRIVILEGED_TO_PERFORM_ON_SUPERIOR', 'Include protected patients in permitted actions')
+ON CONFLICT (label) DO UPDATE SET data = EXCLUDED.data;
+
+-- Only copy equivalent or narrower reads. Preserve old rows for rollback.
+CREATE TEMP TABLE action_copy (previous text, replacement text) ON COMMIT DROP;
+INSERT INTO action_copy VALUES
+  ('ALLOW_TO_VIEW_EMR', 'DENTAL_ALLOW_VIEW'),
+  ('ALLOW_TO_VIEW_PROFILE', 'PROFILE_ALLOW_IDENTIFIERS'),
+  ('ALLOW_TO_MANAGE_MEDICINE_REQUESTS', 'MEDICINE_REQUEST_ALLOW_VIEW'),
+  ('ALLOW_TO_PRESCRIBE', 'PRESCRIPTION_ALLOW_VIEW'),
+  ('ALLOW_TO_VIEW_DOCUMENTS', 'DOCUMENT_ALLOW_SUBMITTED'),
+  ('ALLOW_TO_VIEW_DOCUMENTS', 'DOCUMENT_ALLOW_ISSUED'),
+  ('ALLOW_TO_ACCESS_HEALTH_CHAT', 'HEALTH_CHAT_ALLOW_QUEUE'),
+  ('ALLOW_TO_ACCESS_HEALTH_CHAT', 'HEALTH_CHAT_ALLOW_READ'),
+  ('ALLOW_TO_CRUD_ANNOUNCEMENT', 'ANNOUNCEMENT_ALLOW_VIEW'),
+  ('ALLOW_TO_EDIT_CATALOGS', 'CATALOGS_ALLOW_VIEW'),
+  ('ALLOW_TO_VIEW_PROFILE', 'PATIENT_ALLOW_SEARCH'),
+  ('ALLOW_TO_VIEW_EMR', 'PATIENT_ALLOW_SEARCH'),
+  ('ALLOW_TO_VIEW_DOCUMENTS', 'PATIENT_ALLOW_SEARCH'),
+  ('ALLOW_TO_VIEW_APPOINTMENT', 'PATIENT_ALLOW_SEARCH'),
+  ('ALLOW_TO_VIEW_CONSULTATION', 'PATIENT_ALLOW_SEARCH'),
+  ('ALLOW_TO_MANAGE_MEDICINE_REQUESTS', 'PATIENT_ALLOW_SEARCH');
+
+INSERT INTO "rolesMap" ("personnelId", "rolesId", branch, "assignedBy")
+SELECT DISTINCT ON (m."personnelId", n.id) m."personnelId", n.id, m.branch, m."assignedBy"
+FROM "rolesMap" m
+JOIN "rolesTable" old ON old.id = m."rolesId"
+JOIN action_copy c ON c.previous = old.label
+JOIN "rolesTable" n ON n.label = c.replacement
+WHERE NOT EXISTS (SELECT 1 FROM "rolesMap" x WHERE x."personnelId" = m."personnelId" AND x."rolesId" = n.id)
+ORDER BY m."personnelId", n.id, (m.branch = 'Both') DESC, m."rolesId";
+
+INSERT INTO "rolesTemplateMap" ("templateId", "rolesId", branch)
+SELECT DISTINCT ON (m."templateId", n.id) m."templateId", n.id, m.branch
+FROM "rolesTemplateMap" m
+JOIN "rolesTable" old ON old.id = m."rolesId"
+JOIN action_copy c ON c.previous = old.label
+JOIN "rolesTable" n ON n.label = c.replacement
+WHERE NOT EXISTS (SELECT 1 FROM "rolesTemplateMap" x WHERE x."templateId" = m."templateId" AND x."rolesId" = n.id)
+ORDER BY m."templateId", n.id, (m.branch = 'Both') DESC, m."rolesId";
+COMMIT;

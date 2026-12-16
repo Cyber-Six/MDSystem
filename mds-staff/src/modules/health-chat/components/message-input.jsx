@@ -1,3 +1,4 @@
+import ActionGate from '../../../context/action-gate';
 import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
 import { axiosRequest } from '../../../packages-core-adapter';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
@@ -287,7 +288,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
             Patient is waiting — accept to start the conversation
           </p>
           <div className="flex gap-3">
-            <button
+            <ActionGate action={'health_chat_allow_triage'}><button
               onClick={openRejectModal}
               disabled={!!actionLoading}
               className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-semibold
@@ -300,8 +301,8 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
                 : <XCircle className="w-4 h-4" />
               }
               Reject
-            </button>
-            <button
+            </button></ActionGate>
+            <ActionGate action={'health_chat_allow_triage'}><button
               onClick={handleApprove}
               disabled={!!actionLoading}
               className="flex-[2] flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-semibold
@@ -314,7 +315,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
                 : <CheckCircle className="w-4 h-4" />
               }
               Accept Conversation
-            </button>
+            </button></ActionGate>
           </div>
         </div>
 
@@ -384,14 +385,14 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
                 >
                   Cancel
                 </button>
-                <button
+                <ActionGate action={'health_chat_allow_triage'}><button
                   onClick={handleReject}
                   disabled={actionLoading === 'reject'}
                   className="px-4 py-2 text-sm font-semibold rounded-lg transition-colors disabled:opacity-60
                              bg-red-600 hover:bg-red-700 dark:bg-red-700 dark:hover:bg-red-600 text-white"
                 >
                   {actionLoading === 'reject' ? 'Rejecting...' : 'Reject Ticket'}
-                </button>
+                </button></ActionGate>
               </div>
             </div>
           </div>
@@ -510,7 +511,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
               <div className="mx-4 border-b border-neutral-200 dark:border-white/[0.07]" />
 
               {/* Prescription */}
-              <button
+              <ActionGate action={'inventory_allow_prescribe'}><button
                 type="button"
                 onClick={() => { onOpenPrescription?.(); setShowPlusMenu(false); }}
                 disabled={isSending}
@@ -524,12 +525,12 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
                 <span className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-emerald-100 dark:bg-[rgba(16,185,129,0.25)]">
                   <Pill className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                 </span>
-              </button>
+              </button></ActionGate>
 
                 <div className="mx-4 border-b border-neutral-200 dark:border-white/[0.07]" />
 
                 {/* Medical Certificate */}
-                <button
+                <ActionGate action={'document_allow_certificate'}><button
                   type="button"
                   onClick={() => { onOpenMedicalCertificate?.(); setShowPlusMenu(false); }}
                   disabled={isSending}
@@ -543,7 +544,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
                   <span className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-sky-100 dark:bg-[rgba(14,165,233,0.25)]">
                     <FileBadge className="w-5 h-5 text-sky-600 dark:text-sky-400" />
                   </span>
-                </button>
+                </button></ActionGate>
             </div>
           )}
           {/* Plus trigger button */}
@@ -584,7 +585,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
         />
 
         {/* Send */}
-        <button
+        <ActionGate action={'health_chat_allow_reply'}><button
           onClick={handleSend}
           disabled={!canSend}
           className="flex-shrink-0 w-8 h-8 rounded-xl flex items-center justify-center
@@ -600,7 +601,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
             ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
             : <Send className="w-3.5 h-3.5" />
           }
-        </button>
+        </button></ActionGate>
       </div>
 
     </div>

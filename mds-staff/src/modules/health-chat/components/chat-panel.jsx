@@ -1,3 +1,4 @@
+import { useAction } from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useEffect, useRef, useMemo, useState, useCallback } from 'react';
 import { Loader2, RefreshCw, Lock, ShieldAlert } from 'lucide-react';
@@ -194,8 +195,9 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
   const isPending  = selectedTicket?.status === 'Open';
 
   // Admin view-only: ticket is active but assigned to a different staff member
+  const can = useAction();
   const assignedMedical = selectedTicket?.medical;
-  const isViewOnly = isAdmin && !isArchived && !isPending
+  const isViewOnly = (isAdmin || can('health_chat_allow_takeover')) && !isArchived && !isPending
     && assignedMedical?.email && profile?.email
     && assignedMedical.email !== profile.email;
 
@@ -385,7 +387,7 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
               {assignedMedical.role ? ` — ${assignedMedical.role}` : ''}
             </span>
           </div>
-          <button
+          {can('health_chat_allow_takeover') && <button
             onClick={() => setShowTakeoverConfirm(true)}
             disabled={takeoverLoading}
             className="w-full flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-semibold
@@ -394,9 +396,9 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
           >
             {takeoverLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldAlert className="w-3.5 h-3.5" />}
             Take Over Ticket
-          </button>
+          </button>}
         </div>
-      ) : (
+      ) : ((can('health_chat_allow_reply') || can('health_chat_allow_triage')) && (
         <MessageInput
           emitTyping={emitTyping}
           onOpenPrescription={() => {
@@ -416,7 +418,7 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
             setShowConsultation(true);
           }}
         />
-      )}
+      ))}
     </div>
 
     {/* Consultation side panel */}

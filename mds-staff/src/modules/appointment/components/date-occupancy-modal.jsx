@@ -1,3 +1,4 @@
+import ActionGate from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState } from 'react';
 import { AlertTriangle, Trash2, Users, X } from 'lucide-react';
@@ -107,7 +108,7 @@ const DateOccupancyModal = ({ isOpen, onClose, date, count, actionLabel, onKeep,
               </button>
 
               {/* Option 2 — Cancel all */}
-              <button
+              <ActionGate action={'appointment_allow_cancel_bulk'}><button
                 onClick={() => setPhase('confirm-cancel')}
                 disabled={busy}
                 className="w-full text-left px-4 py-3 rounded-lg border-2 border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-900/20 hover:border-rose-400 dark:hover:border-rose-600 hover:bg-rose-100 dark:hover:bg-rose-900/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -118,7 +119,7 @@ const DateOccupancyModal = ({ isOpen, onClose, date, count, actionLabel, onKeep,
                 <p className="text-xs text-rose-700 dark:text-rose-400 mt-0.5">
                   Reject all {count} appointment{count !== 1 ? 's' : ''} with a "date unavailable" notice, then {actionLabel.toLowerCase()}.
                 </p>
-              </button>
+              </button></ActionGate>
             </>
           ) : (
             <>
@@ -141,7 +142,7 @@ const DateOccupancyModal = ({ isOpen, onClose, date, count, actionLabel, onKeep,
                 >
                   Back
                 </button>
-                <button
+                <ActionGate action={'appointment_allow_cancel_bulk'}><button
                   onClick={handleCancelAll}
                   disabled={busy}
                   className="flex-1 px-3 py-2 text-sm font-medium rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5"
@@ -152,7 +153,7 @@ const DateOccupancyModal = ({ isOpen, onClose, date, count, actionLabel, onKeep,
                     <Trash2 className="w-4 h-4" />
                   )}
                   {busy ? 'Cancelling…' : 'Confirm & Cancel All'}
-                </button>
+                </button></ActionGate>
               </div>
             </>
           )}

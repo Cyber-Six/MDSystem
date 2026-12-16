@@ -1,3 +1,5 @@
+import { uploadFile, unstageFile } from '../../health-chat/health-chat-service';
+import { axiosRequest } from '../../../packages-core-adapter';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import { Archive, Check, Eye, FileText, Plus, X } from 'lucide-react';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -167,7 +169,41 @@ function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) 
   );
 }
 
-export default function PatientDocumentsTab({ patient, canManageDocuments = true }) {
+export default function PatientDocumentsTab({ patient, actions = {} }) {
+  const [uploading, setUploading] = useState(null);
+  async function submitFile(documentId, file) {
+    if (!file || !actions.document_allow_upload || uploading) return;
+    setUploading(documentId);
+    setError('');
+    let fileId;
+    try {
+      fileId = await uploadFile(file);
+      await axiosRequest.post('/documents/required/' + documentId, { patientId, file: fileId });
+      fileId = null;
+      await loadDocuments();
+    } catch (err) {
+      if (fileId) await unstageFile(fileId).catch(() => {});
+      setError(err.response?.data?.message || err.message || 'Upload failed');
+    } finally {
+      setUploading(null);
+    }
+  }
+  async function addCustomRequirement(event) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    try {
+      await axiosRequest.post('/documents/required/custom', {
+        patientId, label: fields.get('label'), description: fields.get('description')
+      });
+      event.target.reset();
+      await loadDocuments();
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    }
+  }
+  const canRequest = actions.document_allow_request;
+  const canReview = actions.document_allow_review && actions.document_allow_submitted;
+  const canArchive = actions.document_allow_archive;
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -248,12 +284,6 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
     loadGenerated();
   }, [activeSubTab, loadGenerated]);
 
-  useEffect(() => {
-    if (!canManageDocuments && ['Missing', 'Requested', 'Pending'].includes(filter)) {
-      setFilter('Recorded');
-    }
-  }, [canManageDocuments, filter]);
-
   // Subscribe to document:submitted notifications to auto-refresh this patient's documents
   useEffect(() => {
     if (!patientId) return;
@@ -274,7 +304,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   }, [subscribe, patientId, loadDocuments]);
 
   const handleRequest = async (documentId) => {
-    if (!canManageDocuments) return;
+    if (!canRequest) return;
     setRequesting(documentId);
     setError('');
     try {
@@ -290,7 +320,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const handleApprove = async (documentId) => {
-    if (!canManageDocuments) return;
+    if (!canReview) return;
     setApproving(documentId);
     setError('');
     try {
@@ -306,7 +336,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const handleReject = async (documentId, documentLabel) => {
-    if (!canManageDocuments) return;
+    if (!canReview) return;
     setConfirmModal({
       isOpen: true,
       type: 'reject',
@@ -316,7 +346,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const confirmReject = async (reason) => {
-    if (!canManageDocuments) return;
+    if (!canReview) return;
     const documentId = confirmModal.documentId;
     setConfirmModal({ isOpen: false, type: null, documentId: null, documentLabel: null });
     setRejecting(documentId);
@@ -333,7 +363,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const handleArchive = async (documentId, documentLabel) => {
-    if (!canManageDocuments) return;
+    if (!canArchive) return;
     setConfirmModal({
       isOpen: true,
       type: 'archive',
@@ -343,7 +373,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const confirmArchive = async (archiveNotes) => {
-    if (!canManageDocuments) return;
+    if (!canArchive) return;
     const documentId = confirmModal.documentId;
     setConfirmModal({ isOpen: false, type: null, documentId: null, documentLabel: null });
     setArchiving(documentId);
@@ -432,7 +462,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const handleCancel = async (documentId, documentLabel) => {
-    if (!canManageDocuments) return;
+    if (!canRequest) return;
     setConfirmModal({
       isOpen: true,
       type: 'cancel',
@@ -442,7 +472,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const confirmCancel = async () => {
-    if (!canManageDocuments) return;
+    if (!canRequest) return;
     const documentId = confirmModal.documentId;
     setConfirmModal({ isOpen: false, type: null, documentId: null, documentLabel: null });
     setCancelling(documentId);
@@ -533,10 +563,8 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
     }
 
     if (filter === 'All') {
-      return documents.filter((doc) => {
-        if (canManageDocuments) return true;
-        return getDocStatus(doc) === 'Recorded' || (doc.archivedSubmissions?.length ?? 0) > 0;
-      }).filter(matchesLabel);
+      return documents.filter(matchesLabel);
+
     }
     
     if (filter === 'Missing') {
@@ -548,10 +576,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
     return documents.filter(d => getDocStatus(d) === filter && matchesLabel(d));
   };
 
-  // Status filter: manage-enabled users see workflow states, others are read-only.
-  const statuses = canManageDocuments
-    ? ['All', 'Missing', 'Requested', 'Pending', 'Rejected', 'Recorded', 'Archived']
-    : ['All', 'Recorded', 'Archived'];
+  const statuses = ['All', 'Missing', 'Requested', 'Pending', 'Rejected', 'Recorded', 'Archived'];
   const filtered = getFilteredDocs();
 
   const statusCounts = {
@@ -661,6 +686,13 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
         )}
       </div>
 
+      {activeSubTab !== 'generated' && actions.document_allow_custom && actions.labels_allow_edit && (
+        <form onSubmit={addCustomRequirement} className="flex flex-wrap items-center gap-2 px-3 py-2">
+          <input name="label" required placeholder="Requirement name" aria-label="Requirement name" className={NOTE_INPUT} />
+          <input name="description" required placeholder="Description" aria-label="Requirement description" className={NOTE_INPUT} />
+          <button className={BUTTON_PRIMARY}>Add custom requirement</button>
+        </form>
+      )}
       {activeSubTab === 'generated' ? (
         <>
           {/* Generated Summary */}
@@ -720,6 +752,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
+                        {actions.document_allow_issued && <>
                         <button
                           onClick={() => handleViewGenerated(doc.id, doc.templateType)}
                           disabled={isViewingGenerated}
@@ -755,6 +788,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                           )}
                           Download
                         </button>
+                        </>}
                       </div>
                     </div>
                   </div>
@@ -828,8 +862,8 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                       </p>
                       {archived.notes && <p className={META_TEXT}><span className="font-medium">Note:</span> {archived.notes}</p>}
                     </div>
-                    {archived.file && (
-                      <button
+                    {archived.file && actions.document_allow_submitted && (
+                        <button
                         type="button"
                         onClick={() => handleViewFile(archived.file, `${doc.label} - Archived v${idx + 1}`)}
                         disabled={viewing === archived.file}
@@ -837,7 +871,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                       >
                         {viewing === archived.file ? <Spinner /> : <Eye aria-hidden="true" className="h-3 w-3" />}
                         View file
-                      </button>
+                        </button>
                     )}
                   </li>
                 );
@@ -879,7 +913,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                     )}
 
                     {/* Missing / Rejected: note + Request on one line */}
-                    {(status === 'Missing' || status === 'Rejected') && (
+                    {canRequest && (status === 'Missing' || status === 'Rejected') && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <input
                           type="text"
@@ -897,7 +931,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                     )}
 
                     {/* Pending: review note + decision buttons */}
-                    {status === 'Pending' && (
+                    {canReview && status === 'Pending' && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <input
                           type="text"
@@ -915,17 +949,29 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                           {isRejecting ? <Spinner /> : <X aria-hidden="true" className="h-3 w-3" />}
                           Reject
                         </button>
-                        <button type="button" onClick={() => handleCancel(doc.id, doc.label)} disabled={cancelling === doc.id || isApproving || isRejecting} className={BUTTON_NEUTRAL}>
+                        {canRequest && <button type="button" onClick={() => handleCancel(doc.id, doc.label)} disabled={cancelling === doc.id || isApproving || isRejecting} className={BUTTON_NEUTRAL}>
                           {cancelling === doc.id ? <Spinner /> : <X aria-hidden="true" className="h-3 w-3" />}
                           Cancel request
-                        </button>
+                        </button>}
                       </div>
                     )}
 
                   </div>
 
                   {/* Row actions on the right */}
-                  {status === 'Requested' && (
+                  {actions.document_allow_upload && ['Missing', 'Requested', 'Rejected'].includes(status) && (
+                    <label className={BUTTON_NEUTRAL}>
+                      {uploading === doc.id ? 'Uploading?' : 'Upload for review'}
+                      <input className="sr-only" type="file" aria-label={'Upload for review: ' + doc.label}
+                        accept="application/pdf,image/*" disabled={uploading != null}
+                        onChange={event => {
+                          const file = event.target.files?.[0];
+                          event.target.value = '';
+                          void submitFile(doc.id, file);
+                        }} />
+                    </label>
+                  )}
+                  {canRequest && status === 'Requested' && (
                     <button type="button" onClick={() => handleCancel(doc.id, doc.label)} disabled={cancelling === doc.id} className={BUTTON_DANGER_SOFT}>
                       {cancelling === doc.id ? <Spinner /> : <X aria-hidden="true" className="h-3 w-3" />}
                       Cancel request
@@ -943,7 +989,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                       View file
                     </button>
                   )}
-                  {status === 'Recorded' && doc.submission?.file && canManageDocuments && (
+                  {status === 'Recorded' && canArchive && (
                     <button type="button" onClick={() => handleArchive(doc.id, doc.label)} disabled={isArchiving} className={BUTTON_NEUTRAL}>
                       {isArchiving ? <Spinner /> : <Archive aria-hidden="true" className="h-3 w-3" />}
                       Archive

@@ -1,3 +1,4 @@
+import { useAction } from '../../context/action-gate';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -52,11 +53,14 @@ const isAppointmentSection = (value) => APPOINTMENT_SECTION_KEYS.includes(value)
 const StaffAppointment = () => {
   const { subscribe } = useStaffNotifications();
   const { state: routeState, key: navigationKey } = useLocation();
-  const [activeSection, setActiveSection] = useState(() => (
+  const can = useAction();
+  const allowedSection = key => can(key === 'availability' ? 'appointment_allow_view_configuration' : 'appointment_allow_view_records');
+  const [requestedSection, setActiveSection] = useState(() => (
     isAppointmentSection(routeState?.section)
       ? routeState.section
       : readPersistedViewState(APPOINTMENT_SECTION_STORAGE_KEY, 'queue', isAppointmentSection)
   ));
+  const activeSection = allowedSection(requestedSection) ? requestedSection : ['queue', 'availability'].find(allowedSection);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -232,7 +236,7 @@ const StaffAppointment = () => {
         tabsTutorial={tutorialStep("sections", "Appointment workspaces", "Open the queue to review bookings. Use Availability Manager to configure slots or Patient Lookup to find a patient when these views are available to you.")}
         title="Appointments"
         description="Manage appointment queue and slot availability"
-        tabs={sections}
+        tabs={sections.filter(section => allowedSection(section.key))}
         activeKey={activeSection}
         onChange={setActiveSection}
         ariaLabel="Appointment sections"
@@ -256,10 +260,10 @@ const StaffAppointment = () => {
         <AppointmentDetailModal
           appointment={selectedAppointment}
           onClose={handleCloseModal}
-          onConfirm={handleConfirm}
-          onCancel={handleCancel}
-          onMarkDone={handleMarkDone}
-          onMarkComplete={handleMarkComplete}
+          onConfirm={can('appointment_allow_approval') ? handleConfirm : undefined}
+          onCancel={can('appointment_allow_approval') ? handleCancel : undefined}
+          onMarkDone={can('appointment_allow_attendance') ? handleMarkDone : undefined}
+          onMarkComplete={can('appointment_allow_attendance') ? handleMarkComplete : undefined}
           hideHistory
         />
       )}

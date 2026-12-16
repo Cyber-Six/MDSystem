@@ -1,6 +1,6 @@
 jest.mock('../../config/db', () => ({ query: jest.fn() }));
 jest.mock('../../config/middleware/jwtProtect', () => ({ jwtProtect: () => (req,res,next) => { req.user = { id: 1 }; next(); } }));
-jest.mock('../authorization/permit', () => ({ isMedicalAdmin: jest.fn() }));
+jest.mock('../authorization/permit', () => ({ isMedicalAdmin: jest.fn(), permissions: {}, isMedicalPermitted: jest.fn(async () => ({ permitted: false })) }));
 const express = require('express');
 const request = require('supertest');
 const { nextRun } = require('./catalog');

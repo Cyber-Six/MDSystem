@@ -2,12 +2,16 @@ const { rules, thresholdFor, evaluate } = require('../../services/scheduler/auto
 const router = require('express').Router();
 const pool = require('../../config/db');
 const { jwtProtect } = require('../../config/middleware/jwtProtect');
-const { isMedicalAdmin } = require('../../services/authorization/permit');
+const { isMedicalAdmin, isMedicalPermitted, permissions } = require('../../services/authorization/permit');
 const { catalog, nextRun } = require('../../services/scheduler/catalog');
 
 router.use(jwtProtect('medical'), async (req, res, next) => {
   try {
     if (await isMedicalAdmin(req.user.id)) return next();
+    const action = req.method === 'GET' || req.path.endsWith('/preview') ? 'view'
+      : req.path.endsWith('/run') ? 'run' : req.method === 'DELETE' ? 'delete' : 'edit';
+    const grant = await isMedicalPermitted(req.user.id, permissions['schedules_allow_' + action]);
+    if (grant.permitted && grant.branch === 'Both') return next();
     return res.sendStatus(403);
   } catch (err) { next(err); }
 });

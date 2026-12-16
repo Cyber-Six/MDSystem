@@ -39,6 +39,7 @@ type UserInfo {
 }
 
 type MedicalPersonnel {
+  canModify: Boolean
   id: ID!
   role: String               # Free-form role string (can match template label)
   title: String

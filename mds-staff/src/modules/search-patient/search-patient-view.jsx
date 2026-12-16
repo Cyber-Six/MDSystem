@@ -71,10 +71,11 @@ export default function SearchPatientView() {
 
   const defaultPatientRecordSection = useMemo(() => {
     if (patientTabPermissions.profile_allow_view) return 'personal';
+    if (patientTabPermissions.dental_allow_view && !patientTabPermissions.emr_allow_view) return 'dental';
     if (patientTabPermissions.emr_allow_view) return 'medical';
     if (patientTabPermissions.consultation_allow_view) return 'consultation';
     if (patientTabPermissions.appointment_allow_view_records) return 'appointments';
-    if (patientTabPermissions.inventory_allow_manage_requests) return 'medicines';
+    if (patientTabPermissions.medicine_request_allow_view) return 'medicines';
     if (patientTabPermissions.document_allow_view) return 'documents';
     return null;
   }, [patientTabPermissions]);

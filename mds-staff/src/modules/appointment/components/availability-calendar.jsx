@@ -1,3 +1,4 @@
+import ActionGate from '../../../context/action-gate';
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { Sun, Clock, X, ChevronLeft, ChevronRight, Minus, Plus, AlertTriangle } from 'lucide-react';
 
@@ -795,18 +796,18 @@ const AvailabilityCalendar = ({
                           >
                             Back
                           </button>
-                          <button type="button" onClick={handleSaveNewCustomDate} disabled={saving} className={popoverPrimaryClass}>
+                          <ActionGate action={'appointment_allow_edit_configuration'}><button type="button" onClick={handleSaveNewCustomDate} disabled={saving} className={popoverPrimaryClass}>
                             {saving ? 'Saving…' : 'Save'}
-                          </button>
+                          </button></ActionGate>
                         </div>
                       ) : (
                         <div className="mt-3 grid grid-cols-2 gap-1.5">
                           <button type="button" onClick={closeInlineEditor} disabled={saving} className={popoverSecondaryClass}>
                             Cancel
                           </button>
-                          <button type="button" onClick={handleSaveExistingDate} disabled={saving} className={popoverPrimaryClass}>
+                          <ActionGate action={'appointment_allow_edit_configuration'}><button type="button" onClick={handleSaveExistingDate} disabled={saving} className={popoverPrimaryClass}>
                             {saving ? 'Saving…' : 'Save'}
-                          </button>
+                          </button></ActionGate>
                         </div>
                       )}
                     </>
@@ -831,9 +832,9 @@ const AvailabilityCalendar = ({
                       <button type="button" onClick={handleDisableCurrentDate} disabled={saving || isDisabled} className={popoverDangerClass}>
                         {isDisabled ? 'Disabled' : 'Disable'}
                       </button>
-                      <button type="button" onClick={handleDeleteCustomDate} disabled={saving} className={popoverDeleteClass}>
+                      <ActionGate action={'appointment_allow_edit_configuration'}><button type="button" onClick={handleDeleteCustomDate} disabled={saving} className={popoverDeleteClass}>
                         {saving ? 'Deleting…' : 'Delete custom date'}
-                      </button>
+                      </button></ActionGate>
                     </div>
                   ) : isDisabledRegular ? (
                     <button type="button" onClick={handleReEnableRegularDate} disabled={saving} className={popoverPrimaryClass}>

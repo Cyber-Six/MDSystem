@@ -1,3 +1,4 @@
+import ActionGate from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Plus, Minus, ChevronDown, Sun, Clock, Calendar, Check, X, Trash2 } from 'lucide-react';
@@ -925,13 +926,13 @@ const AvailabilityManager = () => {
         </div>
 
         {/* Create New Scheduler Button - Always visible */}
-        <button
+        <ActionGate action={'appointment_allow_edit_configuration'}><button
           onClick={handleCreateNew}
           className="flex h-8 cursor-pointer items-center gap-1 rounded-md bg-primary-500 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
         >
           <Plus className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">New scheduler</span>
-        </button>
+        </button></ActionGate>
       </div>
 
       {/* No Scheduler State */}
@@ -940,12 +941,12 @@ const AvailabilityManager = () => {
           <Calendar className="mx-auto mb-2 h-7 w-7 text-secondary-300 dark:text-neutral-600" />
           <h3 className="m-0 text-sm font-semibold text-secondary-800 dark:text-white">No schedulers yet</h3>
           <p className="m-0 mb-3 mt-1 text-xs text-secondary-500 dark:text-neutral-400">Create a scheduler to start managing appointments.</p>
-          <button
+          <ActionGate action={'appointment_allow_edit_configuration'}><button
             onClick={handleCreateNew}
             className={panelPrimaryButtonClass}
           >
             Create scheduler
-          </button>
+          </button></ActionGate>
         </div>
       )}
 
@@ -1021,13 +1022,13 @@ const AvailabilityManager = () => {
                     <p className={`m-0 text-xs ${panelMutedClass}`}>
                       Set slot counts for specific dates. AM and PM both at 0 blocks the date.
                     </p>
-                    <button
+                    <ActionGate action={'appointment_allow_edit_configuration'}><button
                       type="button"
                       onClick={toggleCustomDatePicker}
                       className={`shrink-0 ${showCustomDatePicker ? panelSecondaryButtonClass : panelPrimaryButtonClass}`}
                     >
                       {showCustomDatePicker ? 'Close' : (<><Plus className="h-3.5 w-3.5" /> Add date</>)}
-                    </button>
+                    </button></ActionGate>
                   </div>
 
                   {showCustomDatePicker && (
@@ -1100,14 +1101,14 @@ const AvailabilityManager = () => {
                         </p>
                       )}
 
-                      <button
+                      <ActionGate action={'appointment_allow_edit_configuration'}><button
                         type="button"
                         onClick={handleAddCustomDate}
                         disabled={!customDateInput.scheduledDate || saving || isPastDate(customDateInput.scheduledDate)}
                         className={`w-full justify-center ${panelPrimaryButtonClass}`}
                       >
                         Add custom date
-                      </button>
+                      </button></ActionGate>
                     </div>
                   )}
 
@@ -1135,7 +1136,7 @@ const AvailabilityManager = () => {
                                 </span>
                               </span>
                             </span>
-                            <button
+                            <ActionGate action={'appointment_allow_edit_configuration'}><button
                               type="button"
                               onClick={() => handleRemoveCustomDate(normalized)}
                               aria-label={`Delete custom date ${dateLabel}`}
@@ -1143,7 +1144,7 @@ const AvailabilityManager = () => {
                               className="grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded-md text-secondary-400 transition-colors hover:bg-error-50 hover:text-error-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:text-neutral-500 dark:hover:bg-error-900/20 dark:hover:text-error-400"
                             >
                               <X className="h-3.5 w-3.5" />
-                            </button>
+                            </button></ActionGate>
                           </li>
                         );
                       })}
@@ -1327,9 +1328,9 @@ const AvailabilityManager = () => {
                       </div>
 
                       {editForm.whitelistOnly && !isCreatingNew && activeScheduler?.id && (
-                        <button type="button" onClick={() => setShowWhitelistPanel(true)} className={`w-full justify-center ${panelSecondaryButtonClass}`}>
+                        <ActionGate action={'appointment_allow_eligibility'}><button type="button" onClick={() => setShowWhitelistPanel(true)} className={`w-full justify-center ${panelSecondaryButtonClass}`}>
                           Manage whitelist ({whitelistCount})
-                        </button>
+                        </button></ActionGate>
                       )}
 
                       {requiredDocsEnabled && (
@@ -1343,14 +1344,14 @@ const AvailabilityManager = () => {
                               placeholder="e.g., Medical Certificate"
                               className={`${panelFieldClass} flex-1`}
                             />
-                            <button
+                            <ActionGate action={'appointment_allow_edit_configuration'}><button
                               type="button"
                               onClick={handleSaveRequirement}
                               disabled={requirementSaving || !requirementForm.label.trim()}
                               className={`shrink-0 ${panelPrimaryButtonClass}`}
                             >
                               <Plus className="h-3.5 w-3.5" /> Add
-                            </button>
+                            </button></ActionGate>
                           </div>
 
                           <div className="max-h-40 space-y-1 overflow-y-auto">
@@ -1360,7 +1361,7 @@ const AvailabilityManager = () => {
                               (isCreatingNew ? pendingRequirements : requirements).map((req) => (
                                 <div key={req.label} className="flex items-center justify-between gap-2 rounded-md bg-neutral-50 px-2 py-1 dark:bg-neutral-900/30">
                                   <span className="truncate text-xs text-secondary-700 dark:text-neutral-300">{req.label}</span>
-                                  <button
+                                  <ActionGate action={'appointment_allow_edit_configuration'}><button
                                     type="button"
                                     onClick={() => handleDeleteRequirement(req.label)}
                                     disabled={saving}
@@ -1368,7 +1369,7 @@ const AvailabilityManager = () => {
                                     className="grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded-md text-secondary-400 transition-colors hover:bg-error-50 hover:text-error-600 disabled:opacity-50 dark:text-neutral-500 dark:hover:bg-error-900/20 dark:hover:text-error-400"
                                   >
                                     <X className="h-3.5 w-3.5" />
-                                  </button>
+                                  </button></ActionGate>
                                 </div>
                               ))
                             )}
@@ -1393,14 +1394,14 @@ const AvailabilityManager = () => {
 
                   <div className="flex items-center justify-between gap-2 border-t border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-800/50">
                     {!isCreatingNew && editForm?.id ? (
-                      <button
+                      <ActionGate action={'appointment_allow_edit_configuration'}><button
                         type="button"
                         onClick={handleDeleteScheduler}
                         disabled={saving}
                         className="cursor-pointer rounded-md px-2 py-1.5 text-xs font-medium text-error-600 transition-colors hover:bg-error-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-error-500 disabled:opacity-50 dark:text-error-400 dark:hover:bg-error-900/20"
                       >
                         Delete scheduler
-                      </button>
+                      </button></ActionGate>
                     ) : (
                       <span />
                     )}
@@ -1411,14 +1412,14 @@ const AvailabilityManager = () => {
                           Cancel
                         </button>
                       )}
-                      <button
+                      <ActionGate action={'appointment_allow_edit_configuration'}><button
                         type="button"
                         onClick={handleSaveScheduler}
                         disabled={saving || (!hasChanges && !isCreatingNew)}
                         className={hasChanges || isCreatingNew ? panelPrimaryButtonClass : panelSecondaryButtonClass}
                       >
                         {saving ? 'Saving…' : isCreatingNew ? 'Create' : 'Save changes'}
-                      </button>
+                      </button></ActionGate>
                     </div>
                   </div>
                 </>
@@ -1473,7 +1474,7 @@ const AvailabilityManager = () => {
               >
                 Cancel
               </button>
-              <button
+              <ActionGate action={'appointment_allow_edit_configuration'}><button
                 onClick={confirmDelete}
                 disabled={saving}
                 {...(deleteTarget.activeCount > 0 ? tutorialStep("cancel-bookings", "Cancel active appointments", "This action cancels all active appointments and closes the scheduler. Review the count before continuing.") : {})}
@@ -1490,7 +1491,7 @@ const AvailabilityManager = () => {
                     {deleteTarget.activeCount > 0 ? 'Cancel all appointments' : 'Delete'}
                   </>
                 )}
-              </button>
+              </button></ActionGate>
             </div>
           </div>
         </div>

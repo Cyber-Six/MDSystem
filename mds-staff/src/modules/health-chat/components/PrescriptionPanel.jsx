@@ -1,3 +1,4 @@
+import { useAction } from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { X, Plus, Trash2, Loader2, CheckCircle, AlertCircle, FileText, Download } from 'lucide-react';
@@ -60,6 +61,8 @@ const PrescriptionPanel = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
+  const can = useAction();
+  const shareInChat = can('document_allow_share') && can('document_allow_issued') && can('health_chat_allow_reply');
   const [attachmentWarning, setAttachmentWarning] = useState(false);
   const [attachmentRetrying, setAttachmentRetrying] = useState(false);
   const [pdfUrl, setPdfUrl] = useState(null);
@@ -151,10 +154,10 @@ const PrescriptionPanel = ({
 
       // 1. Generate prescription PDF (saved to DB)
       const result = await generatePrescription(patientId, payload, {
-        chatId: activeTicketId || undefined,
+        chatId: shareInChat ? activeTicketId : undefined,
       });
       setDocumentId(result.documentId);
-      setAttachmentWarning(Boolean(activeTicketId && result.healthChatAttachment && !result.healthChatAttachment.attached && !result.healthChatAttachment.alreadyAttached));
+      setAttachmentWarning(Boolean(shareInChat && activeTicketId && result.healthChatAttachment && !result.healthChatAttachment.attached && !result.healthChatAttachment.alreadyAttached));
 
       // 2. Download the PDF as blob
       const pdfBlob = await downloadDocumentBlob(result.documentId);

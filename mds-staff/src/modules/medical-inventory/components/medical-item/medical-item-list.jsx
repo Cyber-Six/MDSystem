@@ -1,3 +1,4 @@
+import ActionGate from '../../../../context/action-gate';
 import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState, useMemo } from 'react';
 import { CATEGORIES, CATEGORY_COLORS } from '../../inventory-seed-data';
@@ -80,10 +81,10 @@ const MedicalItemList = ({ items, loading, error, allowedLocations = [], onSelec
             </select>
           </label>
 
-          <button onClick={onAddItem} className="ml-auto px-2.5 py-1 text-xs font-medium text-white bg-primary-500 hover:bg-primary-600 rounded-md transition-colors flex items-center gap-1">
+          <ActionGate action={'inventory_allow_configure'}><button onClick={onAddItem} className="ml-auto px-2.5 py-1 text-xs font-medium text-white bg-primary-500 hover:bg-primary-600 rounded-md transition-colors flex items-center gap-1">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
             Add Item
-          </button>
+          </button></ActionGate>
         </div>
       </div>
 
@@ -179,11 +180,11 @@ const MedicalItemList = ({ items, loading, error, allowedLocations = [], onSelec
                   </td>
                   <td className="px-3 py-1.5 text-center" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-center gap-1">
-                      <button onClick={() => onAddSupply(item.id)} className="text-[10px] text-primary-600 dark:text-primary-400 hover:underline font-medium">Supply</button>
+                      <ActionGate action={'inventory_allow_receive'}><button onClick={() => onAddSupply(item.id)} className="text-[10px] text-primary-600 dark:text-primary-400 hover:underline font-medium">Supply</button></ActionGate>
                       <span className="text-neutral-300 dark:text-neutral-600">•</span>
-                      <button onClick={() => onEditItem(item)} className="text-[10px] text-blue-600 dark:text-blue-400 hover:underline font-medium">Edit</button>
+                      <ActionGate action={'inventory_allow_configure'}><button onClick={() => onEditItem(item)} className="text-[10px] text-blue-600 dark:text-blue-400 hover:underline font-medium">Edit</button></ActionGate>
                       <span className="text-neutral-300 dark:text-neutral-600">•</span>
-                      <button onClick={() => onDeleteItem(item)} className="text-[10px] text-error-600 dark:text-error-400 hover:underline font-medium">Delete</button>
+                      <ActionGate action={'inventory_allow_delete'}><button onClick={() => onDeleteItem(item)} className="text-[10px] text-error-600 dark:text-error-400 hover:underline font-medium">Delete</button></ActionGate>
                     </div>
                   </td>
                 </tr>

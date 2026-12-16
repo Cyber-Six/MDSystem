@@ -1,3 +1,4 @@
+import { useAction } from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { X, Loader2, CheckCircle, AlertCircle, FileText, Download, Eye } from 'lucide-react';
@@ -39,6 +40,8 @@ const MedicalCertificatePanel = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
+  const can = useAction();
+  const shareInChat = can('document_allow_share') && can('document_allow_issued') && can('health_chat_allow_reply');
   const [attachmentWarning, setAttachmentWarning] = useState(false);
   const [attachmentRetrying, setAttachmentRetrying] = useState(false);
   const [attachmentError, setAttachmentError] = useState('');
@@ -141,10 +144,10 @@ const MedicalCertificatePanel = ({
       };
 
       const result = await generateMedicalCertificate(patientId, payload, {
-        chatId: activeTicketId || undefined,
+        chatId: shareInChat ? activeTicketId : undefined,
       });
       setDocumentId(result.documentId);
-      setAttachmentWarning(Boolean(activeTicketId && result.healthChatAttachment && !result.healthChatAttachment.attached && !result.healthChatAttachment.alreadyAttached));
+      setAttachmentWarning(Boolean(shareInChat && activeTicketId && result.healthChatAttachment && !result.healthChatAttachment.attached && !result.healthChatAttachment.alreadyAttached));
       setSuccess(true);
       try {
         const pdfBlob = await downloadDocumentBlob(result.documentId);

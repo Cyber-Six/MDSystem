@@ -1,3 +1,4 @@
+import ActionGate from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
@@ -124,7 +125,7 @@ export default function ServiceManagement() {
       <p className="m-0 mt-0.5 text-sm text-secondary-500 dark:text-neutral-400">Manage the document types staff can request from patients.</p>
     </div>
 
-    <form onSubmit={create} className="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 sm:p-4 dark:border-neutral-700 dark:bg-neutral-900/40">
+    <ActionGate action={'labels_allow_edit'}><form onSubmit={create} className="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 sm:p-4 dark:border-neutral-700 dark:bg-neutral-900/40">
       <div><h4 className="text-sm font-semibold text-secondary-900 dark:text-white">Add a document label</h4><p className="mt-1 text-sm text-secondary-500 dark:text-neutral-400">Give the document type a name and description.</p></div>
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
       <div>
@@ -139,7 +140,7 @@ export default function ServiceManagement() {
       <div className="flex justify-end border-t border-neutral-200 pt-3 dark:border-neutral-700">
       <button type="submit" disabled={busy || !ready || !label.trim() || !description.trim() || exactMatchExists} className={`min-h-11 cursor-pointer rounded bg-primary-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:bg-neutral-400 disabled:text-neutral-700 dark:disabled:bg-neutral-700 dark:disabled:text-neutral-400 ${focusClassName}`}>{exactMatchExists ? 'Already exists' : 'Add label'}</button>
       </div>
-    </form>
+    </form></ActionGate>
 
     {ready && normalizedLabel && <p className="-mt-4 text-xs text-secondary-500 dark:text-neutral-400" aria-live="polite">
       {exactMatchExists ? 'This label already exists. Use Edit to change its details.' : 'New label name'}
@@ -155,7 +156,7 @@ export default function ServiceManagement() {
       {visibleLabels.map(item => <tr key={item.id}>
         {editingId === item.id ? (
           <td colSpan={4} className="p-3">
-          <form onSubmit={event => saveEdit(event, item)} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end">
+          <ActionGate action={'labels_allow_edit'}><form onSubmit={event => saveEdit(event, item)} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end">
             <div>
               <label htmlFor={`edit-label-${item.id}`} className="mb-1 block text-sm font-medium text-secondary-700 dark:text-neutral-200">Label</label>
               <input id={`edit-label-${item.id}`} value={editLabel} onChange={event => setEditLabel(event.target.value)} maxLength={250} required className={fieldClassName} />
@@ -168,7 +169,7 @@ export default function ServiceManagement() {
               <button type="submit" disabled={busy || !editLabel.trim()} className={`min-h-11 cursor-pointer rounded bg-primary-500 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50 ${focusClassName}`}>Save</button>
               <button type="button" disabled={busy} onClick={() => setEditingId(null)} className={`min-h-11 cursor-pointer rounded border border-neutral-300 px-3 py-2 text-sm font-medium text-secondary-700 transition-colors hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-700 ${focusClassName}`}>Cancel</button>
             </div>
-          </form>
+          </form></ActionGate>
           </td>
         ) : (
           <>
@@ -176,8 +177,8 @@ export default function ServiceManagement() {
             <td className="max-w-md whitespace-pre-wrap break-words px-3 py-2 text-secondary-600 dark:text-neutral-300">{item.description || 'No description provided'}</td>
             <td className="px-3 py-2 tabular-nums text-secondary-600 dark:text-neutral-300">{item.recordCount}</td>
             <td className="px-2 py-1"><div className="flex justify-end gap-1">
-              <button type="button" disabled={busy} onClick={() => startEdit(item)} className={`min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-medium text-primary-700 transition-colors hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-primary-300 dark:hover:bg-primary-900/20 ${focusClassName}`}>Edit</button>
-              <button type="button" disabled={busy} onClick={() => { setDeleteError(''); setDeleteTarget(item); }} aria-label={`Delete ${item.label}`} className={`min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-medium text-error-700 transition-colors hover:bg-error-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-error-400 dark:hover:bg-error-900/20 ${focusClassName}`}>Delete</button>
+              <ActionGate action={'labels_allow_edit'}><button type="button" disabled={busy} onClick={() => startEdit(item)} className={`min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-medium text-primary-700 transition-colors hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-primary-300 dark:hover:bg-primary-900/20 ${focusClassName}`}>Edit</button></ActionGate>
+              <ActionGate action={'labels_allow_delete'}><button type="button" disabled={busy} onClick={() => { setDeleteError(''); setDeleteTarget(item); }} aria-label={`Delete ${item.label}`} className={`min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-medium text-error-700 transition-colors hover:bg-error-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-error-400 dark:hover:bg-error-900/20 ${focusClassName}`}>Delete</button></ActionGate>
             </div></td>
           </>
         )}
@@ -203,7 +204,7 @@ export default function ServiceManagement() {
       </div>
       <div className="flex justify-end gap-3 border-t border-neutral-200 px-6 py-4 dark:border-neutral-700">
         <button type="button" autoFocus disabled={busy} onClick={() => setDeleteTarget(null)} className={`min-h-11 rounded-lg border border-neutral-300 px-4 text-sm font-medium text-secondary-700 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-700 ${focusClassName}`}>Cancel</button>
-        <button type="button" disabled={busy} onClick={remove} className={`min-h-11 rounded-lg bg-error-600 px-4 text-sm font-semibold text-white hover:bg-error-700 disabled:opacity-50 ${focusClassName}`}>{busy ? 'Deleting…' : 'Delete label'}</button>
+        <ActionGate action={'labels_allow_delete'}><button type="button" disabled={busy} onClick={remove} className={`min-h-11 rounded-lg bg-error-600 px-4 text-sm font-semibold text-white hover:bg-error-700 disabled:opacity-50 ${focusClassName}`}>{busy ? 'Deleting…' : 'Delete label'}</button></ActionGate>
       </div>
     </dialog>
   </div>;

@@ -232,7 +232,7 @@ async function canReceiveHealthChat(socket, chatId) {
   const patientId = await getPatientIdFromChatId(chatId);
   if (!patientId) return false;
   if (await isMedicalAdmin(userId)) return true;
-  if (!await isMedicalPermittedPatientBased(userId, permissions.health_chat_allow_access, patientId)) return false;
+  if (!await isMedicalPermittedPatientBased(userId, permissions.health_chat_allow_read, patientId)) return false;
   return verifyMedicalAssignedToChat(chatId, userId);
 }
 
@@ -290,7 +290,7 @@ async function emitToAuthorizedHealthChatStaffByPatient(patientId, eventName, da
     try {
       if (!authorizationCache.has(userId)) {
         authorizationCache.set(userId, (async () => await isMedicalAdmin(userId) || await isMedicalPermittedPatientBased(
-          userId, permissions.health_chat_allow_access, patientId
+          userId, permissions.health_chat_allow_read, patientId
         ))());
       }
       if (await authorizationCache.get(userId)) socket.emit(eventName, data);

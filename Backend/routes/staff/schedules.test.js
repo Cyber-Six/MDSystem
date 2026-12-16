@@ -1,6 +1,6 @@
 jest.mock('../../config/db', () => ({ query: jest.fn() }));
 jest.mock('../../config/middleware/jwtProtect', () => ({ jwtProtect: () => (req, res, next) => { req.user = { id: 7 }; next(); } }));
-jest.mock('../../services/authorization/permit', () => ({ isMedicalAdmin: jest.fn() }));
+jest.mock('../../services/authorization/permit', () => ({ isMedicalAdmin: jest.fn(), permissions: { schedules_allow_view: 'VIEW' }, isMedicalPermitted: jest.fn(async () => ({ permitted: false })) }));
 
 const pool = require('../../config/db');
 const { isMedicalAdmin } = require('../../services/authorization/permit');
@@ -13,7 +13,7 @@ beforeEach(() => {
   isMedicalAdmin.mockResolvedValue(true);
 });
 
-test('preview is admin only, validates bounds and returns counts', async () => {
+test('preview requires schedule viewing, validates bounds and returns counts', async () => {
   isMedicalAdmin.mockResolvedValueOnce(false);
   await request(app).post('/schedules/reminders/preview').expect(403);
   await request(app).post('/schedules/reminders/preview').send({ threshold: 15 }).expect(400);

@@ -1,3 +1,4 @@
+import ActionGate from '../../../context/action-gate';
 import React, { useEffect, useState, useRef } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 
@@ -75,13 +76,13 @@ export default function Schedules() {
         <p className="mt-1 text-xs opacity-80">Manila time | {stale ? 'Waiting for worker heartbeat' : 'Worker online'} | Last heartbeat {date(seen)}</p>
       </div>
       <div className="flex gap-2"><button className={button} onClick={() => setRevision(n => n + 1)}>Refresh</button>
-        <button className={primary} disabled={busy || !available.length || !!draft}
-          onClick={() => setDraft({ job: available[0], enabled: true, pattern: null, parent: null })}>Add schedule</button></div>
+        <ActionGate action={'schedules_allow_edit'}><button className={primary} disabled={busy || !available.length || !!draft}
+          onClick={() => setDraft({ job: available[0], enabled: true, pattern: null, parent: null })}>Add schedule</button></ActionGate></div>
     </header>
     {offline && <p role="alert">Cannot load schedules. Check worker setup and administrator access.</p>}
     {error && <p role="alert" className="text-red-500">{error}</p>}
     {!available.length && <p className="text-xs opacity-75">All tasks have schedules. Edit an existing schedule to change its trigger.</p>}
-    {draft && <form className="space-y-4 rounded-xl border border-neutral-300 dark:border-neutral-600 p-4"
+    {draft && <ActionGate action={'schedules_allow_edit'}><form className="space-y-4 rounded-xl border border-neutral-300 dark:border-neutral-600 p-4"
       onSubmit={e => { e.preventDefault(); change(draft, draft.version ? 'put' : 'post'); }}>
       <h3 className="font-bold">{draft.version ? 'Edit schedule' : 'New schedule'}</h3>
       <div className="flex flex-wrap items-end gap-4">
@@ -132,21 +133,21 @@ export default function Schedules() {
         <button disabled={busy} className={primary}>Save</button>
         <button type="button" className={button} onClick={() => { setDraft(null); setError(''); }}>Cancel</button>
       </div>
-    </form>}
+    </form></ActionGate>}
     <div className="divide-y divide-neutral-200 dark:divide-neutral-700 rounded-xl border border-neutral-200 dark:border-neutral-700">
       {schedules.map(s => <article key={s.job} className="grid items-center gap-3 p-4 lg:grid-cols-[2fr_1fr_1.3fr_auto]">
         <div><strong>{catalog[s.job]}</strong><p className="text-xs mt-1 opacity-75">{s.stock_event ? 'Stock change' : s.parent ? (s.after_failure ? 'After failure of ' : 'After ') + s.parent : s.pattern || 'Manual'}</p>{data.rules?.[s.job] && <p className="text-xs">{data.rules[s.job].label} / {s.threshold}</p>}</div>
         <div className="text-xs">{!s.enabled ? 'Paused' : s.requested_by || s.triggered ? 'Queued' : s.next_run ? 'Next run ' + date(s.next_run) : 'Awaiting trigger'}</div>
         <div className="text-xs"><Result row={s}/></div>
         <fieldset disabled={busy || !!draft} className="flex flex-wrap text-xs">
-          <button className={button} disabled={!s.enabled || !!s.requested_by || s.triggered || s.status === 'Running'}
-            onClick={() => change(s, 'post', '/run')}>Run now</button>
-          <button className={button} onClick={() => setDraft(s)}>Edit</button>
-          <button className={button} onClick={() => change({ ...s, enabled: !s.enabled }, 'put')}>{s.enabled ? 'Pause' : 'Resume'}</button>
+          <ActionGate action={'schedules_allow_run'}><button className={button} disabled={!s.enabled || !!s.requested_by || s.triggered || s.status === 'Running'}
+            onClick={() => change(s, 'post', '/run')}>Run now</button></ActionGate>
+          <ActionGate action={'schedules_allow_edit'}><button className={button} onClick={() => setDraft(s)}>Edit</button></ActionGate>
+          <ActionGate action={'schedules_allow_edit'}><button className={button} onClick={() => change({ ...s, enabled: !s.enabled }, 'put')}>{s.enabled ? 'Pause' : 'Resume'}</button></ActionGate>
           <button className={button} onClick={() => { setFilter(s.job); history.current.scrollIntoView(); }}>History</button>
-          <button className={button + ' text-red-500'} onClick={() => {
+          <ActionGate action={'schedules_allow_delete'}><button className={button + ' text-red-500'} onClick={() => {
             if (window.confirm('Delete the ' + s.job + ' schedule? History is retained. Active runs will finish.')) change(s, 'delete');
-          }}>Delete</button>
+          }}>Delete</button></ActionGate>
         </fieldset>
       </article>)}
     </div>

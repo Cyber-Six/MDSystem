@@ -42,6 +42,7 @@ const RoleTemplates = () => {
           color: defaultMatch?.color || ROLE_COLORS[merged.length % ROLE_COLORS.length],
           locked: false,
           permissions: normalizePermissions(t.permissions || {}),
+          permissionBranches: t.permissionBranches || {},
           _backendId: t.id,
         });
       }
@@ -110,6 +111,7 @@ const RoleTemplates = () => {
           role._backendId,
           nameChanged ? workingName : undefined,
           normalizedWorkingPermissions,
+          role.permissionBranches,
         );
         if (result.message) {
           setSaveFeedback({ type: 'success', message: result.message });

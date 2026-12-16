@@ -1,6 +1,6 @@
 jest.mock('../../../config/query.js', () => ({ query: jest.fn() }));
 jest.mock('../../../utils/logger.js', () => ({ debug: jest.fn() }));
-jest.mock('../../../services/authorization/permit.js', () => ({ permissions: { emr_allow_set_vital_sign: 'VITAL', emr_allow_set_dental_record: 'DENTAL', emr_allow_view: 'VIEW' }, isMedicalPermittedPatientBased: jest.fn(), isMedicalPermittedPatientBasedMulti: jest.fn() }));
+jest.mock('../../../services/authorization/permit.js', () => ({ permissions: { dental_allow_view: 'DENTAL_VIEW', emr_allow_set_vital_sign: 'VITAL', emr_allow_set_dental_record: 'DENTAL', emr_allow_view: 'VIEW' }, isMedicalPermittedPatientBased: jest.fn(), isMedicalPermittedPatientBasedMulti: jest.fn() }));
 jest.mock('./helper.js', () => ({ getPatientIdFromvitalSignsId: jest.fn(), getPatientIdFromDentalRecordId: jest.fn() }));
 
 const db = require('../../../config/query.js');
@@ -56,7 +56,7 @@ test('ID lookups scope permissions to the resolved patient and return records or
   expect(permit.isMedicalPermittedPatientBasedMulti).toHaveBeenCalledWith(3, ['VITAL', 'VIEW'], 7);
   permit.isMedicalPermittedPatientBasedMulti.mockResolvedValueOnce(false);
   await expect(Query.getDentalRecordById(null, { id: 8 }, ctx())).rejects.toThrow('Forbidden');
-  expect(permit.isMedicalPermittedPatientBasedMulti).toHaveBeenCalledWith(3, ['DENTAL', 'VIEW'], 7);
+  expect(permit.isMedicalPermittedPatientBasedMulti).toHaveBeenCalledWith(3, ['DENTAL', 'DENTAL_VIEW'], 7);
   db.query.mockResolvedValueOnce({ rows: [] });
   expect(await Query.getDentalRecordById(null, { id: 8 }, ctx())).toBeNull();
   db.query.mockResolvedValueOnce({ rows: [{ id: 9 }] }).mockResolvedValueOnce({ rows: [{ toothIndex: 12 }] }).mockResolvedValueOnce({ rows: [{ oralFindingId: 13 }] });
