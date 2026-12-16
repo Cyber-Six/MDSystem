@@ -2,8 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('test', async ({ page }) => {
   await page.goto('https://www.mdsystemtip.space/auth/login');
-  await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
-  await page.getByRole('button', { name: 'Register' }).click();
+  await page.getByRole('button', { name: 'Create Account', exact: true }).click();
   await page.getByRole('textbox', { name: 'your.email@tip.edu.ph' }).click();
   await page.getByRole('textbox', { name: 'your.email@tip.edu.ph' }).fill('mstudent@tip.edu.ph');
   await page.getByRole('textbox', { name: 'At least 8 characters' }).click();

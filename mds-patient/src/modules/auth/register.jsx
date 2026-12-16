@@ -300,20 +300,20 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
   // Step 1: Account Creation Form
   const renderAccountStep = () => (
-    <div className="w-full max-w-md mx-auto">
+    <div className="w-full">
       {error && (
         <div className="mb-2 p-2 bg-error-50 border border-error-300 rounded-lg">
           <p className="text-error-600 text-xs text-center mb-0">{error}</p>
         </div>
       )}
 
-      <form onSubmit={handleInitialRegistration} className="space-y-2.5 sm:space-y-3">
+      <form onSubmit={handleInitialRegistration} className="space-y-4">
         <div>
-          <label htmlFor="email" className="block text-xs font-medium text-secondary-700 mb-1.5">
+          <label htmlFor="register-email" className="block text-sm font-medium text-secondary-700 mb-1.5">
             Email Address
           </label>
           <input
-            id="email"
+            id="register-email"
             type="email"
             name="email"
             placeholder="your.email@tip.edu.ph"
@@ -321,22 +321,22 @@ const Register = ({ onBackToLogin, onStepChange }) => {
             onChange={handleInputChange}
             required
             disabled={loading}
-            className="w-full px-3 py-2 text-sm bg-neutral-50
+            className="min-h-[50px] w-full px-4 py-3 text-[16px] bg-white
                      text-secondary-900
                      border border-neutral-300
-                     rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
+                     rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                      placeholder:text-neutral-400
                      transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </div>
 
         <div>
-          <label htmlFor="password" className="block text-xs font-medium text-secondary-700 mb-1.5">
+          <label htmlFor="register-password" className="block text-sm font-medium text-secondary-700 mb-1.5">
             Password
           </label>
           <div className="relative">
             <input
-              id="password"
+              id="register-password"
               type={showPassword ? "text" : "password"}
               name="password"
               placeholder="At least 8 characters"
@@ -344,18 +344,18 @@ const Register = ({ onBackToLogin, onStepChange }) => {
               onChange={handleInputChange}
               required
               disabled={loading}
-              className="w-full px-3 py-2 text-sm bg-neutral-50
+              className="min-h-[50px] w-full px-4 py-3 text-[16px] bg-white
                        text-secondary-900
                        border border-neutral-300
-                       rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
+                       rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                        placeholder:text-neutral-400
                        transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed
-                       pr-8"
+                       pr-12"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-secondary-500 hover:text-secondary-700 transition-colors disabled:opacity-50"
+              className="absolute inset-y-0 right-0 flex w-[48px] items-center justify-center rounded-xl text-secondary-500 hover:text-secondary-700 transition-colors disabled:opacity-50"
               disabled={loading}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
@@ -375,7 +375,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
         </div>
 
         <div>
-          <label htmlFor="confirmPassword" className="block text-xs font-medium text-secondary-700 mb-1.5">
+          <label htmlFor="confirmPassword" className="block text-sm font-medium text-secondary-700 mb-1.5">
             Confirm Password
           </label>
           <div className="relative">
@@ -388,18 +388,18 @@ const Register = ({ onBackToLogin, onStepChange }) => {
               onChange={handleInputChange}
               required
               disabled={loading}
-              className="w-full px-3 py-2 text-sm bg-neutral-50
+              className="min-h-[50px] w-full px-4 py-3 text-[16px] bg-white
                        text-secondary-900
                        border border-neutral-300
-                       rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
+                       rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                        placeholder:text-neutral-400
                        transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed
-                       pr-8"
+                       pr-12"
             />
             <button
               type="button"
               onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-secondary-500 hover:text-secondary-700 transition-colors disabled:opacity-50"
+              className="absolute inset-y-0 right-0 flex w-[48px] items-center justify-center rounded-xl text-secondary-500 hover:text-secondary-700 transition-colors disabled:opacity-50"
               disabled={loading}
               aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
             >
@@ -429,9 +429,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-primary-500 hover:bg-primary-600 active:bg-primary-700
-                  
-                   text-white font-semibold py-2.5 rounded-md text-sm
+          className="min-h-[48px] w-full rounded-full bg-primary-500 py-3 text-base font-semibold text-secondary-950 hover:bg-primary-600 active:bg-primary-700
                    transition-all duration-200 
                    disabled:opacity-50 disabled:cursor-not-allowed
                    flex items-center justify-center shadow-md hover:shadow-lg mt-3 sm:mt-4"
@@ -442,10 +440,10 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
       {onBackToLogin && (
         <div className="text-center mt-4 sm:mt-6">
-          <span className="text-xs text-secondary-500">Already have an account? </span>
+          <span className="text-sm text-secondary-500">Already have an account? </span>
           <button
             onClick={onBackToLogin}
-            className="text-xs font-medium text-accent-600
+            className="min-h-[44px] px-1 text-sm font-medium text-accent-600
                      hover:text-accent-700
                      transition-colors hover:underline"
           >

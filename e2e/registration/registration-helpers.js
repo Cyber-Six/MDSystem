@@ -33,8 +33,7 @@ async function registerAndOpenRecord(page, profile, index, hooks = {}) {
   });
 
   await page.goto(`${patientUrl.replace(/\/+$/, '')}/auth/login`);
-  await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
-  await page.getByRole('button', { name: 'Register' }).click();
+  await page.getByRole('button', { name: 'Create Account', exact: true }).click();
   const registrationForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Create Account', exact: true }) });
   await registrationForm.locator('input[name="email"]').fill(email);
   await registrationForm.locator('input[name="password"]').fill(password);
