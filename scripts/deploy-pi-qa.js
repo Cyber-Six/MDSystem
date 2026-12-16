@@ -20,6 +20,9 @@ const qaSqlMigrations = [
   '20261207_emr_operation_date_optional.psql',
   '20261207_appointment_scheduler_deletion.psql',
   '20261215_scheduler.psql',
+  '20261129_healthchat_active_ticket_unique.psql',
+  '20261129_healthchat_message_cursor_index.psql',
+  '20261216_staff_actions.psql',
 ];
 
 function validateOperation(env) {

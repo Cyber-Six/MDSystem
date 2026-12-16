@@ -14,6 +14,8 @@ Medicine request revision needs a patient resubmission workflow on web and mobil
 
 Apply [the staff actions migration](../schemas/migrations/20261216_staff_actions.psql) to the intended PostgreSQL database before deploying the updated staff and patient APIs. The Pi pull service stops automatic adoption when a tracked migration changes. Follow the [manual adoption procedure](RASPY_PULL.md) for this release.
 
+Fresh Compose setups and Pi QA database resets run the staff actions migration through the updated setup. QA deployments also apply it to existing QA databases. Use the command below to upgrade an existing production database in place.
+
 From the target checkout on the Pi after backing up the database, run the migration against the existing Compose project.
 
 ```bash

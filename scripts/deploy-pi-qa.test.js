@@ -13,6 +13,9 @@ test('fresh, disposable E2E, and QA setups include both branches’ migrations',
     ['20261207_emr_operation_date_optional.psql', /ALTER TABLE "OperationRecord"\s+ALTER COLUMN "operationDate" DROP NOT NULL/],
     ['20261215_scheduler.psql', /CREATE TABLE IF NOT EXISTS service_schedule/],
     ['20261207_appointment_scheduler_deletion.psql', /ALTER TABLE "slotScheduler"\s+ADD COLUMN IF NOT EXISTS "deletedAt"/],
+    ['20261129_healthchat_active_ticket_unique.psql', /CREATE UNIQUE INDEX IF NOT EXISTS "HealthChat_one_active_ticket_per_patient"/],
+    ['20261129_healthchat_message_cursor_index.psql', /CREATE INDEX CONCURRENTLY IF NOT EXISTS "HealthChatPrompt_chat_stamp_id_idx"/],
+    ['20261216_staff_actions.psql', /INSERT INTO "rolesTable"/],
   ]) {
     assert.equal(qaSqlMigrations.filter(migration => migration === file).length, 1);
     assert.match(readFileSync(path.join(__dirname, '../schemas/migrations', file), 'utf8'), expectedSql);

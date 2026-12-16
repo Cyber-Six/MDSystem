@@ -140,6 +140,9 @@ services:
           /schema/migrations/20261207_emr_operation_date_optional.psql \
           /schema/migrations/20261207_appointment_scheduler_deletion.psql \
           /schema/migrations/20261215_scheduler.psql \
+          /schema/migrations/20261129_healthchat_active_ticket_unique.psql \
+          /schema/migrations/20261129_healthchat_message_cursor_index.psql \
+          /schema/migrations/20261216_staff_actions.psql \
           /schema/MDSystem_additionals.sql; do
           if [ ! -f "$$file" ] || [ ! -r "$$file" ] || [ ! -s "$$file" ]; then
             echo "Missing, unreadable or empty SQL file: $$file" >&2
@@ -160,6 +163,9 @@ services:
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261207_emr_operation_date_optional.psql
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261207_appointment_scheduler_deletion.psql
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261215_scheduler.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261129_healthchat_active_ticket_unique.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261129_healthchat_message_cursor_index.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261216_staff_actions.psql
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/MDSystem_additionals.sql
     labels: { com.mdsystem.resource: e2e }
 
