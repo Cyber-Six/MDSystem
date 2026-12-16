@@ -33,6 +33,8 @@ const { permissions, isMedicalPermittedPatientBased, isMedicalPermitted, isMedic
 const router = express.Router();
 
 const managedCatalogs = {
+  departments: { table: 'employee_departments', name: 'label', max: 50 },
+  positions: { table: 'employee_positions', name: 'label', max: 50 },
   programs: { table: 'student_programs', name: 'label', max: 100 },
   allergens: { table: 'AllergenCatalog', name: 'allergen', max: 100, extra: 'allergen', reference: ['AllergyRecord', 'allergenCatalogId'] },
   vaccines: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Immunization', reference: ['ImmunizationRecord', 'vaccineTypeId'] },
@@ -74,7 +76,7 @@ router.post('/service-catalogs/:kind', jwtProtect('medical'), async (req, res) =
     if (!c) return res.status(404).json({ message: 'Catalog not found.' });
     const name = typeof req.body?.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
     if (!name || name.length > c.max || /[\u0000-\u001f\u007f]/.test(name)) return res.status(400).json({ message: `Enter a name of 1 to ${c.max} characters.` });
-    const query = c.domain ? 'INSERT INTO "DomainTypeCatalog" (domain, name, "isValid", created_by) VALUES ($1, $2, true, $3) RETURNING id' : c.extra === 'allergen' ? 'INSERT INTO "AllergenCatalog" (allergen, type, "isValid", created_by) VALUES ($1, $2, true, $3) RETURNING id' : c.extra === 'appliance' ? 'INSERT INTO "oralApplianceCatalog" (name, archable, "isActive") VALUES ($1, $2, true) RETURNING id' : 'INSERT INTO "student_programs" (label) VALUES ($1) RETURNING id';
+    const query = c.domain ? 'INSERT INTO "DomainTypeCatalog" (domain, name, "isValid", created_by) VALUES ($1, $2, true, $3) RETURNING id' : c.extra === 'allergen' ? 'INSERT INTO "AllergenCatalog" (allergen, type, "isValid", created_by) VALUES ($1, $2, true, $3) RETURNING id' : c.extra === 'appliance' ? 'INSERT INTO "oralApplianceCatalog" (name, archable, "isActive") VALUES ($1, $2, true) RETURNING id' : `INSERT INTO "${c.table}" (label) VALUES ($1) RETURNING id`;
     const values = c.domain ? [c.domain, name, req.user.id] : c.extra === 'allergen' ? [name, 'Other', req.user.id] : c.extra === 'appliance' ? [name, !!req.body.archable] : [name];
     client = await connect();
     await client.query('BEGIN');

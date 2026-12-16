@@ -326,6 +326,9 @@ const Query = {
     return result;
   },
 
+  searchEmployeeDepartment: (_, args) => Wrapper._searchEmployeeCatalog("department", args),
+  searchEmployeePosition: (_, args) => Wrapper._searchEmployeeCatalog("position", args),
+
   searchStudentProgram: async (_, args, { user, res }) => {
     const result = await Wrapper._searchStudentProgram(_, args, { user, res });
     return result;

@@ -23,6 +23,7 @@ const qaSqlMigrations = [
   '20261129_healthchat_active_ticket_unique.psql',
   '20261129_healthchat_message_cursor_index.psql',
   '20261216_staff_actions.psql',
+  '20261217_employee_profile_catalogs.psql',
 ];
 
 function validateOperation(env) {

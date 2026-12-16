@@ -573,10 +573,11 @@ async function getSemestralScopeSummary({ identities, normalizedBranch, normaliz
        FROM "UserCredentials" uc
        LEFT JOIN "UsersPersonal" up ON up.id = uc.id
        LEFT JOIN LATERAL (
-         SELECT ep.department
+         SELECT COALESCE(ed.label, ep.department) AS department
          FROM "patientUpdateLog" pul
          JOIN "profileRecord" pr ON pr.id = pul.id
          JOIN "employee_profile" ep ON ep."profileId" = pr.id
+         LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
          WHERE pul."patientId" = uc.id
            AND pr.profile_type = 'Employee'
          ORDER BY pul.created_at DESC
@@ -3200,10 +3201,11 @@ const Mutation = {
          FROM "UserCredentials" uc
          LEFT JOIN "UsersPersonal" up ON up.id = uc.id
          LEFT JOIN LATERAL (
-           SELECT ep.department
+           SELECT COALESCE(ed.label, ep.department) AS department
            FROM "patientUpdateLog" pul
            JOIN "profileRecord" pr ON pr.id = pul.id
            JOIN "employee_profile" ep ON ep."profileId" = pr.id
+         LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
            WHERE pul."patientId" = uc.id
              AND pr.profile_type = 'Employee'
            ORDER BY pul.created_at DESC

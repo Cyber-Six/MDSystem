@@ -4,6 +4,7 @@ jest.mock('../../config/query.js', () => ({ setSystemAuditLog: jest.fn().mockRes
 jest.mock('../../config/db.js', () => ({ query: jest.fn() }));
 jest.mock('../../services/analytics/analytics-query.js', () => ({
   getAvailableQueries: jest.fn(() => ['patients']), getFilterOptions: jest.fn(),
+  getCohortFilterOptions: jest.fn(),
   hasQuery: jest.fn(), executeQuery: jest.fn(), executeBatchQueries: jest.fn(),
 }));
 jest.mock('../../services/analytics/analytics-export.js', () => ({ EXPORT_PRESETS: { monthly: { label: 'Monthly' } }, EXPORT_META: { patients: { label: 'Patients' } }, resolveDataTypes: jest.fn(), buildFilename: jest.fn(), fetchExportData: jest.fn(), generatePDF: jest.fn(), generateSingleMetricPDF: jest.fn() }));
@@ -322,4 +323,27 @@ test('excel export write failures are caught and reported instead of escaping th
   expect(res.status).toHaveBeenCalledWith(500);
   expect(res.json).toHaveBeenCalledWith({ error: 'EXPORT_FAILED' });
   expect(res.end).not.toHaveBeenCalled();
+});
+
+test('catalog options enforce the requested branch before querying', async () => {
+  const get = handler('get', '/filter-options');
+  const denied = response();
+  await get(req({ analyticsBranch: 'Manila', query: { branch: 'Both' } }), denied);
+  expect(denied.status).toHaveBeenCalledWith(403);
+  expect(analytics.getCohortFilterOptions).not.toHaveBeenCalled();
+
+  const allowed = response();
+  const options = { programs: [{ id: 2, label: 'Science' }], departments: [{ id: 2, label: 'Science' }] };
+  analytics.getCohortFilterOptions.mockResolvedValueOnce(options);
+  await get(req({ analyticsBranch: 'Manila', query: { branch: 'Manila' } }), allowed);
+  expect(analytics.getCohortFilterOptions).toHaveBeenCalledWith('Manila');
+  expect(allowed.json).toHaveBeenCalledWith(options);
+});
+
+test('batch rejects employee catalog IDs for the student population', async () => {
+  const res = response();
+  await handler('post', '/batch')(req({ body: { population: 'Student', departmentId: '42' } }), res);
+  expect(res.status).toHaveBeenCalledWith(400);
+  expect(res.json).toHaveBeenCalledWith({ error: 'INVALID_POPULATION_FILTERS' });
+  expect(analytics.executeBatchQueries).not.toHaveBeenCalled();
 });

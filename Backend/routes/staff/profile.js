@@ -145,7 +145,7 @@ async function searchPatients(query, branch) {
                p.profile::text AS profile_type,
                spd.label AS program,
                sp.year,
-               ep.department,
+               COALESCE(ed.label, ep.department) AS department,
                ep.role
         FROM "UserCredentials" uc
         LEFT JOIN "UsersPersonal" up ON uc.id = up.id
@@ -161,6 +161,7 @@ async function searchPatients(query, branch) {
         LEFT JOIN "student_profile" sp ON sp."profileId" = pr.id
         LEFT JOIN "student_programs" spd ON spd.id = sp."programId"
         LEFT JOIN "employee_profile" ep ON ep."profileId" = pr.id
+        LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
         WHERE (
             up.first_name  ILIKE $1 OR
             up.middle_name ILIKE $1 OR

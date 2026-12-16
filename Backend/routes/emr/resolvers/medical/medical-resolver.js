@@ -12,6 +12,8 @@ dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
 
 const UserProfile = {
   __resolveType(obj) {
+    if (obj.profile_type === "Student") return "StudentProfile";
+    if (obj.profile_type === "Employee") return "EmployeeProfile";
     if (obj.program) return "StudentProfile";
     if (obj.department) return "EmployeeProfile";
     return null;

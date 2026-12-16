@@ -167,6 +167,7 @@ const TAB_CONFIG = Object.freeze([
       'consultations-by-age-group',
       'bmi-by-age-group',
       'diagnoses-by-age-group',
+      'patients-by-population', 'patients-by-program', 'patients-by-department', 'patients-by-position', 'patients-by-employment-category',
       'consultations-by-department',
       'consultations-by-program',
       'lifestyle-risks-by-department',
@@ -573,7 +574,12 @@ function orderedDepartments(metricRowsByDepartment, state) {
 
 async function buildMatrixData(meta = {}, requestedDataTypes = []) {
   const state = resolveFilterState(meta);
+  const cohort = Object.fromEntries(
+    ['population', 'programId', 'departmentId', 'positionId'].filter(key => meta[key]).map(key => [key, meta[key]])
+  );
+  const scopedPopulation = Object.keys(cohort).length > 0;
   const exportFilterParameters = JSON.stringify({
+    ...cohort,
     branch: state.branch,
     startDate: state.startDate,
     endDate: state.endDate,
@@ -589,7 +595,7 @@ async function buildMatrixData(meta = {}, requestedDataTypes = []) {
   // Only departments/programs that exist on patient profiles for this branch. The UI
   // filter list is padded with every canonical academic program; iterating those
   // multiplied the export's query count with sections that are always empty.
-  const recordedDepartments = await analytics.getRecordedDepartmentOptions(state.branch);
+  const recordedDepartments = scopedPopulation ? [] : await analytics.getRecordedDepartmentOptions(state.branch);
   const departmentsFromDb = Array.isArray(recordedDepartments)
     ? recordedDepartments.filter(Boolean)
     : [];
@@ -683,7 +689,26 @@ async function buildMatrixData(meta = {}, requestedDataTypes = []) {
     }
   };
 
-  if (cellMetrics.length > 0) {
+  if (scopedPopulation) {
+    const batch = await analytics.executeBatchQueries(metrics, state.branch, state.startDate, state.endDate, {
+      ...cohort,
+      ...(meta.groupBy && { groupBy: meta.groupBy }),
+      ...(meta.sex && { sex: meta.sex }),
+      ...(meta.ageGroup && { ageGroup: meta.ageGroup }),
+    });
+    recordBatch(batch, cellMetrics, ALL_DEPARTMENTS_LABEL, state.age, state.sex);
+    recordBatch(batch, independentMetrics, ALL_DEPARTMENTS_LABEL, null, null);
+    if ((state.ageAll || state.sexAll) && cellMetrics.length > 0) {
+      for (const age of scopedAges) {
+        for (const sex of scopedSexes) {
+          const cell = await analytics.executeBatchQueries(cellMetrics, state.branch, state.startDate, state.endDate, {
+            ...cohort, groupBy: state.groupBy, ageGroup: age.filterValue, sex: sex.filterValue,
+          });
+          recordBatch(cell, cellMetrics, ALL_DEPARTMENTS_LABEL, age, sex);
+        }
+      }
+    }
+  } else if (cellMetrics.length > 0) {
     for (const department of scopedDepartments) {
       for (const age of scopedAges) {
         for (const sex of scopedSexes) {
@@ -712,7 +737,7 @@ async function buildMatrixData(meta = {}, requestedDataTypes = []) {
     }
   }
 
-  if (independentMetrics.length > 0) {
+  if (!scopedPopulation && independentMetrics.length > 0) {
     const independentBucket = state.departmentAll ? ALL_DEPARTMENTS_LABEL : state.department;
     const batch = await analytics.executeBatchQueries(
       independentMetrics,

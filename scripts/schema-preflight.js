@@ -20,6 +20,16 @@ function sqlInputs(command) {
 // The Pi uses the installed Compose project, which can lag behind the tooling checkout.
 function validateSchemaInputs(config) {
   const setup = config.services['schema-init'];
+  for (const key of ['EMPLOYEE_DEPARTMENT_SEED', 'EMPLOYEE_POSITION_SEED']) {
+    let labels;
+    try { labels = JSON.parse(setup.environment?.[key] ?? '[]'); } catch {}
+    if (!Array.isArray(labels) || labels.some(label => {
+      const normalized = typeof label === 'string' ? label.trim().replace(/\s+/g, ' ') : '';
+      return !normalized || [...normalized].length > 50 || /[\u0000-\u001f\u007f]/.test(label);
+    })) {
+      throw new Error(`${key} must be a JSON array of nonblank labels up to 50 characters.`);
+    }
+  }
   const files = sqlInputs(setup.command.join('\n'));
   const expected = sqlInputs(fs.readFileSync(path.join(__dirname, '../compose.yaml'), 'utf8'));
   for (const target of expected) {

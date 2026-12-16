@@ -198,7 +198,7 @@ async function fetchUpdatePrefill(scope, { approved = false, stageExistingPhotos
       emrProfile: getProfile {
         __typename
         ... on StudentProfile { programId program year }
-        ... on EmployeeProfile { department role position employmentCategoryOther }
+        ... on EmployeeProfile { departmentId department role positionId position employmentCategoryOther }
       }
       emergencyContact: getEmergencyContact {
         firstContact { contactName relationship contactNumber address }
@@ -356,7 +356,9 @@ export async function mapRevisionDataToFormData(backendData, { stageExistingPhot
       }
     }
   }
-  if (backendData.emrProfile?.department) {
+  if (backendData.emrProfile?.__typename === 'EmployeeProfile' || backendData.emrProfile?.department) {
+    formData.employeeDepartmentId = backendData.emrProfile.departmentId || '';
+    formData.employeePositionId = backendData.emrProfile.positionId || '';
     formData.employeeDepartment = backendData.emrProfile.department || '';
     const storedRole = backendData.emrProfile.role;
     formData.employeeRole = ({ NonStaff: 'Teaching', NonStaffOfficer: 'Teaching (Officer)', Staff: 'Non-Teaching', StaffOfficer: 'Non-Teaching (Officer)' })[storedRole]
