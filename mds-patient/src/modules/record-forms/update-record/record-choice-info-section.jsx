@@ -14,7 +14,7 @@ const RecordChoiceInfoSection = () => {
   const panelId = useId();
 
   return (
-    <section className="rounded-2xl border border-solid border-primary-200 bg-primary-50 dark:border-neutral-700 dark:bg-neutral-900">
+    <section className="rounded-2xl border border-solid border-primary-200 bg-primary-50 dark:border-neutral-700 dark:bg-neutral-800">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}

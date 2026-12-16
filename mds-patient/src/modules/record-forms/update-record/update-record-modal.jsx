@@ -62,7 +62,7 @@ const UpdateRecordModal = ({
     >
       <div 
         ref={modalRef}
-        className="record-form-ui relative w-full max-w-5xl bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl mx-4 flex flex-col animate-slide-in"
+        className="record-form-ui relative w-full max-w-5xl bg-white dark:bg-neutral-800 rounded-2xl shadow-2xl mx-4 flex flex-col animate-slide-in"
         style={{ maxHeight: 'calc(100dvh - 1rem)' }}
         onClick={(e) => e.stopPropagation()}
       >

@@ -20,13 +20,13 @@ export const statusColor = (status) => {
     CancelledByPatient: 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300',
     CancelledByMedical: 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300',
     NoShow: 'bg-orange-100 dark:bg-orange-900/40 text-orange-800 dark:text-orange-300',
-    Expired: 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300',
+    Expired: 'bg-neutral-100 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300',
   };
-  return map[status] || 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300';
+  return map[status] || 'bg-neutral-100 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300';
 };
 
 // Shared look for every step (same as the record update forms)
-export const STEP_CARD = 'rounded-2xl border border-solid border-neutral-200 bg-white p-4 sm:p-6 dark:border-neutral-700 dark:bg-neutral-900';
+export const STEP_CARD = 'rounded-2xl border border-solid border-neutral-200 bg-white p-4 sm:p-6 dark:border-neutral-700 dark:bg-neutral-800';
 
 const titleTones = {
   primary: 'bg-primary-500 text-white',
@@ -51,13 +51,13 @@ export const StepTitle = ({ icon: Icon, title, subtitle, tone = 'primary', right
 
 // Bottom navigation of a step
 export const StepNav = ({ children }) => (
-  <div className="mt-5 flex items-center justify-between gap-3 border-t border-solid border-neutral-100 pt-4 dark:border-neutral-800">
+  <div className="mt-5 flex items-center justify-between gap-3 border-t border-solid border-neutral-100 pt-4 dark:border-neutral-700">
     {children}
   </div>
 );
 
 export const BackButton = ({ onClick, disabled }) => (
-  <button type="button" onClick={onClick} disabled={disabled} className="flex cursor-pointer items-center gap-1.5 rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700">
+  <button type="button" onClick={onClick} disabled={disabled} className="flex cursor-pointer items-center gap-1.5 rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600">
     <ChevronLeft aria-hidden="true" className="h-4 w-4" />
     Back
   </button>
@@ -78,7 +78,7 @@ export const NextButton = ({ onClick, disabled, loading, children = 'Next', show
 
 export const CancelConfirmModal = ({ onConfirm, onClose, loading }) => (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-    <div role="dialog" aria-modal="true" aria-labelledby="cancel-appointment-title" className="w-full max-w-sm rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+    <div role="dialog" aria-modal="true" aria-labelledby="cancel-appointment-title" className="w-full max-w-sm rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-red-500 text-white">
@@ -91,7 +91,7 @@ export const CancelConfirmModal = ({ onConfirm, onClose, loading }) => (
           onClick={onClose}
           disabled={loading}
           aria-label="Close"
-          className="grid h-8 w-8 cursor-pointer place-items-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600 disabled:opacity-50 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+          className="grid h-8 w-8 cursor-pointer place-items-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600 disabled:opacity-50 dark:hover:bg-neutral-600 dark:hover:text-neutral-200"
         >
           <X className="h-5 w-5" />
         </button>
@@ -104,7 +104,7 @@ export const CancelConfirmModal = ({ onConfirm, onClose, loading }) => (
           type="button"
           onClick={onClose}
           disabled={loading}
-          className="cursor-pointer rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+          className="cursor-pointer rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600"
         >
           Keep Appointment
         </button>

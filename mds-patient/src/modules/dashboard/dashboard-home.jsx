@@ -46,10 +46,10 @@ const STATUS_META = {
   Scheduled:          { label: 'Scheduled',           cls: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
   InProgress:         { label: 'In Progress',         cls: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300' },
   Rejected:           { label: 'Rejected',            cls: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' },
-  Completed:          { label: 'Completed',           cls: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300' },
+  Completed:          { label: 'Completed',           cls: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300' },
   CancelledByPatient: { label: 'Cancelled',           cls: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' },
   CancelledByMedical: { label: 'Cancelled',           cls: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' },
-  Expired:            { label: 'Expired',             cls: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300' },
+  Expired:            { label: 'Expired',             cls: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300' },
   // Medicine / Record
   Approved:           { label: 'Approved',            cls: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
   Revision:           { label: 'Revision',            cls: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300' },
@@ -59,11 +59,11 @@ const STATUS_META = {
   // Health chat
   Open:               { label: 'Pending',             cls: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' },
   Ongoing:            { label: 'Active',              cls: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
-  Closed:             { label: 'Closed',              cls: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300' },
+  Closed:             { label: 'Closed',              cls: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300' },
 };
 
 const StatusPill = ({ status }) => {
-  const meta = STATUS_META[status] ?? { label: status, cls: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300' };
+  const meta = STATUS_META[status] ?? { label: status, cls: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300' };
   return (
     <span className={`inline-flex shrink-0 items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${meta.cls}`}>
       {meta.label}
@@ -98,7 +98,7 @@ const fetchDashboardData = async () => {
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 // Shared card + heading styles, so every section looks the same
-const CARD = 'rounded-2xl bg-white dark:bg-neutral-900 border border-solid border-neutral-200 dark:border-neutral-700 overflow-hidden';
+const CARD = 'rounded-2xl bg-white dark:bg-neutral-800 border border-solid border-neutral-200 dark:border-neutral-700 overflow-hidden';
 const CARD_HEADER = 'flex items-center justify-between gap-3 px-4 py-3 border-0 border-b border-solid border-neutral-200 dark:border-neutral-700';
 const CARD_TITLE = 'm-0 text-base font-bold leading-tight text-neutral-800 dark:text-neutral-100';
 const HEADER_LINK = 'inline-flex shrink-0 min-h-[32px] items-center text-xs font-semibold text-primary-600 dark:text-primary-400 hover:text-primary-500 dark:hover:text-primary-300 transition-colors';
@@ -114,15 +114,15 @@ const CardTitle = ({ icon: Icon, tone, children }) => (
 );
 
 const SkeletonLine = ({ w = 'w-full', h = 'h-4' }) => (
-  <div className={`${w} ${h} rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse`} />
+  <div className={`${w} ${h} rounded bg-neutral-200 dark:bg-neutral-700 animate-pulse`} />
 );
 
 // Each summary card has its own colour (same solid style as the Record Update cards)
 const STAT_TONES = {
-  amber:  { card: 'border-amber-300 bg-amber-100 hover:border-amber-400 dark:border-amber-800 dark:bg-amber-950 dark:hover:border-amber-600', icon: 'bg-amber-500', label: 'text-amber-800 dark:text-amber-300' },
-  blue:   { card: 'border-blue-300 bg-blue-100 hover:border-blue-400 dark:border-blue-800 dark:bg-blue-950 dark:hover:border-blue-600', icon: 'bg-blue-600', label: 'text-blue-800 dark:text-blue-300' },
-  green:  { card: 'border-green-300 bg-green-100 hover:border-green-400 dark:border-green-800 dark:bg-green-950 dark:hover:border-green-600', icon: 'bg-green-600', label: 'text-green-800 dark:text-green-300' },
-  purple: { card: 'border-purple-300 bg-purple-100 hover:border-purple-400 dark:border-purple-800 dark:bg-purple-950 dark:hover:border-purple-600', icon: 'bg-purple-600', label: 'text-purple-800 dark:text-purple-300' },
+  amber:  { card: 'border-amber-300 bg-amber-100 hover:border-amber-400 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400', icon: 'bg-amber-500', label: 'text-amber-800 dark:text-amber-300' },
+  blue:   { card: 'border-blue-300 bg-blue-100 hover:border-blue-400 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400', icon: 'bg-blue-600', label: 'text-blue-800 dark:text-blue-300' },
+  green:  { card: 'border-green-300 bg-green-100 hover:border-green-400 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400', icon: 'bg-green-600', label: 'text-green-800 dark:text-green-300' },
+  purple: { card: 'border-purple-300 bg-purple-100 hover:border-purple-400 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400', icon: 'bg-purple-600', label: 'text-purple-800 dark:text-purple-300' },
 };
 
 const StatItem = ({ label, value, detail, attention, loading, to, onClick, tone = 'amber', icon: Icon }) => {
@@ -157,7 +157,7 @@ const RequestRow = ({ type, title, date, status, onView }) => (
     <button
       type="button"
       onClick={onView}
-      className="flex w-full min-h-[56px] items-center gap-3 px-4 py-2.5 text-left hover:bg-neutral-50 dark:hover:bg-neutral-800/60 active:bg-neutral-100 dark:active:bg-neutral-800 transition-colors"
+      className="flex w-full min-h-[56px] items-center gap-3 px-4 py-2.5 text-left hover:bg-neutral-50 dark:hover:bg-neutral-600/60 active:bg-neutral-100 dark:active:bg-neutral-800 transition-colors"
     >
       <span className={`flex-shrink-0 w-2 h-2 rounded-full ${TYPE_DOT[type] ?? 'bg-neutral-400'}`} />
       <span className="flex-1 min-w-0">
@@ -173,7 +173,7 @@ const RequestRow = ({ type, title, date, status, onView }) => (
 const AppointmentEntry = ({ appointment }) => {
   const dateRaw = appointment.scheduledDate || appointment.created_at;
   return (
-    <Link to="/appointments" className="flex items-center gap-3 px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 active:bg-neutral-100 dark:active:bg-neutral-800 transition-colors">
+    <Link to="/appointments" className="flex items-center gap-3 px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-600/60 active:bg-neutral-100 dark:active:bg-neutral-800 transition-colors">
       {/* date block */}
       <div className="flex-shrink-0 flex flex-col items-center justify-center w-12 h-12 rounded-lg bg-primary-500/15 border border-primary-500/30">
         <span className="text-lg font-bold text-primary-600 dark:text-primary-400 leading-none">{fmtDay(dateRaw)}</span>
@@ -228,7 +228,7 @@ function RequestDropdown({ options, value, countFor, onChange }) {
     if (!count) return null;
     return (
       <span className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold ${
-        active ? 'bg-primary-500 text-white' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400'
+        active ? 'bg-primary-500 text-white dark:text-neutral-900' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-700 dark:text-neutral-400'
       }`}>{count}</span>
     );
   };
@@ -241,7 +241,7 @@ function RequestDropdown({ options, value, countFor, onChange }) {
         aria-expanded={open}
         aria-label={`Request type: ${current.label}`}
         onClick={() => setOpen((v) => !v)}
-        className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-solid bg-white px-2.5 text-xs transition-colors dark:bg-neutral-900 ${
+        className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-solid bg-white px-2.5 text-xs transition-colors dark:bg-neutral-800 ${
           open ? 'border-primary-500 ring-2 ring-primary-500/20' : 'border-neutral-300 dark:border-neutral-600'
         }`}
       >
@@ -255,7 +255,7 @@ function RequestDropdown({ options, value, countFor, onChange }) {
         <ul
           role="listbox"
           aria-label="Request type"
-          className="absolute right-0 top-full z-30 m-0 mt-2 w-48 list-none space-y-0.5 rounded-xl border border-solid border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+          className="absolute right-0 top-full z-30 m-0 mt-2 w-48 list-none space-y-0.5 rounded-xl border border-solid border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-800"
         >
           {options.map(({ key, label }) => {
             const selected = key === value;
@@ -266,8 +266,8 @@ function RequestDropdown({ options, value, countFor, onChange }) {
                   onClick={() => { onChange(key); setOpen(false); }}
                   className={`flex min-h-[40px] w-full cursor-pointer items-center gap-2 rounded-lg border-0 px-3 text-left text-sm transition-colors ${
                     selected
-                      ? 'bg-neutral-100 font-semibold text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100'
-                      : 'bg-transparent text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
+                      ? 'bg-neutral-100 font-semibold text-neutral-800 dark:bg-neutral-700 dark:text-neutral-100'
+                      : 'bg-transparent text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-600'
                   }`}
                 >
                   {label}
@@ -464,7 +464,7 @@ const DashboardHome = ({ firstName }) => {
             <div
               role="tablist"
               aria-label="Request type"
-              className="hidden sm:flex gap-1 overflow-x-auto px-2 border-b border-neutral-200 dark:border-neutral-800 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="hidden sm:flex gap-1 overflow-x-auto px-2 border-b border-neutral-200 dark:border-neutral-700 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {REQUEST_TABS.map(tab => {
                 const count = tab.key === 'all'
@@ -488,8 +488,8 @@ const DashboardHome = ({ firstName }) => {
                     {!loading && count > 0 && (
                       <span className={`inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full text-[10px] font-bold px-1 ${
                         active
-                          ? 'bg-primary-500 text-white'
-                          : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400'
+                          ? 'bg-primary-500 text-white dark:text-neutral-900'
+                          : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400'
                       }`}>{count}</span>
                     )}
                     {active && <span className="absolute bottom-0 left-1 right-1 h-0.5 bg-primary-500 rounded-full" />}
@@ -502,7 +502,7 @@ const DashboardHome = ({ firstName }) => {
               <div className="space-y-4 px-4 py-4">
                 {[1, 2, 3].map(i => (
                   <div key={i} className="flex items-center gap-3">
-                    <div className="w-2 h-2 rounded-full bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
+                    <div className="w-2 h-2 rounded-full bg-neutral-200 dark:bg-neutral-700 animate-pulse" />
                     <div className="flex-1 space-y-1.5">
                       <SkeletonLine w="w-48" h="h-4" />
                       <SkeletonLine w="w-24" h="h-3" />
@@ -515,7 +515,7 @@ const DashboardHome = ({ firstName }) => {
                 {requestTab === 'all' ? 'No recent requests' : `No ${REQUEST_TABS.find(t => t.key === requestTab)?.label ?? requestTab}`}
               </p>
             ) : (
-              <ul className="m-0 p-0 list-none divide-y divide-neutral-100 dark:divide-neutral-800">
+              <ul className="m-0 p-0 list-none divide-y divide-neutral-100 dark:divide-neutral-700">
                 {filteredRequests.map(({ key, ...item }) => <RequestRow key={key} {...item} />)}
               </ul>
             )}
@@ -535,7 +535,7 @@ const DashboardHome = ({ firstName }) => {
             </div>
             {loading ? (
               <div className="flex items-center gap-3 px-4 py-3">
-                <div className="w-12 h-12 rounded-lg bg-neutral-200 dark:bg-neutral-800 animate-pulse flex-shrink-0" />
+                <div className="w-12 h-12 rounded-lg bg-neutral-200 dark:bg-neutral-700 animate-pulse flex-shrink-0" />
                 <div className="flex-1 space-y-2">
                   <SkeletonLine w="w-40" h="h-4" />
                   <SkeletonLine w="w-24" h="h-3" />

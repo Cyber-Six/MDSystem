@@ -872,7 +872,7 @@ const RecordUpdateForm = ({
         </p>
         {cancellationError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">We could not confirm the cancellation. Check the request status and try again.</p>}
         <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={closeCancellation} disabled={isCancellingRevision} className="rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100">
+          <button type="button" onClick={closeCancellation} disabled={isCancellingRevision} className="rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-800 dark:bg-neutral-700 dark:text-neutral-100">
             Keep request
           </button>
           <button type="button" onClick={handleCancelRevision} disabled={isCancellingRevision} aria-busy={isCancellingRevision} className="rounded-full bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60">
@@ -1001,10 +1001,10 @@ const RecordUpdateForm = ({
             </div>
           )}
           {/* Header: sticks under the top bar; the page-coloured backing hides content scrolling behind its corners */}
-          <div className="sticky top-0 z-30 -mt-6 bg-stone-100 pb-3 pt-4 dark:bg-neutral-800 sm:pb-4">
+          <div className="sticky top-0 z-30 -mt-6 bg-stone-100 pb-3 pt-4 dark:bg-neutral-900 sm:pb-4">
             <div className="record-form-header rounded-2xl">
               <div className="flex items-center gap-3 px-4 py-3 sm:px-5">
-                <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl shadow-sm md:bg-white md:dark:bg-white ${effectiveRecordType === 'medical' ? 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400 md:dark:text-blue-600' : effectiveRecordType === 'dental' ? 'bg-green-50 text-green-600 dark:bg-green-500/15 dark:text-green-400 md:dark:text-green-600' : 'bg-purple-50 text-purple-600 dark:bg-purple-500/15 dark:text-purple-400 md:dark:text-purple-600'}`}>
+                <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl shadow-sm md:bg-white md:dark:bg-neutral-700 ${effectiveRecordType === 'medical' ? 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400' : effectiveRecordType === 'dental' ? 'bg-green-50 text-green-600 dark:bg-green-500/15 dark:text-green-400' : 'bg-purple-50 text-purple-600 dark:bg-purple-500/15 dark:text-purple-400'}`}>
                   {effectiveRecordType === 'medical' ? <HeartPulse className="h-5 w-5" /> : effectiveRecordType === 'dental' ? <ToothIcon className="h-5 w-5" /> : <Layers className="h-5 w-5" />}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -1019,7 +1019,7 @@ const RecordUpdateForm = ({
                   <button
                     type="button"
                     onClick={handleChangeType}
-                    className="shrink-0 cursor-pointer rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 md:bg-white/80 md:text-neutral-800 md:hover:bg-white md:dark:bg-white/80 md:dark:text-neutral-800 md:dark:hover:bg-white"
+                    className="shrink-0 cursor-pointer rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 dark:bg-neutral-700 dark:text-neutral-100 dark:hover:bg-neutral-600 md:bg-white/80 md:text-neutral-800 md:hover:bg-white md:dark:bg-neutral-700 md:dark:text-neutral-100 md:dark:hover:bg-neutral-600"
                   >
                     Cancel
                   </button>
@@ -1058,15 +1058,15 @@ const RecordUpdateForm = ({
           </div>
 
           {/* Navigation Buttons */}
-          <div className="record-form-footer sticky bottom-0 z-10 -mb-6 bg-stone-100 pt-3 dark:bg-neutral-800">
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-solid border-neutral-200 bg-white px-3 py-2.5 shadow-sm dark:border-neutral-700 dark:bg-neutral-900 sm:px-4">
+          <div className="record-form-footer sticky bottom-0 z-10 -mb-6 bg-stone-100 pt-3 dark:bg-neutral-900">
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-solid border-neutral-200 bg-white px-3 py-2.5 shadow-sm dark:border-neutral-700 dark:bg-neutral-800 sm:px-4">
               <button
                 onClick={backButtonState.action === 'cancel-to-choice' ? handleCancelToChoice : handleBack}
                 disabled={backButtonState.disabled}
                 className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition-colors ${
                   backButtonState.disabled
-                    ? 'cursor-not-allowed bg-neutral-100 text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500'
-                    : 'cursor-pointer bg-neutral-100 text-secondary-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700'
+                    ? 'cursor-not-allowed bg-neutral-100 text-neutral-400 dark:bg-neutral-700 dark:text-neutral-500'
+                    : 'cursor-pointer bg-neutral-100 text-secondary-700 hover:bg-neutral-200 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600'
                 }`}
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -432,7 +432,7 @@ const PatientAppointment = () => {
           <button
             onClick={() => setSocketToast(null)}
             type="button"
-            className="-mr-2 -mt-2 grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 dark:text-neutral-300 dark:hover:bg-neutral-700"
+            className="-mr-2 -mt-2 grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 dark:text-neutral-300 dark:hover:bg-neutral-600"
             aria-label="Dismiss appointment notification"
           >
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -443,28 +443,27 @@ const PatientAppointment = () => {
       )}
 
       {/* Header Banner (same style as Record Update) */}
-      <header className="relative overflow-hidden rounded-2xl bg-primary-500 px-5 py-5 sm:px-7 sm:py-6">
-        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
-        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
+      <header className="relative overflow-hidden rounded-2xl bg-primary-500 dark:bg-neutral-800 dark:ring-1 dark:ring-inset dark:ring-neutral-600 px-5 py-5 sm:px-7 sm:py-6">
+        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25 dark:bg-white/5" />
+        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20 dark:bg-white/5" />
         <div className="relative flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 dark:bg-primary-500/15 dark:text-primary-400 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
               <Sparkles aria-hidden="true" className="h-3 w-3" />
               Book a clinic visit
             </p>
             <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Appointments</h1>
-            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Schedule and manage your medical and dental appointments</p>
+            <p className="m-0 mt-1 text-sm text-white/90 dark:text-neutral-300">Schedule and manage your medical and dental appointments</p>
           </div>
           <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
-            <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><Stethoscope className="h-6 w-6" /></span>
-            <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-primary-600 shadow-md"><CalendarDays className="h-8 w-8" /></span>
-            <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white text-green-500 shadow-md"><Clock className="h-6 w-6" /></span>
+            <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-blue-500 shadow-md dark:text-blue-400"><Stethoscope className="h-6 w-6" /></span>
+            <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-primary-600 shadow-md dark:text-primary-400"><CalendarDays className="h-8 w-8" /></span>
+            <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-green-500 shadow-md dark:text-green-400"><Clock className="h-6 w-6" /></span>
           </div>
         </div>
       </header>
 
       <InfoCard />
-      <AppointmentHistory />
 
       {/* Messages */}
       {error && (
@@ -487,7 +486,7 @@ const PatientAppointment = () => {
         <ActiveAppointmentCard appointment={currentAppointment} onCancel={handleCancel} cancelling={cancelling} />
       ) : rejectionRecord && !startBooking ? (
         /* ── Rejection/Expiration Notice Only ────────────────────────────────── */
-        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
           <div className="mb-4 flex items-start gap-3">
             <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-red-500 text-white">
               {rejectionRecord.status === STATUS.EXPIRED ? <TimerOff className="h-5 w-5" /> : <CircleX className="h-5 w-5" />}
@@ -511,7 +510,7 @@ const PatientAppointment = () => {
             </div>
           )}
 
-          <div className="flex flex-col gap-3 border-t border-solid border-neutral-100 pt-4 dark:border-neutral-800 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 border-t border-solid border-neutral-100 pt-4 dark:border-neutral-700 sm:flex-row sm:items-center sm:justify-between">
             <p className="m-0 text-sm text-neutral-500 dark:text-neutral-400">
               You may submit a new appointment request below.
             </p>
@@ -583,6 +582,7 @@ const PatientAppointment = () => {
         </>
       )}
 
+      <AppointmentHistory />
     </div>
   );
 };

@@ -19,7 +19,7 @@ const SchedulerPicker = ({ schedulers, onSelect, page = 0, totalPages = null, ha
     <StepTitle icon={CalendarDays} title="Select Appointment Type" subtitle="Choose the service and campus you want to visit" />
     {schedulers.length === 0 ? (
       <div className="py-8 text-center">
-        <span aria-hidden="true" className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-neutral-100 text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500">
+        <span aria-hidden="true" className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-neutral-100 text-neutral-400 dark:bg-neutral-700 dark:text-neutral-500">
           <CalendarDays className="h-7 w-7" />
         </span>
         <p className="m-0 text-sm text-neutral-500 dark:text-neutral-400">No appointment schedulers are currently available.</p>

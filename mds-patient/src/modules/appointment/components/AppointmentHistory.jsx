@@ -43,7 +43,7 @@ function HistoryList() {
                 {[row.scheduledDate, row.session, row.location === 'QuezonCity' ? 'Quezon City' : row.location].filter(Boolean).join(' / ')}
               </div>
             </div>
-            <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs dark:bg-neutral-800">{labels[row.status] || row.status}</span>
+            <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs dark:bg-neutral-700">{labels[row.status] || row.status}</span>
           </li>
         ))}
       </ul>
@@ -61,7 +61,7 @@ export default function AppointmentHistory() {
   const [open, setOpen] = useState(false);
   return (
     <details onToggle={event => setOpen(event.currentTarget.open)}
-      className="rounded-2xl border border-solid border-neutral-200 bg-white px-4 text-sm text-neutral-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100">
+      className="rounded-2xl border border-solid border-neutral-200 bg-white px-4 text-sm text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100">
       <summary className="cursor-pointer py-3 font-semibold">Appointment history</summary>
       {open && <HistoryList />}
     </details>

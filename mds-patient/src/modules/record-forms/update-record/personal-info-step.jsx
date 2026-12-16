@@ -75,7 +75,7 @@ const PersonalInfoStep = ({ formData, onChange }) => {
         <StepSectionHeader icon={<PhoneCall />} title="Emergency Contact" tone="red" />
 
         {/* Primary Emergency Contact */}
-        <div className="mb-3 rounded-xl bg-neutral-100/60 p-3 dark:bg-neutral-800/60 sm:p-4">
+        <div className="mb-3 rounded-xl bg-neutral-100/60 p-3 dark:bg-neutral-700/60 sm:p-4">
           <h5 className="m-0 mb-2 text-sm font-bold text-neutral-800 dark:text-neutral-100">Primary Emergency Contact</h5>
           <div className="grid grid-cols-1 gap-x-3 md:grid-cols-3">
             <Input
@@ -114,7 +114,7 @@ const PersonalInfoStep = ({ formData, onChange }) => {
         </div>
 
         {/* Secondary Emergency Contact */}
-        <div className="rounded-xl bg-neutral-100/60 p-3 dark:bg-neutral-800/60 sm:p-4">
+        <div className="rounded-xl bg-neutral-100/60 p-3 dark:bg-neutral-700/60 sm:p-4">
           <h5 className="m-0 mb-2 text-sm font-bold text-neutral-800 dark:text-neutral-100">Secondary Emergency Contact</h5>
           <div className="grid grid-cols-1 gap-x-3 md:grid-cols-3">
             <Input

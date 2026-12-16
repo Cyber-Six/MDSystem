@@ -76,21 +76,21 @@ const NotFound = () => {
           <div className="absolute inset-2 rounded-full bg-primary-100/60 dark:bg-primary-900/20 animate-pulse" />
           {/* Icon container */}
           <div
-            className="relative flex items-center justify-center w-32 h-32 rounded-full bg-gradient-to-br from-primary-50 to-primary-100 dark:from-secondary-800 dark:to-secondary-700 border-2 border-primary-400/60 dark:border-primary-500/40 shadow-lg"
+            className="relative flex items-center justify-center w-32 h-32 rounded-full bg-gradient-to-br from-primary-50 to-primary-100 dark:from-neutral-800 dark:to-neutral-700 border-2 border-primary-400/60 dark:border-primary-500/40 shadow-lg"
             style={{ animation: 'notfound-sway 3s ease-in-out infinite' }}
           >
             {/* Medical cross badge */}
             <div className="absolute -top-1 -right-1 w-7 h-7 rounded-full bg-primary-500 dark:bg-primary-400 flex items-center justify-center shadow">
-              <span className="text-white dark:text-secondary-900 text-sm font-extrabold leading-none">+</span>
+              <span className="text-white dark:text-neutral-900 text-sm font-extrabold leading-none">+</span>
             </div>
-            <Stethoscope className="w-14 h-14 text-secondary-700 dark:text-secondary-200" strokeWidth={1.5} />
+            <Stethoscope className="w-14 h-14 text-secondary-700 dark:text-neutral-200" strokeWidth={1.5} />
           </div>
         </div>
 
         {/* 404 with heartbeat line decoration */}
         <div className="relative inline-block mb-1">
           <h1
-            className="text-8xl font-black text-secondary-800 dark:text-secondary-100 tracking-tighter"
+            className="text-8xl font-black text-secondary-800 dark:text-neutral-100 tracking-tighter"
             style={{ animation: 'notfound-float 4s ease-in-out infinite' }}
           >
             404
@@ -112,19 +112,19 @@ const NotFound = () => {
           </svg>
         </div>
 
-        <h2 className="text-xl font-semibold text-secondary-700 dark:text-secondary-200 mb-2 mt-1">
+        <h2 className="text-xl font-semibold text-secondary-700 dark:text-neutral-200 mb-2 mt-1">
           Page Not Found
         </h2>
 
-        <p className="text-secondary-500 dark:text-secondary-400 mb-3 text-sm leading-relaxed">
+        <p className="text-secondary-500 dark:text-neutral-400 mb-3 text-sm leading-relaxed">
           The page you're looking for doesn't exist or has been moved.
         </p>
 
         {/* Show attempted path */}
         {displayPath && displayPath !== '/' && (
-          <div className="inline-flex items-center gap-1.5 bg-secondary-100 dark:bg-secondary-800 rounded-lg px-3 py-1.5 mb-5">
+          <div className="inline-flex items-center gap-1.5 bg-secondary-100 dark:bg-neutral-800 rounded-lg px-3 py-1.5 mb-5">
             <FileX2 className="w-3.5 h-3.5 text-secondary-400 flex-shrink-0" />
-            <code className="text-xs text-secondary-500 dark:text-secondary-400 break-all">
+            <code className="text-xs text-secondary-500 dark:text-neutral-400 break-all">
               {displayPath}
             </code>
           </div>
@@ -140,7 +140,7 @@ const NotFound = () => {
               {countdown}
             </span>
           </div>
-          <span className="text-sm text-secondary-500 dark:text-secondary-400">
+          <span className="text-sm text-secondary-500 dark:text-neutral-400">
             Redirecting to dashboard...
           </span>
         </div>
@@ -149,7 +149,7 @@ const NotFound = () => {
         <div className="flex items-center justify-center gap-3">
           <button
             onClick={() => navigate(-1)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-secondary-700 dark:text-secondary-200 bg-secondary-100 dark:bg-secondary-800 hover:bg-secondary-200 dark:hover:bg-secondary-700 rounded-lg transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-secondary-700 dark:text-neutral-200 bg-secondary-100 dark:bg-neutral-800 hover:bg-secondary-200 dark:hover:bg-neutral-700 rounded-lg transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             Go Back

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 
 const getScrollProgress = (element) => {
   const maxScroll = element.scrollHeight - element.clientHeight;
@@ -21,6 +22,7 @@ const ProgressStepper = ({
   trackScroll = true,
   hideVisual = false,
   compact = false,
+  numbered = false,
 }) => {
   const [scrollProgress, setScrollProgress] = useState(0);
   const stepperRef = useRef(null);
@@ -77,6 +79,12 @@ const ProgressStepper = ({
         aria-valuenow={Math.min(steps.length, overallProgress)}
         aria-valuetext={`Step ${safeCurrentStep + 1} of ${steps.length}`}
       />
+      {numbered && (
+        <div className="initial-record-summary" aria-hidden="true">
+          <strong>{steps[safeCurrentStep]}</strong>
+          <span>Step {safeCurrentStep + 1} of {steps.length}</span>
+        </div>
+      )}
       <ol aria-label="Record steps" className="flex gap-1.5 sm:gap-2">
         {steps.map((step, index) => {
           const segmentProgress = index < safeCurrentStep
@@ -87,6 +95,11 @@ const ProgressStepper = ({
 
           return (
             <li key={step} aria-current={index === safeCurrentStep ? 'step' : undefined} className="min-w-0 flex-1">
+              {numbered && (
+                <span className="initial-record-number" aria-hidden="true">
+                  {index < safeCurrentStep ? <Check size={16} strokeWidth={2.5} /> : index + 1}
+                </span>
+              )}
               <span className="record-progress-track">
                 <span
                   className="record-progress-fill"
@@ -96,7 +109,7 @@ const ProgressStepper = ({
               <span className="record-progress-label mt-2 hidden text-xs leading-snug sm:block">
                 {step}
               </span>
-              <span className="sr-only sm:hidden">{step}</span>
+              <span className={numbered ? 'sr-only lg:hidden' : 'sr-only sm:hidden'}>{step}</span>
             </li>
           );
         })}

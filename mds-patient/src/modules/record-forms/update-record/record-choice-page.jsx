@@ -10,7 +10,7 @@ const tones = {
   amber: { box: 'border-amber-300 bg-amber-50 dark:border-amber-700/60 dark:bg-amber-950/40', chip: 'bg-amber-500 text-white' },
   green: { box: 'border-green-300 bg-green-50 dark:border-green-700/60 dark:bg-green-950/40', chip: 'bg-green-500 text-white' },
   red: { box: 'border-red-300 bg-red-50 dark:border-red-700/60 dark:bg-red-950/40', chip: 'bg-red-500 text-white' },
-  neutral: { box: 'border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900', chip: 'bg-neutral-400 text-white' },
+  neutral: { box: 'border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800', chip: 'bg-neutral-400 text-white' },
 };
 
 const statusDetails = {
@@ -34,11 +34,11 @@ const choices = [
     description: 'Your medical history and health information',
     bestFor: 'Medical appointments and check-ups (OJT, sports events, outside activities)',
     Icon: HeartPulse,
-    card: 'border-blue-300 bg-blue-100 hover:border-blue-500 focus-visible:ring-blue-500 dark:border-blue-700 dark:bg-blue-950 dark:hover:border-blue-400',
+    card: 'border-blue-300 bg-blue-100 hover:border-blue-500 focus-visible:ring-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400',
     iconBox: 'bg-blue-600',
-    note: 'bg-blue-50 dark:bg-blue-900/60',
-    blob: 'bg-blue-200 dark:bg-blue-900',
-    cta: 'bg-blue-600',
+    note: 'bg-blue-50 dark:bg-neutral-700/60',
+    blob: 'bg-blue-200 dark:bg-neutral-700',
+    cta: 'bg-blue-600 dark:bg-primary-500 dark:text-neutral-900',
   },
   {
     id: 'dental',
@@ -46,11 +46,11 @@ const choices = [
     description: 'Your dental history and teeth records',
     bestFor: 'Dental appointments and routine dental check-ups',
     Icon: ToothIcon,
-    card: 'border-green-300 bg-green-100 hover:border-green-500 focus-visible:ring-green-500 dark:border-green-700 dark:bg-green-950 dark:hover:border-green-400',
+    card: 'border-green-300 bg-green-100 hover:border-green-500 focus-visible:ring-green-500 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400',
     iconBox: 'bg-green-600',
-    note: 'bg-green-50 dark:bg-green-900/60',
-    blob: 'bg-green-200 dark:bg-green-900',
-    cta: 'bg-green-700',
+    note: 'bg-green-50 dark:bg-neutral-700/60',
+    blob: 'bg-green-200 dark:bg-neutral-700',
+    cta: 'bg-green-700 dark:bg-primary-500 dark:text-neutral-900',
   },
   {
     id: 'both',
@@ -59,11 +59,11 @@ const choices = [
     bestFor: 'Every semestral enrollment and student ID validation',
     tag: 'Each semester',
     Icon: Layers,
-    card: 'border-purple-300 bg-purple-100 hover:border-purple-500 focus-visible:ring-purple-500 dark:border-purple-700 dark:bg-purple-950 dark:hover:border-purple-400',
+    card: 'border-purple-300 bg-purple-100 hover:border-purple-500 focus-visible:ring-purple-500 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400',
     iconBox: 'bg-purple-600',
-    note: 'bg-purple-50 dark:bg-purple-900/60',
-    blob: 'bg-purple-200 dark:bg-purple-900',
-    cta: 'bg-purple-600',
+    note: 'bg-purple-50 dark:bg-neutral-700/60',
+    blob: 'bg-purple-200 dark:bg-neutral-700',
+    cta: 'bg-purple-600 dark:bg-primary-500 dark:text-neutral-900',
   },
 ];
 
@@ -115,23 +115,23 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Hero */}
-      <header className="relative overflow-hidden rounded-2xl bg-primary-500 px-5 py-5 sm:px-7 sm:py-6">
-        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
-        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
+      <header className="relative overflow-hidden rounded-2xl bg-primary-500 dark:bg-neutral-800 dark:ring-1 dark:ring-inset dark:ring-neutral-600 px-5 py-5 sm:px-7 sm:py-6">
+        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25 dark:bg-white/5" />
+        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20 dark:bg-white/5" />
         <div className="relative flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 dark:bg-primary-500/15 dark:text-primary-400 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
               <Sparkles aria-hidden="true" className="h-3 w-3" />
               Keep your records fresh
             </p>
             <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Choose what to update</h1>
-            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Pick the record you want to update. Staff review every update before it&apos;s saved.</p>
+            <p className="m-0 mt-1 text-sm text-white/90 dark:text-neutral-300">Pick the record you want to update. Staff review every update before it&apos;s saved.</p>
           </div>
           {/* Decoration */}
           <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
-            <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><HeartPulse className="h-6 w-6" /></span>
-            <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-primary-600 shadow-md"><ClipboardPlus className="h-8 w-8" /></span>
-            <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white text-green-500 shadow-md"><ToothIcon className="h-6 w-6" /></span>
+            <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-blue-500 shadow-md dark:text-blue-400"><HeartPulse className="h-6 w-6" /></span>
+            <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-primary-600 shadow-md dark:text-primary-400"><ClipboardPlus className="h-8 w-8" /></span>
+            <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-green-500 shadow-md dark:text-green-400"><ToothIcon className="h-6 w-6" /></span>
           </div>
         </div>
       </header>
@@ -197,7 +197,7 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
                     : <span className={`grid h-8 w-8 place-items-center rounded-full text-white ${choice.cta}`}><ArrowRight aria-hidden="true" className="h-4 w-4" /></span>}
                 </span>
               </div>
-              <p className={`relative m-0 mt-3 hidden rounded-xl px-3 py-2 text-xs text-neutral-700 dark:text-neutral-200 lg:block ${reason ? 'bg-neutral-100 dark:bg-neutral-800' : choice.note}`}>
+              <p className={`relative m-0 mt-3 hidden rounded-xl px-3 py-2 text-xs text-neutral-700 dark:text-neutral-200 lg:block ${reason ? 'bg-neutral-100 dark:bg-neutral-700' : choice.note}`}>
                 <span className="font-bold text-neutral-900 dark:text-white">Best for:</span> {choice.bestFor}
               </p>
               <div className="relative mt-auto hidden pt-3 lg:block">

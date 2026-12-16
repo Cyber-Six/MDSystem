@@ -5,7 +5,7 @@ import { SESSION } from '../patient-appointment-service';
 
 const Row = ({ icon: Icon, label, children }) => (
   <div className="flex items-center gap-3 py-2.5">
-    <span aria-hidden="true" className="hidden h-8 w-8 shrink-0 place-items-center rounded-lg bg-white text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400 sm:grid">
+    <span aria-hidden="true" className="hidden h-8 w-8 shrink-0 place-items-center rounded-lg bg-white text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400 sm:grid">
       <Icon className="h-4 w-4" />
     </span>
     <span className="w-20 shrink-0 text-xs text-neutral-500 dark:text-neutral-400 sm:w-28 sm:text-sm">{label}</span>
@@ -34,7 +34,7 @@ const ActiveAppointmentCard = ({ appointment, onCancel, cancelling }) => {
         right={<span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${statusColor(status)}`}>{status}</span>}
       />
 
-      <div className="divide-y divide-solid divide-neutral-200 rounded-xl bg-neutral-100/70 px-3 dark:divide-neutral-700 dark:bg-neutral-800/60 sm:px-4">
+      <div className="divide-y divide-solid divide-neutral-200 rounded-xl bg-neutral-100/70 px-3 dark:divide-neutral-700 dark:bg-neutral-700/60 sm:px-4">
         {schedulerLabel && <Row icon={Stethoscope} label="Appointment">{schedulerLabel}</Row>}
         {session && (
           <Row icon={Clock} label="Session">
@@ -75,7 +75,7 @@ const ActiveAppointmentCard = ({ appointment, onCancel, cancelling }) => {
         </p>
       </div>
 
-      <div className="mt-4 flex justify-end border-t border-solid border-neutral-100 pt-4 dark:border-neutral-800">
+      <div className="mt-4 flex justify-end border-t border-solid border-neutral-100 pt-4 dark:border-neutral-700">
         <button
           type="button"
           onClick={() => setShowModal(true)}

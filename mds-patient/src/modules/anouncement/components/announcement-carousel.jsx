@@ -70,7 +70,7 @@ const AnnouncementCarousel = () => {
 
   if (isLoading) {
     return (
-      <div className="h-80 w-full animate-pulse rounded-2xl bg-neutral-200 dark:bg-neutral-800 sm:h-96" />
+      <div className="h-80 w-full animate-pulse rounded-2xl bg-neutral-200 dark:bg-neutral-700 sm:h-96" />
     );
   }
 
@@ -96,7 +96,7 @@ const AnnouncementCarousel = () => {
   return (
     <>
       <div
-        className="group w-full cursor-pointer select-none overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900"
+        className="group w-full cursor-pointer select-none overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800"
         onClick={() => setSelectedAnnouncement(currentAnnouncement)}
         role="button"
         tabIndex={0}
@@ -111,13 +111,13 @@ const AnnouncementCarousel = () => {
             </span>
             <h2 className="m-0 text-base font-bold leading-tight text-neutral-800 dark:text-neutral-100">Announcements</h2>
           </div>
-          <span className="shrink-0 rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+          <span className="shrink-0 rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-semibold text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300">
             {formattedDate}
           </span>
         </div>
 
         {/* Image — shown whole, so posters are never cropped */}
-        <div className="relative h-52 bg-neutral-100 dark:bg-neutral-800 sm:h-64 lg:h-72">
+        <div className="relative h-52 bg-neutral-100 dark:bg-neutral-700 sm:h-64 lg:h-72">
           <div className={`absolute inset-0 ${fade}`}>
             {announcements.map((announcement, index) => announcement.pubmat && (
               <AuthenticatedAnnouncementImage

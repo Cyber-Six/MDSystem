@@ -64,7 +64,7 @@ const Layout = ({ children, isInactive = false, allowInactiveRecordUpdate = true
 
   // h-dvh follows the visible height on phones; only <main> scrolls
   return (
-    <div ref={shellRef} data-app-shell="" data-resizing={isResizing ? '' : undefined} className="relative flex overflow-hidden bg-stone-100 dark:bg-neutral-800">
+    <div ref={shellRef} data-app-shell="" data-resizing={isResizing ? '' : undefined} className="relative flex overflow-hidden bg-stone-100 dark:bg-neutral-900">
       {/* Sidebar */}
       <Sidebar
         isOpen={sidebarOpen}

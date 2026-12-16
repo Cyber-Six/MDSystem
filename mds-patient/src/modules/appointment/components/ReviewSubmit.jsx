@@ -5,7 +5,7 @@ import { SESSION } from '../patient-appointment-service';
 
 const SummaryRow = ({ icon: Icon, label, value }) => (
   <div className="flex items-center gap-3 py-2.5">
-    <span aria-hidden="true" className="hidden h-8 w-8 shrink-0 place-items-center rounded-lg bg-white text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400 sm:grid">
+    <span aria-hidden="true" className="hidden h-8 w-8 shrink-0 place-items-center rounded-lg bg-white text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400 sm:grid">
       <Icon className="h-4 w-4" />
     </span>
     <span className="w-24 shrink-0 text-xs text-neutral-500 dark:text-neutral-400 sm:w-32 sm:text-sm">{label}</span>
@@ -20,7 +20,7 @@ const ReviewSubmit = ({ scheduler, selectedDate, selectedSession, requirements, 
     <section className={STEP_CARD}>
       <StepTitle icon={ClipboardCheck} title="Review & Submit" subtitle={scheduler?.purposeRequired ? "Check your details, then tell us why you are visiting." : "Check your appointment details."} tone="green" />
 
-      <div className="divide-y divide-solid divide-neutral-200 rounded-xl bg-neutral-100/70 px-3 dark:divide-neutral-700 dark:bg-neutral-800/60 sm:px-4">
+      <div className="divide-y divide-solid divide-neutral-200 rounded-xl bg-neutral-100/70 px-3 dark:divide-neutral-700 dark:bg-neutral-700/60 sm:px-4">
         <SummaryRow icon={Stethoscope} label="Appointment Type" value={scheduler?.label} />
         <SummaryRow icon={MapPin} label="Location" value={scheduler?.location} />
         <SummaryRow icon={CalendarDays} label="Date" value={selectedDate} />

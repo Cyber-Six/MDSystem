@@ -1,6 +1,7 @@
 @import "../../../packages/core/src/web/touch-form-controls.css";
 @import "../../../packages/core/src/web/verification-code-input.css";
 @import '../modules/record-forms/record-form.css';
+@import '../modules/record-forms/initial-record/initial-record.css';
 /* Tailwind CSS Directives */
 @tailwind base;
 @tailwind components;
@@ -173,6 +174,32 @@
   --transition-base: 300ms ease-in-out;
   --transition-slow: 500ms ease-in-out;
 }
+
+/* Match the staff portal's page, raised surface, and control colors.
+   Keep the raw gray ramp stable for utilities and status colors. */
+html.dark {
+  color-scheme: dark;
+  --color-bg-primary: var(--color-gray-800);
+  --color-bg-secondary: var(--color-gray-900);
+  --color-bg-tertiary: var(--color-gray-700);
+  --color-text-primary: #fdfcfa;
+  --color-text-secondary: var(--color-gray-300);
+  --color-text-tertiary: var(--color-gray-400);
+  --color-text-light: var(--color-gray-500);
+  --color-text-inverse: var(--color-gray-900);
+  --color-border-light: var(--color-gray-700);
+  --color-border-medium: var(--color-gray-600);
+  --color-border-dark: var(--color-gray-500);
+}
+
+html.dark select :is(option, optgroup) {
+  background-color: var(--color-bg-primary);
+  color: var(--color-text-primary);
+}
+html.dark select option:disabled { color: var(--color-text-tertiary); }
+html.dark ::-webkit-scrollbar-track { background: var(--color-bg-primary); }
+html.dark ::-webkit-scrollbar-thumb { background: var(--color-border-medium); }
+html.dark ::-webkit-scrollbar-thumb:hover { background: var(--color-border-dark); }
 
 /* ================================
    @layer base — Element defaults

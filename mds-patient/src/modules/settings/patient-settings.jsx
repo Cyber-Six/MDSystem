@@ -11,7 +11,7 @@ import { Bell, BellRing, Check, LayoutGrid, Mail, Monitor, Moon, Palette, Rotate
  */
 const DiscardDialog = ({ onDiscard, onApply, onCancel }) => (
   <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
       <div className="mb-5 flex items-start gap-3">
         <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500 text-white">
           <TriangleAlert className="h-5 w-5" />
@@ -27,14 +27,14 @@ const DiscardDialog = ({ onDiscard, onApply, onCancel }) => (
         <button
           type="button"
           onClick={onCancel}
-          className="cursor-pointer rounded-full border-0 bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+          className="cursor-pointer rounded-full border-0 bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600"
         >
           Stay
         </button>
         <button
           type="button"
           onClick={onDiscard}
-          className="cursor-pointer rounded-full border border-solid border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 dark:border-red-800/60 dark:bg-neutral-900 dark:text-red-400 dark:hover:bg-red-950/40"
+          className="cursor-pointer rounded-full border border-solid border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 dark:border-red-800/60 dark:bg-neutral-800 dark:text-red-400 dark:hover:bg-red-950/40"
         >
           Discard
         </button>
@@ -92,7 +92,7 @@ const ChannelCheck = ({ checked, onChange, label }) => (
  * Card that groups related settings (same structure as the staff Settings page).
  */
 const Group = ({ icon: Icon, tone, title, description, children, flush = false }) => (
-  <section className="overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+  <section className="overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
     <div className="flex items-center gap-3 border-0 border-b border-solid border-neutral-200 px-4 py-3.5 dark:border-neutral-700 sm:px-5">
       <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white shadow-sm ${tone}`}>
         <Icon className="h-[18px] w-[18px]" />
@@ -102,7 +102,7 @@ const Group = ({ icon: Icon, tone, title, description, children, flush = false }
         {description && <p className="m-0 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">{description}</p>}
       </div>
     </div>
-    <div className={flush ? '' : 'divide-y divide-neutral-100 px-4 dark:divide-neutral-800 sm:px-5'}>
+    <div className={flush ? '' : 'divide-y divide-neutral-100 px-4 dark:divide-neutral-700 sm:px-5'}>
       {children}
     </div>
   </section>
@@ -139,7 +139,7 @@ const SETTINGS_TABS = [
   { id: 'appearance', label: 'Appearance', description: 'Theme and font size.', Icon: Palette },
 ];
 
-const SEGMENT_TRACK = 'grid w-full grid-cols-3 gap-1 rounded-full bg-neutral-100 p-1 dark:bg-neutral-800 sm:inline-grid sm:w-auto';
+const SEGMENT_TRACK = 'grid w-full grid-cols-3 gap-1 rounded-full bg-neutral-100 p-1 dark:bg-neutral-700 sm:inline-grid sm:w-auto';
 const segmentButton = (active) => `flex cursor-pointer items-center justify-center gap-1.5 rounded-full border-0 px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 ${
   active
     ? 'bg-primary-500 text-neutral-800 shadow-sm'
@@ -438,7 +438,7 @@ const PatientSettings = () => {
 
       <Group icon={LayoutGrid} tone="bg-green-600" title="Per module" description="Fine-tune channels for each module." flush>
         <table className="w-full border-collapse text-xs">
-          <thead className="bg-neutral-100/70 dark:bg-neutral-800/60">
+          <thead className="bg-neutral-100/70 dark:bg-neutral-700/60">
             <tr>
               <th scope="col" className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400 sm:px-5">Module</th>
               <th scope="col" className="w-14 px-1 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400 sm:w-20">Web</th>
@@ -449,9 +449,9 @@ const PatientSettings = () => {
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+          <tbody className="divide-y divide-neutral-100 dark:divide-neutral-700">
             {Object.entries(CHANNEL_MODULE_LABELS).map(([key, label]) => (
-              <tr key={key} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
+              <tr key={key} className="hover:bg-neutral-50 dark:hover:bg-neutral-700/40">
                 <th scope="row" className="px-4 py-1.5 text-left text-sm font-medium text-neutral-800 dark:text-neutral-100 sm:px-5">{label}</th>
                 {[
                   ['web', true],
@@ -554,23 +554,23 @@ const PatientSettings = () => {
   return (
     <div className={`space-y-4 transition-all duration-200 sm:space-y-5 ${hasChanges ? 'pb-28 sm:pb-24' : 'pb-4'}`}>
       {/* Header Banner (same style as the other pages) */}
-      <header className="relative overflow-hidden rounded-2xl bg-primary-500 px-5 py-5 sm:px-7 sm:py-6">
-        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
-        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
+      <header className="relative overflow-hidden rounded-2xl bg-primary-500 dark:bg-neutral-800 dark:ring-1 dark:ring-inset dark:ring-neutral-600 px-5 py-5 sm:px-7 sm:py-6">
+        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25 dark:bg-white/5" />
+        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20 dark:bg-white/5" />
         <div className="relative flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 dark:bg-primary-500/15 dark:text-primary-400 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
               <SettingsIcon aria-hidden="true" className="h-3 w-3" />
               Your preferences
             </p>
             <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Settings</h1>
-            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Customize your patient portal. Saved to your account.</p>
+            <p className="m-0 mt-1 text-sm text-white/90 dark:text-neutral-300">Customize your patient portal. Saved to your account.</p>
           </div>
           <div className="flex shrink-0 items-center gap-4">
             <div aria-hidden="true" className="mr-2 hidden items-center gap-3 lg:flex">
-              <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><Bell className="h-6 w-6" /></span>
-              <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-primary-600 shadow-md"><SettingsIcon className="h-8 w-8" /></span>
-              <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white text-green-500 shadow-md"><ShieldCheck className="h-6 w-6" /></span>
+              <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-blue-500 shadow-md dark:text-blue-400"><Bell className="h-6 w-6" /></span>
+              <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-primary-600 shadow-md dark:text-primary-400"><SettingsIcon className="h-8 w-8" /></span>
+              <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-green-500 shadow-md dark:text-green-400"><ShieldCheck className="h-6 w-6" /></span>
             </div>
           </div>
         </div>
@@ -578,7 +578,7 @@ const PatientSettings = () => {
 
       {/* Category tabs + reset */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <nav aria-label="Settings categories" className="grid grid-cols-4 gap-1 rounded-2xl border border-solid border-neutral-200 bg-white p-1.5 dark:border-neutral-700 dark:bg-neutral-900 sm:inline-flex">
+        <nav aria-label="Settings categories" className="grid grid-cols-4 gap-1 rounded-2xl border border-solid border-neutral-200 bg-white p-1.5 dark:border-neutral-700 dark:bg-neutral-800 sm:inline-flex">
           {SETTINGS_TABS.map(({ id, label, Icon }) => {
             const active = currentTab.id === id;
             return (
@@ -590,7 +590,7 @@ const PatientSettings = () => {
                 className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-0 px-1 py-2 text-[11px] font-semibold transition-colors sm:flex-row sm:gap-2 sm:px-4 sm:text-sm ${
                   active
                     ? 'bg-primary-500 text-neutral-800 shadow-sm'
-                    : 'bg-transparent text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
+                    : 'bg-transparent text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-600'
                 }`}
               >
                 <Icon aria-hidden="true" className="h-4 w-4" />
@@ -604,7 +604,7 @@ const PatientSettings = () => {
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-solid border-neutral-200 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800 sm:text-sm"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-solid border-neutral-200 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 sm:text-sm"
           >
             <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
             Reset to defaults
@@ -618,7 +618,7 @@ const PatientSettings = () => {
       </div>
 
       {/* ── Save Bar ── */}
-      <div className={`sticky bottom-3 z-30 rounded-2xl border border-solid border-primary-300 bg-white/95 shadow-xl ring-1 ring-black/5 backdrop-blur-md transition-all duration-300 dark:border-primary-500/40 dark:bg-neutral-900/95 dark:ring-white/5 ${
+      <div className={`sticky bottom-3 z-30 rounded-2xl border border-solid border-primary-300 bg-white/95 shadow-xl ring-1 ring-black/5 backdrop-blur-md transition-all duration-300 dark:border-primary-500/40 dark:bg-neutral-800/95 dark:ring-white/5 ${
         showSaveBar
           ? 'translate-y-0 scale-y-100 opacity-100'
           : 'pointer-events-none translate-y-full scale-y-95 opacity-0'
@@ -632,7 +632,7 @@ const PatientSettings = () => {
             <button
               type="button"
               onClick={handleCancelBar}
-              className="flex-1 cursor-pointer rounded-full border-0 bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 sm:flex-none"
+              className="flex-1 cursor-pointer rounded-full border-0 bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600 sm:flex-none"
             >
               Cancel
             </button>

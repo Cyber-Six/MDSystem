@@ -68,7 +68,7 @@ const FeedbackModal = ({ isOpen, onClose }) => {
         </p>
         {/* Info Banner */}
         <div className="p-4 bg-gray-50 dark:bg-neutral-800 rounded-lg border border-gray-200 dark:border-neutral-700">
-          <p className="text-sm text-gray-700 dark:text-gray-300">
+          <p className="text-sm text-gray-700 dark:text-neutral-300">
             Your feedback helps us improve. Please share your thoughts, suggestions, or report any issues you've encountered.
           </p>
         </div>
@@ -77,7 +77,7 @@ const FeedbackModal = ({ isOpen, onClose }) => {
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Category */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-neutral-300 mb-2">
               Category
             </label>
             <select
@@ -104,7 +104,7 @@ const FeedbackModal = ({ isOpen, onClose }) => {
 
           {/* Rating */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-neutral-300 mb-2">
               Rating <span className="text-error-500">*</span>
             </label>
             <div className="flex items-center gap-2">
@@ -133,7 +133,7 @@ const FeedbackModal = ({ isOpen, onClose }) => {
                 </button>
               ))}
               {formData.rating > 0 && (
-                <span className="ml-2 text-sm text-gray-600 dark:text-gray-300">
+                <span className="ml-2 text-sm text-gray-600 dark:text-neutral-300">
                   {formData.rating} star{formData.rating !== 1 ? 's' : ''}
                 </span>
               )}
@@ -145,7 +145,7 @@ const FeedbackModal = ({ isOpen, onClose }) => {
 
           {/* Feedback Text */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-neutral-300 mb-2">
               Your Feedback <span className="text-error-500">*</span>
             </label>
             <textarea
@@ -180,9 +180,9 @@ const FeedbackModal = ({ isOpen, onClose }) => {
               className="
                 flex-1 px-4 py-2.5 
                 border border-gray-300 dark:border-neutral-700
-                text-gray-700 dark:text-gray-300
+                text-gray-700 dark:text-neutral-300
                 rounded-lg font-medium
-                hover:bg-gray-50 dark:hover:bg-neutral-800
+                hover:bg-gray-50 dark:hover:bg-neutral-700
                 transition-colors duration-200
               "
             >
