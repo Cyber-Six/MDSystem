@@ -1,90 +1,86 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import cyberSixEmblem from './cyber-six-emblem.png';
+import alfonsoPhoto from './developer-photos/alfonso.jpg';
+import garciaPhoto from './developer-photos/garcia.png';
+import penaPhoto from './developer-photos/pena.jpg';
+import riveraPhoto from './developer-photos/rivera.jpg';
+import samaritaPhoto from './developer-photos/samarita.jpeg';
+import yabutPhoto from './developer-photos/yabut.jpg';
 import './about-us-page.css';
 
-// Set photo to a public URL to replace the placeholder.
 const developers = [
   {
     id: 1,
     name: 'Alexis Soley M. Alfonso',
-    photo: null,
+    title: 'The Son of Ednis',
+    motto: 'All in, all star.',
+    photo: alfonsoPhoto,
     roles: ['Backend Developer'],
-    description: {
-      preview: 'Backend development and system support.',
-      details: 'Details about responsibilities, features, and contributions will be added here.',
-    },
-    modules: ['Module placeholder', 'Feature placeholder'],
+    description: 'Backend development and system support.',
     linkedIn: 'https://www.linkedin.com/in/soleyalfonso/',
-    github: '',
+    github: 'https://github.com/Soley999',
     email: '',
   },
   {
     id: 2,
     name: 'John Michael Garcia',
-    photo: null,
+    title: 'Coffee Head',
+    motto: <>Know what time it is? It’s <strong>JAY</strong> timeee.</>,
+    photo: garciaPhoto,
     roles: ['Full-Stack Developer', 'Frontend Head', 'Infrastructure'],
-    description: {
-      preview: 'Full-stack development, frontend leadership, and infrastructure.',
-      details: 'Details about responsibilities, features, and contributions will be added here.',
-    },
-    modules: ['Module placeholder', 'Feature placeholder'],
+    description: 'Full-stack development, frontend leadership, and infrastructure.',
     linkedIn: 'https://www.linkedin.com/in/jmgarcia-main/',
-    github: '',
+    github: 'https://github.com/K1taru',
     email: '',
   },
   {
     id: 3,
     name: 'John Rhey D. Peña',
-    photo: null,
+    title: 'The Anomaly',
+    motto: <>Time is <s>gold</s> <strong>gay*</strong></>,
+    photo: penaPhoto,
+    photoZoom: 1.12,
     roles: ['Full-Stack Developer', 'Backend Head', 'Infrastructure'],
-    description: {
-      preview: 'Full-stack development, backend leadership, and infrastructure.',
-      details: 'Details about responsibilities, features, and contributions will be added here.',
-    },
-    modules: ['Module placeholder', 'Feature placeholder'],
+    description: 'Full-stack development, backend leadership, and infrastructure.',
     linkedIn: 'https://www.linkedin.com/in/john-rhey-pena/',
-    github: '',
+    github: 'https://github.com/Jrhey124',
     email: '',
   },
   {
     id: 4,
     name: 'Bernie B. Rivera Jr.',
-    photo: null,
+    title: 'Mr. Disrespectful',
+    motto: '2D waifus is all I need, LOCK IN!!!',
+    photo: riveraPhoto,
     roles: ['Frontend Developer'],
-    description: {
-      preview: 'Frontend development and interface implementation.',
-      details: 'Details about responsibilities, features, and contributions will be added here.',
-    },
-    modules: ['Module placeholder', 'Feature placeholder'],
+    description: 'Frontend development and interface implementation.',
     linkedIn: 'https://www.linkedin.com/in/bernie-jr-rivera/',
-    github: '',
+    github: 'https://github.com/Burniiiii',
     email: '',
   },
   {
     id: 5,
     name: 'King Rey Mark E. Samarita',
-    photo: null,
+    title: 'The Glorious',
+    motto: "If I'm the UI/UX head, then someone should give me head.",
+    photo: samaritaPhoto,
     roles: ['Frontend Developer', 'UI/UX Head'],
-    description: {
-      preview: 'Frontend development and user experience design leadership.',
-      details: 'Details about responsibilities, features, and contributions will be added here.',
-    },
-    modules: ['Module placeholder', 'Feature placeholder'],
+    description: 'Frontend development and user experience design leadership.',
     linkedIn: 'https://www.linkedin.com/in/king-rey-mark-samarita/',
-    github: '',
+    github: 'https://github.com/nixxinix',
     email: '',
   },
   {
     id: 6,
     name: 'Christian Jiro P. Yabut',
-    photo: null,
+    title: 'The First Humanoid',
+    motto: 'Your firewall won’t stop me from coming inside.',
+    photo: yabutPhoto,
+    photoZoom: 1.12,
     roles: ['Frontend Developer'],
-    description: {
-      preview: 'Frontend development and interface implementation.',
-      details: 'Details about responsibilities, features, and contributions will be added here.',
-    },
-    modules: ['Module placeholder', 'Feature placeholder'],
+    description: 'Frontend development and interface implementation.',
     linkedIn: 'https://www.linkedin.com/in/jiroyabut/',
-    github: '',
+    github: 'https://github.com/CJ-Yabut',
     email: '',
   },
 ];
@@ -120,14 +116,14 @@ function DeveloperLinkIcon({ service }) {
   );
 }
 
-function DeveloperAvatar({ name, photo, large = false }) {
+function DeveloperAvatar({ name, photo, photoZoom, large = false }) {
   const size = large ? 'h-16 w-16 text-2xl sm:h-28 sm:w-28 sm:text-4xl' : 'h-12 w-12 text-lg sm:h-14 sm:w-14';
   const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('');
 
   return (
     <div aria-hidden="true" className={`about-developer-avatar grid shrink-0 place-items-center overflow-hidden rounded-full font-heading font-bold ${size}`}>
       {photo ? (
-        <img src={photo} alt="" className="h-full w-full object-cover" />
+        <img src={photo} alt="" loading={large ? 'eager' : 'lazy'} className="h-full w-full object-cover" style={{ scale: photoZoom }} />
       ) : (
         initials
       )}
@@ -148,20 +144,20 @@ function DeveloperRoles({ roles, featured = false }) {
 }
 
 function DeveloperCallingCard({ developer, onOpen }) {
-  const { name, photo, roles, description } = developer;
+  const { name, photo, photoZoom, roles, description } = developer;
 
   return (
     <li className="about-developer-entry min-w-0">
       <article className="about-developer-card relative flex h-full flex-col gap-4 rounded-2xl border border-neutral-200 bg-white p-4 pt-6 shadow-sm hover:border-primary-500 hover:shadow-md focus-within:border-primary-500 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-primary-600 dark:focus-within:border-primary-600 sm:p-5 sm:pt-7">
         <div className="flex items-start gap-3">
-          <DeveloperAvatar name={name} photo={photo} />
+          <DeveloperAvatar name={name} photo={photo} photoZoom={photoZoom} />
           <div className="min-w-0 flex-1 space-y-2">
             <h3 className="m-0 break-words font-heading text-base font-bold leading-snug text-neutral-900 dark:text-white sm:text-lg">{name}</h3>
             <p className="m-0 text-xs leading-5 text-neutral-600 dark:text-neutral-300">Computer Engineering Student</p>
             <DeveloperRoles roles={roles} />
           </div>
         </div>
-        <p className="m-0 break-words text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">{description.preview}</p>
+        <p className="m-0 break-words text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">{description}</p>
         <button
           type="button"
           aria-label={`View profile for ${name}`}
@@ -184,7 +180,7 @@ function DeveloperCallingCard({ developer, onOpen }) {
 function DeveloperProfileDialog({ developer, onClose }) {
   const dialogRef = useRef(null);
   const titleId = useId();
-  const { name, photo, roles, description, modules, linkedIn, github, email } = developer;
+  const { name, title, motto, photo, photoZoom, roles, description, linkedIn, github, email } = developer;
   const links = [
     { service: 'LinkedIn', href: profileUrl(linkedIn), external: true },
     { service: 'GitHub', href: profileUrl(github), external: true },
@@ -219,25 +215,20 @@ function DeveloperProfileDialog({ developer, onClose }) {
         </button>
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-4 sm:gap-x-6">
           <div className="row-start-1 sm:row-span-2">
-            <DeveloperAvatar name={name} photo={photo} large />
+            <DeveloperAvatar name={name} photo={photo} photoZoom={photoZoom} large />
           </div>
           <div className="min-w-0 space-y-2 pr-8">
             <h2 id={titleId} className="m-0 break-words font-heading text-xl font-bold leading-tight sm:text-2xl">{name}</h2>
+            <p className="m-0 break-words text-sm font-semibold text-neutral-700 dark:text-primary-200">{title}</p>
             <DeveloperRoles roles={roles} featured />
             <p className="m-0 text-sm text-neutral-600 dark:text-neutral-300">Computer Engineering Student</p>
           </div>
           <div className="col-span-2 min-w-0 space-y-2 break-words text-sm leading-relaxed text-neutral-700 dark:text-neutral-300 sm:col-span-1 sm:col-start-2 sm:text-base">
-            <p className="m-0">{description.preview}</p>
-            <p className="m-0">{description.details}</p>
+            <p className="m-0">{description}</p>
+            <blockquote className="m-0 border-l-2 border-primary-400 pl-3 italic">
+              <p className="m-0 text-neutral-800 dark:text-neutral-200">“{motto}”</p>
+            </blockquote>
           </div>
-        </div>
-        <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-700 dark:bg-neutral-800/60">
-          <h3 className="m-0 font-heading text-base font-bold">Modules &amp; Contributions</h3>
-          <ul className="m-0 mt-2 flex list-none flex-wrap gap-2 p-0">
-            {modules.map(module => (
-              <li key={module} className="about-developer-tag max-w-full break-words rounded-full border border-neutral-200 bg-white px-3 py-1.5 text-xs text-neutral-700 hover:border-primary-400 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:border-primary-600">{module}</li>
-            ))}
-          </ul>
         </div>
         {links.length > 0 && (
           <div className="flex flex-wrap justify-center gap-3">
@@ -266,11 +257,13 @@ export default function AboutUsPage() {
 
   return (
     <div className="mx-auto max-w-6xl pb-6">
-      <header className="about-hero grid gap-5 overflow-hidden rounded-3xl border border-primary-200 px-5 py-7 dark:border-neutral-700 sm:px-8 sm:py-9 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,0.6fr)] lg:items-center lg:px-10">
-        <div className="min-w-0">
-          <p className="about-brand m-0 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-primary-900 dark:text-primary-200">Cyber Six</p>
-          <h1 className="m-0 mt-3 font-heading text-4xl font-bold leading-tight text-neutral-900 dark:text-white sm:text-5xl">About Us</h1>
-          <div className="about-intro mt-4 max-w-prose space-y-3">
+      <header className="about-hero grid grid-cols-1 items-center gap-4 overflow-hidden rounded-3xl border border-primary-200 px-5 py-7 dark:border-neutral-700 sm:px-8 sm:py-9 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,0.6fr)] lg:gap-5 lg:px-10">
+        <div className="contents lg:col-start-1 lg:row-start-1 lg:block lg:min-w-0">
+          <div className="row-start-1 min-w-0">
+            <p className="about-brand m-0 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-primary-900 dark:text-primary-200">Cyber Six</p>
+            <h1 className="m-0 mt-3 font-heading text-4xl font-bold leading-tight text-neutral-900 [overflow-wrap:anywhere] dark:text-white sm:text-5xl">About Us</h1>
+          </div>
+          <div className="about-intro row-start-3 max-w-prose space-y-3 [overflow-wrap:anywhere] lg:mt-4">
             <p className="m-0">
               The idea for MDSystem came from a practical challenge at the campus clinic. Paper records and manual follow-ups made it difficult for staff to find information and for patients to track their requests. MDSystem brings medical and dental records, appointments, and clinic requests together in one place.
             </p>
@@ -279,10 +272,8 @@ export default function AboutUsPage() {
             </p>
           </div>
         </div>
-        <div className="about-hero-art hidden min-w-0 place-items-center lg:grid" aria-hidden="true">
-          <div className="about-hero-orbit grid aspect-square w-full max-w-72 place-items-center">
-            <img src="/MDSystem.png" alt="" width="104" height="104" className="about-hero-logo h-[6.5rem] w-[6.5rem] rounded-[1.75rem] bg-white object-contain p-3" />
-          </div>
+        <div className="about-hero-art row-start-2 grid aspect-square w-72 max-w-full place-items-center justify-self-center sm:w-80 lg:col-start-2 lg:row-start-1 lg:w-full lg:max-w-sm" aria-hidden="true">
+          <img src={cyberSixEmblem} alt="" width="1254" height="1254" className="about-hero-emblem relative block h-auto w-1/2 rounded-xl" />
         </div>
       </header>
 

@@ -428,7 +428,7 @@ const MedicalBackgroundForm = ({
                     onChange={(e) => allergenOthers.handleInputChange(e.target.value)}
                   />
                   {allergenOthers.focused && allergenOthers.input.trim().length >= 3 && (
-                    <div className="mt-1 border border-neutral-200 rounded-lg bg-white shadow-sm">
+                    <div className="form-picker-panel mt-1">
                       {allergenOthers.searching && (
                         <div className="px-4 py-2 text-xs text-secondary-400 italic">Searching...</div>
                       )}
@@ -438,7 +438,7 @@ const MedicalBackgroundForm = ({
                             <button
                               key={result.id}
                               type="button"
-                              className="w-full text-left px-4 py-2 text-sm text-secondary-800 hover:bg-primary-50 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 last:border-0"
+                              className="form-picker-option text-sm"
                               onClick={(e) => { e.preventDefault(); const item = allergenOthers.selectItem(result); handleAllergyToggle(item.id, true); }}
                             >
                               {result.allergen} <span className="text-xs text-secondary-400">({result.type})</span>
@@ -628,7 +628,7 @@ const MedicalBackgroundForm = ({
                     onChange={(e) => hospitalizationOthers.handleInputChange(e.target.value)}
                   />
                   {hospitalizationOthers.focused && hospitalizationOthers.input.trim().length >= 3 && (
-                    <div className="mt-1 border border-neutral-200 rounded-lg bg-white shadow-sm">
+                    <div className="form-picker-panel mt-1">
                       {hospitalizationOthers.searching && (
                         <div className="px-4 py-2 text-xs text-secondary-400 italic">Searching...</div>
                       )}
@@ -638,7 +638,7 @@ const MedicalBackgroundForm = ({
                             <button
                               key={result.id}
                               type="button"
-                              className="w-full text-left px-4 py-2 text-sm text-secondary-800 hover:bg-primary-50 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 last:border-0"
+                              className="form-picker-option text-sm"
                               onClick={(e) => { e.preventDefault(); const item = hospitalizationOthers.selectItem(result); onChange({ ...data, hospitalizationConditions: { ...data.hospitalizationConditions, [item.id]: true } }); }}
                             >
                               {result.name}
@@ -788,7 +788,7 @@ const MedicalBackgroundForm = ({
                     onChange={(e) => operationOthers.handleInputChange(e.target.value)}
                   />
                   {operationOthers.focused && operationOthers.input.trim().length >= 3 && (
-                    <div className="mt-1 border border-neutral-200 rounded-lg bg-white shadow-sm">
+                    <div className="form-picker-panel mt-1">
                       {operationOthers.searching && (
                         <div className="px-4 py-2 text-xs text-secondary-400 italic">Searching...</div>
                       )}
@@ -798,7 +798,7 @@ const MedicalBackgroundForm = ({
                             <button
                               key={result.id}
                               type="button"
-                              className="w-full text-left px-4 py-2 text-sm text-secondary-800 hover:bg-primary-50 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 last:border-0"
+                              className="form-picker-option text-sm"
                               onClick={(e) => { e.preventDefault(); const item = operationOthers.selectItem(result); onChange({ ...data, operationConditions: { ...data.operationConditions, [item.id]: true } }); }}
                             >
                               {result.name}
@@ -920,7 +920,7 @@ const MedicalBackgroundForm = ({
                     onChange={(e) => medicationOthers.handleInputChange(e.target.value)}
                   />
                   {medicationOthers.focused && medicationOthers.input.trim().length >= 3 && (
-                    <div className="mt-1 border border-neutral-200 rounded-lg bg-white shadow-sm">
+                    <div className="form-picker-panel mt-1">
                       {medicationOthers.searching && (
                         <div className="px-4 py-2 text-xs text-secondary-400 italic">Searching...</div>
                       )}
@@ -930,7 +930,7 @@ const MedicalBackgroundForm = ({
                             <button
                               key={result.id}
                               type="button"
-                              className="w-full text-left px-4 py-2 text-sm text-secondary-800 hover:bg-primary-50 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 last:border-0"
+                              className="form-picker-option text-sm"
                               onClick={(e) => { e.preventDefault(); const item = medicationOthers.selectItem(result); onChange({ ...data, selectedMedications: { ...data.selectedMedications, [item.id]: true } }); }}
                             >
                               {result.name}

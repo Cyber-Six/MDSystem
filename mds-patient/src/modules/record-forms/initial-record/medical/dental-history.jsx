@@ -236,8 +236,8 @@ const DentalHistoryForm = ({ data, onChange, oralApplianceCatalog = [], dentalPr
               <label htmlFor="appliance-search" className="block text-sm font-medium mb-2">Other appliances (search or add)</label>
               <input id="appliance-search" className="form-input w-full" value={applianceSearch.input} placeholder="Type at least 3 characters" onFocus={() => applianceSearch.setFocused(true)} onChange={(event) => { setApplianceError(''); applianceSearch.handleInputChange(event.target.value); }} />
               {applianceSearch.focused && applianceSearch.input.trim().length >= 3 && (
-                <div className="mt-2 rounded-lg border border-neutral-300 dark:border-neutral-600 p-2">
-                  {applianceSearch.suggestions.map(item => <button key={item.id} type="button" className="block w-full rounded px-3 py-2 text-left hover:bg-neutral-100 dark:hover:bg-neutral-700" onMouseDown={event => event.preventDefault()} onClick={() => selectAppliance(applianceSearch.selectItem(item))}>{item.name}</button>)}
+                <div className="form-picker-panel mt-2">
+                  {applianceSearch.suggestions.map(item => <button key={item.id} type="button" className="form-picker-option" onMouseDown={event => event.preventDefault()} onClick={() => selectAppliance(applianceSearch.selectItem(item))}>{item.name}</button>)}
                   <button type="button" disabled={applianceSearch.creating || applianceSearch.searching || applianceSearch.hasExactMatch} className="block w-full px-3 py-2 text-left text-sm font-semibold text-primary-600 dark:text-primary-400 disabled:opacity-50" onMouseDown={event => event.preventDefault()} onClick={async () => selectAppliance(await applianceSearch.createItem(applianceSearch.input))}>{applianceSearch.creating ? 'Adding…' : applianceSearch.searching ? 'Checking for existing options…' : applianceSearch.hasExactMatch ? 'Already in the list. Select the matching option.' : `+ Add "${applianceSearch.input.trim()}" as a new appliance`}</button>
                   {applianceSearch.searching && <p className="px-3 py-2 text-sm">Searching…</p>}
                 </div>
