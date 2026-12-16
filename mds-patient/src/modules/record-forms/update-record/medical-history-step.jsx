@@ -7,9 +7,8 @@ import { ReviewVisionGrades } from '../initial-record/review-components';
 import AllergyOptionGroup from '../allergy-option-group';
 import useCatalogSearch, { isNotApplicableCondition } from '../use-catalog-search';
 import React, { useState, useEffect } from 'react';
-import { Input, Select, Checkbox, Textarea, AccordionSection, TabGroup, RadioButton, StepSectionHeader } from './form-elements';
+import { Input, Select, Checkbox, Textarea, AccordionSection, TabGroup, RadioButton } from './form-elements';
 import { optionCardClass } from './option-card';
-import { HeartPulse } from 'lucide-react';
 import { fetchAllMedicalCatalogs } from './medical-history-service';
 import { useBanner } from '../../../context/use-banner.js';
 import { additionalCatalogItems } from '../initial-record/review-components';
@@ -244,11 +243,9 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
 
   return (
     <div className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
-      <StepSectionHeader icon={<HeartPulse />} title="Medical History" tone="blue" />
-
       {/* Medical Conditions Section - Tabs for Yourself/Family */}
       <div className="mb-8">
-        <h4 className="m-0 mb-3 text-base font-semibold text-neutral-800 dark:text-neutral-100">Medical Conditions</h4>
+        <h2 className="m-0 mb-3 text-base font-semibold text-neutral-800 dark:text-neutral-100">Medical Conditions</h2>
         <TabGroup tabs={tabs} activeTab={activeTab} onTabChange={setActiveTab} />
         {/* Yourself Tab Content */}
         {activeTab === 'yourself' && (

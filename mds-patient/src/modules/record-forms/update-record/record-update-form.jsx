@@ -1004,7 +1004,7 @@ const RecordUpdateForm = ({
           <div className="sticky top-0 z-30 -mt-6 bg-stone-100 pb-3 pt-4 dark:bg-neutral-900 sm:pb-4">
             <div className="record-form-header rounded-2xl">
               <div className="flex items-center gap-3 px-4 py-3 sm:px-5">
-                <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl shadow-sm md:bg-white md:dark:bg-neutral-700 ${effectiveRecordType === 'medical' ? 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400' : effectiveRecordType === 'dental' ? 'bg-green-50 text-green-600 dark:bg-green-500/15 dark:text-green-400' : 'bg-purple-50 text-purple-600 dark:bg-purple-500/15 dark:text-purple-400'}`}>
+                <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-sm ${effectiveRecordType === 'medical' ? 'bg-blue-600' : effectiveRecordType === 'dental' ? 'bg-green-600' : 'bg-purple-600'}`}>
                   {effectiveRecordType === 'medical' ? <HeartPulse className="h-5 w-5" /> : effectiveRecordType === 'dental' ? <ToothIcon className="h-5 w-5" /> : <Layers className="h-5 w-5" />}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -1026,6 +1026,9 @@ const RecordUpdateForm = ({
                 )}
               </div>
               <ProgressStepper currentStep={safeCurrentStep} steps={steps} scrollContainerRef={formRef} compact />
+              <p aria-hidden="true" className="m-0 -mt-1 px-4 pb-2 text-xs font-semibold sm:hidden">
+                {steps[safeCurrentStep]}
+              </p>
               {revisionStatus?.status === 'Revision' && revisionStatus?.notes && (
                 <div className="mx-4 mb-3 flex items-start gap-3 rounded-xl border border-solid border-primary-200 bg-primary-50 px-3 py-2 text-neutral-900 dark:border-primary-700 dark:bg-neutral-800 dark:text-neutral-100 sm:mx-5">
                   <svg className="mt-0.5 h-4 w-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

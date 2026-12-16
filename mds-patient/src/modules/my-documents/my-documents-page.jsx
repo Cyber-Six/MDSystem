@@ -65,7 +65,7 @@ function StatusBadge({ status }) {
 }
 
 /**
- * Status filter dropdown — shows the selected status with its count,
+ * Status filter dropdown — shows the selected status,
  * opens a menu with every status. Closes on outside click or Escape.
  */
 function StatusDropdown({ options, value, onChange }) {
@@ -88,20 +88,20 @@ function StatusDropdown({ options, value, onChange }) {
   }, [open]);
 
   return (
-    <div ref={rootRef} className="relative w-fit self-end sm:self-auto">
+    <div ref={rootRef} className="relative w-full sm:w-fit sm:shrink-0">
       <button
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Request status: ${current.label}`}
         onClick={() => setOpen((v) => !v)}
-        className={`flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-solid bg-white px-3.5 text-sm transition-colors dark:bg-neutral-800 ${
+        className={`flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-xl border border-solid bg-neutral-50 px-3.5 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700 dark:bg-neutral-900 dark:focus-visible:outline-primary-400 sm:h-10 sm:min-h-0 sm:bg-white sm:dark:bg-neutral-800 ${
           open
             ? 'border-primary-500 ring-2 ring-primary-500/20'
-            : 'border-neutral-300 hover:border-primary-500 dark:border-neutral-600'
+            : 'border-neutral-200 dark:border-neutral-600 sm:border-neutral-300 sm:hover:border-primary-500 sm:dark:border-neutral-600'
         }`}
       >
-        <span className="text-neutral-500 dark:text-neutral-400">Status</span>
+        <span className="mr-auto text-neutral-500 dark:text-neutral-400 sm:mr-0">Status</span>
         <span className="font-semibold text-neutral-800 dark:text-neutral-100">{current.label}</span>
         <ChevronDown aria-hidden="true" className={`ml-1 h-4 w-4 shrink-0 text-neutral-500 transition-transform dark:text-neutral-400 ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -110,7 +110,7 @@ function StatusDropdown({ options, value, onChange }) {
         <ul
           role="listbox"
           aria-label="Request status"
-          className="absolute right-0 z-30 m-0 mt-2 min-w-[10rem] list-none space-y-0.5 rounded-xl border border-solid border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-800"
+          className="absolute right-0 z-30 m-0 mt-2 w-full list-none space-y-0.5 rounded-xl border border-solid border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-800 sm:w-auto sm:min-w-[10rem]"
         >
           {options.map(({ id, label }) => {
             const selected = id === value;
@@ -119,14 +119,14 @@ function StatusDropdown({ options, value, onChange }) {
                 <button
                   type="button"
                   onClick={() => { onChange(id); setOpen(false); }}
-                  className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border-0 px-3 py-2 text-left text-sm transition-colors ${
+                  className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border-0 px-3 py-2 text-left text-sm transition-colors sm:min-h-0 ${
                     selected
-                      ? 'bg-neutral-100 font-semibold text-neutral-800 dark:bg-neutral-700 dark:text-neutral-100'
+                      ? 'bg-primary-50 font-semibold text-neutral-800 dark:bg-primary-500/15 dark:text-neutral-100 sm:bg-neutral-100 sm:dark:bg-neutral-700'
                       : 'bg-transparent text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-600'
                   }`}
                 >
                   {label}
-                  <Check aria-hidden="true" className={`h-4 w-4 shrink-0 text-primary-500 ${selected ? '' : 'invisible'}`} strokeWidth={3} />
+                  <Check aria-hidden="true" className={`h-4 w-4 shrink-0 text-primary-900 dark:text-primary-400 sm:text-primary-500 sm:dark:text-primary-500 ${selected ? '' : 'invisible'}`} strokeWidth={3} />
                 </button>
               </li>
             );
