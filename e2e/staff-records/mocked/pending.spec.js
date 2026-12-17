@@ -25,16 +25,24 @@ test.beforeAll(async () => {
         const contents = name.includes('permissions-context')
           ? "export const usePermissions=()=>({branch:'Both',allowedBranches:()=>['Manila','QuezonCity','Both']});"
           : name.includes('notification-context')
-            ? "const subscribe=()=>()=>{}; export const useStaffNotifications=()=>({subscribe});"
+            ? `const subscribe = (event, callback) => {
+                window.addEventListener(event, callbackForEvent);
+                function callbackForEvent(message) { callback(message.detail); }
+                return () => window.removeEventListener(event, callbackForEvent);
+              };
+              export const useStaffNotifications = () => ({ subscribe });`
             : name.includes('ticket-type-helper')
               ? 'export const enrichWithInitialFlag=async rows=>rows;'
               : name.includes('initial-record-service')
                 ? `export const BRANCH={MANILA:'Manila',QUEZON_CITY:'QuezonCity',BOTH:'Both'};export const ALL_BRANCHES=Object.values(BRANCH);
                   export const TICKET_STATUS={PENDING:'Pending',REVISION_SUBMITTED:'RevisionSubmitted',REVISION:'Revision',APPROVED:'Approved',REJECTED:'Rejected',EXPIRED:'Expired',CANCELLED:'Cancelled'};
                   export async function getStatusUpdateTickets(statuses,branch){window.fetches++;return window.tickets.filter(t=>statuses.includes(t.status)&&(branch==='Both'||t.branch===branch));}
+                  export async function getUserUpdateTicket(patientId, ticketId) {
+                    return window.tickets.find(ticket => ticket.patientId === patientId && ticket.id === ticketId) ?? null;
+                  }
                   export const staffUpdateTicket=()=>{throw Error('Unexpected mutation')};export const approveReviewedRecord=staffUpdateTicket;`
                 : name.includes('patient-record-service')
-                  ? 'export const fetchPatientRecordForReview=async()=>({});export const submitStaffEdits=()=>{throw Error("Unexpected mutation")};'
+                  ? 'export const fetchPatientRecordForReview=async()=>({});export const submitStaffEdits=()=>{throw Error("Unexpected mutation")};export const searchEmployeeCatalog=async()=>[];'
                   : 'export const axiosRequest={post:async()=>({data:{data:{}}})};';
         return { contents, loader: 'js' };
       });
@@ -61,6 +69,30 @@ async function mount(page) {
   });
   await page.addScriptTag({ content: script });
   await expect(page.getByText('Alex Rivera 1', { exact: true })).toBeVisible();
+}
+
+for (const tab of ['All requests', 'Record updates']) {
+  test(`closes a cancelled update review from ${tab}`, async ({ page }) => {
+    await mount(page);
+    await page.getByRole('button', { name: tab, exact: true }).click();
+    const search = page.getByLabel('Search loaded requests');
+    await search.fill('#21');
+    const row = page.getByRole('row', { name: 'Review ticket #21 for Sam Cruz', exact: true });
+    await row.click();
+    const dialog = page.getByRole('dialog', { name: 'Record Review' });
+    await expect(dialog).toBeVisible();
+
+    await page.evaluate(() => {
+      const ticket = window.tickets.find(ticket => ticket.id === '21');
+      ticket.status = 'Cancelled';
+      window.dispatchEvent(new CustomEvent('updateTicket', {
+        detail: { ticketId: 21, patientId: ticket.patientId, status: ticket.status },
+      }));
+    });
+    await expect(dialog).toHaveCount(0);
+    await expect(row).toHaveCount(0);
+    await expect(search).toHaveValue('#21');
+  });
 }
 
 test('queue pagination, search, branch and scope filters preserve the review entry point', async ({ page }) => {
