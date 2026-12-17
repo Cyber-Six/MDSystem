@@ -1,3 +1,4 @@
+import PatientPageHeader from '../../components/layout/patient-page-header';
 import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { usePatientNotifications } from '../notification/notification-context';
@@ -17,7 +18,7 @@ import {
   ACTIVE_STATUSES,
 } from './patient-appointment-service';
 
-import { CalendarDays, CircleAlert, CircleCheck, CircleX, Clock, Sparkles, Stethoscope, TimerOff, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleX, TimerOff, X } from 'lucide-react';
 import { Spinner } from './components/shared';
 import AppointmentStepper from './components/AppointmentStepper';
 import ActiveAppointmentCard from './components/ActiveAppointmentCard';
@@ -394,10 +395,10 @@ const PatientAppointment = () => {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className="patient-module space-y-4 sm:space-y-5">
       {/* Socket live notification toast */}
       {socketToast && (
-        <div role="status" className={`fixed inset-x-4 bottom-4 z-50 flex items-start gap-3 rounded-2xl border border-solid bg-white p-4 shadow-xl dark:bg-neutral-800 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-96 ${
+        <div role="status" className={`fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex items-start gap-3 rounded-2xl border border-solid bg-white p-4 shadow-xl dark:bg-neutral-800 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-96 ${
           socketToast.type === 'success'
             ? 'border-green-200 dark:border-green-700'
             : socketToast.type === 'error'
@@ -442,26 +443,9 @@ const PatientAppointment = () => {
         </div>
       )}
 
-      {/* Header Banner (same style as Record Update) */}
-      <header className="relative overflow-hidden rounded-2xl bg-primary-500 dark:bg-neutral-800 dark:ring-1 dark:ring-inset dark:ring-neutral-600 px-5 py-5 sm:px-7 sm:py-6">
-        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25 dark:bg-white/5" />
-        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20 dark:bg-white/5" />
-        <div className="relative flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 dark:bg-primary-500/15 dark:text-primary-400 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
-              <Sparkles aria-hidden="true" className="h-3 w-3" />
-              Book a clinic visit
-            </p>
-            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Appointments</h1>
-            <p className="m-0 mt-1 text-sm text-white/90 dark:text-neutral-300">Schedule and manage your medical and dental appointments</p>
-          </div>
-          <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
-            <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-blue-500 shadow-md dark:text-blue-400"><Stethoscope className="h-6 w-6" /></span>
-            <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-primary-600 shadow-md dark:text-primary-400"><CalendarDays className="h-8 w-8" /></span>
-            <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-green-500 shadow-md dark:text-green-400"><Clock className="h-6 w-6" /></span>
-          </div>
-        </div>
-      </header>
+      <PatientPageHeader page="appointment" title="Appointments">
+        Schedule and manage your medical and dental appointments
+      </PatientPageHeader>
 
       <InfoCard />
 
@@ -486,7 +470,7 @@ const PatientAppointment = () => {
         <ActiveAppointmentCard appointment={currentAppointment} onCancel={handleCancel} cancelling={cancelling} />
       ) : rejectionRecord && !startBooking ? (
         /* ── Rejection/Expiration Notice Only ────────────────────────────────── */
-        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
+        <section className="patient-panel rounded-2xl border border-solid bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
           <div className="mb-4 flex items-start gap-3">
             <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-red-500 text-white">
               {rejectionRecord.status === STATUS.EXPIRED ? <TimerOff className="h-5 w-5" /> : <CircleX className="h-5 w-5" />}

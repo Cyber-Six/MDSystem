@@ -50,6 +50,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
     if (path.includes('/medicine-request')) return 'Medicine Request';
     if (path.includes('/health-chat')) return 'Health Chat';
     if (path.includes('/my-documents')) return 'My Documents';
+    if (path.includes('/settings')) return 'Settings';
     if (path.includes('/dashboard') || path === '/') return 'Dashboard';
     return 'MDSystem';
   };
@@ -119,8 +120,8 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
         </div>
 
         {/* Center Title - Visible on mobile when sidebar is closed */}
-        <div className="md:hidden absolute left-1/2 transform -translate-x-1/2">
-          <span className="text-lg font-semibold text-black dark:text-white">{getPageTitle()}</span>
+        <div className="md:hidden min-w-0 flex-1 px-2 text-center min-[390px]:pl-12">
+          <span className="block text-base font-semibold leading-tight text-black dark:text-white sm:text-lg">{getPageTitle()}</span>
         </div>
 
         {/* Right Section */}

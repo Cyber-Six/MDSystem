@@ -12,7 +12,7 @@ const PersonalInfoStep = ({ formData, onChange }) => {
   return (
     <div className="space-y-4">
       {formData.profileType === 'Employee' ? (
-      <div className="form-section rounded-xl">
+      <div className="form-section space-y-3 rounded-xl">
         <StepSectionHeader icon={<Briefcase />} title="Employment Information" />
         <ProgramSearch kind="department" label="Department" required={true}
           program={formData.employeeDepartment} programId={formData.employeeDepartmentId}

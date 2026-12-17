@@ -1,3 +1,4 @@
+import PatientPageHeader from '../../components/layout/patient-page-header';
 import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useEffect, useCallback } from 'react';
 import { sendGraphQLRequest } from '../../utils/graphql-client';
@@ -8,7 +9,7 @@ import { formatBatchDisplay } from '../../utils/batch-display-utils';
 import RequestNotificationModal from './components/request-notification-modal';
 import SuccessMessageModal from '../../components/modals/SuccessMessageModal';
 import RequestGuidelines from './components/request-guidelines';
-import { Check, ChevronLeft, ChevronRight, CircleAlert, ClipboardList, History, Inbox, MapPin, PackageCheck, Pill, Send, Sparkles, TriangleAlert, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, CircleAlert, History, Inbox, MapPin, Pill, Send, TriangleAlert, X } from 'lucide-react';
 
 const MedicineRequestPage = () => {
   const { subscribe } = usePatientNotifications();
@@ -605,7 +606,7 @@ const MedicineRequestPage = () => {
   // Pop-up used for staff notes and the full purpose text
   const renderTextModal = (title, text, onClose) => (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md patient-panel rounded-2xl border border-solid bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h3 className="m-0 text-lg font-bold text-neutral-800 dark:text-neutral-100">{title}</h3>
           <button type="button" aria-label="Close" onClick={onClose} className="grid h-8 w-8 cursor-pointer place-items-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-600 dark:hover:text-neutral-200">
@@ -641,7 +642,7 @@ const MedicineRequestPage = () => {
     : 'border-neutral-200 bg-white hover:border-primary-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary-500/50');
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className="patient-module space-y-4 sm:space-y-5">
 
       {/* Request Notification Modal */}
       <RequestNotificationModal request={notificationRequest} onDismiss={handleDismissNotification} batches={availableMedicines} />
@@ -649,7 +650,7 @@ const MedicineRequestPage = () => {
       {/* Cancel-and-Resubmit Confirmation Modal */}
       {showCancelConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div role="dialog" aria-modal="true" aria-labelledby="pending-request-title" className="w-full max-w-md rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
+          <div role="dialog" aria-modal="true" aria-labelledby="pending-request-title" className="w-full max-w-md patient-panel rounded-2xl border border-solid bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
             <div className="mb-4 flex items-start gap-3">
               <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500 text-white">
                 <TriangleAlert className="h-5 w-5" />
@@ -695,26 +696,9 @@ const MedicineRequestPage = () => {
         </div>
       ) : (
         <>
-      {/* Header Banner (same style as Appointment and Record Update) */}
-      <header className="relative overflow-hidden rounded-2xl bg-primary-500 dark:bg-neutral-800 dark:ring-1 dark:ring-inset dark:ring-neutral-600 px-5 py-5 sm:px-7 sm:py-6">
-        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25 dark:bg-white/5" />
-        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20 dark:bg-white/5" />
-        <div className="relative flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 dark:bg-primary-500/15 dark:text-primary-400 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
-              <Sparkles aria-hidden="true" className="h-3 w-3" />
-              Clinic pharmacy
-            </p>
-            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Medicine Request</h1>
-            <p className="m-0 mt-1 text-sm text-white/90 dark:text-neutral-300">Request medicines from the clinic</p>
-          </div>
-          <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
-            <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-green-500 shadow-md dark:text-green-400"><Pill className="h-6 w-6" /></span>
-            <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-primary-600 shadow-md dark:text-primary-400"><ClipboardList className="h-8 w-8" /></span>
-            <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-blue-500 shadow-md dark:text-blue-400"><PackageCheck className="h-6 w-6" /></span>
-          </div>
-        </div>
-      </header>
+      <PatientPageHeader page="medicine" title="Medicine Request">
+        Request medicines from the clinic
+      </PatientPageHeader>
 
       <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3 lg:items-start">
         <div className="lg:col-start-3 lg:row-start-1">
@@ -722,7 +706,7 @@ const MedicineRequestPage = () => {
         </div>
 
         {/* Request Form */}
-        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6 lg:col-span-2 lg:col-start-1 lg:row-start-1">
+        <section className="patient-panel rounded-2xl border border-solid bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6 lg:col-span-2 lg:col-start-1 lg:row-start-1">
           <div className="mb-4 flex items-center gap-3 sm:mb-5">
             <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-600 text-white shadow-sm">
               <Pill className="h-5 w-5" />
@@ -788,7 +772,7 @@ const MedicineRequestPage = () => {
                 <legend className="mb-1.5 p-0 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
                   Location / Branch<span className="ml-0.5 text-red-500">*</span>
                 </legend>
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2 sm:flex sm:flex-wrap">
                   {allowedLocations.map(loc => {
                     const checked = formData.location === loc;
                     return (
@@ -944,7 +928,7 @@ const MedicineRequestPage = () => {
       </div>
 
       {/* Request History */}
-      <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
+      <section className="patient-panel rounded-2xl border border-solid bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
         <div className="mb-4 flex items-center gap-3">
           <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-600 text-white shadow-sm">
             <History className="h-5 w-5" />
@@ -995,7 +979,7 @@ const MedicineRequestPage = () => {
             <ul className="m-0 list-none space-y-2 p-0 md:hidden">
               {pageRequests.map((request) => (
                 <li key={request.id} className="rounded-xl border border-solid border-neutral-200 px-3 py-2.5 dark:border-neutral-700">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs text-neutral-500 dark:text-neutral-400">{formatDate(request.created_at ?? request.createdAt ?? request.requestDate)}</span>
                     <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusColor(request.status)}`}>{request.status}</span>
                   </div>
@@ -1010,7 +994,7 @@ const MedicineRequestPage = () => {
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5 [&>button]:min-h-11 [&>button]:min-w-11">
                 <button
                   type="button"
                   aria-label="Previous page"
@@ -1028,7 +1012,7 @@ const MedicineRequestPage = () => {
                     onClick={() => setCurrentPage(i + 1)}
                     className={`grid h-9 min-w-[2.25rem] cursor-pointer place-items-center rounded-full px-2 text-sm font-semibold transition-colors ${
                       currentPage === i + 1
-                        ? 'bg-primary-500 text-white'
+                        ? 'bg-primary-500 text-neutral-900'
                         : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600'
                     }`}
                   >

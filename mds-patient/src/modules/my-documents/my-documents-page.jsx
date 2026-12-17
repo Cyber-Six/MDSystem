@@ -1,3 +1,4 @@
+import PatientPageHeader from '../../components/layout/patient-page-header';
 import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
 import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
@@ -10,7 +11,7 @@ import {
 } from '../../services/documents-service';
 import { axiosRequest, bannerService } from '../../packages-core-adapter';
 import { usePatientNotifications } from '../notification/notification-context';
-import { Check, CheckCircle2, ChevronDown, CircleAlert, ClipboardList, Clock, Download, Eye, FileCheck, FileText, FolderOpen, Inbox, Lightbulb, Loader2, Send, Upload, UploadCloud, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, CircleAlert, ClipboardList, Clock, Download, Eye, FileCheck, FileText, FolderOpen, Lightbulb, Loader2, Send, Upload, UploadCloud, X } from 'lucide-react';
 
 function DocumentPagination({ page, totalPages, onChange, label }) {
   if (totalPages <= 1) return null;
@@ -110,7 +111,7 @@ function StatusDropdown({ options, value, onChange }) {
         <ul
           role="listbox"
           aria-label="Request status"
-          className="absolute right-0 z-30 m-0 mt-2 w-full list-none space-y-0.5 rounded-xl border border-solid border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-800 sm:w-auto sm:min-w-[10rem]"
+          className="relative sm:absolute right-0 z-30 m-0 mt-2 w-full list-none space-y-0.5 rounded-xl border border-solid border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-800 sm:w-auto sm:min-w-[10rem]"
         >
           {options.map(({ id, label }) => {
             const selected = id === value;
@@ -453,31 +454,12 @@ export default function MyDocumentsPage() {
   const nothingYet = !loading && !loadingRequests && requestedDocs.length === 0 && documents.length === 0;
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* Header Banner (same style as the other pages) */}
-      <header className="relative overflow-hidden rounded-2xl bg-primary-500 dark:bg-neutral-800 dark:ring-1 dark:ring-inset dark:ring-neutral-600 px-5 py-5 sm:px-7 sm:py-6">
-        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25 dark:bg-white/5" />
-        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20 dark:bg-white/5" />
-        <div className="relative flex items-start justify-between gap-4 sm:items-center">
-          <div className="min-w-0">
-            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 dark:bg-primary-500/15 dark:text-primary-400 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
-              <FolderOpen aria-hidden="true" className="h-3 w-3" />
-              Health records
-            </p>
-            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">My Documents</h1>
-            <p className="m-0 mt-1 text-sm text-white/90 dark:text-neutral-300">Track document requests and download your issued documents</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-4">
-            <div aria-hidden="true" className="mr-2 hidden items-center gap-3 lg:flex">
-              <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-blue-500 shadow-md dark:text-blue-400"><Upload className="h-6 w-6" /></span>
-              <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-primary-600 shadow-md dark:text-primary-400"><FileText className="h-8 w-8" /></span>
-              <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-green-500 shadow-md dark:text-green-400"><Download className="h-6 w-6" /></span>
-            </div>
-          </div>
-        </div>
-      </header>
+    <div className="patient-module space-y-4 sm:space-y-5">
+      <PatientPageHeader page="documents" title="My Documents">
+        Track document requests and download your issued documents
+      </PatientPageHeader>
 
-      <section className="rounded-2xl border border-solid border-primary-200 bg-primary-50 dark:border-neutral-700 dark:bg-neutral-800">
+      <section className="patient-guide rounded-2xl border border-solid dark:border-neutral-700 dark:bg-neutral-800">
         <button type="button" aria-expanded={guideOpen} aria-controls="document-guide" onClick={() => setGuideOpen(open => !open)} className="flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-transparent px-4 py-3 text-left">
           <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-500 text-white"><Lightbulb className="h-5 w-5" /></span>
           <h2 className="m-0 flex-1 text-sm font-bold text-neutral-800 dark:text-neutral-100">How Documents Work</h2>
@@ -501,8 +483,8 @@ export default function MyDocumentsPage() {
 
       {/* Document Requests */}
       {requestedDocs.length > 0 && (
-        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <section className="patient-panel rounded-2xl border border-solid bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3">
               <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary-500 text-white shadow-sm">
                 <ClipboardList className="h-5 w-5" />
@@ -736,7 +718,7 @@ export default function MyDocumentsPage() {
 
       {/* Nothing at all yet */}
       {nothingYet && (
-        <section className="rounded-2xl border border-solid border-neutral-200 bg-white px-5 py-12 text-center dark:border-neutral-700 dark:bg-neutral-800">
+        <section className="patient-panel rounded-2xl border border-solid bg-white px-5 py-12 text-center dark:border-neutral-700 dark:bg-neutral-800">
           <span aria-hidden="true" className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-blue-500 text-white shadow-sm">
             <FolderOpen className="h-7 w-7" />
           </span>
@@ -749,7 +731,7 @@ export default function MyDocumentsPage() {
 
       {/* My Documents Header - Only show if there are documents */}
       {documents.length > 0 && (
-        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
+        <section className="patient-panel rounded-2xl border border-solid bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-500 text-white shadow-sm">

@@ -242,7 +242,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
   const allAllergens = [...catalogs.allergens, ...additionalCatalogItems(catalogs.allergens, allergenOthers.dynamicItems)];
 
   return (
-    <div className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
+    <div className="patient-panel rounded-2xl border border-solid bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
       {/* Medical Conditions Section - Tabs for Yourself/Family */}
       <div className="mb-8">
         <h2 className="m-0 mb-3 text-base font-semibold text-neutral-800 dark:text-neutral-100">Medical Conditions</h2>

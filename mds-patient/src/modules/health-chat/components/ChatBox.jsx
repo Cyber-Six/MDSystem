@@ -183,10 +183,10 @@ const ChatBox = ({
 
       {/* ── Header ── */}
       <div
-        className="flex shrink-0 items-center justify-between gap-2 border-0 border-b border-solid border-neutral-200 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-800 sm:px-4"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-0 border-b border-solid border-neutral-200 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-800 sm:px-4"
       >
         {/* Left: avatar + name + status */}
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-[1_1_11rem] items-center gap-2">
           <div
             className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500 text-white shadow-sm"
           >
@@ -222,7 +222,7 @@ const ChatBox = ({
         </div>
 
         {/* Right: refresh + close */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {isFrozen && <button type="button" onClick={onNewChat} className="cursor-pointer rounded-full bg-primary-500 px-3 py-2 text-xs font-semibold text-neutral-900 hover:bg-primary-600">New Chat</button>}
           {/* Socket reconnect button */}
           {!isSocketConnected && !isInitializing && isActive && (
@@ -428,7 +428,7 @@ const ChatBox = ({
               `}</style>
               {showPlusMenu && (
                 <div
-                  className="absolute bottom-full left-0 mb-2 z-50 min-w-[220px] rounded-2xl overflow-hidden
+                  className="absolute bottom-full left-0 mb-2 z-50 w-[min(220px,70vw)] max-h-[min(40dvh,11rem)] rounded-2xl overflow-y-auto
                              bg-white dark:bg-neutral-800
                              border border-solid border-neutral-200 dark:border-neutral-700
                              shadow-xl dark:shadow-[0_8px_32px_rgba(0,0,0,0.45),0_2px_8px_rgba(0,0,0,0.3)]
@@ -496,7 +496,7 @@ const ChatBox = ({
             </div>
 
             {/* Textarea */}
-            <div className="flex-1 relative">
+            <div className="min-w-0 flex-1 relative">
               <textarea
                 ref={inputRef}
                 aria-label="Message to medical staff"
@@ -506,7 +506,7 @@ const ChatBox = ({
                 onPaste={handlePaste}
                 placeholder={getPlaceholder()}
                 disabled={!canSendMessage || isLoading}
-                className="block w-full px-4 py-2.5 text-sm rounded-3xl resize-none leading-snug
+                className="block w-full px-2 sm:px-4 py-2.5 text-sm rounded-3xl resize-none leading-snug
                            text-neutral-800 dark:text-neutral-100 placeholder-neutral-400 transition-colors duration-200
                            focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed
                            bg-neutral-100 dark:bg-neutral-700

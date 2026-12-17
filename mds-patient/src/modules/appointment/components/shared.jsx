@@ -26,7 +26,7 @@ export const statusColor = (status) => {
 };
 
 // Shared look for every step (same as the record update forms)
-export const STEP_CARD = 'rounded-2xl border border-solid border-neutral-200 bg-white p-4 sm:p-6 dark:border-neutral-700 dark:bg-neutral-800';
+export const STEP_CARD = 'patient-panel rounded-2xl border border-solid bg-white p-4 sm:p-6 dark:border-neutral-700 dark:bg-neutral-800';
 
 const titleTones = {
   primary: 'bg-primary-500 text-white',
@@ -51,13 +51,13 @@ export const StepTitle = ({ icon: Icon, title, subtitle, tone = 'primary', right
 
 // Bottom navigation of a step
 export const StepNav = ({ children }) => (
-  <div className="mt-5 flex items-center justify-between gap-3 border-t border-solid border-neutral-100 pt-4 dark:border-neutral-700">
+  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-solid border-neutral-100 pt-4 dark:border-neutral-700">
     {children}
   </div>
 );
 
 export const BackButton = ({ onClick, disabled }) => (
-  <button type="button" onClick={onClick} disabled={disabled} className="flex cursor-pointer items-center gap-1.5 rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600">
+  <button type="button" onClick={onClick} disabled={disabled} className="flex min-h-11 max-w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600">
     <ChevronLeft aria-hidden="true" className="h-4 w-4" />
     Back
   </button>
@@ -68,7 +68,7 @@ export const NextButton = ({ onClick, disabled, loading, children = 'Next', show
     type="button"
     onClick={onClick}
     disabled={disabled}
-    className="flex cursor-pointer items-center gap-1.5 rounded-full bg-primary-500 px-5 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
+    className="flex min-h-11 max-w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-primary-500 px-5 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
   >
     {loading && <Spinner className="h-4 w-4" />}
     <span>{children}</span>
@@ -78,7 +78,7 @@ export const NextButton = ({ onClick, disabled, loading, children = 'Next', show
 
 export const CancelConfirmModal = ({ onConfirm, onClose, loading }) => (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-    <div role="dialog" aria-modal="true" aria-labelledby="cancel-appointment-title" className="w-full max-w-sm rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
+    <div role="dialog" aria-modal="true" aria-labelledby="cancel-appointment-title" className="w-full max-w-sm patient-panel rounded-2xl border border-solid bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-red-500 text-white">
