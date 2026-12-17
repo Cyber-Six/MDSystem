@@ -1,8 +1,8 @@
-import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 import { useSettings } from '../../../context/settings-context';
 import PatientSectionCard from './section-card';
+import VitalSignsForm, { VitalSignsReading } from './vital-signs-form';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend,
@@ -13,14 +13,6 @@ import {
 const GQL_GET_VITAL_SIGNS = `
   query GetPatientVitalSigns($patientId: ID!) {
     getPatientVitalSigns(patientId: $patientId, limit: 50) {
-      id height_cm weight_kg blood_pressure heart_rate temperature notes created_at
-    }
-  }
-`;
-
-const GQL_CREATE_VITAL_SIGNS = `
-  mutation CreateVitalSigns($patientId: ID!, $input: VitalSignsInput!) {
-    createVitalSigns(patientId: $patientId, input: $input) {
       id height_cm weight_kg blood_pressure heart_rate temperature notes created_at
     }
   }
@@ -38,49 +30,6 @@ function fmtDateTime(dateStr) {
 }
 
 /* ─── Sub-components ──────────────────────────────────────── */
-
-function InputField({ label, value, onChange, placeholder, type = 'text', step }) {
-  return (
-    <label className="block">
-      <span className="text-[11px] font-medium uppercase tracking-wide text-secondary-500 dark:text-neutral-400">{label}</span>
-      <input
-        type={type}
-        value={value}
-        onChange={onChange}
-        placeholder={placeholder}
-        step={step}
-        className="mt-1 w-full rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-800 px-2.5 py-2 text-sm text-secondary-800 dark:text-neutral-200 placeholder:text-secondary-300 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-primary-300"
-      />
-    </label>
-  );
-}
-
-function VitalGrid({ record }) {
-  const bmi = record.height_cm && record.weight_kg
-    ? (record.weight_kg / ((record.height_cm / 100) ** 2)).toFixed(1)
-    : null;
-  const items = [
-    { label: 'Height',      value: record.height_cm      ? `${record.height_cm} cm`   : null },
-    { label: 'Weight',      value: record.weight_kg      ? `${record.weight_kg} kg`   : null },
-    { label: 'BMI',         value: bmi },
-    { label: 'Blood Press', value: record.blood_pressure || null },
-    { label: 'Heart Rate',  value: record.heart_rate     ? `${record.heart_rate} bpm` : null },
-    { label: 'Temp',        value: record.temperature    ? `${record.temperature} °C` : null },
-  ];
-  return (
-    <div className="grid grid-cols-3 md:grid-cols-6 divide-x divide-neutral-200 dark:divide-neutral-700 border-t border-neutral-100 dark:border-neutral-700/60">
-      {items.map(({ label, value }) => (
-        <div key={label} className="px-2 py-2 text-center">
-          <p className="text-[10px] text-secondary-400 dark:text-neutral-500 mb-1" style={{ lineHeight: 1.2, margin: 0 }}>{label}</p>
-          {value
-            ? <p className="text-sm font-semibold text-secondary-800 dark:text-white" style={{ lineHeight: 1.2, margin: 0 }}>{value}</p>
-            : <p className="text-xs text-secondary-300 dark:text-neutral-600" style={{ lineHeight: 1.2, margin: 0 }}>—</p>
-          }
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function HistoryBlock({ index, isCurrent, record }) {
   const [open, setOpen] = useState(isCurrent);
@@ -111,13 +60,7 @@ function HistoryBlock({ index, isCurrent, record }) {
       </button>
       {open && (
         <div className="p-3 space-y-2">
-          <VitalGrid record={record} />
-          {record.notes && (
-            <div className="pt-1">
-              <p className="text-[10px] font-semibold text-secondary-400 dark:text-neutral-500 uppercase tracking-wider mb-0.5" style={{ lineHeight: 1.2 }}>Notes</p>
-              <p className="text-xs text-secondary-700 dark:text-neutral-300" style={{ lineHeight: 1.3 }}>{record.notes}</p>
-            </div>
-          )}
+          <VitalSignsReading record={record} />
         </div>
       )}
     </div>
@@ -371,22 +314,8 @@ function VitalSignsAnalytics({ history }) {
 
 /* ─── Main Component ──────────────────────────────────────── */
 
-const INITIAL_FORM = {
-  height_cm: '',
-  weight_kg: '',
-  blood_pressure: '',
-  heart_rate: '',
-  temperature: '',
-  notes: '',
-};
-
 export default function VitalSignsTab({ patient, onVitalsCreated }) {
-  const [form, setForm] = useState(INITIAL_FORM);
-  const [showForm, setShowForm] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(null);
-  const [saveSuccess, setSaveSuccess] = useState(false);
-
+  const [summaryError, setSummaryError] = useState(false);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -410,157 +339,25 @@ export default function VitalSignsTab({ patient, onVitalsCreated }) {
 
   useEffect(() => { fetchHistory(); }, [fetchHistory]);
 
-  const handleChange = (field) => (e) => {
-    setForm((prev) => ({ ...prev, [field]: e.target.value }));
-    setSaveError(null);
-    setSaveSuccess(false);
-  };
-
-  const handleOpenForm = () => {
-    setShowForm(true);
-    setSaveError(null);
-    setSaveSuccess(false);
-  };
-
-  const handleCloseForm = () => {
-    setShowForm(false);
-    setSaveError(null);
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    setSaveError(null);
-    setSaveSuccess(false);
-
-    const parsedHeightCm = form.height_cm !== '' ? parseFloat(form.height_cm) : null;
-    const parsedWeightKg = form.weight_kg !== '' ? parseFloat(form.weight_kg) : null;
-    const parsedTemperature = form.temperature !== '' ? parseFloat(form.temperature) : null;
-
-    const input = {
-      height_cm: parsedHeightCm,
-      weight_kg: parsedWeightKg,
-      blood_pressure: form.blood_pressure.trim(),
-      heart_rate: parseInt(form.heart_rate, 10),
-      temperature: parsedTemperature,
-      notes: form.notes.trim() || null,
-    };
-
-    // Basic validation — only blood_pressure and heart_rate are required
-    if (!input.blood_pressure || isNaN(input.heart_rate)) {
-      setSaving(false);
-      setSaveError('Please fill in all required fields (Blood Pressure and Heart Rate).');
-      return;
-    }
-    if (parsedHeightCm !== null && isNaN(parsedHeightCm)) {
-      setSaving(false);
-      setSaveError('Height must be a valid number.');
-      return;
-    }
-    if (parsedWeightKg !== null && isNaN(parsedWeightKg)) {
-      setSaving(false);
-      setSaveError('Weight must be a valid number.');
-      return;
-    }
-    if (parsedTemperature !== null && isNaN(parsedTemperature)) {
-      setSaving(false);
-      setSaveError('Temperature must be a valid number.');
-      return;
-    }
-
+  const refreshAfterSave = async () => {
+    fetchHistory();
+    setSummaryError(false);
     try {
-      await axiosRequest.post('/staff/emr', {
-        query: GQL_CREATE_VITAL_SIGNS,
-        variables: { patientId: patient.id, input },
-      });
       await onVitalsCreated?.();
-      setSaveSuccess(true);
-      setForm(INITIAL_FORM);
-      setShowForm(false);
-      fetchHistory();
-    } catch (err) {
-      setSaveError(err?.response?.data?.errors?.[0]?.message || err?.message || 'Failed to create vital signs.');
-    } finally {
-      setSaving(false);
+    } catch {
+      setSummaryError(true);
     }
   };
 
   return (
     <div className="space-y-4">
       {/* ── Vital Signs Form (collapsible) ── */}
-      <PatientSectionCard
-        title="Vital Signs Form"
-        right={
-          !showForm ? (
-            <button
-              type="button"
-              onClick={handleOpenForm}
-              className="px-3 py-1.5 text-xs font-medium bg-primary-500 hover:bg-primary-600 text-white rounded-md transition-colors"
-            >
-              Create
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleCloseForm}
-              className="px-3 py-1.5 text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-md transition-colors"
-            >
-              Close
-            </button>
-          )
-        }
-      >
-        {!showForm && (
-          <p className="text-xs text-secondary-500 dark:text-neutral-400">
-            Click Create to open the vital signs form.
-          </p>
-        )}
-
-        {!showForm && saveSuccess && (
-          <div className="mt-3 px-3 py-2 rounded-md bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-sm text-green-700 dark:text-green-400">
-            Vital signs recorded successfully.
-          </div>
-        )}
-
-        {showForm && (
-          <form data-tutorial-view="record-vital-signs-form" onSubmit={handleSubmit} className="space-y-4">
-            <div {...tutorialStep("measurements", "Enter measurements", "Check the units and enter the readings you collected. Review the measurements and any notes before saving.")} className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              <InputField label="Height (cm)" value={form.height_cm} onChange={handleChange('height_cm')} placeholder="e.g. 170" type="number" step="0.1" />
-              <InputField label="Weight (kg)" value={form.weight_kg} onChange={handleChange('weight_kg')} placeholder="e.g. 65" type="number" step="0.1" />
-              <InputField label="Blood Pressure *" value={form.blood_pressure} onChange={handleChange('blood_pressure')} placeholder="e.g. 120/80" />
-              <InputField label="Heart Rate (bpm) *" value={form.heart_rate} onChange={handleChange('heart_rate')} placeholder="e.g. 72" type="number" />
-              <InputField label="Temperature (°C)" value={form.temperature} onChange={handleChange('temperature')} placeholder="e.g. 36.5" type="number" step="0.1" />
-            </div>
-
-            <label className="block">
-              <span className="text-[11px] font-medium uppercase tracking-wide text-secondary-500 dark:text-neutral-400">Notes</span>
-              <textarea
-                rows={2}
-                value={form.notes}
-                onChange={handleChange('notes')}
-                placeholder="Optional notes..."
-                className="mt-1 w-full rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-800 px-2.5 py-2 text-sm text-secondary-800 dark:text-neutral-200 placeholder:text-secondary-300 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-primary-300"
-              />
-            </label>
-
-            {saveError && (
-              <div className="px-3 py-2 rounded-md bg-error-50 dark:bg-error-900/20 border border-error-200 dark:border-error-800 text-sm text-error-700 dark:text-error-400">
-                {saveError}
-              </div>
-            )}
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-4 py-2 rounded-md text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                {saving ? 'Saving…' : 'Save Vital Signs'}
-              </button>
-            </div>
-          </form>
-        )}
-      </PatientSectionCard>
+      <VitalSignsForm key={patient?.id} patientId={patient?.id} onVitalsCreated={refreshAfterSave} />
+      {summaryError && (
+        <p role="alert" className="text-sm text-error-700 dark:text-error-400">
+          Vital signs were saved. Reopen the Medical Record to refresh its summary.
+        </p>
+      )}
 
       {/* ── Analytics + History side-by-side ── */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">

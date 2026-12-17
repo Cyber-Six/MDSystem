@@ -885,7 +885,7 @@ export const staffUpdateVitalSigns = async (userId, input) => {
   const data = await sendStaffEMRGraphQL(
     `mutation CreateVitalSigns($patientId: ID!, $input: VitalSignsInput!) {
        createVitalSigns(patientId: $patientId, input: $input) {
-         id height_cm weight_kg blood_pressure heart_rate temperature
+         id height_cm weight_kg blood_pressure heart_rate temperature notes
        }
      }`,
     { patientId: userId, input },

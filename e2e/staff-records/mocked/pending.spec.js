@@ -42,7 +42,7 @@ test.beforeAll(async () => {
                   }
                   export const staffUpdateTicket=()=>{throw Error('Unexpected mutation')};export const approveReviewedRecord=staffUpdateTicket;`
                 : name.includes('patient-record-service')
-                  ? 'export const fetchPatientRecordForReview=async()=>({});export const submitStaffEdits=()=>{throw Error("Unexpected mutation")};export const searchEmployeeCatalog=async()=>[];'
+                  ? 'export const fetchPatientRecordForReview=async()=>({});export const submitStaffEdits=()=>{throw Error("Unexpected mutation")};export const staffUpdateVitalSigns=submitStaffEdits;export const searchEmployeeCatalog=async()=>[];'
                   : 'export const axiosRequest={post:async()=>({data:{data:{}}})};';
         return { contents, loader: 'js' };
       });
