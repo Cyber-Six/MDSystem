@@ -50,7 +50,10 @@ test('patient account actions remain reachable on short phones', async ({ page }
   await page.getByRole('button', { name: 'Create Account', exact: true }).click();
   await expect(page.locator('.auth-enter-register:visible').first()).toHaveCSS('animation-name', 'none');
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-  const email = page.getByRole('textbox', { name: 'Email address' });
+  const signIn = page.getByRole('group', { name: 'Sign in', exact: true });
+  await expect(signIn).toBeVisible();
+  const email = signIn.getByRole('textbox', { name: 'Email address', exact: true });
+  await expect(email).toBeVisible();
   await email.scrollIntoViewIfNeeded();
   await expect(email).toBeInViewport({ ratio: 1 });
 });
