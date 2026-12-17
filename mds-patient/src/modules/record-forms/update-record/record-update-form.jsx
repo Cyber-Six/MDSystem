@@ -374,18 +374,6 @@ const RecordUpdateForm = ({
         }
       }
     }
-    // If user said yes to hospitalizations, check at least one condition is checked with an admission date
-    if (formData.hasHospitalizations === 'yes') {
-      const conditions = formData.hospitalizationConditions || {};
-      const dates = formData.hospitalizationDates || {};
-      const checkedIds = Object.entries(conditions).filter(([, v]) => v).map(([k]) => k);
-      if (checkedIds.length > 0) {
-        const missingDate = checkedIds.some(id => !dates[id]?.admissionDate);
-        if (missingDate) {
-        errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in the Admission Date for all selected hospitalizations.' });
-        }
-      }
-    }
     return errors;
   };
 

@@ -760,9 +760,8 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                           <RecordDisclosure open={isChecked}>
                             <div className="record-option-details grid grid-cols-1 gap-x-3">
                               <Input
-                                label="Admission Date" required
+                                label="Admission Date"
                                 type="date"
-                                data-missing-record-detail={formData.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
                                 value={formData.hospitalizationDates?.[condition.id]?.admissionDate || ''}
                                 onChange={(e) => handleInputChange('hospitalizationDates', { ...(formData.hospitalizationDates || {}), [condition.id]: { ...(formData.hospitalizationDates?.[condition.id] || {}), admissionDate: e.target.value } })}
                               />
@@ -794,9 +793,8 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                           <RecordDisclosure open={isChecked}>
                             <div className="record-option-details grid grid-cols-1 gap-x-3">
                               <Input
-                                label="Admission Date" required
+                                label="Admission Date"
                                 type="date"
-                                data-missing-record-detail={formData.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
                                 value={formData.hospitalizationDates?.[condition.id]?.admissionDate || ''}
                                 onChange={(e) => handleInputChange('hospitalizationDates', { ...(formData.hospitalizationDates || {}), [condition.id]: { ...(formData.hospitalizationDates?.[condition.id] || {}), admissionDate: e.target.value } })}
                               />

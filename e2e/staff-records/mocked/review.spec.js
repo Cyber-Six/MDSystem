@@ -11,7 +11,7 @@ test.beforeAll(async () => {
       build.onResolve({ filter: /^(?:react|react-dom)(?:\/.*)?$/ }, args => ({ path: require.resolve(args.path, { paths: [path.resolve(__dirname, '../../..')] }) }));
       build.onResolve({ filter: /(?:patient-record-service|initial-record-service|packages-core-adapter)$/ }, args => ({ path: args.path, namespace: 'qa-services' }));
       build.onLoad({ filter: /.*/, namespace: 'qa-services' }, args => ({ contents: args.path.includes('patient-record-service')
-        ? 'export async function fetchPatientRecordForReview(){if(window.staffFixture.readError)throw Error(window.staffFixture.readError);return window.staffFixture.record} export async function submitStaffEdits(){return {success:true}}'
+        ? 'export async function fetchPatientRecordForReview(){if(window.staffFixture.readError)throw Error(window.staffFixture.readError);return window.staffFixture.record} export async function submitStaffEdits(){return {success:true}} export const searchEmployeeCatalog=async()=>[];'
         : args.path.includes('initial-record-service')
           ? `export const TICKET_STATUS={PENDING:'Pending',REVISION_SUBMITTED:'RevisionSubmitted',REVISION:'Revision',APPROVED:'Approved',REJECTED:'Rejected'};
             export async function staffUpdateTicket(userId,status,notes){const r=await fetch('https://staff.qa.invalid/mock/decision',{method:'POST',body:JSON.stringify({userId,status,notes})});const b=await r.json();if(!r.ok||b.errors?.length)throw Error(b.errors?.[0]?.message||'HTTP failure');return b.data.staffUpdateTicket}
