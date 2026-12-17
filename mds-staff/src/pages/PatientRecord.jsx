@@ -1165,7 +1165,7 @@ const PatientRecord = ({ patientId: propPatientId, initialTab: propInitialTab, e
               onClick={() => setActiveTab(tab.id)}
               className={`px-5 py-2.5 text-sm font-medium whitespace-nowrap transition-all rounded-lg ${
                 activeTab === tab.id
-                  ? 'bg-primary-500 text-white shadow-sm'
+                  ? 'staff-tab-active shadow-sm'
                   : 'text-secondary-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700'
               }`}
             >

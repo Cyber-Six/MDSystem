@@ -123,7 +123,7 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
 
       {/* Sidebar */}
       <aside data-tutorial-shell="" data-tutorial-view="staff-sidebar"
-        className={`fixed inset-y-0 left-0 z-50 bg-white dark:bg-neutral-800 border-r border-neutral-200 dark:border-neutral-700 transform transition-all duration-300 ease-in-out flex flex-col ${
+        className={`fixed inset-y-0 left-0 z-50 bg-gradient-to-b from-[#ffffff] to-[#f6fbfd] dark:bg-none dark:bg-neutral-800 border-r border-neutral-200 dark:border-neutral-700 transform transition-all duration-300 ease-in-out flex flex-col ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         } ${isExpanded ? 'w-56' : 'w-16'} md:translate-x-0`}
       >
@@ -170,8 +170,8 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
                   title={item.label}
                   className={`flex items-center gap-2 px-2 py-1.5 rounded-md text-sm font-medium transition-colors no-underline hover:no-underline ${
                     isActive(item)
-                      ? 'bg-primary-100 dark:bg-primary-900/30 text-secondary-700 dark:text-primary-400 hover:text-secondary-700 dark:hover:text-primary-400'
-                      : 'text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 hover:text-secondary-600 dark:hover:text-neutral-300'
+                      ? 'bg-navigation-soft dark:bg-primary-900/30 text-navigation-strong dark:text-primary-400 hover:text-navigation-strong dark:hover:text-primary-400'
+                      : 'text-secondary-600 dark:text-neutral-300 hover:bg-[#e8f2f6] dark:hover:bg-neutral-700 hover:text-secondary-600 dark:hover:text-neutral-300'
                   }`}
                 >
                   <span className="flex-shrink-0 relative">
@@ -199,7 +199,7 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
         {/* Footer - User Info */}
         <div className="border-t border-neutral-200 dark:border-neutral-700 p-2">
           <div className={`flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700 cursor-pointer justify-start`}>
-            <div className="w-8 h-8 bg-primary-500 rounded-full flex items-center justify-center text-white text-xs font-medium flex-shrink-0">
+            <div className="w-8 h-8 bg-primary-500 rounded-full flex items-center justify-center text-[#fff] text-xs font-medium flex-shrink-0">
               {profile?.firstName?.[0] ?? profile?.email?.[0]?.toUpperCase() ?? 'S'}
             </div>
             {isExpanded && (

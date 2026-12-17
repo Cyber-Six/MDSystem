@@ -197,7 +197,7 @@ export default function SearchPatientView() {
           onClick={switchToSearch}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap border-r border-neutral-200 dark:border-neutral-700 transition-colors rounded-t-lg ${
             isSearchActive
-              ? 'bg-white dark:bg-neutral-800 text-secondary-900 dark:text-white border-t-2 border-t-primary-500'
+              ? 'bg-white dark:bg-neutral-800 text-navigation-ink dark:text-white shadow-[inset_0_2px] shadow-navigation dark:shadow-primary-500'
               : 'text-secondary-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800/50'
           }`}
         >
@@ -236,7 +236,7 @@ export default function SearchPatientView() {
             }}
             className={`flex items-center gap-1 pl-3 pr-1 py-2.5 text-sm whitespace-nowrap border-r border-neutral-200 dark:border-neutral-700 transition-colors rounded-t-lg group max-w-[220px] cursor-grab active:cursor-grabbing select-none ${
               activeTabId === tab.id
-                ? 'bg-white dark:bg-neutral-800 text-secondary-900 dark:text-white border-t-2 border-t-primary-500'
+                ? 'bg-white dark:bg-neutral-800 text-navigation-ink dark:text-white shadow-[inset_0_2px] shadow-navigation dark:shadow-primary-500'
                 : 'text-secondary-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800/50'
             } ${draggedTabId === tab.id ? 'opacity-40' : ''} ${
               dragOverTabId === tab.id ? 'border-l-2 border-l-primary-400' : ''
@@ -308,10 +308,10 @@ export default function SearchPatientView() {
             {/* Empty state before any search */}
             {!hasFired && !isLoading && (
               <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-12 text-center">
-                <svg className="w-12 h-12 mx-auto text-secondary-200 dark:text-neutral-700 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-12 h-12 mx-auto rounded-2xl bg-[#e8f2f6] p-2.5 text-[#225b7e] dark:bg-transparent dark:p-0 dark:text-neutral-700 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
-                <p className="text-sm font-medium text-secondary-500 dark:text-neutral-400">Search for a patient</p>
+                <p className="text-sm font-semibold text-secondary-800 dark:font-medium dark:text-neutral-400">Search for a patient</p>
                 <p className="text-xs text-secondary-400 dark:text-neutral-500 mt-1">Enter a name, student/employee ID, or email</p>
               </div>
             )}

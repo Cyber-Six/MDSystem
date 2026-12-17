@@ -174,7 +174,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
               onClick={() => setActiveTab(tab.id)}
               className={`px-3 py-1.5 text-xs font-medium transition-colors border-b-2 ${
                 activeTab === tab.id
-                  ? 'border-primary-500 text-primary-600 dark:text-primary-400'
+                  ? 'staff-subtab-active'
                   : 'border-transparent text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
               }`}
             >
