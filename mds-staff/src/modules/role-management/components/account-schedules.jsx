@@ -118,7 +118,7 @@ export default function AccountEditor({ row, timing, onSaved, onClose }) {
         const { data } = await axiosRequest.post(api + '/preview/' + operation, payload);
         setReview({ ...data, timing: JSON.stringify(timing) });
       } else {
-        if (timing.pattern) await axiosRequest.put(api + '/' + row.job, { ...payload, version: draft.version });
+        if (timing.pattern || row.source_job) await axiosRequest.put(api + '/' + row.job, { ...payload, version: draft.version });
         else await axiosRequest.post(api, payload);
         onSaved();
       }

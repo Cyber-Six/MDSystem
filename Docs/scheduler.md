@@ -1,9 +1,9 @@
 # Service schedules
 
 Open **Management > Service Management > System Schedules** with a medical administrator account.
-**Time-based schedules** lists permanent jobs. Edit the repeat interval in Manila time and use the switch to pause or enable a timer. A running task can finish. Jobs cannot be deleted. Existing custom schedules keep their timing until edited.
+**Time-based schedules** lists permanent jobs. Edit the repeat interval in Manila time and use the switch to pause or enable a timer. A running task can finish. Click a timer to read how it works. Permanent timers cannot be deleted. Existing custom schedules keep their timing until edited.
 
-**Run now** and **Add schedule** create an independent copy of a job. Choose **Immediately** or **At a set time**. A manual request works even when the base timer is paused. Scheduled Jobs shows pending copies and active maintenance windows. Disable a copy to prevent execution. Resume it before its start time. For a missed paused copy, schedule a new one.
+**Run now** creates an independent copy of a job. Choose **Immediately** or **At a set time**. A manual request works even when the base timer is paused. Scheduled Jobs shows pending copies and active maintenance windows. Disable a copy to prevent execution. Resume it before its start time. Edit a pending copy to change its time or settings. Delete cancels just that copy. For an active maintenance window, edit the end time or delete the window to end it early.
 
 **Execution history** shows the latest 100 matching runs including copies. The event filter retains historical results. Legacy event and manual-only entries migrate to paused timers. Review and configure their repeat settings before enabling them again.
 

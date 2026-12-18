@@ -422,8 +422,9 @@ test('runs immediate and future copies and filters execution history by trigger'
   await page.getByRole('article', { name: catalog.chat }).getByText('Run now').click();
   await page.locator('form').getByText('Run now').click();
   await expect(views.getByRole('button', { name: /Scheduled Jobs/ })).toBeVisible();
-  await page.getByText('Add schedule', { exact: true }).click();
-  await page.getByRole('combobox', { name: 'Task', exact: true }).selectOption('expiry');
+  await expect(page.getByText('Add schedule', { exact: true })).toHaveCount(0);
+  await views.getByRole('button', { name: /Time-based schedules/ }).click();
+  await page.getByRole('article', { name: catalog.expiry }).getByText('Run now').click();
   await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('later');
   await page.getByLabel('Run date and time (Manila)').fill('2090-08-01T09:30');
   await page.getByRole('button', { name: 'Schedule job', exact: true }).click();
@@ -797,4 +798,40 @@ test('configures recurring account timers and an independent downtime window', a
   await page.getByRole('button', { name: 'Schedule job', exact: true }).click();
   await expect.poll(() => saved.length).toBe(2);
   expect(saved[1]).toEqual({ version: 1, runAt: '2090-08-01T09:30', endsAt: '2090-08-01T11:00' });
+});
+
+test('explains timers and edits and deletes only scheduled copies', async ({ page }) => {
+  await mockedStaff(page);
+  const requests = [];
+  const schedules = [
+    { job: 'chat', version: 1, enabled: true, pattern: '*/5 * * * *' },
+    { job: 'chat:fixture', source_job: 'chat', version: 2, enabled: false, run_at: '2090-10-01T04:00:00Z' },
+  ];
+  await page.route(/\/schedules(?:\?|$)/, route => route.fulfill({
+    json: { catalog: { chat: 'Expire inactive chats' }, schedules, runs: [] },
+  }));
+  await page.route('**/schedules/chat:fixture', async route => {
+    requests.push([route.request().method(), route.request().postDataJSON()]);
+    await route.fulfill({ json: {} });
+  });
+  await page.goto('/settings/roles');
+  await skipStaffTutorials(page);
+  await page.getByRole('button', { name: 'Service Management', exact: true }).click();
+  await page.getByRole('button', { name: 'System Schedules', exact: true }).click();
+  const card = page.getByRole('article', { name: 'Expire inactive chats' });
+  await card.getByRole('heading').click();
+  await expect(card.getByText('How it works')).toBeVisible();
+  await expect(card.getByText('Delete')).toHaveCount(0);
+  await page.getByRole('button', { name: /Scheduled Jobs/ }).click();
+  await expect(card.getByText('History')).toHaveCount(0);
+  await card.getByText('Edit').click();
+  const time = page.getByLabel('Run date and time (Manila)');
+  await expect(time).toHaveValue('2090-10-01T12:00');
+  await time.fill('2090-11-01T12:00');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => requests.length).toBe(1);
+  expect(requests[0]).toEqual(['PUT', expect.objectContaining({ runAt: '2090-11-01T12:00' })]);
+  page.once('dialog', dialog => dialog.accept());
+  await card.getByText('Delete').click();
+  await expect.poll(() => requests[1]).toEqual(['DELETE', { version: 2 }]);
 });

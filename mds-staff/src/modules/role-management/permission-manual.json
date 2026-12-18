@@ -80,7 +80,7 @@
   "catalogs_allow_delete": "Remove a Record or Employee Catalog entry when no record references it.",
   "schedules_allow_view": "See system schedules, execution history, and read-only previews of who would receive automation notices.",
   "schedules_allow_edit": "Create schedules, change timers or event triggers, and pause or resume scheduled jobs.",
-  "schedules_allow_delete": "Remove a job's schedule. Execution history is retained and any active run can finish.",
+  "schedules_allow_delete": "Cancel a one-time scheduled job. Permanent timers and execution history are retained.",
   "schedules_allow_run": "Request an immediate run of an enabled job when it is idle, including a timed or event-triggered job. The history records that execution as manual.",
   "privileged_to_perform_on_superior": "Apply other granted actions to protected patient accounts when the action and campus scope permit it. This permission does not grant access to actions by itself."
 }

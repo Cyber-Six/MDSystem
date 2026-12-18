@@ -40,6 +40,26 @@ const jobDescriptions = {
   failures: 'Alerts administrators when scheduled jobs fail.',
 };
 
+const explanations = {
+  'semester-inactivation': 'Choose a branch or department and the account types to include. The preview shows today?s count. Each run checks the scope again and leaves locked accounts unchanged.',
+  'account-deletion': 'Both periods must be met. A successful patient login restarts the login period. For someone who never signed in, it starts at account creation. Review the count carefully because deletion is permanent.',
+  maintenance: 'Patients see a maintenance notice until the last overlapping window ends. Staff can still sign in and manage schedules. Disabling a window ends its effect immediately.',
+  appointments: 'Past pending requests without an arrival expire. Scheduled visits without attendance are counted for review and keep their scheduled status.',
+  chat: 'Inactive tickets are closed so they leave the active chat queue. The execution result shows how many closed.',
+  documents: 'Compares stored files with document records. Unreferenced files go into quarantine and missing files are reported for review.',
+  email: 'Checks the queue for failed and waiting messages. The result reports counts without resending messages.',
+  inventory: 'Checks batches with remaining stock and reports expired batches and those expiring within 30 days. Stock quantities stay unchanged.',
+  staging: 'Removes temporary files left in staging for more than 24 hours. The execution result shows how many were removed.',
+  storage: 'Measures free space on the media volume. Use the storage warning job to notify administrators when usage reaches a threshold.',
+  notifications: 'Each run removes up to 1,000 expired history records. Further runs can clear a larger backlog.',
+  reminders: 'Choose how many days before the appointment to remind the patient. Only scheduled visits without an arrival qualify.',
+  overdue: 'Choose a waiting time in hours. Administrators receive a notice about pending requests for today or later in their branch.',
+  lowStock: 'Checks the available units of each medicine per clinic, excluding expired batches. Administrators receive a notice at or below the threshold.',
+  expiry: 'Checks medicine with remaining stock. Administrators receive a notice for expired batches or those expiring within the selected number of days.',
+  diskAlert: 'Set a percentage of used media storage. Administrators receive a notice when usage reaches that level.',
+  failures: 'Counts failed scheduler runs in the past hour and notifies administrators when the count reaches the threshold.',
+};
+
 const manilaInput = value => value ? new Date(Date.parse(value) + 28800000).toISOString().slice(0, 16) : '';
 const scheduleType = row => row.source_job ? 'scheduled' : 'timer';
 
@@ -87,7 +107,7 @@ export default function Schedules() {
   const admin = Boolean(accountOperations['account-deletion']);
   const entries = schedules.filter(s => !s.source_job || (s.ends_at ? Date.parse(s.ends_at) > Date.now() : !s.status));
   const visibleSchedules = entries.filter(s => scheduleType(s) === view);
-  const available = entries.filter(s => !s.source_job && (s.job !== 'maintenance' || admin));
+  const [expanded, setExpanded] = useState(null);
   const historyLoading = loadedHistory?.job !== filter || loadedHistory?.trigger !== trigger;
   const stale = !seen || Date.now() - Date.parse(seen) > 90000;
 
@@ -120,17 +140,19 @@ export default function Schedules() {
   }, [view]);
 
   function saved() {
-    if (draft) setView(draft.copy ? 'scheduled' : 'timer');
+    if (draft) setView(draft.copy || draft.source_job ? 'scheduled' : 'timer');
     setDraft(null);
     setRevision(n => n + 1);
   }
-  async function change(row, toggle = false) {
+  async function change(row, action = 'save') {
     setBusy(true);
     setError('');
     try {
       const path = '/schedules/' + (row.account_operation ? 'accounts/' : '') + row.job;
       const version = row.version;
-      if (toggle) {
+      if (action === 'delete') {
+        await axiosRequest.delete(path, { data: { version } });
+      } else if (action === 'toggle') {
         const suffix = row.account_operation ? (row.enabled ? '/pause' : '/resume') : '/toggle';
         await axiosRequest.post(path + suffix, { version, enabled: !row.enabled });
       } else if (row.copy) {
@@ -144,12 +166,13 @@ export default function Schedules() {
       setRevision(n => n + 1);
     } finally { setBusy(false); }
   }
-  const rule = data.rules?.[draft?.job];
+  const draftKey = draft?.source_job || draft?.job;
+  const rule = data.rules?.[draftKey];
   async function previewRule() {
     setBusy(true);
     setError('');
     try {
-      const { data } = await axiosRequest.post('/schedules/' + draft.job + '/preview', { threshold: draft.threshold });
+      const { data } = await axiosRequest.post('/schedules/' + draftKey + '/preview', { threshold: draft.threshold });
       setPreview({ draft, count: data.matches });
     } catch { setError('Could not preview this rule. Check its threshold and database setup.'); }
     finally { setBusy(false); }
@@ -161,8 +184,9 @@ export default function Schedules() {
       enabled: row.enabled || !row.pattern,
       runAt: copy ? '' : manilaInput(row.run_at), endsAt: copy ? '' : manilaInput(row.ends_at) });
   }
-  const maintenance = draft?.job === 'maintenance';
-  const timing = draft?.copy || maintenance
+  const maintenance = draftKey === 'maintenance';
+  const oneTime = draft?.copy || draft?.source_job;
+  const timing = oneTime || maintenance
     ? { ...(draft.immediate ? { immediate: true } : { runAt: draft.runAt }), ...(maintenance ? { endsAt: draft.endsAt } : {}) }
     : { pattern: draft?.pattern, enabled: draft?.enabled };
   return <section className="space-y-5 text-sm text-secondary-900 dark:text-neutral-100">
@@ -174,8 +198,7 @@ export default function Schedules() {
         </div>
       </div>
       <div className="flex gap-2"><button className={button} onClick={() => setRevision(n => n + 1)}>Refresh</button>
-        {<ActionGate action={'schedules_allow_run'}><button className={primary} disabled={busy || !available.length || !!draft}
-          onClick={() => open(available[0], true)}>Add schedule</button></ActionGate>}</div>
+      </div>
     </header>
     {offline && <p role="alert">Cannot load schedules. Check worker setup and administrator access.</p>}
     {error && <p role="alert" className="text-red-500">{error}</p>}
@@ -183,25 +206,22 @@ export default function Schedules() {
       onSubmit={e => { e.preventDefault(); if (!draft.account_operation) change(draft); }}>
       <h3 ref={editor} tabIndex={-1} className="font-bold">{draft.copy ? 'Run a one-time copy' : 'Edit schedule'}</h3>
       <div className="flex flex-wrap items-end gap-4">
-        <label className="grid gap-1 max-w-full">Task<select className={field + ' min-w-0'} disabled={!draft.copy}
-          value={draft.job} onChange={e => open(available.find(s => s.job === e.target.value), true)}>
-          {(draft.copy ? available : [draft]).map(row => <option key={row.job} value={row.job}>{titles[row.account_operation || row.job]}</option>)}
-        </select></label>
+        <strong>{titles[draft.account_operation || draftKey]}</strong>
         {draft.copy && <label className="grid gap-1">When
           <select className={field} value={draft.immediate ? 'now' : 'later'} onChange={e => update({ immediate: e.target.value === 'now' })}>
             <option value="now">Immediately</option><option value="later">At a set time</option>
           </select>
         </label>}
-        {!draft.copy && !maintenance && <TimePattern pattern={draft.pattern} onChange={pattern => update({ pattern })} />}
-        {(draft.copy || maintenance) && !draft.immediate && <label className="grid gap-1">Run date and time (Manila)
-          <input required type="datetime-local" className={field} value={draft.runAt} onChange={e => update({ runAt: e.target.value })} />
+        {!oneTime && !maintenance && <TimePattern pattern={draft.pattern} onChange={pattern => update({ pattern })} />}
+        {(oneTime || maintenance) && !draft.immediate && <label className="grid gap-1">Run date and time (Manila)
+          <input required type="datetime-local" disabled={!!draft.active} className={field} value={draft.runAt} onChange={e => update({ runAt: e.target.value })} />
         </label>}
         {maintenance && <label className="grid gap-1">End date and time (Manila)
           <input required type="datetime-local" className={field} value={draft.endsAt} onChange={e => update({ endsAt: e.target.value })} />
         </label>}
       </div>
-      <p className={muted}>{jobDescriptions[draft.account_operation || draft.job]}</p>
-      {!draft.copy && !maintenance && <ScheduleSwitch label="Enable schedule" enabled={draft.enabled} disabled={busy} onToggle={() => update({ enabled: !draft.enabled })} />}
+      <p className={muted}>{jobDescriptions[draft.account_operation || draftKey]}</p>
+      {!oneTime && !maintenance && <ScheduleSwitch label="Enable schedule" enabled={draft.enabled} disabled={busy} onToggle={() => update({ enabled: !draft.enabled })} />}
       {draft.account_operation ? <AccountEditor key={draft.job} row={draft} timing={timing} onSaved={saved} onClose={() => setDraft(null)} /> : <>
       {rule && !draft.copy && <fieldset disabled={busy} className="space-y-3 rounded-lg bg-neutral-50 p-4 dark:bg-neutral-800">
         <legend className="font-semibold">In-app automation</legend>
@@ -210,14 +230,14 @@ export default function Schedules() {
             value={draft.threshold ?? rule.initial}
             onChange={e => update({ threshold: e.target.value === '' ? '' : Number(e.target.value) })}/>
         </label>
-        <p className="text-xs">{draft.job === 'reminders'
+        <p className="text-xs">{draftKey === 'reminders'
           ? 'Scheduled patients only. One reminder per appointment date.'
           : 'Active administrators only. One notice per rule per Manila day. Clinic alerts respect assigned branches.'}</p>
         <button type="button" className={button} onClick={previewRule}>Preview recipients</button>
         {preview?.draft === draft && <span role="status">{preview.count} new notices if run now. Nothing sent.</span>}
       </fieldset>}
       <div className="flex gap-3 items-center">
-        <button disabled={busy} className={primary}>{draft.copy ? draft.immediate ? 'Run now' : 'Schedule job' : maintenance ? 'Enable maintenance' : 'Save'}</button>
+        <button disabled={busy} className={primary}>{draft.copy ? draft.immediate ? 'Run now' : 'Schedule job' : maintenance && !draft.source_job ? 'Enable maintenance' : 'Save'}</button>
         <button type="button" className={button} onClick={() => { setDraft(null); setError(''); }}>Cancel</button>
       </div>
     </>}</form>}
@@ -233,17 +253,24 @@ export default function Schedules() {
           const title = titles[key] || key;
           const restricted = key === 'maintenance' && !admin;
           const active = s.enabled && s.ends_at && Date.parse(s.run_at) <= Date.now() && Date.parse(s.ends_at) > Date.now();
+          const showDetails = expanded === s.job;
+          const toggleDetails = () => setExpanded(showDetails ? null : s.job);
           const scheduleTrigger = s.run_at ? date(s.run_at) + (s.ends_at ? ' to ' + date(s.ends_at) : '')
             : s.pattern ? describePattern(s.pattern) : 'Set timing to enable';
           const toggle = () => {
             if (!s.source_job && !s.enabled && !s.pattern && !(Date.parse(s.ends_at) > Date.now())) open(s);
-            else change(s, true);
+            else change(s, 'toggle');
           };
           return (
-            <article aria-label={title} key={s.job} className={panel + ' flex flex-col bg-neutral-50/50 dark:bg-neutral-900/30'}>
+            <article onClick={s.source_job ? undefined : event => {
+              if (!event.target.closest('button, fieldset')) toggleDetails();
+            }} aria-label={title} key={s.job} className={panel + ' flex flex-col bg-neutral-50/50 dark:bg-neutral-900/30'}>
               <header className="flex items-start justify-between gap-3 p-4">
                 <div>
-                  <h3 className="font-semibold">{title}</h3>
+                  <h3 className="font-semibold">{s.source_job ? title :
+                    <button className="text-left hover:underline" aria-expanded={showDetails} onClick={toggleDetails}>
+                      {title} <span aria-hidden="true" className="text-xs">{showDetails ? '?' : '+'}</span>
+                    </button>}</h3>
                   <p className={`mt-1 text-xs ${muted}`}>{jobDescriptions[key]}</p>
                   <p className={`mt-2 text-xs ${muted}`}>{scheduleTrigger}</p>
                   {data.rules?.[key] && <p className={`mt-1 text-xs ${muted}`}>{data.rules[key].label} · {s.threshold}</p>}
@@ -256,6 +283,12 @@ export default function Schedules() {
                     onToggle={toggle} />
                 ) : <span className="shrink-0 text-xs">{s.enabled ? 'Enabled' : 'Paused'}</span>}
               </header>
+              {!s.source_job && showDetails && <div className="mx-4 mb-4 rounded-lg bg-neutral-100 p-3 text-sm dark:bg-neutral-800">
+                <strong>How it works</strong>
+                <p className="mt-1">{key === 'account-deletion' && s.selected_count != null
+                  ? 'This saved selection deletes only the selected patients who still qualify when it runs.'
+                  : explanations[key] || jobDescriptions[key]}</p>
+              </div>}
               <dl className="grid gap-3 px-4 pb-4 text-xs sm:grid-cols-2">
                 <div>
                   <dt className={muted}>Next run</dt>
@@ -267,11 +300,17 @@ export default function Schedules() {
                 </div>
               </dl>
               <fieldset disabled={busy || !!draft} className="mt-auto flex flex-wrap items-center gap-1 border-t border-neutral-200 px-3 py-2 text-xs dark:border-neutral-700">
-                {!s.source_job && !restricted && <>
-                  <ActionGate action="schedules_allow_run"><button className={button} onClick={() => open(s, true)}>Run now</button></ActionGate>
-                  <ActionGate action="schedules_allow_edit"><button className={button} onClick={() => open(s)}>Edit</button></ActionGate>
+                {!restricted && <>
+                  {!s.source_job && <ActionGate action="schedules_allow_run"><button className={button} onClick={() => open(s, true)}>Run now</button></ActionGate>}
+                  <ActionGate action="schedules_allow_edit"><button className={button} onClick={() => open({ ...s, active: s.source_job && active })}>Edit</button></ActionGate>
+                  {s.source_job && <ActionGate action="schedules_allow_delete">
+                    <button className={button + ' ml-auto text-red-600 dark:text-red-400'} onClick={() => {
+                      if (window.confirm(active ? 'Delete this maintenance window and end it now?' :
+                        'Delete the scheduled run of ' + title + ' on ' + date(s.run_at) + '? The base timer will stay unchanged.')) change(s, 'delete');
+                    }}>Delete</button>
+                  </ActionGate>}
                 </>}
-                <button className={button} onClick={() => { setFilter(key); setTrigger(''); setView('history'); }}>History</button>
+                {!s.source_job && <button className={button} onClick={() => { setFilter(key); setTrigger(''); setView('history'); }}>History</button>}
               </fieldset>
             </article>
           );

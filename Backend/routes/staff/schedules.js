@@ -68,14 +68,15 @@ router.post('/:job/preview', async (req, res, next) => {
   catch (err) { next(err); }
 });
 
-router.delete('/:job', (req, res) => res.sendStatus(405));
+router.delete('/:job', change);
 
 async function change(req, res, next) {
   const { job } = req.params;
   const { pattern, enabled, version, runAt, endsAt, immediate } = req.body || {};
-  const action = req.method === 'PUT' ? 'edit' : req.path.endsWith('/run') ? 'run' : 'toggle';
+  const action = req.method === 'DELETE' ? 'delete' : req.method === 'PUT' ? 'edit' : req.path.endsWith('/run') ? 'run' : 'toggle';
   const maintenance = job === 'maintenance' || job.startsWith('maintenance:');
   if (maintenance && !req.scheduleAdmin) return res.sendStatus(403);
+  if (action === 'delete' && (job === 'maintenance' || Object.hasOwn(catalog, job))) return res.sendStatus(405);
   let client;
   try {
     client = await pool.connect();
@@ -86,13 +87,33 @@ async function change(req, res, next) {
     if (!current || String(current.version) !== String(version))
       reject('Schedule changed. Refresh and try again.', 409);
     let target = job;
-    if (action === 'toggle') {
+    if (current.source_job && !maintenance && (await client.query(
+      'SELECT 1 FROM schedule_run WHERE job=$1 LIMIT 1', [job])).rowCount)
+      reject('The worker already claimed this scheduled job.', 409);
+    if (action === 'delete') {
+      if (!current.source_job) reject('Permanent timers cannot be deleted.', 409);
+      await client.query(`UPDATE service_schedule SET deleted=true,enabled=false,next_run=NULL,
+        requested_by=NULL,version=version+1 WHERE job=$1`, [job]);
+    } else if (action === 'toggle') {
       if (typeof enabled !== 'boolean') reject('Choose an enabled state.');
       if (enabled && !current.pattern && !(+new Date(maintenance ? current.ends_at : current.run_at) > Date.now()))
         reject('Set a future time first.');
       const due = current.pattern ? nextRun(current.pattern) : current.run_at;
       await client.query(`UPDATE service_schedule SET enabled=$2,next_run=$3,requested_by=NULL,
         triggered=false,version=version+1 WHERE job=$1`, [job, enabled, enabled ? due : null]);
+    } else if (action === 'edit' && current.source_job) {
+      if (pattern || immediate) reject('Choose a one-time date.');
+      const active = maintenance && current.enabled && +current.run_at <= Date.now() && +current.ends_at > Date.now();
+      const start = active ? current.run_at : parseManilaDate(runAt);
+      const end = maintenance ? parseManilaDate(endsAt) : null;
+      if (end && end <= start) reject('End time must follow the start.');
+      let threshold;
+      try { threshold = thresholdFor(current.source_job, req.body.threshold ?? current.threshold); }
+      catch { reject('Check the threshold.'); }
+      await client.query(`UPDATE service_schedule SET run_at=$2,ends_at=$3,threshold=$4,
+        next_run=CASE WHEN enabled AND NOT $5::boolean THEN $2::timestamptz ELSE next_run END,
+        requested_by=NULL,authorized_by=$6,version=version+1 WHERE job=$1`,
+      [job, start, end, threshold, active, req.user.id]);
     } else {
       if (current.source_job || (!maintenance && !Object.hasOwn(catalog, job))) reject('Choose a base job.');
       if (action === 'run' || maintenance) {

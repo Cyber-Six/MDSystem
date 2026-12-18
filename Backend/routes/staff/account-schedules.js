@@ -88,7 +88,11 @@ function change(action) {
         if (completed && !current.pattern && current.run_at) conflict('This one-time schedule has finished.');
       }
 
-      if (action === 'pause') {
+      if (action === 'delete') {
+        if (!current.source_job) conflict('Permanent timers cannot be deleted.');
+        await client.query(`UPDATE service_schedule SET deleted=true,enabled=false,next_run=NULL,
+          requested_by=NULL,operation_config=NULL,version=version+1 WHERE job=$1`, [job]);
+      } else if (action === 'pause') {
         await client.query('UPDATE service_schedule SET enabled=false,next_run=NULL,requested_by=NULL,version=version+1 WHERE job=$1', [job]);
       } else if (action === 'resume') {
         if (!current.operation_config) conflict('Configure the account scope first.');
@@ -103,7 +107,8 @@ function change(action) {
         const config = normalizeConfig(operation, req.body?.config);
         const { pattern, runAt, due } = timing(req.body);
         if (action === 'create' && pattern) conflict('Edit the base timer to configure repeating runs.');
-        if (current && (current.source_job || !pattern)) conflict('Choose a repeat schedule for the base job.');
+        if (current?.source_job && (pattern || req.body.immediate)) conflict('Choose a one-time date.');
+        if (current && !current.source_job && !pattern) conflict('Choose a repeat schedule for the base job.');
         if (operation === 'account-deletion' && config.ids) {
           const eligible = await eligibleSelection(client, config.ids);
           if (eligible.length !== config.ids.length) conflict('Review the selection. Some patients are no longer eligible.');
@@ -115,7 +120,7 @@ function change(action) {
         } else {
           await client.query(`UPDATE service_schedule SET operation_config=$2,authorized_by=$3,run_at=$4,requested_by=NULL,
             next_run=CASE WHEN $7 THEN $5::timestamptz END,pattern=$6,enabled=$7,version=version+1 WHERE job=$1`,
-          [job, config, req.user.id, runAt, due, pattern, req.body.enabled === true]);
+          [job, config, req.user.id, runAt, due, pattern, current.source_job ? current.enabled : req.body.enabled === true]);
         }
       }
       await client.query(`INSERT INTO schedule_change(actor,action,config)
@@ -138,5 +143,5 @@ router.post('/', change('create'));
 router.put('/:job', change('edit'));
 router.post('/:job/pause', change('pause'));
 router.post('/:job/resume', change('resume'));
-router.delete('/:job', (req, res) => res.sendStatus(405));
+router.delete('/:job', (req, res, next) => req.params.job.startsWith('account:') ? change('delete')(req, res, next) : res.sendStatus(405));
 module.exports = router;

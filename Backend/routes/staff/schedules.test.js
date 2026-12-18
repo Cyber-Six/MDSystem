@@ -90,7 +90,7 @@ test('checks selected patients on save and rejects modifications after claim', a
     return { rows: [], rowCount: 0 };
   });
   await request(app).post('/schedules/accounts/account:test/pause').send({ version: '1' }).expect(409);
-  await request(app).delete('/schedules/accounts/account:test').send({ version: '2' }).expect(405);
+  await request(app).delete('/schedules/accounts/account:test').send({ version: '2' }).expect(409);
   expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('UPDATE service_schedule'), expect.anything());
 });
 
@@ -116,4 +116,22 @@ test('maintenance is admin only and requires a positive window', async () => {
   isMedicalAdmin.mockResolvedValue(false);
   isMedicalPermitted.mockResolvedValueOnce({ permitted: true, branch: 'Both' });
   await request(app).put('/schedules/maintenance').send(window).expect(403);
+});
+
+test.each(['chat', 'account-deletion'])('edits and cancels a paused %s copy without mutating its timer', async source => {
+  const account = source === 'account-deletion';
+  const job = account ? 'account:fixture' : 'chat:fixture';
+  const path = '/schedules/' + (account ? 'accounts/' : '') + job;
+  const row = { job, source_job: source, account_operation: account ? source : null, version: 2, enabled: false };
+  const client = { release: jest.fn(), query: jest.fn(async sql => ({
+    rows: sql.includes('SELECT * FROM service_schedule') ? [row] : [], rowCount: 0,
+  })) };
+  pool.connect.mockResolvedValue(client);
+  await request(app).put(path).send({ version: 2, runAt: '2090-10-01T12:00',
+    config: { inactiveMonths: 12, noLoginMonths: 24 } }).expect(200);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE service_schedule SET'),
+    expect.arrayContaining([job, new Date('2090-10-01T04:00:00Z')]));
+  await request(app).delete(path).send({ version: 1 }).expect(409);
+  await request(app).delete(path).send({ version: 2 }).expect(200);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('SET deleted=true,enabled=false'), [job]);
 });
