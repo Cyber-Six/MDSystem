@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS service_schedule (
 ALTER TABLE service_schedule ADD COLUMN IF NOT EXISTS threshold integer;
 ALTER TABLE service_schedule ADD COLUMN IF NOT EXISTS after_failure boolean NOT NULL DEFAULT false;
 ALTER TABLE service_schedule ADD COLUMN IF NOT EXISTS stock_event boolean NOT NULL DEFAULT false;
+ALTER TABLE service_schedule ADD COLUMN IF NOT EXISTS account_operation text;
+ALTER TABLE service_schedule ADD COLUMN IF NOT EXISTS run_at timestamptz;
+ALTER TABLE service_schedule ADD COLUMN IF NOT EXISTS operation_config jsonb;
+ALTER TABLE service_schedule ADD COLUMN IF NOT EXISTS authorized_by integer;
 
 -- Statement-level triggers coalesce a batch of stock changes into one pending check.
 CREATE OR REPLACE FUNCTION queue_inventory_checks() RETURNS trigger LANGUAGE plpgsql AS $$

@@ -36,7 +36,6 @@ const ROLE_SECTIONS = [
 const USER_TABS = [
   { key: 'patients-list', label: 'Patient Accounts' },
   { key: 'active-sessions', label: 'Current Sessions' },
-  { key: 'account-actions', label: 'Patient Operations' },
 ];
 
 const isIn = (list) => (value) => list.some((item) => item.key === value);
@@ -93,7 +92,6 @@ const RoleManagementPage = () => {
   const userTabs = USER_TABS.filter(({ key }) => ({
     'patients-list': can('users_allow_view'),
     'active-sessions': can('users_allow_sessions') || can('users_allow_counts'),
-    'account-actions': can('users_allow_preview') || can('users_allow_delete'),
   })[key]);
   const catalogTabs = CATALOG_TABS.filter(({ permission }) => can(permission));
   const serviceTabs = [

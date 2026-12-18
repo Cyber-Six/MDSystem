@@ -267,54 +267,6 @@ const GQL_SET_ALL_USER_SESSIONS_REVOKED = `
   }
 `;
 
-const GQL_APPLY_SEMESTRAL_INACTIVATION = `
-  mutation ApplySemestralInactivation($branch: String, $department: String, $identities: [Identity!]) {
-    applySemestralInactivation(branch: $branch, department: $department, identities: $identities) {
-      ok
-      message
-    }
-  }
-`;
-
-const GQL_PREVIEW_SEMESTRAL_INACTIVATION = `
-  query PreviewSemestralInactivation($branch: String, $department: String, $identities: [Identity!]) {
-    previewSemestralInactivation(branch: $branch, department: $department, identities: $identities) {
-      ok
-      message
-      scopedCount
-      willUpdateCount
-    }
-  }
-`;
-
-const GQL_SEARCH_PATIENT_DELETION_CANDIDATES = `
-  query SearchPatientDeletionCandidates($search: String, $offset: Int, $limit: Int) {
-    searchPatientDeletionCandidates(search: $search, offset: $offset, limit: $limit) {
-      patients {
-        id
-        name
-        email
-        branch
-        type
-        status
-        updatedAt
-        eligibleAfter
-        eligible
-      }
-      totalCount
-    }
-  }
-`;
-
-const GQL_DELETE_PATIENTS = `
-  mutation DeletePatients($ids: [UUID!]!) {
-    deletePatients(ids: $ids) {
-      ok
-      message
-    }
-  }
-`;
-
 // ─── MUTATIONS ────────────────────────────────────────────────────────────────
 
 const GQL_UPDATE_STAFF_ACCOUNT = `
@@ -691,73 +643,6 @@ export const setUserSuperiorStatus = async (userId, superior) => {
 export const setAllUserSessionsRevoked = async (userId, revoked) => {
   const data = await sendGraphQL(GQL_SET_ALL_USER_SESSIONS_REVOKED, { userId, revoked: Boolean(revoked) });
   return data.setAllUserSessionsRevoked || { ok: false, message: 'Failed to update all session tickets.' };
-};
-
-export const applySemestralInactivation = async ({ branch = null, department = null, identities = null } = {}) => {
-  const normalizedBranch = typeof branch === 'string' && branch.trim() ? branch.trim() : null;
-  const normalizedDepartment = typeof department === 'string' && department.trim() ? department.trim() : null;
-  const normalizedIdentities = Array.isArray(identities) && identities.length > 0
-    ? identities.map((value) => String(value || '').trim()).filter(Boolean)
-    : null;
-
-  const data = await sendGraphQL(GQL_APPLY_SEMESTRAL_INACTIVATION, {
-    branch: normalizedBranch,
-    department: normalizedDepartment,
-    identities: normalizedIdentities,
-  });
-
-  return data.applySemestralInactivation || { ok: false, message: 'Failed to apply semestral inactivation.' };
-};
-
-export const previewSemestralInactivation = async ({ branch = null, department = null, identities = null } = {}) => {
-  const normalizedBranch = typeof branch === 'string' && branch.trim() ? branch.trim() : null;
-  const normalizedDepartment = typeof department === 'string' && department.trim() ? department.trim() : null;
-  const normalizedIdentities = Array.isArray(identities) && identities.length > 0
-    ? identities.map((value) => String(value || '').trim()).filter(Boolean)
-    : null;
-
-  const data = await sendGraphQL(GQL_PREVIEW_SEMESTRAL_INACTIVATION, {
-    branch: normalizedBranch,
-    department: normalizedDepartment,
-    identities: normalizedIdentities,
-  });
-
-  return data.previewSemestralInactivation || {
-    ok: false,
-    message: 'Failed to preview semestral inactivation.',
-    scopedCount: 0,
-    willUpdateCount: 0,
-  };
-};
-
-export const searchPatientDeletionCandidates = async ({ search = '', offset = 0, limit = 50 }) => {
-  const normalizedSearch = typeof search === 'string' ? search.trim() : '';
-  const normalizedOffset = Math.max(0, Number(offset) || 0);
-  const normalizedLimit = Math.max(1, Number(limit) || 50);
-
-  const data = await sendGraphQL(GQL_SEARCH_PATIENT_DELETION_CANDIDATES, {
-    search: normalizedSearch || null,
-    offset: normalizedOffset,
-    limit: normalizedLimit,
-  });
-
-  return data.searchPatientDeletionCandidates || { patients: [], totalCount: 0 };
-};
-
-export const deletePatients = async (ids) => {
-  const normalizedIds = Array.isArray(ids)
-    ? [...new Set(ids.map((value) => String(value || '').trim()).filter(Boolean))]
-    : [];
-
-  if (normalizedIds.length === 0) {
-    throw new Error('Select at least one patient account to delete.');
-  }
-
-  const data = await sendGraphQL(GQL_DELETE_PATIENTS, {
-    ids: normalizedIds,
-  });
-
-  return data.deletePatients || { ok: false, message: 'Failed to delete selected patient accounts.' };
 };
 
 // ─── TEMPLATE OPERATIONS ──────────────────────────────────────────────────────

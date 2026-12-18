@@ -16,7 +16,7 @@ const STAFF_SESSIONS_QUERY = `query StaffSessions($id: ID!) {
 const formatSessionTime = value => value ? new Date(value).toLocaleString() : '—';
 
 function StaffSessions({ staffId, canEndSessions }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const [sessions, setSessions] = useState(null);
   const [error, setError] = useState('');
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -64,27 +64,28 @@ function StaffSessions({ staffId, canEndSessions }) {
   }
 
   return (
-    <details className="group border-t border-neutral-200 dark:border-neutral-700"
-      onToggle={event => setExpanded(event.currentTarget.open)}>
-      <summary className="cursor-pointer bg-neutral-50 px-3 py-2.5 text-xs font-semibold hover:bg-neutral-100 dark:bg-neutral-800/50 dark:hover:bg-neutral-800">
-        Staff sessions{sessions ? ` (${sessions.length})` : ''}
-      </summary>
-      <div className="space-y-3 px-3 py-3 text-xs">
-        <p className="text-secondary-500 dark:text-neutral-400">Activity reflects recent use of the staff portal on each device.</p>
+    <section className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-700 dark:bg-neutral-800/50">
+        <div><h4 className="text-sm font-semibold">Staff sessions</h4><p className="mt-1 text-xs text-secondary-500 dark:text-neutral-400">Signed-in devices and recent portal activity.</p></div>
+        {canEndSessions && sessions?.some(session => session.status === 'Signed in') && <button type="button" onClick={() => setConfirmEnd(true)} disabled={ending} className="min-h-10 rounded-md border border-error-300 px-3 text-xs font-semibold text-error-700 disabled:opacity-60 dark:border-error-800 dark:text-error-300">{ending ? 'Ending…' : 'End all sessions'}</button>}
+      </header>
+      {sessions && <p className="text-xs text-secondary-500 dark:text-neutral-400">{sessions.length} {sessions.length === 1 ? 'session' : 'sessions'}</p>}
+      <div className="space-y-3 text-sm">
         {error && <p role="alert" className="text-error-600 dark:text-error-400">{error}</p>}
         {!sessions && !error && <p role="status">Loading sessions…</p>}
         {sessions?.length === 0 && <p>No staff sessions found.</p>}
-        <ul className="space-y-2">
+        <ul className="grid gap-3 sm:grid-cols-2">
           {sessions?.map(session => (
-            <li key={session.deviceId} className="space-y-1.5 rounded-md border border-neutral-200 px-3 py-2 dark:border-neutral-700">
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <span className="font-semibold">Device {session.deviceId.slice(-8)}{session.isCurrent ? ' (this session)' : ''}</span>
-                <span className={session.presence === 'Active' ? 'font-medium text-success-700 dark:text-success-400' : 'text-secondary-500 dark:text-neutral-400'}>
-                  {session.status} · {session.presence}
-                </span>
+            <li key={session.deviceId} className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div><h5 className="text-sm font-semibold">Device {session.deviceId.slice(-8)}</h5>{session.isCurrent && <span className="text-xs text-primary-600 dark:text-primary-300">This device</span>}</div>
+                <span className={session.status === 'Signed in' ? 'rounded-full bg-success-50 px-2 py-1 text-xs font-medium text-success-700 dark:bg-success-900/30 dark:text-success-300' : 'rounded-full bg-neutral-100 px-2 py-1 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'}>{session.status} · {session.presence}</span>
               </div>
-              <p className="text-secondary-500 dark:text-neutral-400">Signed in {formatSessionTime(session.createdAt)}</p>
-              <p className="text-secondary-500 dark:text-neutral-400">Last refreshed {formatSessionTime(session.updatedAt)} · Expires {formatSessionTime(session.expiresAt)}</p>
+              <dl className="mt-3 grid gap-2 border-t border-neutral-100 pt-3 text-xs dark:border-neutral-800">
+                <div><dt className="text-secondary-500 dark:text-neutral-400">Signed in</dt><dd>{formatSessionTime(session.createdAt)}</dd></div>
+                <div><dt className="text-secondary-500 dark:text-neutral-400">Last activity</dt><dd>{formatSessionTime(session.updatedAt)}</dd></div>
+                <div><dt className="text-secondary-500 dark:text-neutral-400">Expires</dt><dd>{formatSessionTime(session.expiresAt)}</dd></div>
+              </dl>
             </li>
           ))}
         </ul>
@@ -96,13 +97,13 @@ function StaffSessions({ staffId, canEndSessions }) {
       <ConfirmationModal isOpen={confirmEnd} onClose={() => setConfirmEnd(false)} onConfirm={endSessions}
         isLoading={ending} title="End staff sessions" message="This signs the staff member out of the staff portal on every device."
         confirmText="End sessions" cancelText="Cancel" variant="danger" />
-    </details>
+    </section>
   );
 }
 
 /**
  * Staff Detail Component
- * Centered modal with 2 tabs: Info, Activity Log
+ * Centered modal with Info, Sessions, and Audit Trail tabs
  * Role dropdown populated from backend Role Templates.
  * Permissions are template-only — no per-staff overrides.
  */
@@ -249,6 +250,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
 
   const tabs = [
     { id: 'info', label: 'Info' },
+    ...(!isPending && isCurrentUserAdmin ? [{ id: 'sessions', label: 'Sessions' }] : []),
     { id: 'activity', label: 'Audit Trail' },
   ];
 
@@ -258,7 +260,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
 
       {/* Modal */}
-      <div className={`relative w-full ${activeTab === 'activity' ? 'max-w-6xl' : 'max-w-lg'} bg-white dark:bg-neutral-900 rounded-xl shadow-2xl flex flex-col max-h-[90vh] animate-fade-in`}>
+      <div className={`relative w-full ${activeTab === 'activity' || activeTab === 'sessions' ? 'max-w-6xl' : 'max-w-lg'} bg-white dark:bg-neutral-900 rounded-xl shadow-2xl flex flex-col max-h-[90vh] animate-fade-in`}>
         {/* Header */}
         <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -299,6 +301,11 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
           {tabs.map((tab) => (
             <button
               key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              id={`staff-detail-tab-${tab.id}`}
+              aria-controls={`staff-detail-panel-${tab.id}`}
               onClick={() => setActiveTab(tab.id)}
               className={`px-3 py-1.5 text-xs font-medium transition-colors border-b-2 ${
                 activeTab === tab.id
@@ -459,9 +466,6 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
                     </div>
                   )}
                 </div>
-                {isCurrentUserAdmin && !isPending && (
-                  <StaffSessions key={staff.id} staffId={staff.id} canEndSessions={!isTargetAdmin} />
-                )}
               </div>
 
               {isCurrentUserAdmin && (
@@ -495,6 +499,12 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {activeTab === 'sessions' && isCurrentUserAdmin && !isPending && (
+            <div id="staff-detail-panel-sessions" role="tabpanel" aria-labelledby="staff-detail-tab-sessions" className="py-2">
+              <StaffSessions key={staff.id} staffId={staff.id} canEndSessions={!isTargetAdmin} />
             </div>
           )}
 

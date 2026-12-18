@@ -359,18 +359,6 @@
       "users_allow_superior": {
         "name": "Change protected patient status",
         "label": "USERS_ALLOW_SUPERIOR"
-      },
-      "users_allow_preview": {
-        "name": "Preview semester inactivation",
-        "label": "USERS_ALLOW_PREVIEW"
-      },
-      "users_allow_inactivate": {
-        "name": "Apply semester inactivation",
-        "label": "USERS_ALLOW_INACTIVATE"
-      },
-      "users_allow_delete": {
-        "name": "Delete patients",
-        "label": "USERS_ALLOW_DELETE"
       }
     }
   },

@@ -446,11 +446,11 @@ test('highlights the single heading for each patient management section', async 
   await page.getByRole('button', { name: 'Patient Management', exact: true }).click();
 
   const sections = page.getByRole('group', { name: 'Patient management sections' });
+  await expect(sections.getByRole('button', { name: 'Patient Operations' })).toHaveCount(0);
   const content = page.locator('[data-tutorial-view="management-users"]');
   for (const [tab, heading, step] of [
     ['Patient Accounts', 'Patient accounts', 'patients'],
     ['Current Sessions', 'Current sessions', 'sessions'],
-    ['Patient Operations', 'Patient operations', 'actions'],
   ]) {
     if (tab !== 'Patient Accounts') await sections.getByRole('button', { name: tab, exact: true }).click();
     await expect(title(page)).toHaveText(heading);
@@ -463,6 +463,57 @@ test('highlights the single heading for each patient management section', async 
     }
   }
   expect(mutations).toEqual([]);
+});
+
+test('reviews one-time account operations in the Timed schedules categories', async ({ page }) => {
+  await mockedStaff(page);
+  const saved = [];
+  const accountOperations = { 'semester-inactivation': 'Semester Inactivation', 'account-deletion': 'Account Deletion' };
+  await page.route(/\/schedules(?:\?|$)/, route => route.fulfill({
+    json: { catalog: { chat: 'Expire inactive chats' }, schedules: [{ job: 'chat', pattern: '*/5 * * * *' }], accountOperations, runs: [] },
+  }));
+  await page.route('**/schedules/accounts/preview/semester-inactivation', route => route.fulfill({
+    json: { scopedCount: 4, willUpdateCount: 3 },
+  }));
+  await page.route(/\/schedules\/accounts\/candidates(?:\?|$)/, route => route.fulfill({
+    json: { patients: [{ id: 21, name: 'Synthetic Patient', email: 'patient@example.test', status: 'Inactive' }], total: 1 },
+  }));
+  await page.route('**/schedules/accounts/preview/account-deletion', route => route.fulfill({
+    json: { selected: 1, eligible: 1 },
+  }));
+  await page.route('**/schedules/accounts', async route => {
+    saved.push(route.request().postDataJSON());
+    await route.fulfill({ status: 201, json: { job: 'account:fixture' } });
+  });
+
+  await page.goto('/settings/roles');
+  await skipStaffTutorials(page);
+  await page.getByRole('button', { name: 'Service Management', exact: true }).click();
+  await page.getByRole('button', { name: 'System Schedules', exact: true }).click();
+  const categories = page.getByRole('group', { name: 'Timed schedule categories' });
+  await expect(categories.getByRole('button', { name: 'System Jobs' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Expire inactive chats' })).toBeVisible();
+  await categories.getByRole('button', { name: 'Semester Inactivation' }).click();
+  await page.getByRole('button', { name: 'Schedule inactivation' }).click();
+  await page.getByLabel('Run date and time (Manila)').fill('2090-08-01T09:30');
+  await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption('QuezonCity');
+  await page.getByRole('button', { name: 'Review schedule' }).click();
+  await expect(page.getByText('3 of 4 matching accounts', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm schedule' }).click();
+  await expect(page.getByRole('button', { name: 'Schedule inactivation' })).toBeVisible();
+
+  await categories.getByRole('button', { name: 'Account Deletion' }).click();
+  await page.getByRole('button', { name: 'Schedule deletion' }).click();
+  await page.getByLabel('Run date and time (Manila)').fill('2090-08-02T09:30');
+  await page.getByRole('checkbox', { name: /Synthetic Patient/ }).check();
+  await page.getByRole('button', { name: 'Review schedule' }).click();
+  await expect(page.getByText('1 of 1 selected patients', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm schedule' }).click();
+  await expect(page.getByRole('button', { name: 'Schedule deletion' })).toBeVisible();
+  expect(saved).toEqual([
+    { operation: 'semester-inactivation', config: { branch: 'QuezonCity', department: null, identities: ['Student', 'Employee'] }, runAt: '2090-08-01T09:30' },
+    { operation: 'account-deletion', config: { ids: [21] }, runAt: '2090-08-02T09:30' },
+  ]);
 });
 
 test('introduces a newly permitted action and keeps Escape inside the dialog tour', async ({ page }) => {

@@ -39,7 +39,8 @@ Before the redesign, the [dashboard](../mds-staff/src/pages/Dashboard.jsx) puts 
 | Area | Actions available for delegation | Boundary |
 |---|---|---|
 | Users and sessions | Find accounts • View session counts • Inspect sessions and login attempts • Revoke or restore one session • Revoke or restore all sessions for one user | Return only the fields needed. Check target account type and branch. |
-| Patient operations | Lock or unlock accounts • Mark or unmark superior accounts • Preview semester inactivation • Apply semester inactivation • Delete patient records | Show affected scope before a bulk change. Give deletion its own confirmation and audit entry. Prevent self-approval of a change to protected status. |
+| Patient accounts | Lock or unlock accounts • Mark or unmark superior accounts | Prevent self-approval of a change to protected status. |
+| Patient account schedules | Schedule semester inactivation • Schedule selected patient deletions | Medical administrators review the scope or selection before confirming. The worker records the outcome and audit entries. |
 | Activity log | Read audit history | Scope results to authorized accounts and events. A log reader gets no permission editor. |
 | Staff operations | View personnel directory • Edit staff title • Suspend or reactivate staff • View or end staff sessions | Administrator only in Role Management → Staff Accounts. |
 | Service Management → Documents | View reusable labels • Create or edit labels • Delete labels | Selecting an existing requirement needs no label maintenance rights. |

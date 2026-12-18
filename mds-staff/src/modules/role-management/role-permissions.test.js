@@ -20,7 +20,7 @@ test('documents every permission shown in Role Templates', () => {
 });
 
 test.each([
-  ['Patient Management', ['Patient Accounts', 'Current Sessions', 'Patient Operations'], ['users']],
+  ['Patient Management', ['Patient Accounts', 'Current Sessions'], ['users']],
   ['System Management', ['System Catalog', 'System Schedules'], ['labels', 'programs', 'catalogs', 'schedules']],
 ])('%s groups every existing permission exactly once', (label, subgroupLabels, sourceModules) => {
   const section = templateSections.find(item => item.label === label);

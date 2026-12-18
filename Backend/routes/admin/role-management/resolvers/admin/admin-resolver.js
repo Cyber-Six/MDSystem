@@ -99,16 +99,6 @@ const Query = {
     return await Wrapper.Query._listUsers(_, args, context);
   },
 
-  previewSemestralInactivation: async (_, args, context) => {
-    await requireAction(context, args, 'users_allow_preview');
-    return await Wrapper.Query._previewSemestralInactivation(_, args, context);
-  },
-
-  searchPatientDeletionCandidates: async (_, args, context) => {
-    await requireAction(context, args, 'users_allow_delete');
-    return await Wrapper.Query._searchPatientDeletionCandidates(_, args, context);
-  },
-
   listUserSessions: async (_, args, context) => {
     await requireAction(context, args, 'users_allow_sessions');
     return await Wrapper.Query._listUserSessions(_, args, context);
@@ -221,16 +211,6 @@ const Mutation = {
   setUserSuperiorStatus: async (_, args, context) => {
     await requireAction(context, args, 'users_allow_superior');
     return await Wrapper.Mutation._setUserSuperiorStatus(_, args, context);
-  },
-
-  applySemestralInactivation: async (_, args, context) => {
-    await requireAction(context, args, 'users_allow_inactivate');
-    return await Wrapper.Mutation._applySemestralInactivation(_, args, context);
-  },
-
-  deletePatients: async (_, args, context) => {
-    await requireAction(context, args, 'users_allow_delete');
-    return await Wrapper.Mutation._deletePatients(_, args, context);
   },
 
   createPermissionTemplate: async (_, args, context) => {

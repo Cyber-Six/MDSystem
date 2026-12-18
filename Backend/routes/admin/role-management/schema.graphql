@@ -133,13 +133,6 @@ type MutationResult {
   patientType: String
 }
 
-type SemestralInactivationPreview {
-  ok: Boolean!
-  message: String!
-  scopedCount: Int!
-  willUpdateCount: Int!
-}
-
 type StaffAccountMutationResult {
   ok: Boolean!
   message: String!
@@ -248,27 +241,6 @@ type UserListItem {
 
 type UserListPage {
   users: [UserListItem!]!
-  totalCount: Int!
-}
-
-type PatientDeletionCandidate {
-  id: UUID!
-  name: String!
-  email: String!
-  branch: String!
-  type: String!
-  status: String!
-  updatedAt: String
-  eligibleAfter: String
-  eligible: Boolean!
-  isMedicalPersonnel: Boolean!
-  deletionMode: String!
-  blocked: Boolean!
-  blockedReason: String
-}
-
-type PatientDeletionCandidatePage {
-  patients: [PatientDeletionCandidate!]!
   totalCount: Int!
 }
 
@@ -438,8 +410,6 @@ type Query {
   countActiveUsersInDays(days: Int!): Int!
   countMaxActiveUsersInHours(hours: Int!): Int!
   listUsers(offset: Int!, limit: Int!, search: String, branch: String, type: String, status: String, includeUnverified: Boolean = false): UserListPage!
-  previewSemestralInactivation(branch: String, department: String, identities: [Identity!]): SemestralInactivationPreview!
-  searchPatientDeletionCandidates(search: String, offset: Int = 0, limit: Int = 50): PatientDeletionCandidatePage!
   listUserSessions(userId: ID!, offset: Int = 0, limit: Int = 10): [LinkedUserSession!]!
   listUserLoginAttempts(userId: ID!, offset: Int!, limit: Int!, from: String, before: String): [UserLoginAttempt!]!
   patientActivityTimeline(userId: ID!, offset: Int!, limit: Int!, from: String, before: String): [PatientTimelineEntry!]!
@@ -494,8 +464,6 @@ type Mutation {
   setUserAccountLocked(userId: ID!, locked: Boolean!): MutationResult!
   setUserSuperior(userId: ID!): MutationResult!
   setUserSuperiorStatus(userId: ID!, superior: Boolean!): MutationResult!
-  applySemestralInactivation(branch: String, department: String, identities: [Identity!]): MutationResult!
-  deletePatients(ids: [UUID!]!): MutationResult!
 
   # Permission Templates
   createPermissionTemplate(input: CreateTemplateInput!): TemplateMutationResult!

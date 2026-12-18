@@ -5,10 +5,13 @@ const pool = require('../../config/db');
 const { jwtProtect } = require('../../config/middleware/jwtProtect');
 const { isMedicalAdmin, isMedicalPermitted, permissions } = require('../../services/authorization/permit');
 const { catalog, nextRun } = require('../../services/scheduler/catalog');
+const { operations } = require('../../services/scheduler/account-operations');
 
 router.use(jwtProtect('medical'), async (req, res, next) => {
   try {
-    if (await isMedicalAdmin(req.user.id)) return next();
+    req.scheduleAdmin = await isMedicalAdmin(req.user.id);
+    if (req.scheduleAdmin) return next();
+    if (req.path === '/accounts' || req.path.startsWith('/accounts/')) return res.sendStatus(403);
     const action = req.method === 'GET' || req.path.endsWith('/preview') ? 'view'
       : req.path.endsWith('/run') ? 'run' : req.method === 'DELETE' ? 'delete' : 'edit';
     const grant = await isMedicalPermitted(req.user.id, permissions['schedules_allow_' + action]);
@@ -16,24 +19,34 @@ router.use(jwtProtect('medical'), async (req, res, next) => {
     return res.sendStatus(403);
   } catch (err) { next(err); }
 });
+router.use('/accounts', require('./account-schedules'));
 
 router.get('/', async (req, res, next) => {
   try {
     const { job, trigger } = req.query;
     if (job !== undefined && typeof job !== 'string') return res.sendStatus(400);
     if (trigger !== undefined && !['manual', 'timer', 'event'].includes(trigger)) return res.sendStatus(400);
-    const schedules = await pool.query(`SELECT s.*, r.status,r.detail,r.started
+    const schedules = await pool.query(`SELECT s.job,s.pattern,s.enabled,s.next_run,s.requested_by,s.parent,
+      s.triggered,s.version,s.threshold,s.after_failure,s.stock_event,s.account_operation,s.run_at,
+      CASE WHEN s.account_operation='semester-inactivation' THEN s.operation_config END AS scope,
+      CASE WHEN s.account_operation='account-deletion' THEN
+        COALESCE(jsonb_array_length(s.operation_config->'ids'),(s.operation_config->>'count')::int)
+      END AS selected_count, r.status,r.detail,r.started
       FROM service_schedule s LEFT JOIN LATERAL (
         SELECT * FROM schedule_run WHERE job=s.job ORDER BY id DESC LIMIT 1
-      ) r ON true WHERE NOT deleted ORDER BY s.job`);
-    const runs = await pool.query(`SELECT * FROM schedule_run WHERE ($1::text IS NULL OR job=$1)
+      ) r ON true WHERE NOT s.deleted AND ($1::boolean OR s.account_operation IS NULL)
+      ORDER BY s.run_at NULLS FIRST,s.job`, [req.scheduleAdmin]);
+    const runs = await pool.query(`SELECT r.*,s.account_operation FROM schedule_run r
+      LEFT JOIN service_schedule s ON s.job=r.job
+      WHERE ($1::text IS NULL OR r.job=$1 OR s.account_operation=$1)
+      AND ($3::boolean OR s.account_operation IS NULL)
       AND ($2::text IS NULL OR
         ($2='manual' AND source='Manual') OR
         ($2='timer' AND source='Timer') OR
         ($2='event' AND (source='Stock change' OR source LIKE 'After %')))
-      ORDER BY id DESC LIMIT 100`, [job || null, trigger ?? null]);
+      ORDER BY r.id DESC LIMIT 100`, [job || null, trigger ?? null, req.scheduleAdmin]);
     const health = await pool.query('SELECT seen FROM scheduler_health');
-    res.json({ catalog, rules, schedules: schedules.rows, runs: runs.rows, seen: health.rows[0]?.seen });
+    res.json({ catalog, rules, accountOperations: req.scheduleAdmin ? operations : {}, schedules: schedules.rows, runs: runs.rows, seen: health.rows[0]?.seen });
   } catch (err) { next(err); }
 });
 

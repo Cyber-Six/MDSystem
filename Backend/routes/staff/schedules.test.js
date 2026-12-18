@@ -1,9 +1,10 @@
-jest.mock('../../config/db', () => ({ query: jest.fn() }));
+jest.mock('../../config/db', () => ({ query: jest.fn(), connect: jest.fn() }));
+jest.mock('../../services/staff-audit', () => ({ recordStaffAction: jest.fn() }));
 jest.mock('../../config/middleware/jwtProtect', () => ({ jwtProtect: () => (req, res, next) => { req.user = { id: 7 }; next(); } }));
 jest.mock('../../services/authorization/permit', () => ({ isMedicalAdmin: jest.fn(), permissions: { schedules_allow_view: 'VIEW' }, isMedicalPermitted: jest.fn(async () => ({ permitted: false })) }));
 
 const pool = require('../../config/db');
-const { isMedicalAdmin } = require('../../services/authorization/permit');
+const { isMedicalAdmin, isMedicalPermitted } = require('../../services/authorization/permit');
 const express = require('express');
 const request = require('supertest');
 const app = express().use(express.json()).use('/schedules', require('./schedules'));
@@ -37,9 +38,58 @@ test('filters the latest executions by task and trigger before limiting results'
 
   pool.query.mockResolvedValue({ rows: [] });
   await request(app).get('/schedules?job=chat&trigger=event').expect(200);
-  expect(pool.query).toHaveBeenNthCalledWith(2, expect.stringMatching(/source='Stock change'.*source LIKE 'After %'[\s\S]*LIMIT 100/), ['chat', 'event']);
+  expect(pool.query).toHaveBeenNthCalledWith(2, expect.stringMatching(/source='Stock change'.*source LIKE 'After %'[\s\S]*LIMIT 100/), ['chat', 'event', true]);
 
   jest.clearAllMocks();
   await request(app).get('/schedules').expect(200);
-  expect(pool.query).toHaveBeenNthCalledWith(2, expect.any(String), [null, null]);
+  expect(pool.query).toHaveBeenNthCalledWith(2, expect.any(String), [null, null, true]);
+});
+
+test('delegated schedule viewers cannot access account schedules or their history', async () => {
+  isMedicalAdmin.mockResolvedValue(false);
+  isMedicalPermitted.mockResolvedValue({ permitted: true, branch: 'Both' });
+  await request(app).get('/schedules/accounts/candidates').expect(403);
+  await request(app).post('/schedules/accounts').send({}).expect(403);
+  expect(pool.connect).not.toHaveBeenCalled();
+  pool.query.mockResolvedValue({ rows: [] });
+  const { body } = await request(app).get('/schedules?job=account-deletion').expect(200);
+  expect(body.accountOperations).toEqual({});
+  expect(pool.query).toHaveBeenNthCalledWith(1, expect.stringContaining('OR s.account_operation IS NULL'), [false]);
+  expect(pool.query).toHaveBeenNthCalledWith(2, expect.stringContaining('OR s.account_operation IS NULL'), ['account-deletion', null, false]);
+  isMedicalPermitted.mockResolvedValue({ permitted: false });
+});
+
+test('creates distinct date schedules and stores Manila midnight in UTC', async () => {
+  const client = { query: jest.fn().mockResolvedValue({ rows: [], rowCount: 0 }), release: jest.fn() };
+  pool.connect.mockResolvedValue(client);
+  const payload = {
+    operation: 'semester-inactivation', config: { branch: 'Manila', identities: ['Student'] },
+    runAt: '2090-09-01T00:00',
+  };
+  const first = await request(app).post('/schedules/accounts').send(payload).expect(201);
+  const second = await request(app).post('/schedules/accounts').send(payload).expect(201);
+  expect(first.body.job).not.toBe(second.body.job);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('VALUES ($1,$2,$3,$4,$5,$5)'), [
+    first.body.job, payload.operation, { ...payload.config, department: null }, 7, new Date('2090-08-31T16:00:00.000Z'),
+  ]);
+  expect(client.query).toHaveBeenCalledWith('COMMIT');
+});
+
+test('checks selected patients on save and rejects modifications after claim', async () => {
+  const client = { query: jest.fn().mockResolvedValue({ rows: [], rowCount: 0 }), release: jest.fn() };
+  pool.connect.mockResolvedValue(client);
+  await request(app).post('/schedules/accounts').send({
+    operation: 'account-deletion', config: { ids: [12] }, runAt: '2090-09-01T09:30',
+  }).expect(409);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('FOR UPDATE OF uc'), [[12]]);
+  expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('INSERT INTO service_schedule'), expect.anything());
+
+  client.query.mockImplementation(async sql => {
+    if (sql.includes('SELECT *')) return { rows: [{ version: '2' }] };
+    if (sql.includes('SELECT 1 FROM schedule_run')) return { rowCount: 1 };
+    return { rows: [], rowCount: 0 };
+  });
+  await request(app).post('/schedules/accounts/account:test/pause').send({ version: '1' }).expect(409);
+  await request(app).delete('/schedules/accounts/account:test').send({ version: '2' }).expect(409);
+  expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('UPDATE service_schedule'), expect.anything());
 });

@@ -124,12 +124,6 @@
     "users_allow_superior": [
       "users_allow_view"
     ],
-    "users_allow_inactivate": [
-      "users_allow_preview"
-    ],
-    "users_allow_delete": [
-      "users_allow_view"
-    ],
     "labels_allow_edit": [
       "labels_allow_view"
     ],
@@ -379,15 +373,6 @@
     ],
     "users_allow_superior": [
       "Management > Patient Management > Patient Accounts > Protected status"
-    ],
-    "users_allow_preview": [
-      "Management > Patient Management > Patient Operations > Preview"
-    ],
-    "users_allow_inactivate": [
-      "Management > Patient Management > Patient Operations > Apply"
-    ],
-    "users_allow_delete": [
-      "Management > Patient Management > Patient Operations > Delete patient"
     ],
     "labels_allow_view": [
       "Management > Service Management > System Catalog > Document Catalog"

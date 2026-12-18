@@ -2,6 +2,8 @@ import ActionGate from '../../../context/action-gate';
 import React, { useEffect, useState, useRef } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 import SegmentedTabs from '../../../components/ui/SegmentedTabs';
+import AccountSchedules from './account-schedules';
+import { tutorialStep } from '../../../tutorial/tutorial-steps';
 
 const field = 'rounded-lg border border-neutral-300 bg-white px-3 py-2 dark:bg-neutral-900 dark:border-neutral-600';
 const button = 'rounded-md px-3 py-2 font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-700 disabled:opacity-40';
@@ -26,7 +28,7 @@ const cronPresets = {
   '0 6 * * 1': 'Mondays at 6 AM',
 };
 
-const scheduleType = schedule => schedule.stock_event || schedule.parent ? 'event' : schedule.pattern ? 'timer' : 'manual';
+const scheduleType = schedule => schedule.stock_event || schedule.parent ? 'event' : schedule.pattern || schedule.account_operation ? 'timer' : 'manual';
 
 function triggerLabel(source, catalog) {
   if (source === 'Timer') return 'Scheduled time';
@@ -58,6 +60,7 @@ export default function Schedules() {
   const [filter, setFilter] = useState('');
   const [trigger, setTrigger] = useState('');
   const [view, setView] = useState('timer');
+  const [category, setCategory] = useState('system');
   const [error, setError] = useState('');
   const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -66,8 +69,13 @@ export default function Schedules() {
   const history = useRef(null);
   const [loadedHistory, setLoadedHistory] = useState(null);
   const editing = Boolean(draft);
-  const { schedules, catalog, runs, seen } = data;
-  const visibleSchedules = schedules.filter(schedule => scheduleType(schedule) === view);
+  const { schedules, catalog, runs, seen, accountOperations = {} } = data;
+  const accountCategory = view === 'timer' && Object.hasOwn(accountOperations, category);
+  const systemSchedules = schedules.filter(schedule => !schedule.account_operation);
+  const visibleSchedules = systemSchedules.filter(schedule => scheduleType(schedule) === view);
+  const categories = [{ key: 'system', label: 'System Jobs' }, ...Object.entries(accountOperations)
+    .map(([key, label]) => ({ key, label }))];
+  const accountFilter = schedules.find(schedule => schedule.job === filter && schedule.account_operation);
   const historyLoading = loadedHistory?.job !== filter || loadedHistory?.trigger !== trigger;
   const available = Object.keys(catalog).filter(key => !schedules.some(s => s.job === key));
   const stale = !seen || Date.now() - Date.parse(seen) > 90000;
@@ -135,13 +143,13 @@ export default function Schedules() {
         </div>
       </div>
       <div className="flex gap-2"><button className={button} onClick={() => setRevision(n => n + 1)}>Refresh</button>
-        <ActionGate action={'schedules_allow_edit'}><button className={primary} disabled={busy || !available.length || !!draft}
-          onClick={addSchedule}>Add schedule</button></ActionGate></div>
+        {!accountCategory && <ActionGate action={'schedules_allow_edit'}><button className={primary} disabled={busy || !available.length || !!draft}
+          onClick={addSchedule}>Add schedule</button></ActionGate>}</div>
     </header>
     {offline && <p role="alert">Cannot load schedules. Check worker setup and administrator access.</p>}
     {error && <p role="alert" className="text-red-500">{error}</p>}
-    {Object.keys(catalog).length > 0 && !available.length && <p className="text-xs opacity-75">All tasks have schedules. Edit an existing schedule to change its trigger.</p>}
-    {draft && <ActionGate action={'schedules_allow_edit'}><form className="space-y-4 rounded-xl border border-neutral-300 dark:border-neutral-600 p-4"
+    {!accountCategory && Object.keys(catalog).length > 0 && !available.length && <p className="text-xs opacity-75">All tasks have schedules. Edit an existing schedule to change its trigger.</p>}
+    {!accountCategory && draft && <ActionGate action={'schedules_allow_edit'}><form className="space-y-4 rounded-xl border border-neutral-300 dark:border-neutral-600 p-4"
       onSubmit={e => { e.preventDefault(); change(draft, draft.version ? 'put' : 'post'); }}>
       <h3 ref={editor} tabIndex={-1} className="font-bold">{draft.version ? 'Edit schedule' : 'New schedule'}</h3>
       <div className="flex flex-wrap items-end gap-4">
@@ -153,17 +161,17 @@ export default function Schedules() {
           pattern: e.target.value === 'Timer' ? '0 * * * *' : null,
           stock_event: e.target.value === 'Stock change',
           after_failure: e.target.value === 'After failure',
-          parent: e.target.value.startsWith('After') ? schedules.find(s => s.job !== draft.job)?.job : null,
+          parent: e.target.value.startsWith('After') ? systemSchedules.find(s => s.job !== draft.job)?.job : null,
         })}><option>Timer</option><option>Manual</option>
-          <option disabled={!schedules.some(s => s.job !== draft.job)}>After success</option>
+          <option disabled={!systemSchedules.some(s => s.job !== draft.job)}>After success</option>
           {['lowStock', 'expiry'].includes(draft.job) && <option>Stock change</option>}
-          {rule && <option disabled={!schedules.some(s => s.job !== draft.job)}>After failure</option>}
+          {rule && <option disabled={!systemSchedules.some(s => s.job !== draft.job)}>After failure</option>}
         </select></label>
         {mode === 'Timer' && <label className="grid gap-1">Cron expression<input list="cron-presets" required className={field}
           value={draft.pattern} onChange={e => update({ pattern: e.target.value })}/></label>}
         {draft.parent && <label className="grid gap-1">Wait for<select className={field}
           value={draft.parent} onChange={e => update({ parent: e.target.value })}>
-          {schedules.filter(s => s.job !== draft.job).map(s => <option key={s.job} value={s.job}>{catalog[s.job] ?? s.job}</option>)}
+          {systemSchedules.filter(s => s.job !== draft.job).map(s => <option key={s.job} value={s.job}>{catalog[s.job] ?? s.job}</option>)}
         </select></label>}
       </div>
       {rule && <fieldset disabled={busy} className="space-y-3 rounded-lg bg-neutral-50 p-4 dark:bg-neutral-800">
@@ -193,7 +201,16 @@ export default function Schedules() {
       ...item,
       badge: item.key === 'history' ? undefined : schedules.filter(schedule => scheduleType(schedule) === item.key).length,
     }))} activeKey={view} onChange={setView} ariaLabel="Schedule views" />
-    {view !== 'history' ? (
+    {view === 'timer' && categories.length > 1 &&
+      <SegmentedTabs tabs={categories} activeKey={category} onChange={setCategory} ariaLabel="Timed schedule categories"
+        tutorial={tutorialStep('timed-categories', 'Timed schedule categories',
+          'Open Semester Inactivation or Account Deletion to review the accounts and choose a Manila run date.')} />}
+    {accountCategory ? (
+      <AccountSchedules key={category} operation={category} title={accountOperations[category]}
+        rows={schedules.filter(schedule => schedule.account_operation === category)}
+        onRefresh={() => setRevision(value => value + 1)}
+        onHistory={job => { setFilter(job); setTrigger(''); setView('history'); }} />
+    ) : view !== 'history' ? (
       <div role="region" aria-label={scheduleViews.find(item => item.key === view).label} className="grid gap-3 xl:grid-cols-2">
         {visibleSchedules.map(s => {
           const queued = Boolean(s.requested_by || s.triggered);
@@ -250,6 +267,8 @@ export default function Schedules() {
               <select className={field + ' min-w-0'} value={filter} onChange={e => setFilter(e.target.value)}>
                 <option value="">All tasks</option>
                 {Object.entries(catalog).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+                {Object.entries(accountOperations).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+                {accountFilter && <option value={filter}>{accountOperations[accountFilter.account_operation]} · {date(accountFilter.run_at)}</option>}
               </select>
             </label>
             <label className="grid gap-1 text-xs">Run trigger
@@ -274,7 +293,7 @@ export default function Schedules() {
               </thead>
               <tbody>{runs.map(r => <tr className="border-t border-neutral-200 dark:border-neutral-700" key={r.id}>
                 <td className="whitespace-nowrap px-4 py-3">{date(r.started)}</td>
-                <td className="px-4 py-3">{catalog[r.job] ?? r.job}</td>
+                <td className="px-4 py-3">{accountOperations[r.account_operation] ?? catalog[r.job] ?? r.job}</td>
                 <td className="px-4 py-3">{triggerLabel(r.source, catalog)}</td>
                 <td className="whitespace-nowrap px-4 py-3">{r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) + ' ms' : '—'}</td>
                 <td className="px-4 py-3"><Result row={r} /></td>

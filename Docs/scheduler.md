@@ -1,7 +1,7 @@
 # Service schedules
 
 Open **Management > Service Management > System Schedules** with a medical administrator account.
-Every task has at most one schedule. Add a task from the built-in list, choose its trigger and save.
+Each system job has at most one schedule. Add a job from the built-in list, choose its trigger and save.
 To run a paused task, resume it first. Deleting a schedule preserves execution and change history.
 
 - **Timer** accepts five numeric cron fields in Asia/Manila. For example, `0 6 * * 1` runs on Monday at 6 AM.
@@ -11,9 +11,18 @@ To run a paused task, resume it first. Deleting a schedule preserves execution a
 - **Stock change** queues low-stock or expiry evaluation when a medicine entity or batch changes. Changes in a rolled-back transaction do not queue work. For expiry, use a daily timer so time alone can trigger an alert.
 
 Editing or pausing clears pending requests. A running job can finish. Repeated pending triggers coalesce.
-Timed, event-triggered, and manual-only schedules have separate views. **Run now** is available on enabled schedules when no run is queued or active. **Execution history** refreshes every ten seconds and shows up to 100 runs matching the selected task and trigger. The trigger filter describes what started each run, including manual runs of timed and event-triggered tasks.
+Timed, event-triggered, and manual-only schedules have separate views. Enabled system jobs offer **Run now** when no run is queued or active. **Execution history** refreshes every ten seconds and shows up to 100 runs matching the selected task and trigger. The trigger filter describes what started each run, including manual runs of timed and event-triggered tasks.
 A missing heartbeat can also mean the worker is busy with a long job. Check scheduler container logs
 and execution history before retrying an interrupted job. Configuration changes are stored in schedule_change.
+
+## Patient account schedules
+
+Medical administrators can open **Timed schedules** and choose **Semester Inactivation** or **Account Deletion**. Enter a future Manila date and time, review the impact, and confirm. Each schedule runs once. Additional dates or scopes can be scheduled separately. Use **System Jobs** for recurring timers.
+
+- Semester Inactivation applies to students, employees, or both in the selected branch or department. The preview shows today's counts. The worker checks the scope again on the run date and preserves locked accounts.
+- Account Deletion permanently removes explicitly selected patients who are still locked or have been inactive for more than a year. Search for locked patients by name, email, or ID. The worker skips missing or newly ineligible accounts and reports the counts in Execution history.
+- Edit, pause, resume, or cancel a schedule before the worker claims it. A paused schedule whose time has passed needs a new future date to resume. An enabled schedule that comes due during downtime runs once after the worker returns. A failed run requires a new schedule after review.
+- The worker checks the authorizing administrator's access at execution. The account operations have no **Run now** action.
 
 ## In-app automations
 

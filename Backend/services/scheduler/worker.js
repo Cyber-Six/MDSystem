@@ -2,7 +2,34 @@ const pool = require('../../config/db');
 const { nextRun } = require('./catalog');
 const { evaluate, rules } = require('./automations');
 const jobs = require('./jobs');
+const { executeAccountOperation } = require('./account-operations');
 const { setTimeout: wait } = require('node:timers/promises');
+
+async function runAccountSchedule(client, task) {
+  const { rows: [run] } = await client.query(`INSERT INTO schedule_run(job,source,actor,status)
+    VALUES ($1,'Timer',$2,'Running') RETURNING id`, [task.job, task.authorized_by]);
+  await client.query(`UPDATE service_schedule SET enabled=false,next_run=NULL,version=version+1,
+    operation_config=CASE WHEN account_operation='account-deletion'
+      THEN jsonb_build_object('count',jsonb_array_length(operation_config->'ids')) ELSE operation_config END
+    WHERE job=$1`, [task.job]);
+  await client.query('COMMIT');
+
+  await client.query('BEGIN');
+  try {
+    const detail = await executeAccountOperation(client, task);
+    await client.query(`UPDATE schedule_run SET finished=now(),status='Succeeded',detail=$2 WHERE id=$1`, [run.id, detail]);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    const detail = err.code === 'SCHEDULE_ACCESS_REVOKED'
+      ? 'The authorizing administrator no longer has access.'
+      : 'The account operation failed. Check the scheduler logs.';
+    await client.query(`UPDATE schedule_run SET finished=now(),status='Failed',detail=$2 WHERE id=$1`, [run.id, detail]);
+    console.error('Account schedule failed', task.account_operation, run.id,
+      /^[A-Z0-9_]{3,30}$/.test(err.code || '') ? err.code : 'JOB_ERROR');
+  }
+  return true;
+}
 
 async function tick(client) {
   await client.query('BEGIN');
@@ -13,6 +40,7 @@ async function tick(client) {
     await client.query('COMMIT');
     return false;
   }
+  if (task.account_operation) return runAccountSchedule(client, task);
   const { job, requested_by: actor, parent, pattern } = task;
   const source = actor ? 'Manual' : task.stock_event ? 'Stock change' : parent ? (task.after_failure ? 'After failure of ' : 'After ') + parent : 'Timer';
   const { rows: [run] } = await client.query(`INSERT INTO schedule_run(job,source,actor,status)

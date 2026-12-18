@@ -68,4 +68,4 @@ npx playwright test --config e2e/staff-tutorial/playwright.config.js
 | Announcements | Create and edit dialogs, branch visibility, expiry, image preview, and removal |
 | Notifications | Audience, individual and group recipients, composition, and preview |
 | Analytics | Categories, filters, results, and export |
-| Settings and Management | Notification, sound, security, and appearance tabs, staff activation, permission templates, patient accounts, and services |
+| Settings and Management | Notification, sound, security, and appearance tabs, staff activation, permission templates, patient accounts, and timed schedule categories |

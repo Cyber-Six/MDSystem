@@ -21,11 +21,6 @@ const managementSubgroups = {
       label: 'Current Sessions',
       keys: ['users_allow_counts', 'users_allow_sessions', 'users_allow_revoke', 'users_allow_revoke_all'],
     },
-    {
-      id: 'patient-operations',
-      label: 'Patient Operations',
-      keys: ['users_allow_preview', 'users_allow_inactivate', 'users_allow_delete'],
-    },
   ],
   labels: [
     {
