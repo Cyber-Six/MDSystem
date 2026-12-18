@@ -329,7 +329,7 @@
   },
   {
     "id": "users",
-    "label": "User Management",
+    "label": "Patient Management",
     "icon": "profile",
     "actions": {
       "users_allow_view": {

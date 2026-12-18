@@ -253,6 +253,7 @@ const GQL_SET_USER_SUPERIOR_STATUS = `
     setUserSuperiorStatus(userId: $userId, superior: $superior) {
       ok
       message
+      patientType
     }
   }
 `;

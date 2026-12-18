@@ -32,6 +32,7 @@ function authenticatedToken() {
 
 async function mockedStaff(page, options = {}) {
   const mutationRequests = [];
+  const portalOrigin = new URL(test.info().project.use.baseURL).origin;
   page.on('console', (message) => {
     if (message.text().includes('[ErrorBoundary]')) console.error(message.text());
   });
@@ -54,7 +55,7 @@ async function mockedStaff(page, options = {}) {
   await page.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.origin !== 'http://127.0.0.1:43174') return route.abort();
+    if (url.origin !== portalOrigin) return route.abort();
     if (request.isNavigationRequest() || url.pathname.startsWith('/assets/')) return route.continue();
     if (['stylesheet', 'image', 'font', 'script'].includes(request.resourceType())) return route.continue();
 
@@ -92,6 +93,12 @@ async function mockedStaff(page, options = {}) {
     }
     if (url.pathname === '/analytics/queries') return json({ queries: [] });
     if (url.pathname === '/dashboard') return json({ data: { getDashboardStats: stats } });
+    if (url.pathname === '/rolemanagement/admin' && query?.includes('listAllSessions(')) {
+      return json({ data: { listAllSessions: {
+        sessions: [{ userId: '12', email: 'patient-session@example.test', numberOfSessions: 1, status: 'active' }],
+        totalCount: 1,
+      } } });
+    }
     if (url.pathname === '/emr/medical' && query?.includes('getPatientBasicInfo')) {
       return json({ data: {
         getPatientBasicInfo: {
@@ -299,26 +306,29 @@ test('uses one service tab strip and follows the selected service walkthrough', 
   expect(mutations).toEqual([]);
 });
 
-test('highlights the single heading for each user management section', async ({ page }) => {
+test('highlights the single heading for each patient management section', async ({ page }) => {
   const mutations = await mockedStaff(page, {
     progress: ['welcome/start', 'roles/sections', 'roles/access', 'management-staff/add-staff'],
   });
   await page.goto('/settings/roles');
-  await page.getByRole('button', { name: 'User Management', exact: true }).click();
+  await page.getByRole('button', { name: 'Patient Management', exact: true }).click();
 
-  const sections = page.getByRole('group', { name: 'User management sections' });
+  const sections = page.getByRole('group', { name: 'Patient management sections' });
   const content = page.locator('[data-tutorial-view="management-users"]');
   for (const [tab, heading, step] of [
-    ['Patients List', 'Patient accounts', 'patients'],
-    ['Active Sessions', 'Active sessions', 'sessions'],
-    ['Account Actions', 'Account actions', 'actions'],
+    ['Patient Accounts', 'Patient accounts', 'patients'],
+    ['Current Sessions', 'Current sessions', 'sessions'],
+    ['Patient Operations', 'Patient operations', 'actions'],
   ]) {
-    if (tab !== 'Patients List') await sections.getByRole('button', { name: tab, exact: true }).click();
+    if (tab !== 'Patient Accounts') await sections.getByRole('button', { name: tab, exact: true }).click();
     await expect(title(page)).toHaveText(heading);
     await expect(content.getByRole('heading', { name: heading, exact: true, includeHidden: true })).toHaveCount(1);
     await expect(content.locator(`h2[data-tutorial-step="${step}"]`)).toHaveText(heading);
     await overlay(page).getByRole('button', { name: 'Finish' }).click();
     await expect(page.getByRole('region', { name: tab, exact: true })).toBeVisible();
+    if (tab === 'Current Sessions') {
+      await expect(content.getByRole('cell', { name: 'patient-session@example.test' })).toBeVisible();
+    }
   }
   expect(mutations).toEqual([]);
 });

@@ -129,6 +129,8 @@ type MedicalPersonnelList {
 type MutationResult {
   ok: Boolean!
   message: String!
+  # Returned by the Superior status mutations.
+  patientType: String
 }
 
 type SemestralInactivationPreview {
@@ -231,7 +233,7 @@ type ConfirmAdminTransferResult {
   newAdminId: ID
 }
 
-# User list item for User Management tab
+# User list item for Patient Management tab
 type UserListItem {
   id: ID!
   name: String!

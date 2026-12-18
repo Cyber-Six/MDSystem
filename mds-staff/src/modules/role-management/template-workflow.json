@@ -360,34 +360,34 @@
       "Analytics > Reports > Export"
     ],
     "users_allow_view": [
-      "Management > User Management > Patient Accounts"
+      "Management > Patient Management > Patient Accounts"
     ],
     "users_allow_counts": [
-      "Management > User Management > Active Sessions > Counts"
+      "Management > Patient Management > Current Sessions > Counts"
     ],
     "users_allow_sessions": [
-      "Management > User Management > Active Sessions > Details"
+      "Management > Patient Management > Current Sessions > Details"
     ],
     "users_allow_revoke": [
-      "Management > User Management > Active Sessions > One session"
+      "Management > Patient Management > Current Sessions > One session"
     ],
     "users_allow_revoke_all": [
-      "Management > User Management > Active Sessions > All sessions"
+      "Management > Patient Management > Current Sessions > All sessions"
     ],
     "users_allow_lock": [
-      "Management > User Management > Patient Accounts > Account lock"
+      "Management > Patient Management > Patient Accounts > Account lock"
     ],
     "users_allow_superior": [
-      "Management > User Management > Patient Accounts > Protected status"
+      "Management > Patient Management > Patient Accounts > Protected status"
     ],
     "users_allow_preview": [
-      "Management > User Management > Account Actions > Preview"
+      "Management > Patient Management > Patient Operations > Preview"
     ],
     "users_allow_inactivate": [
-      "Management > User Management > Account Actions > Apply"
+      "Management > Patient Management > Patient Operations > Apply"
     ],
     "users_allow_delete": [
-      "Management > User Management > Account Actions > Delete patient"
+      "Management > Patient Management > Patient Operations > Delete patient"
     ],
     "labels_allow_view": [
       "Management > Service Management > Document Labels"

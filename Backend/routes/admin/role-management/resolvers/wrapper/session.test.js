@@ -27,6 +27,7 @@ const record = (deviceId = 'phone', overrides = {}) => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  db.query.mockResolvedValue({ rows: [{ userId: '12', email: 'patient@example.test' }] });
   redis.listUserSessionsWithMeta.mockResolvedValue([record()]);
   redis.revokeRefreshSession.mockResolvedValue([{ tokenId: 'jwt-id', blacklisted: true }]);
 });
@@ -75,10 +76,43 @@ test('session lists remove refresh secrets and supply non-null expiry flags for 
   expect(schema.getType('UserSession').getFields()).not.toHaveProperty('refreshToken');
 
   redis.scanAllRefreshSessionsWithMeta.mockResolvedValue([record()]);
-  db.query.mockResolvedValue({ rows: [{ userId: '12', email: 'patient@example.test' }] });
   const all = await Query._listAllSessions(null, { offset: 0, limit: 10 }, context);
   expect(all.sessions[0]).toMatchObject({ accessTokenExpired: false });
   expect(all.sessions[0]).not.toHaveProperty('refreshToken');
+});
+
+test('current-session rows and counts include only active sessions for patient accounts', async () => {
+  const now = Date.now();
+  const session = (device, overrides) => record(device, { createdAt: now, exp: now + 60 * 60 * 1000, ...overrides });
+  redis.scanAllRefreshSessionsWithMeta.mockResolvedValue([
+    session('phone'),
+    session('legacy', { role: undefined }),
+    session('staff', { role: 'Medical' }),
+    session('former-patient', { userId: 42 }),
+    session('unclassified-account', { userId: 43, role: undefined }),
+    session('revoked', { status: 'revoked' }),
+    session('expired', { exp: now - 1000 }),
+  ]);
+
+  const result = await Query._listAllSessions(null, { offset: 0, limit: 1 }, context);
+  expect(result.totalCount).toBe(1);
+  expect(result.sessions[0]).toMatchObject({ userId: '12', role: 'patient', numberOfSessions: 2 });
+  expect(db.query).toHaveBeenCalledWith(expect.stringContaining('JOIN "Patients"'), [['12', '42', '43']]);
+  await expect(Query._countActiveRefreshTokens(null, {}, context)).resolves.toBe(2);
+  await expect(Query._countActiveUsersInDays(null, { days: 1 }, context)).resolves.toBe(1);
+  await expect(Query._countMaxActiveUsersInHours(null, { hours: 6 }, context)).resolves.toBe(1);
+});
+
+test('patient session details and revocation skip accounts outside the patient scope', async () => {
+  db.query.mockResolvedValue({ rows: [] });
+
+  await expect(Query._listUserSessions(null, { userId: '42' }, context)).resolves.toEqual([]);
+  await expect(Mutation._setUserSessionRevoked(null, { userId: '42', deviceId: 'phone', revoked: true }, context))
+    .resolves.toMatchObject({ ok: true, results: [] });
+  await expect(Mutation._setAllUserSessionsRevoked(null, { userId: '42', revoked: true }, context))
+    .resolves.toMatchObject({ ok: true, results: [] });
+  expect(redis.listUserSessionsWithMeta).not.toHaveBeenCalled();
+  expect(redis.revokeRefreshSession).not.toHaveBeenCalled();
 });
 
 test('staff session list reports live presence and omits patient sessions and secrets', async () => {

@@ -2,7 +2,7 @@
 
 Review date 2026-12-16. This document records the original audit and design proposal. See [Role Management](role-management.md) for the implemented action catalog and rollout procedure.
 
-**Decision proposed** — Keep Role Management exclusive to the administrator. Let the administrator delegate individual actions in User Management, Service Management and the clinical modules. Grant none of the newly delegable admin actions by default. The administrator keeps existing access.
+**Decision proposed** — Keep Role Management exclusive to the administrator. Let the administrator delegate individual actions in Patient Management, Service Management and the clinical modules. Grant none of the newly delegable admin actions by default. The administrator keeps existing access.
 
 The [server registry](../Backend/services/authorization/permit.js) defines 36 keys. The [staff template editor](../mds-staff/src/modules/role-management/role-permissions.js) represents 32, including the superior-account modifier. Two identity flags and two legacy role keys account for the difference.
 
@@ -39,7 +39,7 @@ Before the redesign, the [dashboard](../mds-staff/src/pages/Dashboard.jsx) puts 
 | Area | Actions available for delegation | Boundary |
 |---|---|---|
 | Users and sessions | Find accounts • View session counts • Inspect sessions and login attempts • Revoke or restore one session • Revoke or restore all sessions for one user | Return only the fields needed. Check target account type and branch. |
-| Account actions | Lock or unlock accounts • Mark or unmark superior accounts • Preview semester inactivation • Apply semester inactivation • Delete patient records | Show affected scope before a bulk change. Give deletion its own confirmation and audit entry. Prevent self-approval of a change to protected status. |
+| Patient operations | Lock or unlock accounts • Mark or unmark superior accounts • Preview semester inactivation • Apply semester inactivation • Delete patient records | Show affected scope before a bulk change. Give deletion its own confirmation and audit entry. Prevent self-approval of a change to protected status. |
 | Activity log | Read audit history | Scope results to authorized accounts and events. A log reader gets no permission editor. |
 | Staff operations | View personnel directory • Edit staff title • Suspend or reactivate staff • View or end staff sessions | Administrator only in Role Management → Staff Accounts. |
 | Service Management → Documents | View reusable labels • Create or edit labels • Delete labels | Selecting an existing requirement needs no label maintenance rights. |

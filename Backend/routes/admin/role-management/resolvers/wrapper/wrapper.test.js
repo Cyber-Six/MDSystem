@@ -1,4 +1,4 @@
-jest.mock('../../../../../config/query.js', () => ({ connect: jest.fn(), query: jest.fn(), setSystemAuditLog: jest.fn(), findEmailByUserId: jest.fn(), findUserByEmail: jest.fn(), isActiveMedicalPersonnel: jest.fn(), isUserValidated: jest.fn(), getUserConsentStateByEmail: jest.fn() }));
+jest.mock('../../../../../config/query.js', () => ({ db: jest.fn(), connect: jest.fn(), query: jest.fn(), setSystemAuditLog: jest.fn(), findEmailByUserId: jest.fn(), findUserByEmail: jest.fn(), isActiveMedicalPersonnel: jest.fn(), isUserValidated: jest.fn(), getUserConsentStateByEmail: jest.fn() }));
 jest.mock('../../../../../services/authorization/permit.js', () => ({
   permissions: { is_admin: 'ADMIN' }, isMedicalPermitted: jest.fn(), MODULE_PERMISSION_MAP: {}, MODULE_LABELS: {}, PERMISSION_GROUP_DEFINITIONS: {},
 }));
@@ -22,6 +22,57 @@ const { withEnvironment } = require('../../../../../test-support/fixtures.cjs');
 const { Query, Mutation } = require('./wrapper.js');
 
 beforeEach(() => jest.clearAllMocks());
+
+test('setting and unsetting Superior updates the profile and restores the original Student type', async () => {
+  let profile = 'Student';
+  const client = {
+    query: jest.fn(async (sql, params) => {
+      if (sql.includes('FOR UPDATE OF uc, p')) return { rows: [{ identity: 'Student', profile }] };
+      if (sql.includes('UPDATE "Patients"')) profile = params[0];
+      return { rows: [] };
+    }),
+    release: jest.fn(),
+  };
+  db.db.mockReturnValue({ connect: jest.fn().mockResolvedValue(client) });
+  const context = { user: { id: '1' }, res: {} };
+
+  await expect(Mutation._setUserSuperiorStatus(null, { userId: '12', superior: true }, context))
+    .resolves.toMatchObject({ ok: true, patientType: 'Superior' });
+  expect(profile).toBe('Superior');
+  await expect(Mutation._setUserSuperiorStatus(null, { userId: '12', superior: true }, context))
+    .resolves.toMatchObject({ ok: true, message: 'User is already Superior.', patientType: 'Superior' });
+  expect(client.query.mock.calls.filter(([sql]) => sql.includes('UPDATE "Patients"'))).toHaveLength(1);
+
+  await expect(Mutation._setUserSuperiorStatus(null, { userId: '12', superior: false }, context))
+    .resolves.toMatchObject({ ok: true, patientType: 'Student' });
+  expect(profile).toBe('Student');
+  expect(client.query).toHaveBeenCalledWith('COMMIT');
+});
+
+test('setting Superior rejects a missing patient profile and rolls back', async () => {
+  const client = { query: jest.fn().mockResolvedValue({ rows: [] }), release: jest.fn() };
+  db.db.mockReturnValue({ connect: jest.fn().mockResolvedValue(client) });
+
+  await expect(Mutation._setUserSuperiorStatus(null, { userId: '12', superior: true }, { user: { id: '1' }, res: {} }))
+    .rejects.toThrow('GraphQL 404: Patient account not found.');
+  expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+  expect(client.query.mock.calls.some(([sql]) => sql.includes('UPDATE "Patients"'))).toBe(false);
+  expect(client.release).toHaveBeenCalled();
+});
+
+test('patient account listing reads and filters by the saved patient profile', async () => {
+  db.query.mockResolvedValueOnce({ rows: [{ id: 12, type: 'Superior', name: 'Sample Patient' }] })
+    .mockResolvedValueOnce({ rows: [{ total_count: 1 }] });
+  const result = await Query._listUsers(null, { offset: 0, limit: 10, type: 'Superior' }, { user: { id: '1' }, res: {} });
+
+  expect(result).toMatchObject({ users: [{ id: '12', type: 'Superior' }], totalCount: 1 });
+  for (const [sql, params] of db.query.mock.calls) {
+    expect(sql).toContain('LEFT JOIN "Patients" p ON p.id = uc.id');
+    expect(sql).toContain('LOWER(CASE\n');
+    expect(sql).toContain('COALESCE(p.profile::text, uc.identity::text');
+    expect(params).toContain('Superior');
+  }
+});
 
 test('rejects the bootstrap confirmation when bootstrap mode is disabled', async () => {
   const restore = withEnvironment({ ALLOW_BOOTSTRAP_ADMIN: 'false' });

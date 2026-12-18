@@ -191,14 +191,14 @@ const TAB_HEADINGS = {
     instructions: 'Find an account and check its status. Open a result to review account details and available actions.',
   },
   'active-sessions': {
-    title: 'Active sessions',
-    description: 'Review active devices and revoke access for an individual account.',
+    title: 'Current sessions',
+    description: 'Track ongoing sign-ins for patient accounts only. Select Refresh Sessions for an updated snapshot.',
     step: 'sessions',
-    instructions: 'Review devices associated with a patient account and check which session is active before revoking access.',
+    instructions: 'Open a patient account to review device sign-ins and available session controls. Select Refresh Sessions to update the list.',
   },
   'account-actions': {
-    title: 'Account actions',
-    description: 'Review scoped status changes and manage eligible account deletions.',
+    title: 'Patient operations',
+    description: 'Review semester inactivation by scope and manage eligible account deletions.',
     step: 'actions',
     instructions: 'Review the branch, population, and status filters to see which accounts an action would affect.',
   },
@@ -236,6 +236,7 @@ const UserManagement = ({ tab } = {}) => {
   const [loginHistoryRows, setLoginHistoryRows] = useState([]);
   const [loginHistoryLoading, setLoginHistoryLoading] = useState(false);
   const [loginHistoryError, setLoginHistoryError] = useState(null);
+  const [superiorError, setSuperiorError] = useState(null);
   const [loginHistoryOffset, setLoginHistoryOffset] = useState(0);
   const [loginHistoryLimit, setLoginHistoryLimit] = useState(LOGIN_HISTORY_INITIAL_LIMIT);
   const [loginHistoryHasMore, setLoginHistoryHasMore] = useState(false);
@@ -255,12 +256,13 @@ const UserManagement = ({ tab } = {}) => {
   const [userSessionsLoading, setUserSessionsLoading] = useState(false);
   const [userSessionsError, setUserSessionsError] = useState(null);
 
+  const [sessionsRequested, setSessionsRequested] = useState(false);
   const [tokenCount, setTokenCount] = useState(0);
   const [tokenCountLoading, setTokenCountLoading] = useState(false);
   const [tokenCountError, setTokenCountError] = useState(null);
 
   const [activeUsersWindowHours, setActiveUsersWindowHours] = useState(ACTIVE_USERS_DEFAULT_HOURS);
-  const [activeUsersCount, setActiveUsersCount] = useState(0);
+  const [activeUsersCount, setActiveUsersCount] = useState(null);
   const [activeUsersLoading, setActiveUsersLoading] = useState(false);
   const [activeUsersError, setActiveUsersError] = useState(null);
 
@@ -307,7 +309,7 @@ const UserManagement = ({ tab } = {}) => {
   const rateLimitedRef = useRef(false);
 
   const patientsTabRef = useRef(activeTab);
-  const sessionsTabRef = useRef(activeTab);
+  const sessionsTabRef = useRef(null);
   const accountActionsTabRef = useRef(activeTab);
   const tabRefetchAtRef = useRef({
     'patients-list': 0,
@@ -591,7 +593,7 @@ const UserManagement = ({ tab } = {}) => {
         email: session.email || '--',
         numberOfSessions: Number(session.numberOfSessions) || 0,
         status: session.status || 'unknown',
-        lastActive: session.lastActive || session.exp || null,
+        lastActive: session.lastActive ?? null,
       }));
 
       setSessionRows(rows);
@@ -608,13 +610,30 @@ const UserManagement = ({ tab } = {}) => {
         markNetworkError();
       }
 
-      setSessionsError(error?.message || 'Failed to load active sessions.');
+      setSessionsError(error?.message || 'Failed to load current sessions.');
       setSessionRows([]);
       setSessionTotal(0);
     } finally {
       setSessionsLoading(false);
     }
   }, [markNetworkError, markRateLimited]);
+
+  const loadSessionSnapshot = useCallback((hours, limit) => {
+    setSessionsRequested(true);
+    void Promise.allSettled([
+      loadTokenCount(),
+      loadActiveUsersInHours(hours),
+      loadSessionsPage(0, limit),
+    ]);
+  }, [loadTokenCount, loadActiveUsersInHours, loadSessionsPage]);
+
+  useEffect(() => {
+    const previousTab = sessionsTabRef.current;
+    sessionsTabRef.current = activeTab;
+    if (activeTab === 'active-sessions' && previousTab !== activeTab && !rateLimitedRef.current) {
+      loadSessionSnapshot(activeUsersWindowHours, sessionLimit);
+    }
+  }, [activeTab, activeUsersWindowHours, loadSessionSnapshot, sessionLimit]);
 
   const loadEligibleDropdownCandidates = useCallback(async () => {
     if (!can('users_allow_delete')) return;
@@ -747,43 +766,6 @@ const UserManagement = ({ tab } = {}) => {
 
     void loadUsers();
   }, [activeTab, getTabRefetchRemainingMs, loadUsers, markTabRefetch, showRefetchCooldown]);
-
-  useEffect(() => {
-    const switchedTabs = sessionsTabRef.current !== activeTab;
-    sessionsTabRef.current = activeTab;
-
-    if (activeTab !== 'active-sessions') return;
-    if (rateLimitedRef.current) return;
-
-    if (switchedTabs) {
-      const remainingMs = getTabRefetchRemainingMs('active-sessions');
-      if (remainingMs > 0) {
-        showRefetchCooldown(remainingMs);
-        return;
-      }
-
-      markTabRefetch('active-sessions');
-      void Promise.allSettled([
-        loadTokenCount(),
-        loadActiveUsersInHours(activeUsersWindowHours),
-        loadSessionsPage(sessionOffset, sessionLimit),
-      ]);
-      return;
-    }
-
-    void loadActiveUsersInHours(activeUsersWindowHours);
-  }, [
-    activeTab,
-    activeUsersWindowHours,
-    getTabRefetchRemainingMs,
-    loadActiveUsersInHours,
-    loadSessionsPage,
-    loadTokenCount,
-    markTabRefetch,
-    sessionLimit,
-    sessionOffset,
-    showRefetchCooldown,
-  ]);
 
   useEffect(() => {
     const switchedTabs = accountActionsTabRef.current !== activeTab;
@@ -1138,24 +1120,17 @@ const UserManagement = ({ tab } = {}) => {
       return;
     }
 
-    void Promise.allSettled([
-      loadTokenCount(),
-      loadActiveUsersInHours(activeUsersWindowHours),
-      loadSessionsPage(sessionOffset, sessionLimit),
-    ]);
+    loadSessionSnapshot(activeUsersWindowHours, sessionLimit);
   }, [
     activeTab,
     activeUsersWindowHours,
     getTabRefetchRemainingMs,
-    loadActiveUsersInHours,
     loadDeletionCandidates,
     loadEligibleDropdownCandidates,
-    loadSessionsPage,
-    loadTokenCount,
+    loadSessionSnapshot,
     loadUsers,
     markTabRefetch,
     sessionLimit,
-    sessionOffset,
     showRefetchCooldown,
   ]);
 
@@ -1191,6 +1166,7 @@ const UserManagement = ({ tab } = {}) => {
     setLoginHistoryOffset(0);
     setLoginHistoryHasMore(false);
     setLoginHistoryError(null);
+    setSuperiorError(null);
     if (can('users_allow_sessions')) await loadLoginHistory(normalizedPatient.id, 0, loginHistoryLimit, {});
   }, [loadLoginHistory, loginHistoryLimit]);
 
@@ -1251,9 +1227,9 @@ const UserManagement = ({ tab } = {}) => {
     }
   }, [markNetworkError, markRateLimited, selectedPatient]);
 
-  const applySuperiorTypeToState = useCallback((targetUserId, superiorEnabled) => {
+  const applySuperiorTypeToState = useCallback((targetUserId, patientType) => {
     const normalizedUserId = String(targetUserId || '');
-    const nextType = superiorEnabled ? 'Superior' : 'Employee';
+    const nextType = normalizeTypeLabel(patientType);
 
     setUsers((currentRows) => currentRows.map((currentRow) => {
       if (String(currentRow.id) !== normalizedUserId) return currentRow;
@@ -1282,11 +1258,14 @@ const UserManagement = ({ tab } = {}) => {
 
     setSettingSuperior(true);
     setSuperiorActionUserId(normalizedUserId);
-    setLoginHistoryError(null);
+    setSuperiorError(null);
 
     try {
-      await setUserSuperiorStatus(normalizedUserId, nextSuperior);
-      applySuperiorTypeToState(normalizedUserId, nextSuperior);
+      const result = await setUserSuperiorStatus(normalizedUserId, nextSuperior);
+      if (!result.ok || !result.patientType) {
+        throw new Error(result.message || 'Failed to update Superior role.');
+      }
+      applySuperiorTypeToState(normalizedUserId, result.patientType);
     } catch (error) {
       if (isRateLimitedError(error)) {
         markRateLimited();
@@ -1297,7 +1276,7 @@ const UserManagement = ({ tab } = {}) => {
         markNetworkError();
       }
 
-      setLoginHistoryError(error?.message || 'Failed to update Superior role.');
+      setSuperiorError(error?.message || 'Failed to update Superior role.');
     } finally {
       setSettingSuperior(false);
       setSuperiorActionUserId(null);
@@ -1534,7 +1513,7 @@ const UserManagement = ({ tab } = {}) => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         {isControlled && sectionHeading}
         {!isControlled && (
-        <div role="tablist" aria-label="User management sections" className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
+        <div role="tablist" aria-label="Patient management sections" className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
           <button
             type="button"
             id="user-management-tab-patients-list"
@@ -1563,7 +1542,7 @@ const UserManagement = ({ tab } = {}) => {
                 : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
             }`}
           >
-            Active Sessions
+            Current Sessions
           </button>
           <button
             type="button"
@@ -1578,15 +1557,15 @@ const UserManagement = ({ tab } = {}) => {
                 : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
             }`}
           >
-            Account Actions
+            Patient Operations
           </button>
         </div>
         )}
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-        {isControlled && activeTab !== 'account-actions' && (
+        {isControlled && (activeTab === 'patients-list' || (activeTab === 'active-sessions' && sessionsRequested && can('users_allow_sessions') && !sessionsLoading && !sessionsError)) && (
           <p className="m-0 text-xs text-secondary-500 dark:text-neutral-400" aria-live="polite">
-            {activeTab === 'patients-list' ? `${userTotal} matched` : `${sessionRows.length} users on this page`}
+            {activeTab === 'patients-list' ? `${userTotal} matched` : `${sessionRows.length} patient accounts on this page`}
           </p>
         )}
         {banner?.type === 'cooldown' && cooldownRemainingSeconds > 0 && (
@@ -1601,20 +1580,20 @@ const UserManagement = ({ tab } = {}) => {
         <button
           type="button"
           onClick={refreshActiveTab}
-          disabled={isRateLimited || (banner?.type === 'cooldown' && cooldownRemainingSeconds > 0)}
+          disabled={isRateLimited || (activeTab === 'active-sessions' && (sessionsLoading || tokenCountLoading || activeUsersLoading)) || (banner?.type === 'cooldown' && cooldownRemainingSeconds > 0)}
           className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-neutral-200 dark:border-neutral-600 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           aria-label={`Refresh ${
             activeTab === 'patients-list'
               ? 'patients list'
               : activeTab === 'active-sessions'
-                ? 'active sessions'
-                : 'account actions'
+                ? 'sessions'
+                : 'patient operations'
           }`}
         >
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
-          Refresh
+          {activeTab === 'active-sessions' ? 'Refresh Sessions' : 'Refresh'}
         </button>
         </div>
       </div>
@@ -1869,32 +1848,31 @@ const UserManagement = ({ tab } = {}) => {
 
       {activeTab === 'active-sessions' && (
         <section id="user-management-panel" role={panelRole} aria-labelledby="user-management-tab-active-sessions" className="space-y-4">
-          {!isControlled && (
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              {sectionHeading}
-              <p className="m-0 ml-auto text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{sessionRows.length} users on this page</p>
-            </div>
-          )}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {!isControlled && sectionHeading}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <ActionGate action={'users_allow_counts'}><div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
-              <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Active Session Token</p>
+              <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Current Patient Sessions</p>
               {tokenCountLoading ? (
                 <div className="mt-2 w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
               ) : tokenCountError ? (
                 <p className="mt-2 text-xs text-error-600 dark:text-error-400 mb-0">{tokenCountError}</p>
               ) : (
-                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{tokenCount}</p>
+                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{sessionsRequested ? tokenCount : '\u2014'}</p>
               )}
             </div></ActionGate>
 
             <ActionGate action={'users_allow_counts'}><div className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800/60">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Max Total Active Users in {formatWindowLabel(activeUsersWindowHours)}</p>
-                <label htmlFor="active-users-days" className="sr-only">Active user day window</label>
+                <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Patients with Sessions Expiring Within</p>
+                <label htmlFor="active-users-days" className="sr-only">Session expiry window</label>
                 <select
                   id="active-users-days"
                   value={activeUsersWindowHours}
-                  onChange={(event) => setActiveUsersWindowHours(Number(event.target.value))}
+                  onChange={(event) => {
+                    const hours = Number(event.target.value);
+                    setActiveUsersWindowHours(hours);
+                    void loadActiveUsersInHours(hours);
+                  }}
                   disabled={activeUsersLoading || isRateLimited}
                   className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -1909,23 +1887,16 @@ const UserManagement = ({ tab } = {}) => {
               ) : activeUsersError ? (
                 <p className="mt-2 text-xs text-error-600 dark:text-error-400 mb-0">{activeUsersError}</p>
               ) : (
-                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{activeUsersCount}</p>
+                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{activeUsersCount ?? '\u2014'}</p>
               )}
             </div></ActionGate>
 
-            <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
-              <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Access Mode</p>
-              <p className="mt-1 text-sm font-semibold text-secondary-900 dark:text-white mb-0">Monitoring and session control</p>
-              <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
-                Open a user row to review device tickets and revoke individual sessions.
-              </p>
-            </div>
           </div>
 
-          {sessionsLoading ? (
+          {can('users_allow_sessions') && sessionsRequested && (sessionsLoading ? (
             <div className="py-12 text-center">
               <div className="w-6 h-6 mx-auto border-2 border-primary-500 border-t-transparent rounded-full animate-spin mb-2" />
-              <p className="text-xs text-secondary-400 dark:text-neutral-500 m-0">Loading active sessions...</p>
+              <p className="text-xs text-secondary-400 dark:text-neutral-500 m-0">Loading current sessions...</p>
             </div>
           ) : sessionsError ? (
             <div className="py-10 text-center">
@@ -1944,19 +1915,19 @@ const UserManagement = ({ tab } = {}) => {
             </div>
           ) : sessionRows.length === 0 ? (
             <div className="py-12 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg">
-              <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No active sessions found.</p>
+              <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No current patient sessions found.</p>
             </div>
           ) : (
             <>
               <ActionGate action={'users_allow_sessions'}><div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
                 <div className="max-h-[520px] overflow-auto">
-                  <table aria-label="Active session accounts" className="w-full min-w-[760px] text-sm">
+                  <table aria-label="Patient accounts with current sessions" className="w-full min-w-[760px] text-sm">
                     <thead>
                       <tr className="bg-neutral-50 dark:bg-neutral-800/50 border-b border-neutral-200 dark:border-neutral-700">
                         <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">User ID</th>
                         <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Email</th>
                         <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Number of Sessions</th>
-                        <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Last Active</th>
+                        <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Last Session Update</th>
                         <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Status</th>
                       </tr>
                     </thead>
@@ -2044,7 +2015,7 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
               </div>
             </>
-          )}
+          ))}
         </section>
       )}
 
@@ -2054,9 +2025,9 @@ const UserManagement = ({ tab } = {}) => {
           <div className="space-y-4">
               <ActionGate action={'users_allow_preview'}><div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-4 dark:border-neutral-700 dark:bg-neutral-800/60 sm:p-5">
                 <div>
-                  <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Semestral Credential Action</p>
+                  <h3 className="text-sm font-semibold text-secondary-900 dark:text-white m-0">Semester Inactivation</h3>
                   <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
-                    Set all Student and Employee accounts in a selected scope to Inactive.
+                    Preview which student and employee accounts would be set to Inactive for the selected branch or department.
                   </p>
                 </div>
 
@@ -2116,7 +2087,7 @@ const UserManagement = ({ tab } = {}) => {
                     disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
                     className="px-2.5 py-1 text-xs font-medium rounded-md border border-warning-300 dark:border-warning-700 text-warning-700 dark:text-warning-300 hover:bg-warning-50 dark:hover:bg-warning-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {semestralApplying ? 'Applying...' : (semestralPreviewLoading ? 'Reviewing...' : 'Set Accounts to Inactive')}
+                    {semestralApplying ? 'Applying...' : (semestralPreviewLoading ? 'Reviewing...' : 'Review Inactivation')}
                   </button>
                 </div>
               </div></ActionGate>
@@ -2156,13 +2127,15 @@ const UserManagement = ({ tab } = {}) => {
               )}
           </div>
 
-          <ActionGate action={'users_allow_delete'}><div className="space-y-4">
-              <div className="rounded-xl border border-error-200 bg-white p-4 space-y-4 dark:border-error-900/70 dark:bg-neutral-800/60 sm:p-5">
+          <ActionGate action="users_allow_delete"><section className="space-y-4 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800/60 sm:p-5">
                 <div>
-                  <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Account Delete Action</p>
+                  <h3 className="text-sm font-semibold text-secondary-900 dark:text-white m-0">Account Deletion</h3>
                   <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
-                    Inactive patient accounts older than 1 year are auto-listed below. Locked accounts must be searched manually using the search bar.
+                    Accounts become eligible after more than one year without an update while inactive. Search by name, email, or user ID to find a locked account.
                   </p>
+                  {isAdmin && (
+                    <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">Administrators can also deactivate eligible staff accounts here.</p>
+                  )}
                 </div>
 
                 <form
@@ -2172,7 +2145,7 @@ const UserManagement = ({ tab } = {}) => {
                     void loadDeletionCandidates();
                   }}
                 >
-                  <label className="flex flex-1 min-w-[240px] items-center gap-2 rounded-md border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700 px-2.5 text-secondary-400 dark:text-neutral-500 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 has-[:disabled]:opacity-50">
+                  <label className="flex flex-1 min-w-0 basis-56 items-center gap-2 rounded-md border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700 px-2.5 text-secondary-400 dark:text-neutral-500 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 has-[:disabled]:opacity-50">
                   <span className="sr-only">Search locked or inactive accounts</span>
                   <svg className="w-3.5 h-3.5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                   <input
@@ -2194,30 +2167,11 @@ const UserManagement = ({ tab } = {}) => {
                     {deletionLoading ? 'Searching...' : 'Search Candidates'}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={handleToggleSelectAllVisible}
-                    disabled={visibleEligibleIds.length === 0 || deletionLoading || deletionSubmitting || isRateLimited}
-                    className="px-2.5 py-1 text-xs font-medium whitespace-nowrap rounded-md text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {allVisibleEligibleSelected ? 'Unselect Visible Eligible' : 'Select Visible Eligible'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={openDeletionConfirmModal}
-                    disabled={deletionSubmitting || selectedEligibleDeletionCount === 0 || isRateLimited}
-                    className="ml-auto px-2.5 py-1 text-xs font-medium whitespace-nowrap rounded-md border border-error-300 dark:border-error-700 bg-error-50 dark:bg-error-900/20 text-error-700 dark:text-error-300 hover:bg-error-100 dark:hover:bg-error-900/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {deletionSubmitting
-                      ? 'Deleting...'
-                      : `Delete Selected Accounts (${selectedEligibleDeletionCount})`}
-                  </button>
                 </form>
 
-                <div className="space-y-1">
+                {eligibleDropdownRows.length > 0 && <div className="space-y-1">
                   <label htmlFor="auto-eligible-patient-dropdown" className="text-xs font-medium text-secondary-700 dark:text-neutral-200">
-                    Eligible Inactive Accounts (Auto-listed)
+                    Quick Select Eligible Inactive Accounts
                   </label>
                   <select
                     id="auto-eligible-patient-dropdown"
@@ -2236,12 +2190,7 @@ const UserManagement = ({ tab } = {}) => {
                   <p className="text-[11px] text-secondary-500 dark:text-neutral-400 m-0">
                     Hold Ctrl (Windows/Linux) or Command (macOS) to select multiple accounts.
                   </p>
-                </div>
-
-                <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">
-                  Deletion rules: Inactive accounts are eligible when updated_at + 1 year &lt; now. Locked accounts can be deleted once manually searched and selected.
-                </p>
-              </div>
+                </div>}
 
               {deletionError && (
                 <div className="rounded-lg border border-error-300 dark:border-error-700 bg-error-50 dark:bg-error-900/20 px-3 py-2">
@@ -2362,7 +2311,28 @@ const UserManagement = ({ tab } = {}) => {
                   </div>
                 </>
               )}
-          </div></ActionGate>
+              <div className="flex flex-wrap items-center gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-700">
+                  <button
+                    type="button"
+                    onClick={handleToggleSelectAllVisible}
+                    disabled={visibleEligibleIds.length === 0 || deletionLoading || deletionSubmitting || isRateLimited}
+                    className="px-2.5 py-1 text-xs font-medium whitespace-nowrap rounded-md text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {allVisibleEligibleSelected ? 'Unselect Visible Eligible' : 'Select Visible Eligible'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={openDeletionConfirmModal}
+                    disabled={deletionSubmitting || selectedEligibleDeletionCount === 0 || isRateLimited}
+                    className="ml-auto px-2.5 py-1 text-xs font-medium whitespace-nowrap rounded-md border border-error-300 dark:border-error-700 bg-error-50 dark:bg-error-900/20 text-error-700 dark:text-error-300 hover:bg-error-100 dark:hover:bg-error-900/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {deletionSubmitting
+                      ? 'Deleting...'
+                      : `Delete Selected Accounts (${selectedEligibleDeletionCount})`}
+                  </button>
+              </div>
+          </section></ActionGate>
         </section>
       )}
 
@@ -2529,7 +2499,7 @@ const UserManagement = ({ tab } = {}) => {
                     : (getStatusKey(selectedPatient.status) === 'locked' ? 'Unlock Account' : 'Lock Account')}
                 </button></ActionGate>
 
-                <ActionGate action={'users_allow_superior'}><button
+                {selectedPatient.userType === 'patient' && <ActionGate action="users_allow_superior"><button
                   type="button"
                   onClick={() => {
                     setAccountActionConfirm({ type: 'superior' });
@@ -2540,7 +2510,7 @@ const UserManagement = ({ tab } = {}) => {
                   {settingSuperior
                     ? 'Updating...'
                     : (normalizeText(selectedPatient.type) === 'superior' ? 'Unset Superior' : 'Set Superior')}
-                </button></ActionGate>
+                </button></ActionGate>}
 
                 <button
                   type="button"
@@ -2554,6 +2524,11 @@ const UserManagement = ({ tab } = {}) => {
             </div>
 
             <div className="p-3 overflow-auto max-h-[calc(85vh-64px)] space-y-2.5">
+              {superiorError && (
+                <p role="alert" className="rounded border border-error-300 bg-error-50 px-3 py-2 text-xs text-error-700 dark:border-error-700 dark:bg-error-900/20 dark:text-error-300">
+                  {superiorError}
+                </p>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-1.5">
                 <div className="rounded border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5">
                   <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400 m-0">Type</p>
@@ -2752,7 +2727,7 @@ const UserManagement = ({ tab } = {}) => {
           <div className="relative w-full max-w-5xl max-h-[85vh] overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-xl">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
               <div>
-                <h3 {...tutorialStep("overview", "Account devices", "Check the device and activity details to identify the session you intend to revoke.")} id="user-session-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Active Tickets (Devices)</h3>
+                <h3 {...tutorialStep("overview", "Account devices", "Check the device and activity details to identify the session you intend to revoke.")} id="user-session-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Patient Device Sessions</h3>
                 <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0">{selectedSessionUser.name} ({selectedSessionUser.email})</p>
               </div>
 

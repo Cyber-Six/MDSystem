@@ -24,7 +24,6 @@ const {
   setKey,
   getKey,
   listUserSessionsWithMeta,
-  scanAllRefreshSessions,
   scanAllRefreshSessionsWithMeta,
   revokeRefreshSession,
   getStaffAnchor,
@@ -57,13 +56,15 @@ dotenv.config({ path: path.resolve(__dirname, "../../../../../../.env") });
 
 const REFRESH_SESSION_TTL_SECONDS = Number(process.env.JWT_REFRESH_EXPIRATION) || 604800;
 const REFRESH_SESSION_TTL_MS = REFRESH_SESSION_TTL_SECONDS * 1000;
-const USER_IDENTITY_ENUM_CANDIDATES = ['userIdentity', 'userIdentity_new'];
-const REQUIRED_USER_IDENTITY_VALUES = ['Student', 'Employee', 'Superior'];
 const SEMESTRAL_ALLOWED_IDENTITIES = ['Student', 'Employee'];
 const USER_LIST_BRANCH_VALUES = ['Manila', 'QuezonCity', 'Both'];
 const USER_LIST_IDENTITY_VALUES = ['Student', 'Employee', 'Medical', 'Superior'];
 const USER_LIST_STATUS_VALUES = ['Unverified', 'Active', 'Inactive', 'Locked'];
 const PATIENT_IDENTITY_VALUES = ['Student', 'Employee', 'Superior'];
+const USER_LIST_TYPE_SQL = `CASE
+  WHEN uc.identity::text = 'Medical' OR mp.id IS NOT NULL THEN COALESCE(uc.identity::text, 'Unknown')
+  ELSE COALESCE(p.profile::text, uc.identity::text, 'Unknown')
+END`;
 const PATIENT_DELETION_MAX_BATCH = 500;
 const PATIENT_DELETION_MAX_LIMIT = 200;
 const AUDIT_LOG_MAX_PAGE_SIZE = 100;
@@ -271,38 +272,6 @@ async function logTemplateDocumentPermissionChange({
     }),
     changedBy: 'Medical',
   });
-}
-
-async function ensureUserIdentityEnumValues() {
-  const enumTypesResult = await db.query(
-    `SELECT typname
-     FROM pg_type
-     WHERE typtype = 'e'
-       AND typname = ANY($1::text[])`,
-    [USER_IDENTITY_ENUM_CANDIDATES]
-  );
-
-  const enumTypes = enumTypesResult.rows.map((row) => String(row.typname || ''));
-
-  for (const enumType of enumTypes) {
-    const labelsResult = await db.query(
-      `SELECT e.enumlabel
-       FROM pg_type t
-       JOIN pg_enum e ON e.enumtypid = t.oid
-       WHERE t.typname = $1`,
-      [enumType]
-    );
-
-    const existingLabels = new Set(labelsResult.rows.map((row) => String(row.enumlabel || '')));
-
-    for (const requiredValue of REQUIRED_USER_IDENTITY_VALUES) {
-      if (existingLabels.has(requiredValue)) continue;
-
-      // enumType is sourced from USER_IDENTITY_ENUM_CANDIDATES and pg_type, so this is safe.
-      await db.query(`ALTER TYPE "${enumType}" ADD VALUE IF NOT EXISTS '${requiredValue}'`);
-      existingLabels.add(requiredValue);
-    }
-  }
 }
 
 function normalizeOptionalScopeValue(value) {
@@ -604,7 +573,7 @@ async function getSemestralScopeSummary({ identities, normalizedBranch, normaliz
 
 function normalizeMutableUserSessionRecord(record, expectedUserId) {
   const rawSession = record?.session;
-  if (!rawSession || typeof rawSession !== 'object' || rawSession.role === 'medical') {
+  if (!isPatientRefreshSession(rawSession)) {
     return null;
   }
 
@@ -761,34 +730,12 @@ function getSessionExpirationMs(session) {
   return lastTouchedAt + REFRESH_SESSION_TTL_MS;
 }
 
-function normalizeActiveRefreshSession(session, nowMs) {
-  if (!session || session.userId === undefined || session.userId === null) {
-    return null;
-  }
+function isPatientRefreshSession(session) {
+  if (!session || typeof session !== 'object') return false;
 
-  const role = String(session.role || '').toLowerCase();
-  if (role && role !== 'patient') {
-    return null;
-  }
-
-  const status = String(session.status || 'active').toLowerCase();
-  if (status !== 'active') {
-    return null;
-  }
-
-  const expMs = getSessionExpirationMs(session);
-  if (expMs && expMs <= nowMs) {
-    return null;
-  }
-
-  return {
-    userId: String(session.userId),
-    deviceId: String(session.deviceId || 'unknown'),
-    role: role || 'patient',
-    expMs,
-    createdAtMs: toTimestampMs(session.createdAt),
-    updatedAtMs: toTimestampMs(session.updatedAt),
-  };
+  // Older records may omit the role. Callers also verify the patient account.
+  const role = String(session.role ?? '').trim().toLowerCase();
+  return role === 'patient' || role === '';
 }
 
 function compareSessionsByRecencyDesc(a, b) {
@@ -820,7 +767,9 @@ async function getPatientEmailMap(userIds) {
     `SELECT uc.id::text AS "userId", uc.email
      FROM "UserCredentials" uc
      JOIN "Patients" p ON p.id = uc.id
-     WHERE uc.id::text = ANY($1::text[])`,
+     WHERE uc.id::text = ANY($1::text[])
+       AND uc.identity::text IS DISTINCT FROM 'Medical'
+       AND NOT EXISTS (SELECT 1 FROM "MedicalPersonnel" mp WHERE mp.id = uc.id)`,
     [userIds]
   );
 
@@ -829,43 +778,13 @@ async function getPatientEmailMap(userIds) {
   );
 }
 
-async function getActivePatientRefreshSessions() {
-  const nowMs = Date.now();
-  const allSessions = await scanAllRefreshSessions();
-  const normalized = allSessions
-    .map((session) => normalizeActiveRefreshSession(session, nowMs))
-    .filter(Boolean);
-
-  const candidateUserIds = [...new Set(normalized.map((session) => session.userId))];
-  const patientEmails = await getPatientEmailMap(candidateUserIds);
-
-  return normalized
-    .filter((session) => patientEmails.has(session.userId))
-    .map((session) => ({
-      ...session,
-      email: patientEmails.get(session.userId) || 'unknown',
-    }));
-}
-
-async function getUserEmailMap(userIds) {
-  if (!Array.isArray(userIds) || userIds.length === 0) {
-    return new Map();
-  }
-
-  const result = await db.query(
-    `SELECT uc.id::text AS "userId", uc.email
-     FROM "UserCredentials" uc
-     WHERE uc.id::text = ANY($1::text[])`,
-    [userIds]
-  );
-
-  return new Map(
-    result.rows.map((row) => [String(row.userId), row.email || 'unknown'])
-  );
+async function listPatientSessionRecords(userId) {
+  const patientAccounts = await getPatientEmailMap([userId]);
+  return patientAccounts.has(userId) ? listUserSessionsWithMeta(userId) : [];
 }
 
 function normalizeScannedRefreshSession(record, nowMs) {
-  if (!record || !record.session) {
+  if (!isPatientRefreshSession(record?.session)) {
     return null;
   }
 
@@ -905,7 +824,7 @@ function normalizeScannedRefreshSession(record, nowMs) {
 
   const updatedAtMs = toTimestampMs(rawSession.updatedAt);
   const createdAtMs = toTimestampMs(rawSession.createdAt);
-  const lastActiveMs = updatedAtMs || createdAtMs || expMs;
+  const lastActiveMs = updatedAtMs || createdAtMs;
 
   const deviceId = String(rawSession.deviceId || keyDeviceId || 'unknown');
   const userId = String(userIdRaw);
@@ -918,7 +837,7 @@ function normalizeScannedRefreshSession(record, nowMs) {
     ttlSeconds,
     lastActiveMs,
     status,
-    role: String(rawSession.role || 'unknown').toLowerCase(),
+    role: 'patient',
     expMs,
     createdAtMs,
     updatedAtMs,
@@ -945,29 +864,19 @@ function getSessionActivityMs(session) {
   return null;
 }
 
-async function getActiveRefreshSessionsAcrossUsers({ includeEmails = false } = {}) {
+async function getActivePatientRefreshSessions() {
   const nowMs = Date.now();
   const scannedSessions = await scanAllRefreshSessionsWithMeta();
-  logger.debug(
-    `Scanned ${scannedSessions.length} refresh sessions from Redis.`
-  );
-  
   const normalizedSessions = scannedSessions
     .map((record) => normalizeScannedRefreshSession(record, nowMs))
     .filter(Boolean);
 
-  if (!includeEmails || normalizedSessions.length === 0) {
-    return normalizedSessions;
-  }
-
-  logger.info(`Identified ${normalizedSessions.length} active refresh sessions after normalization. Fetching user emails...`);
   const candidateUserIds = [...new Set(normalizedSessions.map((session) => session.userId))];
-  const emailMap = await getUserEmailMap(candidateUserIds);
+  const patientEmails = await getPatientEmailMap(candidateUserIds);
 
-  return normalizedSessions.map((session) => ({
-    ...session,
-    email: emailMap.get(session.userId) || 'unknown',
-  }));
+  return normalizedSessions
+    .filter((session) => patientEmails.has(session.userId))
+    .map((session) => ({ ...session, email: patientEmails.get(session.userId) }));
 }
 
 // ─── QUERIES ──────────────────────────────────────────────────────────────────
@@ -1534,7 +1443,7 @@ const Query = {
       `SELECT
          uc.id::text AS id,
          uc.email,
-         COALESCE(uc.identity::text, 'Unknown') AS type,
+         ${USER_LIST_TYPE_SQL} AS type,
          CASE
            WHEN COALESCE(uc.identity::text, '') = 'Medical' OR mp.id IS NOT NULL THEN 'medical'
            ELSE 'patient'
@@ -1559,6 +1468,7 @@ const Query = {
        FROM "UserCredentials" uc
        LEFT JOIN "UsersPersonal" up ON up.id = uc.id
        LEFT JOIN "MedicalPersonnel" mp ON mp.id = uc.id
+       LEFT JOIN "Patients" p ON p.id = uc.id
        LEFT JOIN LATERAL (
          SELECT
            pul.created_at,
@@ -1583,7 +1493,7 @@ const Query = {
        ) lla ON true
        WHERE
          ($3::text IS NULL OR LOWER(COALESCE(up.branch::text, '')) = LOWER($3))
-         AND ($4::text IS NULL OR LOWER(COALESCE(uc.identity::text, '')) = LOWER($4))
+         AND ($4::text IS NULL OR LOWER(${USER_LIST_TYPE_SQL}) = LOWER($4))
          AND ($5::text IS NULL OR LOWER(COALESCE(uc.credentials_status::text, '')) = LOWER($5))
          AND (
            $7::boolean = true
@@ -1615,9 +1525,11 @@ const Query = {
       `SELECT COUNT(*)::int AS total_count
        FROM "UserCredentials" uc
        LEFT JOIN "UsersPersonal" up ON up.id = uc.id
+       LEFT JOIN "MedicalPersonnel" mp ON mp.id = uc.id
+       LEFT JOIN "Patients" p ON p.id = uc.id
        WHERE
          ($1::text IS NULL OR LOWER(COALESCE(up.branch::text, '')) = LOWER($1))
-         AND ($2::text IS NULL OR LOWER(COALESCE(uc.identity::text, '')) = LOWER($2))
+         AND ($2::text IS NULL OR LOWER(${USER_LIST_TYPE_SQL}) = LOWER($2))
          AND ($3::text IS NULL OR LOWER(COALESCE(uc.credentials_status::text, '')) = LOWER($3))
          AND (
            $5::boolean = true
@@ -1906,7 +1818,7 @@ const Query = {
   },
 
   _countActiveRefreshTokens: async (_, __, { user, res }) => {
-    const activeSessions = await getActiveRefreshSessionsAcrossUsers();
+    const activeSessions = await getActivePatientRefreshSessions();
     return activeSessions.length;
   },
 
@@ -1918,7 +1830,7 @@ const Query = {
     }
 
     const cutoffMs = Date.now() - normalizedDays * 24 * 60 * 60 * 1000;
-    const activeSessions = await getActiveRefreshSessionsAcrossUsers();
+    const activeSessions = await getActivePatientRefreshSessions();
     const activeUserIds = new Set();
 
     for (const session of activeSessions) {
@@ -1940,7 +1852,7 @@ const Query = {
 
     const nowMs = Date.now();
     const windowEndMs = nowMs + normalizedHours * 60 * 60 * 1000;
-    const activeSessions = await getActiveRefreshSessionsAcrossUsers();
+    const activeSessions = await getActivePatientRefreshSessions();
     const activeUserIds = new Set();
 
     for (const session of activeSessions) {
@@ -1961,7 +1873,7 @@ const Query = {
       throwGraphQLError(res).message('limit must be between 1 and 100').status(400).throw();
     }
 
-    const activeSessions = await getActiveRefreshSessionsAcrossUsers({ includeEmails: true });
+    const activeSessions = await getActivePatientRefreshSessions();
 
     const groupedByUser = new Map();
 
@@ -2039,14 +1951,14 @@ const Query = {
     }
 
     const normalizedUserId = String(userId);
-    const sessionRecords = await listUserSessionsWithMeta(normalizedUserId);
+    const sessionRecords = await listPatientSessionRecords(normalizedUserId);
     const nowMs = Date.now();
 
     const dedupedSessions = new Map();
 
     for (const record of sessionRecords) {
       const rawSession = record?.session;
-      if (!rawSession || typeof rawSession !== 'object' || rawSession.role === 'medical') {
+      if (!isPatientRefreshSession(rawSession)) {
         continue;
       }
 
@@ -2994,7 +2906,7 @@ const Mutation = {
       };
     }
 
-    const sessionRecords = await listUserSessionsWithMeta(normalizedUserId);
+    const sessionRecords = await listPatientSessionRecords(normalizedUserId);
     const mutableRecords = sessionRecords
       .map((record) => normalizeMutableUserSessionRecord(record, normalizedUserId))
       .filter(Boolean);
@@ -3025,7 +2937,7 @@ const Mutation = {
     };
   },
 
-  _setAllUserSessionsRevoked: async (_, { userId, revoked }, { user, res }) => {
+  _setAllUserSessionsRevoked: async (_, { userId, revoked }, { user, res }, { patientOnly = true } = {}) => {
     const normalizedUserId = String(userId || '').trim();
     const shouldRevoke = Boolean(revoked);
 
@@ -3041,7 +2953,9 @@ const Mutation = {
       };
     }
 
-    const sessionRecords = await listUserSessionsWithMeta(normalizedUserId);
+    const sessionRecords = patientOnly
+      ? await listPatientSessionRecords(normalizedUserId)
+      : await listUserSessionsWithMeta(normalizedUserId);
     const mutableRecords = sessionRecords
       .map((record) => normalizeMutableUserSessionRecord(record, normalizedUserId))
       .filter(Boolean);
@@ -3112,7 +3026,12 @@ const Mutation = {
     );
 
     if (shouldLock) {
-      await Mutation._setAllUserSessionsRevoked(_, { userId: normalizedUserId, revoked: true }, { user, res });
+      await Mutation._setAllUserSessionsRevoked(
+        _,
+        { userId: normalizedUserId, revoked: true },
+        { user, res },
+        { patientOnly: false }
+      );
       const io = getIO();
       if (io) io.in(`user:${normalizedUserId}`).disconnectSockets(true);
     }
@@ -3141,56 +3060,43 @@ const Mutation = {
       throwGraphQLError(res).message('userId is required').status(400).throw();
     }
 
-    try {
-      await ensureUserIdentityEnumValues();
-    } catch (error) {
-      throwGraphQLError(res)
-        .message(error.message || 'Failed to validate userIdentity enum values.')
-        .status(500)
-        .throw();
-    }
-
     const client = await db.db().connect();
     try {
       await client.query('BEGIN');
 
       const existingResult = await client.query(
-        `SELECT id, identity
-         FROM "UserCredentials"
-         WHERE id = $1
-         FOR UPDATE`,
+        `SELECT uc.identity::text AS identity, p.profile::text AS profile
+         FROM "UserCredentials" uc
+         JOIN "Patients" p ON p.id = uc.id
+         WHERE uc.id = $1
+           AND NOT EXISTS (SELECT 1 FROM "MedicalPersonnel" mp WHERE mp.id = uc.id)
+         FOR UPDATE OF uc, p`,
         [normalizedUserId]
       );
 
       if (existingResult.rows.length === 0) {
-        throwGraphQLError(res).message('User not found').status(404).throw();
+        throwGraphQLError(res).message('Patient account not found.').status(404).throw();
       }
 
-      const currentIdentity = String(existingResult.rows[0].identity || '').trim();
-      const currentIdentityLower = currentIdentity.toLowerCase();
+      const { identity, profile } = existingResult.rows[0];
 
-      if (!['student', 'employee', 'superior'].includes(currentIdentityLower)) {
+      if (!PATIENT_IDENTITY_VALUES.includes(identity)) {
         throwGraphQLError(res)
           .message('Only Student, Employee, and Superior identities are eligible for Superior role toggling.')
           .status(409)
           .throw();
       }
 
-      let nextIdentity = currentIdentity;
-      if (shouldBeSuperior) {
-        nextIdentity = 'Superior';
-      } else if (currentIdentityLower === 'superior') {
-        nextIdentity = 'Employee';
-      }
-
-      const hasIdentityChanged = String(nextIdentity).toLowerCase() !== currentIdentityLower;
-
-      if (hasIdentityChanged) {
+      const baseType = identity === 'Superior' ? 'Employee' : identity;
+      const unprotectedType = profile && profile !== 'Superior' ? profile : baseType;
+      const nextProfile = shouldBeSuperior ? 'Superior' : unprotectedType;
+      const profileChanged = nextProfile !== profile;
+      if (profileChanged) {
         await client.query(
           `UPDATE "Patients"
            SET profile = $1
            WHERE id = $2`,
-          [nextIdentity, normalizedUserId]
+          [nextProfile, normalizedUserId]
         );
       }
 
@@ -3200,19 +3106,21 @@ const Mutation = {
         adminId: String(user?.id || ''),
         userId: normalizedUserId,
         superior: shouldBeSuperior,
-        previousIdentity: currentIdentity,
-        nextIdentity,
+        previousProfile: profile,
+        nextProfile,
       });
 
-      if (!hasIdentityChanged) {
+      if (!profileChanged) {
         return {
           ok: true,
+          patientType: nextProfile,
           message: shouldBeSuperior ? 'User is already Superior.' : 'User is already not Superior.',
         };
       }
 
       return {
         ok: true,
+        patientType: nextProfile,
         message: shouldBeSuperior
           ? 'User set as Superior successfully.'
           : 'Superior role removed successfully.',
