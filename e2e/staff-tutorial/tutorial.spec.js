@@ -389,7 +389,7 @@ test('opens permission help from a read-only role and expands catalog permission
   expect(mutations).toEqual([]);
 });
 
-test('runs timed and event schedules manually and filters execution history by trigger', async ({ page }) => {
+test('runs immediate and future copies and filters execution history by trigger', async ({ page }) => {
   await mockedStaff(page);
   const catalog = { chat: 'Expire inactive chats', expiry: 'Check medicine expiry', cleanup: 'Clean up files' };
   const schedules = [
@@ -419,12 +419,15 @@ test('runs timed and event schedules manually and filters execution history by t
 
   const views = page.getByRole('group', { name: 'Schedule views' });
   await expect(page.getByRole('heading', { name: catalog.chat })).toBeVisible();
-  await page.getByRole('button', { name: 'Run now' }).click();
-  await views.getByRole('button', { name: /Event-triggered schedules/ }).click();
-  await expect(page.getByRole('heading', { name: catalog.expiry })).toBeVisible();
-  await page.getByRole('button', { name: 'Run now' }).click();
-  await views.getByRole('button', { name: /Manual-only schedules/ }).click();
-  await expect(page.getByRole('heading', { name: catalog.cleanup })).toBeVisible();
+  await page.getByRole('article', { name: catalog.chat }).getByText('Run now').click();
+  await page.locator('form').getByText('Run now').click();
+  await expect(views.getByRole('button', { name: /Scheduled Jobs/ })).toBeVisible();
+  await page.getByText('Add schedule', { exact: true }).click();
+  await page.getByRole('combobox', { name: 'Task', exact: true }).selectOption('expiry');
+  await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('later');
+  await page.getByLabel('Run date and time (Manila)').fill('2090-08-01T09:30');
+  await page.getByRole('button', { name: 'Schedule job', exact: true }).click();
+  await expect.poll(() => runRequests.length).toBe(2);
   expect(runRequests).toEqual(['/schedules/chat/run', '/schedules/expiry/run']);
 
   await views.getByRole('button', { name: 'Execution history' }).click();
@@ -465,12 +468,12 @@ test('highlights the single heading for each patient management section', async 
   expect(mutations).toEqual([]);
 });
 
-test('reviews one-time account operations in the Timed schedules categories', async ({ page }) => {
+test('reviews one-time account operations in time-based schedules', async ({ page }) => {
   await mockedStaff(page);
   const saved = [];
   const accountOperations = { 'semester-inactivation': 'Semester Inactivation', 'account-deletion': 'Account Deletion' };
   await page.route(/\/schedules(?:\?|$)/, route => route.fulfill({
-    json: { catalog: { chat: 'Expire inactive chats' }, schedules: [{ job: 'chat', pattern: '*/5 * * * *' }], accountOperations, runs: [] },
+    json: { catalog: { chat: 'Expire inactive chats' }, schedules: [{ job: 'chat', pattern: '*/5 * * * *' }, ...Object.keys(accountOperations).map(job => ({ job, account_operation: job, version: 1, enabled: false }))], accountOperations, runs: [] },
   }));
   await page.route('**/schedules/accounts/preview/semester-inactivation', route => route.fulfill({
     json: { scopedCount: 4, willUpdateCount: 3 },
@@ -490,30 +493,59 @@ test('reviews one-time account operations in the Timed schedules categories', as
   await skipStaffTutorials(page);
   await page.getByRole('button', { name: 'Service Management', exact: true }).click();
   await page.getByRole('button', { name: 'System Schedules', exact: true }).click();
-  const categories = page.getByRole('group', { name: 'Timed schedule categories' });
-  await expect(categories.getByRole('button', { name: 'System Jobs' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('heading', { name: 'Expire inactive chats' })).toBeVisible();
-  await categories.getByRole('button', { name: 'Semester Inactivation' }).click();
-  await page.getByRole('button', { name: 'Schedule inactivation' }).click();
+  await expect(page.getByRole('button', { name: /Time-based schedules/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Timed schedule categories' })).toHaveCount(0);
+  const inactivation = page.getByRole('article', { name: 'Semester Inactivation' });
+  await expect(inactivation.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+  await expect(inactivation.getByRole('button', { name: 'History' })).toBeEnabled();
+  await expect(inactivation.getByRole('switch')).toBeEnabled();
+  await inactivation.getByText('Run now').click();
+  await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('later');
   await page.getByLabel('Run date and time (Manila)').fill('2090-08-01T09:30');
   await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption('QuezonCity');
   await page.getByRole('button', { name: 'Review schedule' }).click();
   await expect(page.getByText('3 of 4 matching accounts', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Confirm schedule' }).click();
-  await expect(page.getByRole('button', { name: 'Schedule inactivation' })).toBeVisible();
-
-  await categories.getByRole('button', { name: 'Account Deletion' }).click();
-  await page.getByRole('button', { name: 'Schedule deletion' }).click();
+  await page.getByRole('button', { name: /Time-based schedules/ }).click();
+  await page.getByRole('article', { name: 'Account Deletion' }).getByText('Run now').click();
+  await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('later');
   await page.getByLabel('Run date and time (Manila)').fill('2090-08-02T09:30');
   await page.getByRole('checkbox', { name: /Synthetic Patient/ }).check();
   await page.getByRole('button', { name: 'Review schedule' }).click();
   await expect(page.getByText('1 of 1 selected patients', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Confirm schedule' }).click();
-  await expect(page.getByRole('button', { name: 'Schedule deletion' })).toBeVisible();
+  await expect.poll(() => saved.length).toBe(2);
   expect(saved).toEqual([
     { operation: 'semester-inactivation', config: { branch: 'QuezonCity', department: null, identities: ['Student', 'Employee'] }, runAt: '2090-08-01T09:30' },
     { operation: 'account-deletion', config: { ids: [21] }, runAt: '2090-08-02T09:30' },
   ]);
+});
+
+test('edits a system timer using readable repeat controls', async ({ page }) => {
+  await mockedStaff(page);
+  const saved = [];
+  await page.route(/\/schedules(?:\?|$)/, route => route.fulfill({
+    json: { catalog: { chat: 'Expire inactive chats' }, schedules: [{ job: 'chat', pattern: '15 * * * *', enabled: true, version: 1 }], runs: [] },
+  }));
+  await page.route(/\/schedules\/chat(?:\/toggle)?$/, async route => {
+    saved.push(route.request().postDataJSON());
+    await route.fulfill({ json: { success: true } });
+  });
+  await page.goto('/settings/roles');
+  await skipStaffTutorials(page);
+  await page.getByRole('button', { name: 'Service Management', exact: true }).click();
+  await page.getByRole('button', { name: 'System Schedules', exact: true }).click();
+  await expect(page.getByText('Every hour at minute 15')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByLabel('Repeat').selectOption('weekly');
+  await page.getByRole('combobox', { name: 'Day', exact: true }).selectOption('3');
+  await page.getByLabel('Time (Manila)').fill('09:30');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  expect(saved[0].pattern).toBe('30 9 * * 3');
+  const enabled = page.getByRole('switch', { name: 'Enable Expire inactive chats' });
+  await expect(enabled).toHaveAttribute('aria-checked', 'true');
+  await enabled.click();
+  await expect.poll(() => saved[1]?.enabled).toBe(false);
 });
 
 test('introduces a newly permitted action and keeps Escape inside the dialog tour', async ({ page }) => {
@@ -727,3 +759,40 @@ for (const theme of ['light', 'dark']) {
     await page.screenshot({ path: testInfo.outputPath('spotlight.png') });
   });
 }
+
+test('configures recurring account timers and an independent downtime window', async ({ page }) => {
+  await mockedStaff(page);
+  const accountOperations = { 'semester-inactivation': 'Semester Inactivation', 'account-deletion': 'Account Deletion' };
+  const schedules = [
+    { job: 'maintenance', enabled: false, version: 1 },
+    { job: 'semester-inactivation', account_operation: 'semester-inactivation', enabled: false, version: 1 },
+  ];
+  const saved = [];
+  await page.route(/\/schedules(?:\?|$)/, route => route.fulfill({
+    json: { catalog: { maintenance: 'Downtime Maintenance' }, schedules, accountOperations, runs: [] },
+  }));
+  await page.route('**/schedules/accounts/preview/semester-inactivation', route => route.fulfill({
+    json: { scopedCount: 3, willUpdateCount: 2 },
+  }));
+  await page.route(/\/schedules\/(accounts\/semester-inactivation|maintenance\/run)$/, async route => {
+    saved.push(route.request().postDataJSON());
+    await route.fulfill({ json: {} });
+  });
+  await page.goto('/settings/roles');
+  await skipStaffTutorials(page);
+  await page.getByRole('button', { name: 'Service Management', exact: true }).click();
+  await page.getByRole('button', { name: 'System Schedules', exact: true }).click();
+  await page.getByRole('switch', { name: 'Enable Semester Inactivation' }).click();
+  await page.getByLabel('Repeat').selectOption('weekly');
+  await page.getByRole('button', { name: 'Review schedule' }).click();
+  await page.getByRole('button', { name: 'Confirm schedule' }).click();
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0]).toMatchObject({ enabled: true, operation: 'semester-inactivation', pattern: expect.any(String) });
+  await page.getByRole('article', { name: 'Downtime Maintenance' }).getByText('Run now').click();
+  await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('later');
+  await page.getByLabel('Run date and time (Manila)').fill('2090-08-01T09:30');
+  await page.getByLabel('End date and time (Manila)').fill('2090-08-01T11:00');
+  await page.getByRole('button', { name: 'Schedule job', exact: true }).click();
+  await expect.poll(() => saved.length).toBe(2);
+  expect(saved[1]).toEqual({ version: 1, runAt: '2090-08-01T09:30', endsAt: '2090-08-01T11:00' });
+});

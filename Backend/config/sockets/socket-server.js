@@ -77,6 +77,7 @@ async function initSocket(server, options = {}) {
 
   // Wire JWT authentication
   io.use(createAuthMiddleware());
+  require('../../services/scheduler/maintenance').protectSockets(io);
   setSessionRevocationHandler((tokenIds, userId) => {
     const rooms = tokenIds.map(id => `auth:jwt:${id}`);
     if (userId != null) rooms.push(`user:${userId}`);

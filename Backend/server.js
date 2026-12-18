@@ -104,6 +104,8 @@ app.use((err, req, res, next) => {
   next();
 });
 
+app.use(require('./services/scheduler/maintenance').patientGate);
+
 //registerGraphQLRoutes(app);
 initPatientEMRGraphQL(app);
 initMedicalEMRGraphQL(app);

@@ -1,3 +1,4 @@
+jest.mock('../../services/scheduler/maintenance', () => ({ protectSockets: jest.fn() }));
 jest.mock('socket.io', () => ({ Server: jest.fn() }));
 jest.mock('@socket.io/redis-adapter', () => ({ createAdapter: jest.fn(() => 'adapter') }));
 jest.mock('../../utils/logger', () => require('../../test-support/fixtures.cjs').loggerMock());

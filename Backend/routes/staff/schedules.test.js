@@ -69,8 +69,8 @@ test('creates distinct date schedules and stores Manila midnight in UTC', async 
   const first = await request(app).post('/schedules/accounts').send(payload).expect(201);
   const second = await request(app).post('/schedules/accounts').send(payload).expect(201);
   expect(first.body.job).not.toBe(second.body.job);
-  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('VALUES ($1,$2,$3,$4,$5,$5)'), [
-    first.body.job, payload.operation, { ...payload.config, department: null }, 7, new Date('2090-08-31T16:00:00.000Z'),
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('VALUES ($1,$2,$3,$4,$5,$6,$2,$7)'), [
+    first.body.job, payload.operation, { ...payload.config, department: null }, 7, new Date('2090-08-31T16:00:00.000Z'), new Date('2090-08-31T16:00:00.000Z'), null,
   ]);
   expect(client.query).toHaveBeenCalledWith('COMMIT');
 });
@@ -86,10 +86,34 @@ test('checks selected patients on save and rejects modifications after claim', a
 
   client.query.mockImplementation(async sql => {
     if (sql.includes('SELECT *')) return { rows: [{ version: '2' }] };
-    if (sql.includes('SELECT 1 FROM schedule_run')) return { rowCount: 1 };
+    if (sql.includes('SELECT status FROM schedule_run')) return { rowCount: 1 };
     return { rows: [], rowCount: 0 };
   });
   await request(app).post('/schedules/accounts/account:test/pause').send({ version: '1' }).expect(409);
-  await request(app).delete('/schedules/accounts/account:test').send({ version: '2' }).expect(409);
+  await request(app).delete('/schedules/accounts/account:test').send({ version: '2' }).expect(405);
   expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('UPDATE service_schedule'), expect.anything());
+});
+
+test('copies a paused job for immediate or future execution without changing its timer', async () => {
+  const client = { query: jest.fn(async () => ({ rows: [{ version: '1', enabled: false, threshold: 5 }] })), release: jest.fn() };
+  pool.connect.mockResolvedValue(client);
+  await request(app).delete('/schedules/chat').expect(405);
+  await request(app).post('/schedules/chat/run').send({ version: 1, immediate: true }).expect(200);
+  await request(app).post('/schedules/chat/run').send({ version: 1, runAt: '2090-08-01T09:00' }).expect(200);
+  const inserts = client.query.mock.calls.filter(([sql]) => sql.includes('INSERT INTO service_schedule'));
+  expect(inserts[0][1]).toEqual([expect.stringMatching(/^chat:/), 'chat', 5, expect.any(Date), null, 7, 7]);
+  expect(inserts[1][1][3]).toEqual(new Date('2090-08-01T01:00:00Z'));
+  expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('UPDATE service_schedule'), expect.anything());
+});
+
+test('maintenance is admin only and requires a positive window', async () => {
+  const client = { query: jest.fn(async () => ({ rows: [{ version: 1 }] })), release: jest.fn() };
+  pool.connect.mockResolvedValue(client);
+  const window = { version: 1, runAt: '2090-08-01T09:00', endsAt: '2090-08-01T08:00' };
+  await request(app).put('/schedules/maintenance').send(window).expect(400);
+  window.endsAt = '2090-08-01T10:00';
+  await request(app).put('/schedules/maintenance').send(window).expect(200);
+  isMedicalAdmin.mockResolvedValue(false);
+  isMedicalPermitted.mockResolvedValueOnce({ permitted: true, branch: 'Both' });
+  await request(app).put('/schedules/maintenance').send(window).expect(403);
 });

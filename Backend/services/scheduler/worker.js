@@ -6,9 +6,14 @@ const { executeAccountOperation } = require('./account-operations');
 const { setTimeout: wait } = require('node:timers/promises');
 
 async function runAccountSchedule(client, task) {
+  const actor = task.requested_by ?? task.authorized_by;
   const { rows: [run] } = await client.query(`INSERT INTO schedule_run(job,source,actor,status)
-    VALUES ($1,'Timer',$2,'Running') RETURNING id`, [task.job, task.authorized_by]);
-  await client.query(`UPDATE service_schedule SET enabled=false,next_run=NULL,version=version+1,
+    VALUES ($1,$2,$3,'Running') RETURNING id`, [task.job, task.requested_by ? 'Manual' : 'Timer', actor]);
+  if (task.pattern) {
+    await client.query(`UPDATE service_schedule SET requested_by=NULL,version=version+1,
+      next_run=CASE WHEN next_run<=now() THEN $2::timestamptz ELSE next_run END WHERE job=$1`,
+    [task.job, nextRun(task.pattern)]);
+  } else await client.query(`UPDATE service_schedule SET enabled=false,next_run=NULL,requested_by=NULL,version=version+1,
     operation_config=CASE WHEN account_operation='account-deletion'
       THEN jsonb_build_object('count',jsonb_array_length(operation_config->'ids')) ELSE operation_config END
     WHERE job=$1`, [task.job]);
@@ -16,7 +21,7 @@ async function runAccountSchedule(client, task) {
 
   await client.query('BEGIN');
   try {
-    const detail = await executeAccountOperation(client, task);
+    const detail = await executeAccountOperation(client, { ...task, authorized_by: actor });
     await client.query(`UPDATE schedule_run SET finished=now(),status='Succeeded',detail=$2 WHERE id=$1`, [run.id, detail]);
     await client.query('COMMIT');
   } catch (err) {
@@ -42,20 +47,26 @@ async function tick(client) {
   }
   if (task.account_operation) return runAccountSchedule(client, task);
   const { job, requested_by: actor, parent, pattern } = task;
+  const handler = task.source_job || job;
   const source = actor ? 'Manual' : task.stock_event ? 'Stock change' : parent ? (task.after_failure ? 'After failure of ' : 'After ') + parent : 'Timer';
   const { rows: [run] } = await client.query(`INSERT INTO schedule_run(job,source,actor,status)
-    VALUES ($1,$2,$3,'Running') RETURNING id`, [job, source, actor]);
-  await client.query(`UPDATE service_schedule SET requested_by=NULL,triggered=false,
+    VALUES ($1,$2,$3,'Running') RETURNING id`, [job, source, actor ?? task.authorized_by ?? null]);
+  if (task.run_at) {
+    await client.query(`UPDATE service_schedule SET requested_by=NULL,next_run=NULL,
+      enabled=COALESCE(ends_at>now(),false),version=version+1 WHERE job=$1`, [job]);
+  } else await client.query(`UPDATE service_schedule SET requested_by=NULL,triggered=false,
     next_run=CASE WHEN next_run<=now() THEN $2::timestamptz ELSE next_run END WHERE job=$1`,
     [job, nextRun(pattern)]);
   await client.query('COMMIT');
 
   let detail, status = 'Succeeded';
   try {
-    if (Object.hasOwn(rules, job)) {
-      const { sent } = await evaluate(job, task.threshold);
+    if (handler === 'maintenance') {
+      detail = 'Patient downtime window recorded';
+    } else if (Object.hasOwn(rules, handler)) {
+      const { sent } = await evaluate(handler, task.threshold);
       detail = sent + ' new in-app notices';
-    } else detail = await jobs[job]();
+    } else detail = await jobs[handler]();
   }
   catch (err) {
     status = 'Failed';
@@ -94,6 +105,8 @@ async function main() {
   while (!stopping) {
     await client.query(`INSERT INTO scheduler_health(seen) VALUES(now())
       ON CONFLICT(singleton) DO UPDATE SET seen=now()`);
+    await client.query(`UPDATE service_schedule SET enabled=false,version=version+1
+      WHERE enabled AND ends_at<=now() AND next_run IS NULL`);
     if (!await tick(client)) await wait(5000);
   }
   client.release(true);

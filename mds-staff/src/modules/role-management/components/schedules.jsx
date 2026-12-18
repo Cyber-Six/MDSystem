@@ -1,9 +1,10 @@
-import ActionGate from '../../../context/action-gate';
+import TimePattern, { describePattern } from './schedule-timing';
+import ScheduleSwitch from './schedule-switch';
+import ActionGate, { useAction } from '../../../context/action-gate';
 import React, { useEffect, useState, useRef } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 import SegmentedTabs from '../../../components/ui/SegmentedTabs';
-import AccountSchedules from './account-schedules';
-import { tutorialStep } from '../../../tutorial/tutorial-steps';
+import AccountEditor from './account-schedules';
 
 const field = 'rounded-lg border border-neutral-300 bg-white px-3 py-2 dark:bg-neutral-900 dark:border-neutral-600';
 const button = 'rounded-md px-3 py-2 font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-700 disabled:opacity-40';
@@ -11,24 +12,36 @@ const primary = 'rounded-md bg-primary-500 px-4 py-2 font-semibold text-neutral-
 const panel = 'rounded-xl border border-neutral-200 dark:border-neutral-700';
 const muted = 'text-secondary-500 dark:text-neutral-400';
 const date = value => value ? new Date(value).toLocaleString('en-PH', {
-  timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
+  timeZone: 'Asia/Manila', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
 }) : '—';
 
 const scheduleViews = [
-  { key: 'timer', label: 'Timed schedules', empty: 'No tasks are scheduled by time.' },
-  { key: 'event', label: 'Event-triggered schedules', empty: 'No tasks are scheduled to run after an event.' },
-  { key: 'manual', label: 'Manual-only schedules', empty: 'No tasks are set to run only on request.' },
+  { key: 'timer', label: 'Time-based schedules', empty: 'No tasks are scheduled by time.' },
+  { key: 'scheduled', label: 'Scheduled Jobs', empty: 'No pending one-time jobs.' },
   { key: 'history', label: 'Execution history' },
 ];
-const cronPresets = {
-  '*/5 * * * *': 'Every five minutes',
-  '*/15 * * * *': 'Every 15 minutes',
-  '0 * * * *': 'Hourly',
-  '0 6 * * *': 'Daily at 6 AM',
-  '0 6 * * 1': 'Mondays at 6 AM',
+const jobDescriptions = {
+  'semester-inactivation': 'Sets students and employees in the selected scope to inactive while preserving locked accounts.',
+  'account-deletion': 'Permanently deletes selected patients who still meet the eligibility rules at execution.',
+  maintenance: 'Pauses patient web and mobile access for the selected range. Staff access stays available.',
+  appointments: 'Expires past pending appointments and counts unattended scheduled visits as potential no-shows.',
+  chat: 'Closes inactive health chat tickets.',
+  documents: 'Checks document records against stored files and quarantines unreferenced files.',
+  email: 'Reports waiting and failed email jobs.',
+  inventory: 'Counts expired and soon-to-expire medicine batches that still have stock.',
+  staging: 'Clears temporary uploads older than 24 hours.',
+  storage: 'Reports available space on the media drive.',
+  notifications: 'Removes up to 1,000 expired notification history entries per run.',
+  reminders: 'Notifies patients about upcoming appointments.',
+  overdue: 'Alerts administrators when appointment requests have been waiting past the selected threshold.',
+  lowStock: 'Alerts administrators when available medicine stock reaches the selected threshold.',
+  expiry: 'Alerts administrators about medicine stock nearing expiry.',
+  diskAlert: 'Alerts administrators when media disk usage reaches the selected threshold.',
+  failures: 'Alerts administrators when scheduled jobs fail.',
 };
 
-const scheduleType = schedule => schedule.stock_event || schedule.parent ? 'event' : schedule.pattern || schedule.account_operation ? 'timer' : 'manual';
+const manilaInput = value => value ? new Date(Date.parse(value) + 28800000).toISOString().slice(0, 16) : '';
+const scheduleType = row => row.source_job ? 'scheduled' : 'timer';
 
 function triggerLabel(source, catalog) {
   if (source === 'Timer') return 'Scheduled time';
@@ -54,13 +67,13 @@ function Result({ row }) {
 }
 
 export default function Schedules() {
+  const can = useAction();
   const [data, setData] = useState({ schedules: [], catalog: {}, runs: [] });
   const [draft, setDraft] = useState(null);
   const [preview, setPreview] = useState(null);
   const [filter, setFilter] = useState('');
   const [trigger, setTrigger] = useState('');
   const [view, setView] = useState('timer');
-  const [category, setCategory] = useState('system');
   const [error, setError] = useState('');
   const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -70,14 +83,12 @@ export default function Schedules() {
   const [loadedHistory, setLoadedHistory] = useState(null);
   const editing = Boolean(draft);
   const { schedules, catalog, runs, seen, accountOperations = {} } = data;
-  const accountCategory = view === 'timer' && Object.hasOwn(accountOperations, category);
-  const systemSchedules = schedules.filter(schedule => !schedule.account_operation);
-  const visibleSchedules = systemSchedules.filter(schedule => scheduleType(schedule) === view);
-  const categories = [{ key: 'system', label: 'System Jobs' }, ...Object.entries(accountOperations)
-    .map(([key, label]) => ({ key, label }))];
-  const accountFilter = schedules.find(schedule => schedule.job === filter && schedule.account_operation);
+  const titles = { ...catalog, ...accountOperations };
+  const admin = Boolean(accountOperations['account-deletion']);
+  const entries = schedules.filter(s => !s.source_job || (s.ends_at ? Date.parse(s.ends_at) > Date.now() : !s.status));
+  const visibleSchedules = entries.filter(s => scheduleType(s) === view);
+  const available = entries.filter(s => !s.source_job && (s.job !== 'maintenance' || admin));
   const historyLoading = loadedHistory?.job !== filter || loadedHistory?.trigger !== trigger;
-  const available = Object.keys(catalog).filter(key => !schedules.some(s => s.job === key));
   const stale = !seen || Date.now() - Date.parse(seen) > 90000;
 
   useEffect(() => {
@@ -98,27 +109,41 @@ export default function Schedules() {
   }, [filter, trigger, revision]);
 
   useEffect(() => {
-    if (editing) editor.current?.focus();
+    if (editing) {
+      editor.current?.focus();
+      editor.current?.scrollIntoView({ block: 'center' });
+    }
   }, [editing]);
 
   useEffect(() => {
     if (view === 'history') history.current?.focus();
   }, [view]);
 
-  async function change(row, method, suffix = '') {
+  function saved() {
+    if (draft) setView(draft.copy ? 'scheduled' : 'timer');
+    setDraft(null);
+    setRevision(n => n + 1);
+  }
+  async function change(row, toggle = false) {
     setBusy(true);
     setError('');
     try {
-      const path = '/schedules' + (row.version ? '/' + row.job : '') + suffix;
-      const payload = { job: row.job, version: row.version, enabled: row.enabled, pattern: row.pattern, parent: row.parent, threshold: row.threshold, after_failure: row.after_failure, stock_event: row.stock_event };
-      if (method === 'delete') await axiosRequest.delete(path, { data: payload });
-      else await axiosRequest[method](path, payload);
-      if (draft && !suffix) setView(scheduleType(row));
-      setDraft(null);
-    } catch (err) { setError(err.response?.data?.message || 'Could not save the schedule. Check your access and try again.'); }
-    finally { setBusy(false); setRevision(n => n + 1); }
+      const path = '/schedules/' + (row.account_operation ? 'accounts/' : '') + row.job;
+      const version = row.version;
+      if (toggle) {
+        const suffix = row.account_operation ? (row.enabled ? '/pause' : '/resume') : '/toggle';
+        await axiosRequest.post(path + suffix, { version, enabled: !row.enabled });
+      } else if (row.copy) {
+        await axiosRequest.post(path + '/run', { version, ...timing });
+      } else {
+        await axiosRequest.put(path, { version, ...timing, enabled: row.enabled, threshold: row.threshold });
+      }
+      saved();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not save the schedule. Check your access and try again.');
+      setRevision(n => n + 1);
+    } finally { setBusy(false); }
   }
-
   const rule = data.rules?.[draft?.job];
   async function previewRule() {
     setBusy(true);
@@ -129,11 +154,17 @@ export default function Schedules() {
     } catch { setError('Could not preview this rule. Check its threshold and database setup.'); }
     finally { setBusy(false); }
   }
-  const mode = draft?.stock_event ? 'Stock change' : draft?.parent ? (draft.after_failure ? 'After failure' : 'After success') : draft?.pattern === null ? 'Manual' : 'Timer';
   const update = values => setDraft({ ...draft, ...values });
-  const addSchedule = () => setDraft({
-    job: available[0], enabled: true, pattern: null, parent: null,
-  });
+  function open(row, copy = false) {
+    setError('');
+    setDraft({ ...row, copy, immediate: copy, pattern: row.pattern || '0 6 * * 1',
+      enabled: row.enabled || !row.pattern,
+      runAt: copy ? '' : manilaInput(row.run_at), endsAt: copy ? '' : manilaInput(row.ends_at) });
+  }
+  const maintenance = draft?.job === 'maintenance';
+  const timing = draft?.copy || maintenance
+    ? { ...(draft.immediate ? { immediate: true } : { runAt: draft.runAt }), ...(maintenance ? { endsAt: draft.endsAt } : {}) }
+    : { pattern: draft?.pattern, enabled: draft?.enabled };
   return <section className="space-y-5 text-sm text-secondary-900 dark:text-neutral-100">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="font-bold text-base">Schedules</h2>
@@ -143,38 +174,36 @@ export default function Schedules() {
         </div>
       </div>
       <div className="flex gap-2"><button className={button} onClick={() => setRevision(n => n + 1)}>Refresh</button>
-        {!accountCategory && <ActionGate action={'schedules_allow_edit'}><button className={primary} disabled={busy || !available.length || !!draft}
-          onClick={addSchedule}>Add schedule</button></ActionGate>}</div>
+        {<ActionGate action={'schedules_allow_run'}><button className={primary} disabled={busy || !available.length || !!draft}
+          onClick={() => open(available[0], true)}>Add schedule</button></ActionGate>}</div>
     </header>
     {offline && <p role="alert">Cannot load schedules. Check worker setup and administrator access.</p>}
     {error && <p role="alert" className="text-red-500">{error}</p>}
-    {!accountCategory && Object.keys(catalog).length > 0 && !available.length && <p className="text-xs opacity-75">All tasks have schedules. Edit an existing schedule to change its trigger.</p>}
-    {!accountCategory && draft && <ActionGate action={'schedules_allow_edit'}><form className="space-y-4 rounded-xl border border-neutral-300 dark:border-neutral-600 p-4"
-      onSubmit={e => { e.preventDefault(); change(draft, draft.version ? 'put' : 'post'); }}>
-      <h3 ref={editor} tabIndex={-1} className="font-bold">{draft.version ? 'Edit schedule' : 'New schedule'}</h3>
+    {draft && <form className={panel + ' p-4 space-y-4'}
+      onSubmit={e => { e.preventDefault(); if (!draft.account_operation) change(draft); }}>
+      <h3 ref={editor} tabIndex={-1} className="font-bold">{draft.copy ? 'Run a one-time copy' : 'Edit schedule'}</h3>
       <div className="flex flex-wrap items-end gap-4">
-        <label className="grid gap-1 max-w-full">Task<select className={field + ' min-w-0'} disabled={!!draft.version}
-          value={draft.job} onChange={e => update({ job: e.target.value, threshold: null, after_failure: false, stock_event: false })}>
-          {(draft.version ? [draft.job] : available).map(key => <option key={key} value={key}>{catalog[key]}</option>)}
+        <label className="grid gap-1 max-w-full">Task<select className={field + ' min-w-0'} disabled={!draft.copy}
+          value={draft.job} onChange={e => open(available.find(s => s.job === e.target.value), true)}>
+          {(draft.copy ? available : [draft]).map(row => <option key={row.job} value={row.job}>{titles[row.account_operation || row.job]}</option>)}
         </select></label>
-        <label className="grid gap-1">Trigger<select className={field} value={mode} onChange={e => update({
-          pattern: e.target.value === 'Timer' ? '0 * * * *' : null,
-          stock_event: e.target.value === 'Stock change',
-          after_failure: e.target.value === 'After failure',
-          parent: e.target.value.startsWith('After') ? systemSchedules.find(s => s.job !== draft.job)?.job : null,
-        })}><option>Timer</option><option>Manual</option>
-          <option disabled={!systemSchedules.some(s => s.job !== draft.job)}>After success</option>
-          {['lowStock', 'expiry'].includes(draft.job) && <option>Stock change</option>}
-          {rule && <option disabled={!systemSchedules.some(s => s.job !== draft.job)}>After failure</option>}
-        </select></label>
-        {mode === 'Timer' && <label className="grid gap-1">Cron expression<input list="cron-presets" required className={field}
-          value={draft.pattern} onChange={e => update({ pattern: e.target.value })}/></label>}
-        {draft.parent && <label className="grid gap-1">Wait for<select className={field}
-          value={draft.parent} onChange={e => update({ parent: e.target.value })}>
-          {systemSchedules.filter(s => s.job !== draft.job).map(s => <option key={s.job} value={s.job}>{catalog[s.job] ?? s.job}</option>)}
-        </select></label>}
+        {draft.copy && <label className="grid gap-1">When
+          <select className={field} value={draft.immediate ? 'now' : 'later'} onChange={e => update({ immediate: e.target.value === 'now' })}>
+            <option value="now">Immediately</option><option value="later">At a set time</option>
+          </select>
+        </label>}
+        {!draft.copy && !maintenance && <TimePattern pattern={draft.pattern} onChange={pattern => update({ pattern })} />}
+        {(draft.copy || maintenance) && !draft.immediate && <label className="grid gap-1">Run date and time (Manila)
+          <input required type="datetime-local" className={field} value={draft.runAt} onChange={e => update({ runAt: e.target.value })} />
+        </label>}
+        {maintenance && <label className="grid gap-1">End date and time (Manila)
+          <input required type="datetime-local" className={field} value={draft.endsAt} onChange={e => update({ endsAt: e.target.value })} />
+        </label>}
       </div>
-      {rule && <fieldset disabled={busy} className="space-y-3 rounded-lg bg-neutral-50 p-4 dark:bg-neutral-800">
+      <p className={muted}>{jobDescriptions[draft.account_operation || draft.job]}</p>
+      {!draft.copy && !maintenance && <ScheduleSwitch label="Enable schedule" enabled={draft.enabled} disabled={busy} onToggle={() => update({ enabled: !draft.enabled })} />}
+      {draft.account_operation ? <AccountEditor key={draft.job} row={draft} timing={timing} onSaved={saved} onClose={() => setDraft(null)} /> : <>
+      {rule && !draft.copy && <fieldset disabled={busy} className="space-y-3 rounded-lg bg-neutral-50 p-4 dark:bg-neutral-800">
         <legend className="font-semibold">In-app automation</legend>
         <label className="flex flex-wrap items-center gap-3">{rule.label}
           <input className={field + ' w-28'} type="number" required min={1} max={rule.max}
@@ -187,51 +216,49 @@ export default function Schedules() {
         <button type="button" className={button} onClick={previewRule}>Preview recipients</button>
         {preview?.draft === draft && <span role="status">{preview.count} new notices if run now. Nothing sent.</span>}
       </fieldset>}
-      <datalist id="cron-presets">
-        {Object.entries(cronPresets).map(([expression, label]) => <option key={expression} value={expression}>{label}</option>)}
-      </datalist>
-      {mode === 'Timer' && <p className="text-xs">Minute, hour, day of month, month, weekday. Use */15 * * * * for every 15 minutes or 0 6 * * * for 6 AM daily.</p>}
-      <div className="flex gap-3 items-center"><label><input type="checkbox" checked={draft.enabled}
-        onChange={e => update({ enabled: e.target.checked })}/> Enabled</label>
-        <button disabled={busy} className={primary}>Save</button>
+      <div className="flex gap-3 items-center">
+        <button disabled={busy} className={primary}>{draft.copy ? draft.immediate ? 'Run now' : 'Schedule job' : maintenance ? 'Enable maintenance' : 'Save'}</button>
         <button type="button" className={button} onClick={() => { setDraft(null); setError(''); }}>Cancel</button>
       </div>
-    </form></ActionGate>}
+    </>}</form>}
     <SegmentedTabs tabs={scheduleViews.map(item => ({
       ...item,
-      badge: item.key === 'history' ? undefined : schedules.filter(schedule => scheduleType(schedule) === item.key).length,
+      badge: item.key === 'history' ? undefined : entries.filter(schedule => scheduleType(schedule) === item.key).length,
     }))} activeKey={view} onChange={setView} ariaLabel="Schedule views" />
-    {view === 'timer' && categories.length > 1 &&
-      <SegmentedTabs tabs={categories} activeKey={category} onChange={setCategory} ariaLabel="Timed schedule categories"
-        tutorial={tutorialStep('timed-categories', 'Timed schedule categories',
-          'Open Semester Inactivation or Account Deletion to review the accounts and choose a Manila run date.')} />}
-    {accountCategory ? (
-      <AccountSchedules key={category} operation={category} title={accountOperations[category]}
-        rows={schedules.filter(schedule => schedule.account_operation === category)}
-        onRefresh={() => setRevision(value => value + 1)}
-        onHistory={job => { setFilter(job); setTrigger(''); setView('history'); }} />
-    ) : view !== 'history' ? (
+    {view !== 'history' ? (
+      <>
       <div role="region" aria-label={scheduleViews.find(item => item.key === view).label} className="grid gap-3 xl:grid-cols-2">
         {visibleSchedules.map(s => {
-          const queued = Boolean(s.requested_by || s.triggered);
-          const state = !s.enabled ? 'Paused' : s.status === 'Running' ? 'Running' : queued ? 'Queued' : 'Enabled';
-          const scheduleTrigger = s.stock_event ? 'Stock change'
-            : s.parent ? triggerLabel((s.after_failure ? 'After failure of ' : 'After ') + s.parent, catalog)
-            : s.pattern ? cronPresets[s.pattern] ?? s.pattern : 'Runs on request';
+          const key = s.account_operation || s.source_job || s.job;
+          const title = titles[key] || key;
+          const restricted = key === 'maintenance' && !admin;
+          const active = s.enabled && s.ends_at && Date.parse(s.run_at) <= Date.now() && Date.parse(s.ends_at) > Date.now();
+          const scheduleTrigger = s.run_at ? date(s.run_at) + (s.ends_at ? ' to ' + date(s.ends_at) : '')
+            : s.pattern ? describePattern(s.pattern) : 'Set timing to enable';
+          const toggle = () => {
+            if (!s.source_job && !s.enabled && !s.pattern && !(Date.parse(s.ends_at) > Date.now())) open(s);
+            else change(s, true);
+          };
           return (
-            <article key={s.job} className={panel + ' flex flex-col bg-neutral-50/50 dark:bg-neutral-900/30'}>
+            <article aria-label={title} key={s.job} className={panel + ' flex flex-col bg-neutral-50/50 dark:bg-neutral-900/30'}>
               <header className="flex items-start justify-between gap-3 p-4">
                 <div>
-                  <h3 className="font-semibold">{catalog[s.job] ?? s.job}</h3>
-                  <p className={`mt-1 text-xs ${muted}`}>{scheduleTrigger}</p>
-                  {data.rules?.[s.job] && <p className={`mt-1 text-xs ${muted}`}>{data.rules[s.job].label} · {s.threshold}</p>}
+                  <h3 className="font-semibold">{title}</h3>
+                  <p className={`mt-1 text-xs ${muted}`}>{jobDescriptions[key]}</p>
+                  <p className={`mt-2 text-xs ${muted}`}>{scheduleTrigger}</p>
+                  {data.rules?.[key] && <p className={`mt-1 text-xs ${muted}`}>{data.rules[key].label} · {s.threshold}</p>}
+                  {s.scope && <p className={muted}>{s.scope.branch || s.scope.department} / {s.scope.identities.join(' and ')}</p>}
+                  {s.selected_count != null && <p>{s.selected_count} selected patients</p>}
                 </div>
-                <span className="shrink-0 rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium dark:bg-neutral-700">{state}</span>
+                {can('schedules_allow_edit') && !restricted ? (
+                  <ScheduleSwitch label={`Enable ${title}`} enabled={s.enabled} disabled={busy || !!draft}
+                    onToggle={toggle} />
+                ) : <span className="shrink-0 text-xs">{s.enabled ? 'Enabled' : 'Paused'}</span>}
               </header>
               <dl className="grid gap-3 px-4 pb-4 text-xs sm:grid-cols-2">
                 <div>
                   <dt className={muted}>Next run</dt>
-                  <dd className="mt-1 font-medium">{!s.enabled ? 'Paused' : queued ? 'Queued' : s.next_run ? date(s.next_run) : 'Awaiting trigger'}</dd>
+                  <dd className="mt-1 font-medium">{!s.enabled ? 'Paused' : active ? 'In progress' : s.requested_by ? 'Queued' : s.next_run ? date(s.next_run) : 'Awaiting trigger'}</dd>
                 </div>
                 <div>
                   <dt className={muted}>Latest execution</dt>
@@ -239,22 +266,18 @@ export default function Schedules() {
                 </div>
               </dl>
               <fieldset disabled={busy || !!draft} className="mt-auto flex flex-wrap items-center gap-1 border-t border-neutral-200 px-3 py-2 text-xs dark:border-neutral-700">
-                <ActionGate action="schedules_allow_run">
-                  <button className={button + ' border border-neutral-300 dark:border-neutral-600'} disabled={!s.enabled || queued || s.status === 'Running'}
-                    onClick={() => change(s, 'post', '/run')}>Run now</button>
-                </ActionGate>
-                <ActionGate action="schedules_allow_edit"><button className={button} onClick={() => setDraft(s)}>Edit</button></ActionGate>
-                <ActionGate action="schedules_allow_edit"><button className={button} onClick={() => change({ ...s, enabled: !s.enabled }, 'put')}>{s.enabled ? 'Pause' : 'Resume'}</button></ActionGate>
-                <button className={button} onClick={() => { setFilter(s.job); setTrigger(''); setView('history'); }}>History</button>
-                <ActionGate action="schedules_allow_delete"><button className={button + ' ml-auto text-red-600 dark:text-red-400'} onClick={() => {
-                  if (window.confirm('Delete the schedule for ' + (catalog[s.job] ?? s.job) + '? History is retained. Active runs will finish.')) change(s, 'delete');
-                }}>Delete</button></ActionGate>
+                {!s.source_job && !restricted && <>
+                  <ActionGate action="schedules_allow_run"><button className={button} onClick={() => open(s, true)}>Run now</button></ActionGate>
+                  <ActionGate action="schedules_allow_edit"><button className={button} onClick={() => open(s)}>Edit</button></ActionGate>
+                </>}
+                <button className={button} onClick={() => { setFilter(key); setTrigger(''); setView('history'); }}>History</button>
               </fieldset>
             </article>
           );
         })}
-        {!visibleSchedules.length && !offline && <p className={`${panel} p-4 ${muted}`}>{loadedHistory ? scheduleViews.find(item => item.key === view).empty : 'Loading schedules…'}</p>}
+        {!visibleSchedules.length && !offline && <p className={panel + ' p-4'}>{loadedHistory ? scheduleViews.find(item => item.key === view).empty : 'Loading schedules...'}</p>}
       </div>
+      </>
     ) : (
       <section aria-labelledby="schedule-history" className={panel}>
         <header className="flex flex-wrap items-end justify-between gap-3 p-4">
@@ -268,7 +291,6 @@ export default function Schedules() {
                 <option value="">All tasks</option>
                 {Object.entries(catalog).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
                 {Object.entries(accountOperations).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
-                {accountFilter && <option value={filter}>{accountOperations[accountFilter.account_operation]} · {date(accountFilter.run_at)}</option>}
               </select>
             </label>
             <label className="grid gap-1 text-xs">Run trigger
@@ -293,7 +315,7 @@ export default function Schedules() {
               </thead>
               <tbody>{runs.map(r => <tr className="border-t border-neutral-200 dark:border-neutral-700" key={r.id}>
                 <td className="whitespace-nowrap px-4 py-3">{date(r.started)}</td>
-                <td className="px-4 py-3">{accountOperations[r.account_operation] ?? catalog[r.job] ?? r.job}</td>
+                <td className="px-4 py-3">{accountOperations[r.account_operation] ?? catalog[r.source_job || r.job] ?? r.job}</td>
                 <td className="px-4 py-3">{triggerLabel(r.source, catalog)}</td>
                 <td className="whitespace-nowrap px-4 py-3">{r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) + ' ms' : '—'}</td>
                 <td className="px-4 py-3"><Result row={r} /></td>

@@ -26,8 +26,8 @@ test('Manila one-time dates reject invalid calendar values and times in the past
   expect(parseManilaDate('2090-02-01T08:01', now).toISOString()).toBe('2090-02-01T00:01:00.000Z');
 });
 
-function accountClient(operation, config, actorIsAdmin = true) {
-  const task = { job: 'account:test', account_operation: operation, operation_config: config, authorized_by: 7 };
+function accountClient(operation, config, actorIsAdmin = true, pattern = null) {
+  const task = { pattern, job: 'account:test', account_operation: operation, operation_config: config, authorized_by: 7 };
   let pending = true;
   return { query: jest.fn(async sql => {
     if (sql.includes('SELECT * FROM service_schedule')) {
@@ -81,4 +81,20 @@ test('rejects an account schedule when its authorizing administrator has lost ac
     expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('FOR UPDATE OF uc'), expect.anything());
     expect(client.query).toHaveBeenCalledWith(expect.stringContaining("status='Failed'"), [1, 'The authorizing administrator no longer has access.']);
   } finally { log.mockRestore(); }
+});
+
+test('a recurring account operation advances without consuming the saved scope', async () => {
+  const client = accountClient('semester-inactivation', { branch: 'Both', identities: ['Student'] }, true, '0 6 * * 1');
+  await tick(client);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('next_run=CASE'), ['account:test', expect.any(Date)]);
+  expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('enabled=false'), expect.anything());
+});
+
+test('a one-time copy executes the base handler and consumes only its own timer', async () => {
+  const task = { job: 'email:copy', source_job: 'email', run_at: new Date(), requested_by: 7 };
+  const client = { query: jest.fn(async sql => ({ rows: [sql.startsWith('SELECT') ? task : { id: 1 }] })) };
+  email.mockResolvedValueOnce('Mailbox checked');
+  await tick(client);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('enabled=COALESCE'), ['email:copy']);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE schedule_run'), [1, 'Succeeded', 'Mailbox checked']);
 });

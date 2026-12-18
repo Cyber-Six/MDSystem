@@ -60,4 +60,28 @@ INSERT INTO service_schedule(job,pattern,next_run) VALUES
  ('storage','*/15 * * * *',now()),
  ('email','*/15 * * * *',now())
 ON CONFLICT DO NOTHING;
+ALTER TABLE service_schedule ADD COLUMN IF NOT EXISTS source_job text;
+ALTER TABLE service_schedule ADD COLUMN IF NOT EXISTS ends_at timestamptz;
+CREATE INDEX IF NOT EXISTS schedule_copies ON service_schedule(source_job) WHERE source_job IS NOT NULL;
+CREATE INDEX IF NOT EXISTS maintenance_windows ON service_schedule(ends_at)
+  WHERE enabled AND NOT deleted AND ends_at IS NOT NULL;
+
+UPDATE service_schedule SET deleted=false, enabled=false, next_run=NULL, version=version+1
+WHERE deleted AND account_operation IS NULL AND source_job IS NULL;
+INSERT INTO service_schedule(job, enabled, threshold) VALUES
+ ('notifications',false,NULL), ('reminders',false,1), ('overdue',false,24),
+ ('lowStock',false,10), ('expiry',false,30), ('diskAlert',false,80),
+ ('failures',false,1), ('maintenance',false,NULL)
+ON CONFLICT DO NOTHING;
+INSERT INTO service_schedule(job,account_operation,enabled) VALUES
+ ('semester-inactivation','semester-inactivation',false),
+ ('account-deletion','account-deletion',false)
+ON CONFLICT DO NOTHING;
+UPDATE service_schedule SET source_job=account_operation
+ WHERE account_operation IS NOT NULL AND run_at IS NOT NULL AND source_job IS NULL;
+-- Retire legacy triggers without starting new timers.
+UPDATE service_schedule SET enabled=false, triggered=false, parent=NULL, stock_event=false,
+  after_failure=false, requested_by=NULL, next_run=NULL, version=version+1
+ WHERE source_job IS NULL AND pattern IS NULL AND run_at IS NULL
+ AND (enabled OR parent IS NOT NULL OR stock_event);
 COMMIT;

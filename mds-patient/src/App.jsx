@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { installSelectEnhancer } from '@mdsystem/core/web/select-enhancer';
 import PrivateRoute from './routes/private-route';
 import { BannerProvider } from './context/banner-context';
@@ -21,6 +21,27 @@ const PageLoader = () => (
 
 function App() {
   useEffect(() => installSelectEnhancer(document, { enhanceTouch: true }), []);
+  const [until, setUntil] = useState(null);
+  useEffect(() => {
+    let closed = false;
+    const check = async () => {
+      try {
+        const response = await fetch('/info/maintenance');
+        if (response.ok) {
+          const status = await response.json();
+          if (!closed) setUntil(status.until || null);
+        }
+      } catch { /* Keep the last known status while offline. */ }
+    };
+    check();
+    const timer = setInterval(check, 5000);
+    return () => { closed = true; clearInterval(timer); };
+  }, []);
+  if (until) return <main className="grid min-h-screen place-content-center gap-3 p-6 text-center">
+    <h1 className="text-2xl font-bold">Downtime Maintenance</h1>
+    <p>Patient access is paused until {new Date(until).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })} (Manila time).</p>
+    <p>Access will resume automatically.</p>
+  </main>;
 
   return (
     <ErrorBoundary>

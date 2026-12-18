@@ -13,5 +13,5 @@ export const CATALOG_TABS = [
 export const serviceSectionsTutorial = tutorialStep(
   'sections',
   'Service management',
-  'Open System Catalog to manage choices used in patient records, or System Schedules to manage scheduled jobs.',
+  'Open System Catalog to manage record choices, or System Schedules to manage time-based jobs and patient account schedules.',
 );

@@ -1,41 +1,36 @@
 # Service schedules
 
 Open **Management > Service Management > System Schedules** with a medical administrator account.
-Each system job has at most one schedule. Add a job from the built-in list, choose its trigger and save.
-To run a paused task, resume it first. Deleting a schedule preserves execution and change history.
+**Time-based schedules** lists permanent jobs. Edit the repeat interval in Manila time and use the switch to pause or enable a timer. A running task can finish. Jobs cannot be deleted. Existing custom schedules keep their timing until edited.
 
-- **Timer** accepts five numeric cron fields in Asia/Manila. For example, `0 6 * * 1` runs on Monday at 6 AM.
-- **Manual** waits for Run now. Run now also works for timed and dependent jobs.
-- **After success** queues work after a successful source execution, including manual runs. Cycles are rejected.
-- **After failure** runs an alert check when the selected source fails. The alert condition must also match.
-- **Stock change** queues low-stock or expiry evaluation when a medicine entity or batch changes. Changes in a rolled-back transaction do not queue work. For expiry, use a daily timer so time alone can trigger an alert.
+**Run now** and **Add schedule** create an independent copy of a job. Choose **Immediately** or **At a set time**. A manual request works even when the base timer is paused. Scheduled Jobs shows pending copies and active maintenance windows. Disable a copy to prevent execution. Resume it before its start time. For a missed paused copy, schedule a new one.
 
-Editing or pausing clears pending requests. A running job can finish. Repeated pending triggers coalesce.
-Timed, event-triggered, and manual-only schedules have separate views. Enabled system jobs offer **Run now** when no run is queued or active. **Execution history** refreshes every ten seconds and shows up to 100 runs matching the selected task and trigger. The trigger filter describes what started each run, including manual runs of timed and event-triggered tasks.
-A missing heartbeat can also mean the worker is busy with a long job. Check scheduler container logs
-and execution history before retrying an interrupted job. Configuration changes are stored in schedule_change.
+**Execution history** shows the latest 100 matching runs including copies. The event filter retains historical results. Legacy event and manual-only entries migrate to paused timers. Review and configure their repeat settings before enabling them again.
+
+## Downtime Maintenance
+
+Medical administrators can set a start and end in Manila time or run a copy immediately with an end time. Patient HTTP access is blocked from the start through the instant before the end, including login. Existing patient sockets disconnect within the polling interval. Patient web and mobile check the status every five seconds. The staff portal remains available. Overlapping windows keep patient access paused until the last active window ends. Disable an active window to end it early. The database determines access even when the scheduler worker is offline.
 
 ## Patient account schedules
 
-Medical administrators can open **Timed schedules** and choose **Semester Inactivation** or **Account Deletion**. Enter a future Manila date and time, review the impact, and confirm. Each schedule runs once. Additional dates or scopes can be scheduled separately. Use **System Jobs** for recurring timers.
+Medical administrators can edit recurring timers for **Semester Inactivation** and **Account Deletion** or create one-time copies. Review the impact and confirm before saving. Recurring deletion only rechecks the saved selection. Edit the list to select different patients.
 
 - Semester Inactivation applies to students, employees, or both in the selected branch or department. The preview shows today's counts. The worker checks the scope again on the run date and preserves locked accounts.
 - Account Deletion permanently removes explicitly selected patients who are still locked or have been inactive for more than a year. Search for locked patients by name, email, or ID. The worker skips missing or newly ineligible accounts and reports the counts in Execution history.
-- Edit, pause, resume, or cancel a schedule before the worker claims it. A paused schedule whose time has passed needs a new future date to resume. An enabled schedule that comes due during downtime runs once after the worker returns. A failed run requires a new schedule after review.
-- The worker checks the authorizing administrator's access at execution. The account operations have no **Run now** action.
+- The worker verifies the authorizing administrator at execution. One-time deletion selections are reduced to a count when claimed.
 
 ## In-app automations
 
-Choose **Add schedule** and a **Notify** task. Set a threshold and choose **Preview recipients** to see how many new notices a run would create now, without sending anything. Saving a manual rule leaves it waiting for **Run now**. No alert rules are enabled by the migration.
+Edit a **Notify** job and choose **Preview recipients** to see how many notices would be created now. No alert rules are enabled by default.
 
 | Task | Initial threshold | Suggested trigger |
 | --- | --- | --- |
 | Appointment reminder | 1 Manila calendar day before a scheduled visit without an arrival | Daily at 6 AM |
 | Pending appointment requests | 24 hours waiting, today or later | Hourly |
-| Low stock | 10 available units or fewer per clinic and item, excluding expired batches | Stock change |
+| Low stock | 10 available units or fewer per clinic and item, excluding expired batches | Hourly |
 | Medicine expiry | Stock remaining in expired batches or batches expiring within 30 days | Daily at 6 AM |
-| Media storage warning | 80% of the media filesystem used | After the storage check succeeds |
-| Scheduled task failure | One or more failed runs in the past hour | Every 15 minutes or after a selected task fails |
+| Media storage warning | 80% of the media filesystem used | Every 15 minutes |
+| Scheduled task failure | One or more failed runs in the past hour | Every 15 minutes |
 
 Reminders go to the patient once per appointment and date. Other rules send one notice per administrator per rule per Manila day. Clinical checks use the administrator's assigned branch. System checks apply to all active administrators. The worker respects module and global web preferences. Matching notifications stay in PostgreSQL even when the browser is closed. The web bells retrieve the latest 50 automated notices every minute while visible and on tab return. Read, unread and delete actions apply across devices. Other web notifications retain their existing browser storage. No email or push is sent by these rules.
 
@@ -61,7 +56,7 @@ Host backups and restore verification are separate operational tasks.
 
 ### Raspberry Pi 5 with Docker Compose
 
-For a manual rollout, use the updated checkout in the intended Compose project directory. Back up the database first. If notification additions were already installed, only the scheduler migration needs to be reapplied. This adds the trigger settings to existing schedules without resetting them.
+For a manual rollout, use the updated checkout in the intended Compose project directory. Back up the database first. If notification additions were already installed, only the scheduler migration needs to be reapplied. This installs permanent job entries and retires legacy event triggers. Apply it before starting the updated patient server.
 
 ```sh
 docker compose exec -T postgres sh -ec 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' < schemas/migrations/20261215_scheduler.psql

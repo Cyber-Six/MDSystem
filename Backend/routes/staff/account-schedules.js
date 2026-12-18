@@ -2,9 +2,27 @@ const { randomUUID } = require('node:crypto');
 const router = require('express').Router();
 const pool = require('../../config/db');
 const { recordStaffAction } = require('../../services/staff-audit');
+const { nextRun } = require('../../services/scheduler/catalog');
 const {
   normalizeConfig, parseManilaDate, previewInactivation, searchCandidates, selectedCandidates, eligibleSelection,
 } = require('../../services/scheduler/account-operations');
+
+function timing({ pattern, runAt, immediate } = {}) {
+  if (immediate === true && !pattern && !runAt) {
+    const now = new Date();
+    return { pattern: null, runAt: now, due: now };
+  }
+  if (pattern === undefined || pattern === null) {
+    const date = parseManilaDate(runAt);
+    return { pattern: null, runAt: date, due: date };
+  }
+  try {
+    if (runAt) throw new Error();
+    return { pattern, runAt: null, due: nextRun(pattern) };
+  } catch {
+    throw Object.assign(new Error('Choose a valid repeat schedule.'), { status: 400 });
+  }
+}
 
 router.use((req, res, next) => req.scheduleAdmin ? next() : res.sendStatus(403));
 
@@ -29,7 +47,7 @@ router.get('/candidates', handle(async (req, res) => {
 router.post('/preview/:operation', handle(async (req, res) => {
   const { operation } = req.params;
   const config = normalizeConfig(operation, req.body?.config);
-  parseManilaDate(req.body?.runAt);
+  timing(req.body);
   if (operation === 'semester-inactivation') return res.json(await previewInactivation(pool, config));
   const patients = await selectedCandidates(pool, config.ids);
   res.json({ selected: config.ids.length, eligible: patients.filter(row => row.eligible).length });
@@ -37,12 +55,12 @@ router.post('/preview/:operation', handle(async (req, res) => {
 
 router.get('/:job', handle(async (req, res) => {
   const { rows: [row] } = await pool.query(`
-    SELECT account_operation AS operation, operation_config AS config, run_at, version
+    SELECT account_operation AS operation, operation_config AS config, run_at, pattern, version
     FROM service_schedule s WHERE job=$1 AND account_operation IS NOT NULL AND NOT deleted
-      AND NOT EXISTS (SELECT 1 FROM schedule_run r WHERE r.job=s.job)
+      AND (s.pattern IS NOT NULL OR NOT EXISTS (SELECT 1 FROM schedule_run r WHERE r.job=s.job))
   `, [req.params.job]);
   if (!row) return res.sendStatus(404);
-  if (row.operation === 'account-deletion') row.patients = await selectedCandidates(pool, row.config.ids);
+  if (row.config?.ids) row.patients = await selectedCandidates(pool, row.config.ids);
   res.json(row);
 }));
 
@@ -63,36 +81,40 @@ function change(action) {
         if (!current || String(current.version) !== String(req.body?.version)) {
           conflict('The schedule changed. Refresh and try again.');
         }
-        const run = await client.query('SELECT 1 FROM schedule_run WHERE job=$1 LIMIT 1', [job]);
-        if (run.rowCount) conflict('The worker has already claimed this schedule.');
+        const run = await client.query('SELECT status FROM schedule_run WHERE job=$1 ORDER BY id DESC LIMIT 1', [job]);
+        const completed = ['Succeeded', 'Failed'].includes(run.rows?.[0]?.status);
+        if (run.rowCount && !completed) conflict('The worker has already claimed this schedule.');
+        if (completed && !current.pattern && current.run_at) conflict('This one-time schedule has finished.');
       }
 
-      if (action === 'pause' || action === 'cancel') {
-        await client.query(`UPDATE service_schedule SET enabled=false,next_run=NULL,version=version+1,
-          deleted=$2,operation_config=CASE WHEN $2 THEN NULL ELSE operation_config END WHERE job=$1`,
-        [job, action === 'cancel']);
+      if (action === 'pause') {
+        await client.query('UPDATE service_schedule SET enabled=false,next_run=NULL,requested_by=NULL,version=version+1 WHERE job=$1', [job]);
       } else if (action === 'resume') {
+        if (!current.operation_config) conflict('Configure the account scope first.');
         if (current.enabled) conflict('Only a paused schedule can be resumed.');
-        const runAt = req.body?.runAt ? parseManilaDate(req.body.runAt) : new Date(current.run_at);
-        if (+runAt <= Date.now()) conflict('Choose a future date before resuming this schedule.');
-        await client.query(`UPDATE service_schedule SET enabled=true,run_at=$2,next_run=$2,
-          authorized_by=$3,version=version+1 WHERE job=$1`, [job, runAt, req.user.id]);
+        const runAt = current.pattern ? null : req.body?.runAt ? parseManilaDate(req.body.runAt) : new Date(current.run_at);
+        if (!current.pattern && +runAt <= Date.now()) conflict('Choose a future date before resuming this schedule.');
+        await client.query(`UPDATE service_schedule SET enabled=true,run_at=$2,next_run=$3,requested_by=NULL,
+          authorized_by=$4,version=version+1 WHERE job=$1`,
+        [job, runAt, current.pattern ? nextRun(current.pattern) : runAt, req.user.id]);
       } else {
         const operation = current?.account_operation ?? req.body?.operation;
         const config = normalizeConfig(operation, req.body?.config);
-        const runAt = parseManilaDate(req.body?.runAt);
+        const { pattern, runAt, due } = timing(req.body);
+        if (action === 'create' && pattern) conflict('Edit the base timer to configure repeating runs.');
+        if (current && (current.source_job || !pattern)) conflict('Choose a repeat schedule for the base job.');
         if (operation === 'account-deletion') {
           const eligible = await eligibleSelection(client, config.ids);
           if (eligible.length !== config.ids.length) conflict('Review the selection. Some patients are no longer eligible.');
         }
         if (action === 'create') {
           await client.query(`INSERT INTO service_schedule
-            (job,account_operation,operation_config,authorized_by,run_at,next_run) VALUES ($1,$2,$3,$4,$5,$5)`,
-          [job, operation, config, req.user.id, runAt]);
+            (job,account_operation,operation_config,authorized_by,run_at,next_run,source_job,requested_by) VALUES ($1,$2,$3,$4,$5,$6,$2,$7)`,
+          [job, operation, config, req.user.id, runAt, due, req.body.immediate === true ? req.user.id : null]);
         } else {
-          await client.query(`UPDATE service_schedule SET operation_config=$2,authorized_by=$3,run_at=$4,
-            next_run=CASE WHEN enabled THEN $4 ELSE NULL END,version=version+1 WHERE job=$1`,
-          [job, config, req.user.id, runAt]);
+          await client.query(`UPDATE service_schedule SET operation_config=$2,authorized_by=$3,run_at=$4,requested_by=NULL,
+            next_run=CASE WHEN $7 THEN $5::timestamptz END,pattern=$6,enabled=$7,version=version+1 WHERE job=$1`,
+          [job, config, req.user.id, runAt, due, pattern, req.body.enabled === true]);
         }
       }
       await client.query(`INSERT INTO schedule_change(actor,action,config)
@@ -115,5 +137,5 @@ router.post('/', change('create'));
 router.put('/:job', change('edit'));
 router.post('/:job/pause', change('pause'));
 router.post('/:job/resume', change('resume'));
-router.delete('/:job', change('cancel'));
+router.delete('/:job', (req, res) => res.sendStatus(405));
 module.exports = router;

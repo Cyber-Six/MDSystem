@@ -35,3 +35,7 @@ test('previews scoped inactivation for an administrator', async () => {
 test('rejects malformed candidate pagination', async () => {
   await request(app).get('/accounts/candidates?offset=-1').set('x-admin', 'yes').expect(400);
 });
+
+test('account jobs cannot be deleted', async () => {
+  await request(app).delete('/accounts/semester-inactivation').set('x-admin','yes').expect(405);
+});

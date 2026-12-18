@@ -8,7 +8,7 @@ Role assignments, templates, direct grants and administrator transfer require ad
 
 In **Patient Accounts**, **Mark as Protected** saves the protection status on the patient profile. The account list and permissions read that saved profile. **Remove protection** uses the account's underlying Student or Employee identity when restoring its profile type.
 
-Medical administrators schedule semester inactivation and patient account deletion under **Service Management → System Schedules → Timed schedules**. See [Patient account schedules](scheduler.md#patient-account-schedules).
+Medical administrators schedule semester inactivation and patient account deletion under **Service Management → System Schedules → Time-based schedules**. See [Patient account schedules](scheduler.md#patient-account-schedules).
 
 Staff operations are exclusive to administrators under **Role Management → Staff Accounts**. Open an account to edit its title, suspend or restore access, view the activity log, or expand Staff sessions. The session list shows staff portal sign-ins and recent activity signals. Active means a visible staff portal reported recent interaction. Away means it reported inactivity or a hidden tab. No recent signal means the portal has not reported lately. These signals describe portal use and can expire when the browser closes or loses connectivity. Older Staff Operations grants in the database are ignored.
 
