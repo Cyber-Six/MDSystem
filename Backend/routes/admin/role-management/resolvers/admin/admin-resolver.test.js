@@ -54,3 +54,12 @@ test('a campus grant cannot open the cross-campus user directory', async () => {
   await expect(Query.listUsers(null, {}, context())).rejects.toThrow('Access denied');
   expect(Wrapper.Query._listUsers).not.toHaveBeenCalled();
 });
+
+test('delegated staff operations cannot manage staff accounts or sessions', async () => {
+  permit.isMedicalPermitted.mockImplementation(async (_, label) => ({ permitted: label !== 'IS_ADMIN', branch: 'Both' }));
+  const args = { userId: '12', input: { title: 'Example' } };
+  for (const operation of [Query.listMedicalPersonnel, Query.getMedicalPersonnel, Query.listStaffSessions, Query.getSystemAuditLog,
+    Mutation.updateMedicalPersonnel, Mutation.rotateStaffAnchor]) {
+    await expect(operation(null, args, context())).rejects.toThrow('Admin access required.');
+  }
+});

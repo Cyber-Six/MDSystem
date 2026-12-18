@@ -59,6 +59,9 @@ async function mockedStaff(page, options = {}) {
     if (['stylesheet', 'image', 'font', 'script'].includes(request.resourceType())) return route.continue();
 
     const json = (body, status = 200) => route.fulfill({ status, json: body });
+    if (url.pathname === '/staff/me/presence' && request.method() === 'POST') {
+      return route.fulfill({ status: 204 });
+    }
     // Analytics sends a read-only report query using POST.
     if (url.pathname === '/analytics/batch' && request.method() === 'POST') {
       return json({ success: true, results: {} });

@@ -9,15 +9,10 @@ async function requireAction({ user, res }, args, key) {
   if (!user) return requireAdmin(user, res);
   if ((await permit.isMedicalPermitted(user.id, permit.permissions.is_admin)).permitted) return;
   const deny = () => throwGraphQLError(res).message('Access denied').status(403).throw();
-  if (key === 'personnel_allow_edit') {
-    const fields = Object.keys(args.input || {});
-    if (fields.length !== 1 || !['title', 'isActive'].includes(fields[0])) return deny();
-    if (fields[0] === 'isActive') key = 'personnel_allow_status';
-  }
   if (!permit.permissions[key]) return deny();
   const grant = await permit.isMedicalPermitted(user.id, permit.permissions[key]);
   if (!grant.permitted || grant.branch !== 'Both') return deny();
-  if (args.userId != null && !['users_allow_sessions', 'personnel_allow_view'].includes(key)) {
+  if (args.userId != null && key !== 'users_allow_sessions') {
     if (String(args.userId) === String(user.id) || await permit.isMedicalAdmin(args.userId)) return deny();
     // User account controls must never change the access of another staff account.
     if (key.startsWith('users_') && (await permit.isMedicalPermitted(args.userId, permit.permissions.is_staff)).permitted) return deny();
@@ -55,17 +50,17 @@ const Query = {
   },
 
   listMedicalPersonnel: async (_, args, context) => {
-    await requireAction(context, args, 'personnel_allow_view');
+    await requireAdmin(context.user, context.res);
     return await Wrapper.Query._listMedicalPersonnel(_, args, context);
   },
 
   getMedicalPersonnel: async (_, args, context) => {
-    await requireAction(context, args, 'personnel_allow_view');
+    await requireAdmin(context.user, context.res);
     return await Wrapper.Query._getMedicalPersonnel(_, args, context);
   },
 
   getSystemAuditLog: async (_, args, context) => {
-    await requireAction(context, args, 'users_allow_audit');
+    await requireAdmin(context.user, context.res);
     return await Wrapper.Query._getSystemAuditLog(_, args, context);
   },
 
@@ -154,7 +149,7 @@ const Mutation = {
   },
 
   updateMedicalPersonnel: async (_, args, context) => {
-    await requireAction(context, args, 'personnel_allow_edit');
+    await requireAdmin(context.user, context.res);
     return await Wrapper.Mutation._updateMedicalPersonnel(_, args, context);
   },
 
@@ -189,7 +184,7 @@ const Mutation = {
   },
 
   rotateStaffAnchor: async (_, args, context) => {
-    await requireAction(context, args, 'personnel_allow_sessions');
+    await requireAdmin(context.user, context.res);
     return await Wrapper.Mutation._rotateStaffAnchor(_, args, context);
   },
 

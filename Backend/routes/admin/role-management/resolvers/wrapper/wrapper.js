@@ -22,11 +22,10 @@ const {
 } = require('../../../../../services/authorization/permit.js');
 const {
   setKey,
-  listUserSessions,
+  getKey,
   listUserSessionsWithMeta,
   scanAllRefreshSessions,
   scanAllRefreshSessionsWithMeta,
-  deleteAllUserSessions,
   revokeRefreshSession,
   getStaffAnchor,
   saveStaffAnchor,
@@ -48,7 +47,7 @@ const { generateOTP, verifyPassword,
   delayRandom, generateUUID } = require('../../../../../utils/security.js');
 const { isTotpAvailable, decryptTotpSecret, totpMatchStep } = require('../../../../../utils/totp.js');
 const crypto = require('crypto');
-const { isAccessTokenExpired } = require('../../../../../utils/access-token-session');
+const { isAccessTokenExpired, getLiveAccessTokens, staffPresenceKey, isValidUserId } = require('../../../../../utils/access-token-session');
 const logger = require('../../../../../utils/logger.js');
 const { throwGraphQLError } = require('../../../../../utils/graphql-helper.js');
 
@@ -605,7 +604,7 @@ async function getSemestralScopeSummary({ identities, normalizedBranch, normaliz
 
 function normalizeMutableUserSessionRecord(record, expectedUserId) {
   const rawSession = record?.session;
-  if (!rawSession || typeof rawSession !== 'object') {
+  if (!rawSession || typeof rawSession !== 'object' || rawSession.role === 'medical') {
     return null;
   }
 
@@ -1857,24 +1856,30 @@ const Query = {
   },
 
   _listStaffSessions: async (_, { userId }, { user, res }) => {
-    // Get all refresh sessions for this user from Redis
-    const sessions = await listUserSessions(String(userId));
-    const currentAnchor = await getStaffAnchor(String(userId));
-
-    // Format sessions for GraphQL response
-    const formattedSessions = sessions.map(session => ({
-      deviceId: session.deviceId || 'unknown',
-      status: session.status || 'active',
-      createdAt: new Date(session.createdAt).toISOString(),
-      updatedAt: session.updatedAt ? new Date(session.updatedAt).toISOString() : null,
-      expiresAt: session.exp ? new Date(session.exp).toISOString() : null,
-      isCurrent: session.deviceId === user.deviceId
+    if (!isValidUserId(userId)) {
+      throwGraphQLError(res).message('Invalid staff ID').status(400).throw();
+    }
+    const [records, anchor] = await Promise.all([listUserSessionsWithMeta(String(userId)), getStaffAnchor(String(userId))]);
+    const sessions = records.map(record => record.session).filter(session => session?.role === 'medical' && session.deviceId);
+    const formattedSessions = await Promise.all(sessions.map(async session => {
+      const isSignedIn = Boolean(anchor && session.sessionId === anchor &&
+        session.status !== 'revoked' && getSessionExpirationMs(session) > Date.now());
+      const tokens = isSignedIn ? getLiveAccessTokens(session) : [];
+      const signals = await Promise.all(tokens.map(({ tokenId }) => getKey(staffPresenceKey(userId, tokenId))));
+      return {
+        deviceId: session.deviceId || 'unknown',
+        status: isSignedIn ? 'Signed in' : 'Ended',
+        presence: signals.includes('Active') ? 'Active' : signals.includes('Away') ? 'Away' : 'No recent signal',
+        createdAt: new Date(session.createdAt).toISOString(),
+        updatedAt: session.updatedAt ? new Date(session.updatedAt).toISOString() : null,
+        expiresAt: session.exp ? new Date(session.exp).toISOString() : null,
+        isCurrent: String(user.id) === String(userId) && tokens.some(({ tokenId }) => tokenId === user.jti),
+      };
     }));
 
     return {
       sessions: formattedSessions,
       count: formattedSessions.length,
-      currentAnchor: currentAnchor || null
     };
   },
 
@@ -2019,7 +2024,7 @@ const Query = {
 
     for (const record of sessionRecords) {
       const rawSession = record?.session;
-      if (!rawSession || typeof rawSession !== 'object') {
+      if (!rawSession || typeof rawSession !== 'object' || rawSession.role === 'medical') {
         continue;
       }
 
@@ -2097,31 +2102,14 @@ const Query = {
     }
 
     const result = await db.query(
-      `WITH target_user AS (
-         SELECT EXISTS(
-           SELECT 1
-           FROM "UserCredentials" uc
-           LEFT JOIN "MedicalPersonnel" mp ON mp.id = uc.id
-           WHERE uc.id = $1
-             AND (
-               COALESCE(uc.identity::text, '') = 'Medical'
-               OR mp.id IS NOT NULL
-             )
-         ) AS is_medical
-       )
-       SELECT
+      `SELECT
          attempted_at,
          was_successful,
          ip_address,
          user_agent
        FROM "UserLoginAttempt" ula
-       CROSS JOIN target_user tu
        WHERE ula.user_id = $1
-         AND (
-           (tu.is_medical = true AND ula.type = 'Medical')
-           OR
-           (tu.is_medical = false AND ula.type = 'Patient')
-         )
+         AND ula.type = 'Patient'
        ORDER BY attempted_at DESC
        OFFSET $2
        LIMIT $3`,
@@ -2282,6 +2270,10 @@ const Mutation = {
 
   _updateMedicalPersonnel: async (_, { userId, input }, { user, res }) => {
     const { title, role, designation, isActive, templateId } = input;
+    if (isActive === false && (String(userId) === String(user.id) ||
+      (await isMedicalPermitted(userId, permissions.is_admin)).permitted)) {
+      throwGraphQLError(res).message('Cannot suspend this account.').status(403).throw();
+    }
 
     // Validate at least one field provided
     if (title === undefined && role === undefined && designation === undefined && isActive === undefined && templateId === undefined) {
@@ -2350,6 +2342,7 @@ const Mutation = {
 
     const updateResult = await db.query(updateQuery, params);
     const personnel = updateResult.rows[0];
+    if (isActive === false) await saveStaffAnchor(userId, generateUUID());
 
     // If designation changed, update branch in location-specific permissions
     // BUT: Don't override 'Both' permissions since they apply across all locations
@@ -2837,7 +2830,7 @@ const Mutation = {
       // Emission is user-scoped via the user:{id} socket room.
       const updatedRole = updatedStaff?.role ?? role ?? previousRole;
       const updatedBranch = updatedStaff?.branch ?? designation ?? previousBranch;
-      const updatedStatus = updatedStaff?.isActive ? 'Active' : 'Suspended' || status || (targetUser.is_active ? 'Active' : 'Suspended');
+      const updatedStatus = updatedStaff?.status ?? status ?? (targetUser.is_active ? 'Active' : 'Suspended');
 
       const roleChanged = String(updatedRole ?? '') !== String(previousRole ?? '');
       const branchChanged = String(updatedBranch ?? '') !== String(previousBranch ?? '');
@@ -2882,6 +2875,10 @@ const Mutation = {
   },
 
   _rotateStaffAnchor: async (_, { userId }, { user, res }) => {
+    if (String(userId) === String(user.id) ||
+      (await isMedicalPermitted(userId, permissions.is_admin)).permitted) {
+      throwGraphQLError(res).message('Cannot end sessions for this account here.').status(403).throw();
+    }
     // Verify target user exists and is Medical staff
     const targetResult = await db.query(
       `SELECT uc.id, uc.identity, uc.credentials_status, mp.id AS "medicalId"
@@ -2904,35 +2901,21 @@ const Mutation = {
         .throw();
     }
 
-    // Get current sessions count before rotation
-    const sessions = await listUserSessions(userId);
-    const sessionCount = sessions.length;
-
-    const client = await db.db().connect();
     try {
-      await client.query('BEGIN');
-
-      // Save new anchor in transaction context
+      const records = await listUserSessionsWithMeta(userId);
+      const sessions = records.map(record => record.session).filter(session => session?.role === 'medical' && session.deviceId);
       await saveStaffAnchor(userId, generateUUID());
-
-      // Delete all refresh sessions for this user (also needs to be atomic with anchor save)
-      await deleteAllUserSessions(userId);
-
-      await client.query('COMMIT');
-
-      logger.warn(`Staff anchor rotated: userId=${userId}, sessionsInvalidated=${sessionCount}, by adminId=${user.id}`);
+      await Promise.all(sessions.map(session => revokeRefreshSession(userId, session.deviceId, null, true)));
+      logger.warn(`Staff anchor rotated: userId=${userId}, sessionsInvalidated=${sessions.length}, by adminId=${user.id}`);
 
       return {
         ok: true,
         message: 'Staff anchor rotated successfully. All devices have been logged out.',
-        sessionsInvalidated: sessionCount,
+        sessionsInvalidated: sessions.length,
       };
     } catch (error) {
-      await client.query('ROLLBACK');
       logger.error(`Error rotating staff anchor: ${error.message}`);
       throwGraphQLError(res).message(error.message || 'Failed to rotate staff anchor.').status(500).throw();
-    } finally {
-      client.release();
     }
   },
 

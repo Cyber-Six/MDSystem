@@ -4,6 +4,7 @@ jest.mock('../../../../../services/authorization/permit', () => ({
 }));
 jest.mock('../../../../../config/redis', () => ({
   listUserSessionsWithMeta: jest.fn(), scanAllRefreshSessionsWithMeta: jest.fn(), revokeRefreshSession: jest.fn(),
+  getStaffAnchor: jest.fn(), getKey: jest.fn(),
 }));
 jest.mock('../../../../../services/email/emailservice', () => ({}));
 jest.mock('../../../../../config/sockets', () => ({ getIO: jest.fn(() => null) }));
@@ -64,7 +65,7 @@ test('missing, expired and already-revoked sessions are safe to revoke repeatedl
 });
 
 test('session lists remove refresh secrets and supply non-null expiry flags for legacy and new sessions', async () => {
-  redis.listUserSessionsWithMeta.mockResolvedValue([record(), record('expired-jwt', { accessTokenExp: Date.now() - 1 })]);
+  redis.listUserSessionsWithMeta.mockResolvedValue([record(), record('expired-jwt', { accessTokenExp: Date.now() - 1 }), record('staff', { role: 'medical' })]);
   const sessions = await Query._listUserSessions(null, { userId: '12' }, context);
   expect(sessions.map(session => session.accessTokenExpired)).toEqual([false, true]);
   expect(sessions.every(session => !('refreshToken' in session))).toBe(true);
@@ -78,6 +79,26 @@ test('session lists remove refresh secrets and supply non-null expiry flags for 
   const all = await Query._listAllSessions(null, { offset: 0, limit: 10 }, context);
   expect(all.sessions[0]).toMatchObject({ accessTokenExpired: false });
   expect(all.sessions[0]).not.toHaveProperty('refreshToken');
+});
+
+test('staff session list reports live presence and omits patient sessions and secrets', async () => {
+  const exp = Date.now() + 60_000;
+  const staff = (id, sessionId) => record(id, {
+    role: 'medical', sessionId, createdAt: Date.now(), exp, tokenId: id, accessTokenExp: exp,
+  });
+  redis.getStaffAnchor.mockResolvedValue('current');
+  redis.getKey.mockImplementation(async key => key.endsWith(':laptop') ? 'Active' : 'Away');
+  redis.listUserSessionsWithMeta.mockResolvedValue([
+    record(), staff('laptop', 'current'), staff('tablet', 'current'), staff('old', 'previous'),
+  ]);
+  const result = await Query._listStaffSessions(null, { userId: '12' }, context);
+  expect(result.sessions.map(({ deviceId, status, presence }) => [deviceId, status, presence])).toEqual([
+    ['laptop', 'Signed in', 'Active'],
+    ['tablet', 'Signed in', 'Away'],
+    ['old', 'Ended', 'No recent signal'],
+  ]);
+  expect(schema.getType('StaffSessionList').getFields()).not.toHaveProperty('currentAnchor');
+  expect(JSON.stringify(result)).not.toContain('private-refresh-token');
 });
 
 test('locking an account revokes its refresh sessions and disconnects even legacy idle sockets', async () => {

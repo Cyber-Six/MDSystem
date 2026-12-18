@@ -4,9 +4,11 @@ const mockIsMedicalPermitted = jest.fn();
 const mockIsMedicalAdmin = jest.fn();
 const mockGetStaffModulePermissions = jest.fn();
 const mockGetStaffPermissions = jest.fn();
+const mockSetKey = jest.fn();
 const mockLogger = { info: jest.fn(), error: jest.fn() };
 
 jest.mock('../../config/query', () => ({ query: (...args) => mockQuery(...args) }));
+jest.mock('../../config/redis.js', () => ({ setKey: (...args) => mockSetKey(...args) }));
 jest.mock('../../config/middleware/jwtProtect', () => ({ jwtProtect: () => (req, _res, next) => { req.user = { id: 12 }; next(); } }));
 jest.mock('../../utils/logger', () => mockLogger);
 jest.mock('../../services/authorization/permit', () => ({
@@ -31,6 +33,18 @@ function res() {
   return response;
 }
 const req = (query = {}, params = {}) => ({ user: { id: 12 }, query, params });
+
+test('presence is recorded against the authenticated token and expires', async () => {
+  const run = handler('/me/presence');
+  const response = { sendStatus: jest.fn() };
+  mockSetKey.mockClear();
+  await run({ user: { id: 12, jti: 'jwt-id' }, body: { active: false, userId: 99 } }, response);
+  expect(mockSetKey).toHaveBeenCalledWith('staff:presence:12:jwt-id', 'Away', 150);
+  expect(response.sendStatus).toHaveBeenLastCalledWith(204);
+  await run({ user: { id: 12 }, body: { active: true } }, response);
+  expect(response.sendStatus).toHaveBeenLastCalledWith(400);
+  expect(mockSetKey).toHaveBeenCalledTimes(1);
+});
 
 beforeEach(() => {
   jest.clearAllMocks();

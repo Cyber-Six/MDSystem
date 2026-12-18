@@ -4,6 +4,8 @@ const db = require('../../config/query.js');
 const { jwtProtect } = require('../../config/middleware/jwtProtect.js');
 const logger = require('../../utils/logger.js');
 const notificationsRouter = require('./notifications.js');
+const { setKey } = require('../../config/redis.js');
+const { staffPresenceKey } = require('../../utils/access-token-session.js');
 const {
     getStaffBranch, getStaffPermissions, isMedicalAdmin, isMedicalPermitted, permissions,
 } = require('../../services/authorization/permit.js');
@@ -171,6 +173,19 @@ async function searchPatients(query, { branch, canIncludeProtected }) {
     const result = await db.query(sql, [param, branch, canIncludeProtected]);
     return result.rows;
 }
+
+router.post('/me/presence', jwtProtect('medical'), async (req, res) => {
+    if (!req.user.jti || typeof req.body?.active !== 'boolean') {
+        return res.sendStatus(400);
+    }
+    try {
+        await setKey(staffPresenceKey(req.user.id, req.user.jti), req.body.active ? 'Active' : 'Away', 150);
+        return res.sendStatus(204);
+    } catch (error) {
+        logger.error('Failed to record staff presence:', error);
+        return res.sendStatus(503);
+    }
+});
 
 // Route: Get current staff's own profile info
 router.get('/me/profile', jwtProtect("medical"), async (req, res) => {

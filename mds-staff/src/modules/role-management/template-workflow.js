@@ -4,7 +4,7 @@ import workflow from './template-workflow.json';
 const combinedModules = new Map([
   ['Patient Records', ['personalRecords', 'medicalRecords', 'dentalRecords']],
   ['Inventory', ['inventory', 'medicineRequests']],
-  ['Management', ['users', 'personnel', 'labels', 'programs', 'catalogs', 'schedules']],
+  ['Management', ['users', 'labels', 'programs', 'catalogs', 'schedules']],
 ].flatMap(
   ([label, ids]) => ids.map(id => [id, { label, ids }])
 ));

@@ -910,7 +910,7 @@ async function deletePermissionTemplate(templateId, { auditActorId } = {}) {
  * @returns {Promise<Object>} Result with inserted permissions
  */
 function isGlobalAction(key) {
-  return /^(users|personnel|labels|programs|catalogs|schedules)_/.test(key)
+  return /^(users|labels|programs|catalogs|schedules)_/.test(key)
     || ['notification_allow_staff', 'notification_allow_history', 'emr_allow_edit_catalogs'].includes(key);
 }
 
@@ -1030,7 +1030,7 @@ const MODULE_PERMISSION_MAP = Object.fromEntries(actions.map(group => [group.id,
 const MODULE_LABELS = Object.fromEntries(actions.map(group => [group.id, group.label]));
 const derivedModules = {
   pendingRequests: ['emr_allow_approval'],
-  management: ['users', 'personnel', 'labels', 'programs', 'catalogs', 'schedules'].flatMap(id => MODULE_PERMISSION_MAP[id]),
+  management: ['users', 'labels', 'programs', 'catalogs', 'schedules'].flatMap(id => MODULE_PERMISSION_MAP[id]),
   inventory: [...MODULE_PERMISSION_MAP.inventory, ...MODULE_PERMISSION_MAP.medicineRequests],
 };
 

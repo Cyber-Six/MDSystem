@@ -178,6 +178,7 @@ type UserSearchResultList {
 type StaffSession {
   deviceId: String!
   status: String!
+  presence: String!
   createdAt: String!
   updatedAt: String
   expiresAt: String
@@ -187,7 +188,6 @@ type StaffSession {
 type StaffSessionList {
   sessions: [StaffSession!]!
   count: Int!
-  currentAnchor: String
 }
 
 type RotateAnchorResult {

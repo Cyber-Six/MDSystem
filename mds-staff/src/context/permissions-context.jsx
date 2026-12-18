@@ -107,6 +107,27 @@ export const PermissionsProvider = ({ children }) => {
     return () => { latestRequest.current += 1; };
   }, [fetchPermissions]);
 
+  useEffect(() => {
+    if (!accountId || verifiedAccount !== accountId) return;
+    let lastInteraction = Date.now();
+    const recordInteraction = () => { lastInteraction = Date.now(); };
+    const report = () => {
+      const active = !document.hidden && Date.now() - lastInteraction < 5 * 60 * 1000;
+      axiosRequest.post('/staff/me/presence', { active }).catch(() => {});
+    };
+    window.addEventListener('pointerdown', recordInteraction);
+    window.addEventListener('keydown', recordInteraction);
+    document.addEventListener('visibilitychange', report);
+    report();
+    const timer = window.setInterval(report, 45000);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pointerdown', recordInteraction);
+      window.removeEventListener('keydown', recordInteraction);
+      document.removeEventListener('visibilitychange', report);
+    };
+  }, [accountId, verifiedAccount]);
+
   const getEntangledPermission = useCallback(
     (code) => {
       if (!code || typeof code !== 'string') return null;

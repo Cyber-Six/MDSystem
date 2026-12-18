@@ -130,15 +130,6 @@
     "users_allow_delete": [
       "users_allow_view"
     ],
-    "personnel_allow_edit": [
-      "personnel_allow_view"
-    ],
-    "personnel_allow_status": [
-      "personnel_allow_view"
-    ],
-    "personnel_allow_sessions": [
-      "personnel_allow_view"
-    ],
     "labels_allow_edit": [
       "labels_allow_view"
     ],
@@ -397,21 +388,6 @@
     ],
     "users_allow_delete": [
       "Management > User Management > Account Actions > Delete patient"
-    ],
-    "users_allow_audit": [
-      "Management > User Management > Audit history"
-    ],
-    "personnel_allow_view": [
-      "Management > User Management > Staff Operations > Directory"
-    ],
-    "personnel_allow_edit": [
-      "Management > User Management > Staff Operations > Edit"
-    ],
-    "personnel_allow_status": [
-      "Management > User Management > Staff Operations > Account status"
-    ],
-    "personnel_allow_sessions": [
-      "Management > User Management > Staff Operations > End sessions"
     ],
     "labels_allow_view": [
       "Management > Service Management > Document Labels"

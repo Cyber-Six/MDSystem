@@ -1,4 +1,3 @@
-import PersonnelOperations from './components/personnel-operations';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useEffect, useState } from 'react';
 import RoleTemplates from './components/role-templates';
@@ -35,7 +34,6 @@ const ROLE_SECTIONS = [
 ];
 
 const USER_TABS = [
-  { key: 'personnel', label: 'Staff Operations' },
   { key: 'patients-list', label: 'Patients List' },
   { key: 'active-sessions', label: 'Active Sessions' },
   { key: 'account-actions', label: 'Account Actions' },
@@ -94,7 +92,6 @@ const RoleManagementPage = () => {
   const { refetch: refetchPermissions, isAdmin, isLoading, can } = usePermissions();
 
   const userTabs = USER_TABS.filter(({ key }) => ({
-    personnel: can('personnel_allow_view'),
     'patients-list': can('users_allow_view'),
     'active-sessions': can('users_allow_sessions') || can('users_allow_counts'),
     'account-actions': can('users_allow_preview') || can('users_allow_delete'),
@@ -142,7 +139,7 @@ const RoleManagementPage = () => {
           <>
             <SubTabs tabs={userTabs} activeKey={userTab} onChange={setActiveUserTab} label="User management sections" idPrefix="user-management-tab" />
             <div data-tutorial-view="management-users" className="p-3 sm:p-4">
-              {userTab === 'personnel' ? <PersonnelOperations /> : <UserManagement key={userTab} tab={userTab} />}
+              <UserManagement key={userTab} tab={userTab} />
             </div>
           </>
         )}

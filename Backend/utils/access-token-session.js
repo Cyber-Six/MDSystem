@@ -32,4 +32,6 @@ function isAccessTokenExpired(session, now = Date.now()) {
   return Number.isFinite(expiration) && expiration > 0 && expiration <= now;
 }
 
-module.exports = { getLiveAccessTokens, recordAccessToken, isAccessTokenExpired, isValidUserId };
+const staffPresenceKey = (userId, tokenId) => `staff:presence:${userId}:${tokenId}`;
+
+module.exports = { getLiveAccessTokens, recordAccessToken, isAccessTokenExpired, isValidUserId, staffPresenceKey };

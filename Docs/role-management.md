@@ -4,6 +4,8 @@
 
 Role assignments, templates, direct grants and administrator transfer require administrator access. User and service operations have their own grants. The staff portal displays only sections and actions available to the signed-in account. The API verifies each action independently.
 
+Staff operations are exclusive to administrators under **Role Management → Staff Accounts**. Open an account to edit its title, suspend or restore access, view the activity log, or expand Staff sessions. The session list shows staff portal sign-ins and recent activity signals. Active means a visible staff portal reported recent interaction. Away means it reported inactivity or a hidden tab. No recent signal means the portal has not reported lately. These signals describe portal use and can expire when the browser closes or loses connectivity. Older Staff Operations grants in the database are ignored.
+
 Use the [staff privilege guide](staff-privilege-review.md) for the action groups and rollout considerations. The [action catalog](../Backend/services/authorization/actions.json) defines the supported keys and labels.
 
 Each template grant carries a campus scope. When staff have a single campus designation, their clinical grants stay within the intersection of that designation and the template scope. Global administration and service operations require a grant covering Both. The role editor preserves existing action scopes when changing other actions.

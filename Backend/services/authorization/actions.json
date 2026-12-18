@@ -371,33 +371,6 @@
       "users_allow_delete": {
         "name": "Delete patients",
         "label": "USERS_ALLOW_DELETE"
-      },
-      "users_allow_audit": {
-        "name": "Read audit history",
-        "label": "USERS_ALLOW_AUDIT"
-      }
-    }
-  },
-  {
-    "id": "personnel",
-    "label": "Staff Operations",
-    "icon": "profile",
-    "actions": {
-      "personnel_allow_view": {
-        "name": "View staff directory",
-        "label": "PERSONNEL_ALLOW_VIEW"
-      },
-      "personnel_allow_edit": {
-        "name": "Edit staff display details",
-        "label": "PERSONNEL_ALLOW_EDIT"
-      },
-      "personnel_allow_status": {
-        "name": "Suspend or reactivate staff",
-        "label": "PERSONNEL_ALLOW_STATUS"
-      },
-      "personnel_allow_sessions": {
-        "name": "Invalidate staff sessions",
-        "label": "PERSONNEL_ALLOW_SESSIONS"
       }
     }
   },
