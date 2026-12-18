@@ -146,21 +146,22 @@ export const getStatusUpdateTickets = async (statuses, branch, offset = 0, limit
 };
 
 /**
- * Get a specific patient's latest update ticket (staff view).
+ * Get an update ticket by ID, or the patient's latest ticket when no ID is provided.
  *
  * @param {string} userId
+ * @param {string} [ticketId]
  * @returns {Promise<{id, patientId, status} | null>}
  */
-export const getUserUpdateTicket = async (userId) => {
+export const getUserUpdateTicket = async (userId, ticketId = null) => {
   const data = await sendGraphQL(
-    `query GetUserUpdateTicket($userId: ID!) {
-       getUserUpdateTicket(userId: $userId) {
+    `query GetUserUpdateTicket($userId: ID!, $ticketId: ID) {
+       getUserUpdateTicket(userId: $userId, ticketId: $ticketId) {
          id
          patientId
          status
        }
      }`,
-    { userId },
+    { userId, ticketId },
   );
   return data.getUserUpdateTicket ?? null;
 };

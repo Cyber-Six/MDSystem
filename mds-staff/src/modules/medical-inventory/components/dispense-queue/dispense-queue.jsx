@@ -165,7 +165,7 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
             }}
             className={`px-3 py-2 text-xs font-medium transition-colors border-b-2 ${
               filterLocation === loc
-                ? 'border-primary-500 text-primary-600 dark:text-primary-400'
+                ? 'staff-subtab-active'
                 : 'border-transparent text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
             }`}
           >

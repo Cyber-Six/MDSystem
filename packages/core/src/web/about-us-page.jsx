@@ -62,7 +62,7 @@ const developers = [
     id: 5,
     name: 'King Rey Mark E. Samarita',
     title: 'The Glorious',
-    motto: "If I'm the UI/UX head, then someone should give me head.",
+    motto: "Nantoka Nare!.",
     photo: samaritaPhoto,
     roles: ['Frontend Developer', 'UI/UX Head'],
     description: 'Frontend Development, Analytics, and User Experience Design Leadership.',

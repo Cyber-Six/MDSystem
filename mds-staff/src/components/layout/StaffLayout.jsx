@@ -51,7 +51,7 @@ const StaffLayout = ({ children }) => {
   return (
     <SidebarContext.Provider value={{ sidebarExpanded }}>
     <PageCrumbContext.Provider value={{ crumb, setCrumb }}>
-      <div className="flex h-screen bg-neutral-50 dark:bg-neutral-900">
+      <div className="staff-workspace flex h-screen bg-neutral-50 dark:bg-neutral-900">
         {/* Sidebar */}
         <StaffSidebar
           isOpen={sidebarOpen}
@@ -71,7 +71,7 @@ const StaffLayout = ({ children }) => {
           />
 
           {/* Page Content */}
-          <main className="flex-1 overflow-y-auto bg-neutral-50 dark:bg-neutral-900">
+          <main className="flex-1 overflow-y-auto bg-[linear-gradient(150deg,#e5f1f5,#f1f7f9_85%)] dark:bg-neutral-900 dark:bg-none">
             <div className="p-4 md:p-6 max-w-full">
               {children}
             </div>

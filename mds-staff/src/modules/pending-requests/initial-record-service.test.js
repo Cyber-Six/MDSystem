@@ -50,6 +50,16 @@ describe('initial record service', () => {
     await expect(getUserUpdateTicket('p1')).resolves.toBeNull();
   });
 
+  it('queries the selected ticket even when the patient has multiple updates', async () => {
+    const ticket = { id: 't1', status: 'Cancelled' };
+    axiosRequest.post.mockResolvedValueOnce({ data: { data: { getUserUpdateTicket: ticket } } });
+    await expect(getUserUpdateTicket('p1', 't1')).resolves.toEqual(ticket);
+    expect(axiosRequest.post).toHaveBeenCalledWith('/emr/medical', expect.objectContaining({
+      query: expect.stringContaining('getUserUpdateTicket(userId: $userId, ticketId: $ticketId)'),
+      variables: { userId: 'p1', ticketId: 't1' },
+    }));
+  });
+
   it('updates tickets and personal logs at their corresponding endpoints', async () => {
     axiosRequest.post
       .mockResolvedValueOnce({ data: { data: { staffUpdateTicket: 'Revision' } } })

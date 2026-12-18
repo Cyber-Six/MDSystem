@@ -1,4 +1,5 @@
 import PatientRefreshArea from './patient-refresh-area';
+import './patient-shell.css';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import Sidebar from './sidebar';

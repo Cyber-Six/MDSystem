@@ -1,6 +1,7 @@
+import PatientPageHeader from '../../../components/layout/patient-page-header';
 import { overlapsUpdateScope, updateScopes } from './record-update-scopes';
 import React from 'react';
-import { ArrowRight, Ban, CircleAlert, CircleCheck, CircleX, ClipboardPlus, Clock3, HeartPulse, Layers, LoaderCircle, Lock, PencilLine, Sparkles, TimerOff } from 'lucide-react';
+import { ArrowRight, Ban, CircleAlert, CircleCheck, CircleX, Clock3, HeartPulse, Layers, LoaderCircle, Lock, PencilLine, TimerOff } from 'lucide-react';
 import RecordChoiceInfoSection from './record-choice-info-section';
 import ToothIcon from './tooth-icon';
 
@@ -34,10 +35,9 @@ const choices = [
     description: 'Your medical history and health information',
     bestFor: 'Medical appointments and check-ups (OJT, sports events, outside activities)',
     Icon: HeartPulse,
-    card: 'border-blue-300 bg-blue-100 hover:border-blue-500 focus-visible:ring-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400',
+    card: 'border-[#d5e3eb] bg-white hover:border-blue-500 focus-visible:ring-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400',
     iconBox: 'bg-blue-600',
     note: 'bg-blue-50 dark:bg-neutral-700/60',
-    blob: 'bg-blue-200 dark:bg-neutral-700',
     cta: 'bg-blue-600 dark:bg-primary-500 dark:text-neutral-900',
   },
   {
@@ -46,10 +46,9 @@ const choices = [
     description: 'Your dental history and teeth records',
     bestFor: 'Dental appointments and routine dental check-ups',
     Icon: ToothIcon,
-    card: 'border-green-300 bg-green-100 hover:border-green-500 focus-visible:ring-green-500 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400',
+    card: 'border-[#d5e3eb] bg-white hover:border-green-500 focus-visible:ring-green-500 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400',
     iconBox: 'bg-green-600',
     note: 'bg-green-50 dark:bg-neutral-700/60',
-    blob: 'bg-green-200 dark:bg-neutral-700',
     cta: 'bg-green-700 dark:bg-primary-500 dark:text-neutral-900',
   },
   {
@@ -59,10 +58,9 @@ const choices = [
     bestFor: 'Every semestral enrollment and student ID validation',
     tag: 'Each semester',
     Icon: Layers,
-    card: 'border-purple-300 bg-purple-100 hover:border-purple-500 focus-visible:ring-purple-500 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400',
+    card: 'border-[#d5e3eb] bg-white hover:border-purple-500 focus-visible:ring-purple-500 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400',
     iconBox: 'bg-purple-600',
     note: 'bg-purple-50 dark:bg-neutral-700/60',
-    blob: 'bg-purple-200 dark:bg-neutral-700',
     cta: 'bg-purple-600 dark:bg-primary-500 dark:text-neutral-900',
   },
 ];
@@ -113,28 +111,10 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
   };
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* Hero */}
-      <header className="relative overflow-hidden rounded-2xl bg-primary-500 dark:bg-neutral-800 dark:ring-1 dark:ring-inset dark:ring-neutral-600 px-5 py-5 sm:px-7 sm:py-6">
-        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25 dark:bg-white/5" />
-        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20 dark:bg-white/5" />
-        <div className="relative flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 dark:bg-primary-500/15 dark:text-primary-400 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
-              <Sparkles aria-hidden="true" className="h-3 w-3" />
-              Keep your records fresh
-            </p>
-            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Choose what to update</h1>
-            <p className="m-0 mt-1 text-sm text-white/90 dark:text-neutral-300">Pick the record you want to update. Staff review every update before it&apos;s saved.</p>
-          </div>
-          {/* Decoration */}
-          <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
-            <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-blue-500 shadow-md dark:text-blue-400"><HeartPulse className="h-6 w-6" /></span>
-            <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-primary-600 shadow-md dark:text-primary-400"><ClipboardPlus className="h-8 w-8" /></span>
-            <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-green-500 shadow-md dark:text-green-400"><ToothIcon className="h-6 w-6" /></span>
-          </div>
-        </div>
-      </header>
+    <div className="patient-module space-y-4 sm:space-y-5">
+      <PatientPageHeader page="records" title="Choose what to update">
+        Pick the record you want to update. Staff review every update before it&apos;s saved.
+      </PatientPageHeader>
 
       <RecordChoiceInfoSection />
 
@@ -175,8 +155,7 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
           const reason = lockReason(choice.id);
           const content = (
             <>
-              <span aria-hidden="true" className={`absolute -right-6 -top-6 h-16 w-16 rounded-full transition-transform duration-300 motion-reduce:transition-none ${choice.blob} ${reason ? '' : 'group-hover:scale-150'}`} />
-              <div className="relative flex w-full items-center gap-3">
+              <div className="relative flex w-full items-center gap-2 sm:gap-3">
                 <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-white shadow-md ${choice.iconBox} ${reason ? 'opacity-60' : 'transition-transform duration-300 group-hover:-rotate-6 motion-reduce:transition-none motion-reduce:group-hover:rotate-0'}`}>
                   <choice.Icon className="h-6 w-6" />
                 </span>
@@ -216,7 +195,7 @@ const RecordChoicePage = ({ onSelect, disabledChoiceIds = [], activeTicket = nul
             </>
           );
 
-          const base = 'relative flex flex-col overflow-hidden rounded-2xl border-2 border-solid p-4 text-left';
+          const base = 'relative flex flex-col rounded-2xl border border-solid p-3 shadow-sm sm:p-4 text-left';
 
           return reason ? (
             <div key={choice.id} aria-disabled="true" className={`${base} cursor-not-allowed select-none border-neutral-200 bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900/60`}>

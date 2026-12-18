@@ -242,32 +242,32 @@
    Scoped to .record-update-ui so the first-time record forms keep their style.
    ================================================================ */
 .record-form-ui.record-update-ui .record-form-header {
-  border-top: 0;
-  background-color: var(--color-primary-500);
-  color: #fff;
-  box-shadow: 0 1px 2px rgb(28 25 23 / 0.08);
+  border: 1px solid #d5e3eb;
+  color: #162f44;
+  background: #fff;
+  box-shadow: 0 2px 4px #24445d06;
 }
-.record-update-ui .record-form-header .record-progress-track { background: rgb(255 255 255 / 0.35); }
-.record-update-ui .record-form-header .record-progress [aria-current="step"] .record-progress-track { background: rgb(255 255 255 / 0.5); }
-.record-update-ui .record-form-header .record-progress-fill { background: #fff; }
-.record-update-ui .record-form-header .record-progress { padding-bottom: 0.75rem; }
-.record-update-ui .record-form-header .record-progress [aria-current="step"] .record-progress-label { font-weight: 600; }
-@media (min-width: 768px) {
-  .record-form-ui.record-update-ui .record-form-header button { color: var(--color-gray-800); }
+.record-update-ui .record-form-header .record-progress { padding: 0; }
+.record-update-ui .record-form-header .record-progress-track { background: #dce8ee; }
+.record-update-ui .record-form-header [aria-current="step"] .record-progress-track { background: #aad5ea; }
+.record-update-ui .record-form-header .record-progress-fill { background: #17648d; }
+.record-update-ui .record-form-footer {
+  background: linear-gradient(transparent, #eef6f9 0.75rem);
+}
+.dark .record-update-ui .record-form-footer {
+  background: linear-gradient(transparent, var(--color-bg-secondary) 0.75rem);
+}
+.record-update-ui .record-form-footer > div > span { text-align: center; }
+.record-update-ui :is(input, select, textarea, button) { scroll-margin-block: 7rem; }
+
+@media (max-width: 480px) {
+  .record-update-ui .record-form-footer > div { padding-inline: 0.5rem; gap: 0.25rem; }
+  .record-update-ui .record-form-footer button { padding-inline: 0.625rem; }
+  .record-update-ui .record-form-header { padding-inline: 0.75rem; }
 }
 
-/* Phones: the top bar is already yellow, so the form header becomes a white card with yellow progress */
-@media (max-width: 767px) {
-  .record-form-ui.record-update-ui .record-form-header {
-    background-color: #fff;
-    border: 1px solid var(--color-gray-200);
-    color: var(--color-gray-800);
-    box-shadow: none;
-  }
-  .record-update-ui .record-form-header .record-progress-track,
-  .record-update-ui .record-form-header .record-progress [aria-current="step"] .record-progress-track { background: var(--color-gray-200); }
-  .record-update-ui .record-form-header .record-progress [aria-current="step"] .record-progress-track { background: var(--color-primary-200); }
-  .record-update-ui .record-form-header .record-progress-fill { background: var(--color-primary-500); }
+@media (max-height: 480px) {
+  .record-update-ui .record-form-header { position: static; }
 }
 
 .dark .record-form-ui.record-update-ui .record-form-header {
@@ -289,7 +289,8 @@
 
 /* Section cards: plain border, no yellow top line or heavy shadow */
 .record-form-ui.record-update-ui .form-section {
-  border: 1px solid var(--color-gray-200);
+  background-color: #fff;
+  border: 1px solid #d5e3eb;
   border-radius: 1rem;
   box-shadow: none;
   margin-bottom: 0;

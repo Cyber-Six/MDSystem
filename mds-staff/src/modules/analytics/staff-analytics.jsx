@@ -93,7 +93,7 @@ function SubSectionSwitch({ options, activeKey, onChange, ariaLabel }) {
               onClick={() => onChange(option.key)}
               className={`flex h-6 cursor-pointer items-center whitespace-nowrap rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-40 ${
                 active
-                  ? 'bg-white text-secondary-800 shadow-sm dark:bg-neutral-600 dark:text-white'
+                  ? 'staff-tab-active shadow-sm'
                   : 'text-secondary-500 hover:text-secondary-700 dark:text-neutral-400 dark:hover:text-neutral-300'
               }`}
             >

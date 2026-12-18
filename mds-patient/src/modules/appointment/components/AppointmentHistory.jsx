@@ -61,8 +61,8 @@ export default function AppointmentHistory() {
   const [open, setOpen] = useState(false);
   return (
     <details onToggle={event => setOpen(event.currentTarget.open)}
-      className="rounded-2xl border border-solid border-neutral-200 bg-white px-4 text-sm text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100">
-      <summary className="cursor-pointer py-3 font-semibold">Appointment history</summary>
+      className="patient-panel rounded-2xl border border-solid bg-white px-4 text-sm text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100">
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold">Appointment history</summary>
       {open && <HistoryList />}
     </details>
   );

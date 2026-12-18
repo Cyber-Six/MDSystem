@@ -60,9 +60,9 @@ const SubTabs = ({ tabs, activeKey, onChange, label, idPrefix, tutorial }) => (
           type="button"
           aria-pressed={active}
           onClick={() => onChange(tab.key)}
-          className={`whitespace-nowrap border-b-2 py-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:text-primary-600 ${
+          className={`whitespace-nowrap border-b-2 py-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-navigation dark:focus-visible:ring-primary-500 ${
             active
-              ? 'border-primary-500 font-bold text-primary-700 dark:text-primary-400'
+              ? 'staff-subtab-active font-bold'
               : 'border-transparent font-medium text-secondary-500 hover:text-secondary-700 dark:text-neutral-400 dark:hover:text-neutral-200'
           }`}
         >

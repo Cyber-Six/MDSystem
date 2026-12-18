@@ -1,3 +1,4 @@
+import PatientPageHeader from '../../components/layout/patient-page-header';
 import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -528,30 +529,13 @@ const HealthChat = () => {
   const shouldShowCreateForm = !isInitializing && (!ticket || ['Closed', 'Expired'].includes(ticket?.status));
 
   return (
-    <div data-active-chat={Boolean(ticket && !showCreateForm && ['Open', 'Ongoing', 'Closed', 'Expired'].includes(ticket.status))} className="space-y-4 font-sans sm:space-y-5">
+    <div data-active-chat={Boolean(ticket && !showCreateForm && ['Open', 'Ongoing', 'Closed', 'Expired'].includes(ticket.status))} className="patient-module space-y-4 font-sans sm:space-y-5">
 
-      {/* ── Page Header (same style as Appointment and Medicine Request) ── */}
-      <header className="sticky top-0 z-10 overflow-hidden rounded-2xl bg-primary-500 dark:bg-neutral-800 dark:ring-1 dark:ring-inset dark:ring-neutral-600 px-5 py-5 sm:px-7 sm:py-6">
-        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25 dark:bg-white/5" />
-        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20 dark:bg-white/5" />
-        <div className="relative flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 dark:bg-primary-500/15 dark:text-primary-400 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
-              <ShieldCheck aria-hidden="true" className="h-3 w-3" />
-              Private &amp; secure
-            </p>
-            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Health Chat</h1>
-            <p className="m-0 mt-1 text-sm text-white/90 dark:text-neutral-300">Share your health concerns with the medical team</p>
-          </div>
-          <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
-            <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-blue-500 shadow-md dark:text-blue-400"><Stethoscope className="h-6 w-6" /></span>
-            <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-primary-600 shadow-md dark:text-primary-400"><MessageCircleHeart className="h-8 w-8" /></span>
-            <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white dark:bg-neutral-700 text-green-500 shadow-md dark:text-green-400"><ShieldCheck className="h-6 w-6" /></span>
-          </div>
-        </div>
-      </header>
+      <PatientPageHeader page="chat" title="Health Chat">
+        Share your health concerns with the medical team
+      </PatientPageHeader>
 
-      <section className="shrink-0 rounded-2xl border border-solid border-primary-200 bg-primary-50 dark:border-neutral-700 dark:bg-neutral-800">
+      <section className="patient-guide shrink-0 rounded-2xl border border-solid dark:border-neutral-700 dark:bg-neutral-800">
         <button type="button" onClick={() => setGuideOpen(open => !open)} aria-expanded={guideOpen} aria-controls="health-chat-guide" className="flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-transparent px-4 py-3 text-left">
           <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-500 text-white"><Lightbulb className="h-5 w-5" /></span>
           <h2 className="m-0 flex-1 text-sm font-bold text-neutral-800 dark:text-neutral-100">How Health Chat Works</h2>
@@ -579,7 +563,7 @@ const HealthChat = () => {
       <div className="grid grid-cols-1 gap-4 sm:gap-5">
         {/* Loading state during initialization */}
         {isInitializing && (
-          <div className="rounded-2xl border border-solid border-neutral-200 bg-white p-12 dark:border-neutral-700 dark:bg-neutral-800">
+          <div className="patient-panel rounded-2xl border border-solid bg-white p-12 dark:border-neutral-700 dark:bg-neutral-800">
             <div className="flex flex-col items-center justify-center text-neutral-500 dark:text-neutral-400">
               <div className="mb-4 h-8 w-8 animate-spin rounded-full border-2 border-solid border-primary-500 border-t-transparent" />
               <p className="m-0 text-sm">Loading health chat...</p>
@@ -589,7 +573,7 @@ const HealthChat = () => {
 
         {/* Create Ticket Form - Show when no active ticket or ticket is closed */}
         {shouldShowCreateForm && !showCreateForm && !ticket && (
-          <div className="overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
+          <div className="overflow-hidden patient-panel rounded-2xl border border-solid bg-white dark:border-neutral-700 dark:bg-neutral-800">
             {/* CTA */}
             <div className="px-5 py-8 text-center sm:px-7 sm:py-10">
               <span aria-hidden="true" className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-blue-500 text-white shadow-sm">
@@ -671,7 +655,7 @@ const HealthChat = () => {
 
         {/* Create ticket form */}
         {shouldShowCreateForm && showCreateForm && (
-          <div className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
+          <div className="patient-panel rounded-2xl border border-solid bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
             {/* Form header */}
             <div className="mb-4 flex items-center gap-3 sm:mb-5">
               <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-500 text-white shadow-sm">
@@ -717,19 +701,19 @@ const HealthChat = () => {
                 </div>
               )}
 
-              <div className="flex gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row">
                 <button
                   type="button"
                   onClick={() => { setShowCreateForm(false); setTicketPurpose(''); setError(null); }}
                   disabled={isLoading}
-                  className="flex-1 cursor-pointer rounded-full border-0 bg-neutral-100 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600"
+                  className="sm:flex-1 cursor-pointer rounded-full border-0 bg-neutral-100 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isLoading || !ticketPurpose.trim()}
-                  className="flex flex-[2] cursor-pointer items-center justify-center gap-2 rounded-full border-0 bg-primary-500 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex sm:flex-[2] cursor-pointer items-center justify-center gap-2 rounded-full border-0 bg-primary-500 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {isLoading ? (
                     <>
@@ -761,7 +745,7 @@ const HealthChat = () => {
             </div>}
 
             {/* Chat Interface */}
-            <div data-chat-panel className="h-[clamp(220px,calc(var(--patient-viewport-height,100dvh)-10rem),760px)] sm:h-[min(68dvh,760px)] overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
+            <div data-chat-panel className="h-[clamp(220px,calc(var(--patient-viewport-height,100dvh)-10rem),760px)] sm:h-[min(68dvh,760px)] overflow-hidden patient-panel rounded-2xl border border-solid bg-white dark:border-neutral-700 dark:bg-neutral-800">
               <ChatBox
                 messages={messages}
                 isLoading={isLoading}

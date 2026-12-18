@@ -1,7 +1,9 @@
+import PatientPageHeader from '../../components/layout/patient-page-header';
 import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CalendarDays, Check, ChevronDown, ChevronRight, Clock, ListFilter, MessageCircle, Pill, ClipboardList } from 'lucide-react';
+import './dashboard-home.css';
 import { AnnouncementCarousel } from '../anouncement';
 import { fetchPatientDashboardData } from './dashboard-service';
 import { getRequestedDocuments } from '../../services/documents-service';
@@ -97,19 +99,14 @@ const fetchDashboardData = async () => {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-// Shared card + heading styles, so every section looks the same
-const CARD = 'rounded-2xl bg-white dark:bg-neutral-800 border border-solid border-neutral-200 dark:border-neutral-700 overflow-hidden';
-const CARD_HEADER = 'flex items-center justify-between gap-3 px-4 py-3 border-0 border-b border-solid border-neutral-200 dark:border-neutral-700';
-const CARD_TITLE = 'm-0 text-base font-bold leading-tight text-neutral-800 dark:text-neutral-100';
-const HEADER_LINK = 'inline-flex shrink-0 min-h-[32px] items-center text-xs font-semibold text-primary-600 dark:text-primary-400 hover:text-primary-500 dark:hover:text-primary-300 transition-colors';
+const HEADER_LINK = 'inline-flex shrink-0 min-h-[32px] items-center text-xs font-semibold text-[var(--dashboard-accent)] hover:underline dark:hover:text-primary-300';
 
-// Card heading with a solid icon tile, like the other pages
 const CardTitle = ({ icon: Icon, tone, children }) => (
   <div className="flex min-w-0 items-center gap-2.5">
-    <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white shadow-sm ${tone}`}>
+    <span aria-hidden="true" className={`dashboard-card-icon text-white ${tone}`}>
       <Icon className="h-[18px] w-[18px]" />
     </span>
-    <h2 className={CARD_TITLE}>{children}</h2>
+    <h2>{children}</h2>
   </div>
 );
 
@@ -117,33 +114,31 @@ const SkeletonLine = ({ w = 'w-full', h = 'h-4' }) => (
   <div className={`${w} ${h} rounded bg-neutral-200 dark:bg-neutral-700 animate-pulse`} />
 );
 
-// Each summary card has its own colour (same solid style as the Record Update cards)
-const STAT_TONES = {
-  amber:  { card: 'border-amber-300 bg-amber-100 hover:border-amber-400 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400', icon: 'bg-amber-500', label: 'text-amber-800 dark:text-amber-300' },
-  blue:   { card: 'border-blue-300 bg-blue-100 hover:border-blue-400 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400', icon: 'bg-blue-600', label: 'text-blue-800 dark:text-blue-300' },
-  green:  { card: 'border-green-300 bg-green-100 hover:border-green-400 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400', icon: 'bg-green-600', label: 'text-green-800 dark:text-green-300' },
-  purple: { card: 'border-purple-300 bg-purple-100 hover:border-purple-400 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400', icon: 'bg-purple-600', label: 'text-purple-800 dark:text-purple-300' },
+const STAT_ICONS = {
+  amber: 'bg-[#fff1c9] text-[#a95a09] dark:bg-amber-500',
+  blue: 'bg-[#e2efff] text-[#215ebb] dark:bg-blue-600',
+  green: 'bg-[#dff5ed] text-[#108265] dark:bg-green-600',
+  purple: 'bg-[#f0e9fc] text-[#7051b3] dark:bg-purple-600',
 };
 
 const StatItem = ({ label, value, detail, attention, loading, to, onClick, tone = 'amber', icon: Icon }) => {
   const highlight = attention && !loading;
-  const t = STAT_TONES[tone];
-  const cls = `block w-full min-w-0 rounded-xl border border-solid px-4 py-4 sm:py-5 text-left transition-colors ${t.card} ${loading ? 'animate-pulse' : ''}`;
+  const cls = `dashboard-card flex w-full min-w-0 flex-col items-stretch px-3 py-[13px] text-left transition-colors md:px-5 md:py-[18px] ${loading ? 'animate-pulse' : ''}`;
   const body = (
     <>
-      <span className="flex items-center gap-2.5">
+      <span className="flex min-h-[31px] items-center gap-[7px] md:gap-[9px]">
         {Icon && (
-          <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white shadow-sm ${t.icon}`}>
-            <Icon className="h-5 w-5" />
+          <span aria-hidden="true" className={`dashboard-card-icon dark:text-white ${STAT_ICONS[tone]}`}>
+            <Icon className="h-[17px] w-[17px] md:h-5 md:w-5" />
           </span>
         )}
-        <span className={`min-w-0 flex-1 text-[11px] font-semibold uppercase tracking-wide leading-tight ${t.label}`}>{label}</span>
+        <span className="dashboard-stat-label min-w-0 flex-1 text-[max(12px,0.78125rem)] font-semibold leading-tight text-[#334e66] [overflow-wrap:anywhere] dark:text-neutral-200 md:text-sm">{label}</span>
         {highlight && <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-red-500" />}
       </span>
-      <span className="mt-3 block text-2xl sm:text-3xl font-bold leading-tight tabular-nums text-neutral-800 dark:text-white">
+      <span className="mt-[7px] block text-2xl font-bold leading-tight tabular-nums text-[#142d42] dark:text-white md:mt-2.5 md:text-3xl">
         {loading ? '—' : value}
       </span>
-      <span className="mt-0.5 block truncate text-xs sm:text-sm text-neutral-600 dark:text-neutral-300">{loading ? ' ' : detail}</span>
+      <span className="mt-0.5 block text-xs text-[var(--dashboard-muted)] dark:text-neutral-300 md:text-[0.8125rem]">{loading ? ' ' : detail}</span>
     </>
   );
   return to
@@ -161,8 +156,8 @@ const RequestRow = ({ type, title, date, status, onView }) => (
     >
       <span className={`flex-shrink-0 w-2 h-2 rounded-full ${TYPE_DOT[type] ?? 'bg-neutral-400'}`} />
       <span className="flex-1 min-w-0">
-        <span className="block text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">{title}</span>
-        <span className="block text-xs text-neutral-400 dark:text-neutral-500 truncate">{type} · {date}</span>
+        <span className="block text-sm font-medium text-[var(--dashboard-title)] truncate">{title}</span>
+        <span className="block text-xs text-[var(--dashboard-muted)] truncate">{type} · {date}</span>
       </span>
       <StatusPill status={status} />
       <ChevronRight aria-hidden="true" className="w-4 h-4 flex-shrink-0 text-neutral-300 dark:text-neutral-600" />
@@ -175,15 +170,15 @@ const AppointmentEntry = ({ appointment }) => {
   return (
     <Link to="/appointments" className="flex items-center gap-3 px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-600/60 active:bg-neutral-100 dark:active:bg-neutral-800 transition-colors">
       {/* date block */}
-      <div className="flex-shrink-0 flex flex-col items-center justify-center w-12 h-12 rounded-lg bg-primary-500/15 border border-primary-500/30">
-        <span className="text-lg font-bold text-primary-600 dark:text-primary-400 leading-none">{fmtDay(dateRaw)}</span>
-        <span className="text-[9px] font-bold text-primary-600/70 dark:text-primary-500/70 uppercase tracking-wider leading-none mt-0.5">{fmtMonth(dateRaw)}</span>
+      <div className="flex-shrink-0 flex flex-col items-center justify-center w-12 h-12 rounded-lg border border-[#cfe4ef] bg-[#e8f4fa] dark:border-primary-500/30 dark:bg-primary-500/15">
+        <span className="text-lg font-bold text-[var(--dashboard-accent)] leading-none">{fmtDay(dateRaw)}</span>
+        <span className="text-[9px] font-bold text-[var(--dashboard-accent)] dark:text-primary-500/70 uppercase tracking-wider leading-none mt-0.5">{fmtMonth(dateRaw)}</span>
       </div>
       <div className="flex-1 min-w-0">
-        <p className="m-0 text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate">
+        <p className="m-0 text-sm font-semibold text-[var(--dashboard-title)] truncate">
           {appointment.schedulerLabel || appointment.purpose || 'Medical Appointment'}
         </p>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-neutral-400 dark:text-neutral-500 capitalize">
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[var(--dashboard-muted)] capitalize">
           <span>{appointment.session ? `${appointment.session} session` : '—'}</span>
           <StatusPill status={appointment.status} />
         </div>
@@ -228,25 +223,25 @@ function RequestDropdown({ options, value, countFor, onChange }) {
     if (!count) return null;
     return (
       <span className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold ${
-        active ? 'bg-primary-500 text-white dark:text-neutral-900' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-700 dark:text-neutral-400'
+        active ? 'bg-[var(--dashboard-accent)] text-white dark:text-neutral-900' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-700 dark:text-neutral-400'
       }`}>{count}</span>
     );
   };
 
   return (
-    <div ref={rootRef} className="relative shrink-0 sm:hidden">
+    <div ref={rootRef} className="relative max-w-[51%] shrink-0 sm:hidden">
       <button
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Request type: ${current.label}`}
         onClick={() => setOpen((v) => !v)}
-        className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-solid bg-white px-2.5 text-xs transition-colors dark:bg-neutral-800 ${
-          open ? 'border-primary-500 ring-2 ring-primary-500/20' : 'border-neutral-300 dark:border-neutral-600'
+        className={`flex h-9 max-w-full cursor-pointer items-center gap-1.5 rounded-xl border border-solid bg-white px-2.5 text-xs transition-colors dark:bg-neutral-800 ${
+          open ? 'border-[var(--dashboard-accent)] ring-2 ring-[#17648d]/20 dark:ring-primary-500/20' : 'border-neutral-300 dark:border-neutral-600'
         }`}
       >
-        <ListFilter aria-hidden="true" className="h-4 w-4 shrink-0 text-primary-500" />
-        <span className="font-semibold text-neutral-800 dark:text-neutral-100">{current.label}</span>
+        <ListFilter aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--dashboard-accent)]" />
+        <span className="truncate font-semibold text-neutral-800 dark:text-neutral-100">{current.label}</span>
         {badge(current.key, true)}
         <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-neutral-500 transition-transform dark:text-neutral-400 ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -272,7 +267,7 @@ function RequestDropdown({ options, value, countFor, onChange }) {
                 >
                   {label}
                   {badge(key, false)}
-                  <Check aria-hidden="true" className={`ml-auto h-4 w-4 shrink-0 text-primary-500 ${selected ? '' : 'invisible'}`} strokeWidth={3} />
+                  <Check aria-hidden="true" className={`ml-auto h-4 w-4 shrink-0 text-[var(--dashboard-accent)] ${selected ? '' : 'invisible'}`} strokeWidth={3} />
                 </button>
               </li>
             );
@@ -414,22 +409,30 @@ const DashboardHome = ({ firstName }) => {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className="patient-dashboard space-y-4 sm:space-y-5">
 
       {/* ── Greeting ──────────────────────────────────────────────────────── */}
-      <header>
-        <h1 className="m-0 text-xl sm:text-2xl font-bold leading-tight text-neutral-900 dark:text-white">
-          {firstName ? <>Hey, <span className="text-primary-500 dark:text-primary-400">{firstName}</span>!</> : 'Welcome back.'}
-        </h1>
-        <p className="m-0 mt-0.5 text-sm text-neutral-500 dark:text-neutral-400">{today}</p>
-      </header>
+      <PatientPageHeader
+        page="dashboard"
+        title={
+          <>
+            Welcome back{firstName && (
+              <>, <span className="capitalize">{firstName === firstName.toUpperCase() ? firstName.toLowerCase() : firstName}</span></>
+            )}
+          </>
+        }
+      >
+        {today}
+      </PatientPageHeader>
 
       {/* ── Stat cards ────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatItem label="Pending requests" value={pendingCount} detail={pendingCount > 0 ? 'Waiting' : 'Nothing waiting'} attention={pendingCount > 0} loading={loading} onClick={scrollToRequests} tone="amber" icon={Clock} />
-        <StatItem label="Upcoming visits" value={upcomingCount} detail={upcomingCount > 0 ? 'Scheduled' : 'None scheduled'} loading={loading} to="/appointments" tone="blue" icon={CalendarDays} />
-        <StatItem label="Medicine requests" value={medCount} detail={activeMedCount > 0 ? `${activeMedCount} in progress` : 'None in progress'} loading={loading} to="/medicine-request" tone="green" icon={Pill} />
-        <StatItem label="Health chats" value={chatCount} detail={openChatCount > 0 ? `${openChatCount} open` : 'None open'} loading={loading} to="/health-chat" tone="purple" icon={MessageCircle} />
+      <div className="dashboard-summary">
+        <div className="grid grid-cols-2 gap-2.5 md:gap-3">
+          <StatItem label="Pending requests" value={pendingCount} detail={pendingCount > 0 ? 'Waiting' : 'Nothing waiting'} attention={pendingCount > 0} loading={loading} onClick={scrollToRequests} tone="amber" icon={Clock} />
+          <StatItem label="Upcoming visits" value={upcomingCount} detail={upcomingCount > 0 ? 'Scheduled' : 'None scheduled'} loading={loading} to="/appointments" tone="blue" icon={CalendarDays} />
+          <StatItem label="Medicine requests" value={medCount} detail={activeMedCount > 0 ? `${activeMedCount} in progress` : 'None in progress'} loading={loading} to="/medicine-request" tone="green" icon={Pill} />
+          <StatItem label="Health chats" value={chatCount} detail={openChatCount > 0 ? `${openChatCount} open` : 'None open'} loading={loading} to="/health-chat" tone="purple" icon={MessageCircle} />
+        </div>
       </div>
 
       <div className="flex flex-col gap-4 sm:gap-5 lg:grid lg:grid-cols-3 lg:items-start">
@@ -443,10 +446,10 @@ const DashboardHome = ({ firstName }) => {
           </div>
 
           {/* Recent requests */}
-          <section id="recent-requests" className={`${CARD} order-3 lg:order-none scroll-mt-4 max-sm:overflow-visible`}>
-            <div className={CARD_HEADER}>
+          <section id="recent-requests" className="dashboard-card order-3 scroll-mt-4 sm:overflow-hidden lg:order-none">
+            <div className="dashboard-card-heading">
               <CardTitle icon={ClipboardList} tone="bg-primary-500">Recent Requests</CardTitle>
-              <span className="hidden sm:inline text-xs text-neutral-400 dark:text-neutral-500">
+              <span className="hidden sm:inline text-xs text-[var(--dashboard-muted)]">
                 {loading ? '…' : `${filteredRequests.length} item${filteredRequests.length !== 1 ? 's' : ''}`}
               </span>
               <RequestDropdown
@@ -464,7 +467,7 @@ const DashboardHome = ({ firstName }) => {
             <div
               role="tablist"
               aria-label="Request type"
-              className="hidden sm:flex gap-1 overflow-x-auto px-2 border-b border-neutral-200 dark:border-neutral-700 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="hidden sm:flex flex-wrap gap-1 px-2 border-b border-[var(--dashboard-divider)]"
             >
               {REQUEST_TABS.map(tab => {
                 const count = tab.key === 'all'
@@ -480,19 +483,19 @@ const DashboardHome = ({ firstName }) => {
                     onClick={() => setRequestTab(tab.key)}
                     className={`relative flex flex-shrink-0 min-h-[40px] items-center gap-1.5 px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                       active
-                        ? 'text-primary-600 dark:text-primary-400'
-                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200'
+                        ? 'text-[var(--dashboard-accent)]'
+                        : 'text-[var(--dashboard-muted)] hover:text-neutral-700 dark:hover:text-neutral-200'
                     }`}
                   >
                     {tab.label}
                     {!loading && count > 0 && (
                       <span className={`inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full text-[10px] font-bold px-1 ${
                         active
-                          ? 'bg-primary-500 text-white dark:text-neutral-900'
+                          ? 'bg-[var(--dashboard-accent)] text-white dark:text-neutral-900'
                           : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400'
                       }`}>{count}</span>
                     )}
-                    {active && <span className="absolute bottom-0 left-1 right-1 h-0.5 bg-primary-500 rounded-full" />}
+                    {active && <span className="absolute bottom-0 left-1 right-1 h-0.5 bg-[var(--dashboard-accent)] rounded-full" />}
                   </button>
                 );
               })}
@@ -511,11 +514,11 @@ const DashboardHome = ({ firstName }) => {
                 ))}
               </div>
             ) : filteredRequests.length === 0 ? (
-              <p className="m-0 text-center text-neutral-400 dark:text-neutral-500 text-sm py-8">
+              <p className="m-0 text-center text-[var(--dashboard-muted)] text-sm py-8">
                 {requestTab === 'all' ? 'No recent requests' : `No ${REQUEST_TABS.find(t => t.key === requestTab)?.label ?? requestTab}`}
               </p>
             ) : (
-              <ul className="m-0 p-0 list-none divide-y divide-neutral-100 dark:divide-neutral-700">
+              <ul className="m-0 p-0 list-none divide-y divide-[var(--dashboard-divider)]">
                 {filteredRequests.map(({ key, ...item }) => <RequestRow key={key} {...item} />)}
               </ul>
             )}
@@ -528,8 +531,8 @@ const DashboardHome = ({ firstName }) => {
 
           {/* Upcoming appointment */}
           {showAppointment && (
-          <section className={`${CARD} order-1 lg:order-none`}>
-            <div className={CARD_HEADER}>
+          <section className="dashboard-card order-1 overflow-hidden lg:order-none">
+            <div className="dashboard-card-heading">
               <CardTitle icon={CalendarDays} tone="bg-blue-600">Upcoming Appointment</CardTitle>
               <Link to="/appointments" className={HEADER_LINK}>View all</Link>
             </div>

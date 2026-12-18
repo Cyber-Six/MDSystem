@@ -1533,7 +1533,7 @@ const UserManagement = ({ tab } = {}) => {
             onClick={() => setActiveTab('patients-list')}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               activeTab === 'patients-list'
-                ? 'bg-primary-500 text-white shadow-sm'
+                ? 'staff-tab-active shadow-sm'
                 : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
             }`}
           >
@@ -1548,7 +1548,7 @@ const UserManagement = ({ tab } = {}) => {
             onClick={() => setActiveTab('active-sessions')}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               activeTab === 'active-sessions'
-                ? 'bg-primary-500 text-white shadow-sm'
+                ? 'staff-tab-active shadow-sm'
                 : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
             }`}
           >
@@ -1563,7 +1563,7 @@ const UserManagement = ({ tab } = {}) => {
             onClick={() => setActiveTab('account-actions')}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               activeTab === 'account-actions'
-                ? 'bg-primary-500 text-white shadow-sm'
+                ? 'staff-tab-active shadow-sm'
                 : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
             }`}
           >

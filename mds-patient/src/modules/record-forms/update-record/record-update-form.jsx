@@ -14,8 +14,7 @@ import MedicalHistoryStep from './medical-history-step';
 import DentalHistoryStep from './dental-history-step';
 import ReviewStep from './review-step';
 import RecordChoicePage from './record-choice-page';
-import ToothIcon from './tooth-icon';
-import { HeartPulse, Layers } from 'lucide-react';
+import PatientPageHeader from '../../../components/layout/patient-page-header';
 import { cancelUpdateTicket, submitUpdateRecord, getUpdateTicketStatus, getCachedActiveUpdateTickets, fetchUpdateRevisionPrefill, fetchUpdateRecordPrefill } from './update-record-service';
 import { axiosRequest } from '../../../packages-core-adapter';
 import { sendGraphQLRequest } from '../../../utils/graphql-client';
@@ -372,18 +371,6 @@ const RecordUpdateForm = ({
           errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in Status and Severity for all selected allergies.' });
           break;
         }
-        }
-      }
-    }
-    // If user said yes to hospitalizations, check at least one condition is checked with an admission date
-    if (formData.hasHospitalizations === 'yes') {
-      const conditions = formData.hospitalizationConditions || {};
-      const dates = formData.hospitalizationDates || {};
-      const checkedIds = Object.entries(conditions).filter(([, v]) => v).map(([k]) => k);
-      if (checkedIds.length > 0) {
-        const missingDate = checkedIds.some(id => !dates[id]?.admissionDate);
-        if (missingDate) {
-        errors.push({ section: 'Medical History', sectionIndex: 1, message: 'Please fill in the Admission Date for all selected hospitalizations.' });
         }
       }
     }
@@ -991,7 +978,7 @@ const RecordUpdateForm = ({
           revisionLoading={isLoadingRevisionPrefill}
         />
       ) : (
-        <div>
+        <div className="patient-module patient-update">
           {isInactiveMode && (
             <div className="mb-4 rounded-2xl border border-solid border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-700/60 dark:bg-amber-950/40">
               <p className="m-0 text-sm font-bold text-amber-900 dark:text-amber-200">Inactive Account Recovery Mode</p>
@@ -1000,48 +987,42 @@ const RecordUpdateForm = ({
               </p>
             </div>
           )}
-          {/* Header: sticks under the top bar; the page-coloured backing hides content scrolling behind its corners */}
-          <div className="sticky top-0 z-30 -mt-6 bg-stone-100 pb-3 pt-4 dark:bg-neutral-900 sm:pb-4">
-            <div className="record-form-header rounded-2xl">
-              <div className="flex items-center gap-3 px-4 py-3 sm:px-5">
-                <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-sm ${effectiveRecordType === 'medical' ? 'bg-blue-600' : effectiveRecordType === 'dental' ? 'bg-green-600' : 'bg-purple-600'}`}>
-                  {effectiveRecordType === 'medical' ? <HeartPulse className="h-5 w-5" /> : effectiveRecordType === 'dental' ? <ToothIcon className="h-5 w-5" /> : <Layers className="h-5 w-5" />}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h1 className="m-0 truncate text-base font-bold leading-tight sm:text-xl">
-                    <span className="hidden sm:inline">Update </span>{effectiveRecordType === 'medical' ? 'Medical Record' : effectiveRecordType === 'dental' ? 'Dental Record' : 'Medical & Dental Record'}
-                  </h1>
-                  <p className="m-0 hidden text-sm opacity-90 sm:block">
-                    Keep your health information up-to-date
-                  </p>
-                </div>
-                {effectiveRecordType && !forceRecordType && !hideRecordChoice && (
-                  <button
-                    type="button"
-                    onClick={handleChangeType}
-                    className="shrink-0 cursor-pointer rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 dark:bg-neutral-700 dark:text-neutral-100 dark:hover:bg-neutral-600 md:bg-white/80 md:text-neutral-800 md:hover:bg-white md:dark:bg-neutral-700 md:dark:text-neutral-100 md:dark:hover:bg-neutral-600"
-                  >
-                    Cancel
-                  </button>
-                )}
-              </div>
+          <PatientPageHeader
+            page="records"
+            title={effectiveRecordType === 'medical' ? 'Update Medical Record' : effectiveRecordType === 'dental' ? 'Update Dental Record' : 'Update Medical & Dental Record'}
+          >
+            Keep your health information up-to-date
+          </PatientPageHeader>
+
+          <div className="record-form-header sticky top-0 z-30 my-4 flex items-center gap-3 rounded-2xl border border-solid px-4 py-2">
+            <div className="min-w-0 flex-1">
               <ProgressStepper currentStep={safeCurrentStep} steps={steps} scrollContainerRef={formRef} compact />
-              <p aria-hidden="true" className="m-0 -mt-1 px-4 pb-2 text-xs font-semibold sm:hidden">
+              <p aria-hidden="true" className="m-0 mt-2 text-xs font-semibold sm:hidden">
                 {steps[safeCurrentStep]}
               </p>
-              {revisionStatus?.status === 'Revision' && revisionStatus?.notes && (
-                <div className="mx-4 mb-3 flex items-start gap-3 rounded-xl border border-solid border-primary-200 bg-primary-50 px-3 py-2 text-neutral-900 dark:border-primary-700 dark:bg-neutral-800 dark:text-neutral-100 sm:mx-5">
-                  <svg className="mt-0.5 h-4 w-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
-                  </svg>
-                  <div className="min-w-0">
-                    <p className="m-0 text-xs font-bold uppercase tracking-wide">Staff Feedback</p>
-                    <p className="m-0 mt-1 max-h-28 overflow-y-auto whitespace-pre-wrap break-words text-sm">{revisionStatus.notes}</p>
-                  </div>
-                </div>
-              )}
             </div>
+            {effectiveRecordType && !forceRecordType && !hideRecordChoice && (
+              <button
+                type="button"
+                onClick={handleChangeType}
+                className="shrink-0 cursor-pointer rounded-full bg-neutral-100 px-4 py-2 text-sm font-semibold transition-colors hover:bg-neutral-200 dark:bg-neutral-700 dark:hover:bg-neutral-600"
+              >
+                Cancel
+              </button>
+            )}
           </div>
+
+          {revisionStatus?.status === 'Revision' && revisionStatus?.notes && (
+            <div className="mb-3 flex items-start gap-3 rounded-xl border border-solid border-primary-200 bg-primary-50 px-3 py-2 text-neutral-900 dark:border-primary-700 dark:bg-neutral-800 dark:text-neutral-100">
+              <svg className="mt-0.5 h-4 w-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+              </svg>
+              <div className="min-w-0">
+                <p className="m-0 text-xs font-bold uppercase tracking-wide">Staff Feedback</p>
+                <p className="m-0 mt-1 max-h-28 overflow-y-auto whitespace-pre-wrap break-words text-sm">{revisionStatus.notes}</p>
+              </div>
+            </div>
+          )}
 
           {draftRestored && (
             <p role="status" className="m-0 mb-4 rounded-xl bg-primary-50 px-4 py-2.5 text-sm text-secondary-700 dark:bg-primary-500/10 dark:text-neutral-200">
@@ -1061,8 +1042,8 @@ const RecordUpdateForm = ({
           </div>
 
           {/* Navigation Buttons */}
-          <div className="record-form-footer sticky bottom-0 z-10 -mb-6 bg-stone-100 pt-3 dark:bg-neutral-900">
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-solid border-neutral-200 bg-white px-3 py-2.5 shadow-sm dark:border-neutral-700 dark:bg-neutral-800 sm:px-4">
+          <div className="record-form-footer sticky bottom-0 z-10 -mb-6 pt-3">
+            <div className="patient-panel flex items-center justify-between gap-2 rounded-2xl border border-solid bg-white px-3 py-2.5 shadow-sm dark:border-neutral-700 dark:bg-neutral-800 sm:px-4">
               <button
                 onClick={backButtonState.action === 'cancel-to-choice' ? handleCancelToChoice : handleBack}
                 disabled={backButtonState.disabled}

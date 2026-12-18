@@ -9,8 +9,15 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Override white to warm off-white (reduces eye strain in light mode)
-        white: '#fdfcfa',
+        // The light staff workspace supplies RGB channels. Fallbacks keep the
+        // existing palette for sign-in and dark mode, including opacity utilities.
+        white: 'rgb(var(--staff-white, 253 252 250) / <alpha-value>)',
+        navigation: {
+          DEFAULT: '#17648D',
+          ink: '#155B85',
+          soft: '#D9EDF9',
+          strong: '#124F76',
+        },
         
         // Primary - TIP Yellow/Gold Brand Color
         primary: {
@@ -27,18 +34,18 @@ export default {
           950: '#6B520F',
           DEFAULT: '#FFD940',
         },
-        // Secondary - Warm Dark Gray for headers and text
+        // Secondary text
         secondary: {
           50: '#faf9f7',
           100: '#f0eeeb',
           200: '#e2dfd9',
           300: '#cec9c2',
-          400: '#a8a29e',
-          500: '#6e6a64',
-          600: '#4d4944',
-          700: '#3a3733',
-          800: '#28251f',
-          900: '#1c1a17',
+          400: 'rgb(var(--staff-muted, 168 162 158) / <alpha-value>)',
+          500: 'rgb(var(--staff-secondary, 110 106 100) / <alpha-value>)',
+          600: 'rgb(var(--staff-body, 77 73 68) / <alpha-value>)',
+          700: 'rgb(var(--staff-strong, 58 55 51) / <alpha-value>)',
+          800: 'rgb(var(--staff-heading, 40 37 31) / <alpha-value>)',
+          900: 'rgb(var(--staff-title, 28 26 23) / <alpha-value>)',
           950: '#0f0d0b',
           DEFAULT: '#3a3733',
         },
@@ -99,18 +106,18 @@ export default {
           900: '#7f1d1d',
           DEFAULT: '#ef4444',
         },
-        // Neutral - Warm Stone tones for backgrounds and borders (easy on the eyes)
+        // Neutral surfaces, borders and text
         neutral: {
-          50: '#faf9f7',
-          100: '#f4f2ef',
-          200: '#e8e5e0',
-          300: '#d5d1cb',
+          50: 'rgb(var(--staff-subtle, 250 249 247) / <alpha-value>)',
+          100: 'rgb(var(--staff-tint, 244 242 239) / <alpha-value>)',
+          200: 'rgb(var(--staff-border, 232 229 224) / <alpha-value>)',
+          300: 'rgb(var(--staff-outline, 213 209 203) / <alpha-value>)',
           400: '#a19b93',
-          500: '#78716c',
-          600: '#57534e',
-          700: '#44403c',
-          800: '#292524',
-          900: '#1c1917',
+          500: 'rgb(var(--staff-secondary, 120 113 108) / <alpha-value>)',
+          600: 'rgb(var(--staff-body, 87 83 78) / <alpha-value>)',
+          700: 'rgb(var(--staff-strong, 68 64 60) / <alpha-value>)',
+          800: 'rgb(var(--staff-heading, 41 37 36) / <alpha-value>)',
+          900: 'rgb(var(--staff-title, 28 25 23) / <alpha-value>)',
           950: '#0c0a09',
           DEFAULT: '#78716c',
         },

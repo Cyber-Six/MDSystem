@@ -1,8 +1,9 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import PendingRequests from '../PendingRequests';
-import { getStatusUpdateTickets } from '../../modules/pending-requests/initial-record-service';
+import { getStatusUpdateTickets, getUserUpdateTicket } from '../../modules/pending-requests/initial-record-service';
 import { fetchPatientRecordForReview } from '../../modules/pending-requests/patient-record-service';
+import { emitTicketUpdate } from '../../modules/notification/notification-context';
 
 jest.mock('../../modules/pending-requests/components/requests.css', () => ({}));
 jest.mock('../../modules/pending-requests/components/review-sections/record-review.css', () => ({}));
@@ -12,8 +13,16 @@ jest.mock('../../context/permissions-context', () => ({
 }));
 
 jest.mock('../../modules/notification/notification-context', () => {
-  const subscribe = () => () => {};
-  return { useStaffNotifications: () => ({ subscribe }) };
+  const listeners = new Set();
+  const subscribe = (event, callback) => {
+    if (event !== 'updateTicket') return () => {};
+    listeners.add(callback);
+    return () => listeners.delete(callback);
+  };
+  return {
+    useStaffNotifications: () => ({ subscribe }),
+    emitTicketUpdate: (event) => listeners.forEach((callback) => callback(event)),
+  };
 });
 
 jest.mock('../../packages-core-adapter', () => ({
@@ -25,6 +34,7 @@ jest.mock('../../packages-core-adapter', () => ({
 jest.mock('../../modules/pending-requests/initial-record-service', () => ({
   ...jest.requireActual('../../modules/pending-requests/initial-record-service'),
   getStatusUpdateTickets: jest.fn(),
+  getUserUpdateTicket: jest.fn(),
 }));
 
 jest.mock('../../modules/pending-requests/patient-record-service', () => ({
@@ -52,11 +62,13 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   getStatusUpdateTickets.mockReset();
+  getUserUpdateTicket.mockReset().mockResolvedValue(null);
   fetchPatientRecordForReview.mockReset();
 });
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  jest.useRealTimers();
   container.remove();
   globalThis.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
 });
@@ -78,6 +90,102 @@ async function clickButton(label) {
   expect(button).toBeDefined();
   await act(async () => button.click());
 }
+
+const openReview = (id) => act(async () => container.querySelector(`tr[aria-label^="Review ticket #${id} "]`).click());
+const reviewDialog = () => container.querySelector('[role="dialog"][aria-label="Record Review"]');
+
+test.each([
+  ['All requests', 'Pending'],
+  ['Record updates', 'RevisionSubmitted'],
+])('closes the cancelled %s review for a %s ticket by exact ID', async (tab, status) => {
+  const reviewing = { ...updateTicket, status, is_initial: false };
+  const other = { ...reviewing, id: '23', scope: 'Dental' };
+  let tickets = [reviewing, other];
+  getStatusUpdateTickets.mockImplementation(async () => tickets);
+  fetchPatientRecordForReview.mockReturnValue(new Promise(() => {}));
+
+  await render();
+  await clickButton(tab);
+  await openReview(reviewing.id);
+  expect(reviewDialog()?.dataset.ticketId).toBe(reviewing.id);
+
+  tickets = [reviewing];
+  await act(async () => emitTicketUpdate({ ticketId: other.id, patientId: other.patientId, status: 'Cancelled' }));
+  expect(reviewDialog()?.dataset.ticketId).toBe(reviewing.id);
+  await act(async () => emitTicketUpdate({ ticketId: Number(reviewing.id), status: 'RevisionSubmitted' }));
+  expect(reviewDialog()?.dataset.ticketId).toBe(reviewing.id);
+
+  tickets = [];
+  await act(async () => emitTicketUpdate({ ticketId: Number(reviewing.id), status: 'Cancelled' }));
+  expect(reviewDialog()).toBeNull();
+  expect(container.querySelector('tr[aria-label^="Review ticket #22 "]')).toBeNull();
+});
+
+test('checks the exact ticket on focus and on the queue refresh interval after a failed lookup', async () => {
+  jest.useFakeTimers();
+  getStatusUpdateTickets.mockResolvedValue([{ ...updateTicket, is_initial: false }]);
+  getUserUpdateTicket.mockRejectedValueOnce(new Error('Network unavailable'))
+    .mockResolvedValueOnce({ id: '23', status: 'Cancelled' })
+    .mockResolvedValueOnce({ id: updateTicket.id, status: 'Cancelled' });
+  fetchPatientRecordForReview.mockReturnValue(new Promise(() => {}));
+
+  await render();
+  await openReview(updateTicket.id);
+  expect(reviewDialog()).not.toBeNull();
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(reviewDialog()).not.toBeNull();
+  await act(async () => jest.advanceTimersByTime(30000));
+  expect(reviewDialog()).toBeNull();
+  expect(getUserUpdateTicket.mock.calls).toEqual(Array(3).fill([updateTicket.patientId, updateTicket.id]));
+});
+
+test('closes a review opened from a stale queue row when the ticket is already cancelled', async () => {
+  getStatusUpdateTickets.mockResolvedValueOnce([{ ...updateTicket, is_initial: false }]).mockResolvedValue([]);
+  getUserUpdateTicket.mockResolvedValue({ id: updateTicket.id, status: 'Cancelled' });
+  fetchPatientRecordForReview.mockReturnValue(new Promise(() => {}));
+
+  await render();
+  await openReview(updateTicket.id);
+  expect(reviewDialog()).toBeNull();
+  expect(getStatusUpdateTickets).toHaveBeenLastCalledWith(
+    ['Pending', 'RevisionSubmitted'], 'Manila', 0, 20, { force: true, silent: true },
+  );
+});
+
+test('ignores a late status response after staff open a different review', async () => {
+  const other = { ...updateTicket, id: '23', scope: 'Dental', is_initial: false };
+  getStatusUpdateTickets.mockResolvedValue([{ ...updateTicket, is_initial: false }, other]);
+  let completeLookup;
+  getUserUpdateTicket.mockReturnValueOnce(new Promise((resolve) => { completeLookup = resolve; }));
+  fetchPatientRecordForReview.mockReturnValue(new Promise(() => {}));
+
+  await render();
+  await openReview(updateTicket.id);
+  await act(async () => reviewDialog().querySelector('[aria-label="Close record review"]').click());
+  await openReview(other.id);
+  await act(async () => completeLookup({ id: updateTicket.id, status: 'Cancelled' }));
+  expect(reviewDialog()?.dataset.ticketId).toBe(other.id);
+});
+
+test('staff can deliberately review a cancelled update from the Cancelled filter', async () => {
+  const cancelled = { ...updateTicket, status: 'Cancelled', is_initial: false };
+  getStatusUpdateTickets.mockImplementation(async (statuses) => statuses.includes(cancelled.status) ? [cancelled] : []);
+  fetchPatientRecordForReview.mockReturnValue(new Promise(() => {}));
+
+  await render();
+  await act(async () => {
+    const details = container.querySelector('details');
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+  });
+  const cancelledCheckbox = Array.from(container.querySelectorAll('.request-status-option'))
+    .find((option) => option.textContent.trim() === 'Cancelled').querySelector('input');
+  await act(async () => cancelledCheckbox.click());
+  await openReview(cancelled.id);
+  await act(async () => emitTicketUpdate({ ticketId: cancelled.id, status: 'Cancelled' }));
+  expect(reviewDialog()?.dataset.ticketId).toBe(cancelled.id);
+  expect(getUserUpdateTicket).not.toHaveBeenCalled();
+});
 
 test('filters by record type and applies the shared status to both lists', async () => {
   const tickets = [initialTicket, updateTicket, {

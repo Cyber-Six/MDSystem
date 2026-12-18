@@ -199,6 +199,68 @@ html.dark select option:disabled { @apply text-neutral-500; }
   --transition-slow: 500ms ease-in-out;
 }
 
+/* Match the clinic desk on the sign-in page. These channels also feed the
+   staff Tailwind utilities used in module stylesheets and shared components. */
+html:not(.dark) .staff-workspace {
+  --staff-white: 255 255 255;
+  --staff-panel: #f6fbfd;
+  --staff-subtle: 237 245 249;
+  --staff-tint: 226 239 245;
+  --staff-border: 209 225 233;
+  --staff-outline: 191 210 221;
+  --staff-muted: 91 114 133;
+  --staff-secondary: 82 107 127;
+  --staff-body: 64 90 112;
+  --staff-strong: 51 75 97;
+  --staff-heading: 24 44 65;
+  --staff-title: 16 38 58;
+
+  --color-bg-primary: rgb(var(--staff-white));
+  --color-bg-secondary: #e8f2f5;
+  --color-bg-tertiary: rgb(var(--staff-tint));
+  --color-text-primary: rgb(var(--staff-heading));
+  --color-text-secondary: rgb(var(--staff-strong));
+  --color-text-tertiary: rgb(var(--staff-secondary));
+  --color-border-light: rgb(var(--staff-border));
+  --color-border-medium: rgb(var(--staff-outline));
+  color: var(--color-text-primary);
+}
+
+:where(html:not(.dark) .staff-workspace) .bg-primary-500.text-white {
+  color: var(--color-text-primary);
+}
+
+@layer components {
+  .staff-tab-active {
+    @apply bg-navigation text-[#fff] dark:bg-primary-500;
+  }
+
+  /* Draw the indicator inside the button so selection never shifts the row. */
+  .staff-subtab-active {
+    @apply text-navigation-ink dark:text-[#fff];
+    box-shadow: inset 0 -2px theme('colors.navigation.DEFAULT');
+  }
+
+  .dark .staff-subtab-active {
+    box-shadow: inset 0 -2px theme('colors.primary.500');
+  }
+}
+
+/* Bordered content panels share the workspace tint. Keep form fields white
+   and let hover, focus and selected states override these base colors. */
+:where(html:not(.dark) .staff-workspace main) :where(section, article, div, a).bg-white:where(.border-neutral-200) {
+  background-color: var(--staff-panel);
+  border-color: var(--color-border-light);
+}
+
+:where(html:not(.dark) .staff-workspace main) .bg-neutral-50 {
+  background-color: rgb(var(--staff-subtle) / var(--tw-bg-opacity, 1));
+}
+
+:where(html:not(.dark) .staff-workspace main) .bg-neutral-100 {
+  background-color: var(--color-bg-tertiary);
+}
+
 /* ================================
    DARK THEME TOKEN OVERRIDES
 

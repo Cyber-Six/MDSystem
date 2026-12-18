@@ -279,7 +279,7 @@ const StaffTopBar = ({ onMenuClick }) => {
                         }}
                         className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary-500 after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] ${
                           isActiveTab
-                            ? 'text-primary-900 dark:text-primary-300 after:bg-primary-500'
+                            ? 'text-navigation-ink dark:text-[#fff] after:bg-navigation dark:after:bg-primary-500'
                             : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 after:bg-transparent'
                         }`}
                       >
@@ -413,7 +413,7 @@ const StaffTopBar = ({ onMenuClick }) => {
             onClick={() => { setShowUserMenu(!showUserMenu); setUserMenuPanel('main'); }}
             className="flex items-center gap-2 p-1 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700"
           >
-            <div className="w-7 h-7 bg-primary-500 rounded-full flex items-center justify-center text-white text-xs font-medium">
+            <div className="w-7 h-7 bg-primary-500 rounded-full flex items-center justify-center text-[#fff] text-xs font-medium">
               {profile?.firstName?.[0] ?? profile?.email?.[0]?.toUpperCase() ?? 'S'}
             </div>
             <svg className="w-4 h-4 text-secondary-500 dark:text-neutral-400 hidden sm:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -431,7 +431,7 @@ const StaffTopBar = ({ onMenuClick }) => {
               `}>
                 {/* User profile header with avatar */}
                 <div className="flex items-center gap-2.5 px-3 py-2 border-b border-neutral-200 dark:border-neutral-700">
-                  <div className="w-10 h-10 rounded-full bg-primary-500 flex items-center justify-center text-white text-sm font-semibold flex-shrink-0">
+                  <div className="w-10 h-10 rounded-full bg-primary-500 flex items-center justify-center text-[#fff] text-sm font-semibold flex-shrink-0">
                     {profile?.firstName?.[0] ?? profile?.email?.[0]?.toUpperCase() ?? 'S'}
                   </div>
                   <div className="flex-1 min-w-0">
