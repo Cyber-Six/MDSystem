@@ -680,12 +680,12 @@ export const setUserAccountLocked = async (userId, locked) => {
 
 export const setUserSuperior = async (userId) => {
   const data = await sendGraphQL(GQL_SET_USER_SUPERIOR, { userId });
-  return data.setUserSuperior || { ok: false, message: 'Failed to set Superior account.' };
+  return data.setUserSuperior || { ok: false, message: 'Failed to mark the account as Protected.' };
 };
 
 export const setUserSuperiorStatus = async (userId, superior) => {
   const data = await sendGraphQL(GQL_SET_USER_SUPERIOR_STATUS, { userId, superior: Boolean(superior) });
-  return data.setUserSuperiorStatus || { ok: false, message: 'Failed to update Superior role.' };
+  return data.setUserSuperiorStatus || { ok: false, message: 'Failed to update account protection.' };
 };
 
 export const setAllUserSessionsRevoked = async (userId, revoked) => {

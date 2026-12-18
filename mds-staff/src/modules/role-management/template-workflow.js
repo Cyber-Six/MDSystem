@@ -4,10 +4,44 @@ import workflow from './template-workflow.json';
 const combinedModules = new Map([
   ['Patient Records', ['personalRecords', 'medicalRecords', 'dentalRecords']],
   ['Inventory', ['inventory', 'medicineRequests']],
-  ['Management', ['users', 'labels', 'programs', 'catalogs', 'schedules']],
+  ['System Management', ['labels', 'programs', 'catalogs', 'schedules']],
 ].flatMap(
   ([label, ids]) => ids.map(id => [id, { label, ids }])
 ));
+
+const managementSubgroups = {
+  users: [
+    {
+      id: 'patient-accounts',
+      label: 'Patient Accounts',
+      keys: ['users_allow_view', 'users_allow_lock', 'users_allow_superior'],
+    },
+    {
+      id: 'current-sessions',
+      label: 'Current Sessions',
+      keys: ['users_allow_counts', 'users_allow_sessions', 'users_allow_revoke', 'users_allow_revoke_all'],
+    },
+    {
+      id: 'patient-operations',
+      label: 'Patient Operations',
+      keys: ['users_allow_preview', 'users_allow_inactivate', 'users_allow_delete'],
+    },
+  ],
+  labels: [
+    {
+      id: 'system-catalog',
+      label: 'System Catalog',
+      keys: ['labels', 'catalogs', 'programs'].flatMap(id => MODULE_PERMISSION_MAP[id]),
+      groups: [
+        { label: 'Document Catalog', keys: MODULE_PERMISSION_MAP.labels },
+        { label: 'Record Catalog', keys: ['catalogs_allow_status', 'catalogs_allow_transfer'] },
+        { label: 'Record and Employee Catalogs', keys: ['catalogs_allow_view', 'emr_allow_edit_catalogs', 'catalogs_allow_delete'] },
+        { label: 'Student Catalog', keys: MODULE_PERMISSION_MAP.programs },
+      ],
+    },
+    { id: 'schedules', label: 'System Schedules', keys: MODULE_PERMISSION_MAP.schedules },
+  ],
+};
 
 export const templateSections = PERMISSION_MODULES.flatMap(module => {
   const combined = combinedModules.get(module.id);
@@ -16,7 +50,11 @@ export const templateSections = PERMISSION_MODULES.flatMap(module => {
   return [{
     ...module,
     label: combined?.label ?? module.label,
-    modules: ids.map(id => PERMISSION_MODULES.find(item => item.id === id)),
+    modules: managementSubgroups[module.id] ?? ids.map(id => ({
+      id,
+      label: PERMISSION_MODULES.find(item => item.id === id).label,
+      keys: MODULE_PERMISSION_MAP[id],
+    })),
     keys: ids.flatMap(id => MODULE_PERMISSION_MAP[id]),
   }];
 });

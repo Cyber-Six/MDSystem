@@ -1,10 +1,12 @@
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { BookOpen, ChevronRight } from 'lucide-react';
 import {
-  MAJOR_PERMISSION_SWITCHES, MODULE_PERMISSION_MAP, PERMISSION_KEY_LABELS,
+  MAJOR_PERMISSION_SWITCHES, PERMISSION_KEY_LABELS,
 } from '../role-permissions';
 import { templateSections, updateTemplatePermissions } from '../template-workflow';
 import workflow from '../template-workflow.json';
+import permissionManual from '../permission-manual.json';
 
 function PermissionSwitch({ label, checked, partial = false, disabled, onChange, title }) {
   return (
@@ -30,9 +32,26 @@ function PermissionSwitch({ label, checked, partial = false, disabled, onChange,
 const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
   const [expandedModules, setExpandedModules] = useState({});
   const [expandedSubmodules, setExpandedSubmodules] = useState({});
+  const [expandedCatalogGroups, setExpandedCatalogGroups] = useState({});
+  const [manualEntry, setManualEntry] = useState(null);
+  const manualDialog = useRef(null);
   const matrixId = React.useId();
 
   const [changeNotice, setChangeNotice] = useState('');
+
+  useEffect(() => {
+    if (manualEntry && !manualDialog.current.open) manualDialog.current.showModal();
+  }, [manualEntry]);
+
+  const renderManualButton = (key, label) => (
+    <button type="button" aria-haspopup="dialog"
+      title="Open permission manual"
+      onClick={() => setManualEntry({ key, label })}
+      className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded px-1 text-left text-xs font-medium text-secondary-800 hover:text-primary-700 focus-visible:outline-2 focus-visible:outline-primary-500 dark:text-neutral-200 dark:hover:text-primary-300">
+      <span className="min-w-0">{label}</span>
+      <BookOpen size={13} aria-hidden="true" className="shrink-0 text-secondary-500 dark:text-neutral-400" />
+    </button>
+  );
 
   const handleToggleKeys = (keys, checked) => {
     if (readOnly) return;
@@ -102,8 +121,7 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
       </p>
 
       <p className="m-0 text-xs text-secondary-500 dark:text-neutral-400">
-        Use a group switch to turn all its permissions on or off. An amber switch means some permissions are on.
-        Search Patient opens automatically when the role can view a patient record tab.
+        Select a permission name to open its manual. Use the switches to change access. An amber group switch means some permissions are on.
       </p>
       {changeNotice && <p role="status" className="text-xs text-secondary-600 dark:text-neutral-300">{changeNotice}</p>}
 
@@ -118,32 +136,15 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
         const renderPermissionRow = (key, rowClassName = 'pl-7 pr-0.5') => {
           const keyEnabled = !!permissions[key];
           const keyLabel = PERMISSION_KEY_LABELS[key] || key;
-          const requirements = workflow.prerequisites[key] ?? [];
-          const paths = workflow.paths[key] ?? [];
-          const isKeyDisabled = readOnly;
 
           return (
             <div key={key} className={`flex items-center justify-between gap-3 rounded-md py-1.5 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-700/30 ${rowClassName}`}>
-              <span className="min-w-0 flex-1">
-                <span className={`block text-xs ${keyEnabled ? 'font-medium text-secondary-800 dark:text-neutral-200' : 'text-secondary-500 dark:text-neutral-400'}`}>
-                  {keyLabel}
-                </span>
-                {paths.length > 0 && (
-                  <span className="block text-[11px] text-secondary-500 dark:text-neutral-400">
-                    Planned path · {paths.join(' / ')}
-                  </span>
-                )}
-                {requirements.length > 0 && (
-                  <span className="block text-[11px] text-secondary-500 dark:text-neutral-400">
-                    Also needs {requirements.map(required => PERMISSION_KEY_LABELS[required]).join(' and ')}
-                  </span>
-                )}
-              </span>
+              {renderManualButton(key, keyLabel)}
               <PermissionSwitch
                 label={keyLabel}
                 checked={keyEnabled}
                 onChange={checked => handleToggleKeys([key], checked)}
-                disabled={isKeyDisabled}
+                disabled={readOnly}
               />
             </div>
           );
@@ -208,7 +209,7 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
                         {keys.map(key => renderPermissionRow(key, 'px-2'))}
                       </div>
                     ) : mod.modules.map(module => {
-                      const moduleKeys = MODULE_PERMISSION_MAP[module.id];
+                      const moduleKeys = module.keys;
                       const expanded = expandedSubmodules[mod.id] === module.id;
                       const panelId = `${matrixId}-subgroup-${module.id}`;
                       return (
@@ -235,9 +236,35 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
                             className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
                           >
                             <div className="min-h-0 overflow-hidden">
-                              <div className="grid gap-x-4 border-t border-neutral-200 px-2 py-1 dark:border-neutral-700 lg:grid-cols-2">
-                                {moduleKeys.map(key => renderPermissionRow(key, 'px-2'))}
-                              </div>
+                              {module.groups ? (
+                                <div className="space-y-2 border-t border-neutral-200 p-2 dark:border-neutral-700">
+                                  {module.groups.map(group => {
+                                    const groupId = `${panelId}-${group.keys[0]}`;
+                                    const groupOpen = Boolean(expandedCatalogGroups[groupId]);
+                                    return <section key={groupId} className="rounded-md border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
+                                      <div className="flex items-center gap-2 px-2">
+                                        <button type="button" aria-expanded={groupOpen} aria-controls={groupId}
+                                          onClick={() => setExpandedCatalogGroups(previous => ({ ...previous, [groupId]: !previous[groupId] }))}
+                                          className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded px-1 text-left text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary-500">
+                                          <ChevronRight size={16} aria-hidden="true" className={groupOpen ? 'shrink-0 rotate-90' : 'shrink-0'} />
+                                          <span>{group.label}</span>
+                                          <span className="ml-auto tabular-nums font-normal text-neutral-500 dark:text-neutral-400">
+                                            {group.keys.filter(key => permissions[key]).length}/{group.keys.length}
+                                          </span>
+                                        </button>
+                                        {renderBulkToggle(group.label, group.keys)}
+                                      </div>
+                                      <div id={groupId} hidden={!groupOpen} className="border-t border-neutral-200 px-2 dark:border-neutral-700">
+                                        <div className="grid gap-x-4 lg:grid-cols-2">{group.keys.map(key => renderPermissionRow(key, 'px-2'))}</div>
+                                      </div>
+                                    </section>;
+                                  })}
+                                </div>
+                              ) : (
+                                <div className="grid gap-x-4 border-t border-neutral-200 px-2 py-1 dark:border-neutral-700 lg:grid-cols-2">
+                                  {moduleKeys.map(key => renderPermissionRow(key, 'px-2'))}
+                                </div>
+                              )}
                             </div>
                           </div>
                         </section>
@@ -277,9 +304,7 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
                   </span>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className={`text-sm font-medium ${isEnabled ? 'text-secondary-800 dark:text-white' : 'text-secondary-500 dark:text-neutral-400'}`}>
-                        {sw.label}
-                      </span>
+                      {renderManualButton(sw.key, sw.label)}
                       {isEnabled && (
                         <span className="text-[9px] px-1.5 py-0.5 bg-warning-100 dark:bg-warning-900/40 text-warning-700 dark:text-warning-400 rounded font-medium leading-none">
                           Active
@@ -303,6 +328,33 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
           </div>
         </div>
       )}
+      <dialog ref={manualDialog} onClose={() => setManualEntry(null)} aria-labelledby={`${matrixId}-manual-title`}
+        className="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-neutral-200 bg-white p-5 text-secondary-900 shadow-xl backdrop:bg-black/60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white sm:p-6">
+        {manualEntry && (
+          <div className="space-y-4">
+            <header>
+              <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400">Permission manual</p>
+              <h3 id={`${matrixId}-manual-title`} className="mt-1 text-lg font-semibold">{manualEntry.label}</h3>
+            </header>
+            <p className="text-sm leading-relaxed">{permissionManual[manualEntry.key]}</p>
+            {workflow.paths[manualEntry.key]?.length > 0 && <section>
+              <h4 className="text-sm font-semibold">Related workflows</h4>
+              <ul className="mt-1 space-y-1 text-sm text-secondary-600 dark:text-neutral-300">
+                {workflow.paths[manualEntry.key].map(path => <li key={path}>{path}</li>)}
+              </ul>
+            </section>}
+            {workflow.prerequisites[manualEntry.key]?.length > 0 && <section>
+              <h4 className="text-sm font-semibold">Required permissions</h4>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-secondary-600 dark:text-neutral-300">
+                {workflow.prerequisites[manualEntry.key].map(key => <li key={key}>{PERMISSION_KEY_LABELS[key]}</li>)}
+              </ul>
+            </section>}
+            <form method="dialog" className="flex justify-end">
+              <button autoFocus className="min-h-9 rounded-md border border-neutral-300 px-3 text-sm font-medium hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-primary-500 dark:border-neutral-600 dark:hover:bg-neutral-700">Close</button>
+            </form>
+          </div>
+        )}
+      </dialog>
     </div>
   );
 };

@@ -6,13 +6,15 @@ Role assignments, templates, direct grants and administrator transfer require ad
 
 **Patient Management → Current Sessions** loads a snapshot of ongoing patient sign-ins when you open the tab. Select **Refresh Sessions** to update it. The list groups sessions by patient account and shows the number of unexpired sessions and the latest recorded session update. A current sign-in can remain valid while the patient is away. Staff sessions are available under **Role Management → Staff Accounts**.
 
-In **Patient Accounts**, **Set Superior** saves the protection status on the patient profile. The account list and permissions read that saved profile. **Unset Superior** uses the account's underlying Student or Employee identity when restoring its profile type.
+In **Patient Accounts**, **Mark as Protected** saves the protection status on the patient profile. The account list and permissions read that saved profile. **Remove protection** uses the account's underlying Student or Employee identity when restoring its profile type.
 
 **Patient Management → Patient Operations** contains the semester inactivation preview and account deletion workflows. Inactivation can be scoped by branch or department. The deletion list includes inactive accounts whose last update was more than one year ago, and staff can search for locked accounts.
 
 Staff operations are exclusive to administrators under **Role Management → Staff Accounts**. Open an account to edit its title, suspend or restore access, view the activity log, or expand Staff sessions. The session list shows staff portal sign-ins and recent activity signals. Active means a visible staff portal reported recent interaction. Away means it reported inactivity or a hidden tab. No recent signal means the portal has not reported lately. These signals describe portal use and can expire when the browser closes or loses connectivity. Older Staff Operations grants in the database are ignored.
 
 Use the [staff privilege guide](staff-privilege-review.md) for the action groups and rollout considerations. The [action catalog](../Backend/services/authorization/actions.json) defines the supported keys and labels.
+
+In **Role Templates**, select a permission name to open its manual. The manual explains what the grant allows and shows related workflows and prerequisites when available. Use the separate switch to edit a grant. Under **System Management > System Catalog**, expand a catalog group to see its individual permissions.
 
 Each template grant carries a campus scope. When staff have a single campus designation, their clinical grants stay within the intersection of that designation and the template scope. Global administration and service operations require a grant covering Both. The role editor preserves existing action scopes when changing other actions.
 
@@ -286,7 +288,7 @@ All granular permission keys (mapped to modules):
 **Special (not in any module):**
 - `is_admin` — Admin access (label: `IS_ADMIN`)
 - `is_staff` — Staff portal gate (label: `IS_STAFF`, auto-managed)
-- `privileged_to_perform_on_superior` — Override for Superior identity patients
+- `privileged_to_perform_on_superior` — Allows granted actions on Protected patients
 - `profile_allow_update_email_identifier` — Update email identifier
 - `announcement_allow_crud` — CRUD announcements
 

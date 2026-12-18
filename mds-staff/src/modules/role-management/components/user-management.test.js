@@ -77,15 +77,15 @@ test('Superior control displays save failures and uses the patient type returned
       </ActionContext.Provider>
     ));
     await act(async () => container.querySelector('tbody tr').click());
-    await act(async () => button('Unset Superior').click());
-    await act(async () => button('Verify & Unset Superior').click());
+    await act(async () => button('Remove protection').click());
+    await act(async () => button('Verify & Remove protection').click());
     expect(container.querySelector('[role="alert"]').textContent).toContain('Unable to save patient profile.');
-    expect(button('Unset Superior')).toBeDefined();
+    expect(button('Remove protection')).toBeDefined();
 
-    await act(async () => button('Unset Superior').click());
-    await act(async () => button('Verify & Unset Superior').click());
+    await act(async () => button('Remove protection').click());
+    await act(async () => button('Verify & Remove protection').click());
     expect(setUserSuperiorStatus).toHaveBeenLastCalledWith('12', false);
-    expect(button('Set Superior')).toBeDefined();
+    expect(button('Mark as Protected')).toBeDefined();
     expect(container.querySelector('tbody tr td:nth-child(4)').textContent).toBe('Student');
   } finally {
     act(() => root.unmount());

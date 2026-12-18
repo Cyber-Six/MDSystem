@@ -11,6 +11,33 @@ import {
   normalizePermissions,
   setModuleKeys,
 } from './role-permissions';
+import { templateSections } from './template-workflow';
+import permissionManual from './permission-manual.json';
+
+test('documents every permission shown in Role Templates', () => {
+  expect(Object.keys(permissionManual).sort()).toEqual(Object.keys(allKeys(false)).sort());
+  expect(Object.values(permissionManual).every(description => description.trim().length > 0)).toBe(true);
+});
+
+test.each([
+  ['Patient Management', ['Patient Accounts', 'Current Sessions', 'Patient Operations'], ['users']],
+  ['System Management', ['System Catalog', 'System Schedules'], ['labels', 'programs', 'catalogs', 'schedules']],
+])('%s groups every existing permission exactly once', (label, subgroupLabels, sourceModules) => {
+  const section = templateSections.find(item => item.label === label);
+  expect(section.modules.map(module => module.label)).toEqual(subgroupLabels);
+  const expectedKeys = sourceModules.flatMap(id => MODULE_PERMISSION_MAP[id]).sort();
+  expect(section.modules.flatMap(module => module.keys).sort()).toEqual(expectedKeys);
+  expect([...section.keys].sort()).toEqual(expectedKeys);
+});
+
+test('splits catalog permissions without duplicating shared Record and Employee grants', () => {
+  const system = templateSections.find(item => item.label === 'System Management');
+  const catalog = system.modules.find(item => item.label === 'System Catalog');
+  expect(catalog.groups.map(group => group.label)).toEqual([
+    'Document Catalog', 'Record Catalog', 'Record and Employee Catalogs', 'Student Catalog',
+  ]);
+  expect(catalog.groups.flatMap(group => group.keys).sort()).toEqual([...catalog.keys].sort());
+});
 
 describe('role permission helpers', () => {
   it('creates maps for every mapped permission key', () => {

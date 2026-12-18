@@ -1,6 +1,6 @@
 # Service schedules
 
-Open **Management > Service Management > Schedules** with a medical administrator account.
+Open **Management > Service Management > System Schedules** with a medical administrator account.
 Every task has at most one schedule. Add a task from the built-in list, choose its trigger and save.
 To run a paused task, resume it first. Deleting a schedule preserves execution and change history.
 
@@ -11,7 +11,7 @@ To run a paused task, resume it first. Deleting a schedule preserves execution a
 - **Stock change** queues low-stock or expiry evaluation when a medicine entity or batch changes. Changes in a rolled-back transaction do not queue work. For expiry, use a daily timer so time alone can trigger an alert.
 
 Editing or pausing clears pending requests. A running job can finish. Repeated pending triggers coalesce.
-The page refreshes every ten seconds and shows the latest 100 runs, optionally filtered by task.
+Timed, event-triggered, and manual-only schedules have separate views. **Run now** is available on enabled schedules when no run is queued or active. **Execution history** refreshes every ten seconds and shows up to 100 runs matching the selected task and trigger. The trigger filter describes what started each run, including manual runs of timed and event-triggered tasks.
 A missing heartbeat can also mean the worker is busy with a long job. Check scheduler container logs
 and execution history before retrying an interrupted job. Configuration changes are stored in schedule_change.
 

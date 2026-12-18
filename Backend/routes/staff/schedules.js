@@ -19,12 +19,19 @@ router.use(jwtProtect('medical'), async (req, res, next) => {
 
 router.get('/', async (req, res, next) => {
   try {
+    const { job, trigger } = req.query;
+    if (job !== undefined && typeof job !== 'string') return res.sendStatus(400);
+    if (trigger !== undefined && !['manual', 'timer', 'event'].includes(trigger)) return res.sendStatus(400);
     const schedules = await pool.query(`SELECT s.*, r.status,r.detail,r.started
       FROM service_schedule s LEFT JOIN LATERAL (
         SELECT * FROM schedule_run WHERE job=s.job ORDER BY id DESC LIMIT 1
       ) r ON true WHERE NOT deleted ORDER BY s.job`);
     const runs = await pool.query(`SELECT * FROM schedule_run WHERE ($1::text IS NULL OR job=$1)
-      ORDER BY id DESC LIMIT 100`, [req.query.job || null]);
+      AND ($2::text IS NULL OR
+        ($2='manual' AND source='Manual') OR
+        ($2='timer' AND source='Timer') OR
+        ($2='event' AND (source='Stock change' OR source LIKE 'After %')))
+      ORDER BY id DESC LIMIT 100`, [job || null, trigger ?? null]);
     const health = await pool.query('SELECT seen FROM scheduler_health');
     res.json({ catalog, rules, schedules: schedules.rows, runs: runs.rows, seen: health.rows[0]?.seen });
   } catch (err) { next(err); }

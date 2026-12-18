@@ -80,7 +80,7 @@ async function mockedStaff(page, options = {}) {
           isAdmin,
           branch: 'Manila',
           modules: options.modules ?? permissions,
-          searchPatientPermissions: searchFlags,
+          searchPatientPermissions: { ...searchFlags, ...options.actionFlags },
           patientSearchBranches: ['Manila'],
           permissionBranches: { profile_allow_view: 'Manila' },
         });
@@ -92,6 +92,12 @@ async function mockedStaff(page, options = {}) {
       return json({ message: 'Export permission required' }, 403);
     }
     if (url.pathname === '/analytics/queries') return json({ queries: [] });
+    if (url.pathname === '/schedules') return json({ schedules: [], catalog: {}, runs: [] });
+    if (url.pathname.startsWith('/documents/service-catalogs/')) {
+      const names = { departments: 'Facilities', positions: 'Coordinator' };
+      const name = names[url.pathname.split('/').pop()];
+      return json({ success: true, items: name ? [{ id: 1, name }] : [] });
+    }
     if (url.pathname === '/dashboard') return json({ data: { getDashboardStats: stats } });
     if (url.pathname === '/rolemanagement/admin' && query?.includes('listAllSessions(')) {
       return json({ data: { listAllSessions: {
@@ -263,33 +269,54 @@ test('opens a new walkthrough when a module is granted, after the route is allow
   await expect(overlay(page)).toBeHidden();
 });
 
-test('uses one service tab strip and follows the selected service walkthrough', async ({ page }) => {
+test('groups system catalogs and follows the selected service walkthrough', async ({ page }) => {
   const options = { progress: ['welcome/start', 'roles/sections', 'roles/access', 'management-staff/add-staff'] };
   const mutations = await mockedStaff(page, options);
   await page.goto('/settings/roles');
   await page.getByRole('button', { name: 'Service Management', exact: true }).click();
 
   const sections = page.getByRole('group', { name: 'Service management sections' });
+  const catalogs = page.getByRole('group', { name: 'System catalog sections' });
   await expect(title(page)).toHaveText('Service management');
   await overlay(page).getByRole('button', { name: 'Finish' }).click();
   await expect(title(page)).toHaveText('Document labels');
   await overlay(page).getByRole('button', { name: 'Finish' }).click();
-  await expect(page.getByRole('tablist', { name: 'Service management sections' })).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Document', exact: true })).toBeVisible();
+  await expect(sections.getByRole('button')).toHaveText(['System Catalog', 'System Schedules']);
+  await expect(catalogs.getByRole('button')).toHaveText(['Document Catalog', 'Record Catalog', 'Student Catalog', 'Employee Catalog']);
+  await expect(page.getByRole('region', { name: 'Document Catalog', exact: true })).toBeVisible();
 
-  await sections.getByRole('button', { name: 'Program', exact: true }).click();
+  await catalogs.getByRole('button', { name: 'Student Catalog', exact: true }).click();
   await expect(title(page)).toHaveText('Search or add an entry');
   await overlay(page).getByRole('button', { name: 'Finish' }).click();
-  await expect(page.getByRole('region', { name: 'Program', exact: true }).getByRole('heading', { name: 'School programs' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Student Catalog', exact: true }).getByRole('heading', { name: 'School programs' })).toBeVisible();
 
-  await sections.getByRole('button', { name: 'Catalog', exact: true }).click();
+  await catalogs.getByRole('button', { name: 'Employee Catalog', exact: true }).click();
+  await expect(title(page)).toHaveText('Choose a catalog');
+  await overlay(page).getByRole('button', { name: 'Next' }).click();
+  await overlay(page).getByRole('button', { name: 'Finish' }).click();
+  const employees = page.getByRole('region', { name: 'Employee Catalog', exact: true });
+  await expect(employees.getByRole('button', { name: /Facilities/ })).toBeVisible();
+  await employees.getByRole('combobox', { name: 'Catalog' }).selectOption('positions');
+  await expect(employees.getByRole('button', { name: /Coordinator/ })).toBeVisible();
+  await expect(employees.getByRole('combobox', { name: 'Validity' })).toHaveCount(0);
+
+  await sections.getByRole('button', { name: 'System Schedules', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'System Schedules', exact: true })).toBeVisible();
+  await expect(catalogs).toHaveCount(0);
+  await sections.getByRole('button', { name: 'System Catalog', exact: true }).click();
+  await expect(employees).toBeVisible();
+
+  await catalogs.getByRole('button', { name: 'Record Catalog', exact: true }).click();
   await expect(title(page)).toHaveText('Choose a catalog');
   await overlay(page).getByRole('button', { name: 'Next' }).click();
   await expect(title(page)).toHaveText('Search or add an entry');
   await overlay(page).getByRole('button', { name: 'Finish' }).click();
   await page.reload();
-  await expect(sections.getByRole('button', { name: 'Catalog', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('region', { name: 'Catalog', exact: true }).getByRole('heading', { name: 'Record catalogs' })).toBeVisible();
+  await expect(catalogs.getByRole('button', { name: 'Record Catalog', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const records = page.getByRole('region', { name: 'Record Catalog', exact: true });
+  await expect(records.getByRole('heading', { name: 'Record catalogs' })).toBeVisible();
+  await expect(records.getByRole('option', { name: 'Departments', exact: true })).toHaveCount(0);
+  await expect(records.getByRole('option', { name: 'Positions', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Profile menu' }).click();
   await page.getByRole('button', { name: 'Show Tutorial' }).click();
@@ -304,6 +331,111 @@ test('uses one service tab strip and follows the selected service walkthrough', 
   await expect(page).toHaveURL('/');
   await expect(sections).toHaveCount(0);
   expect(mutations).toEqual([]);
+});
+
+test('shows only service sections and catalog actions granted to the staff member', async ({ page }) => {
+  const options = {
+    isAdmin: false,
+    modules: [{ moduleId: 'management', enabled: true }],
+    actionFlags: { schedules_allow_view: true },
+  };
+  const mutations = await mockedStaff(page, options);
+  await page.goto('/settings/roles');
+  await skipStaffTutorials(page);
+  const sections = page.getByRole('group', { name: 'Service management sections' });
+  await expect(sections.getByRole('button')).toHaveText(['System Schedules']);
+
+  options.actionFlags = { catalogs_allow_view: true };
+  await page.reload();
+  await expect(sections.getByRole('button')).toHaveText(['System Catalog']);
+  const catalogs = page.getByRole('group', { name: 'System catalog sections' });
+  await expect(catalogs.getByRole('button')).toHaveText(['Record Catalog', 'Employee Catalog']);
+  await catalogs.getByRole('button', { name: 'Employee Catalog', exact: true }).click();
+  const employeeCatalog = page.getByRole('region', { name: 'Employee Catalog', exact: true });
+  await employeeCatalog.getByRole('button', { name: /Facilities/ }).click();
+  await expect(employeeCatalog.getByRole('button', { name: /Add entry|Save name|Delete/ })).toHaveCount(0);
+  expect(mutations).toEqual([]);
+});
+
+test('opens permission help from a read-only role and expands catalog permission groups', async ({ page }) => {
+  const mutations = await mockedStaff(page);
+  await page.goto('/settings/roles');
+  await skipStaffTutorials(page);
+  await page.getByRole('button', { name: 'Role Templates', exact: true }).click();
+  await page.getByRole('button', { name: 'Patient Records', exact: true }).click();
+  await page.getByRole('button', { name: 'Personal Records', exact: true }).click();
+
+  const permission = page.getByRole('button', { name: 'Edit personal details', exact: true });
+  await expect(page.getByRole('switch', { name: 'Edit personal details' })).toBeDisabled();
+  await permission.click();
+  const manual = page.getByRole('dialog', { name: 'Edit personal details' });
+  await expect(manual.getByText('Update personal details', { exact: false })).toBeVisible();
+  await expect(manual.getByText('View profiles and history', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(manual).toBeHidden();
+  await expect(permission).toBeFocused();
+
+  await page.getByRole('button', { name: 'System Management', exact: true }).click();
+  await page.getByRole('button', { name: 'System Catalog', exact: true }).click();
+  const documentCatalog = page.getByRole('button', { name: /^Document Catalog/ });
+  const labelHelp = page.getByRole('button', { name: 'View reusable labels', exact: true });
+  await expect(documentCatalog).toHaveAttribute('aria-expanded', 'false');
+  await expect(labelHelp).toHaveCount(0);
+  await documentCatalog.click();
+  await labelHelp.click();
+  await expect(page.getByRole('dialog', { name: 'View reusable labels' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(labelHelp).toBeFocused();
+  expect(mutations).toEqual([]);
+});
+
+test('runs timed and event schedules manually and filters execution history by trigger', async ({ page }) => {
+  await mockedStaff(page);
+  const catalog = { chat: 'Expire inactive chats', expiry: 'Check medicine expiry', cleanup: 'Clean up files' };
+  const schedules = [
+    { job: 'chat', pattern: '*/15 * * * *' },
+    { job: 'expiry', stock_event: true },
+    { job: 'cleanup', pattern: null },
+  ].map(row => ({ ...row, enabled: true, version: 1 }));
+  const runRequests = [];
+  await page.route('**/schedules/*/run', async route => {
+    runRequests.push(new URL(route.request().url()).pathname);
+    await route.fulfill({ status: 200, json: {} });
+  });
+  await page.route(/\/schedules(?:\?|$)/, async route => {
+    const query = new URL(route.request().url()).searchParams;
+    const runs = [
+      { id: 1, job: 'chat', source: 'Manual', type: 'manual' },
+      { id: 2, job: 'chat', source: 'Timer', type: 'timer' },
+      { id: 3, job: 'expiry', source: 'Stock change', type: 'event' },
+    ].filter(run => (!query.has('trigger') || run.type === query.get('trigger'))
+      && (!query.has('job') || run.job === query.get('job')));
+    await route.fulfill({ json: { catalog, schedules, runs } });
+  });
+  await page.goto('/settings/roles');
+  await skipStaffTutorials(page);
+  await page.getByRole('button', { name: 'Service Management', exact: true }).click();
+  await page.getByRole('button', { name: 'System Schedules', exact: true }).click();
+
+  const views = page.getByRole('group', { name: 'Schedule views' });
+  await expect(page.getByRole('heading', { name: catalog.chat })).toBeVisible();
+  await page.getByRole('button', { name: 'Run now' }).click();
+  await views.getByRole('button', { name: /Event-triggered schedules/ }).click();
+  await expect(page.getByRole('heading', { name: catalog.expiry })).toBeVisible();
+  await page.getByRole('button', { name: 'Run now' }).click();
+  await views.getByRole('button', { name: /Manual-only schedules/ }).click();
+  await expect(page.getByRole('heading', { name: catalog.cleanup })).toBeVisible();
+  expect(runRequests).toEqual(['/schedules/chat/run', '/schedules/expiry/run']);
+
+  await views.getByRole('button', { name: 'Execution history' }).click();
+  const filter = page.getByRole('combobox', { name: 'Run trigger' });
+  for (const [trigger, label] of [['manual', 'Manual run'], ['timer', 'Scheduled time'], ['event', 'Stock change']]) {
+    await filter.selectOption(trigger);
+    await expect(page.getByRole('cell', { name: label, exact: true })).toBeVisible();
+    await expect(page.getByRole('row')).toHaveCount(2);
+  }
+  await page.getByRole('combobox', { name: 'Task', exact: true }).selectOption('chat');
+  await expect(page.getByText('No executions match these filters.')).toBeVisible();
 });
 
 test('highlights the single heading for each patient management section', async ({ page }) => {

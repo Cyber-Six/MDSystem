@@ -98,7 +98,7 @@ describe('getPatientYearLevelLabel', () => {
   });
 
   test('falls back to profile_type for non-student/employee identities', () => {
-    assert.equal(getPatientYearLevelLabel({ profile_type: 'Superior' }), 'Superior');
+    assert.equal(getPatientYearLevelLabel({ profile_type: 'Superior' }), 'Protected');
     assert.equal(getPatientYearLevelLabel({ profile_type: 'Visitor' }), 'Visitor');
     assert.equal(getPatientYearLevelLabel({}), '');
   });
@@ -143,7 +143,7 @@ describe('getPatientProfileLabel', () => {
   });
 
   test('falls back to raw profile type for non-student/employee identities', () => {
-    assert.equal(getPatientProfileLabel({ profile_type: 'Superior' }), 'Superior');
+    assert.equal(getPatientProfileLabel({ profile_type: 'Superior' }), 'Protected');
     assert.equal(getPatientProfileLabel({ profile_type: 'Visitor' }), 'Visitor');
     assert.equal(getPatientProfileLabel({}), '');
   });

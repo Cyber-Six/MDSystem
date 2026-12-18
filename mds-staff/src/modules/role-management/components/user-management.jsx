@@ -1,4 +1,5 @@
 import ActionGate, { useAction } from '../../../context/action-gate';
+import { formatPatientTypeLabel } from '../../../utils/patient-year-level';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1263,7 +1264,7 @@ const UserManagement = ({ tab } = {}) => {
     try {
       const result = await setUserSuperiorStatus(normalizedUserId, nextSuperior);
       if (!result.ok || !result.patientType) {
-        throw new Error(result.message || 'Failed to update Superior role.');
+        throw new Error(result.message || 'Failed to update account protection.');
       }
       applySuperiorTypeToState(normalizedUserId, result.patientType);
     } catch (error) {
@@ -1276,7 +1277,7 @@ const UserManagement = ({ tab } = {}) => {
         markNetworkError();
       }
 
-      setSuperiorError(error?.message || 'Failed to update Superior role.');
+      setSuperiorError(error?.message || 'Failed to update account protection.');
     } finally {
       setSettingSuperior(false);
       setSuperiorActionUserId(null);
@@ -1699,7 +1700,7 @@ const UserManagement = ({ tab } = {}) => {
           {hasSuperiorUserInPage && (
             <div className="rounded-lg border border-primary-300 dark:border-primary-700 bg-primary-50 dark:bg-primary-900/20 px-3 py-2">
               <p className="text-xs text-primary-700 dark:text-primary-300 m-0">
-                Superior account detected in this result set. Superior users remain protected by stricter permission checks.
+                Protected accounts in these results are subject to stricter permission checks.
               </p>
             </div>
           )}
@@ -1767,7 +1768,7 @@ const UserManagement = ({ tab } = {}) => {
                             <td className="px-3 py-3 text-sm font-medium text-secondary-900 dark:text-white">{row.name}</td>
                             <td className="px-3 py-3 text-sm text-secondary-600 dark:text-neutral-300">{row.email}</td>
                             <td className="px-3 py-3 text-sm text-secondary-600 dark:text-neutral-300">{row.branch}</td>
-                            <td className="px-3 py-3 text-sm text-secondary-600 dark:text-neutral-300">{row.type}</td>
+                            <td className="px-3 py-3 text-sm text-secondary-600 dark:text-neutral-300">{formatPatientTypeLabel(row.type)}</td>
                             <td className="px-3 py-3">
                               <div className="space-y-1">
                                 <div className="inline-flex flex-wrap items-center gap-1.5">
@@ -1782,7 +1783,7 @@ const UserManagement = ({ tab } = {}) => {
                                   )}
                                   {isSuperior && (
                                     <span className="inline-flex items-center rounded-full border border-primary-300 dark:border-primary-700 px-1.5 py-0.5 text-[10px] font-medium text-primary-700 dark:text-primary-300">
-                                      Superior
+                                      Protected
                                     </span>
                                   )}
                                 </div>
@@ -2247,7 +2248,7 @@ const UserManagement = ({ tab } = {}) => {
                                 <td className="py-2.5 px-3 text-xs font-medium text-secondary-900 dark:text-white">{row.name}</td>
                                 <td className="py-2.5 px-3 text-xs text-secondary-500 dark:text-neutral-400">{row.email}</td>
                                 <td className="py-2.5 px-3 text-xs text-secondary-600 dark:text-neutral-300">{row.branch}</td>
-                                <td className="py-2.5 px-3 text-xs text-secondary-600 dark:text-neutral-300">{row.type}</td>
+                                <td className="py-2.5 px-3 text-xs text-secondary-600 dark:text-neutral-300">{formatPatientTypeLabel(row.type)}</td>
                                 <td className="py-2.5 px-3">
                                   <span className="inline-flex items-center gap-1 text-xs text-secondary-700 dark:text-neutral-200">
                                     <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT_CLASS[statusKey] || STATUS_DOT_CLASS.unknown}`} />
@@ -2509,7 +2510,7 @@ const UserManagement = ({ tab } = {}) => {
                 >
                   {settingSuperior
                     ? 'Updating...'
-                    : (normalizeText(selectedPatient.type) === 'superior' ? 'Unset Superior' : 'Set Superior')}
+                    : (normalizeText(selectedPatient.type) === 'superior' ? 'Remove protection' : 'Mark as Protected')}
                 </button></ActionGate>}
 
                 <button
@@ -2532,7 +2533,7 @@ const UserManagement = ({ tab } = {}) => {
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-1.5">
                 <div className="rounded border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5">
                   <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400 m-0">Type</p>
-                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{selectedPatient.type}</p>
+                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{formatPatientTypeLabel(selectedPatient.type)}</p>
                 </div>
                 <div className="rounded border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5">
                   <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400 m-0">Account Status</p>
@@ -2703,18 +2704,18 @@ const UserManagement = ({ tab } = {}) => {
         title={
           accountActionConfirm?.type === 'lock'
             ? `Verify ${getStatusKey(selectedPatient?.status) === 'locked' ? 'Unlock' : 'Lock'} Action`
-            : `Verify ${normalizeText(selectedPatient?.type) === 'superior' ? 'Unset' : 'Set'} Superior`
+            : `Verify ${normalizeText(selectedPatient?.type) === 'superior' ? 'removal of protection' : 'Protected status'}`
         }
         message={
           accountActionConfirm?.type === 'lock'
             ? `Please verify: ${getStatusKey(selectedPatient?.status) === 'locked' ? 'unlock' : 'lock'} this account.`
-            : `Please verify: ${normalizeText(selectedPatient?.type) === 'superior' ? 'unset' : 'set'} Superior for this account.`
+            : `Please verify: ${normalizeText(selectedPatient?.type) === 'superior' ? 'remove protection from' : 'mark as Protected'} this account.`
         }
         description={selectedPatient ? `${selectedPatient.name} (${selectedPatient.email})` : 'Verify this action before continuing.'}
         confirmText={
           accountActionConfirm?.type === 'lock'
             ? `Verify & ${getStatusKey(selectedPatient?.status) === 'locked' ? 'Unlock' : 'Lock'}`
-            : `Verify & ${normalizeText(selectedPatient?.type) === 'superior' ? 'Unset' : 'Set'} Superior`
+            : `Verify & ${normalizeText(selectedPatient?.type) === 'superior' ? 'Remove protection' : 'Mark as Protected'}`
         }
         cancelText="Cancel"
         variant={accountActionConfirm?.type === 'lock' ? 'danger' : 'primary'}

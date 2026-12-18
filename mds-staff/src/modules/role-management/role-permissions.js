@@ -14,7 +14,7 @@ export const MAJOR_PERMISSION_SWITCHES = [
     id: 'superiorAccess',
     key: 'privileged_to_perform_on_superior',
     label: 'Include protected patients in permitted actions',
-    description: 'Allow performing medical actions on patients with Superior identity (e.g. administrators, executives). Grant with caution.',
+    description: 'Allow performing medical actions on Protected patients (e.g. administrators, executives). Grant with caution.',
     icon: 'shield',
   },
 ];

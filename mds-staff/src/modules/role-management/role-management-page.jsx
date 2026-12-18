@@ -5,7 +5,7 @@ import StaffAccounts from './components/staff-accounts';
 import AdminTransfer from './components/admin-transfer';
 import UserManagement from './components/user-management';
 import ServiceManagementPage from './components/service-management-page';
-import { SERVICE_TABS, serviceSectionsTutorial } from './components/service-tabs';
+import { CATALOG_TABS, SYSTEM_CATALOG_TAB, SYSTEM_SCHEDULES_TAB, serviceSectionsTutorial } from './components/service-tabs';
 import { usePermissions } from '../../context/permissions-context';
 import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
 import ModuleHeader from '../../components/ui/ModuleHeader';
@@ -38,8 +38,6 @@ const USER_TABS = [
   { key: 'active-sessions', label: 'Current Sessions' },
   { key: 'account-actions', label: 'Patient Operations' },
 ];
-
-const SERVICE_SUB_TABS = SERVICE_TABS.map(({ id, label }) => ({ key: id, label }));
 
 const isIn = (list) => (value) => list.some((item) => item.key === value);
 
@@ -87,8 +85,9 @@ const RoleManagementPage = () => {
     readPersistedViewState(USER_MANAGEMENT_TAB_STORAGE_KEY, 'patients-list', isIn(USER_TABS))
   ));
   const [activeServiceTab, setActiveServiceTab] = useState(() => (
-    readPersistedViewState(SERVICE_TAB_STORAGE_KEY, 'documents', isIn(SERVICE_SUB_TABS))
+    readPersistedViewState(SERVICE_TAB_STORAGE_KEY, 'documents', isIn([...CATALOG_TABS, SYSTEM_SCHEDULES_TAB]))
   ));
+  const [lastCatalogTab, setLastCatalogTab] = useState(activeServiceTab);
   const { refetch: refetchPermissions, isAdmin, isLoading, can } = usePermissions();
 
   const userTabs = USER_TABS.filter(({ key }) => ({
@@ -96,13 +95,29 @@ const RoleManagementPage = () => {
     'active-sessions': can('users_allow_sessions') || can('users_allow_counts'),
     'account-actions': can('users_allow_preview') || can('users_allow_delete'),
   })[key]);
-  const serviceTabs = SERVICE_SUB_TABS.filter(({ key }) => can((key === 'documents' ? 'labels' : key) + '_allow_view'));
+  const catalogTabs = CATALOG_TABS.filter(({ permission }) => can(permission));
+  const serviceTabs = [
+    ...(catalogTabs.length ? [SYSTEM_CATALOG_TAB] : []),
+    ...(can('schedules_allow_view') ? [SYSTEM_SCHEDULES_TAB] : []),
+  ];
   const visibleModules = MODULES.filter(({ key }) =>
     key === 'roles' ? isAdmin : key === 'users' ? userTabs.length > 0 : serviceTabs.length > 0);
   const selected = (tabs, key) => tabs.find(tab => tab.key === key)?.key || tabs[0]?.key;
   const current = selected(visibleModules, activeModule);
   const userTab = selected(userTabs, activeUserTab);
-  const serviceTab = selected(serviceTabs, activeServiceTab);
+  const serviceSection = selected(serviceTabs,
+    activeServiceTab === SYSTEM_SCHEDULES_TAB.key ? SYSTEM_SCHEDULES_TAB.key : SYSTEM_CATALOG_TAB.key);
+  const catalogTab = catalogTabs.find(({ key }) => key === lastCatalogTab) ?? catalogTabs[0];
+
+  const selectCatalog = (key) => {
+    setLastCatalogTab(key);
+    setActiveServiceTab(key);
+  };
+
+  const selectServiceSection = (key) => {
+    if (key === SYSTEM_SCHEDULES_TAB.key) setActiveServiceTab(key);
+    else selectCatalog(catalogTab.key);
+  };
 
   useEffect(() => { writePersistedViewState(ROLE_MANAGEMENT_MODULE_STORAGE_KEY, activeModule); }, [activeModule]);
   useEffect(() => { writePersistedViewState(ROLE_MANAGEMENT_SECTION_STORAGE_KEY, activeSection); }, [activeSection]);
@@ -146,9 +161,14 @@ const RoleManagementPage = () => {
 
         {current === 'services' && !isLoading && (
           <div data-tutorial-view="management-services">
-            <SubTabs tabs={serviceTabs} activeKey={serviceTab} onChange={setActiveServiceTab} label="Service management sections" idPrefix="service-tab" tutorial={serviceSectionsTutorial} />
+            <SubTabs tabs={serviceTabs} activeKey={serviceSection} onChange={selectServiceSection} label="Service management sections" idPrefix="service-tab" tutorial={serviceSectionsTutorial} />
             <div className="p-5">
-              <ServiceManagementPage tab={serviceTab} />
+              <ServiceManagementPage
+                section={serviceSection}
+                catalogTabs={catalogTabs}
+                catalogTab={catalogTab}
+                onCatalogChange={selectCatalog}
+              />
             </div>
           </div>
         )}

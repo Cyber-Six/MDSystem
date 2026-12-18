@@ -390,49 +390,52 @@
       "Management > Patient Management > Patient Operations > Delete patient"
     ],
     "labels_allow_view": [
-      "Management > Service Management > Document Labels"
+      "Management > Service Management > System Catalog > Document Catalog"
     ],
     "labels_allow_edit": [
-      "Management > Service Management > Document Labels > Add or edit"
+      "Management > Service Management > System Catalog > Document Catalog > Add or edit"
     ],
     "labels_allow_delete": [
-      "Management > Service Management > Document Labels > Delete"
+      "Management > Service Management > System Catalog > Document Catalog > Delete"
     ],
     "programs_allow_view": [
-      "Management > Service Management > School Programs"
+      "Management > Service Management > System Catalog > Student Catalog"
     ],
     "programs_allow_edit": [
-      "Management > Service Management > School Programs > Add or edit"
+      "Management > Service Management > System Catalog > Student Catalog > Add or edit"
     ],
     "programs_allow_delete": [
-      "Management > Service Management > School Programs > Delete"
+      "Management > Service Management > System Catalog > Student Catalog > Delete"
     ],
     "catalogs_allow_view": [
-      "Management > Service Management > Clinical Catalogs"
+      "Management > Service Management > System Catalog > Record Catalog",
+      "Management > Service Management > System Catalog > Employee Catalog"
     ],
     "emr_allow_edit_catalogs": [
-      "Management > Service Management > Clinical Catalogs > Add or edit"
+      "Management > Service Management > System Catalog > Record Catalog > Add or edit",
+      "Management > Service Management > System Catalog > Employee Catalog > Add or edit"
     ],
     "catalogs_allow_status": [
-      "Management > Service Management > Clinical Catalogs > Status"
+      "Management > Service Management > System Catalog > Record Catalog > Status"
     ],
     "catalogs_allow_transfer": [
-      "Management > Service Management > Clinical Catalogs > Transfer"
+      "Management > Service Management > System Catalog > Record Catalog > Transfer"
     ],
     "catalogs_allow_delete": [
-      "Management > Service Management > Clinical Catalogs > Delete"
+      "Management > Service Management > System Catalog > Record Catalog > Delete",
+      "Management > Service Management > System Catalog > Employee Catalog > Delete"
     ],
     "schedules_allow_view": [
-      "Management > Service Management > Scheduled Jobs"
+      "Management > Service Management > System Schedules"
     ],
     "schedules_allow_edit": [
-      "Management > Service Management > Scheduled Jobs > Add or edit"
+      "Management > Service Management > System Schedules > Add or edit"
     ],
     "schedules_allow_delete": [
-      "Management > Service Management > Scheduled Jobs > Remove"
+      "Management > Service Management > System Schedules > Remove"
     ],
     "schedules_allow_run": [
-      "Management > Service Management > Scheduled Jobs > Run now"
+      "Management > Service Management > System Schedules > Run now"
     ],
     "privileged_to_perform_on_superior": [
       "No new screen. Applies within permitted patient workflows."

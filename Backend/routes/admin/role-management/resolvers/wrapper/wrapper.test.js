@@ -40,7 +40,7 @@ test('setting and unsetting Superior updates the profile and restores the origin
     .resolves.toMatchObject({ ok: true, patientType: 'Superior' });
   expect(profile).toBe('Superior');
   await expect(Mutation._setUserSuperiorStatus(null, { userId: '12', superior: true }, context))
-    .resolves.toMatchObject({ ok: true, message: 'User is already Superior.', patientType: 'Superior' });
+    .resolves.toMatchObject({ ok: true, message: 'Account is already Protected.', patientType: 'Superior' });
   expect(client.query.mock.calls.filter(([sql]) => sql.includes('UPDATE "Patients"'))).toHaveLength(1);
 
   await expect(Mutation._setUserSuperiorStatus(null, { userId: '12', superior: false }, context))

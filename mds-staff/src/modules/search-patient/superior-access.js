@@ -1,4 +1,4 @@
-export const SUPERIOR_DETAILS_DENIED_CUE = 'Not allowed to access Superior records.';
+export const SUPERIOR_DETAILS_DENIED_CUE = 'Not allowed to access Protected patient records.';
 
 export function isSuperiorPatient(patient) {
   return String(patient?.profile_type || '').toLowerCase() === 'superior';

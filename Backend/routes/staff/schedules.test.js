@@ -30,3 +30,16 @@ test('reject unsupported event jobs and mixed stock timers', async () => {
       pattern: job === 'chat' ? null : '* * * * *' }).expect(400);
   }
 });
+
+test('filters the latest executions by task and trigger before limiting results', async () => {
+  await request(app).get('/schedules?trigger=unknown').expect(400);
+  expect(pool.query).not.toHaveBeenCalled();
+
+  pool.query.mockResolvedValue({ rows: [] });
+  await request(app).get('/schedules?job=chat&trigger=event').expect(200);
+  expect(pool.query).toHaveBeenNthCalledWith(2, expect.stringMatching(/source='Stock change'.*source LIKE 'After %'[\s\S]*LIMIT 100/), ['chat', 'event']);
+
+  jest.clearAllMocks();
+  await request(app).get('/schedules').expect(200);
+  expect(pool.query).toHaveBeenNthCalledWith(2, expect.any(String), [null, null]);
+});

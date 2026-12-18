@@ -3082,7 +3082,7 @@ const Mutation = {
 
       if (!PATIENT_IDENTITY_VALUES.includes(identity)) {
         throwGraphQLError(res)
-          .message('Only Student, Employee, and Superior identities are eligible for Superior role toggling.')
+          .message('Only patient accounts are eligible for protection changes.')
           .status(409)
           .throw();
       }
@@ -3114,7 +3114,7 @@ const Mutation = {
         return {
           ok: true,
           patientType: nextProfile,
-          message: shouldBeSuperior ? 'User is already Superior.' : 'User is already not Superior.',
+          message: shouldBeSuperior ? 'Account is already Protected.' : 'Account protection is already off.',
         };
       }
 
@@ -3122,15 +3122,15 @@ const Mutation = {
         ok: true,
         patientType: nextProfile,
         message: shouldBeSuperior
-          ? 'User set as Superior successfully.'
-          : 'Superior role removed successfully.',
+          ? 'Account marked as Protected.'
+          : 'Account protection removed.',
       };
     } catch (error) {
       await client.query('ROLLBACK');
       if (error?.name === 'GraphQLError') {
         throw error;
       }
-      throwGraphQLError(res).message(error.message || 'Failed to toggle Superior identity.').status(500).throw();
+      throwGraphQLError(res).message(error.message || 'Failed to update account protection.').status(500).throw();
     } finally {
       client.release();
     }
