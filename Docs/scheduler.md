@@ -13,7 +13,7 @@ Medical administrators can set a start and end in Manila time or run a copy imme
 
 ## Patient account schedules
 
-Medical administrators can edit recurring timers for **Semester Inactivation** and **Account Deletion** or create one-time copies. Review the impact and confirm before saving. Recurring deletion only rechecks the saved selection. Edit the list to select different patients.
+Medical administrators can edit recurring timers for **Semester Inactivation** and **Account Deletion** or create one-time copies. Review the impact and confirm before saving. Account Deletion checks both periods at execution. Only inactive patients who have exceeded the inactivity period and have no successful patient login in the second period qualify. Both periods default to 12 months. Never-signed-in accounts must be at least as old as the second period. Existing inactive accounts start their inactivity clock at migration. Reactivation resets it. Older explicit selections retain their original behavior until replaced.
 
 - Semester Inactivation applies to students, employees, or both in the selected branch or department. The preview shows today's counts. The worker checks the scope again on the run date and preserves locked accounts.
 - Account Deletion permanently removes explicitly selected patients who are still locked or have been inactive for more than a year. Search for locked patients by name, email, or ID. The worker skips missing or newly ineligible accounts and reports the counts in Execution history.

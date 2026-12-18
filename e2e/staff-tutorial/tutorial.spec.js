@@ -510,14 +510,16 @@ test('reviews one-time account operations in time-based schedules', async ({ pag
   await page.getByRole('article', { name: 'Account Deletion' }).getByText('Run now').click();
   await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('later');
   await page.getByLabel('Run date and time (Manila)').fill('2090-08-02T09:30');
-  await page.getByRole('checkbox', { name: /Synthetic Patient/ }).check();
+  await page.getByRole('spinbutton', { name: 'Inactive for more than' }).fill('2');
+  await page.getByRole('combobox', { name: 'Inactive for more than unit' }).selectOption('12');
+  await page.getByRole('spinbutton', { name: /No successful login/ }).fill('6');
   await page.getByRole('button', { name: 'Review schedule' }).click();
-  await expect(page.getByText('1 of 1 selected patients', { exact: false })).toBeVisible();
+  await expect(page.getByText('Patients matching today: 1', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Confirm schedule' }).click();
   await expect.poll(() => saved.length).toBe(2);
   expect(saved).toEqual([
     { operation: 'semester-inactivation', config: { branch: 'QuezonCity', department: null, identities: ['Student', 'Employee'] }, runAt: '2090-08-01T09:30' },
-    { operation: 'account-deletion', config: { ids: [21] }, runAt: '2090-08-02T09:30' },
+    { operation: 'account-deletion', config: { inactiveMonths: 24, noLoginMonths: 6 }, runAt: '2090-08-02T09:30' },
   ]);
 });
 

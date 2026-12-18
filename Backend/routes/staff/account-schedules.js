@@ -4,7 +4,7 @@ const pool = require('../../config/db');
 const { recordStaffAction } = require('../../services/staff-audit');
 const { nextRun } = require('../../services/scheduler/catalog');
 const {
-  normalizeConfig, parseManilaDate, previewInactivation, searchCandidates, selectedCandidates, eligibleSelection,
+  retentionMatches, normalizeConfig, parseManilaDate, previewInactivation, searchCandidates, selectedCandidates, eligibleSelection,
 } = require('../../services/scheduler/account-operations');
 
 function timing({ pattern, runAt, immediate } = {}) {
@@ -49,6 +49,7 @@ router.post('/preview/:operation', handle(async (req, res) => {
   const config = normalizeConfig(operation, req.body?.config);
   timing(req.body);
   if (operation === 'semester-inactivation') return res.json(await previewInactivation(pool, config));
+  if (!config.ids) return res.json(await retentionMatches(pool, config));
   const patients = await selectedCandidates(pool, config.ids);
   res.json({ selected: config.ids.length, eligible: patients.filter(row => row.eligible).length });
 }));
@@ -103,7 +104,7 @@ function change(action) {
         const { pattern, runAt, due } = timing(req.body);
         if (action === 'create' && pattern) conflict('Edit the base timer to configure repeating runs.');
         if (current && (current.source_job || !pattern)) conflict('Choose a repeat schedule for the base job.');
-        if (operation === 'account-deletion') {
+        if (operation === 'account-deletion' && config.ids) {
           const eligible = await eligibleSelection(client, config.ids);
           if (eligible.length !== config.ids.length) conflict('Review the selection. Some patients are no longer eligible.');
         }

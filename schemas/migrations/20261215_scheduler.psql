@@ -84,4 +84,24 @@ UPDATE service_schedule SET enabled=false, triggered=false, parent=NULL, stock_e
   after_failure=false, requested_by=NULL, next_run=NULL, version=version+1
  WHERE source_job IS NULL AND pattern IS NULL AND run_at IS NULL
  AND (enabled OR parent IS NOT NULL OR stock_event);
+-- Historical credential edits do not establish the date of inactivation.
+ALTER TABLE "UserCredentials" ADD COLUMN IF NOT EXISTS inactive_since timestamptz;
+UPDATE "UserCredentials" SET inactive_since=now()
+  WHERE credentials_status='Inactive' AND inactive_since IS NULL;
+CREATE OR REPLACE FUNCTION track_inactive_since() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.credentials_status IS DISTINCT FROM 'Inactive' THEN
+    NEW.inactive_since := NULL;
+  ELSIF TG_OP='INSERT' OR OLD.credentials_status IS DISTINCT FROM 'Inactive' THEN
+    NEW.inactive_since := clock_timestamp();
+  ELSE
+    NEW.inactive_since := OLD.inactive_since;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE OR REPLACE TRIGGER track_inactive_since BEFORE INSERT OR UPDATE ON "UserCredentials"
+  FOR EACH ROW EXECUTE FUNCTION track_inactive_since();
+CREATE INDEX IF NOT EXISTS successful_patient_logins ON "UserLoginAttempt"(user_id,attempted_at)
+  WHERE was_successful AND type='Patient';
 COMMIT;

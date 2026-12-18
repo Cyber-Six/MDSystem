@@ -85,6 +85,9 @@ export default function AccountEditor({ row, timing, onSaved, onClose }) {
         version: data.version ?? row.version,
         scope: config.department ? 'department' : 'branch', branch: config.branch || 'Manila',
         department: config.department || '', target: config.identities?.length === 1 ? config.identities[0] : 'both',
+        legacy: !!config.ids,
+        inactive: config.inactiveMonths ?? 12, inactiveUnit: 1,
+        noLogin: config.noLoginMonths ?? 12, noLoginUnit: 1,
         patients: (config.ids || []).map(id =>
           data.patients.find(patient => patient.id === id) || { id, name: 'Account unavailable', eligible: false }),
       });
@@ -105,7 +108,10 @@ export default function AccountEditor({ row, timing, onSaved, onClose }) {
       branch: draft.scope === 'branch' ? draft.branch : null,
       department: draft.scope === 'department' ? draft.department : null,
       identities: draft.target === 'both' ? ['Student', 'Employee'] : [draft.target],
-    } : { ids: draft.patients.map(patient => patient.id) };
+    } : draft.legacy ? { ids: draft.patients.map(patient => patient.id) } : {
+      inactiveMonths: Number(draft.inactive) * draft.inactiveUnit,
+      noLoginMonths: Number(draft.noLogin) * draft.noLoginUnit,
+    };
     const payload = { ...timing, operation, config };
     try {
       if (!review) {
@@ -145,15 +151,35 @@ export default function AccountEditor({ row, timing, onSaved, onClose }) {
               <option value="Employee">Employees only</option>
             </select>
           </label>
-        </div> : <PatientSearch selected={draft.patients} onChange={patients => update({ patients })} />}
+        </div> : draft.legacy ? <>
+          <PatientSearch selected={draft.patients} onChange={patients => update({ patients })} />
+          <button className={button} type="button" onClick={() => update({ legacy: false })}>Replace selection with inactivity rules</button>
+        </> : <>
+          <p>Only inactive patients who meet both conditions will be permanently deleted. For patients who never signed in, the second period starts at account creation.</p>
+          <div className="flex flex-wrap gap-5">
+            {[['inactive', 'Inactive for more than'], ['noLogin', 'No successful login in the last']].map(([key, label]) => (
+              <div key={key} className="flex flex-wrap items-end gap-2">
+                <label className="grid gap-1">{label}
+                  <input type="number" className={field + ' w-28'} required min="1" max={1200 / draft[key + 'Unit']}
+                    value={draft[key]} onChange={e => update({ [key]: e.target.value })} />
+                </label>
+                <select aria-label={label + ' unit'} className={field} value={draft[key + 'Unit']}
+                  onChange={e => update({ [key + 'Unit']: Number(e.target.value) })}>
+                  <option value="1">Months</option><option value="12">Years</option>
+                </select>
+              </div>
+            ))}
+          </div>
+        </>}
         {review && <div role="status" className={panel + ' space-y-1 p-3'}>
           <p className="font-semibold">{timing.pattern ? "Review this recurring operation" : "Review this one-time operation"}</p>
           {inactivation
             ? <p>{review.willUpdateCount} of {review.scopedCount} matching accounts would be set to Inactive today. The worker checks this scope again at run time.</p>
+            : !draft.legacy ? <p>Patients matching today: {review.eligible}. Each run permanently deletes all patients matching both rules at that time.</p>
             : <p>{review.eligible} of {review.selected} selected patients are eligible today. The worker permanently deletes selected patients who still qualify at run time.</p>}
         </div>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={primary} disabled={!inactivation && (!draft.patients.length || draft.patients.length > 500 || (review && review.eligible !== review.selected))} onClick={submit}>
+          <button type="button" className={primary} disabled={!inactivation && draft.legacy && (!draft.patients.length || draft.patients.length > 500 || (review && review.eligible !== review.selected))} onClick={submit}>
             {review ? 'Confirm schedule' : 'Review schedule'}
           </button>
         </div>

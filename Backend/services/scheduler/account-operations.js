@@ -24,6 +24,12 @@ function normalizeConfig(operation, input = {}) {
     return { branch: branch || null, department: department || null, identities: [...new Set(identities)] };
   }
   if (operation === 'account-deletion') {
+    if ('inactiveMonths' in input || 'noLoginMonths' in input) {
+      const { inactiveMonths, noLoginMonths } = input;
+      if ('ids' in input || ![inactiveMonths, noLoginMonths].every(n => Number.isInteger(n) && n > 0 && n <= 1200))
+        throw inputError('Set both periods between one month and 100 years.');
+      return { inactiveMonths, noLoginMonths };
+    }
     const { ids } = input;
     if (!Array.isArray(ids) || !ids.length || ids.length > 500 || ids.some(id =>
       !['string', 'number'].includes(typeof id) || !/^[1-9]\d*$/.test(String(id)) || Number(id) > 2147483647
@@ -119,6 +125,23 @@ async function eligibleSelection(client, ids) {
   return rows;
 }
 
+async function retentionMatches(client, config, lock = false) {
+  const { rows } = await client.query(`
+    SELECT ${lock ? 'uc.id, uc.identity, uc.credentials_status AS status' : 'COUNT(*)::int AS eligible'}
+    FROM "UserCredentials" uc
+    WHERE ${patientAccount} AND uc.credentials_status='Inactive'
+      AND uc.inactive_since + make_interval(months => $1) < now()
+      AND uc.created_at + make_interval(months => $2) <= now()
+      AND NOT EXISTS (
+        SELECT 1 FROM "UserLoginAttempt" a WHERE a.user_id=uc.id
+          AND a.was_successful AND a.type='Patient'
+          AND (a.attempted_at IS NULL OR a.attempted_at + make_interval(months => $2) > now())
+      )
+    ${lock ? 'ORDER BY uc.id FOR UPDATE OF uc' : ''}
+  `, [config.inactiveMonths, config.noLoginMonths]);
+  return lock ? rows : rows[0];
+}
+
 async function auditOperation(client, task, eventType, action, details) {
   await setSystemAuditLog({
     client, eventType, action, actorId: task.authorized_by, actorType: 'Staff',
@@ -153,7 +176,7 @@ async function executeAccountOperation(client, task) {
   }
 
   await client.query('SET CONSTRAINTS ALL DEFERRED');
-  const eligible = await eligibleSelection(client, config.ids);
+  const eligible = config.ids ? await eligibleSelection(client, config.ids) : await retentionMatches(client, config, true);
   if (eligible.length) await deletePatientRecords(client, eligible.map(row => String(row.id)));
   for (const row of eligible) {
     await auditOperation(client, task, 'ACCOUNT_HARD_DELETE', 'HARD_DELETE_ACCOUNT', {
@@ -161,10 +184,11 @@ async function executeAccountOperation(client, task) {
       actorRole: 'admin', actionType: 'HARD_DELETE',
     });
   }
+  if (!config.ids) return `${eligible.length} inactive patients deleted`;
   return `${eligible.length} deleted, ${config.ids.length - eligible.length} skipped`;
 }
 
 module.exports = {
   operations, normalizeConfig, parseManilaDate, previewInactivation, searchCandidates,
-  selectedCandidates, eligibleSelection, executeAccountOperation,
+  selectedCandidates, eligibleSelection, retentionMatches, executeAccountOperation,
 };

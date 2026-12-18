@@ -14,7 +14,7 @@ async function runAccountSchedule(client, task) {
       next_run=CASE WHEN next_run<=now() THEN $2::timestamptz ELSE next_run END WHERE job=$1`,
     [task.job, nextRun(task.pattern)]);
   } else await client.query(`UPDATE service_schedule SET enabled=false,next_run=NULL,requested_by=NULL,version=version+1,
-    operation_config=CASE WHEN account_operation='account-deletion'
+    operation_config=CASE WHEN account_operation='account-deletion' AND operation_config ? 'ids'
       THEN jsonb_build_object('count',jsonb_array_length(operation_config->'ids')) ELSE operation_config END
     WHERE job=$1`, [task.job]);
   await client.query('COMMIT');

@@ -22,7 +22,7 @@ const scheduleViews = [
 ];
 const jobDescriptions = {
   'semester-inactivation': 'Sets students and employees in the selected scope to inactive while preserving locked accounts.',
-  'account-deletion': 'Permanently deletes selected patients who still meet the eligibility rules at execution.',
+  'account-deletion': 'Permanently deletes patients who meet the saved eligibility rules at execution.',
   maintenance: 'Pauses patient web and mobile access for the selected range. Staff access stays available.',
   appointments: 'Expires past pending appointments and counts unattended scheduled visits as potential no-shows.',
   chat: 'Closes inactive health chat tickets.',
@@ -248,6 +248,7 @@ export default function Schedules() {
                   <p className={`mt-2 text-xs ${muted}`}>{scheduleTrigger}</p>
                   {data.rules?.[key] && <p className={`mt-1 text-xs ${muted}`}>{data.rules[key].label} · {s.threshold}</p>}
                   {s.scope && <p className={muted}>{s.scope.branch || s.scope.department} / {s.scope.identities.join(' and ')}</p>}
+                  {s.inactive_months && <p>Inactive over {s.inactive_months} months and no login for {s.no_login_months} months</p>}
                   {s.selected_count != null && <p>{s.selected_count} selected patients</p>}
                 </div>
                 {can('schedules_allow_edit') && !restricted ? (

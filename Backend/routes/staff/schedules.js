@@ -30,6 +30,7 @@ router.get('/', async (req, res, next) => {
     const schedules = await pool.query(`SELECT s.job,s.pattern,s.enabled,s.next_run,s.requested_by,s.parent,
       s.triggered,s.version,s.threshold,s.after_failure,s.stock_event,s.account_operation,s.run_at,s.source_job,s.ends_at,s.operation_config IS NOT NULL AS configured,
       CASE WHEN s.account_operation='semester-inactivation' THEN s.operation_config END AS scope,
+      s.operation_config->'inactiveMonths' AS inactive_months, s.operation_config->'noLoginMonths' AS no_login_months,
       CASE WHEN s.account_operation='account-deletion' THEN
         COALESCE(jsonb_array_length(s.operation_config->'ids'),(s.operation_config->>'count')::int)
       END AS selected_count, r.status,r.detail,r.started
