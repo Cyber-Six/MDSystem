@@ -130,7 +130,7 @@ test.each([false, true])('increments failures and locks missing/wrong OTPs (stor
   await expect(store.getOTPFailureCount('email', 'email2FA')).resolves.toBe(2);
   await expect(store.getOTPFailureCount('email', 'email2FA')).resolves.toBe(0);
 });
-test('allows the explicit test shortcut only for issued login and registration codes', async () => {
+test('allows the explicit shortcut for login and issued registration codes', async () => {
   for (const key of settings) process.env[key] = '120';
   process.env.DEBUG_BYPASS_OTP = 'true';
   jest.resetModules(); require('redis').createClient.mockReturnValue(client); store = require('./redis');
@@ -145,10 +145,12 @@ test('allows the explicit test shortcut only for issued login and registration c
 
 test.each([
   ['test', 'settingsAction', 'hash:654321'],
-  ['test', 'email2FA', null],
+  ['test', 'emailVerification', null],
   ['production', 'email2FA', 'hash:654321'],
-  ['development', 'emailVerification', 'hash:654321'],
-])('rejects wrong codes with the flag outside eligible test cases (%s, %s, %s)', async (environment, purpose, stored) => {
+  ['production', 'email2FA', null],
+  ['production', 'emailVerification', 'hash:654321'],
+  ['development', 'email2FA', 'hash:654321'],
+])('rejects wrong codes with the flag outside eligible cases (%s, %s, %s)', async (environment, purpose, stored) => {
   jest.useFakeTimers();
   const restoreEnvironment = withEnvironment({ NODE_ENV: environment, DEBUG_BYPASS_OTP: 'true' });
   try {
@@ -164,6 +166,29 @@ test.each([
   } finally {
     restoreEnvironment();
   }
+});
+test('bypasses repeated login codes in test mode when enabled', async () => {
+  const restoreEnvironment = withEnvironment({ NODE_ENV: 'test', DEBUG_BYPASS_OTP: 'true' });
+  try {
+    jest.resetModules();
+    require('redis').createClient.mockReturnValue(client);
+    store = require('./redis');
+    await store.initRedis();
+    client.get.mockResolvedValueOnce('hash:654321').mockResolvedValueOnce(null);
+    await expect(store.verifyOTP('email', 'email2FA', '123456', 'patient')).resolves.toBe(true);
+    await expect(store.verifyOTP('email', 'email2FA', '123456', 'patient')).resolves.toBe(true);
+  } finally {
+    restoreEnvironment();
+  }
+});
+test('requires the correct login code when the bypass is false', async () => {
+  jest.useFakeTimers();
+  await store.initRedis();
+  client.get.mockResolvedValue('hash:654321');
+  client.eval.mockResolvedValue(1);
+  const result = store.verifyOTP('email', 'email2FA', '123456', 'patient');
+  await jest.runAllTimersAsync();
+  await expect(result).resolves.toBe(false);
 });
 test.each([null, { id: 12 }, { id: 12, allow_email_2fa: true, totp_enabled: true, data_consent: true, data_consent_version: 'v1', data_consent_agreed: '2026-01-01' }])('creates verification sessions for account state %j', async user => {
   await store.initRedis(); require('./query').getUserConsentStateByEmail.mockResolvedValue(user);

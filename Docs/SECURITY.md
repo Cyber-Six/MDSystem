@@ -1765,7 +1765,7 @@ npm run seed
 npm run dev
 ```
 
-In isolated tests running with `NODE_ENV=test`, `DEBUG_BYPASS_OTP=true` skips the value comparison for issued login and registration email codes. It still requires a six-digit input and an unexpired issued code for that email and portal. Password changes and authenticator codes always require a valid code. Development and production ignore the flag.
+`DEBUG_BYPASS_OTP=true` is honored only with `NODE_ENV=test` in an isolated test environment. Login requires a valid pending login session and accepts any six digits, even if the email worker has yet to issue a code. Registration requires an unexpired issued code for that email and portal. Production and development ignore the flag. Password changes and authenticator codes always require a valid code.
 
 ### Local Testing
 

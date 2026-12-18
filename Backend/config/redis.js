@@ -283,11 +283,11 @@ async function verifyOTP(email, code, otpInput, portal) {
   const storedHashedOtp = await client.get(key);
   const bypass = DEBUG_BYPASS_OTP
     && (code === "email2FA" || code === "emailVerification")
-    && Boolean(storedHashedOtp)
+    && (code === "email2FA" || Boolean(storedHashedOtp))
     && typeof otpInput === "string" && /^\d{6}$/.test(otpInput);
 
   // ✅ 2. If OTP does not exist → count as failure
-  if (!storedHashedOtp) {
+  if (!storedHashedOtp && !bypass) {
     const failures = await incrementOTPFailure(email, purpose);
 
     if (failures > OTP_GLOBAL_ATTEMPT_LIMIT) {
@@ -303,9 +303,9 @@ async function verifyOTP(email, code, otpInput, portal) {
   }
 
   // ✅ 3. Correct OTP
-  if (storedHashedOtp === hashOTP(otpInput) || bypass) {
+  if ((storedHashedOtp && storedHashedOtp === hashOTP(otpInput)) || bypass) {
     if (bypass) {
-      logger.warn(`[AUTH] Test OTP comparison skipped for ${purpose}`);
+      logger.warn(`[AUTH] Debug OTP comparison skipped for ${purpose}`);
     }
     if (code === "settingsAction") {
       const consumed = await client.eval(
