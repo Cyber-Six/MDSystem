@@ -1,3 +1,4 @@
+jest.mock('../../../../services/patient-audit', () => ({ recordPatientAction: jest.fn() }));
 jest.mock('../wrapper/wrapper.js', () => ({
   Query: {
     _listOpenAppointments: jest.fn(), _listCustomDates: jest.fn(), _listAppointmentSchedule: jest.fn(),

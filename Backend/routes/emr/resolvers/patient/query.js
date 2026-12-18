@@ -1,4 +1,5 @@
 const Wrapper = require("../../wrapper/query.js");
+const { recordPatientAction } = require('../../../../services/patient-audit');
 
 
 const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
@@ -20,7 +21,10 @@ const getPatientRecord = async (resolver, _, { pending = false, approved = false
 
   const row = result[0];
   const allowedStatuses = approved ? ["Approved"] : pending ? ["Pending"] : ["InProgress", "Revision"];
-  if (allowedStatuses.includes(row.status)) return row;
+  if (allowedStatuses.includes(row.status)) {
+    await recordPatientAction(user.id, 'PATIENT_RECORD_ACCESS', 'VIEW_OWN_HEALTH_RECORD');
+    return row;
+  }
 
   throwGraphQLError(res).message("No active profile found.").status(404).throw();
 };
@@ -75,7 +79,10 @@ const Query = {
     const statuses = approved ? ["Approved"] : null;
     const result = await Wrapper._getUserEmergencyContact(_, {userId: user.id, offset: 0, limit: 1, statuses, ...(ticketId == null ? {} : { ticketId })}, { user, res });
     if (result.length === 0) return null;  
-    else if ((approved ? ["Approved"] : ["InProgress", "Revision", "Approved"]).includes(result[0].status)) return result[0];
+    else if ((approved ? ["Approved"] : ["InProgress", "Revision", "Approved"]).includes(result[0].status)) {
+      await recordPatientAction(user.id, 'PATIENT_RECORD_ACCESS', 'VIEW_OWN_HEALTH_RECORD');
+      return result[0];
+    }
 
     throwGraphQLError(res).message("No active profile found.").status(404).throw();
   },

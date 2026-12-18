@@ -203,6 +203,8 @@ function chatbotProxy(req, res) {
 const { jwtProtect } = require('./jwtProtect');
 const { ipRateLimiter } = require('./ratelimiter');
 const { getClient, rateLimitIP } = require('../redis');
+const { recordExternalStaffAction } = require('../../services/staff-audit');
+const { recordExternalPatientAction } = require('../../services/patient-audit');
 
 function protectedChatbotProxy(role) {
   const authorize = jwtProtect(role);
@@ -234,6 +236,13 @@ function protectedChatbotProxy(role) {
       clearTimeout(deadline);
       void release();
     });
+    if (req.path !== '/health' && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+      res.once('finish', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          void (role === 'patient' ? recordExternalPatientAction : recordExternalStaffAction)(req.user.id, 'HEALTHCHAT_ACTIVITY', role === 'patient' ? 'USE_PATIENT_CHATBOT' : 'USE_STAFF_CHATBOT');
+        }
+      });
+    }
     chatbotProxy(req, res);
   }];
 }

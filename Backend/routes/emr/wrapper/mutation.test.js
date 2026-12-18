@@ -80,7 +80,7 @@ test.each([
   for (const entries of [[entry], []]) {
     const input = { notes: 'follow-up', [field]: entries };
     const result = await Mutation[method](null, { args: { input }, recordId: 12 }, { user: { id: 7 }, res: {} });
-    expect(anchor[table]).toHaveBeenCalledWith(12);
+    expect(anchor[table]).toHaveBeenCalledWith(12, undefined, undefined);
     expect(result).toMatchObject({ id: 12, [field]: entries });
     expect(result).not.toHaveProperty('notes');
   }
@@ -213,7 +213,7 @@ test('stores allergy profile notes in the existing allergy record notes field', 
     recordId: 14,
   }, { user: { id: 4 }, res: {} });
 
-  expect(anchor.Allergy).toHaveBeenCalledWith(14);
+  expect(anchor.Allergy).toHaveBeenCalledWith(14, undefined, undefined);
   expect(db.queryControlled.mock.calls[0][1]).toEqual([14, 8, 'Active', 'Mild', 'Other: seasonal reactions', null]);
   expect(result.allergies[0].notes).toBe('Other: seasonal reactions');
 });

@@ -10,6 +10,7 @@ jest.mock('../../../../config/db.js', () => ({
 
 jest.mock('../../../../config/query.js', () => ({
   connect: jest.fn(),
+  setSystemAuditLog: jest.fn(),
 }));
 
 jest.mock('../../../../config/multer.js', () => ({

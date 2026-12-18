@@ -2,6 +2,8 @@ const express = require("express");
 const router = express.Router();
 
 const { jwtProtect } = require("../../config/middleware/jwtProtect.js");
+const { withStaffAudit } = require("../../services/staff-audit");
+const { withPatientAudit } = require("../../services/patient-audit");
 const query = require("../../config/query.js");
 const redis = require("../../config/redis.js");
 const logger = require("../../utils/logger.js");
@@ -184,6 +186,14 @@ router.get("/", (req, res, next) => {
  *   notification?: { ... }
  * }
  */
+async function savePreferences(user, preferences, action) {
+  await query.ensurePrefsTable();
+  return (user.role === 'patient' ? withPatientAudit : withStaffAudit)(user.id, 'ACCOUNT_SETTINGS', action, async (client) => ({
+    result: await query.setUserPreferences(user.id, preferences, client),
+    details: {},
+  }));
+}
+
 router.put("/", jwtProtect("all"), async (req, res) => {
   const userId = req.user.id;
   const { appearance, notification } = req.body;
@@ -218,7 +228,7 @@ router.put("/", jwtProtect("all"), async (req, res) => {
     }
 
     // Update in database
-    const updated = await query.setUserPreferences(userId, updates);
+    const updated = await savePreferences(req.user, updates, "UPDATE_PREFERENCES");
 
     // Invalidate cache to force fresh fetch
     await invalidatePreferencesCache(userId);
@@ -295,7 +305,7 @@ router.patch("/", jwtProtect("all"), async (req, res) => {
     }
 
     // Update in database
-    const updated = await query.setUserPreferences(userId, merged);
+    const updated = await savePreferences(req.user, merged, "UPDATE_PREFERENCES");
 
     // Invalidate cache
     await invalidatePreferencesCache(userId);
@@ -332,7 +342,7 @@ router.delete("/", jwtProtect("all"), async (req, res) => {
       notification: {}
     };
 
-    await query.setUserPreferences(userId, reset);
+    await savePreferences(req.user, reset, "RESET_PREFERENCES");
     await invalidatePreferencesCache(userId);
     await invalidateNotifPrefCache(userId);
 

@@ -1341,8 +1341,19 @@ const Query = {
       ];
 
       const countResult = await db.query(
-        `SELECT COUNT(*)::int AS total_count
-         FROM "SystemAuditLog" sal
+        `WITH staff_events AS (
+           SELECT "createdAt", action::text AS action, event_type::text AS event_type,
+                  "actorId", "changedBy"::text AS "changedBy", "targetId", details
+           FROM "SystemAuditLog"
+           WHERE "actorId"::text = $1 AND "changedBy"::text = 'Medical'
+             AND UPPER(COALESCE(event_type::text, '')) <> 'AUDIT_LOG_ACCESS'
+           UNION ALL
+           SELECT attempted_at, CASE WHEN was_successful THEN 'LOGIN_SUCCESS' ELSE 'LOGIN_FAILED' END,
+                  'LOGIN', user_id, 'Medical', NULL, NULL
+           FROM "UserLoginAttempt" WHERE user_id::text = $1 AND type = 'Medical'
+         )
+         SELECT COUNT(*)::int AS total_count
+         FROM staff_events sal
          WHERE sal."actorId"::text = $1
            AND sal."changedBy"::text = 'Medical'
            AND UPPER(COALESCE(sal."event_type"::text, '')) <> 'AUDIT_LOG_ACCESS'
@@ -1354,7 +1365,18 @@ const Query = {
       );
 
       const result = await db.query(
-        `SELECT
+        `WITH staff_events AS (
+           SELECT "createdAt", action::text AS action, event_type::text AS event_type,
+                  "actorId", "changedBy"::text AS "changedBy", "targetId", details
+           FROM "SystemAuditLog"
+           WHERE "actorId"::text = $1 AND "changedBy"::text = 'Medical'
+             AND UPPER(COALESCE(event_type::text, '')) <> 'AUDIT_LOG_ACCESS'
+           UNION ALL
+           SELECT attempted_at, CASE WHEN was_successful THEN 'LOGIN_SUCCESS' ELSE 'LOGIN_FAILED' END,
+                  'LOGIN', user_id, 'Medical', NULL, NULL
+           FROM "UserLoginAttempt" WHERE user_id::text = $1 AND type = 'Medical'
+         )
+         SELECT
            sal."createdAt" AS created_at,
            sal."action" AS action,
            sal."event_type" AS event_type,
@@ -1365,7 +1387,7 @@ const Query = {
            up.first_name AS target_first_name,
            up.middle_name AS target_middle_name,
            up.last_name AS target_last_name
-         FROM "SystemAuditLog" sal
+         FROM staff_events sal
          LEFT JOIN "UsersPersonal" up ON up.id::text = sal."targetId"::text
          WHERE sal."actorId"::text = $1
            AND sal."changedBy"::text = 'Medical'
@@ -1393,7 +1415,7 @@ const Query = {
           lastName: row.target_last_name,
         }),
         target_id: row.target_id || null,
-        payload: toAuditPayloadString(row.payload),
+        payload: row.event_type === 'CONSULTATION_MANAGEMENT' ? null : toAuditPayloadString(row.payload),
         actorId: String(row.actor_id || normalizedMedicalId),
         changedBy: row.changed_by || 'Medical',
       }));

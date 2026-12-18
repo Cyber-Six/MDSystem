@@ -1,3 +1,5 @@
+jest.mock('../services/staff-audit', () => ({ withStaffAudit: jest.fn(async (_id, _event, _action, write) => (await write(require('../config/db'))).result), recordExternalStaffAction: jest.fn(), recordStaffAction: jest.fn() }));
+jest.mock('../services/patient-audit', () => ({ withPatientAudit: jest.fn(async (_id, _event, _action, write) => (await write(require('../config/db'))).result) }));
 jest.mock('../config/db', () => ({ query: jest.fn() }));
 jest.mock('../config/middleware/jwtProtect', () => ({ jwtProtect: () => (req, res, next) => { req.user = { id: 7 }; next(); } }));
 jest.mock('../config/middleware/activeCredential', () => ({ checkCredentialsStatus: (req, res, next) => next() }));

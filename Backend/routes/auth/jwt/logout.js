@@ -4,6 +4,8 @@ const { jwtProtect } = require('../../../config/middleware/jwtProtect.js');
 const { portalBasedIpRateLimiter } = require('../../../config/middleware/ratelimiter.js');
 const { revokeRefreshSession } = require('../../../config/redis.js');
 const logger = require('../../../utils/logger.js');
+const { recordExternalStaffAction } = require('../../../services/staff-audit');
+const { recordExternalPatientAction } = require('../../../services/patient-audit');
 
 const router = express.Router();
 const { parseRefreshToken } = require('../../../utils/refresh-token');
@@ -36,6 +38,11 @@ router.post('/', jwtProtect('all'), portalBasedIpRateLimiter("logout"), async (r
     // Token matching happens inside the same Redis operation as revocation.
     // Missing sessions and mismatches intentionally have the same response.
     await revokeRefreshSession(userId, deviceId, token);
+    if (req.user.role === 'patient') {
+      await recordExternalPatientAction(userId, 'ACCOUNT_SECURITY', 'REQUEST_SIGN_OUT');
+    } else if (req.user.role === 'medical') {
+      await recordExternalStaffAction(userId, 'ACCOUNT_SECURITY', 'REQUEST_SIGN_OUT');
+    }
 
     return res.status(200).json(LOGOUT_OK_RESPONSE);
   } catch (error) {

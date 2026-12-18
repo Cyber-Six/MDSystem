@@ -365,7 +365,7 @@ const ActivityLog = ({ staffId }) => {
         </div>
       ) : (
         <>
-          <p className="text-sm text-secondary-500 dark:text-neutral-400">Select an activity to see its details.</p>
+          <p className="text-sm text-secondary-500 dark:text-neutral-400">Sign-ins and recorded staff actions appear in time order. Actions cannot be assigned to a specific login.</p>
           <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-x-auto">
             <table className="w-full min-w-[680px] table-fixed text-sm">
               <thead>

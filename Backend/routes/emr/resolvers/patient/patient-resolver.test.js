@@ -1,5 +1,5 @@
 jest.mock('dotenv', () => ({ config: jest.fn() }));
-jest.mock('../../../../config/query', () => ({ query: jest.fn() }));
+jest.mock('../../../../config/query', () => ({ query: jest.fn(), setSystemAuditLog: jest.fn() }));
 jest.mock('../../../../utils/logger', () => require('../../../../test-support/fixtures.cjs').loggerMock());
 jest.mock('./mutation', () => ({ update: jest.fn() }));
 const db = require('../../../../config/query');

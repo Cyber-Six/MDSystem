@@ -1,3 +1,4 @@
+jest.mock('../../../services/staff-audit', () => ({ withStaffAudit: jest.fn(async (_id, _event, _action, write) => (await write(require('../../../config/query'))).result), recordExternalStaffAction: jest.fn(), recordStaffAction: jest.fn() }));
 const mockRouter = { post: jest.fn(), get: jest.fn() };
 jest.mock('express', () => ({ Router: () => mockRouter }));
 jest.mock('../../../config/middleware/ratelimiter.js', () => ({ ipRateLimiter: jest.fn(() => 'limit') }));
@@ -135,7 +136,7 @@ test('a reset token already consumed by another request cannot change the passwo
 
 test('valid reset changes password and clears session and IP failures', async () => {
   const res = response(); await reset(req({ newPassword: 'newpassword' }), res);
-  expect(db.updateUserPasswordById).toHaveBeenCalledWith(7, 'newpassword');
+  expect(db.updateUserPasswordById).toHaveBeenCalledWith(7, 'newpassword', expect.anything());
   expect(redis.deleteAllUserSessions).toHaveBeenCalledWith(7);
   expect(redis.deleteStaffAnchor).toHaveBeenCalledWith(7);
   expect(redis.deleteVerificationSession).toHaveBeenCalledWith('key', 'resetpassword');

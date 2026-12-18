@@ -166,6 +166,26 @@ test('audits staff activity log reads and excludes access events from the feed',
   }));
 });
 
+test('includes staff login attempts and withholds legacy consultation details', async () => {
+  const created_at = '2026-01-01T10:00:00Z';
+  db.query
+    .mockResolvedValueOnce({ rows: [{ id: '5' }] })
+    .mockResolvedValueOnce({ rows: [{ total_count: 2 }] })
+    .mockResolvedValueOnce({ rows: [
+      { created_at, event_type: 'LOGIN', action: 'LOGIN_FAILED' },
+      { created_at, event_type: 'CONSULTATION_MANAGEMENT', action: 'UPDATE_CONSULTATION_NOTES', payload: { notes: 'synthetic note' } },
+    ] });
+  const page = await Query._getSystemAuditLog(null, { medicalId: '5' }, { user: { id: 1 }, res: {} });
+  expect(page.entries.map(({ action, payload }) => ({ action, payload }))).toEqual([
+    { action: 'LOGIN_FAILED', payload: null },
+    { action: 'UPDATE_CONSULTATION_NOTES', payload: null },
+  ]);
+  for (const [sql] of db.query.mock.calls.slice(1, 3)) {
+    expect(sql).toContain('FROM "UserLoginAttempt"');
+    expect(sql).toContain("type = 'Medical'");
+  }
+});
+
 test('returns patient login and action events in a timestamp timeline and audits access', async () => {
   db.query.mockResolvedValueOnce({ rows: [{ timestamp: '2026-01-01T10:00:00Z', kind: 'activity', label: 'CREATE_INITIAL_RECORD' }] });
   db.setSystemAuditLog.mockResolvedValueOnce(1);

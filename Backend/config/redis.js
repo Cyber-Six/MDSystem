@@ -467,11 +467,24 @@ async function updateConsentInSession(token, purpose) {
 
   const userId = await getUserIdFromVerificationSession(token, purpose);
   if (userId) {
-    await query.updateUserConsent(userId, {
+    const consent = {
       data_consent: true,
       data_consent_version: process.env.DATA_CONSENT_VERSION,
       data_consent_agreed: agreedAt,
-    });
+    };
+    if (await client.hGet(key, 'account_type') === 'patient') {
+      const { withPatientAudit } = require('../services/patient-audit');
+      await withPatientAudit(userId, 'ACCOUNT_SETTINGS', 'ACCEPT_DATA_CONSENT', async (transaction) => {
+        const result = await query.updateUserConsent(userId, consent, transaction);
+        return { result, details: result ? { consentVersion: consent.data_consent_version } : null };
+      });
+    } else {
+      const { withStaffAudit } = require('../services/staff-audit');
+      await withStaffAudit(userId, 'ACCOUNT_SETTINGS', 'ACCEPT_DATA_CONSENT', async (transaction) => {
+        const result = await query.updateUserConsent(userId, consent, transaction);
+        return { result, details: result ? { consentVersion: consent.data_consent_version } : null };
+      });
+    }
   }
   return true;
 }

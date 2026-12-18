@@ -1,3 +1,5 @@
+const { withStaffAudit } = require('../services/staff-audit');
+const { withPatientAudit } = require('../services/patient-audit');
 const pool = require('../config/db');
 const { jwtProtect } = require('../config/middleware/jwtProtect');
 const { checkCredentialsStatus } = require('../config/middleware/activeCredential');
@@ -28,8 +30,15 @@ module.exports = function automationInbox(portal) {
         !ids.every(id => typeof id === 'string' && /^auto:[0-9]{1,18}$/.test(id)) ||
         typeof action !== 'string' || !Object.hasOwn(updates, action)) return res.sendStatus(400);
     try {
-      await pool.query(`UPDATE "NotificationHistory" SET ${updates[action]}
+      const update = (client) => client.query(`UPDATE "NotificationHistory" SET ${updates[action]}
         WHERE ${scope} AND id=ANY($3::bigint[])`, [req.user.id, portal, ids.map(id => id.slice(5))]);
+      {
+        const auditAction = { read: 'READ_INBOX_ITEMS', unread: 'MARK_INBOX_ITEMS_UNREAD', delete: 'DELETE_INBOX_ITEMS' }[action];
+        await (staff ? withStaffAudit : withPatientAudit)(req.user.id, 'NOTICE_CENTER', auditAction, async (client) => {
+          const result = await update(client);
+          return { result, details: result.rowCount ? { count: result.rowCount } : null };
+        });
+      }
       res.sendStatus(204);
     } catch (err) { next(err); }
   });

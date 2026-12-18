@@ -1,4 +1,4 @@
-jest.mock('../../../../config/query.js', () => ({ query: jest.fn(), connect: jest.fn(), isUserValidated: jest.fn(), getUserBranch: jest.fn() }));
+jest.mock('../../../../config/query.js', () => ({ query: jest.fn(), connect: jest.fn(), setSystemAuditLog: jest.fn(), isUserValidated: jest.fn(), getUserBranch: jest.fn() }));
 jest.mock('./helper.js', () => ({ assertActiveUpdateTicket: jest.fn() }));
 jest.mock('../../wrapper/mutation.js', () => ({}));
 jest.mock('../../../../utils/graphql-helper.js', () => ({ throwGraphQLError: jest.fn(() => { const c = { message: jest.fn(), status: jest.fn(), throw: jest.fn() }; c.message.mockReturnValue(c); c.status.mockReturnValue(c); c.throw.mockImplementation(() => { throw new Error(`${c.status.mock.lastCall[0]}:${c.message.mock.lastCall[0]}`); }); return c; }) }));
@@ -16,6 +16,10 @@ const { emitToRole } = require('../../../../config/sockets');
 beforeEach(() => {
   jest.clearAllMocks();
   db.query.mockResolvedValue({ rowCount: 1, rows: [] });
+  db.connect.mockResolvedValue({
+    query: (sql, params) => params ? db.query(sql, params) : Promise.resolve({}),
+    release: jest.fn(),
+  });
 });
 
 const context = { user: { id: 6 }, res: {} };
@@ -152,7 +156,10 @@ test.each([
   Wrapper[wrapperKey] = jest.fn().mockResolvedValue(wrapperResult);
   const result = await Mutation[resolver](null, args, context);
   expect(assertActiveUpdateTicket).toHaveBeenCalledWith(record, context.res, scope);
-  expect(Wrapper[wrapperKey]).toHaveBeenCalledWith(null, { args, recordId: 50 }, context);
+  const transactional = ['_MedicalHistory', '_HospitalizationProfile', '_OperationProfile', '_ImmunizationProfile',
+    '_DentalProcedureProfile', '_AllergyProfile', '_MedicationProfile'].includes(wrapperKey);
+  const expectedContext = transactional ? { ...context, client: expect.any(Object) } : context;
+  expect(Wrapper[wrapperKey]).toHaveBeenCalledWith(null, { args, recordId: 50 }, expectedContext);
   expect(result).toBe(wrapperResult);
   if (resolver === 'createStudentProfile') expect(result.status).toBe('Pending');
 });
@@ -166,7 +173,7 @@ test.each([
   const value = { id: 7 };
   Wrapper[wrapperKey] = jest.fn().mockResolvedValue(value);
   await expect(Mutation[resolver](null, args, context)).resolves.toBe(value);
-  expect(Wrapper[wrapperKey]).toHaveBeenCalledWith(null, args, context);
+  expect(Wrapper[wrapperKey]).toHaveBeenCalledWith(null, args, { ...context, patientAudit: true });
   expect(Query.getUpdateTicket).not.toHaveBeenCalled();
 });
 
@@ -179,7 +186,7 @@ test('routes oral-appliance catalog through a dental ticket', async () => {
   Wrapper._OralApplianceCatalogs = jest.fn().mockResolvedValue({ id: 8 });
   await expect(Mutation.createOralApplianceCatalogs(null, args, context)).resolves.toEqual({ id: 8 });
   expect(assertActiveUpdateTicket).toHaveBeenCalledWith(record, context.res, 'Dental');
-  expect(Wrapper._OralApplianceCatalogs).toHaveBeenCalledWith(null, args, context);
+  expect(Wrapper._OralApplianceCatalogs).toHaveBeenCalledWith(null, args, { ...context, patientAudit: true });
 });
 
 test.each([null, 'Cancelled', 'Expired', 'Rejected', 'Approved', 'Completed'])('allows an unverified initial form to add an appliance after ticket %s', async status => {

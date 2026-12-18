@@ -1,3 +1,4 @@
+const { recordPatientAction, withPatientAudit } = require('../../../../services/patient-audit');
 const db  = require("../../../../config/query.js");
 
 const { assertActiveUpdateTicket } = require("./helper.js");
@@ -31,6 +32,7 @@ const Mutation = {
          VALUES ($1, 'InProgress', $2) RETURNING id`,
         [user.id, scope],
       );
+      await recordPatientAction(user.id, 'RECORD_REQUEST', 'CREATE_HEALTH_RECORD_UPDATE', { ticketId: result.rows[0].id }, client);
       await client.query('COMMIT');
       return result.rows[0].id;
     } catch (error) {
@@ -55,10 +57,13 @@ const Mutation = {
 
     let newStatus = "Pending";
     if (record.status !== "InProgress") newStatus = "RevisionSubmitted";
-    const result = await db.query(
-      `UPDATE "patientUpdateLog" SET status = $1 WHERE id = $2 AND status = $3`,
-      [newStatus, record.id, record.status],
-    );
+    const result = await withPatientAudit(user.id, 'RECORD_REQUEST', 'SUBMIT_HEALTH_RECORD_UPDATE', async (client) => {
+      const result = await client.query(
+        `UPDATE "patientUpdateLog" SET status = $1 WHERE id = $2 AND status = $3`,
+        [newStatus, record.id, record.status],
+      );
+      return { result, details: result.rowCount ? { ticketId: record.id } : null };
+    });
     if (!result.rowCount) {
       throwGraphQLError(res).message("The ticket status changed. Refresh and try again.").status(409).throw();
     }
@@ -85,10 +90,13 @@ const Mutation = {
         .throw();
       }
     const newStatus = "Cancelled";
-    const result = await db.query(
-      `UPDATE "patientUpdateLog" SET status = $1 WHERE id = $2 AND status = $3 AND "patientId" = $4`,
-      [newStatus, record.id, record.status, user.id],
-    );
+    const result = await withPatientAudit(user.id, 'RECORD_REQUEST', 'CANCEL_HEALTH_RECORD_UPDATE', async (client) => {
+      const result = await client.query(
+        `UPDATE "patientUpdateLog" SET status = $1 WHERE id = $2 AND status = $3 AND "patientId" = $4`,
+        [newStatus, record.id, record.status, user.id],
+      );
+      return { result, details: result.rowCount ? { ticketId: record.id } : null };
+    });
     if (!result.rowCount) {
       throwGraphQLError(res).message("The ticket status changed. Refresh and try again.").status(409).throw();
     }
@@ -106,7 +114,6 @@ const Mutation = {
   createStudentProfile: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, "Both");
-    //console.log(args.input);
     const result = await Wrapper._StudentProfile(_, {args, recordId: record.id}, { user, res });
     result.status = record.status;
     return result;
@@ -115,24 +122,19 @@ const Mutation = {
   createEmployeeProfile: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, "Both");
-    //console.log(args.input);
     const result = await Wrapper._EmployeeProfile(_, {args, recordId: record.id}, { user, res });
     return result;
   },
 
   createDentalHistory: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
-    assertActiveUpdateTicket(record, res, "Dental");
-    console.log(args.input);
-    const result = await Wrapper._DentalHistory(_, {args, recordId: record.id}, { user, res });
+    assertActiveUpdateTicket(record, res, "Dental");    const result = await Wrapper._DentalHistory(_, {args, recordId: record.id}, { user, res });
     return result;
   },
 
   createObgynHistory: async (_, args, { user, res }) => { // test start here
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, "Medical");
-    console.log(args.input);
-
     const result = await Wrapper._ObgynHistory(_, {args, recordId: record.id}, { user, res });
     return result;
   },
@@ -140,8 +142,6 @@ const Mutation = {
   createLifestyle: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, "Medical");
-    console.log(args.input);
-
     const result = await Wrapper._Lifestyle(_, {args, recordId: record.id}, { user, res });
     return result;
   },
@@ -151,15 +151,12 @@ const Mutation = {
     assertActiveUpdateTicket(record, res, "Dental");
 
     const result = await Wrapper._DentalPhotoRecord(_, {args, recordId: record.id}, { user, res });
-    console.log("result", result);  
     return result;
   },
 
   createOralApplianceProfile: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, "Dental");
-    console.log(args.input);
-    
     const result = await Wrapper._OralApplianceProfile(_, {args, recordId: record.id}, { user, res });
     return result;
   },
@@ -167,8 +164,6 @@ const Mutation = {
   createEmergencyContact: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, "Both");
-    console.log(args.input);
-
     const result = await Wrapper._EmergencyContact(_, {args, recordId: record.id}, { user, res });
     return result;
   },
@@ -185,65 +180,65 @@ const Mutation = {
   createMedicalHistory: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, "Medical");
-    console.log(args.input);
-
-    const result = await Wrapper._MedicalHistory(_, {args, recordId: record.id}, { user, res });
-    return result;
+    return withPatientAudit(user.id, 'RECORD_REQUEST', 'UPDATE_MEDICAL_HISTORY', async (client) => ({
+      result: await Wrapper._MedicalHistory(_, { args, recordId: record.id }, { user, res, client }),
+      details: { ticketId: record.id },
+    }));
   },
 
   createHospitalizationProfile: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, "Medical");
-    console.log(args.input);
-    
-    const result = await Wrapper._HospitalizationProfile(_, {args, recordId: record.id}, { user, res });
-    return result;
+    return withPatientAudit(user.id, 'RECORD_REQUEST', 'UPDATE_HOSPITALIZATIONS', async (client) => ({
+      result: await Wrapper._HospitalizationProfile(_, { args, recordId: record.id }, { user, res, client }),
+      details: { ticketId: record.id },
+    }));
   },
 
   createOperationProfile: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, "Medical");
-    console.log(args.input);
-    
-    const result = await Wrapper._OperationProfile(_, {args, recordId: record.id}, { user, res });
-    return result;
+    return withPatientAudit(user.id, 'RECORD_REQUEST', 'UPDATE_OPERATIONS', async (client) => ({
+      result: await Wrapper._OperationProfile(_, { args, recordId: record.id }, { user, res, client }),
+      details: { ticketId: record.id },
+    }));
   },
 
   createImmunizationProfile: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, "Medical");
-    console.log(args.input);
-
-    const result = await Wrapper._ImmunizationProfile(_, {args, recordId: record.id}, { user, res });
-    return result;
+    return withPatientAudit(user.id, 'RECORD_REQUEST', 'UPDATE_IMMUNIZATIONS', async (client) => ({
+      result: await Wrapper._ImmunizationProfile(_, { args, recordId: record.id }, { user, res, client }),
+      details: { ticketId: record.id },
+    }));
   },
 
   createDentalProcedureProfile: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, "Dental");
-    console.log(args.input);
-
-    const result = await Wrapper._DentalProcedureProfile(_, {args, recordId: record.id}, { user, res });
-    return result;
+    return withPatientAudit(user.id, 'RECORD_REQUEST', 'UPDATE_DENTAL_PROCEDURES', async (client) => ({
+      result: await Wrapper._DentalProcedureProfile(_, { args, recordId: record.id }, { user, res, client }),
+      details: { ticketId: record.id },
+    }));
   },
 
   createAllergyProfile: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, "Medical");
-    console.log(args.input);
-    
-    const result = await Wrapper._AllergyProfile(_, {args, recordId: record.id}, { user, res });
-    return result;
+    return withPatientAudit(user.id, 'RECORD_REQUEST', 'UPDATE_ALLERGIES', async (client) => ({
+      result: await Wrapper._AllergyProfile(_, { args, recordId: record.id }, { user, res, client }),
+      details: { ticketId: record.id },
+    }));
   },
 
 
   createMedicationProfile: async (_, args, { user, res }) => {
     const record = await Query.getUpdateTicket(_, { ticketId: args.ticketId, requireUnambiguous: true }, { user, res });
     assertActiveUpdateTicket(record, res, "Medical");
-    console.log(args.input);
-
-    const result = await Wrapper._MedicationProfile(_, {args, recordId: record.id}, { user, res });
-    return result;
+    return withPatientAudit(user.id, 'RECORD_REQUEST', 'UPDATE_MEDICATIONS', async (client) => ({
+      result: await Wrapper._MedicationProfile(_, { args, recordId: record.id }, { user, res, client }),
+      details: { ticketId: record.id },
+    }));
   },
 
   createDomainCatalogs: async (_, args, { user, res }) => {
@@ -252,13 +247,13 @@ const Mutation = {
       throwGraphQLError(res).message('Use the N/A option instead of adding it as a condition.').status(400).throw();
     }
 
-    const result = await Wrapper._DomainCatalog(_, args, { user, res });
+    const result = await Wrapper._DomainCatalog(_, args, { user, res, patientAudit: true });
     return result;
   },
 
   createAllergenCatalogs: async (_, args, { user, res }) => {
 
-    const result = await Wrapper._AllergenCatalogs(_, args, { user, res });
+    const result = await Wrapper._AllergenCatalogs(_, args, { user, res, patientAudit: true });
     return result;
   },
 
@@ -270,7 +265,7 @@ const Mutation = {
     const closedInitialTicket = !isVerified && (!record || ['Cancelled', 'Expired', 'Rejected', 'Approved', 'Completed'].includes(record.status));
     if (!closedInitialTicket) assertActiveUpdateTicket(record, res, "Dental");
 
-    const result = await Wrapper._OralApplianceCatalogs(_, args, { user, res });
+    const result = await Wrapper._OralApplianceCatalogs(_, args, { user, res, patientAudit: true });
     return result;
   },
 

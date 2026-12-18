@@ -5,6 +5,8 @@ const { ipRateLimiter } = require('../../../config/middleware/ratelimiter.js');
 const logger = require('../../../utils/logger.js');
 const { isValidEmail, validatePassword } = require('../../../utils/validator.js');
 const { detectPortalFromSubdomain } = require('../../../utils/portal.js');
+const { withStaffAudit } = require('../../../services/staff-audit');
+const { withPatientAudit } = require('../../../services/patient-audit');
 const { rateLimitEmailCooldown, rateLimitEmailAttempts, rateLimitEmailCooldownTTL,
   createPasswordResetResendToken, consumePasswordResetResendToken,
   deleteVerificationSession, getVerificationSession, deleteAllUserSessions, deleteStaffAnchor,
@@ -195,7 +197,17 @@ router.post("/reset-password/:verificationKey", ipRateLimiter("strictLimiter", "
     if (!(await deleteVerificationSession(verificationKey, purpose))) {
       return res.status(400).json({ error: "INVALID_OR_EXPIRED_KEY", message: "The verification key is invalid or has expired." });
     }
-    await query.updateUserPasswordById(userId, newPassword);
+    if (session.account_type === 'patient') {
+      await withPatientAudit(userId, 'PASSWORD_CHANGE', 'RESET_PASSWORD', async (client) => ({
+        result: await query.updateUserPasswordById(userId, newPassword, client),
+        details: {},
+      }));
+    } else {
+      await withStaffAudit(userId, 'PASSWORD_CHANGE', 'RESET_PASSWORD', async (client) => ({
+        result: await query.updateUserPasswordById(userId, newPassword, client),
+        details: {},
+      }));
+    }
     await Promise.all([deleteAllUserSessions(userId), deleteStaffAnchor(userId)]);
 
     // ✅ 7. Clear IP failures on success

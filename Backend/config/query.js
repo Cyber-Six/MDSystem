@@ -145,7 +145,7 @@ async function createPatient({ id, email }) {
   }
 
 
-async function updateUserPasswordById(userId, newPassword) {
+async function updateUserPasswordById(userId, newPassword, client = pool) {
   try {
     // ✅ Hash new password using the same hashing logic as createUser()
     const password_hash = await hashPassword(newPassword);
@@ -159,7 +159,7 @@ async function updateUserPasswordById(userId, newPassword) {
 
     const params = [password_hash, userId];
 
-    const result = await query(sql, params);
+    const result = await client.query(sql, params);
 
     if (result.rowCount === 0) {
       throw new Error("USER_NOT_FOUND");
@@ -189,7 +189,7 @@ async function getUserConsentStateByEmail(email) { // i add allow_email_2fa beca
   return result.rows[0];
 }
 
-async function updateUserConsent(userId, { data_consent, data_consent_version, data_consent_agreed }) {
+async function updateUserConsent(userId, { data_consent, data_consent_version, data_consent_agreed }, client = pool) {
   const sql = `
     UPDATE "UserCredentials"
     SET
@@ -200,7 +200,7 @@ async function updateUserConsent(userId, { data_consent, data_consent_version, d
     RETURNING *;
   `;
 
-  const result = await query(sql, [
+  const result = await client.query(sql, [
     data_consent,
     data_consent_version,
     data_consent_agreed,
@@ -712,7 +712,7 @@ async function getUserPreferences(userId) {
  * @param {{appearance?: object, notification?: object}} updates
  * @returns {Promise<{appearance: object, notification: object}>}
  */
-async function setUserPreferences(userId, updates) {
+async function setUserPreferences(userId, updates, client = pool) {
   const sql = `
     INSERT INTO "UsersPreferences" (id, appearance, notification)
     VALUES ($1, $2, $3)
@@ -724,11 +724,11 @@ async function setUserPreferences(userId, updates) {
   `;
 
   try {
-    await ensurePrefsTable();
+    if (client === pool) await ensurePrefsTable();
     const appearance   = updates.appearance   ? JSON.stringify(updates.appearance)   : null;
     const notification = updates.notification ? JSON.stringify(updates.notification) : null;
 
-    const result = await query(sql, [userId, appearance, notification]);
+    const result = await client.query(sql, [userId, appearance, notification]);
 
     if (result.rows.length === 0) {
       throw new Error('Failed to set preferences');
@@ -779,5 +779,6 @@ module.exports = {
     getPatientBranches,
     resolveUnionBranch,
     getUserPreferences,
-    setUserPreferences
+    setUserPreferences,
+    ensurePrefsTable
 };

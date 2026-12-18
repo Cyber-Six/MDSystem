@@ -120,13 +120,15 @@ test('message inserts lock and recheck the active ticket state at write time', a
   helper.verifyPatientOwnsChat.mockResolvedValueOnce(true);
   helper.checkChatStatus.mockResolvedValueOnce({ isActive: true, status: 'Ongoing' });
   helper.formatMessage.mockResolvedValueOnce({ id: 88, stamp: '2026-04-05T08:09:10.123456Z' });
-  mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 88, userId: 8 }] })
-    .mockResolvedValueOnce({ rows: [{ medicalId: null }] });
+  const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 88, userId: 8 }] }), release: jest.fn() };
+  db.connect.mockResolvedValueOnce(client);
+  mockQuery.mockResolvedValueOnce({ rows: [{ medicalId: null }] });
 
   await expect(Mutation._sendPatientMessage(null, { input: { chatId: 7, text: 'hello', promptType: 'text' } }, { user: { id: 8 }, res: {} }))
     .resolves.toMatchObject({ success: true, message: { id: 88 } });
-  expect(mockQuery.mock.calls[0][0]).toContain('FOR UPDATE');
-  expect(mockQuery.mock.calls[0][0]).toContain("status IN ('Open', 'Ongoing')");
+  expect(client.query.mock.calls[1][0]).toContain('FOR UPDATE');
+  expect(client.query.mock.calls[1][0]).toContain("status IN ('Open', 'Ongoing')");
+  expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({ client, action: 'SEND_PATIENT_CHAT_MESSAGE' }));
 });
 
 test('patient retries with the same request ID return the original message without a second insert or event', async () => {
@@ -351,14 +353,24 @@ test('extension preserves history when authorization or the audit write fails', 
 
 test('patient closure updates the ticket and creates its history without requesting a message cursor on the ticket', async () => {
   const closed = { id: 7, patientId: 8, status: 'Closed', closedBy: 'Patient' };
-  mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [closed] });
+  const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rowCount: 1, rows: [closed] }), release: jest.fn() };
+  db.connect.mockResolvedValueOnce(client);
   mockFormatChatRecord.mockResolvedValueOnce(closed);
   require('../../../../config/sockets').emitToAuthorizedHealthChatStaffByPatient.mockResolvedValueOnce();
 
   await expect(Mutation._closeMyTicket(null, { chatId: 7 }, { user: { id: 8 }, res: {} }))
     .resolves.toMatchObject({ success: true, chat: closed });
   expect(mockAutoExpireTickets).toHaveBeenCalledWith(8);
-  expect(mockQuery).toHaveBeenCalledTimes(1);
-  expect(mockQuery.mock.calls[0][0]).toContain('INSERT INTO "HealthChatPrompt"');
-  expect(mockQuery.mock.calls[0][0]).not.toContain('AS cursor');
+  expect(client.query.mock.calls[1][0]).toContain('INSERT INTO "HealthChatPrompt"');
+  expect(client.query.mock.calls[1][0]).not.toContain('AS cursor');
+  expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({ client, action: 'CLOSE_HEALTHCHAT_TICKET' }));
+});
+
+test('rolls back patient closure when the audit write fails', async () => {
+  const client = { query: jest.fn().mockResolvedValue({ rows: [{ id: 7 }] }), release: jest.fn() };
+  db.connect.mockResolvedValueOnce(client);
+  db.setSystemAuditLog.mockRejectedValueOnce(new Error('audit unavailable'));
+  await expect(Mutation._closeMyTicket(null, { chatId: 7 }, { user: { id: 8 }, res: {} })).rejects.toThrow('audit unavailable');
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(client.query).not.toHaveBeenCalledWith('COMMIT');
 });

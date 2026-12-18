@@ -581,6 +581,7 @@ async function streamTemplatePdfForStaff(req, res, expectedTemplateType, disposi
     const docMeta = await resolveGeneratedDocumentMetaForStaff(documentId, req.user.id, expectedTemplateType);
     const pdfResult = await buildGeneratedDocumentPdfBufferForStaff(docMeta);
 
+    await setSystemAuditLog({ eventType: 'PATIENT_RECORD_ACCESS', actorId: req.user.id, actorType: 'Staff', targetId: docMeta.patientId || null, action: disposition === 'attachment' ? 'DOWNLOAD_PATIENT_DOCUMENT' : 'VIEW_PATIENT_DOCUMENT', details: JSON.stringify({ documentId }), changedBy: 'Medical' });
     sendPdfBuffer(res, pdfResult.buffer, pdfResult.filename || 'document.pdf', disposition);
 
     logger.info('Generated document streamed for staff', {
@@ -2635,6 +2636,11 @@ router.get('/generated/prescription/view/:documentId', jwtProtect('medical'), as
     const normalized = parsePrescriptionRequirementRows(normalizedRows);
     const issuedByName = `${documentMeta.issuedByFirstName || ''} ${documentMeta.issuedByLastName || ''}`.trim() || 'Unknown';
 
+    await setSystemAuditLog({
+      eventType: 'PATIENT_RECORD_ACCESS', actorId: req.user.id, actorType: 'Staff',
+      targetId: documentMeta.patientId, action: 'VIEW_PATIENT_DOCUMENT', changedBy: 'Medical',
+      details: JSON.stringify({ documentId }),
+    });
     res.json({
       success: true,
       prescription: toPrescriptionViewPayload(documentMeta, normalized, issuedByName),
@@ -2756,6 +2762,11 @@ router.get('/generated/medical-certificate/view/:documentId', jwtProtect('medica
     const normalized = parseMedicalCertificateRequirementRows(normalizedRows);
     const issuedByName = `${documentMeta.issuedByFirstName || ''} ${documentMeta.issuedByLastName || ''}`.trim() || 'Unknown';
 
+    await setSystemAuditLog({
+      eventType: 'PATIENT_RECORD_ACCESS', actorId: req.user.id, actorType: 'Staff',
+      targetId: documentMeta.patientId, action: 'VIEW_PATIENT_DOCUMENT', changedBy: 'Medical',
+      details: JSON.stringify({ documentId }),
+    });
     res.json({
       success: true,
       certificate: toMedicalCertificateViewPayload(documentMeta, normalized, issuedByName),
@@ -2818,6 +2829,7 @@ router.get('/generated/download/:documentId', jwtProtect('medical'), async (req,
     const { documentId } = req.params;
     const docMeta = await resolveGeneratedDocumentMetaForStaff(documentId, req.user.id);
     const pdfResult = await buildGeneratedDocumentPdfBufferForStaff(docMeta);
+    await setSystemAuditLog({ eventType: 'PATIENT_RECORD_ACCESS', actorId: req.user.id, actorType: 'Staff', targetId: docMeta.patientId || null, action: 'DOWNLOAD_PATIENT_DOCUMENT', details: JSON.stringify({ documentId }), changedBy: 'Medical' });
     sendPdfBuffer(res, pdfResult.buffer, pdfResult.filename || 'document.pdf', 'attachment');
   } catch (err) {
     logger.error('Generated document download failed', {

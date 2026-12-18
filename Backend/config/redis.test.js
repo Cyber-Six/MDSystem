@@ -1,3 +1,4 @@
+jest.mock('../services/staff-audit', () => ({ withStaffAudit: jest.fn(async (_id, _event, _action, write) => (await write(require('./query'))).result), recordExternalStaffAction: jest.fn(), recordStaffAction: jest.fn() }));
 jest.mock('redis', () => ({ createClient: jest.fn() }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 jest.mock('../utils/security', () => ({ hashOTP: jest.fn(value => `hash:${value}`), generateRandomKey: jest.fn(() => 'verification-token'), delayRandom: jest.fn() }));
@@ -213,7 +214,7 @@ test('updates consent for existing sessions and synchronizes existing users', as
   await expect(store.updateConsentInSession('token', 'login')).resolves.toBe(true);
   expect(require('./query').updateUserConsent).not.toHaveBeenCalled();
   await store.updateConsentInSession('token', 'login');
-  expect(require('./query').updateUserConsent).toHaveBeenCalledWith('12', { data_consent: true, data_consent_version: 'v2', data_consent_agreed: expect.any(String) });
+  expect(require('./query').updateUserConsent).toHaveBeenCalledWith('12', { data_consent: true, data_consent_version: 'v2', data_consent_agreed: expect.any(String) }, expect.anything());
   client.exists.mockResolvedValue(0);
   await expect(store.getUserIdFromVerificationSession('token', 'login')).resolves.toBeNull();
 });

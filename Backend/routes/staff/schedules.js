@@ -1,3 +1,4 @@
+const { recordStaffAction } = require('../../services/staff-audit');
 const { rules, thresholdFor, evaluate } = require('../../services/scheduler/automations');
 const router = require('express').Router();
 const pool = require('../../config/db');
@@ -91,6 +92,7 @@ async function change(req, res, next) {
     }
     await client.query(`INSERT INTO schedule_change(actor,action,config)
       SELECT $1,$2,to_jsonb(s) FROM service_schedule s WHERE job=$3`, [req.user.id, action, job]);
+    await recordStaffAction(req.user.id, 'SCHEDULE_MANAGEMENT', 'CHANGE_SCHEDULE', { job, operation: action }, client);
     await client.query('COMMIT');
     res.json({ success: true });
   } catch (err) {

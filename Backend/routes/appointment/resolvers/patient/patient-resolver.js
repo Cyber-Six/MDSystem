@@ -1,3 +1,4 @@
+const { recordPatientAction } = require('../../../../services/patient-audit');
 const Wrapper = require("../wrapper/wrapper.js");
 const path = require("path");
 const dotenv = require("dotenv");
@@ -27,6 +28,7 @@ const Query = {
       ORDER BY sde."scheduledDate" DESC NULLS LAST, ps.id DESC
       LIMIT 11 OFFSET $2
     `, [user.id, Math.max(0, offset ?? 0)]);
+    if (result.rows.length) await recordPatientAction(user.id, 'PATIENT_RECORD_ACCESS', 'VIEW_APPOINTMENT_HISTORY');
     return result.rows;
   },
 

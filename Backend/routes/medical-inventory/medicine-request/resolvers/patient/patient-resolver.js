@@ -1,3 +1,4 @@
+const { recordPatientAction } = require('../../../../../services/patient-audit');
 const Wrapper = require("../wrapper/wrapper.js");
 const { validateBatchesWithQuantity } = require("../wrapper/helper.js");
 const { throwGraphQLError } = require("../../../../../utils/graphql-helper.js");
@@ -36,7 +37,9 @@ const Query = {
 
   getMedicineRequestById: async (_, { requestId }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    return await Wrapper.Query._getMedicineRequestById(_, { requestId, patientId: user.id }, { user, res });
+    const request = await Wrapper.Query._getMedicineRequestById(_, { requestId, patientId: user.id }, { user, res });
+    if (request) await recordPatientAction(user.id, 'PATIENT_RECORD_ACCESS', 'VIEW_MEDICINE_REQUEST', { requestId: request.id });
+    return request;
   },
 
   getMedicineRequests: async (_, { patientId, offset, limit }, { user, res }) => {
