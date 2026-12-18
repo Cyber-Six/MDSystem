@@ -245,9 +245,11 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
     }
   };
 
+  const [auditView, setAuditView] = useState('login');
+
   const tabs = [
     { id: 'info', label: 'Info' },
-    { id: 'activity', label: 'Activity Log' },
+    { id: 'activity', label: 'Audit Trail' },
   ];
 
   return (
@@ -498,7 +500,13 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
 
           {/* ── Activity Log Tab ── */}
           {activeTab === 'activity' && (
-            <ActivityLog staffId={staff.id} />
+            <div className="space-y-3">
+              <div className="flex gap-2" role="group" aria-label="Audit trail views">
+                <button type="button" aria-pressed={auditView === 'login'} onClick={() => setAuditView('login')} className={auditView === 'login' ? 'rounded-md bg-primary-500 px-3 py-1.5 text-xs font-semibold text-neutral-900' : 'rounded-md border border-neutral-300 dark:border-neutral-600 px-3 py-1.5 text-xs dark:text-white'}>Login History</button>
+                <button type="button" aria-pressed={auditView === 'activity'} onClick={() => setAuditView('activity')} className={auditView === 'activity' ? 'rounded-md bg-primary-500 px-3 py-1.5 text-xs font-semibold text-neutral-900' : 'rounded-md border border-neutral-300 dark:border-neutral-600 px-3 py-1.5 text-xs dark:text-white'}>Activity Log</button>
+              </div>
+              <ActivityLog key={auditView} staffId={staff.id} view={auditView} />
+            </div>
           )}
         </div>
 

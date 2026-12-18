@@ -1357,7 +1357,7 @@ const Query = {
          WHERE sal."actorId"::text = $1
            AND sal."changedBy"::text = 'Medical'
            AND UPPER(COALESCE(sal."event_type"::text, '')) <> 'AUDIT_LOG_ACCESS'
-           AND ($2::text IS NULL OR LOWER(COALESCE(sal."event_type"::text, '')) = LOWER($2))
+           AND ($2::text IS NULL OR ($2 = '__NON_LOGIN__' AND COALESCE(sal."event_type", '') <> 'LOGIN') OR ($2 <> '__NON_LOGIN__' AND LOWER(COALESCE(sal."event_type"::text, '')) = LOWER($2)))
            AND ($3::text IS NULL OR sal."action"::text ILIKE $3)
            AND ($4::timestamptz IS NULL OR sal."createdAt" >= $4::timestamptz)
            AND ($5::timestamptz IS NULL OR sal."createdAt" <= $5::timestamptz)`,
@@ -1392,7 +1392,7 @@ const Query = {
          WHERE sal."actorId"::text = $1
            AND sal."changedBy"::text = 'Medical'
            AND UPPER(COALESCE(sal."event_type"::text, '')) <> 'AUDIT_LOG_ACCESS'
-           AND ($2::text IS NULL OR LOWER(COALESCE(sal."event_type"::text, '')) = LOWER($2))
+           AND ($2::text IS NULL OR ($2 = '__NON_LOGIN__' AND COALESCE(sal."event_type", '') <> 'LOGIN') OR ($2 <> '__NON_LOGIN__' AND LOWER(COALESCE(sal."event_type"::text, '')) = LOWER($2)))
            AND ($3::text IS NULL OR sal."action"::text ILIKE $3)
            AND ($4::timestamptz IS NULL OR sal."createdAt" >= $4::timestamptz)
            AND ($5::timestamptz IS NULL OR sal."createdAt" <= $5::timestamptz)
