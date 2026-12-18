@@ -2,12 +2,12 @@ const { expect, test } = require('@playwright/test');
 const { skipStaffTutorials } = require('../core/staff-tutorial');
 
 const permissions = [
-  'patientSearch', 'medicalRecords', 'pendingRequests', 'appointments',
+  'medicalRecords', 'pendingRequests', 'appointments',
   'inventory', 'healthChat', 'analytics', 'announcements', 'sendNotification',
 ].map((moduleId) => ({ moduleId, enabled: true }));
 
 const searchFlags = {
-  profile_allow_view: false,
+  profile_allow_view: true,
   emr_allow_view: false,
   consultation_allow_view: false,
   appointment_allow_view_records: false,
@@ -72,7 +72,14 @@ async function mockedStaff(page, options = {}) {
       const isAdmin = options.isAdmin ?? true;
       return options.active === false
         ? json({ message: 'Inactive staff' }, 403)
-        : json({ isAdmin, branch: 'Manila', modules: options.modules ?? permissions, searchPatientPermissions: searchFlags });
+        : json({
+          isAdmin,
+          branch: 'Manila',
+          modules: options.modules ?? permissions,
+          searchPatientPermissions: searchFlags,
+          patientSearchBranches: ['Manila'],
+          permissionBranches: { profile_allow_view: 'Manila' },
+        });
     }
     if (url.pathname === '/staff/me/profile') {
       return json(options.profile ?? { name: 'Test Staff', firstName: 'Test', lastName: 'Staff', email: 'test@example.test', role: 'Nurse', branch: 'Manila', isActive: true });
@@ -424,7 +431,7 @@ for (const [path, module] of [
   ['/notifications', 'notifications'], ['/settings', 'settings'], ['/settings/roles', 'roles'],
 ]) {
   test(`${module} renders an actual staff walkthrough`, async ({ page }) => {
-    await mockedStaff(page, { progress: ['welcome/start'] });
+    await mockedStaff(page, { progress: ['welcome/start'], isAdmin: module !== 'search' });
     await page.goto(path);
     await expect(page.locator(`[data-tutorial-page="${module}"]`)).toBeVisible();
     await expect(overlay(page)).toBeVisible();

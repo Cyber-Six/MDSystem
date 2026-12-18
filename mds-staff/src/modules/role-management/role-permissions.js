@@ -89,7 +89,7 @@ export const DEFAULT_ROLE_TEMPLATES = [
     color: 'accent',
     locked: false,
     permissions: expandModulePermissions({
-      patientSearch: true, pendingRequests: true, personalRecords: true, medicalRecords: true,
+      pendingRequests: true, personalRecords: true, medicalRecords: true,
       dentalRecords: false, consultation: true, appointments: true, inventory: false,
       announcements: false, healthChat: false, sendNotification: false, analytics: false, documents: false,
       superiorAccess: false,
@@ -102,7 +102,7 @@ export const DEFAULT_ROLE_TEMPLATES = [
     color: 'primary',
     locked: false,
     permissions: expandModulePermissions({
-      patientSearch: true, pendingRequests: true, personalRecords: true, medicalRecords: false,
+      pendingRequests: true, personalRecords: true, medicalRecords: false,
       dentalRecords: true, consultation: true, appointments: true, inventory: false,
       announcements: false, healthChat: false, sendNotification: false, analytics: false, documents: false,
       superiorAccess: false,
@@ -115,7 +115,7 @@ export const DEFAULT_ROLE_TEMPLATES = [
     color: 'success',
     locked: false,
     permissions: expandModulePermissions({
-      patientSearch: true, pendingRequests: true, personalRecords: true, medicalRecords: true,
+      pendingRequests: true, personalRecords: true, medicalRecords: true,
       dentalRecords: false, consultation: true, appointments: true, inventory: true,
       announcements: false, healthChat: false, sendNotification: false, analytics: false, documents: false,
       superiorAccess: false,

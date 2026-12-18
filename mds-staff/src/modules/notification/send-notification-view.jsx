@@ -61,7 +61,7 @@ function useRecipientSearch(isStaff, query, branch, browseStaff) {
     let active = true;
     const timer = setTimeout(async () => {
       try {
-        const users = await searchPatients(query, 20, branch, null, false);
+        const users = await searchPatients(query, 20, branch, null, false, 'Notifications');
         if (active) setPatientSearch({ query, branch, users });
       } catch {
         if (active) setPatientSearch({ query, branch, error: true });
@@ -144,7 +144,7 @@ function SendResult({ result }) {
 export default function SendNotificationView() {
   const { can } = usePermissions();
   const isAdmin = can('notification_allow_staff');
-  const modes = recipientModes.filter(([value]) => value === 'group' ? can('notification_allow_groups') : can('notification_allow_send_to_patients') && can('patient_allow_search'));
+  const modes = recipientModes.filter(([value]) => value === 'group' ? can('notification_allow_groups') : can('notification_allow_send_to_patients'));
   const { profile } = useStaffProfile();
   const [selectedAudience, setSelectedAudience] = useState(isAdmin ? 'staff' : 'patients');
   const [selected, setSelected] = useState([]);

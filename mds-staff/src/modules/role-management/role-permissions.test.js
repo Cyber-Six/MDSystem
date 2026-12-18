@@ -15,22 +15,23 @@ import {
 describe('role permission helpers', () => {
   it('creates maps for every mapped permission key', () => {
     const enabled = allKeys(true);
-    expect(Object.keys(enabled)).toEqual(expect.arrayContaining(MODULE_PERMISSION_MAP.patientSearch));
+    expect(Object.keys(enabled)).toEqual(expect.arrayContaining(MODULE_PERMISSION_MAP.personalRecords));
     expect(Object.values(enabled)).toEqual(expect.arrayContaining([true]));
     expect(allModules(false)).toEqual(allKeys(false));
   });
 
-  it('keeps patient search separate from medical and profile access', () => {
-    const permissions = expandModulePermissions({ patientSearch: true, medicalRecords: false });
-    expect(permissions.patient_allow_search).toBe(true);
+  it('expands profile access independently of medical permissions', () => {
+    const permissions = expandModulePermissions({ personalRecords: true, medicalRecords: false });
+    expect(permissions.profile_allow_view).toBe(true);
+    expect(permissions).not.toHaveProperty('patient_allow_search');
     expect(permissions.emr_allow_view).toBe(false);
     expect(permissions.emr_allow_edit).toBe(false);
   });
 
   it.each([
-    [{}, 'patientSearch', 'off'],
-    [{ patient_allow_search: true }, 'patientSearch', 'on'],
-    [Object.fromEntries(MODULE_PERMISSION_MAP.patientSearch.map((key) => [key, true])), 'patientSearch', 'on'],
+    [{}, 'personalRecords', 'off'],
+    [{ profile_allow_view: true }, 'personalRecords', 'partial'],
+    [Object.fromEntries(MODULE_PERMISSION_MAP.personalRecords.map((key) => [key, true])), 'personalRecords', 'on'],
     [{}, 'missing', 'off'],
   ])('reports module state %s', (permissions, moduleId, state) => {
     expect(getModuleState(permissions, moduleId)).toBe(state);

@@ -1,16 +1,5 @@
 [
   {
-    "id": "patientSearch",
-    "label": "Patient Search",
-    "icon": "search",
-    "actions": {
-      "patient_allow_search": {
-        "name": "Find patients",
-        "label": "PATIENT_ALLOW_SEARCH"
-      }
-    }
-  },
-  {
     "id": "personalRecords",
     "label": "Personal Records",
     "icon": "profile",

@@ -106,6 +106,7 @@ const RoleTemplates = () => {
     try {
       const normalizedWorkingPermissions = normalizePermissions(clonePermissions(workingPermissions));
       const nameChanged = workingName && workingName !== role.name;
+      let permissionBranches = role.permissionBranches;
       if (role._backendId) {
         const result = await updateTemplate(
           role._backendId,
@@ -116,6 +117,7 @@ const RoleTemplates = () => {
         if (result.message) {
           setSaveFeedback({ type: 'success', message: result.message });
         }
+        permissionBranches = result.template.permissionBranches;
       } else {
         const effectiveName = nameChanged ? workingName : role.name;
         const result = await createTemplate(effectiveName, normalizedWorkingPermissions);
@@ -129,7 +131,7 @@ const RoleTemplates = () => {
       setRoles((prev) =>
         prev.map((r) =>
           r.id === selectedRoleId
-            ? { ...r, name: nameChanged ? workingName : r.name, permissions: normalizePermissions(clonePermissions(normalizedWorkingPermissions)) }
+            ? { ...r, name: nameChanged ? workingName : r.name, permissions: normalizePermissions(clonePermissions(normalizedWorkingPermissions)), permissionBranches }
             : r
         )
       );
@@ -220,9 +222,9 @@ const RoleTemplates = () => {
   };
 
   return (
-    <div className="flex gap-4 h-full">
+    <div className="flex flex-col gap-4 h-full md:flex-row">
       {/* Left — Role List */}
-      <div {...tutorialStep("role-list", "Role templates", "Choose a role to review or add a role for a new set of responsibilities.")} className="w-48 flex-shrink-0">
+      <div {...tutorialStep("role-list", "Role templates", "Choose a role to review or add a role for a new set of responsibilities.")} className="w-full flex-shrink-0 md:w-48">
         <div className="space-y-1">
           {roles.map((role) => (
             <div key={role.id} className="group relative">
@@ -399,6 +401,7 @@ const RoleTemplates = () => {
           {/* Permission Matrix */}
           <div>
             <PermissionMatrix
+              key={selectedRoleId}
               permissions={workingPermissions}
               onChange={handlePermissionChange}
               readOnly={selectedRole.locked}

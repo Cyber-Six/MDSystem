@@ -813,6 +813,13 @@ enum DesignationBranch{
   Both
 }
 
+enum PatientLookupPurpose {
+  Records
+  Appointments
+  AppointmentEligibility
+  Notifications
+}
+
 enum DomainType {
   VisualAcuity
   MedicalCondition
@@ -842,6 +849,7 @@ type Query {
     offset: Int
     limit: Int
     includeLatestTicket: Boolean = false
+    purpose: PatientLookupPurpose = Records
   ): [PatientSearchResult!]!
   getPatientBasicInfo(userId: ID!): PatientSearchResult
 

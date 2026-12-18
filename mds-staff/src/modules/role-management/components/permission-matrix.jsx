@@ -1,20 +1,59 @@
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState } from 'react';
 import {
-  PERMISSION_MODULES, MAJOR_PERMISSION_SWITCHES, MODULE_PERMISSION_MAP, MODULE_PERMISSION_LABEL_OVERRIDES, PERMISSION_KEY_LABELS,
-  getModuleState,
+  MAJOR_PERMISSION_SWITCHES, MODULE_PERMISSION_MAP, PERMISSION_KEY_LABELS,
 } from '../role-permissions';
+import { templateSections, updateTemplatePermissions } from '../template-workflow';
+import workflow from '../template-workflow.json';
 
+function PermissionSwitch({ label, checked, partial = false, disabled, onChange, title }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-label={label}
+      aria-checked={checked}
+      aria-description={partial ? 'Some permissions are on. Activate to turn all on.' : undefined}
+      data-state={partial ? 'partial' : checked ? 'on' : 'off'}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      title={title}
+      className="flex h-8 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 disabled:cursor-default disabled:opacity-70"
+    >
+      <span aria-hidden="true" className={`relative h-5 w-9 rounded-full transition-colors motion-reduce:transition-none ${partial ? 'bg-warning-600' : checked ? 'bg-primary-600' : 'bg-neutral-400 dark:bg-neutral-600'}`}>
+        <span className={`absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow transition-transform duration-200 motion-reduce:transition-none ${partial ? 'translate-x-2' : checked ? 'translate-x-4' : ''}`} />
+      </span>
+    </button>
+  );
+}
 
 const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
   const [expandedModules, setExpandedModules] = useState({});
+  const [expandedSubmodules, setExpandedSubmodules] = useState({});
+  const matrixId = React.useId();
 
-  const handleToggleKey = (key, checked) => {
+  const [changeNotice, setChangeNotice] = useState('');
+
+  const handleToggleKeys = (keys, checked) => {
     if (readOnly) return;
+    const result = updateTemplatePermissions(permissions, keys, checked);
+    const names = result.linkedChanges.map(key => PERMISSION_KEY_LABELS[key]);
+    setChangeNotice(names.length ? `Also ${checked ? 'enabled' : 'disabled'} ${names.join(', ')}.` : '');
+    onChange(result.permissions);
+  };
 
-
-
-    onChange({ ...permissions, [key]: Boolean(checked) });
+  const renderBulkToggle = (label, keys) => {
+    const enabled = keys.filter(key => permissions[key]).length;
+    return (
+      <PermissionSwitch
+        label={`All permissions in ${label}`}
+        title={enabled === keys.length ? 'Turn all permissions off' : 'Turn all permissions on'}
+        checked={enabled === keys.length}
+        partial={enabled > 0 && enabled < keys.length}
+        onChange={checked => handleToggleKeys(keys, checked)}
+        disabled={readOnly}
+      />
+    );
   };
 
   const handleToggleExpand = (moduleId) => {
@@ -46,15 +85,15 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
     );
   };
 
-  const enabledModuleCount = PERMISSION_MODULES.filter(
-    (mod) => getModuleState(permissions, mod.id) !== 'off'
+  const enabledModuleCount = templateSections.filter(
+    (mod) => mod.keys.some(key => permissions[key])
   ).length;
   const enabledMajorCount = MAJOR_PERMISSION_SWITCHES.filter((sw) => !!permissions[sw.key]).length;
 
   return (
     <div {...tutorialStep("matrix", "Permission matrix", "Expand a module to see its individual permissions. Review the actions the role needs before saving it.")} className="space-y-2">
       <p className="m-0 mb-1 text-xs text-secondary-500 dark:text-neutral-400">
-        {enabledModuleCount} of {PERMISSION_MODULES.length} modules enabled
+        {enabledModuleCount} of {templateSections.length} groups enabled
         {enabledMajorCount > 0 && (
           <span className="ml-2 text-warning-500 dark:text-warning-400 font-medium">
             · {enabledMajorCount} elevated switch{enabledMajorCount !== 1 ? 'es' : ''} active
@@ -62,38 +101,51 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
         )}
       </p>
 
-      {PERMISSION_MODULES.map((mod) => {
-        const keys = MODULE_PERMISSION_MAP[mod.id] || [];
-        const moduleLabelOverrides = MODULE_PERMISSION_LABEL_OVERRIDES[mod.id] || {};
-        const state = getModuleState(permissions, mod.id);
-        const isEnabled = state !== 'off';
-        const isPartial = state === 'partial';
+      <p className="m-0 text-xs text-secondary-500 dark:text-neutral-400">
+        Use a group switch to turn all its permissions on or off. An amber switch means some permissions are on.
+        Search Patient opens automatically when the role can view a patient record tab.
+      </p>
+      {changeNotice && <p role="status" className="text-xs text-secondary-600 dark:text-neutral-300">{changeNotice}</p>}
+
+      {templateSections.map((mod) => {
+        const keys = mod.keys;
         const isExpanded = !!expandedModules[mod.id];
         const enabledKeyCount = keys.filter((k) => !!permissions[k]).length;
+        const isEnabled = enabledKeyCount > 0;
+        const isPartial = isEnabled && enabledKeyCount < keys.length;
+        const panelId = `${matrixId}-group-${mod.id}`;
 
         const renderPermissionRow = (key, rowClassName = 'pl-7 pr-0.5') => {
           const keyEnabled = !!permissions[key];
-          const keyLabel = moduleLabelOverrides[key] || PERMISSION_KEY_LABELS[key] || key;
+          const keyLabel = PERMISSION_KEY_LABELS[key] || key;
+          const requirements = workflow.prerequisites[key] ?? [];
+          const paths = workflow.paths[key] ?? [];
           const isKeyDisabled = readOnly;
 
           return (
-            <label key={key} className={`flex items-center justify-between gap-3 rounded-md py-1.5 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-700/30 ${isKeyDisabled ? 'cursor-default' : 'cursor-pointer'} ${rowClassName}`}>
+            <div key={key} className={`flex items-center justify-between gap-3 rounded-md py-1.5 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-700/30 ${rowClassName}`}>
               <span className="min-w-0 flex-1">
                 <span className={`block text-xs ${keyEnabled ? 'font-medium text-secondary-800 dark:text-neutral-200' : 'text-secondary-500 dark:text-neutral-400'}`}>
                   {keyLabel}
                 </span>
-                <span className="hidden truncate font-mono text-[10px] text-secondary-400 dark:text-neutral-500 sm:block">
-                  {key}
-                </span>
+                {paths.length > 0 && (
+                  <span className="block text-[11px] text-secondary-500 dark:text-neutral-400">
+                    Planned path · {paths.join(' / ')}
+                  </span>
+                )}
+                {requirements.length > 0 && (
+                  <span className="block text-[11px] text-secondary-500 dark:text-neutral-400">
+                    Also needs {requirements.map(required => PERMISSION_KEY_LABELS[required]).join(' and ')}
+                  </span>
+                )}
               </span>
-              <input
-                type="checkbox"
+              <PermissionSwitch
+                label={keyLabel}
                 checked={keyEnabled}
-                onChange={(event) => !isKeyDisabled && handleToggleKey(key, event.target.checked)}
+                onChange={checked => handleToggleKeys([key], checked)}
                 disabled={isKeyDisabled}
-                className={`h-4 w-4 flex-shrink-0 rounded border-neutral-300 text-primary-500 accent-primary-500 focus:ring-primary-500 dark:border-neutral-600 ${isKeyDisabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
               />
-            </label>
+            </div>
           );
         };
 
@@ -109,52 +161,89 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
             }`}
           >
             {/* Module Header Row */}
-            <div className="flex items-center gap-3 px-3 py-2.5">
-              {/* Icon */}
-              <span className={`flex-shrink-0 ${isEnabled ? (isPartial ? 'text-warning-500 dark:text-warning-400' : 'text-primary-500 dark:text-primary-400') : 'text-neutral-400 dark:text-neutral-500'}`}>
-                {getModuleIcon(mod.icon)}
-              </span>
-
-              {/* Label + Description */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className={`text-sm font-medium ${isEnabled ? 'text-secondary-800 dark:text-white' : 'text-secondary-500 dark:text-neutral-400'}`}>
-                    {mod.label}
-                  </span>
-                </div>
-                {mod.description && (
-                  <span className="block truncate text-[11px] text-secondary-500 dark:text-neutral-400">
-                    {mod.description}
-                  </span>
-                )}
-              </div>
-
-              {/* Expand/Collapse Button */}
+            <div className="flex min-h-12 items-stretch gap-3 px-3">
               {keys.length > 0 && (
                 <button
-                  type="button" aria-expanded={isExpanded} aria-label={mod.label} onClick={() => handleToggleExpand(mod.id)}
-                  className="p-1 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors flex-shrink-0"
+                  type="button"
+                  aria-expanded={isExpanded}
+                  aria-controls={panelId}
+                  aria-label={mod.label}
+                  onClick={() => handleToggleExpand(mod.id)}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded py-2.5 text-left focus-visible:outline-2 focus-visible:outline-primary-500"
                   title={isExpanded ? 'Collapse permissions' : 'Expand permissions'}
                 >
-                  <svg className={`w-3.5 h-3.5 text-neutral-400 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
+                  <span className={`flex-shrink-0 ${isEnabled ? (isPartial ? 'text-warning-500 dark:text-warning-400' : 'text-primary-500 dark:text-primary-400') : 'text-neutral-400 dark:text-neutral-500'}`}>
+                    {getModuleIcon(mod.icon)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={`block text-sm font-medium ${isEnabled ? 'text-secondary-800 dark:text-white' : 'text-secondary-500 dark:text-neutral-400'}`}>
+                      {mod.label}
+                    </span>
+                    {mod.description && (
+                      <span className="block truncate text-[11px] text-secondary-500 dark:text-neutral-400">
+                        {mod.description}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-xs tabular-nums text-secondary-600 dark:text-neutral-300">
+                    {enabledKeyCount}/{keys.length}
+                  </span>
                 </button>
               )}
-
-              <span className="text-xs tabular-nums text-secondary-600 dark:text-neutral-300">
-                {enabledKeyCount}/{keys.length}
-              </span>
+              <span className="flex items-center">{renderBulkToggle(mod.label, keys)}</span>
             </div>
 
             {/* Expanded Granular Keys */}
-            {isExpanded && keys.length > 0 && (
-              <div className="border-t border-neutral-100 bg-neutral-50/60 px-3 pb-2 pt-2 dark:border-neutral-700/60 dark:bg-neutral-900/20">
-                <p className="m-0 mb-1 pl-7 text-[11px] text-secondary-500 dark:text-neutral-400">
-                  {enabledKeyCount} of {keys.length} permissions enabled
-                </p>
-                <div className="grid gap-x-4 pl-5 lg:grid-cols-2">
-                  {keys.map((key) => renderPermissionRow(key, 'px-2'))}
+            {keys.length > 0 && (
+              <div id={panelId} inert={!isExpanded} aria-hidden={!isExpanded}
+                className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  <div className="border-t border-neutral-100 bg-neutral-50/60 px-3 pb-2 pt-2 dark:border-neutral-700/60 dark:bg-neutral-900/20">
+                    <p className="m-0 mb-1 pl-7 text-[11px] text-secondary-500 dark:text-neutral-400">
+                      {enabledKeyCount} of {keys.length} permissions enabled
+                    </p>
+                    {mod.modules.length === 1 ? (
+                      <div className="grid gap-x-4 lg:grid-cols-2">
+                        {keys.map(key => renderPermissionRow(key, 'px-2'))}
+                      </div>
+                    ) : mod.modules.map(module => {
+                      const moduleKeys = MODULE_PERMISSION_MAP[module.id];
+                      const expanded = expandedSubmodules[mod.id] === module.id;
+                      const panelId = `${matrixId}-subgroup-${module.id}`;
+                      return (
+                        <section key={module.id} className="mb-1.5 overflow-hidden rounded-md border border-neutral-200 dark:border-neutral-700">
+                          <div className="flex items-center gap-2 px-2">
+                            <button type="button" aria-label={module.label} aria-expanded={expanded} aria-controls={panelId}
+                              onClick={() => setExpandedSubmodules(previous => ({
+                                ...previous,
+                                [mod.id]: expanded ? null : module.id,
+                              }))}
+                              className="flex min-h-10 min-w-0 flex-1 items-center gap-2 px-1 text-left text-xs font-semibold hover:text-primary-600 focus-visible:outline-2 focus-visible:outline-primary-500 dark:hover:text-primary-400"
+                            >
+                              <svg aria-hidden="true" className={`size-4 shrink-0 transition-transform duration-200 motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path strokeWidth="2" d="m9 6 6 6-6 6" />
+                              </svg>
+                              {module.label}
+                              <span className="ml-auto text-xs tabular-nums font-normal text-neutral-500 dark:text-neutral-400">
+                                {moduleKeys.filter(key => permissions[key]).length}/{moduleKeys.length}
+                              </span>
+                            </button>
+                            {renderBulkToggle(`${module.label} subgroup`, moduleKeys)}
+                          </div>
+                          <div id={panelId} inert={!expanded} aria-hidden={!expanded}
+                            className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+                          >
+                            <div className="min-h-0 overflow-hidden">
+                              <div className="grid gap-x-4 border-t border-neutral-200 px-2 py-1 dark:border-neutral-700 lg:grid-cols-2">
+                                {moduleKeys.map(key => renderPermissionRow(key, 'px-2'))}
+                              </div>
+                            </div>
+                          </div>
+                        </section>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}
@@ -201,27 +290,13 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
                       {sw.description}
                     </span>
                   </div>
-                  {readOnly ? (
-                    <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded flex-shrink-0 mt-0.5 ${
-                      isEnabled
-                        ? 'text-warning-700 dark:text-warning-400 bg-warning-100 dark:bg-warning-900/30'
-                        : 'text-neutral-400 dark:text-neutral-500 bg-neutral-100 dark:bg-neutral-800'
-                    }`}>
-                      {isEnabled ? 'On' : 'Off'}
-                    </span>
-                  ) : (
-                    <button
-                      onClick={() => onChange({ ...permissions, [sw.key]: !isEnabled })}
-                      className={`relative w-9 h-5 rounded-full transition-colors flex-shrink-0 mt-0.5 ${
-                        isEnabled ? 'bg-warning-500' : 'bg-neutral-300 dark:bg-neutral-600'
-                      }`}
-                      title={isEnabled ? 'Revoke elevated permission' : 'Grant elevated permission'}
-                    >
-                      <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all duration-200 ${
-                        isEnabled ? 'left-[18px]' : 'left-0.5'
-                      }`} />
-                    </button>
-                  )}
+                  <PermissionSwitch
+                    label={sw.label}
+                    checked={isEnabled}
+                    disabled={readOnly}
+                    onChange={checked => handleToggleKeys([sw.key], checked)}
+                    title={isEnabled ? 'Revoke elevated permission' : 'Grant elevated permission'}
+                  />
                 </div>
               );
             })}

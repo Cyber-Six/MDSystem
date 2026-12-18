@@ -80,7 +80,7 @@ const MedicalInventory = () => {
   const routerLocation = useLocation();
   const routeSection = routerLocation.state?.section;
   const { refreshInventoryAlerts } = useStaffNotifications();
-  const { hasPermission, can, branch: staffBranch } = usePermissions();
+  const { can, branch: staffBranch } = usePermissions();
   const allowedSection = key => key === 'dispense' ? can('medicine_request_allow_view')
     : key === 'direct-release' ? can('inventory_allow_prescribe') : can('inventory_allow_view');
   const [requestedSection, setActiveSection] = useState(() => {
@@ -188,7 +188,7 @@ const MedicalInventory = () => {
 
     // Fetch all uncached patients in one batched request (if permitted)
     if (uncachedIds.length > 0) {
-      const canViewPatientInfo = hasPermission('patientSearch') || hasPermission('medicalRecords');
+      const canViewPatientInfo = can('medicine_request_allow_view');
       if (canViewPatientInfo) {
         try {
           const batchMap = await getPatientBasicInfoBatch(uncachedIds);
@@ -218,7 +218,7 @@ const MedicalInventory = () => {
       patientType: 'Self-Request',
       _isRealRequest: true,
     }));
-  }, [hasPermission]);
+  }, [can]);
 
   // Memoized list of allowed locations based on the staff's branch from permissions context
   const allowedLocationsList = useMemo(() => getLocationsByBranch(staffBranch), [staffBranch]);

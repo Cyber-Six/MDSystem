@@ -8,6 +8,8 @@ Use the [staff privilege guide](staff-privilege-review.md) for the action groups
 
 Each template grant carries a campus scope. When staff have a single campus designation, their clinical grants stay within the intersection of that designation and the template scope. Global administration and service operations require a grant covering Both. The role editor preserves existing action scopes when changing other actions.
 
+Search Patient appears automatically when staff can view at least one patient record tab: Personal, Medical, Dental, Consultations, Appointments, Medicine Requests, or Documents. The search uses the campuses covered by those permissions and the staff member's designation. Patient pickers in Appointments, Notifications, and Inventory use the permission for their own workflow. The former standalone Find patients grant no longer authorizes search. Existing database entries for it can remain in place.
+
 Medicine request revision needs a patient resubmission workflow on web and mobile. The current catalog leaves that action out. Cross-sender notification history and standard form generation are exposed through their protected endpoints. The staff portal does not have standalone controls for those two actions. Scheduled job permissions cover the scheduler operations across both campuses. Rechecking a specific operator?s domain grants when a scheduled job runs remains an open item.
 
 ### Raspberry Pi upgrade
@@ -149,7 +151,7 @@ mutation UpdateModuleAccess {
   setStaffModulePermissions(
     userId: "123"
     modules: [
-      { moduleId: "patientSearch", enabled: true }
+      { moduleId: "personalRecords", enabled: true }
       { moduleId: "appointments", enabled: true }
       { moduleId: "inventory", enabled: false }
     ]

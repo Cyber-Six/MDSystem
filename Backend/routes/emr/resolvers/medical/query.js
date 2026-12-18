@@ -3,6 +3,9 @@ const Wrapper = require("../../wrapper/query.js");
 const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
 const logger = require("../../../../utils/logger.js");
 const permit = require("../../../../services/authorization/permit.js");
+const {
+  PATIENT_RECORD_ENTRY_KEYS, patientLookupCampuses, resolvePatientLookupBranch,
+} = require("../../../../services/authorization/patient-search.js");
 const { setSystemAuditLog } = require("../../../../config/query.js");
 
 const path = require("path");
@@ -356,9 +359,7 @@ const Query = {
     // Step 1: check baseline view permission/branch without Superior strictness.
     const isBasePermitted = await permit.isMedicalPermittedPatientBasedMulti(
       user.id,
-      [permit.permissions.emr_allow_view, permit.permissions.appointment_allow_view_records, 
-       permit.permissions.profile_allow_view, permit.permissions.medicine_request_allow_view, permit.permissions.dental_allow_view, permit.permissions.patient_allow_search,
-       permit.permissions.consultation_allow_view, permit.permissions.document_allow_view],
+      PATIENT_RECORD_ENTRY_KEYS.map(key => permit.permissions[key]),
       args.userId,
       false
     );
@@ -405,33 +406,32 @@ const Query = {
   },
 
   searchPatients: async (_, args, { user, res }) => {
-    const searchPermissionLabels = [permit.permissions.patient_allow_search];
-    const staffBranch = await permit.getStaffBranch(user.id);
-    const requestedBranch = args.branch || staffBranch;
-    if (staffBranch !== 'Both' && requestedBranch !== staffBranch) {
+    const [staffBranch, { permissions }, isAdmin] = await Promise.all([
+      permit.getStaffBranch(user.id),
+      permit.getStaffPermissions(user.id),
+      permit.isMedicalAdmin(user.id),
+    ]);
+    const { purpose = 'Records', branch: requestedBranch = staffBranch } = args;
+    const branch = requestedBranch ?? staffBranch;
+    if (staffBranch !== 'Both' && branch !== 'Both' && branch !== staffBranch) {
       throwGraphQLError(res).message("Unauthorized branch access").status(401).throw();
     }
-    if (requestedBranch === 'Both' && !(await permit.isMedicalAdmin(user.id))) {
-      const grants = await permit.getMedicalpermits(user.id);
-      const hasGlobalSearchGrant = grants.some((grant) =>
-        searchPermissionLabels.includes(grant.label) && grant.branch === 'Both'
-      );
-      if (!hasGlobalSearchGrant) {
-        throwGraphQLError(res).message("Unauthorized branch access").status(401).throw();
-      }
-    }
-    const isPermitted = await permit.isMedicalPermittedLocationBasedMulti(user.id, 
-      searchPermissionLabels,
-      requestedBranch);
-    if (!isPermitted) {
+    const effectiveBranch = resolvePatientLookupBranch(
+      patientLookupCampuses(permissions, staffBranch, isAdmin, purpose), branch
+    );
+    if (!effectiveBranch) {
       logger.warn(`Unauthorized search attempt by user ID ${user.id}`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
 
     if (!args.searchTerm || args.searchTerm.trim().length < 2) return [];
 
-    const rows = await Wrapper._searchPatients(_, { ...args, branch: requestedBranch }, { user, res });
-    await setSystemAuditLog({ eventType: 'PATIENT_SEARCH', actorId: user.id, actorType: 'Staff', targetId: null, action: 'SEARCH_PATIENTS', details: JSON.stringify({ branch: requestedBranch, resultCount: rows.length }), changedBy: 'Medical' });
+    const rows = await Wrapper._searchPatients(_, {
+      ...args,
+      branch: effectiveBranch,
+      includeLatestTicket: purpose === 'Records' && args.includeLatestTicket === true,
+    }, { user, res });
+    await setSystemAuditLog({ eventType: 'PATIENT_SEARCH', actorId: user.id, actorType: 'Staff', targetId: null, action: 'SEARCH_PATIENTS', details: JSON.stringify({ branch: effectiveBranch, resultCount: rows.length }), changedBy: 'Medical' });
     const { permitted: canViewSuperiorDetails } = await permit.isMedicalPermitted(
       user.id,
       permit.permissions.privileged_to_perform_on_superior

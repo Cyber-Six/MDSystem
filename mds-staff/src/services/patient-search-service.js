@@ -13,6 +13,7 @@ const SEARCH_PATIENTS_QUERY = `
     $identities: [PATIENT_IDENTITY!]
     $limit: Int
     $includeLatestTicket: Boolean = false
+    $purpose: PatientLookupPurpose = Records
   ) {
     searchPatients(
       searchTerm: $searchTerm
@@ -20,6 +21,7 @@ const SEARCH_PATIENTS_QUERY = `
       identities: $identities
       limit: $limit
       includeLatestTicket: $includeLatestTicket
+      purpose: $purpose
     ) {
       id
       identifier
@@ -51,6 +53,7 @@ const SEARCH_PATIENTS_QUERY = `
  * @param {string} [branch] - Staff branch to scope results ('Manila'|'QuezonCity'|'Both').
  * @param {string[]|null} [identities] - Optional PATIENT_IDENTITY filter array.
  * @param {boolean} [includeLatestTicket=false] - Include latest EMR ticket fields when true.
+ * @param {string} [purpose='Records'] - Workflow that needs to look up the patient.
  * @returns {Promise<Array>} Array of patient result objects.
  */
 export async function searchPatients(
@@ -59,10 +62,11 @@ export async function searchPatients(
   branch = null,
   identities = null,
   includeLatestTicket = false,
+  purpose = 'Records',
 ) {
   const response = await axiosRequest.post('/emr/medical', {
     query: SEARCH_PATIENTS_QUERY,
-    variables: { searchTerm, limit, branch, identities, includeLatestTicket },
+    variables: { searchTerm, limit, branch, identities, includeLatestTicket, purpose },
   });
   if (response.data.errors) {
     throw new Error(response.data.errors[0]?.message || 'Search failed');

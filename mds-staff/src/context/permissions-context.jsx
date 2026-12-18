@@ -22,7 +22,6 @@ function exactActionRecords(flags) {
  * Used to check if a route requires a specific module permission.
  */
 const MODULE_ROUTE_MAP = {
-  patientSearch: ['/search', '/patient'],
   pendingRequests: ['/pending'],
   medicalRecords: ['/patient'],
   appointments: ['/appointments'],
@@ -70,6 +69,7 @@ export const PermissionsProvider = ({ children }) => {
       for (const mod of data.modules) {
         flat[mod.moduleId] = mod.enabled;
       }
+      flat.patientSearch = data.patientSearchBranches?.length > 0;
 
       const nextIsAdmin = Boolean(data.isAdmin);
       const actionFlags = Object.fromEntries(Object.keys(PERMISSION_KEY_LABELS).map(key =>
@@ -142,7 +142,7 @@ export const PermissionsProvider = ({ children }) => {
       targetBranch === 'Both' || permissionBranches[key] === targetBranch),
   [accountId, actions, isAdmin, permissionBranches, verifiedAccount]);
   const searchPatientPermissionFlags = actions;
-  const hasSearchPatientAccess = can('patient_allow_search');
+  const hasSearchPatientAccess = verifiedAccount === accountId && Boolean(isAdmin || modules?.patientSearch);
 
   /**
    * Check if the user can access a specific route path.

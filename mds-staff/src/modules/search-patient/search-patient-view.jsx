@@ -1,5 +1,5 @@
 import { tutorialStep } from '../../tutorial/tutorial-steps';
-import React, { useState, useEffect, useRef, useCallback, lazy, Suspense, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { searchPatients } from '../../services/patient-search-service';
 import { usePatientTabs } from '../../context/patient-tabs-context';
 import { usePermissions } from '../../context/permissions-context';
@@ -26,6 +26,7 @@ export default function SearchPatientView() {
     branch: roleBranch,
     isLoading: permissionsLoading,
     hasPermission,
+    can,
     isAdmin,
     searchPatientPermissionFlags,
   } = usePermissions();
@@ -69,17 +70,6 @@ export default function SearchPatientView() {
 
   const patientTabPermissions = searchPatientPermissionFlags;
 
-  const defaultPatientRecordSection = useMemo(() => {
-    if (patientTabPermissions.profile_allow_view) return 'personal';
-    if (patientTabPermissions.dental_allow_view && !patientTabPermissions.emr_allow_view) return 'dental';
-    if (patientTabPermissions.emr_allow_view) return 'medical';
-    if (patientTabPermissions.consultation_allow_view) return 'consultation';
-    if (patientTabPermissions.appointment_allow_view_records) return 'appointments';
-    if (patientTabPermissions.medicine_request_allow_view) return 'medicines';
-    if (patientTabPermissions.document_allow_view) return 'documents';
-    return null;
-  }, [patientTabPermissions]);
-
   const handleSelectPatient = useCallback((patient) => {
     if (!canExpandPatientDetails(patient, canViewSuperiorDetails)) {
       showBanner({
@@ -90,7 +80,17 @@ export default function SearchPatientView() {
       return;
     }
 
-    if (!defaultPatientRecordSection) {
+    const sections = [
+      ['personal', 'profile_allow_view'],
+      ['medical', 'emr_allow_view'],
+      ['dental', 'dental_allow_view'],
+      ['consultation', 'consultation_allow_view'],
+      ['appointments', 'appointment_allow_view_records'],
+      ['medicines', 'medicine_request_allow_view'],
+      ['documents', 'document_allow_view'],
+    ];
+    const section = sections.find(([, key]) => can(key, patient.branch))?.[0];
+    if (!section) {
       showBanner({
         type: 'error',
         message: 'No patient record tabs are enabled for your account. Contact an administrator.',
@@ -99,8 +99,8 @@ export default function SearchPatientView() {
       return;
     }
 
-    openTab(patient, defaultPatientRecordSection);
-  }, [openTab, showBanner, canViewSuperiorDetails, defaultPatientRecordSection]);
+    openTab(patient, section);
+  }, [openTab, showBanner, canViewSuperiorDetails, can]);
 
   // ── Debounced search (shows loader immediately, waits before API call) ────
   useEffect(() => {

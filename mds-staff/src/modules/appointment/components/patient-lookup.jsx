@@ -69,7 +69,7 @@ const PatientLookup = () => {
 
     const timer = setTimeout(async () => {
       try {
-        const data = await searchPatients(trimmed, 15, profile?.branch || null, null, true);
+        const data = await searchPatients(trimmed, 15, profile?.branch || null, null, false, 'Appointments');
         setSearchResults(data);
       } catch (err) {
         setSearchError(err.message || 'Search failed');
@@ -80,7 +80,7 @@ const PatientLookup = () => {
     }, LOOKUP_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, profile?.branch]);
 
   // ── Fetch appointment records for a resolved userId ────────────────────────
   const fetchRecords = useCallback(async (internalId, pageOffset, append = false, patientIdentifier = null) => {
