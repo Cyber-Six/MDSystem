@@ -332,6 +332,12 @@ type SystemAuditLogPage {
   pageSize: Int!
 }
 
+type PatientTimelineEntry {
+  timestamp: String!
+  kind: String!
+  label: String!
+}
+
 # ─── INPUT TYPES ───────────────────────────────────────────────────────────────
 
 input CreateMedicalPersonnelInput {
@@ -433,7 +439,8 @@ type Query {
   previewSemestralInactivation(branch: String, department: String, identities: [Identity!]): SemestralInactivationPreview!
   searchPatientDeletionCandidates(search: String, offset: Int = 0, limit: Int = 50): PatientDeletionCandidatePage!
   listUserSessions(userId: ID!, offset: Int = 0, limit: Int = 10): [LinkedUserSession!]!
-  listUserLoginAttempts(userId: ID!, offset: Int!, limit: Int!): [UserLoginAttempt!]!
+  listUserLoginAttempts(userId: ID!, offset: Int!, limit: Int!, from: String, before: String): [UserLoginAttempt!]!
+  patientActivityTimeline(userId: ID!, offset: Int!, limit: Int!, from: String, before: String): [PatientTimelineEntry!]!
   listAllSessions(offset: Int!, limit: Int!): UserSessionPage!
 
   # Permission Templates

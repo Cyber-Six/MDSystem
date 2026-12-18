@@ -165,3 +165,24 @@ test('audits staff activity log reads and excludes access events from the feed',
     details: expect.stringContaining('"actionKeyword":"approve"'),
   }));
 });
+
+test('returns patient login and action events in a timestamp timeline and audits access', async () => {
+  db.query.mockResolvedValueOnce({ rows: [{ timestamp: '2026-01-01T10:00:00Z', kind: 'activity', label: 'CREATE_INITIAL_RECORD' }] });
+  db.setSystemAuditLog.mockResolvedValueOnce(1);
+  const result = await Query._patientActivityTimeline(null, { userId: '5', offset: 0, limit: 21, from: '2026-01-01T00:00:00Z' }, { user: { id: 1 }, res: {} });
+  expect(result).toEqual([{ timestamp: '2026-01-01T10:00:00.000Z', kind: 'activity', label: 'CREATE_INITIAL_RECORD' }]);
+  expect(db.query.mock.calls[0][0]).toContain('"changedBy"::text = \'Patient\'');
+  expect(db.query.mock.calls[0][1]).toEqual(['5', 0, 21, new Date('2026-01-01T00:00:00Z'), null]);
+  expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({ action: 'VIEW_PATIENT_ACTIVITY_LOG', actorId: 1, targetId: '5' }));
+});
+
+test('rejects invalid patient timeline ranges before querying', async () => {
+  await expect(Query._patientActivityTimeline(null, { userId: '5', offset: 0, limit: 21, from: 'bad' }, { user: { id: 1 }, res: {} })).rejects.toThrow('Invalid timeline parameters');
+  expect(db.query).not.toHaveBeenCalled();
+});
+
+test('does not return patient timeline events when auditing the read fails', async () => {
+  db.query.mockResolvedValueOnce({ rows: [{ timestamp: '2026-01-01T10:00:00Z', kind: 'login', label: 'Successful login' }] });
+  db.setSystemAuditLog.mockRejectedValueOnce(new Error('audit unavailable'));
+  await expect(Query._patientActivityTimeline(null, { userId: '5', offset: 0, limit: 21 }, { user: { id: 1 }, res: {} })).rejects.toThrow('audit unavailable');
+});

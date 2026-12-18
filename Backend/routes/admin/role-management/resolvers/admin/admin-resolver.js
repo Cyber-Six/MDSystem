@@ -119,6 +119,11 @@ const Query = {
     return await Wrapper.Query._listUserLoginAttempts(_, args, context);
   },
 
+  patientActivityTimeline: async (_, args, context) => {
+    await requireAdmin(context.user, context.res);
+    return await Wrapper.Query._patientActivityTimeline(_, args, context);
+  },
+
   listAllSessions: async (_, args, context) => {
     await requireAction(context, args, 'users_allow_sessions');
     return await Wrapper.Query._listAllSessions(_, args, context);

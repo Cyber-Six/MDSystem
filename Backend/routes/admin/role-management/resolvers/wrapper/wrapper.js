@@ -2088,7 +2088,31 @@ const Query = {
     return sessions.slice(offset, offset + limit);
   },
 
-  _listUserLoginAttempts: async (_, { userId, offset = 0, limit = 10 }, { user, res }) => {
+  _patientActivityTimeline: async (_, { userId, offset, limit, from, before }, { user, res }) => {
+    const start = from ? new Date(from) : null;
+    const end = before ? new Date(before) : null;
+    if (!userId || offset < 0 || limit < 1 || limit > 100 || (start && Number.isNaN(start.getTime())) || (end && Number.isNaN(end.getTime())) || (start && end && start >= end)) {
+      throwGraphQLError(res).message('Invalid timeline parameters').status(400).throw();
+    }
+    const result = await db.query(
+      `SELECT timestamp, kind, label FROM (
+         SELECT attempted_at AS timestamp, 'login' AS kind,
+                CASE WHEN was_successful THEN 'Successful login' ELSE 'Failed login' END AS label
+         FROM "UserLoginAttempt" WHERE user_id::text = $1 AND type = 'Patient'
+         UNION ALL
+         SELECT "createdAt" AS timestamp, 'activity' AS kind, action::text AS label
+         FROM "SystemAuditLog" WHERE "actorId"::text = $1 AND "changedBy"::text = 'Patient'
+       ) events
+       WHERE ($4::timestamptz IS NULL OR timestamp >= $4::timestamptz)
+         AND ($5::timestamptz IS NULL OR timestamp < $5::timestamptz)
+       ORDER BY timestamp DESC, kind, label OFFSET $2 LIMIT $3`,
+      [String(userId), offset, limit, start, end]
+    );
+    await db.setSystemAuditLog({ eventType: 'AUDIT_LOG_ACCESS', actorId: user.id, actorType: 'Staff', targetId: userId, action: 'VIEW_PATIENT_ACTIVITY_LOG', details: JSON.stringify({ offset, limit, from: start, before: end, returnedCount: result.rows.length }), changedBy: 'Medical' });
+    return result.rows.map((row) => ({ timestamp: new Date(row.timestamp).toISOString(), kind: row.kind, label: row.label || 'UNKNOWN_ACTION' }));
+  },
+
+  _listUserLoginAttempts: async (_, { userId, offset = 0, limit = 10, from, before }, { user, res }) => {
     if (!userId) {
       throwGraphQLError(res).message('userId is required').status(400).throw();
     }
@@ -2101,6 +2125,12 @@ const Query = {
       throwGraphQLError(res).message('limit must be between 1 and 100').status(400).throw();
     }
 
+    const start = from ? new Date(from) : null;
+    const end = before ? new Date(before) : null;
+    if ((start && Number.isNaN(start.getTime())) || (end && Number.isNaN(end.getTime())) || (start && end && start >= end)) {
+      throwGraphQLError(res).message('Invalid login history date range').status(400).throw();
+    }
+
     const result = await db.query(
       `SELECT
          attempted_at,
@@ -2110,10 +2140,12 @@ const Query = {
        FROM "UserLoginAttempt" ula
        WHERE ula.user_id = $1
          AND ula.type = 'Patient'
+         AND ($4::timestamptz IS NULL OR attempted_at >= $4::timestamptz)
+         AND ($5::timestamptz IS NULL OR attempted_at < $5::timestamptz)
        ORDER BY attempted_at DESC
        OFFSET $2
        LIMIT $3`,
-      [userId, offset, limit]
+      [userId, offset, limit, start, end]
     );
 
     return result.rows.map((row) => ({

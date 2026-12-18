@@ -181,8 +181,8 @@ const GQL_LIST_USER_SESSIONS = `
 `;
 
 const GQL_LIST_USER_LOGIN_ATTEMPTS = `
-  query UserLoginHistory($userId: ID!, $offset: Int!, $limit: Int!) {
-    listUserLoginAttempts(userId: $userId, offset: $offset, limit: $limit) {
+  query UserLoginHistory($userId: ID!, $offset: Int!, $limit: Int!, $from: String, $before: String) {
+    listUserLoginAttempts(userId: $userId, offset: $offset, limit: $limit, from: $from, before: $before) {
       timestamp
       ip
       device
@@ -646,9 +646,9 @@ export const fetchUserSessions = async (userId, offset = 0, limit = 10) => {
   };
 };
 
-export const fetchUserLoginAttempts = async (userId, offset = 0, limit = 10) => {
+export const fetchUserLoginAttempts = async (userId, offset = 0, limit = 10, range = {}) => {
   const effectiveLimit = Math.max(1, Number(limit) + 1);
-  const data = await sendGraphQL(GQL_LIST_USER_LOGIN_ATTEMPTS, { userId, offset, limit: effectiveLimit });
+  const data = await sendGraphQL(GQL_LIST_USER_LOGIN_ATTEMPTS, { userId, offset, limit: effectiveLimit, ...range });
   const attempts = Array.isArray(data.listUserLoginAttempts) ? data.listUserLoginAttempts : [];
 
   return {

@@ -360,7 +360,7 @@
       "Analytics > Reports > Export"
     ],
     "users_allow_view": [
-      "Management > User Management > Patients List"
+      "Management > User Management > Patient Accounts"
     ],
     "users_allow_counts": [
       "Management > User Management > Active Sessions > Counts"
@@ -375,10 +375,10 @@
       "Management > User Management > Active Sessions > All sessions"
     ],
     "users_allow_lock": [
-      "Management > User Management > Patients List > Account lock"
+      "Management > User Management > Patient Accounts > Account lock"
     ],
     "users_allow_superior": [
-      "Management > User Management > Patients List > Protected status"
+      "Management > User Management > Patient Accounts > Protected status"
     ],
     "users_allow_preview": [
       "Management > User Management > Account Actions > Preview"

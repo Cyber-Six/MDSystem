@@ -19,6 +19,8 @@ import {
 } from '../staff-service';
 import ConfirmationModal from '../../../components/modals/ConfirmationModal.jsx';
 import { formatBranchLabel } from '../../../utils/branch-utils';
+import { usePermissions } from '../../../context/permissions-context';
+import PatientActivityTimeline from './patient-activity-timeline';
 
 const USER_PAGE_SIZE_OPTIONS = [10, 20, 50];
 const LOGIN_HISTORY_LIMIT_OPTIONS = [10, 20, 50];
@@ -184,7 +186,7 @@ function isConnectivityError(error) {
 const TAB_HEADINGS = {
   'patients-list': {
     title: 'Patient accounts',
-    description: 'Search accounts, review their status, and open a row for account details.',
+    description: 'Patient accounts are listed here. Search for an account and open it to review its details and login history.',
     step: 'patients',
     instructions: 'Find an account and check its status. Open a result to review account details and available actions.',
   },
@@ -204,6 +206,8 @@ const TAB_HEADINGS = {
 
 const UserManagement = ({ tab } = {}) => {
   const can = useAction();
+  const { isAdmin } = usePermissions();
+  const [accountHistoryView, setAccountHistoryView] = useState('login');
   const [internalTab, setActiveTab] = useState('patients-list');
   const isControlled = tab !== undefined;
   const activeTab = isControlled ? tab : internalTab;
@@ -235,6 +239,9 @@ const UserManagement = ({ tab } = {}) => {
   const [loginHistoryOffset, setLoginHistoryOffset] = useState(0);
   const [loginHistoryLimit, setLoginHistoryLimit] = useState(LOGIN_HISTORY_INITIAL_LIMIT);
   const [loginHistoryHasMore, setLoginHistoryHasMore] = useState(false);
+  const [historyFrom, setHistoryFrom] = useState('');
+  const [historyTo, setHistoryTo] = useState('');
+  const [historyRange, setHistoryRange] = useState({});
   const [lockingAccount, setLockingAccount] = useState(false);
   const [settingSuperior, setSettingSuperior] = useState(false);
   const [superiorActionUserId, setSuperiorActionUserId] = useState(null);
@@ -469,7 +476,7 @@ const UserManagement = ({ tab } = {}) => {
     }
   }, [markNetworkError, markRateLimited, userSessionLimit]);
 
-  const loadLoginHistory = useCallback(async (userId, nextOffset = 0, nextLimit = loginHistoryLimit) => {
+  const loadLoginHistory = useCallback(async (userId, nextOffset = 0, nextLimit = loginHistoryLimit, range = historyRange) => {
     if (rateLimitedRef.current) return;
     if (!userId) return;
 
@@ -477,7 +484,7 @@ const UserManagement = ({ tab } = {}) => {
     setLoginHistoryError(null);
 
     try {
-      const page = await fetchUserLoginAttempts(String(userId), nextOffset, nextLimit);
+      const page = await fetchUserLoginAttempts(String(userId), nextOffset, nextLimit, range);
       const attempts = Array.isArray(page.attempts) ? page.attempts : [];
 
       const rows = attempts.map((attempt, index) => ({
@@ -509,7 +516,7 @@ const UserManagement = ({ tab } = {}) => {
     } finally {
       setLoginHistoryLoading(false);
     }
-  }, [loginHistoryLimit, markNetworkError, markRateLimited]);
+  }, [historyRange, loginHistoryLimit, markNetworkError, markRateLimited]);
 
   const loadTokenCount = useCallback(async () => {
     if (!can('users_allow_counts')) return;
@@ -1176,11 +1183,15 @@ const UserManagement = ({ tab } = {}) => {
     }
 
     setSelectedPatient(normalizedPatient);
+    setAccountHistoryView('login');
+    setHistoryFrom('');
+    setHistoryTo('');
+    setHistoryRange({});
     setLoginHistoryRows([]);
     setLoginHistoryOffset(0);
     setLoginHistoryHasMore(false);
     setLoginHistoryError(null);
-    if (can('users_allow_sessions')) await loadLoginHistory(normalizedPatient.id, 0, loginHistoryLimit);
+    if (can('users_allow_sessions')) await loadLoginHistory(normalizedPatient.id, 0, loginHistoryLimit, {});
   }, [loadLoginHistory, loginHistoryLimit]);
 
   const closePatientDetail = useCallback(() => {
@@ -1537,7 +1548,7 @@ const UserManagement = ({ tab } = {}) => {
                 : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
             }`}
           >
-            Patients List
+            Patient Accounts
           </button>
           <button
             type="button"
@@ -1828,6 +1839,10 @@ const UserManagement = ({ tab } = {}) => {
                     ))}
                   </select>
 
+                  <label htmlFor="user-page-select" className="text-xs text-secondary-500 dark:text-neutral-400">Page</label>
+                  <select id="user-page-select" value={userPage} onChange={(event) => setUserPage(Number(event.target.value))} className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white">
+                    {Array.from({ length: userTotalPages }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1} of {userTotalPages}</option>)}
+                  </select>
                   <button
                     type="button"
                     onClick={() => setUserPage((currentPage) => Math.max(1, currentPage - 1))}
@@ -2563,9 +2578,29 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
               </div>
 
-              <ActionGate action="users_allow_sessions"><div>
+              {isAdmin && <div className="flex gap-2 border-b border-neutral-200 dark:border-neutral-700 pb-2" aria-label="Account history views">
+                <button type="button" aria-pressed={accountHistoryView === 'login'} onClick={() => setAccountHistoryView('login')} className={`rounded-md border px-3 py-1.5 text-xs font-semibold ${accountHistoryView === 'login' ? 'border-primary-500 bg-primary-500 text-neutral-900' : 'border-neutral-300 dark:border-neutral-600 text-secondary-800 dark:text-white'}`}>Login history</button>
+                <button type="button" aria-pressed={accountHistoryView === 'activity'} onClick={() => setAccountHistoryView('activity')} className={`rounded-md border px-3 py-1.5 text-xs font-semibold ${accountHistoryView === 'activity' ? 'border-primary-500 bg-primary-500 text-neutral-900' : 'border-neutral-300 dark:border-neutral-600 text-secondary-800 dark:text-white'}`}>Activity timeline</button>
+              </div>}
+              {isAdmin && accountHistoryView === 'activity' && <PatientActivityTimeline userId={selectedPatient.id} />}
+              {accountHistoryView === 'login' && <ActionGate action="users_allow_sessions"><div>
                 <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Login History</p>
-                <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0">Superior accounts are protected by stricter permission checks for non-admin staff.</p>
+                <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0">Review successful and failed patient portal sign-in attempts. Dates use your local time.</p>
+                <form className="mt-3 flex flex-wrap items-end gap-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900/30 p-3" onSubmit={(event) => {
+                  event.preventDefault();
+                  if (historyFrom && historyTo && historyFrom > historyTo) return;
+                  const range = {};
+                  if (historyFrom) range.from = new Date(`${historyFrom}T00:00:00`).toISOString();
+                  if (historyTo) { const end = new Date(`${historyTo}T00:00:00`); end.setDate(end.getDate() + 1); range.before = end.toISOString(); }
+                  setHistoryRange(range);
+                  void loadLoginHistory(selectedPatient.id, 0, loginHistoryLimit, range);
+                }}>
+                  <label className="text-xs text-secondary-600 dark:text-neutral-300">From<input type="date" value={historyFrom} onChange={(event) => setHistoryFrom(event.target.value)} className="mt-1 block rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 px-2 py-1.5 text-secondary-800 dark:text-white" /></label>
+                  <label className="text-xs text-secondary-600 dark:text-neutral-300">To<input type="date" value={historyTo} onChange={(event) => setHistoryTo(event.target.value)} className="mt-1 block rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 px-2 py-1.5 text-secondary-800 dark:text-white" /></label>
+                  <button type="submit" disabled={loginHistoryLoading || isRateLimited || Boolean(historyFrom && historyTo && historyFrom > historyTo)} className="rounded-md bg-primary-500 px-3 py-1.5 text-xs font-semibold text-neutral-900 disabled:opacity-50">Search range</button>
+                  <button type="button" disabled={loginHistoryLoading || isRateLimited} onClick={() => { setHistoryFrom(''); setHistoryTo(''); setHistoryRange({}); void loadLoginHistory(selectedPatient.id, 0, loginHistoryLimit, {}); }} className="rounded-md border border-neutral-300 dark:border-neutral-600 px-3 py-1.5 text-xs text-secondary-700 dark:text-neutral-200 disabled:opacity-50">Clear</button>
+                  {historyFrom && historyTo && historyFrom > historyTo && <p role="alert" className="m-0 text-xs text-error-700 dark:text-error-300">From date must be on or before To date.</p>}
+                </form>
               </div>
 
               {loginHistoryError && (
@@ -2581,7 +2616,7 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
               ) : loginHistoryRows.length === 0 ? (
                 <div className="py-10 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg">
-                  <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No login attempts found for this account.</p>
+                  <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No login attempts found for this account in the selected date range.</p>
                 </div>
               ) : (
                 <>
@@ -2598,7 +2633,7 @@ const UserManagement = ({ tab } = {}) => {
                         </thead>
                         <tbody>
                           {loginHistoryRows.map((attempt) => {
-                            const attemptStatus = normalizeText(attempt.status) === 'success' ? 'active' : 'unknown';
+                            const attemptStatus = normalizeText(attempt.status) === 'success' ? 'active' : 'revoked';
                             return (
                               <tr key={attempt.rowId} className="border-b border-neutral-100 dark:border-neutral-800 last:border-b-0">
                                 <td className="py-2 px-3 text-xs text-secondary-600 dark:text-neutral-300">{formatDateTime(attempt.timestamp)}</td>
@@ -2638,6 +2673,10 @@ const UserManagement = ({ tab } = {}) => {
                         ))}
                       </select>
 
+                      <label htmlFor="login-history-page" className="text-xs text-secondary-500 dark:text-neutral-400">Page</label>
+                      <select id="login-history-page" value={loginHistoryOffset / loginHistoryLimit + 1} onChange={(event) => void loadLoginHistory(selectedPatient.id, (Number(event.target.value) - 1) * loginHistoryLimit, loginHistoryLimit)} disabled={loginHistoryLoading || isRateLimited} className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white">
+                        {Array.from({ length: loginHistoryOffset / loginHistoryLimit + 1 + (loginHistoryHasMore ? 1 : 0) }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}
+                      </select>
                       <button
                         type="button"
                         onClick={() => {
@@ -2664,7 +2703,7 @@ const UserManagement = ({ tab } = {}) => {
                     </div>
                   </div>
                 </>
-              )}</ActionGate>
+              )}</ActionGate>}
             </div>
           </div>
         </div>

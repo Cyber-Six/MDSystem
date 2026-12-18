@@ -34,7 +34,7 @@ const ROLE_SECTIONS = [
 ];
 
 const USER_TABS = [
-  { key: 'patients-list', label: 'Patients List' },
+  { key: 'patients-list', label: 'Patient Accounts' },
   { key: 'active-sessions', label: 'Active Sessions' },
   { key: 'account-actions', label: 'Account Actions' },
 ];
