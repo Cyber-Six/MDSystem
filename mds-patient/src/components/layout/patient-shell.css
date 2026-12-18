@@ -138,7 +138,7 @@ html:not(.dark) .patient-panel span[aria-hidden="true"].bg-primary-500.text-whit
 
   /* Keep the composer usable when the soft keyboard reduces the viewport. */
   .patient-module [data-chat-panel] {
-    min-height: 20rem;
+    min-height: 0;
     overflow-y: auto;
   }
 
