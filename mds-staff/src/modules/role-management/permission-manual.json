@@ -65,6 +65,7 @@
   "users_allow_sessions": "Inspect individual patient sessions and recorded login attempts.",
   "users_allow_revoke": "Revoke or restore one selected patient sign-in session.",
   "users_allow_revoke_all": "Revoke or restore all applicable sessions for the selected patient account.",
+  "users_allow_account_status": "Activate or deactivate patient accounts after initial record approval.",
   "users_allow_lock": "Lock a patient account to restrict access or unlock it to restore access.",
   "users_allow_superior": "Mark a patient account as protected or remove its protected status. This changes which staff can act on that patient.",
   "labels_allow_view": "Browse reusable document labels in Document Catalog.",

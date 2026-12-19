@@ -126,7 +126,7 @@ router.post("/", portalBasedIpRateLimiter("login-start"), async (req, res) => {
   }
 
   const lockState = {
-    status: user.credentials_status,
+    status: user.staffDeactivated ? 'Locked' : user.credentials_status,
   };
 
   if (isCredentialTemporarilyLocked(lockState)) {

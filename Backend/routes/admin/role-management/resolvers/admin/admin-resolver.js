@@ -198,6 +198,14 @@ const Mutation = {
     return await Wrapper.Mutation._setAllUserSessionsRevoked(_, args, context);
   },
 
+  setPatientAccountActive: async (_, args, context) => {
+    await requireAction(context, args, 'users_allow_account_status');
+    if (!await permit.isMedicalPermittedPatientBased(context.user.id, permit.permissions.users_allow_account_status, args.userId)) {
+      throwGraphQLError(context.res).message('Access denied').status(403).throw();
+    }
+    return Wrapper.Mutation._setPatientAccountActive(_, args, context);
+  },
+
   setUserAccountLocked: async (_, args, context) => {
     await requireAction(context, args, 'users_allow_lock');
     return await Wrapper.Mutation._setUserAccountLocked(_, args, context);

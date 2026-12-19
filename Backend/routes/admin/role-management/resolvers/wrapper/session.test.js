@@ -1,4 +1,4 @@
-jest.mock('../../../../../config/query', () => ({ query: jest.fn() }));
+jest.mock('../../../../../config/query', () => ({ query: jest.fn(), connect: jest.fn(), setSystemAuditLog: jest.fn() }));
 jest.mock('../../../../../services/authorization/permit', () => ({
   permissions: {}, MODULE_PERMISSION_MAP: {}, MODULE_LABELS: {}, PERMISSION_GROUP_DEFINITIONS: {},
 }));
@@ -139,9 +139,33 @@ test('locking an account revokes its refresh sessions and disconnects even legac
   const disconnectSockets = jest.fn();
   const io = { in: jest.fn(() => ({ disconnectSockets })) };
   require('../../../../../config/sockets').getIO.mockReturnValueOnce(io);
-  db.query.mockResolvedValue({ rows: [{ id: 12 }] });
+  db.query.mockResolvedValue({ rowCount: 1, rows: [{ id: 12, status: 'Locked' }] });
   await Mutation._setUserAccountLocked(null, { userId: '12', locked: true }, context);
   expect(redis.revokeRefreshSession).toHaveBeenCalledWith('12', 'phone');
   expect(io.in).toHaveBeenCalledWith('user:12');
+  expect(disconnectSockets).toHaveBeenCalledWith(true);
+});
+
+test.each([true, false])('denies account status changes without an eligible approved record (%s)', async active => {
+  const client = { query: jest.fn().mockResolvedValue({ rowCount: 0 }), release: jest.fn() };
+  db.connect.mockResolvedValueOnce(client);
+  await expect(Mutation._setPatientAccountActive(null, { userId: '12', active }, context))
+    .rejects.toThrow('approved initial medical record');
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining("pul.scope = 'Both' AND pul.status = 'Approved'"),
+    ['12', active ? 'Active' : 'Inactive', active, active ? 'Inactive' : 'Active']);
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(db.setSystemAuditLog).not.toHaveBeenCalled();
+});
+
+test('deactivation commits the status and audit before disconnecting patient sockets', async () => {
+  const client = { query: jest.fn().mockResolvedValue({ rowCount: 1 }), release: jest.fn() };
+  const disconnectSockets = jest.fn(() => expect(client.query).toHaveBeenLastCalledWith('COMMIT'));
+  const room = jest.fn(() => ({ disconnectSockets }));
+  db.connect.mockResolvedValueOnce(client);
+  require('../../../../../config/sockets').getIO.mockReturnValueOnce({ in: room });
+  await expect(Mutation._setPatientAccountActive(null, { userId: '12', active: false }, context))
+    .resolves.toMatchObject({ ok: true });
+  expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({ client, action: 'DEACTIVATE_PATIENT' }));
+  expect(room).toHaveBeenCalledWith('user:12');
   expect(disconnectSockets).toHaveBeenCalledWith(true);
 });

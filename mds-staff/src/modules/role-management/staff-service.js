@@ -158,6 +158,7 @@ const GQL_LIST_USERS = `
         type
         userType
         status
+        initialRecordApproved
         inactiveExpiresAt
         createdAt
         hasOngoingSession
@@ -235,6 +236,7 @@ const GQL_SET_USER_SESSION_REVOKED = `
 const GQL_SET_USER_ACCOUNT_LOCKED = `
   mutation SetUserAccountLocked($userId: ID!, $locked: Boolean!) {
     setUserAccountLocked(userId: $userId, locked: $locked) {
+      status
       ok
       message
     }
@@ -625,6 +627,15 @@ export const revokeUserSession = async (userId, deviceId) => {
 export const setUserSessionRevoked = async (userId, deviceId, revoked) => {
   const data = await sendGraphQL(GQL_SET_USER_SESSION_REVOKED, { userId, deviceId, revoked: Boolean(revoked) });
   return data.setUserSessionRevoked || { ok: false, message: 'Failed to update session status.' };
+};
+
+export const setPatientAccountActive = async (userId, active) => {
+  const data = await sendGraphQL(`
+    mutation SetPatientAccountActive($userId: ID!, $active: Boolean!) {
+      setPatientAccountActive(userId: $userId, active: $active) { ok message }
+    }
+  `, { userId, active });
+  return data.setPatientAccountActive;
 };
 
 export const setUserAccountLocked = async (userId, locked) => {

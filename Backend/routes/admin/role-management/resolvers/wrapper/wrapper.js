@@ -1,3 +1,4 @@
+const initialRecordApproved = require('../../../../../utils/patient-account-eligibility');
 const db = require('../../../../../config/query.js');
 const {
   permissions,
@@ -1163,7 +1164,8 @@ const Query = {
            )),
            ''
          ) AS name,
-         inactive_ticket.expires_at AS inactive_expires_at,
+         (${initialRecordApproved}) AS initial_record_approved,
+         CASE WHEN NOT uc."staffDeactivated" THEN inactive_ticket.expires_at END AS inactive_expires_at,
          uc.created_at,
          lla.last_login
        FROM "UserCredentials" uc
@@ -1272,6 +1274,7 @@ const Query = {
         branch: row.branch || '--',
         type: row.type || 'Unknown',
         userType: row.user_type || 'patient',
+        initialRecordApproved: row.initial_record_approved === true,
         status: resolvedStatus,
         inactiveExpiresAt: resolvedStatus.toLowerCase() === 'inactive' && row.inactive_expires_at
           ? new Date(row.inactive_expires_at).toISOString()
@@ -2497,6 +2500,40 @@ const Mutation = {
     return Mutation._setUserSessionRevoked(_, { userId, deviceId, revoked: true }, { user, res });
   },
 
+  _setPatientAccountActive: async (_, { userId, active }, { user, res }) => {
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `UPDATE "UserCredentials" uc
+         SET credentials_status = $2::"CredentialStatus",
+             "staffDeactivated" = NOT $3::boolean, updated_at = NOW()
+         WHERE uc.id = $1 AND uc.deleted_at IS NULL
+           AND uc.credentials_status = $4::"CredentialStatus"
+           AND EXISTS (SELECT 1 FROM "Patients" p WHERE p.id = uc.id)
+           AND NOT EXISTS (SELECT 1 FROM "MedicalPersonnel" mp WHERE mp.id = uc.id)
+           AND uc.identity::text IS DISTINCT FROM 'Medical'
+           AND ${initialRecordApproved}
+         RETURNING uc.id`,
+        [userId, active ? 'Active' : 'Inactive', active, active ? 'Inactive' : 'Active']
+      );
+      if (!result.rowCount) {
+        throwGraphQLError(res).message('This change requires an approved initial medical record and an eligible patient account status.').status(409).throw();
+      }
+      await db.setSystemAuditLog({ client, eventType: 'RECORD_REQUEST', actorId: user.id,
+        actorType: 'Staff', targetId: userId, action: active ? 'ACTIVATE_PATIENT' : 'DEACTIVATE_PATIENT',
+        changedBy: 'Medical' });
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    if (!active) getIO()?.in(`user:${userId}`).disconnectSockets(true);
+    return { ok: true, message: active ? 'Patient account activated.' : 'Patient account deactivated.' };
+  },
+
   _setUserAccountLocked: async (_, { userId, locked }, { user, res }) => {
     const normalizedUserId = String(userId || '').trim();
     const shouldLock = Boolean(locked);
@@ -2518,12 +2555,23 @@ const Mutation = {
     }
 
     const nextStatus = shouldLock ? 'Locked' : 'Active';
-    await db.query(
-      `UPDATE "UserCredentials"
-       SET credentials_status = $1::"CredentialStatus"
-       WHERE id = $2`,
+    const updated = await db.query(
+      `UPDATE "UserCredentials" uc
+       SET credentials_status = CASE
+         WHEN $1 = 'Locked' THEN 'Locked'::"CredentialStatus"
+         WHEN uc.identity::text = 'Medical' OR EXISTS (SELECT 1 FROM "MedicalPersonnel" mp WHERE mp.id = uc.id)
+           OR (${initialRecordApproved}) THEN 'Active'::"CredentialStatus"
+         ELSE 'Unverified'::"CredentialStatus"
+       END
+       WHERE uc.id = $2 AND NOT uc."staffDeactivated"
+         AND (($1 = 'Locked' AND uc.credentials_status IN ('Active', 'Unverified'))
+           OR ($1 = 'Active' AND uc.credentials_status = 'Locked'))
+       RETURNING uc.credentials_status::text AS status`,
       [nextStatus, normalizedUserId]
     );
+    if (!updated.rowCount) {
+      throwGraphQLError(res).message('This account cannot be locked or unlocked in its current state.').status(409).throw();
+    }
 
     if (shouldLock) {
       await Mutation._setAllUserSessionsRevoked(
@@ -2545,6 +2593,7 @@ const Mutation = {
     return {
       ok: true,
       message: shouldLock ? 'Account locked successfully.' : 'Account unlocked successfully.',
+      status: updated.rows[0].status,
     };
   },
 

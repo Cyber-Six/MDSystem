@@ -14,7 +14,7 @@ const managementSubgroups = {
     {
       id: 'patient-accounts',
       label: 'Patient Accounts',
-      keys: ['users_allow_view', 'users_allow_lock', 'users_allow_superior'],
+      keys: ['users_allow_view', 'users_allow_account_status', 'users_allow_lock', 'users_allow_superior'],
     },
     {
       id: 'current-sessions',

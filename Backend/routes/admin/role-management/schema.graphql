@@ -127,6 +127,7 @@ type MedicalPersonnelList {
 }
 
 type MutationResult {
+  status: String
   ok: Boolean!
   message: String!
   # Returned by the Superior status mutations.
@@ -228,6 +229,7 @@ type ConfirmAdminTransferResult {
 
 # User list item for Patient Management tab
 type UserListItem {
+  initialRecordApproved: Boolean!
   id: ID!
   name: String!
   email: String!
@@ -463,6 +465,7 @@ type Mutation {
   setAllUserSessionsRevoked(userId: ID!, revoked: Boolean!): SessionBlacklistListResult!
 
   # Patient/User Account Controls
+  setPatientAccountActive(userId: ID!, active: Boolean!): MutationResult!
   setUserAccountLocked(userId: ID!, locked: Boolean!): MutationResult!
   setUserSuperior(userId: ID!): MutationResult!
   setUserSuperiorStatus(userId: ID!, superior: Boolean!): MutationResult!

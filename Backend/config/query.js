@@ -314,7 +314,7 @@ async function getCredentialLockStateByEmail(email) {
   const sql = `
     SELECT
       id,
-      credentials_status AS status
+      CASE WHEN "staffDeactivated" THEN 'Locked' ELSE credentials_status END AS status
     FROM "UserCredentials"
     WHERE email = $1
     LIMIT 1;
@@ -340,7 +340,7 @@ async function getCredentialLockStateByUserId(userId) {
     SELECT
       id,
       email,
-      credentials_status AS status
+      CASE WHEN "staffDeactivated" THEN 'Locked' ELSE credentials_status END AS status
     FROM "UserCredentials"
     WHERE id = $1
     LIMIT 1;

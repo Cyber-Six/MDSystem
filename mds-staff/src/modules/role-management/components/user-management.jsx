@@ -11,6 +11,7 @@ import {
   fetchUsers,
   setAllUserSessionsRevoked,
   setUserAccountLocked,
+  setPatientAccountActive,
   setUserSessionRevoked,
   setUserSuperiorStatus,
 } from '../staff-service';
@@ -363,6 +364,7 @@ const UserManagement = ({ tab } = {}) => {
         type: normalizeTypeLabel(row.type),
         userType: normalizeText(row.userType) === 'medical' ? 'medical' : 'patient',
         status: row.status || 'Unknown',
+        initialRecordApproved: row.initialRecordApproved,
         inactiveExpiresAt: row.inactiveExpiresAt || null,
         createdAt: row.createdAt || null,
         hasOngoingSession: Boolean(row.hasOngoingSession),
@@ -758,6 +760,7 @@ const UserManagement = ({ tab } = {}) => {
       type: row.type || 'Unknown',
       userType: normalizeText(row.userType) === 'medical' ? 'medical' : 'patient',
       status: row.status || 'Unknown',
+      initialRecordApproved: row.initialRecordApproved,
       inactiveExpiresAt: row.inactiveExpiresAt || null,
       hasOngoingSession: Boolean(row.hasOngoingSession),
       lastLogin: row.lastLogin || null,
@@ -804,13 +807,14 @@ const UserManagement = ({ tab } = {}) => {
     setLoginHistoryError(null);
 
     try {
-      await setUserAccountLocked(String(selectedPatient.id), nextLocked);
+      const result = await setUserAccountLocked(String(selectedPatient.id), nextLocked);
+      if (!result.ok) throw new Error(result.message);
 
       setSelectedPatient((current) => {
         if (!current) return current;
         return {
           ...current,
-          status: nextLocked ? 'Locked' : 'Active',
+          status: result.status,
         };
       });
 
@@ -818,7 +822,7 @@ const UserManagement = ({ tab } = {}) => {
         if (currentRow.id !== String(selectedPatient.id)) return currentRow;
         return {
           ...currentRow,
-          status: nextLocked ? 'Locked' : 'Active',
+          status: result.status,
         };
       }));
     } catch (error) {
@@ -836,6 +840,28 @@ const UserManagement = ({ tab } = {}) => {
       setLockingAccount(false);
     }
   }, [markNetworkError, markRateLimited, selectedPatient]);
+
+  const handleToggleAccountActive = async () => {
+    const target = selectedPatient;
+    const active = getStatusKey(target.status) === 'inactive';
+    setLockingAccount(true);
+    setLoginHistoryError(null);
+    try {
+      const result = await setPatientAccountActive(target.id, active);
+      if (!result?.ok) throw new Error(result?.message || 'Failed to update account status.');
+      const updateStatus = (row) => row?.id === target.id
+        ? { ...row, status: active ? 'Active' : 'Inactive', inactiveExpiresAt: null }
+        : row;
+      setSelectedPatient(updateStatus);
+      setUsers((rows) => rows.map(updateStatus));
+    } catch (error) {
+      if (isRateLimitedError(error)) markRateLimited();
+      if (isConnectivityError(error)) markNetworkError();
+      setLoginHistoryError(error.message);
+    } finally {
+      setLockingAccount(false);
+    }
+  };
 
   const applySuperiorTypeToState = useCallback((targetUserId, patientType) => {
     const normalizedUserId = String(targetUserId || '');
@@ -1518,8 +1544,18 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <ActionGate action={'users_allow_lock'}><button
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedPatient.userType === 'patient' && selectedPatient.initialRecordApproved &&
+                  ['active', 'inactive'].includes(getStatusKey(selectedPatient.status)) && (
+                  <ActionGate action="users_allow_account_status">
+                    <button type="button" onClick={handleToggleAccountActive}
+                      disabled={lockingAccount || settingSuperior || isRateLimited}
+                      className="px-2.5 py-1 text-xs rounded border border-primary-300 dark:border-primary-700 text-primary-700 dark:text-primary-300 hover:bg-primary-50 dark:hover:bg-primary-900/20 disabled:opacity-50">
+                      {getStatusKey(selectedPatient.status) === 'active' ? 'Deactivate Account' : 'Activate Account'}
+                    </button>
+                  </ActionGate>
+                )}
+                {getStatusKey(selectedPatient.status) !== 'inactive' && <ActionGate action={'users_allow_lock'}><button
                   type="button"
                   onClick={() => {
                     setAccountActionConfirm({ type: 'lock' });
@@ -1530,7 +1566,7 @@ const UserManagement = ({ tab } = {}) => {
                   {lockingAccount
                     ? 'Updating...'
                     : (getStatusKey(selectedPatient.status) === 'locked' ? 'Unlock Account' : 'Lock Account')}
-                </button></ActionGate>
+                </button></ActionGate>}
 
                 {selectedPatient.userType === 'patient' && <ActionGate action="users_allow_superior"><button
                   type="button"

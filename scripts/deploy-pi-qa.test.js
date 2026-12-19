@@ -17,6 +17,7 @@ test('fresh, disposable E2E, and QA setups include both branches’ migrations',
     ['20261129_healthchat_message_cursor_index.psql', /CREATE INDEX CONCURRENTLY IF NOT EXISTS "HealthChatPrompt_chat_stamp_id_idx"/],
     ['20261216_staff_actions.psql', /INSERT INTO "rolesTable"/],
     ['20261217_employee_profile_catalogs.psql', /CREATE TABLE IF NOT EXISTS employee_departments/],
+    ['20261219_patient_account_access.psql', /ADD COLUMN IF NOT EXISTS "staffDeactivated"[\s\S]*USERS_ALLOW_ACCOUNT_STATUS/],
   ]) {
     assert.equal(qaSqlMigrations.filter(migration => migration === file).length, 1);
     assert.match(readFileSync(path.join(__dirname, '../schemas/migrations', file), 'utf8'), expectedSql);

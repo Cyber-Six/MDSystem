@@ -87,7 +87,7 @@ const patientAccount = `uc.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM "MedicalPersonnel" mp WHERE mp.id = uc.id)
   AND (uc.identity::text IN ('Student', 'Employee', 'Superior')
     OR EXISTS (SELECT 1 FROM "Patients" p WHERE p.id = uc.id))`;
-const eligibleInactive = `(uc.credentials_status = 'Inactive' AND uc.updated_at + INTERVAL '1 year' < NOW())`;
+const eligibleInactive = `(NOT uc."staffDeactivated" AND uc.credentials_status = 'Inactive' AND uc.updated_at + INTERVAL '1 year' < NOW())`;
 const eligiblePatient = `${patientAccount}
   AND (${eligibleInactive} OR uc.credentials_status = 'Locked')`;
 const patientName = `COALESCE(NULLIF(TRIM(CONCAT_WS(' ', up.first_name, up.last_name, up.suffix)), ''), 'Unverified User')`;
@@ -129,7 +129,7 @@ async function retentionMatches(client, config, lock = false) {
   const { rows } = await client.query(`
     SELECT ${lock ? 'uc.id, uc.identity, uc.credentials_status AS status' : 'COUNT(*)::int AS eligible'}
     FROM "UserCredentials" uc
-    WHERE ${patientAccount} AND uc.credentials_status='Inactive'
+    WHERE ${patientAccount} AND uc.credentials_status='Inactive' AND NOT uc."staffDeactivated"
       AND uc.inactive_since + make_interval(months => $1) < now()
       AND uc.created_at + make_interval(months => $2) <= now()
       AND NOT EXISTS (

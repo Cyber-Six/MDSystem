@@ -24,6 +24,7 @@ const qaSqlMigrations = [
   '20261129_healthchat_message_cursor_index.psql',
   '20261216_staff_actions.psql',
   '20261217_employee_profile_catalogs.psql',
+  '20261219_patient_account_access.psql',
 ];
 
 function validateOperation(env) {
