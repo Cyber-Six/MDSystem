@@ -48,6 +48,8 @@ const codes = [
   'CONNECTION_FAILURE',
   'DENIED',
   'THROTTLED',
+  'MISSING_NOSNIFF',
+  'STACK_EXPOSED',
   'DISCONNECTED',
   'UNEXPECTED',
 ];
@@ -80,8 +82,14 @@ function observe(req, res, next) {
     if (!res.writableFinished) record(routes[route], 'DISCONNECTED', performance.now() - start);
   });
   let graphql = false;
+  let denied = false;
+  let stack = false;
   const json = res.json;
   res.json = function (body) {
+    if (Array.isArray(body?.errors)) {
+      denied ||= body.errors.some((e) => ['FORBIDDEN', 'UNAUTHENTICATED'].includes(e?.extensions?.code));
+      stack ||= body.errors.some((e) => Array.isArray(e?.extensions?.stacktrace) && e.extensions.stacktrace.length > 0);
+    }
     if (
       Array.isArray(body?.errors) &&
       body.errors.some(
@@ -98,6 +106,10 @@ function observe(req, res, next) {
   res.once('finish', () => {
     if (res.locals?.plannedMaintenance) return;
     const status = res.statusCode;
+    if (typeof res.getHeader === 'function' &&
+        String(res.getHeader('X-Content-Type-Options')).toLowerCase() !== 'nosniff')
+      record(routes[route], 'MISSING_NOSNIFF');
+    if (stack) record(routes[route], 'STACK_EXPOSED');
     if (status >= 500 && res.locals?.statusError) {
       record(routes[route], 'UNEXPECTED', performance.now() - start);
       return;
@@ -105,7 +117,7 @@ function observe(req, res, next) {
     const code =
       status === 429
         ? 'THROTTLED'
-        : [401, 403].includes(status)
+        : [401, 403].includes(status) || (denied && !graphql && status < 500)
           ? 'DENIED'
           : status >= 500
             ? 'HTTP_FAILURE'
@@ -323,7 +335,6 @@ function initialize(source, getIO, worker) {
       }
       // Persist each heartbeat even if an earlier metric batch was lost.
       await snapshot(pool, source, payload);
-      await flush(pool, source);
       if (source === 'Staff API') {
         await require('./status-report').track(pool, previous);
         if (Date.now() >= cleanup) {
@@ -339,6 +350,19 @@ function initialize(source, getIO, worker) {
       running = false;
     }
   }
+  // Drain counters independently of slower health probes. Skip empty batches and overlapping writes.
+  let flushing = false;
+  setInterval(async () => {
+    if (flushing || !pending.size) return;
+    flushing = true;
+    try {
+      await flush(pool, source);
+    } catch {
+      record('PostgreSQL', 'CONNECTION_FAILURE');
+    } finally {
+      flushing = false;
+    }
+  }, 2000).unref();
   report();
   setInterval(report, 30000).unref();
 }

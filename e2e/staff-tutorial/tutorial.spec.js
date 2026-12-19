@@ -100,6 +100,10 @@ async function mockedStaff(page, options = {}) {
       }],
     });
     if (url.pathname === '/system-status/services') return json({items:[{name:'Redis',state:'Degraded'}]});
+    if (url.pathname === '/system-status/modules') return json({seen:new Date(),scheduled:true,items:[
+      {name:'EMR',state:'Operational',requests:2,failures:0,rate:0,latency:15},
+      {name:'Notifications',state:'Unknown'},
+    ]});
     if (url.pathname === '/system-status/security') return json({items:[{source:'Staff API',severity:'Medium',title:'Non-production runtime'}]});
     if (url.pathname.startsWith('/system-status/')) return json({items:[]});
     if (url.pathname === '/schedules') return json({ schedules: [], catalog: {}, runs: [] });
@@ -352,9 +356,23 @@ test('System Status shows grouped encounters, health and security without writes
   await page.goto('/settings/roles');
   await skipStaffTutorials(page);
   const sections = page.getByRole('group', {name:'System status sections'});
-  await expect(sections.getByRole('button')).toHaveText(['Overview','Services & Modules','Errors','Security']);
-  await sections.getByRole('button',{name:'Services & Modules'}).click();
-  await expect(page.getByText('Redis',{exact:true})).toBeVisible();
+  await expect(sections.getByRole('button')).toHaveText(['Overview','Services & Integrations','Module Activity','Errors','Security']);
+  await sections.getByRole('button',{name:'Services & Integrations'}).click();
+  await page.getByRole('button',{name:/Redis/}).click();
+  const details = page.getByRole('dialog',{name:'Redis'});
+  await expect(details.getByText('Degraded',{exact:true})).toBeVisible();
+  await details.getByRole('button',{name:'Close'}).click();
+  await sections.getByRole('button',{name:'Module Activity'}).click();
+  const table = page.getByRole('table');
+  await table.getByRole('button',{name:'Operations'}).click();
+  await expect(table.getByRole('columnheader',{name:'Operations'})).toHaveAttribute('aria-sort','ascending');
+  await expect(table.locator('tbody tr').first()).toContainText('Notifications');
+  await table.getByRole('button',{name:'Operations'}).click();
+  await expect(table.getByRole('columnheader',{name:'Operations'})).toHaveAttribute('aria-sort','descending');
+  await expect(table.locator('tbody tr').first()).toContainText('EMR');
+  await table.getByRole('button',{name:'Operations'}).click();
+  await expect(table.getByRole('columnheader',{name:'Operations'})).toHaveAttribute('aria-sort','none');
+  await expect(table.locator('tbody tr').first()).toContainText('EMR');
   await sections.getByRole('button',{name:'Errors'}).click();
   await page.getByText('Recovered',{exact:true}).click();
   await expect(page.getByText(/synthetic-group/)).toBeVisible();
@@ -379,7 +397,7 @@ test('shows only service sections and catalog actions granted to the staff membe
   await page.reload();
   await expect(sections.getByRole('button')).toHaveText(['System Status']);
   const status = page.getByRole('group', { name: 'System status sections' });
-  await expect(status.getByRole('button')).toHaveText(['Overview','Services & Modules']);
+  await expect(status.getByRole('button')).toHaveText(['Overview','Services & Integrations','Module Activity']);
   await expect(page.getByText('4 / 4 healthy')).toBeVisible();
   options.actionFlags.system_status_allow_environment = true;
   await page.reload();

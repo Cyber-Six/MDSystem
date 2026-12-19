@@ -1,6 +1,7 @@
 const { modules } = require('./status-monitor');
 const sources = ['Staff API', 'Patient API', 'Scheduler', 'Email worker'];
-const failed = "code NOT IN ('OK','DENIED','THROTTLED')";
+const operation = "code NOT IN ('DENIED','THROTTLED','MISSING_NOSNIFF','STACK_EXPOSED')";
+const failed = operation + " AND code <> 'OK'";
 const recent = "last_seen >= now()-interval '24 hours'";
 const fresh = (row) => row && Date.now() - new Date(row.seen).getTime() <= 90000;
 const health = (value) => (value ? 'Operational' : 'Unavailable');
@@ -26,7 +27,7 @@ async function activity(pool) {
     round(sum(duration_ms)::numeric/sum(count))::int AS latency,
     max(last_seen) FILTER(WHERE code='OK') AS success, max(last_seen) FILTER(WHERE ${failed}) AS error
     FROM status_metric WHERE bucket >= now()-interval '15 minutes'
-    AND code NOT IN ('DENIED','THROTTLED') GROUP BY module`);
+    AND ${operation} GROUP BY module`);
   return modules.map((name) => {
     const data = rows.find((r) => r.module === name);
     const rate = data ? Math.round((data.failures * 1000) / data.requests) / 10 : 0;
@@ -35,7 +36,7 @@ async function activity(pool) {
       ...data,
       rate,
       state: !data
-        ? 'Unknown'
+        ? 'Idle'
         : data.requests >= 20 && rate >= 5
           ? 'Degraded'
           : data.error && (!data.success || data.error > data.success)
@@ -189,23 +190,51 @@ async function environment(pool) {
   return { items };
 }
 
+// Review thresholds are local policy. OWASP categories describe the risk, not the threshold.
+const signals = {
+  DENIED: [10, 'Medium', 'A01', 'Access rejections', 'Check role changes and expired sessions before escalating.'],
+  THROTTLED: [5, 'Medium', 'A06', 'Rate limits reached', 'Check retry loops and shared network traffic before changing limits.'],
+  MISSING_NOSNIFF: [1, 'Medium', 'A02', 'Missing nosniff header', 'Verify Helmet and the final response headers at the reverse proxy.'],
+  STACK_EXPOSED: [1, 'High', 'A02', 'Stack trace in API response', 'Disable public stack traces and review error formatting.'],
+  UNEXPECTED: [3, 'High', 'A10', 'Repeated unexpected exceptions', 'Check error handling and recent deployments for this module.'],
+  HTTP_FAILURE: [5, 'Medium', 'A10', 'Repeated server errors', 'Check dependency failures and service logs.'],
+  GRAPHQL_FAILURE: [5, 'Medium', 'A10', 'Repeated GraphQL errors', 'Review resolver failures and upstream availability.'],
+};
+
 async function security(pool) {
   const records = await snapshots(pool);
   const items = sources.flatMap((source) =>
     fresh(records[source])
-      ? records[source].payload.findings.map((f) => ({ ...f, source, seen: records[source].seen }))
+      ? records[source].payload.findings.map((f) => ({ owasp: 'A02', ...f, source, seen: records[source].seen }))
       : [
           {
             source,
-            severity: 'Informational',
+            severity: 'Medium',
+            owasp: 'A09',
+            seen: records[source]?.seen,
             title: 'Checks unavailable',
             action: 'Verify the process heartbeat.',
           },
         ],
   );
+  const runtime = await pool.query(`SELECT source,module,code,sum(count)::int AS count,
+    min(first_seen) AS first,max(last_seen) AS seen FROM status_metric
+    WHERE bucket BETWEEN date_trunc('minute',now()) - interval '4 minutes' AND date_trunc('minute',now())
+    AND code=ANY($1::text[]) GROUP BY source,module,code`, [Object.keys(signals)]);
+  for (const row of runtime.rows) {
+    const [threshold, severity, category, title, action] = signals[row.code];
+    if (row.count < threshold) continue;
+    const auth = row.module === 'Authentication' && ['DENIED', 'THROTTLED'].includes(row.code);
+    items.push({
+      source: row.source, module: row.module, first: row.first, seen: row.seen,
+      severity, title, action, owasp: auth ? 'A07' : category,
+      evidence: `${row.count} events across the current minute and previous four. Alert threshold ≥ ${threshold}.`,
+    });
+  }
   const { rows } =
     await pool.query(`SELECT source,code,sum(count)::int AS count,min(first_seen) AS first,max(last_seen) AS seen
-    FROM status_metric WHERE ${recent} AND code IN ('DENIED','THROTTLED') GROUP BY source,code`);
+    FROM status_metric WHERE bucket>=date_trunc('minute',now()-interval '24 hours')
+    AND ${recent} AND code IN ('DENIED','THROTTLED') GROUP BY source,code`);
   for (const row of rows)
     items.push({
       source: row.source,
@@ -240,6 +269,8 @@ async function security(pool) {
       title: 'Overdue cleanup jobs',
       action: 'Check the scheduler heartbeat and execution history.',
     });
+  const rank = { Critical: 0, High: 1, Medium: 2, Informational: 3 };
+  items.sort((a, b) => rank[a.severity] - rank[b.severity] || Number(!!b.evidence) - Number(!!a.evidence));
   return { items };
 }
 
@@ -265,6 +296,24 @@ async function history(pool) {
     items: (await pool.query('SELECT service,state,seen FROM status_transition ORDER BY seen DESC LIMIT 50'))
       .rows,
   };
+}
+
+async function captureModuleActivity(pool) {
+  const items = await activity(pool);
+  await pool.query(`
+    INSERT INTO status_snapshot (source, seen, payload)
+    VALUES ('Module Activity', now(), $1::jsonb)
+    ON CONFLICT (source) DO UPDATE SET seen = EXCLUDED.seen, payload = EXCLUDED.payload
+  `, [JSON.stringify({ items })]);
+  return items.length;
+}
+
+async function moduleActivity(pool) {
+  const { rows: [snapshot] } = await pool.query(
+    "SELECT seen,payload FROM status_snapshot WHERE source='Module Activity'",
+  );
+  if (snapshot) return { items: snapshot.payload.items, seen: snapshot.seen, scheduled: true };
+  return { items: await activity(pool), seen: new Date(), scheduled: false };
 }
 
 async function overview(pool, grants) {
@@ -309,7 +358,8 @@ module.exports = {
   stabilize,
   overview,
   services,
-  modules: async (pool) => ({ items: await activity(pool) }),
+  modules: moduleActivity,
+  captureModuleActivity,
   security,
   environment,
   history,

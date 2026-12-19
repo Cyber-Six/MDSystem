@@ -3,6 +3,8 @@
 Open **Management > Service Management > System Schedules** with a medical administrator account.
 **Time-based schedules** lists permanent jobs. Edit the repeat interval in Manila time and use the switch to pause or enable a timer. A running task can finish. Click a timer to read how it works. Permanent timers cannot be deleted. Existing custom schedules keep their timing until edited.
 
+**Capture module activity** saves the preceding 15 minutes of recorded operations for Management → Service Management → System Status → Module Activity. It runs every five minutes by default. Editing or pausing the schedule changes when the displayed summary is captured. The report shows the capture time.
+
 **Run now** creates an independent copy of a job. Choose **Immediately** or **At a set time**. A manual request works even when the base timer is paused. Scheduled Jobs shows pending copies and active maintenance windows. Disable a copy to prevent execution. Resume it before its start time. Edit a pending copy to change its time or settings. Delete cancels just that copy. For an active maintenance window, edit the end time or delete the window to end it early.
 
 **Execution history** includes copies. Filter by task, trigger, outcome and inclusive Manila dates. Browse older runs with Next or Previous and choose 10, 25, 50 or 100 rows per page. The event filter retains historical results. Legacy event and manual-only entries migrate to paused timers. Review and configure their repeat settings before enabling them again.

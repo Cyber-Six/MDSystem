@@ -40,6 +40,10 @@ async function email() {
 
 module.exports = {
   appointments, inventory, email,
+  async 'module-activity'() {
+    const count = await require('../status-report').captureModuleActivity(pool);
+    return `Captured the last 15 minutes of activity for ${count} modules`;
+  },
   async storage() {
     const disk = await statfs(process.env.MEDIA_PATH);
     return Math.floor(disk.bavail * disk.bsize / 1048576) + ' MiB available';

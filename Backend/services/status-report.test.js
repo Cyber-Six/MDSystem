@@ -1,5 +1,27 @@
 const report = require('./status-report');
 
+test('runtime findings show evidence at the threshold and isolate missing heartbeats', async () => {
+  const seen = new Date();
+  const row = { source: 'Staff API', module: 'Authentication', seen, first: seen };
+  const pool = { query: jest.fn(async (sql) => {
+    if (sql.includes('code=ANY')) return { rows: [
+      { ...row, code: 'DENIED', count: 10 },
+      { ...row, code: 'THROTTLED', count: 4 },
+      { ...row, code: 'STACK_EXPOSED', count: 1 },
+      { ...row, code: 'UNEXPECTED', count: 3 },
+      { ...row, module: 'EMR', code: 'DENIED', count: 9 },
+    ] };
+    return { rows: [] };
+  }) };
+  const { items } = await report.security(pool);
+  const alerts = items.filter((item) => item.evidence);
+  expect(alerts).toHaveLength(3);
+  expect(alerts[0]).toMatchObject({ severity: 'High', owasp: 'A02' });
+  expect(alerts[1]).toMatchObject({ owasp: 'A10' });
+  expect(alerts[2]).toMatchObject({ ...row, owasp: 'A07', evidence: expect.stringContaining('10 events') });
+  expect(items.filter((item) => item.owasp === 'A09')).toHaveLength(4);
+});
+
 function fakePool(percent = 30) {
   const records = ['Staff API', 'Patient API', 'Email worker', 'Scheduler'].map((source) => ({
     source,
@@ -46,5 +68,22 @@ test('no fabricated activity for unobserved integrations', async () => {
   const pool = fakePool();
   await report.track(pool, new Map());
   const services = (await report.services(pool)).items;
-  expect(services.find((s) => s.name === 'SMTP').state).toBe('Unknown');
+  expect(services.find((s) => s.name === 'SMTP').state).toBe('Idle');
+});
+
+test('module activity uses live readings until the scheduler saves a snapshot', async () => {
+  const seen = new Date('2026-12-19T08:00:00Z');
+  let snapshot;
+  const pool = {
+    query: jest.fn(async (sql, params) => {
+      if (sql.includes("WHERE source='Module Activity'")) return { rows: snapshot ? [snapshot] : [] };
+      if (sql.includes('INSERT INTO status_snapshot')) snapshot = { seen, payload: JSON.parse(params[0]) };
+      return { rows: [] };
+    }),
+  };
+  const live = await report.modules(pool);
+  expect(live).toMatchObject({ scheduled: false, seen: expect.any(Date) });
+  expect(live.items.find((row) => row.name === 'Notifications').state).toBe('Idle');
+  await expect(report.captureModuleActivity(pool)).resolves.toBe(live.items.length);
+  await expect(report.modules(pool)).resolves.toEqual({ items: live.items, scheduled: true, seen });
 });

@@ -26,6 +26,7 @@ const qaSqlMigrations = [
   '20261217_employee_profile_catalogs.psql',
   '20261219_patient_account_access.psql',
   '20261219_system_status.psql',
+  '20261219_module_activity_schedule.psql',
 ];
 
 function validateOperation(env) {

@@ -2,6 +2,25 @@ const { EventEmitter } = require('node:events');
 const { observe, flush, configuration, record } = require('./status-monitor');
 const { stabilize, services, modules } = require('./status-report');
 
+test('captures response risks and GraphQL denials without retaining response contents', async () => {
+  const pool = { query: jest.fn() };
+  for (const code of ['FORBIDDEN', 'UNAUTHENTICATED', 'INTERNAL_SERVER_ERROR']) {
+    const internal = code === 'INTERNAL_SERVER_ERROR';
+    const res = Object.assign(new EventEmitter(), {
+      statusCode: 200, json: jest.fn(), getHeader: () => internal ? undefined : 'nosniff',
+    });
+    observe({ path: '/appointment/medical' }, res, () => {});
+    res.json({ errors: [{ path: ['private'], extensions: { code, stacktrace: internal ? ['private'] : [] } }] });
+    res.emit('finish');
+  }
+  await flush(pool, 'Staff API');
+  const batch = pool.query.mock.calls[0][1][1];
+  expect(batch).not.toContain('private');
+  expect(JSON.parse(batch).map(({ code, count }) => [code, count])).toEqual([
+    ['DENIED', 2], ['MISSING_NOSNIFF', 1], ['STACK_EXPOSED', 1], ['GRAPHQL_FAILURE', 1],
+  ]);
+});
+
 test('reports effective configuration without raw values, secrets or test flags active in production', () => {
   const env = {
     NODE_ENV: 'production',
@@ -64,10 +83,15 @@ test('stale reports and inactive modules never show healthy', async () => {
     query: jest
       .fn()
       .mockResolvedValueOnce({ rows: [{ seen: new Date(0), payload: [{ state: 'Operational' }] }] })
-      .mockResolvedValueOnce({ rows: [{ module: 'EMR', requests: 20, failures: 1 }] }),
+      .mockResolvedValueOnce({ rows: [] }) // No scheduled module snapshot yet.
+      .mockResolvedValueOnce({ rows: [
+        { module: 'EMR', requests: 20, failures: 1 },
+        { module: 'Appointments', requests: 1, failures: 0, success: new Date() },
+      ] }),
   };
   expect((await services(pool)).items[0].state).toBe('Unknown');
   const { items } = await modules(pool);
   expect(items.find((m) => m.name === 'EMR').state).toBe('Degraded');
-  expect(items.find((m) => m.name === 'Email').state).toBe('Unknown');
+  expect(items.find((m) => m.name === 'Email').state).toBe('Idle');
+  expect(items.find((m) => m.name === 'Appointments').state).toBe('Operational');
 });

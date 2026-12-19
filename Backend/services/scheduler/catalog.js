@@ -11,6 +11,7 @@ const catalog = {
   storage: 'Check media disk space',
   email: 'Check email backlog and failures',
   notifications: 'Purge up to 1,000 expired notification history rows',
+  'module-activity': 'Capture module activity',
 };
 
 function nextRun(pattern, currentDate = new Date()) {

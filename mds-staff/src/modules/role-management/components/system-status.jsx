@@ -22,7 +22,8 @@ const when = (value) =>
     : '—';
 const sections = {
   overview: 'Overview',
-  services: 'Services & Modules',
+  services: 'Services & Integrations',
+  modules: 'Module Activity',
   errors: 'Errors',
   security: 'Security',
   environment: 'Environment',
@@ -43,7 +44,9 @@ function Badge({ children }) {
       ? 'bg-red-500/15 text-red-800 dark:text-red-300'
       : ['Warning', 'Medium', 'Degraded', 'Inconsistent', 'Missing'].includes(children)
         ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-        : 'bg-neutral-500/15';
+        : children === 'Idle'
+          ? 'bg-sky-500/15 text-sky-800 dark:text-sky-300'
+          : 'bg-neutral-500/15';
   return (
     <span className={'inline-block rounded-full px-2.5 py-1 text-xs font-semibold ' + color}>{children}</span>
   );
@@ -144,66 +147,132 @@ function Overview({ data, history, select }) {
   );
 }
 
-function Services({ data, modules }) {
+function Services({ data, history }) {
+  const [selected, setSelected] = useState(null);
+  const dialog = React.useRef(null);
+  const service = data.items.find((item) => item.name === selected);
+  const changes = history.filter((item) => item.service === selected);
+  useEffect(() => {
+    if (service && !dialog.current.open) dialog.current.showModal();
+  }, [service]);
+
   return (
     <>
       <h4 className="font-semibold">Services and integrations</h4>
       {!data.items.length && <p role="status">Waiting for service reports.</p>}
       <p className={muted}>
-        Last check {when(data.seen)}. Unknown means a check is missing, stale or has no recent activity.
+        Last check {when(data.seen)}. Idle means no activity in the last 15 minutes. Unknown means a check is missing or inconclusive.
       </p>
       <div className={grid}>
         {data.items.map((s) => (
-          <div key={s.name} className={panel}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <button type="button" key={s.name} onClick={() => setSelected(s.name)} aria-haspopup="dialog"
+            className={panel + ' text-left hover:border-primary-500 focus-visible:ring-2 focus-visible:ring-primary-500'}>
+            <span className="flex flex-wrap items-center justify-between gap-2">
               <strong>{s.name}</strong>
               <Badge>{s.state}</Badge>
-            </div>
-            <p className="mt-2 text-sm">{s.detail}</p>
-            <p className={muted}>Last signal {when(s.seen)}</p>
-          </div>
+            </span>
+            <span className="mt-2 block text-sm">{s.detail}</span>
+            <span className={muted + ' block'}>Last signal {when(s.seen)}</span>
+          </button>
         ))}
       </div>
-      <h4 className="font-semibold">Module activity · last 15 minutes</h4>
+      {service && (
+        <dialog ref={dialog} aria-labelledby="service-reading-title" onClose={() => setSelected(null)}
+          className="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-xl overflow-auto rounded-xl bg-white p-5 text-neutral-900 shadow-xl backdrop:bg-black/60 dark:bg-neutral-900 dark:text-white">
+          <header className="flex items-center justify-between gap-3">
+            <h4 id="service-reading-title" className="text-xl font-semibold">{service.name}</h4>
+            <button type="button" className={button} onClick={() => dialog.current.close()}>Close</button>
+          </header>
+          <Badge>{service.state}</Badge>
+          <dl className="my-4 grid gap-3 sm:grid-cols-2">
+            <div><dt className={muted}>Latest reading</dt><dd>{service.detail || 'No reading available'}</dd></div>
+            <div><dt className={muted}>Last signal</dt><dd>{when(service.seen)}</dd></div>
+            <div><dt className={muted}>Monitoring check</dt><dd>{when(data.seen)}</dd></div>
+            <div><dt className={muted}>Service type</dt><dd>{service.optional ? 'Optional integration' : 'Required service'}</dd></div>
+          </dl>
+          <h5 className="font-semibold">Recent status changes</h5>
+          {!changes.length && <p className={muted}>No changes in the recent history.</p>}
+          <ul className="divide-y divide-neutral-500/20">
+            {changes.map((entry) => <li key={entry.seen} className="flex flex-wrap justify-between gap-2 py-2">
+              <Badge>{entry.state}</Badge><span className={muted}>{when(entry.seen)}</span>
+            </li>)}
+          </ul>
+        </dialog>
+      )}
+    </>
+  );
+}
+
+const activityColumns = [
+  ['Module', (row) => row.name, (row) => row.name],
+  ['Status', (row) => row.state, (row) => row.state],
+  ['Operations', (row) => row.requests ?? 0, (row) => row.requests ?? 0],
+  ['Failures', (row) => row.failures ?? 0, (row) => row.failures ?? 0],
+  ['Error rate', (row) => row.requests ? row.rate + '%' : '—', (row) => row.requests ? row.rate : null],
+  ['Mean time', (row) => row.latency == null ? '—' : row.latency + ' ms', (row) => row.latency],
+  ['Last success', (row) => when(row.success), (row) => row.success ? Date.parse(row.success) : null],
+  ['Last failure', (row) => when(row.error), (row) => row.error ? Date.parse(row.error) : null],
+];
+
+function ModuleActivity({ data }) {
+  const [sort, setSort] = useState(null);
+  const getSortValue = activityColumns.find(([label]) => label === sort?.label)?.[2];
+  // Older reports omit the counts for modules with no matching operations.
+  const rows = data.items.map((row) =>
+    row.state === 'Unknown' && row.requests == null && row.rate === 0
+      ? { ...row, state: 'Idle' }
+      : row,
+  );
+  if (sort) rows.sort((left, right) => {
+    const a = getSortValue(left);
+    const b = getSortValue(right);
+    const missingA = a == null || (typeof a === 'number' && !Number.isFinite(a));
+    const missingB = b == null || (typeof b === 'number' && !Number.isFinite(b));
+    if (missingA !== missingB) return missingA ? 1 : -1;
+    if (missingA) return left.name.localeCompare(right.name);
+    const comparison = typeof a === 'number' && typeof b === 'number'
+      ? a - b : String(a).localeCompare(String(b), undefined, { sensitivity: 'base' });
+    return comparison * (sort.direction === 'ascending' ? 1 : -1) || left.name.localeCompare(right.name);
+  });
+
+  return (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h4 className="font-semibold">Module activity</h4>
+          <p className={muted}>Operational means recent activity succeeded. Idle means no operations were recorded in this window. Unknown means the available data is inconclusive.</p>
+          <p className={muted}>{data.scheduled ? 'Scheduled snapshot' : 'Live summary'} · 15-minute window ending {when(data.seen)} · {rows.length} of {data.items.length} modules</p>
+        </div>
+      </div>
       <div className="overflow-auto">
         <table className="w-full whitespace-nowrap text-left text-sm">
           <thead>
             <tr>
-              {[
-                'Module',
-                'Status',
-                'Operations',
-                'Failures',
-                'Error rate',
-                'Mean time',
-                'Last success',
-                'Last failure',
-              ].map((t) => (
-                <th className="p-2" key={t}>
-                  {t}
+              {activityColumns.map(([label]) => (
+                <th scope="col" className="p-2" key={label} aria-sort={sort?.label === label ? sort.direction : 'none'}>
+                  <button type="button" className="inline-flex items-center gap-1 rounded font-semibold hover:underline focus-visible:ring-2 focus-visible:ring-primary-500"
+                    onClick={() => setSort((current) => {
+                      if (current?.label !== label) return { label, direction: 'ascending' };
+                      if (current.direction === 'ascending') return { label, direction: 'descending' };
+                      return null;
+                    })}>
+                    {label} <span aria-hidden="true">{sort?.label === label ? (sort.direction === 'ascending' ? '▲' : '▼') : '↕'}</span>
+                  </button>
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {modules.map((m) => (
-              <tr className="border-t border-neutral-500/20" key={m.name}>
-                {[
-                  m.name,
-                  <Badge>{m.state}</Badge>,
-                  m.requests || 0,
-                  m.failures || 0,
-                  m.requests ? m.rate + '%' : '—',
-                  m.latency ? m.latency + ' ms' : '—',
-                  when(m.success),
-                  when(m.error),
-                ].map((v, i) => (
-                  <td key={i} className="p-2">
-                    {v}
+            {rows.map((row) => (
+              <tr className="border-t border-neutral-500/20 even:bg-neutral-50 dark:even:bg-neutral-800/60" key={row.name}>
+                {activityColumns.map(([label, value]) => (
+                  <td key={label} className="p-2 tabular-nums">
+                    {label === 'Status' ? <Badge>{row.state}</Badge> : value(row)}
                   </td>
                 ))}
               </tr>
             ))}
+            {!rows.length && <tr><td colSpan={activityColumns.length} className="p-4 text-center">No module activity available.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -282,18 +351,35 @@ function Errors({ data, filters, setFilters }) {
   );
 }
 
+const riskNames = {
+  A01: 'Broken Access Control',
+  A02: 'Security Misconfiguration',
+  A06: 'Insecure Design',
+  A07: 'Authentication Failures',
+  A09: 'Security Logging and Alerting Failures',
+  A10: 'Mishandling of Exceptional Conditions',
+};
+
 function Diagnostics({ section, items }) {
   if (section === 'security')
     return (
       <div className={grid}>
+        <div className="col-span-full space-y-1">
+          <h3 className="font-semibold">Runtime security and configuration</h3>
+          <p className={muted}>These checks cover selected OWASP Top 10 (2025) risks. Investigate unusual activity before concluding an attack occurred.</p>
+        </div>
         {!items.length && <p>No findings from the configured checks.</p>}
         {items.map((f, i) => (
           <div key={i} className={panel}>
-            <Badge>{f.severity}</Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge>{f.severity}</Badge>
+              {f.owasp && <span className={muted}>{f.owasp} · {riskNames[f.owasp]}</span>}
+            </div>
             <h4 className="my-2 font-semibold">{f.title}</h4>
+            {f.evidence && <p className="mb-2 text-sm tabular-nums">{f.evidence}</p>}
             <p>{f.action}</p>
             <p className={muted + ' mt-2'}>
-              {f.source} · Checked {when(f.seen)}
+              {f.source}{f.module && <> · {f.module}</>} · Last signal {when(f.seen)}
               {f.first && <> · First detected {when(f.first)}</>}
             </p>
           </div>
@@ -305,21 +391,21 @@ function Diagnostics({ section, items }) {
       <p className={muted}>
         Effective settings reported by each process. Credentials and connection details are excluded.
       </p>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid items-start gap-4 xl:grid-cols-2">
         {items.map((item) => (
           <div key={item.name} className={panel}>
-            <h4 className="font-semibold">
-              {item.name} <Badge>{item.state}</Badge>
-            </h4>
+            <header className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-semibold">{item.name}</h4><Badge>{item.state}</Badge>
+            </header>
             <p className={muted}>{when(item.seen)}</p>
             {item.settings.map((s) => (
               <div
-                className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-500/20 pt-3 text-sm"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-t border-neutral-500/20 py-2 text-sm sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_7rem] sm:items-center"
                 key={s.name}
               >
                 <span>{s.name}</span>
-                <strong>{s.value}</strong>
-                <Badge>{s.inconsistent ? 'Inconsistent' : s.state}</Badge>
+                <strong className="col-start-1 row-start-2 min-w-0 break-words sm:col-start-2 sm:row-start-1">{s.value}</strong>
+                <span className="col-start-2 row-start-1 justify-self-end sm:col-start-3"><Badge>{s.inconsistent ? 'Inconsistent' : s.state}</Badge></span>
               </div>
             ))}
           </div>
@@ -336,6 +422,7 @@ function StatusView({ tabs }) {
   const [result, setResult] = useState(null);
   const [refresh, setRefresh] = useState(0);
   const [failed, setFailed] = useState(false);
+  const refreshSeconds = ['errors', 'security'].includes(section) ? 3 : section === 'overview' ? 10 : 30;
   useEffect(() => {
     let disposed = false,
       busy = false;
@@ -353,7 +440,7 @@ function StatusView({ tabs }) {
       try {
         const [data, extra] = await Promise.all([
           get(section),
-          section === 'overview' ? get('history') : section === 'services' ? get('modules') : null,
+          ['overview', 'services'].includes(section) ? get('history') : null,
         ]);
         const listFields = section === 'overview'
           ? ['affected', 'windows']
@@ -383,7 +470,7 @@ function StatusView({ tabs }) {
       }
     }
     load();
-    const interval = setInterval(load, 60000);
+    const interval = setInterval(load, refreshSeconds * 1000);
     document.addEventListener('visibilitychange', load);
     return () => {
       disposed = true;
@@ -391,7 +478,7 @@ function StatusView({ tabs }) {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', load);
     };
-  }, [section, filters, refresh, visibleTabs]);
+  }, [section, filters, refresh, visibleTabs, refreshSeconds]);
   const ready = result?.section === section && result.filters === filters;
   return (
     <section
@@ -403,7 +490,7 @@ function StatusView({ tabs }) {
         <div>
           <h3 className="text-xl font-semibold">System Status</h3>
           <p className={muted}>
-            Updated {ready ? when(result.time) : '—'} · Manila time · Refreshes every minute
+            Updated {ready ? when(result.time) : '—'} · Manila time · Refreshes every {refreshSeconds} seconds
           </p>
         </div>
         <button className={button} onClick={() => setRefresh((n) => n + 1)}>
@@ -428,7 +515,9 @@ function StatusView({ tabs }) {
       ) : section === 'overview' ? (
         <Overview data={result.data} history={result.extra} select={select} />
       ) : section === 'services' ? (
-        <Services data={result.data} modules={result.extra} />
+        <Services data={result.data} history={result.extra} />
+      ) : section === 'modules' ? (
+        <ModuleActivity data={result.data} />
       ) : section === 'errors' ? (
         <Errors data={result.data} filters={filters} setFilters={setFilters} />
       ) : (
@@ -442,7 +531,7 @@ export default function SystemStatus() {
   const { accountId, can } = usePermissions();
   if (!can('system_status_allow_view')) return null;
   const tabs = Object.entries(sections)
-    .filter(([key]) => ['overview', 'services'].includes(key) || can('system_status_allow_' + key))
+    .filter(([key]) => ['overview', 'services', 'modules'].includes(key) || can('system_status_allow_' + key))
     .map(([key, label]) => ({ key, label }));
   return <StatusView key={[accountId, ...tabs.map((t) => t.key)].join('-')} tabs={tabs} />;
 }
