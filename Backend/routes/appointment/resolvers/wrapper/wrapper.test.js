@@ -199,7 +199,6 @@ test.each([false, true])('booking uses transactional requirement rows and keeps 
   media.copyStagedFile.mockResolvedValueOnce('copied');
   const client = {
     query: jest.fn(async sql => {
-      if (sql.includes('SELECT ps.status')) return { rowCount: 0, rows: [] };
       if (sql.includes('FOR SHARE')) return { rowCount: 1, rows: [{ id: 1 }] };
       if (sql.includes('SELECT * FROM "ScheduleDateEntity"')) return { rowCount: 1, rows: [{ id: 8, morningAllowed: 1 }] };
       if (sql.includes('COUNT(*) FILTER')) return { rows: [{ morningUsed: 0, afternoonUsed: 0 }] };
@@ -257,4 +256,29 @@ test('returns actual occupancy if a booking creates the date during an availabil
     { schedulerId: 2, date: '2026-12-05', skipTimeframe: true },
     { user: { id: 9 }, res: {} })).resolves.toEqual({ ...schedule, morningPending: 1 });
   expect(db.query.mock.calls[2][0]).toContain('ON CONFLICT');
+});
+
+test.each([
+  [[{ sameScheduler: true }], 'You already have an active appointment for this appointment type.'],
+  [Array.from({ length: 3 }, () => ({ sameScheduler: false })), 'You can have up to 3 active appointments.'],
+])('booking rolls back when the active appointment policy denies the request (%#)', async (rows, message) => {
+  db.query.mockResolvedValueOnce({ rows: [{ id: 1, location: 'Arlegui' }] });
+  helper.validateSchedulerDate.mockResolvedValueOnce(true);
+  helper.isWithinFutureTimeframe.mockReturnValueOnce(true);
+  const client = {
+    query: jest.fn(async sql => sql.includes('"sameScheduler"') ? { rows } : undefined),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValueOnce(client);
+
+  await expect(Mutation._submitAppointment(null, {
+    schedulerId: 1, date: '2099-01-01', session: 'Morning', requirements: [],
+  }, { user: { id: 2 }, res: {} })).rejects.toThrow(message);
+  expect(client.query.mock.calls.map(([sql]) => sql)).toEqual([
+    'BEGIN',
+    expect.stringContaining('FOR NO KEY UPDATE'),
+    expect.stringContaining('"sameScheduler"'),
+    'ROLLBACK',
+  ]);
+  expect(client.release).toHaveBeenCalled();
 });

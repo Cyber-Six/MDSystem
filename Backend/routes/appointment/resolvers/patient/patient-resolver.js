@@ -63,6 +63,10 @@ const Query = {
     return await Wrapper.Query._listAllAppointmentRequirements(_, { schedulerId, offset, limit, isActive: true }, { user, res });
   },
 
+  myActiveAppointments: async (_, __, { user, res }) => {
+    return Wrapper.Query._getUserAppointmentRecords(_, { userId: user.id, activeOnly: true }, { user, res });
+  },
+
   getAppointmentStatus: async (_, __, { user, res }) => {
     const records = await Wrapper.Query._getUserAppointmentRecords(_, { userId: user.id, offset: 0, limit: 1 }, { user, res });
     return records && records.length > 0 ? records[0] : null;
@@ -72,12 +76,6 @@ const Query = {
 const Mutation = {
   submitAppointment: async (_, { schedulerId, date, session, requirements, purpose }, { user, res }) => {
     await validateUserBranchAccess({ schedulerId, userId: user.id, res });
-
-    const userStatus = await Wrapper.Query._getUserAppointmentStatus(_, { userId: user.id }, { user, res });
-
-    if (userStatus && ["Pending", "Scheduled", "InProgress"].includes(userStatus)) {
-      throwGraphQLError(res).message("User already has an active appointment").status(400).throw();
-    }
 
     const result = await Wrapper.Mutation._submitAppointment(_, { schedulerId, date, session, requirements, purpose }, { user, res });
 
@@ -101,14 +99,17 @@ const Mutation = {
     return result;
   },
 
-  cancelAppointment: async (_, __, { user, res }) => {
-    const userRecord = await Wrapper.Query._getUserAppointmentRecords(_, { userId: user.id, offset: 0, limit: 1 }, { user, res });
-
-    if (!userRecord || userRecord.length === 0 || !["Pending", "Scheduled", "InProgress"].includes(userRecord[0].status)) {
-      throwGraphQLError(res).message("No active appointment found to cancel").status(404).throw();
+  cancelAppointment: async (_, { slotId }, { user, res }) => {
+    if (slotId == null) {
+      const records = await Wrapper.Query._getUserAppointmentRecords(_, { userId: user.id, offset: 0, limit: 1 }, { user, res });
+      const latest = records?.[0];
+      if (!latest || !["Pending", "Scheduled", "InProgress"].includes(latest.status)) {
+        throwGraphQLError(res).message("No active appointment found to cancel").status(404).throw();
+      }
+      slotId = latest.id;
     }
 
-    const result = await Wrapper.Mutation._cancelAppointment(_, { patientId: user.id, cancelledBy: user.id, slotId: userRecord[0].id }, { user, res });
+    const result = await Wrapper.Mutation._cancelAppointment(_, { patientId: user.id, cancelledBy: user.id, slotId }, { user, res });
     return result.success;
   },
 };

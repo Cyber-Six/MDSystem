@@ -5,7 +5,7 @@ import { usePatientNotifications } from '../notification/notification-context';
 import { getPatientSettings } from '../../context/settings-context';
 import {
   STATUS,
-  getAppointmentStatus,
+  getPatientAppointments,
   listOpenAppointments,
   countOpenAppointments,
   listRequirements,
@@ -15,7 +15,7 @@ import {
   getMonthAvailability,
   submitAppointment,
   cancelAppointment,
-  ACTIVE_STATUSES,
+  MAX_ACTIVE_APPOINTMENTS,
 } from './patient-appointment-service';
 
 import { CircleAlert, CircleCheck, CircleX, TimerOff, X } from 'lucide-react';
@@ -35,7 +35,8 @@ const PatientAppointment = () => {
   const { subscribe } = usePatientNotifications();
 
   // Top-level state
-  const [currentAppointment, setCurrentAppointment] = useState(null);
+  const [activeAppointments, setActiveAppointments] = useState([]);
+  const atLimit = activeAppointments.length >= MAX_ACTIVE_APPOINTMENTS;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [socketToast, setSocketToast] = useState(null);
@@ -105,26 +106,14 @@ const PatientAppointment = () => {
     setLoading(true);
     setError(null);
     try {
-      const record = await getAppointmentStatus();
-      const status = record?.status ?? null;
-      setCurrentAppointment(record);
-
-      if (status === STATUS.REJECTED || status === STATUS.EXPIRED) {
-        setSuccessMessage('');
-        setRejectionRecord(record);
-        // Pre-load schedulers so the wizard is ready for new appointment
+      const { active, latest } = await getPatientAppointments();
+      setActiveAppointments(active);
+      setRejectionRecord(latest?.status === STATUS.REJECTED || latest?.status === STATUS.EXPIRED ? latest : null);
+      if (active.length < MAX_ACTIVE_APPOINTMENTS) {
         const [list, count] = await Promise.all([listOpenAppointments(0, 5), countOpenAppointments()]);
         setSchedulerCount(count);
         setSchedulerPage(0);
         setSchedulers(list);
-      } else {
-        setRejectionRecord(null);
-        if (!status || !ACTIVE_STATUSES.includes(status)) {
-          const [list, count] = await Promise.all([listOpenAppointments(0, 5), countOpenAppointments()]);
-          setSchedulerCount(count);
-          setSchedulerPage(0);
-          setSchedulers(list);
-        }
       }
     } catch (err) {
       setError(err.message);
@@ -351,11 +340,11 @@ const PatientAppointment = () => {
     }
   };
 
-  const handleCancel = async () => {
+  const handleCancel = async (slotId) => {
     setCancelling(true);
     setError(null);
     try {
-      await cancelAppointment();
+      await cancelAppointment(slotId);
       setSuccessMessage('Appointment cancelled.');
       await loadStatus();
     } catch (err) {
@@ -466,8 +455,11 @@ const PatientAppointment = () => {
       )}
 
       {/* ── Active Appointment Card ─────────────────────────────────────────── */}
-      {currentAppointment && ACTIVE_STATUSES.includes(currentAppointment.status) ? (
-        <ActiveAppointmentCard appointment={currentAppointment} onCancel={handleCancel} cancelling={cancelling} />
+      {activeAppointments.map((appointment) => (
+        <ActiveAppointmentCard key={appointment.id} appointment={appointment} onCancel={handleCancel} cancelling={cancelling} />
+      ))}
+      {atLimit ? (
+        <p role="status">You have reached the limit of {MAX_ACTIVE_APPOINTMENTS} active appointments.</p>
       ) : rejectionRecord && !startBooking ? (
         /* ── Rejection/Expiration Notice Only ────────────────────────────────── */
         <section className="patient-panel rounded-2xl border border-solid bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">

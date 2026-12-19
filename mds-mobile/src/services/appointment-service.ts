@@ -45,6 +45,30 @@ export const getAppointmentStatus = async () => {
   return data.getAppointmentStatus;
 };
 
+export const MAX_ACTIVE_APPOINTMENTS = 3;
+
+export const getPatientAppointments = async () => {
+  const data = await sendGraphQL(`
+    query {
+      myActiveAppointments {
+        id
+        status
+        session
+        purpose
+        notes
+        created_at
+        schedulerLabel
+        scheduledDate
+      }
+      getAppointmentStatus {
+        status
+        notes
+      }
+    }
+  `);
+  return { active: data.myActiveAppointments, latest: data.getAppointmentStatus };
+};
+
 export const listOpenAppointments = async (offset = 0, limit = 20) => {
   const data = await sendGraphQL(`
     query ListOpenAppointments($offset: Int, $limit: Int) {
@@ -146,8 +170,12 @@ export const submitAppointment = async (
   return data.submitAppointment;
 };
 
-export const cancelAppointment = async () => {
-  const data = await sendGraphQL(`mutation { cancelAppointment }`);
+export const cancelAppointment = async (slotId: string) => {
+  const data = await sendGraphQL(`
+    mutation CancelAppointment($slotId: ID!) {
+      cancelAppointment(slotId: $slotId)
+    }
+  `, { slotId });
   return data.cancelAppointment;
 };
 

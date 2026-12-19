@@ -82,9 +82,9 @@ describe('patient appointment service', () => {
 
   it('cancels the active appointment', async () => {
     sendGraphQLRequest.mockResolvedValue({ cancelAppointment: true });
-    await expect(cancelAppointment()).resolves.toBe(true);
+    await expect(cancelAppointment('slot-1')).resolves.toBe(true);
     expect(sendGraphQLRequest).toHaveBeenCalledWith(
-      expect.stringContaining('cancelAppointment'), {}, { endpoint: '/appointment/patient' },
+      expect.stringContaining('cancelAppointment(slotId: $slotId)'), { slotId: 'slot-1' }, { endpoint: '/appointment/patient' },
     );
   });
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CalendarCheck, Clock, Info, Send, Stethoscope, X } from 'lucide-react';
+import { CalendarCheck, Clock, Send, X } from 'lucide-react';
 import { Spinner, statusColor, CancelConfirmModal, STEP_CARD, StepTitle } from './shared';
 import { SESSION } from '../patient-appointment-service';
 
@@ -17,25 +17,25 @@ const ActiveAppointmentCard = ({ appointment, onCancel, cancelling }) => {
   const [showModal, setShowModal] = useState(false);
 
   const handleConfirm = async () => {
-    await onCancel();
+    await onCancel(appointment.id);
     setShowModal(false);
   };
 
   if (!appointment) return null;
 
-  const { status, session, created_at, notes, schedulerLabel, purpose } = appointment;
+  const { status, session, created_at, notes, schedulerLabel, scheduledDate, purpose } = appointment;
 
   return (
     <section className={STEP_CARD}>
       <StepTitle
         icon={CalendarCheck}
-        title="Your Current Appointment"
+        title={schedulerLabel || "Active Appointment"}
         tone="blue"
         right={<span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${statusColor(status)}`}>{status}</span>}
       />
 
       <div className="divide-y divide-solid divide-neutral-200 rounded-xl bg-neutral-100/70 px-3 dark:divide-neutral-700 dark:bg-neutral-700/60 sm:px-4">
-        {schedulerLabel && <Row icon={Stethoscope} label="Appointment">{schedulerLabel}</Row>}
+        {scheduledDate && <Row icon={CalendarCheck} label="Date">{String(scheduledDate).slice(0, 10)}</Row>}
         {session && (
           <Row icon={Clock} label="Session">
             {session === SESSION.MORNING ? 'Morning (7:30 AM - 11:30 AM)' : 'Afternoon (1:00 PM - 4:00 PM)'}
@@ -67,13 +67,6 @@ const ActiveAppointmentCard = ({ appointment, onCancel, cancelling }) => {
           <p className="m-0 mt-0.5 whitespace-pre-wrap break-words text-sm text-neutral-800 dark:text-neutral-100">{notes}</p>
         </div>
       )}
-
-      <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-solid border-blue-200 bg-blue-50 px-3 py-2.5 dark:border-blue-800/60 dark:bg-blue-950/40">
-        <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
-        <p className="m-0 text-sm text-blue-800 dark:text-blue-200">
-          You currently have an active appointment. You cannot book another one until this is completed or cancelled.
-        </p>
-      </div>
 
       <div className="mt-4 flex justify-end border-t border-solid border-neutral-100 pt-4 dark:border-neutral-700">
         <button
