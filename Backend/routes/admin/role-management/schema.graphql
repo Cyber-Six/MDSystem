@@ -236,6 +236,7 @@ type UserListItem {
   userType: String!
   status: String!
   inactiveExpiresAt: String
+  createdAt: String
   lastLogin: String
 }
 

@@ -28,6 +28,7 @@ const LOGIN_HISTORY_INITIAL_LIMIT = 10;
 const SESSION_INITIAL_LIMIT = 10;
 const ACTIVE_USERS_DEFAULT_HOURS = 24;
 const ADMIN_REFETCH_MIN_WAIT_MS = 15000;
+const NEW_ACCOUNT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 const USER_BRANCH_FILTER_OPTIONS = [
   { value: 'all', label: 'All Branches' },
@@ -90,6 +91,19 @@ function formatDateTime(value) {
     hour: 'numeric',
     minute: '2-digit',
   });
+}
+
+function formatLastLogin(value) {
+  if (toDate(value)) return formatDateTime(value);
+  return 'Uninitiated';
+}
+
+function isNewAccount(value) {
+  const createdAt = toDate(value);
+  if (!createdAt) return false;
+
+  const accountAge = Date.now() - createdAt.getTime();
+  return accountAge >= 0 && accountAge <= NEW_ACCOUNT_WINDOW_MS;
 }
 
 function formatWindowLabel(hours) {
@@ -344,6 +358,7 @@ const UserManagement = ({ tab } = {}) => {
         userType: normalizeText(row.userType) === 'medical' ? 'medical' : 'patient',
         status: row.status || 'Unknown',
         inactiveExpiresAt: row.inactiveExpiresAt || null,
+        createdAt: row.createdAt || null,
         lastLogin: row.lastLogin || null,
       }));
 
@@ -1194,6 +1209,7 @@ const UserManagement = ({ tab } = {}) => {
                         const statusKey = getStatusKey(row.status);
                         const isLocked = statusKey === 'locked';
                         const isSuperior = normalizeText(row.type) === 'superior';
+                        const isRecentlyCreated = isNewAccount(row.createdAt);
 
                         return (
                           <tr
@@ -1233,6 +1249,12 @@ const UserManagement = ({ tab } = {}) => {
                                       Protected
                                     </span>
                                   )}
+                                  {isRecentlyCreated && (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-primary-300 dark:border-primary-700 px-1.5 py-0.5 text-[10px] font-medium text-primary-700 dark:text-primary-300">
+                                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-primary-500" />
+                                      New Account
+                                    </span>
+                                  )}
                                 </div>
                                 {statusKey === 'inactive' && (
                                   <p className="text-[10px] text-secondary-500 dark:text-neutral-400 m-0">
@@ -1241,7 +1263,7 @@ const UserManagement = ({ tab } = {}) => {
                                 )}
                               </div>
                             </td>
-                            <td className="px-3 py-3 text-sm text-secondary-500 dark:text-neutral-400">{formatDateTime(row.lastLogin)}</td>
+                            <td className="px-3 py-3 text-sm text-secondary-500 dark:text-neutral-400">{formatLastLogin(row.lastLogin)}</td>
                           </tr>
                         );
                       })}
@@ -1558,7 +1580,7 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
                 <div className="rounded border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5">
                   <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400 m-0">Last Login</p>
-                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{formatDateTime(selectedPatient.lastLogin)}</p>
+                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{formatLastLogin(selectedPatient.lastLogin)}</p>
                 </div>
               </div>
 

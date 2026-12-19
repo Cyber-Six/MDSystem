@@ -159,6 +159,7 @@ const GQL_LIST_USERS = `
         userType
         status
         inactiveExpiresAt
+        createdAt
         lastLogin
       }
       totalCount

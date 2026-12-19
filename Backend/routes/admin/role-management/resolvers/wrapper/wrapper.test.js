@@ -60,12 +60,15 @@ test('setting Superior rejects a missing patient profile and rolls back', async 
   expect(client.release).toHaveBeenCalled();
 });
 
-test('patient account listing reads and filters by the saved patient profile', async () => {
-  db.query.mockResolvedValueOnce({ rows: [{ id: 12, type: 'Superior', name: 'Sample Patient' }] })
+test('patient account listing reads profile and creation date and filters by the saved patient profile', async () => {
+  db.query.mockResolvedValueOnce({ rows: [{ id: 12, type: 'Superior', name: 'Sample Patient', created_at: '2026-12-18T00:00:00.000Z' }] })
     .mockResolvedValueOnce({ rows: [{ total_count: 1 }] });
   const result = await Query._listUsers(null, { offset: 0, limit: 10, type: 'Superior' }, { user: { id: '1' }, res: {} });
 
-  expect(result).toMatchObject({ users: [{ id: '12', type: 'Superior' }], totalCount: 1 });
+  expect(result).toMatchObject({
+    users: [{ id: '12', type: 'Superior', createdAt: '2026-12-18T00:00:00.000Z' }],
+    totalCount: 1,
+  });
   for (const [sql, params] of db.query.mock.calls) {
     expect(sql).toContain('LEFT JOIN "Patients" p ON p.id = uc.id');
     expect(sql).toContain('LOWER(CASE\n');

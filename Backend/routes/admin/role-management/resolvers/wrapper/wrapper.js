@@ -1164,6 +1164,7 @@ const Query = {
            ''
          ) AS name,
          inactive_ticket.expires_at AS inactive_expires_at,
+         uc.created_at,
          lla.last_login
        FROM "UserCredentials" uc
        LEFT JOIN "UsersPersonal" up ON up.id = uc.id
@@ -1273,6 +1274,7 @@ const Query = {
         inactiveExpiresAt: resolvedStatus.toLowerCase() === 'inactive' && row.inactive_expires_at
           ? new Date(row.inactive_expires_at).toISOString()
           : null,
+        createdAt: row.created_at ? new Date(row.created_at).toISOString() : null,
         // Last login is sourced from UserLoginAttempt successful attempts only.
         lastLogin: row.last_login ? new Date(row.last_login).toISOString() : null,
       };
