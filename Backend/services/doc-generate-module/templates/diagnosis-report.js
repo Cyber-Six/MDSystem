@@ -202,7 +202,7 @@ class DiagnosisReportTemplate extends BaseTemplate {
     if (!chartData?.show) return;
 
     // Check if we need a new page for the chart
-    if (this.doc.y > 500) {
+    if (this.doc.y + 290 > this.doc.page.height - this.doc.page.margins.bottom) {
       this.doc.addPage();
     }
 
@@ -220,15 +220,15 @@ class DiagnosisReportTemplate extends BaseTemplate {
       );
 
       // Center the chart
-      const chartX = (this.doc.page.width - 400) / 2;
+      const chartX = (this.doc.page.width - 320) / 2;
       pdf.embedImage(this.doc, chartBuffer, {
         x: chartX,
         y: this.doc.y,
-        width: 400,
-        height: 300,
+        width: 320,
+        height: 240,
       });
 
-      this.doc.y += 310;
+      this.doc.y += 250;
       this.doc.moveDown();
     } catch (err) {
       this.doc

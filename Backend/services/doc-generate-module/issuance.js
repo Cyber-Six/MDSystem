@@ -79,7 +79,7 @@ async function verification() {
       { statusCode: 503, errorCode: 'DOCUMENT_VERIFY_URL_INVALID' });
   const token = crypto.randomBytes(32).toString('hex');
   const url = base.href.replace(/\/$/, '') + '/documents/verify/' + token;
-  return { tokenHash: digest(token), qr: await QRCode.toBuffer(url, { width: 360, margin: 4 }) };
+  return { tokenHash: digest(token), qr: await QRCode.toBuffer(url, { scale: 12, margin: 4 }) };
 }
 
 async function archive(client, id, tokenHash, pdf) {

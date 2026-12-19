@@ -1,5 +1,4 @@
 const fs = require('fs');
-const path = require('path');
 const BaseTemplate = require('../base-template.js');
 const pdf = require('../../rendering/pdfkit.js');
 
@@ -15,12 +14,6 @@ const MARGINS = {
   right:  Math.round(14 * MM),
 };
 
-// TIP logo — resolved from this file's location:
-// templates/ → doc-generate-module/ → services/ → Backend/ → MDSystem/mds-staff/public/
-const LOGO_PATH = path.resolve(
-  __dirname,
-  '../../../../mds-staff/public/tip_logoo.jpg',
-);
 
 /**
  * Prescription Template — A5 format matching the TIP prescription layout.
@@ -99,67 +92,8 @@ class PrescriptionTemplate extends BaseTemplate {
   // ─── sections ───────────────────────────────────────────────────────────────
 
   _drawHeader() {
-    const { doc } = this;
-    const lm = this._lm;
-    const uw = this._uw;
-    const topY = doc.page.margins.top;
-
-    // Load logo (fail silently)
-    let logoBuf = null;
-    try { logoBuf = fs.readFileSync(LOGO_PATH); } catch (_) { /* no logo */ }
-
-    const logoSize  = 42;
-    const logoGap   = 8;
-    const textX     = logoBuf ? lm + logoSize + logoGap : lm;
-    const textWidth = logoBuf ? uw - logoSize - logoGap  : uw;
-    const textAlign = logoBuf ? 'left' : 'center';
-
-    if (logoBuf) {
-      doc.image(logoBuf, lm, topY, { width: logoSize, height: logoSize });
-    }
-
-    // Institution name
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(9)
-      .fillColor('#1a1a1a')
-      .text('TECHNOLOGICAL INSTITUTE OF THE PHILIPPINES', textX, topY, {
-        width: textWidth,
-        align: textAlign,
-        lineBreak: true,
-      });
-
-    // Address
-    doc
-      .font('Helvetica')
-      .fontSize(7)
-      .fillColor('#555')
-      .text('363 P. CASAL ST., QUIAPO, MANILA', textX, doc.y + 1, {
-        width: textWidth,
-        align: textAlign,
-      });
-
-    // Align the department line below the taller of logo or text block
-    const afterText   = doc.y + 4;
-    const afterLogo   = logoBuf ? topY + logoSize + 4 : 0;
-    const deptY       = Math.max(afterText, afterLogo);
-
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(8)
-      .fillColor('#2F4F4F')
-      .text('MEDICAL – DENTAL SERVICES', lm, deptY, { width: uw, align: 'center' });
-
-    // Separator line
-    const lineY = doc.y + 4;
-    doc
-      .strokeColor('#555')
-      .lineWidth(0.8)
-      .moveTo(lm, lineY)
-      .lineTo(lm + uw, lineY)
-      .stroke();
-
-    doc.y = lineY + 8;
+    this.doc.y = this.doc.page.margins.top;
+    pdf.addSchoolHeader(this.doc);
   }
 
   _drawPatientInfo() {
@@ -467,11 +401,21 @@ class PrescriptionTemplate extends BaseTemplate {
     const lm = this._lm;
     const uw = this._uw;
 
+    const items = content.split(/[;\n]/).map(s => s.trim()).filter(Boolean);
+    if (this.options.verificationQR) {
+      doc.font('Helvetica').fontSize(8);
+      const adviceHeight = items.reduce((h, item) =>
+        h + doc.heightOfString('  \u2022 ' + item, { width: uw - 6 }), 16);
+      const space = adviceHeight + (this.data.prescription.followUpDate ? 18 : 0) + 105;
+      if (doc.y + space > doc.page.height - doc.page.margins.bottom) {
+        doc.addPage();
+        this._drawHeader();
+        this._drawPatientInfo();
+      }
+    }
     doc.font('Helvetica-Bold').fontSize(8).fillColor('#111')
       .text('Advice:', lm, doc.y);
-
     doc.font('Helvetica').fontSize(8).fillColor('#333');
-    const items = content.split(/[;\n]/).map(s => s.trim()).filter(Boolean);
     items.forEach(item => {
       doc.text(`  \u2022 ${item}`, lm + 6, doc.y, { width: uw - 6 });
     });
@@ -494,6 +438,7 @@ class PrescriptionTemplate extends BaseTemplate {
   }
 
   _drawSignature() {
+    if (this.options.verificationQR) return this.addVerifiedSignature();
     const { doc } = this;
     const { physician } = this.data;
     const lm  = this._lm;
@@ -554,9 +499,6 @@ class PrescriptionTemplate extends BaseTemplate {
     }
 
     // Signature line
-    if (this.options.verificationQR) {
-      doc.image(this.options.verificationQR, lm, sigY - 22, { width: 72 });
-    }
     doc
       .strokeColor('#333')
       .lineWidth(0.8)

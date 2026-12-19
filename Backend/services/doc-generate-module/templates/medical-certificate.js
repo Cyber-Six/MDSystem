@@ -55,6 +55,7 @@ class MedicalCertificateTemplate extends BaseTemplate {
   }
 
   _addPhysicianSignature() {
+    if (this.options.verificationQR) return this.addVerifiedSignature();
     const { physician } = this.data;
     if (!physician) return;
 
@@ -80,9 +81,6 @@ class MedicalCertificateTemplate extends BaseTemplate {
 
     const { page } = this.doc;
     if (this.doc.y + 136 > page.height - page.margins.bottom) this.doc.addPage();
-    if (this.options.verificationQR) {
-      this.doc.image(this.options.verificationQR, page.margins.left, this.doc.y, { width: 80 });
-    }
     if (signatureBuffer) {
       try {
         this.doc.image(signatureBuffer, (page.width - 160) / 2, this.doc.y, {
