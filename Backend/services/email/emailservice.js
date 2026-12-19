@@ -10,6 +10,16 @@ const dotenv = require('dotenv');
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 function getResetBaseUrl(envName, legacySubdomain) {
+  const shared = process.env.DOMAIN_BASE_URL?.trim();
+  if (shared) {
+    const url = URL.canParse(shared) ? new URL(shared) : null;
+    if (!url || url.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
+      throw new Error('Invalid DOMAIN_BASE_URL. Set the public HTTPS patient URL.');
+    if (legacySubdomain === 'staff') {
+      url.hostname = url.hostname.replace(/^mdsystem[.]/, 'mstaff.').replace(/^www[.]/, 'staff.');
+    }
+    return new URL(url.href.replace(/[/]+$/, '') + '/auth/password/reset-password/');
+  }
   const configured = process.env[envName]?.trim();
   if (configured) {
     const url = URL.canParse(configured) ? new URL(configured) : null;

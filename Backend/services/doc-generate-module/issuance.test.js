@@ -5,7 +5,7 @@ test('only the exact issued PDF matches the QR record and ciphertext is bound to
   const previous = { ...process.env };
   try {
     process.env.DOCUMENT_ENCRYPTION_KEY = crypto.randomBytes(32).toString('hex');
-    process.env.DOCUMENT_VERIFY_BASE_URL = 'https://example.invalid';
+    process.env.DOMAIN_BASE_URL = 'https://example.invalid';
     const { qr, tokenHash } = await issuance.verification();
     expect(qr.toString('ascii', 1, 4)).toBe('PNG');
     const pdf = Buffer.from('synthetic issued document');
@@ -19,7 +19,7 @@ test('only the exact issued PDF matches the QR record and ciphertext is bound to
     sealed[14] ^= 1;
     await expect(issuance.original(db, 5)).rejects.toThrow();
   } finally {
-    for (const name of ['DOCUMENT_ENCRYPTION_KEY', 'DOCUMENT_VERIFY_BASE_URL']) {
+    for (const name of ['DOCUMENT_ENCRYPTION_KEY', 'DOMAIN_BASE_URL']) {
       if (previous[name] === undefined) delete process.env[name];
       else process.env[name] = previous[name];
     }

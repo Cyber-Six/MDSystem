@@ -30,9 +30,9 @@ test.each([
 ])('checks issuer identity before issuing a certificate (%j)', async (rows, status, error) => {
   const generator = require('../../../services/doc-generate-module/index.js');
   const issuance = require('../../../services/doc-generate-module/issuance');
-  const previous = process.env.DOCUMENT_VERIFY_BASE_URL;
+  const previous = process.env.DOMAIN_BASE_URL;
   try {
-    delete process.env.DOCUMENT_VERIFY_BASE_URL;
+    delete process.env.DOMAIN_BASE_URL;
     generator.getTemplate = () => ({});
     generator.shouldPersist = () => true;
     jest.spyOn(issuance, 'profile').mockResolvedValueOnce({ licenseNo: 'TEST' });
@@ -48,7 +48,7 @@ test.each([
     expect(res.status).toHaveBeenCalledWith(status);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error, message: expect.any(String) }));
   } finally {
-    if (previous !== undefined) process.env.DOCUMENT_VERIFY_BASE_URL = previous;
+    if (previous !== undefined) process.env.DOMAIN_BASE_URL = previous;
     delete generator.getTemplate;
     delete generator.shouldPersist;
     jest.restoreAllMocks();

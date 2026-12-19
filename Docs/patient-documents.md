@@ -6,7 +6,7 @@ The document module handles external, non-generated files and documents generate
 
 Apply `schemas/migrations/20261220_document_issuance.psql` before updating either API. Set the same `DOCUMENT_ENCRYPTION_KEY` on both APIs using a dedicated 32-byte random key encoded as 64 hex characters. Generate it once with `openssl rand -hex 32` and store it securely. Preserve a backup separately from the database. Changing or losing this key without re-encryption makes existing originals and profiles unreadable.
 
-Set `DOCUMENT_VERIFY_BASE_URL` to the public HTTPS base of the patient API, including any API prefix. The public route is `/documents/verify/:token` under that base. Restart both APIs. Test a synthetic document from outside the clinic network before rollout.
+Set `DOMAIN_BASE_URL` to the public HTTPS base of the patient API, for example https://mdsystem.example.org. Password resets append /auth/password/reset-password/:token and use mstaff for staff on mdsystem deployments. The public route is `/documents/verify/:token` under that base. Restart both APIs. Test a synthetic document from outside the clinic network before rollout.
 
 Staff with certificate or prescription issuance access select their sidebar profile and confirm their password to save their license, PTR and PNG signature. The clinic must verify these self-entered professional details. Saving a new signature affects future issues. Signature images appear in copies of issued PDFs and can be extracted by recipients.
 

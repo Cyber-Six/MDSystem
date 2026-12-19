@@ -230,13 +230,13 @@ function configuration(source, env, upload) {
       group: 'Credentials', name: 'DOCUMENT_ENCRYPTION_KEY', value: null,
       state: !documentKey ? 'Not set' : isDocumentKeyValid(documentKey) ? 'Configured' : 'Invalid',
     });
-    if (source === 'Staff API') presence('Network and storage', 'DOCUMENT_VERIFY_BASE_URL');
+    presence('Network and storage', 'DOMAIN_BASE_URL');
     flag('DEBUG_BYPASS_OTP', env.DEBUG_BYPASS_OTP === 'true', mode === 'test');
     flag('RECAPTCHA_TEST_MODE', env.RECAPTCHA_TEST_MODE === 'true', mode === 'test');
     if (source === 'Staff API') flag('ALLOW_BOOTSTRAP_ADMIN', env.ALLOW_BOOTSTRAP_ADMIN === 'true');
     flag('GOOGLE_OAUTH_ENABLED', env.GOOGLE_OAUTH_ENABLED !== 'false');
     presence('Credentials', 'JWT_SECRET TOTP_ENCRYPTION_KEY GOOGLE_OAUTH_CLIENT_ID CLIENT_ID CLIENT_SECRET RECAPTCHA_SECRET_KEY RECAPTCHA_SITE_KEY CHATBOT_API_KEY');
-    presence('Network and storage', 'HOST CORS_ALLOWED_ORIGINS TRUSTED_PROXY_CIDRS RECAPTCHA_ALLOWED_HOSTNAMES CHATBOT_URL MEDIA_PATH RESET_PASSWORD_DOMAIN_ROUTE');
+    presence('Network and storage', 'HOST CORS_ALLOWED_ORIGINS TRUSTED_PROXY_CIDRS RECAPTCHA_ALLOWED_HOSTNAMES CHATBOT_URL MEDIA_PATH');
     presence('Authentication', 'JWT_ISSUER JWT_REFRESH_EXPIRATION OTP_GLOBAL_ATTEMPT_LIMIT OTP_GLOBAL_LOCKOUT_SECONDS VERIFICATION_SESSION_EXPIRATION RESET_PW_FAIL_TTL RESET_PW_LOCK_THRESHOLD RESET_PW_LOCK_TTL RT_FAIL_TTL RT_LOCK_THRESHOLD RT_LOCK_TTL');
     const prefix = source === 'Staff API' ? 'STAFF' : 'PATIENT';
     presence('Authentication', 'JWT_' + prefix + '_ACCESS_EXPIRATION');

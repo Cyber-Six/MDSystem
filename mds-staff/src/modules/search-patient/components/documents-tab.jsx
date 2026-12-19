@@ -79,7 +79,36 @@ function formatTemplateType(templateType) {
 // Document Preview Modal Component
 function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) {
   const [zoom, setZoom] = useState(100);
-  useEffect(() => setZoom(100), [fileUrl]);
+  const viewport = useRef(null);
+  const focus = useRef(null);
+  const [pickPoint, setPickPoint] = useState(false);
+  useEffect(() => { setZoom(100); setPickPoint(false); }, [fileUrl, isOpen]);
+  function magnify(event) {
+    const target = event.currentTarget;
+    const rect = target.getBoundingClientRect();
+    focus.current = {
+      target,
+      x: event.detail ? (event.clientX - rect.left) / rect.width : 0.5,
+      y: event.detail ? (event.clientY - rect.top) / rect.height : 0.5,
+    };
+    setZoom(zoom >= 250 ? 100 : Math.min(250, zoom + 75));
+    setPickPoint(false);
+  }
+  React.useLayoutEffect(() => {
+    const point = focus.current;
+    const box = viewport.current;
+    focus.current = null;
+    if (!box) return;
+    if (zoom === 100) {
+      box.scrollTo(0, 0);
+      return;
+    }
+    if (!point) return;
+    const rect = point.target.getBoundingClientRect();
+    const bounds = box.getBoundingClientRect();
+    box.scrollBy(rect.left - bounds.left + rect.width * point.x - box.clientWidth / 2,
+      rect.top - bounds.top + rect.height * point.y - box.clientHeight / 2);
+  }, [zoom]);
   if (!isOpen) return null;
 
   // Detect file type from MIME or filename
@@ -123,15 +152,24 @@ function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) 
           <button type="button" className="rounded border px-3 py-1 tabular-nums" onClick={() => setZoom(100)} aria-label={`Reset zoom, currently ${zoom}%`}>{zoom}%</button>
           <button type="button" className="rounded border px-3 py-1 disabled:opacity-50" disabled={zoom >= 250} onClick={() => setZoom(zoom + 25)}>Zoom in</button>
         </div>
-        <div className="min-h-0 overflow-auto bg-neutral-100 dark:bg-neutral-900">
-          <div style={{ zoom: zoom / 100, width: zoom > 100 ? '100%' : `${10000 / zoom}%` }}>
+        {!isImage && <button type="button" aria-pressed={pickPoint} className="py-2 text-sm" onClick={() => setPickPoint(!pickPoint)}>
+          {pickPoint ? 'Click a point to zoom or press here to cancel' : 'Zoom to a point'}
+        </button>}
+        <div ref={viewport} className="min-h-0 overflow-auto bg-neutral-100 dark:bg-neutral-900">
+          <div className="relative" style={{ zoom: zoom / 100, width: `${Math.max(100, zoom)}%` }}>
+          {!isImage && <button type="button" aria-label="Magnify selected point" tabIndex={pickPoint ? 0 : -1}
+            aria-hidden={!pickPoint} onClick={magnify}
+            className={`absolute inset-0 z-10 cursor-zoom-in ${pickPoint ? '' : 'invisible pointer-events-none'}`} />}
           {isImage ? (
             <div className="flex items-center justify-center p-4 min-h-[400px]">
+              <button type="button" onClick={magnify} aria-label={zoom >= 250 ? 'Reset zoom' : 'Zoom here'}
+                className={zoom >= 250 ? 'cursor-zoom-out' : 'cursor-zoom-in'}>
               <img
                 src={fileUrl}
                 alt="Document Preview"
                 className="max-w-full max-h-[80vh] object-contain rounded shadow-lg"
               />
+              </button>
             </div>
           ) : isPdf ? (
             <iframe
