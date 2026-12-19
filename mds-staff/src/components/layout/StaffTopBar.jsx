@@ -231,7 +231,7 @@ const StaffTopBar = ({ onMenuClick }) => {
             const resolvedTab = activeTab.key;
 
             return (
-              <div className="absolute right-0 mt-2 w-[400px] max-w-[calc(100vw-1rem)] bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 shadow-lg z-50 flex flex-col overflow-hidden">
+              <div className="absolute right-0 mt-2 w-[min(400px,calc(100vw-1rem))] max-h-[min(80vh,520px)] bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 shadow-lg z-50 flex flex-col overflow-hidden">
                 {/* Header */}
                 <div className="px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between bg-white dark:bg-neutral-800 shrink-0">
                   <p className="m-0 text-sm font-semibold text-neutral-900 dark:text-white">Notifications</p>
@@ -265,7 +265,7 @@ const StaffTopBar = ({ onMenuClick }) => {
                 )}
 
                 {/* Tabs — text labels with unread counts; scroll sideways if they don't fit */}
-                <div role="tablist" aria-label="Notification categories" className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-neutral-200 bg-white px-1.5 dark:border-neutral-700 dark:bg-neutral-800 [scrollbar-width:none]">
+                <div role="tablist" aria-label="Notification categories" className="flex min-w-0 shrink-0 gap-0.5 overflow-x-auto border-b border-neutral-200 bg-white px-1.5 dark:border-neutral-700 dark:bg-neutral-800 [scrollbar-width:none]">
                   {tabs.map((tab) => {
                     const isActiveTab = resolvedTab === tab.key;
                     return (
@@ -274,8 +274,9 @@ const StaffTopBar = ({ onMenuClick }) => {
                         type="button"
                         role="tab"
                         aria-selected={isActiveTab}
-                        onClick={() => {
+                        onClick={(event) => {
                           setActiveNotifTab(tab.key);
+                          event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                         }}
                         className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary-500 after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] ${
                           isActiveTab
@@ -295,7 +296,7 @@ const StaffTopBar = ({ onMenuClick }) => {
                 </div>
 
                 {/* Tab Content */}
-                <div className="min-h-[156px] max-h-[320px] overflow-y-auto flex-1 bg-white dark:bg-neutral-800">
+                <div className="min-h-[min(156px,25vh)] max-h-[320px] overflow-y-auto flex-1 bg-white dark:bg-neutral-800">
 
                   {(resolvedTab === 'inventory' || (resolvedTab === 'all' && inventoryAlerts.length > 0)) && (
                     inventoryAlerts.length === 0 ? (activeTab.items.length ? null : (

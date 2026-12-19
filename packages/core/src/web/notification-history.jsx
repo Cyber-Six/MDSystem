@@ -140,12 +140,12 @@ export function useNotificationHistory(storageKey, isCurrent, api) {
 
 export function NotificationActions({ notice, markAsRead, markAsUnread, deleteNotification }) {
   return (
-    <div className="flex items-center justify-end gap-1 px-2 pb-1 text-xs font-medium">
-      <button type="button" className="cursor-pointer rounded-lg border-0 bg-transparent px-3 py-2 text-primary-700 hover:underline dark:text-primary-300"
+    <div className="flex flex-wrap items-center justify-end gap-x-1 px-2 pb-1 text-xs font-medium">
+      <button type="button" className="max-w-full cursor-pointer rounded-lg border-0 bg-transparent px-2 py-2 text-right text-primary-700 hover:underline dark:text-primary-300"
         onClick={() => (notice.unread ? markAsRead : markAsUnread)(notice.id)}>
         {notice.unread ? 'Mark as read' : 'Mark as unread'}
       </button>
-      <button type="button" className="cursor-pointer rounded-lg border-0 bg-transparent px-3 py-2 text-red-700 hover:underline dark:text-red-300"
+      <button type="button" className="cursor-pointer rounded-lg border-0 bg-transparent px-2 py-2 text-red-700 hover:underline dark:text-red-300"
         onClick={() => deleteNotification(notice.id)}>
         Delete
       </button>
