@@ -28,8 +28,9 @@ function handler(path) {
   return route.stack.at(-1).handle;
 }
 function res() {
-  const response = { status: jest.fn(), json: jest.fn() };
+  const response = { status: jest.fn(), json: jest.fn(), set: jest.fn() };
   response.status.mockReturnValue(response);
+  response.set.mockReturnValue(response);
   return response;
 }
 const req = (query = {}, params = {}) => ({ user: { id: 12 }, query, params });
