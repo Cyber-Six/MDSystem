@@ -355,6 +355,16 @@ function StatusView({ tabs }) {
           get(section),
           section === 'overview' ? get('history') : section === 'services' ? get('modules') : null,
         ]);
+        const listFields = section === 'overview'
+          ? ['affected', 'windows']
+          : section === 'errors' ? ['items', 'modules', 'sources'] : ['items'];
+        if (
+          !listFields.every((field) => Array.isArray(data?.[field])) ||
+          (data.trend != null && !Array.isArray(data.trend)) ||
+          (['overview', 'services'].includes(section) && !Array.isArray(extra?.items))
+        ) {
+          throw new Error('Unexpected system status response');
+        }
         if (section === 'overview') {
           if (!visibleTabs.some((t) => t.key === 'errors')) delete data.trend;
           if (!visibleTabs.some((t) => t.key === 'security')) delete data.risks;
