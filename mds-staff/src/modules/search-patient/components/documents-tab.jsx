@@ -78,6 +78,8 @@ function formatTemplateType(templateType) {
 
 // Document Preview Modal Component
 function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) {
+  const [zoom, setZoom] = useState(100);
+  useEffect(() => setZoom(100), [fileUrl]);
   if (!isOpen) return null;
 
   // Detect file type from MIME or filename
@@ -87,7 +89,7 @@ function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) 
   return (
     <div data-tutorial-dialog="" data-tutorial-view="record-document-preview" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <div 
-        className="relative w-full max-w-4xl max-h-[90vh] bg-white dark:bg-neutral-800 rounded-xl shadow-2xl overflow-hidden"
+        className="relative flex max-h-[92dvh] w-full max-w-7xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl dark:bg-neutral-800"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -116,7 +118,13 @@ function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) 
         </div>
 
         {/* Content */}
-        <div className="overflow-auto max-h-[calc(90vh-60px)] bg-neutral-100 dark:bg-neutral-900">
+        <div className="flex flex-wrap items-center justify-center gap-2 border-b border-neutral-500/30 px-3 py-2 text-sm">
+          <button type="button" className="rounded border px-3 py-1 disabled:opacity-50" disabled={zoom <= 75} onClick={() => setZoom(zoom - 25)}>Zoom out</button>
+          <button type="button" className="rounded border px-3 py-1 tabular-nums" onClick={() => setZoom(100)} aria-label={`Reset zoom, currently ${zoom}%`}>{zoom}%</button>
+          <button type="button" className="rounded border px-3 py-1 disabled:opacity-50" disabled={zoom >= 250} onClick={() => setZoom(zoom + 25)}>Zoom in</button>
+        </div>
+        <div className="min-h-0 overflow-auto bg-neutral-100 dark:bg-neutral-900">
+          <div style={{ zoom: zoom / 100, width: zoom > 100 ? '100%' : `${10000 / zoom}%` }}>
           {isImage ? (
             <div className="flex items-center justify-center p-4 min-h-[400px]">
               <img
@@ -144,7 +152,6 @@ function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) 
               }}
             />
           )}
-          
           {/* Fallback download UI (hidden by default) */}
           {!isImage && !isPdf && (
             <div className="hidden flex-col items-center justify-center p-8 text-center h-[80vh]">
@@ -163,6 +170,7 @@ function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) 
               </a>
             </div>
           )}
+          </div>
         </div>
       </div>
     </div>

@@ -33,7 +33,7 @@ export default function IssuerProfile({ close }) {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
         reader.onerror = reject;
-        reader.readAsDataURL(file);
+        reader.readAsDataURL(new Blob([file], { type: 'image/png' }));
       }) : null;
       const ptrNo = fields.get('ptrNo').trim();
       const licenseNo = fields.get('licenseNo').trim();
@@ -42,7 +42,7 @@ export default function IssuerProfile({ close }) {
       form.elements.image.value = '';
       setMessage('Credentials saved for future documents.');
     } catch (error) {
-      setMessage(({ 400: 'Check the numbers and PNG dimensions.', 403: 'Check your password and issuing permission.',
+      setMessage(error.response?.data?.message || ({ 400: 'The request was rejected. Check that all fields are filled and the PNG can be opened.', 403: 'Check your password and issuing permission.',
         429: 'Too many attempts. Try again in five minutes.' })[error.response?.status] || 'Could not save credentials. Contact your administrator.');
     } finally {
       form.elements.password.value = '';
@@ -67,7 +67,7 @@ export default function IssuerProfile({ close }) {
           <label className="block">{profile.signed ? 'Replace saved signature (optional)' : 'Doctor e-signature'}
             <input name="image" className={input} type="file" accept="image/png" required={!profile.signed} />
           </label>
-          <p>PNG up to 256 KB and 1600 × 800 pixels.</p>
+          <p>PNG up to 256 KB, 4096 pixels per side and 8 million pixels total. Large signatures are resized to fit.</p>
           <label className="block">Confirm your password<input name="password" type="password" autoComplete="current-password" className={input} required /></label>
           <button disabled={saving} className="rounded-md bg-primary-500 px-4 py-2 font-semibold text-black">{saving ? 'Saving…' : 'Save credentials'}</button>
         </form>}

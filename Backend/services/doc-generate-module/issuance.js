@@ -40,11 +40,13 @@ async function signatureImage(input) {
   if (bytes.length < 33 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') return null;
   const width = bytes.readUInt32BE(16);
   const height = bytes.readUInt32BE(20);
-  if (!width || !height || width > 1600 || height > 800) return null;
+  if (!width || !height || width > 4096 || height > 4096 || width * height > 8000000) return null;
   const { createCanvas, loadImage } = require('canvas');
-  const image = await loadImage(bytes);
-  const canvas = createCanvas(width, height);
-  canvas.getContext('2d').drawImage(image, 0, 0);
+  const image = await loadImage(bytes).catch(() => null);
+  if (!image || image.width !== width || image.height !== height) return null;
+  const scale = Math.min(1, 1600 / width, 800 / height);
+  const canvas = createCanvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL('image/png');
 }
 

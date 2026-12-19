@@ -1133,7 +1133,7 @@ const PatientRecord = ({ patientId: propPatientId, initialTab: propInitialTab, e
                   {patient.status}
                 </span>
                 <span className="inline-flex items-center px-3 py-1 bg-white dark:bg-neutral-700 text-secondary-700 dark:text-neutral-300 text-xs font-medium rounded-full border border-neutral-200 dark:border-neutral-600">
-                  {patient.type}
+                  {patient.type === "Superior" ? "Protected" : patient.type}
                 </span>
               </div>
             </div>

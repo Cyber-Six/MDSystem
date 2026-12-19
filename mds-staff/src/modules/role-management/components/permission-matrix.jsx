@@ -136,9 +136,13 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
         const renderPermissionRow = (key, rowClassName = 'pl-7 pr-0.5') => {
           const keyEnabled = !!permissions[key];
           const keyLabel = PERMISSION_KEY_LABELS[key] || key;
+          const elevated = key === 'users_allow_superior';
 
           return (
-            <div key={key} className={`flex items-center justify-between gap-3 rounded-md py-1.5 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-700/30 ${rowClassName}`}>
+            <div key={key} className={`flex items-center justify-between gap-3 rounded-md py-1.5 transition-colors ${elevated
+              ? 'border border-orange-500/50 bg-orange-500/10'
+              : 'hover:bg-neutral-50 dark:hover:bg-neutral-700/30'} ${rowClassName}`}>
+              {elevated && <span aria-hidden="true" className="shrink-0 text-orange-600 dark:text-orange-400">{getModuleIcon('shield')}</span>}
               {renderManualButton(key, keyLabel)}
               <PermissionSwitch
                 label={keyLabel}

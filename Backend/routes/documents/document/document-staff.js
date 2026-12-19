@@ -54,16 +54,21 @@ router.route('/issuer/profile').all(jwtProtect('medical'), async (req, res, next
   const id = req.user.id;
   const { ptrNo, licenseNo, image, password } = req.body || {};
   if (![ptrNo, licenseNo].every(v => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9 ./-]{0,39}$/.test(v))
-      || typeof password !== 'string' || !password || password.length > 256) return res.sendStatus(400);
+  ) return res.status(400).json({ message: 'Enter a valid PTR number and license number using up to 40 characters each.' });
+  if (typeof password !== 'string' || !password || password.length > 256)
+    return res.status(400).json({ message: 'Enter your current password to confirm the change.' });
   try {
     const { rateLimitIP } = require('../../../config/redis');
     if (await rateLimitIP(String(id), 'issuer-profile', 5, 300)) return res.sendStatus(429);
     const { rows } = await db.query('SELECT password_hash FROM "UserCredentials" WHERE id=$1', [id]);
     const { verifyPassword } = require('../../../utils/security');
-    if (!rows[0]?.password_hash || !await verifyPassword(password, rows[0].password_hash)) return res.sendStatus(403);
-    const base64 = image ? await issuance.signatureImage(image).catch(() => null)
+    if (!rows[0]?.password_hash || !await verifyPassword(password, rows[0].password_hash))
+      return res.status(403).json({ message: 'The password could not be verified for this account.' });
+    const base64 = image ? await issuance.signatureImage(image)
       : (await issuance.profile(db, id))?.signature?.base64;
-    if (!base64) return res.sendStatus(400);
+    if (!base64) return res.status(400).json({ message: image
+      ? 'The signature must be a readable PNG up to 256 KB, with neither side over 4096 pixels and no more than 8 million pixels.'
+      : 'Choose a PNG signature before saving your credentials.' });
     await issuance.save(db, id, { ptrNo, licenseNo, signature: { base64 } });
     res.sendStatus(204);
   } catch {

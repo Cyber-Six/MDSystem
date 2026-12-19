@@ -319,7 +319,7 @@ const PatientLookup = () => {
 
                     {patient.profile_type && (
                       <span className={`text-xs px-1.5 py-0.5 rounded font-medium flex-shrink-0 ${PATIENT_TYPE_COLORS[patient.profile_type] || PATIENT_TYPE_COLORS.Employee}`}>
-                        {getPatientYearLevelLabel(patient) || patient.profile_type}
+                        {getPatientYearLevelLabel(patient) || (patient.profile_type === "Superior" ? "Protected" : patient.profile_type)}
                       </span>
                     )}
                   </button>

@@ -11,6 +11,13 @@ export const PERMISSION_MODULES = actions.filter(group => group.id !== 'superior
 
 export const MAJOR_PERMISSION_SWITCHES = [
   {
+    id: 'protectedPatientStatus',
+    key: 'users_allow_superior',
+    label: PERMISSION_KEY_LABELS.users_allow_superior,
+    description: 'Allow adding or removing Protected status. Removing it can allow more staff to act on that patient.',
+    icon: 'shield',
+  },
+  {
     id: 'superiorAccess',
     key: 'privileged_to_perform_on_superior',
     label: 'Include protected patients in permitted actions',

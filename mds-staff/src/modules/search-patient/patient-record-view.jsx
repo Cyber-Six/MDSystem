@@ -1298,7 +1298,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
                     {patient.program || patient.department}{patient.year ? ` · ${patient.year}` : ''}
                   </span>
                 )}
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-neutral-100 dark:bg-neutral-700 text-secondary-600 dark:text-neutral-300">{patient.type}</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-neutral-100 dark:bg-neutral-700 text-secondary-600 dark:text-neutral-300">{patient.type === "Superior" ? "Protected" : patient.type}</span>
                 {['InProgress', 'Pending', 'Revision', 'RevisionSubmitted'].includes(patient.status) && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400">{patient.status}</span>
                 )}
