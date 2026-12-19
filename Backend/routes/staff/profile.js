@@ -295,10 +295,6 @@ router.get('/me/permissions', jwtProtect("medical"), async (req, res) => {
 router.get('/id/search', jwtProtect("medical"), async (req, res) => {
     try {
         const query = normalizeText(req.query.query);
-        const scope = await authorizePatientSearch(req, res, req.query.branch, 'Inventory');
-        if (!scope) return;
-        const { branch } = scope;
-
         const queryValidationError = validateSearchInput(query, 'query');
         if (queryValidationError) {
             return res.status(400).json({
@@ -306,6 +302,9 @@ router.get('/id/search', jwtProtect("medical"), async (req, res) => {
                 message: queryValidationError,
             });
         }
+        const scope = await authorizePatientSearch(req, res, req.query.branch, 'Inventory');
+        if (!scope) return;
+        const { branch } = scope;
 
         const users = await searchPatients(query, scope);
 
@@ -335,10 +334,6 @@ router.get('/id/search', jwtProtect("medical"), async (req, res) => {
 router.get('/id/identifier/:identifier/:branch', jwtProtect("medical"), async (req, res) => {
     try {
         const identifier = normalizeText(req.params.identifier);
-        const scope = await authorizePatientSearch(req, res, req.params.branch);
-        if (!scope) return;
-        const { branch } = scope;
-
         const identifierValidationError = validateSearchInput(identifier, 'identifier');
         if (identifierValidationError) {
             return res.status(400).json({
@@ -346,6 +341,9 @@ router.get('/id/identifier/:identifier/:branch', jwtProtect("medical"), async (r
                 message: identifierValidationError,
             });
         }
+        const scope = await authorizePatientSearch(req, res, req.params.branch);
+        if (!scope) return;
+        const { branch } = scope;
 
         const users = await getUserIDViaIdentifier(identifier, scope);
         
@@ -361,10 +359,6 @@ router.get('/id/identifier/:identifier/:branch', jwtProtect("medical"), async (r
 router.get('/id/name/:name/:branch', jwtProtect("medical"), async (req, res) => {
     try {
         const name = normalizeText(req.params.name);
-        const scope = await authorizePatientSearch(req, res, req.params.branch);
-        if (!scope) return;
-        const { branch } = scope;
-
         const nameValidationError = validateSearchInput(name, 'name');
         if (nameValidationError) {
             return res.status(400).json({
@@ -372,6 +366,9 @@ router.get('/id/name/:name/:branch', jwtProtect("medical"), async (req, res) => 
                 message: nameValidationError,
             });
         }
+        const scope = await authorizePatientSearch(req, res, req.params.branch);
+        if (!scope) return;
+        const { branch } = scope;
 
         const users = await getUserIdViaName(name, scope);
         
@@ -387,10 +384,6 @@ router.get('/id/name/:name/:branch', jwtProtect("medical"), async (req, res) => 
 router.get('/id/email', jwtProtect("medical"), async (req, res) => {
     try {
         const email = normalizeText(req.query.email);
-        const scope = await authorizePatientSearch(req, res, req.query.branch);
-        if (!scope) return;
-        const { branch } = scope;
-
         const emailValidationError = validateSearchInput(email, 'email');
         if (emailValidationError) {
             return res.status(400).json({
@@ -398,6 +391,9 @@ router.get('/id/email', jwtProtect("medical"), async (req, res) => {
                 message: emailValidationError,
             });
         }
+        const scope = await authorizePatientSearch(req, res, req.query.branch);
+        if (!scope) return;
+        const { branch } = scope;
         const users = await getUserIdViaEmail(email, scope);
         
         logger.info(`[STAFF_SEARCH] userId=${req.user.id} route=/id/email branch=${branch} emailLength=${email.length} results=${users.length}`);

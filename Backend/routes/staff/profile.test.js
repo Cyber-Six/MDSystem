@@ -28,7 +28,7 @@ function handler(path) {
   return route.stack.at(-1).handle;
 }
 function res() {
-  const response = { status: jest.fn(), json: jest.fn() };
+  const response = { status: jest.fn(), json: jest.fn(), set: jest.fn() };
   response.status.mockReturnValue(response);
   return response;
 }
@@ -47,13 +47,15 @@ test('presence is recorded against the authenticated token and expires', async (
 });
 
 beforeEach(() => {
-  jest.clearAllMocks();
-  mockQuery.mockResolvedValue({ rows: [] });
-  mockIsMedicalPermitted.mockResolvedValue({ permitted: false });
-  mockIsMedicalAdmin.mockResolvedValue(false);
-  mockGetStaffBranch.mockResolvedValue('Both');
-  mockGetStaffModulePermissions.mockResolvedValue({ modules: [] });
-  mockGetStaffPermissions.mockResolvedValue({ permissions: [
+  mockQuery.mockReset().mockResolvedValue({ rows: [] });
+  mockSetKey.mockReset();
+  mockLogger.info.mockReset();
+  mockLogger.error.mockReset();
+  mockIsMedicalPermitted.mockReset().mockResolvedValue({ permitted: false });
+  mockIsMedicalAdmin.mockReset().mockResolvedValue(false);
+  mockGetStaffBranch.mockReset().mockResolvedValue('Both');
+  mockGetStaffModulePermissions.mockReset().mockResolvedValue({ modules: [] });
+  mockGetStaffPermissions.mockReset().mockResolvedValue({ permissions: [
     { key: 'profile_allow_view', enabled: true, branch: 'Both' },
     { key: 'inventory_allow_prescribe', enabled: true, branch: 'Both' },
   ] });
@@ -106,7 +108,7 @@ test('patient search validates branch, permission and branch scopes before datab
   await run(req({ query: 'x', branch: 'Manila' }), response); expect(response.status).toHaveBeenLastCalledWith(403);
   expect(mockQuery).not.toHaveBeenCalled();
   mockGetStaffBranch.mockResolvedValueOnce('BadDesignation');
-  await run(req({ query: ['x', 'y'], branch: 'Manila' }), response); expect(response.status).toHaveBeenLastCalledWith(403);
+  await run(req({ query: 'x', branch: 'Manila' }), response); expect(response.status).toHaveBeenLastCalledWith(403);
   mockGetStaffBranch.mockResolvedValueOnce('Manila');
   await run(req({ query: 'x', branch: 'Manila' }), response); expect(response.json).toHaveBeenCalled();
   expect(mockQuery).toHaveBeenLastCalledWith(expect.stringContaining("p.profile <> 'Superior'"), ['%x%', 'Manila', false]);
