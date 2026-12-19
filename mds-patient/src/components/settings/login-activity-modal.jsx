@@ -61,17 +61,17 @@ const ActivityItem = ({ activity }) => {
           </p>
 
           <div className="space-y-1.5 mt-2">
-            <div className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300">
+            <div className="flex items-start gap-2 text-sm text-gray-600 dark:text-neutral-300">
               <DeviceIcon className="w-4 h-4 mt-0.5 flex-shrink-0" />
               <span className="break-all">{activity.deviceLabel}</span>
             </div>
 
-            <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+            <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-neutral-300">
               <MapPin className="w-4 h-4 flex-shrink-0" />
               <span>{activity.ipAddress ? `IP: ${activity.ipAddress}` : 'IP: Unavailable'}</span>
             </div>
 
-            <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+            <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-neutral-300">
               <Calendar className="w-4 h-4 flex-shrink-0" />
               <span>{activity.displayTime}</span>
             </div>
@@ -139,7 +139,7 @@ const LoginActivityModal = ({ isOpen, onClose }) => {
     >
       <div className="space-y-4">
         <div className="p-4 bg-gray-50 dark:bg-neutral-800 rounded-lg border border-gray-200 dark:border-neutral-700">
-          <p className="text-sm text-gray-700 dark:text-gray-300">
+          <p className="text-sm text-gray-700 dark:text-neutral-300">
             Review recent login activity on your account. If you see any unfamiliar activity, change your password immediately.
           </p>
         </div>
@@ -151,9 +151,9 @@ const LoginActivityModal = ({ isOpen, onClose }) => {
             disabled={loading || refreshing}
             className="
               inline-flex items-center gap-2 px-3 py-2 rounded-lg
-              text-sm font-medium text-gray-700 dark:text-gray-300
-              bg-gray-100 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700
-              hover:bg-gray-200 dark:hover:bg-neutral-700
+              text-sm font-medium text-gray-700 dark:text-neutral-300
+              bg-gray-100 dark:bg-neutral-700 border border-gray-200 dark:border-neutral-700
+              hover:bg-gray-200 dark:hover:bg-neutral-600
               disabled:opacity-60 disabled:cursor-not-allowed
               transition-colors duration-200
             "
@@ -177,7 +177,7 @@ const LoginActivityModal = ({ isOpen, onClose }) => {
 
         {!loading && !error && records.length === 0 ? (
           <div className="p-6 rounded-lg border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-800">
-            <p className="text-sm text-gray-600 dark:text-gray-300">No login activity found.</p>
+            <p className="text-sm text-gray-600 dark:text-neutral-300">No login activity found.</p>
           </div>
         ) : null}
 
@@ -193,10 +193,10 @@ const LoginActivityModal = ({ isOpen, onClose }) => {
           onClick={onClose}
           className="
             w-full px-4 py-2.5
-            bg-gray-100 dark:bg-neutral-800
-            text-gray-700 dark:text-gray-300
+            bg-gray-100 dark:bg-neutral-700
+            text-gray-700 dark:text-neutral-300
             rounded-lg font-medium
-            hover:bg-neutral-200 dark:hover:bg-neutral-700
+            hover:bg-neutral-200 dark:hover:bg-neutral-600
             transition-colors duration-200
           "
         >

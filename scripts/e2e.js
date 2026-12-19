@@ -142,7 +142,7 @@ async function main() {
     // explicitly here; --no-deps prevents later commands from rerunning SQL.
     await compose(['up', '--no-deps', '--exit-code-from', 'schema-init', 'schema-init']);
     await compose(['run', '--rm', '--no-deps', 'seed']);
-    await compose(['up', '-d', '--wait', '--no-deps', 'patient', 'staff', 'email-worker']);
+    await compose(['up', '-d', '--wait', '--no-deps', 'patient', 'staff', 'email-worker', 'scheduler']);
     const runBrowserTests = () => compose(suite === 'lifecycle'
       ? ['run', '--rm', '--no-deps', '-e', 'E2E_LIFECYCLE_ENABLED=1',
         'test-runner', 'node', 'scripts/e2e-lifecycle.js', ...testFilters]
@@ -183,7 +183,7 @@ async function main() {
     process.stderr.write(`${receivedSignal ? `Interrupted by ${receivedSignal}. ` : ''}${error.message}\n`);
     try {
       const result = await new Promise(resolve => {
-        const child = spawn('docker', composeArgs(project, envFiles, ['logs', '--no-color', '--tail=250', 'schema-init', 'patient', 'staff', 'email-worker', 'postgres', 'redis', 'smtp']), { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+        const child = spawn('docker', composeArgs(project, envFiles, ['logs', '--no-color', '--tail=250', 'schema-init', 'patient', 'staff', 'email-worker', 'scheduler', 'postgres', 'redis', 'smtp']), { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
         let output = '';
         child.stdout.on('data', data => output += data);
         child.stderr.on('data', data => output += data);

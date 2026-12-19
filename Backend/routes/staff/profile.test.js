@@ -1,16 +1,20 @@
 const mockQuery = jest.fn();
 const mockGetStaffBranch = jest.fn();
 const mockIsMedicalPermitted = jest.fn();
+const mockIsMedicalAdmin = jest.fn();
 const mockGetStaffModulePermissions = jest.fn();
 const mockGetStaffPermissions = jest.fn();
+const mockSetKey = jest.fn();
 const mockLogger = { info: jest.fn(), error: jest.fn() };
 
 jest.mock('../../config/query', () => ({ query: (...args) => mockQuery(...args) }));
+jest.mock('../../config/redis.js', () => ({ setKey: (...args) => mockSetKey(...args) }));
 jest.mock('../../config/middleware/jwtProtect', () => ({ jwtProtect: () => (req, _res, next) => { req.user = { id: 12 }; next(); } }));
 jest.mock('../../utils/logger', () => mockLogger);
 jest.mock('../../services/authorization/permit', () => ({
   permissions: { profile_allow_view: 'PROFILE_VIEW', is_admin: 'IS_ADMIN' },
   getStaffBranch: (...args) => mockGetStaffBranch(...args),
+  isMedicalAdmin: (...args) => mockIsMedicalAdmin(...args),
   isMedicalPermitted: (...args) => mockIsMedicalPermitted(...args),
   getStaffModulePermissions: (...args) => mockGetStaffModulePermissions(...args),
   getStaffPermissions: (...args) => mockGetStaffPermissions(...args),
@@ -24,19 +28,38 @@ function handler(path) {
   return route.stack.at(-1).handle;
 }
 function res() {
-  const response = { status: jest.fn(), json: jest.fn() };
+  const response = { status: jest.fn(), json: jest.fn(), set: jest.fn() };
   response.status.mockReturnValue(response);
+  response.set.mockReturnValue(response);
   return response;
 }
 const req = (query = {}, params = {}) => ({ user: { id: 12 }, query, params });
 
+test('presence is recorded against the authenticated token and expires', async () => {
+  const run = handler('/me/presence');
+  const response = { sendStatus: jest.fn() };
+  mockSetKey.mockClear();
+  await run({ user: { id: 12, jti: 'jwt-id' }, body: { active: false, userId: 99 } }, response);
+  expect(mockSetKey).toHaveBeenCalledWith('staff:presence:12:jwt-id', 'Away', 150);
+  expect(response.sendStatus).toHaveBeenLastCalledWith(204);
+  await run({ user: { id: 12 }, body: { active: true } }, response);
+  expect(response.sendStatus).toHaveBeenLastCalledWith(400);
+  expect(mockSetKey).toHaveBeenCalledTimes(1);
+});
+
 beforeEach(() => {
-  jest.clearAllMocks();
-  mockQuery.mockResolvedValue({ rows: [] });
-  mockIsMedicalPermitted.mockResolvedValue({ permitted: true, branch: 'Both' });
-  mockGetStaffBranch.mockResolvedValue('Both');
-  mockGetStaffModulePermissions.mockResolvedValue({ modules: [] });
-  mockGetStaffPermissions.mockResolvedValue({ permissions: [] });
+  mockQuery.mockReset().mockResolvedValue({ rows: [] });
+  mockSetKey.mockReset();
+  mockLogger.info.mockReset();
+  mockLogger.error.mockReset();
+  mockIsMedicalPermitted.mockReset().mockResolvedValue({ permitted: false });
+  mockIsMedicalAdmin.mockReset().mockResolvedValue(false);
+  mockGetStaffBranch.mockReset().mockResolvedValue('Both');
+  mockGetStaffModulePermissions.mockReset().mockResolvedValue({ modules: [] });
+  mockGetStaffPermissions.mockReset().mockResolvedValue({ permissions: [
+    { key: 'profile_allow_view', enabled: true, branch: 'Both' },
+    { key: 'inventory_allow_prescribe', enabled: true, branch: 'Both' },
+  ] });
 });
 
 test('own profile handles absent record, maps nullable fields and reports query errors', async () => {
@@ -58,12 +81,18 @@ test('permissions endpoint builds granular booleans and handles missing permissi
   const run = handler('/me/permissions'); const response = res();
   mockGetStaffModulePermissions.mockResolvedValueOnce({ modules: ['m'] });
   mockGetStaffPermissions.mockResolvedValueOnce({ permissions: [{ key: 'profile_allow_view', enabled: 1 }, { key: null }, { key: 'emr_allow_view', enabled: false }] });
-  mockIsMedicalPermitted.mockResolvedValueOnce({ permitted: true }); mockGetStaffBranch.mockResolvedValueOnce('Manila');
+  mockIsMedicalAdmin.mockResolvedValueOnce(true); mockGetStaffBranch.mockResolvedValueOnce('Manila');
   await run(req(), response);
-  expect(response.json).toHaveBeenLastCalledWith(expect.objectContaining({ modules: ['m'], isAdmin: true, branch: 'Manila', searchPatientPermissions: expect.objectContaining({ profile_allow_view: true, emr_allow_view: false }) }));
-  mockGetStaffPermissions.mockResolvedValueOnce({}); mockIsMedicalPermitted.mockResolvedValueOnce({ permitted: false }); mockGetStaffBranch.mockResolvedValueOnce(null);
+  expect(response.json).toHaveBeenLastCalledWith(expect.objectContaining({ modules: ['m'], isAdmin: true, branch: 'Manila', patientSearchBranches: ['Manila'], searchPatientPermissions: expect.objectContaining({ profile_allow_view: true, emr_allow_view: false }) }));
+  mockGetStaffPermissions.mockResolvedValueOnce({ permissions: [
+    { key: 'dental_allow_view', enabled: true, branch: 'Manila' },
+    { key: 'notification_allow_send_to_patients', enabled: true, branch: 'QuezonCity' },
+  ] });
   await run(req(), response);
-  expect(response.json).toHaveBeenLastCalledWith(expect.objectContaining({ branch: 'Both', isAdmin: false }));
+  expect(response.json).toHaveBeenLastCalledWith(expect.objectContaining({ isAdmin: false, patientSearchBranches: ['Manila'] }));
+  mockGetStaffPermissions.mockResolvedValueOnce({}); mockGetStaffBranch.mockResolvedValueOnce(null);
+  await run(req(), response);
+  expect(response.json).toHaveBeenLastCalledWith(expect.objectContaining({ branch: 'Both', isAdmin: false, patientSearchBranches: [] }));
   mockGetStaffModulePermissions.mockRejectedValueOnce(new Error('permission service unavailable'));
   await run(req(), response);
   expect(response.status).toHaveBeenLastCalledWith(500);
@@ -72,26 +101,21 @@ test('permissions endpoint builds granular booleans and handles missing permissi
 test('patient search validates branch, permission and branch scopes before database access', async () => {
   const run = handler('/id/search'); const response = res();
   await run(req({ query: 'x', branch: 'Unknown' }), response); expect(response.status).toHaveBeenLastCalledWith(400);
-  mockIsMedicalPermitted.mockResolvedValueOnce({ permitted: false });
+  mockGetStaffPermissions.mockResolvedValueOnce({ permissions: [{ key: 'profile_allow_view', enabled: true, branch: 'Both' }] });
   await run(req({ query: 'x', branch: 'Manila' }), response); expect(response.status).toHaveBeenLastCalledWith(403);
   mockGetStaffBranch.mockResolvedValueOnce('Manila');
   await run(req({ query: 'x', branch: 'QuezonCity' }), response); expect(response.status).toHaveBeenLastCalledWith(403);
-  mockIsMedicalPermitted.mockResolvedValueOnce({ permitted: true, branch: 'QuezonCity' }); mockGetStaffBranch.mockResolvedValueOnce('Both');
+  mockGetStaffPermissions.mockResolvedValueOnce({ permissions: [{ key: 'inventory_allow_prescribe', enabled: true, branch: 'QuezonCity' }] });
   await run(req({ query: 'x', branch: 'Manila' }), response); expect(response.status).toHaveBeenLastCalledWith(403);
   expect(mockQuery).not.toHaveBeenCalled();
   mockGetStaffBranch.mockResolvedValueOnce('BadDesignation');
-  await run(req({ query: ['x', 'y'], branch: 'Manila' }), response); expect(response.status).toHaveBeenLastCalledWith(403);
-  mockIsMedicalPermitted.mockResolvedValueOnce({ permitted: true, branch: 'Manila' });
+  await run(req({ query: 'x', branch: 'Manila' }), response); expect(response.status).toHaveBeenLastCalledWith(403);
   mockGetStaffBranch.mockResolvedValueOnce('Manila');
   await run(req({ query: 'x', branch: 'Manila' }), response); expect(response.json).toHaveBeenCalled();
-  mockGetStaffBranch.mockResolvedValueOnce('   ');
-  mockIsMedicalPermitted.mockResolvedValueOnce({ permitted: true });
-  mockQuery.mockResolvedValueOnce({ rows: [] });
-  await run(req({ query: 'x', branch: 'Manila' }), response); expect(mockQuery).toHaveBeenCalled();
-  mockIsMedicalPermitted.mockResolvedValueOnce({ permitted: true, branch: 55 });
-  mockGetStaffBranch.mockResolvedValueOnce('Both');
-  mockQuery.mockResolvedValueOnce({ rows: [] });
-  await run(req({ query: 'x', branch: 'Manila' }), response); expect(mockQuery).toHaveBeenCalled();
+  expect(mockQuery).toHaveBeenLastCalledWith(expect.stringContaining("p.profile <> 'Superior'"), ['%x%', 'Manila', false]);
+  mockGetStaffPermissions.mockResolvedValueOnce({ permissions: [{ key: 'inventory_allow_prescribe', enabled: true, branch: 'Manila' }] });
+  await run(req({ query: 'x', branch: 'Both' }), response);
+  expect(mockQuery).toHaveBeenLastCalledWith(expect.any(String), ['%x%', 'Manila', false]);
 });
 
 test('unified search validates query and maps result fields with default nulls', async () => {
@@ -100,7 +124,7 @@ test('unified search validates query and maps result fields with default nulls',
   await run(req({ query: 'x'.repeat(121), branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(400);
   mockQuery.mockResolvedValueOnce({ rows: [{ userId: 3, first_name: 'Jo' }] });
   await run(req({ query: ' x ', branch: 'Both' }), response);
-  expect(mockQuery).toHaveBeenLastCalledWith(expect.stringContaining('LEFT JOIN LATERAL'), ['%x%', 'Both']);
+  expect(mockQuery).toHaveBeenLastCalledWith(expect.stringContaining('LEFT JOIN LATERAL'), ['%x%', 'Both', false]);
   expect(response.json).toHaveBeenLastCalledWith({ users: [expect.objectContaining({ id: 3, firstName: 'Jo', profile_type: null, program: null, role: null })] });
   mockQuery.mockRejectedValueOnce(new Error('query failed'));
   await run(req({ query: 'x', branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(500);
@@ -108,13 +132,13 @@ test('unified search validates query and maps result fields with default nulls',
 
 test('identifier search validates input, queries and maps rows, and catches failures', async () => {
   const run = handler('/id/identifier/:identifier/:branch'); const response = res();
-  mockIsMedicalPermitted.mockResolvedValueOnce({ permitted: false });
+  mockGetStaffPermissions.mockResolvedValueOnce({ permissions: [] });
   await run(req({}, { identifier: 'I', branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(403);
   await run(req({}, { identifier: ' ', branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(400);
   await run(req({}, { identifier: 'x'.repeat(121), branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(400);
   mockQuery.mockResolvedValueOnce({ rows: [{ userId: 4, first_name: 'A', identifier: 'I' }] });
   await run(req({}, { identifier: ' I ', branch: 'Both' }), response);
-  expect(mockQuery).toHaveBeenLastCalledWith(expect.stringContaining('identifier::text ILIKE'), ['I', 'Both']);
+  expect(mockQuery).toHaveBeenLastCalledWith(expect.stringContaining('identifier::text ILIKE'), ['I', 'Both', false]);
   expect(response.json).toHaveBeenLastCalledWith({ users: [{ id: 4, firstName: 'A', middleName: undefined, lastName: undefined, identifier: 'I' }] });
   mockQuery.mockRejectedValueOnce(new Error('query failed'));
   await run(req({}, { identifier: 'I', branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(500);
@@ -122,13 +146,13 @@ test('identifier search validates input, queries and maps rows, and catches fail
 
 test('name search validates, tokenizes every name part, and maps matches', async () => {
   const run = handler('/id/name/:name/:branch'); const response = res();
-  mockIsMedicalPermitted.mockResolvedValueOnce({ permitted: false });
+  mockGetStaffPermissions.mockResolvedValueOnce({ permissions: [] });
   await run(req({}, { name: 'Ana', branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(403);
   await run(req({}, { name: '', branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(400);
   await run(req({}, { name: 'x'.repeat(121), branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(400);
   mockQuery.mockResolvedValueOnce({ rows: [{ userId: 5, first_name: 'Ana', last_name: 'Cruz', identifier: 'I' }] });
   await run(req({}, { name: ' Ana   Cruz ', branch: 'Both' }), response);
-  expect(mockQuery).toHaveBeenLastCalledWith(expect.stringContaining('ORDER BY score DESC'), ['%Ana%', '%Cruz%', 'Both']);
+  expect(mockQuery).toHaveBeenLastCalledWith(expect.stringContaining('ORDER BY score DESC'), ['%Ana%', '%Cruz%', 'Both', false]);
   expect(response.json).toHaveBeenLastCalledWith({ users: [{ id: 5, firstName: 'Ana', middleName: undefined, lastName: 'Cruz', identifier: 'I' }] });
   mockQuery.mockRejectedValueOnce(new Error('query failed'));
   await run(req({}, { name: 'Ana', branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(500);
@@ -136,13 +160,13 @@ test('name search validates, tokenizes every name part, and maps matches', async
 
 test('email search validates, maps results and catches query errors', async () => {
   const run = handler('/id/email'); const response = res();
-  mockIsMedicalPermitted.mockResolvedValueOnce({ permitted: false });
+  mockGetStaffPermissions.mockResolvedValueOnce({ permissions: [] });
   await run(req({ email: 'a@b.test', branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(403);
   await run(req({ email: ' ', branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(400);
   await run(req({ email: 'x'.repeat(121), branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(400);
   mockQuery.mockResolvedValueOnce({ rows: [{ userId: 6, email: 'a@b.test', first_name: 'A' }] });
   await run(req({ email: ' a@b.test ', branch: 'Both' }), response);
-  expect(mockQuery).toHaveBeenLastCalledWith(expect.stringContaining('LOWER(uc.email)'), ['a@b.test', 'Both']);
+  expect(mockQuery).toHaveBeenLastCalledWith(expect.stringContaining('LOWER(uc.email)'), ['a@b.test', 'Both', false]);
   expect(response.json).toHaveBeenLastCalledWith({ users: [{ id: 6, email: 'a@b.test', firstName: 'A', middleName: undefined, lastName: undefined, identifier: undefined }] });
   mockQuery.mockRejectedValueOnce(new Error('query failed'));
   await run(req({ email: 'a@b.test', branch: 'Both' }), response); expect(response.status).toHaveBeenLastCalledWith(500);

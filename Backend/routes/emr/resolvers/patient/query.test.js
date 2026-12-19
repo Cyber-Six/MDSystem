@@ -1,3 +1,4 @@
+jest.mock('../../../../config/query.js', () => ({ setSystemAuditLog: jest.fn() }));
 jest.mock('../../wrapper/query.js', () => ({
   _getUserProfile: jest.fn(), _getUserUpdateTicket: jest.fn(), _getUserDentalPhotoRecord: jest.fn(),
   _getUserObgynHistory: jest.fn(), _getUserLifestyle: jest.fn(), _getUserDentalHistory: jest.fn(),

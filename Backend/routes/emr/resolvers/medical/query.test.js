@@ -9,16 +9,18 @@ jest.mock('../../../../utils/graphql-helper.js', () => ({ throwGraphQLError: jes
 jest.mock('../../../../utils/logger.js', () => ({ warn: jest.fn(), info: jest.fn(), error: jest.fn() }));
 jest.mock('../../../../services/authorization/permit.js', () => ({
   permissions: {
-    emr_allow_view: 'emr_allow_view', emr_allow_approval: 'emr_allow_approval',
+    dental_allow_view: 'dental_allow_view', emr_allow_view: 'emr_allow_view', emr_allow_approval: 'emr_allow_approval',
     appointment_allow_view_records: 'appointment_allow_view_records', profile_allow_view: 'profile_allow_view',
-    inventory_allow_manage_requests: 'inventory_allow_manage_requests', consultation_allow_view: 'consultation_allow_view',
+    medicine_request_allow_view: 'medicine_request_allow_view', consultation_allow_view: 'consultation_allow_view',
     document_allow_view: 'document_allow_view', privileged_to_perform_on_superior: 'privileged_to_perform_on_superior',
     notification_allow_send_to_patients: 'notification_allow_send_to_patients',
   },
   isMedicalPermittedPatientBased: jest.fn(), isMedicalPermitted: jest.fn(),
-  isMedicalPermittedPatientBasedMulti: jest.fn(), isMedicalPermittedLocationBasedMulti: jest.fn(),
+  isMedicalPermittedPatientBasedMulti: jest.fn(),
   getStaffBranch: jest.fn().mockResolvedValue('Both'), isMedicalAdmin: jest.fn().mockResolvedValue(false),
-  getMedicalpermits: jest.fn().mockResolvedValue([{ label: 'profile_allow_view', branch: 'Both' }]),
+  getStaffPermissions: jest.fn().mockResolvedValue({
+    permissions: [{ key: 'emr_allow_view', branch: 'Both', enabled: true }],
+  }),
 }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 
@@ -85,7 +87,7 @@ test.each([
   permit.isMedicalPermittedPatientBased.mockResolvedValue(true);
   Wrapper[wrapperName].mockResolvedValueOnce(record);
   const visibleRecord = await Query[resolverName](null, { ticketId: record.id }, context);
-  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(3, 'emr_allow_view', record.patientId);
+  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(3, resolverName.includes('Dental') ? 'dental_allow_view' : 'emr_allow_view', record.patientId);
   expect(visibleRecord).not.toHaveProperty('patientId');
 
   permit.isMedicalPermittedPatientBased.mockResolvedValue(false);
@@ -183,9 +185,10 @@ test('masks restricted Superior information, returns permitted details, and hand
   permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: true });
   await expect(Query.getPatientBasicInfo(null, args, context)).resolves.toMatchObject({ sex: 'F', access_denied: false });
 
-  permit.isMedicalPermittedLocationBasedMulti.mockResolvedValueOnce(false);
+  permit.getStaffPermissions.mockResolvedValueOnce({
+    permissions: [{ key: 'patient_allow_search', branch: 'Both', enabled: true }],
+  });
   await expect(Query.searchPatients(null, { searchTerm: 'Ada' }, context)).rejects.toThrow('401:Unauthorized');
-  permit.isMedicalPermittedLocationBasedMulti.mockResolvedValue(true);
   await expect(Query.searchPatients(null, { searchTerm: ' a ' }, context)).resolves.toEqual([]);
   Wrapper._searchPatients.mockResolvedValueOnce([{ id: 4, profile_type: 'Superior' }, { id: 5, profile_type: 'Student' }]);
   permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: false });
@@ -198,6 +201,27 @@ test('masks restricted Superior information, returns permitted details, and hand
   Wrapper._searchPatients.mockResolvedValueOnce([null]);
   permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: true });
   await expect(Query.searchPatients(null, { searchTerm: 'Cal' }, context)).resolves.toEqual([null]);
+});
+
+test('scopes searches to the campus and purpose of the grant', async () => {
+  const context = { user: { id: 3 }, res: {} };
+  const grants = [
+    { key: 'emr_allow_view', branch: 'Manila', enabled: true },
+    { key: 'notification_allow_send_to_patients', branch: 'QuezonCity', enabled: true },
+  ];
+  permit.getStaffPermissions.mockResolvedValueOnce({ permissions: grants })
+    .mockResolvedValueOnce({ permissions: grants })
+    .mockResolvedValueOnce({ permissions: grants });
+  Wrapper._searchPatients.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+  permit.isMedicalPermitted.mockResolvedValue({ permitted: false });
+  await Query.searchPatients(null, { searchTerm: 'Ada', branch: 'Both', includeLatestTicket: true }, context);
+  expect(Wrapper._searchPatients).toHaveBeenLastCalledWith(null,
+    expect.objectContaining({ branch: 'Manila', includeLatestTicket: true }), context);
+  await expect(Query.searchPatients(null, { searchTerm: 'Ada', branch: 'QuezonCity' }, context))
+    .rejects.toThrow('401:Unauthorized');
+  await Query.searchPatients(null, { searchTerm: 'Ada', purpose: 'Notifications', includeLatestTicket: true }, context);
+  expect(Wrapper._searchPatients).toHaveBeenLastCalledWith(null,
+    expect.objectContaining({ branch: 'QuezonCity', includeLatestTicket: false }), context);
 });
 
 test('returns basic info rows and nulls for empty results', async () => {

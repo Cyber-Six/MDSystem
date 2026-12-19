@@ -60,7 +60,7 @@ export default function PatientRefreshArea({ mainRef, children }) {
       onTouchEnd={finishPull} onTouchCancel={cancelPull}>
       <button type="button" onClick={refresh} className="sr-only focus:not-sr-only">Refresh current page</button>
       <div className="pointer-events-none sticky top-0 z-20 flex h-0 justify-center">
-        <div aria-hidden="true" className="patient-refresh-indicator mt-2 inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full border border-solid border-neutral-200 bg-white px-3 text-sm font-medium text-neutral-800 shadow-sm dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100"
+        <div aria-hidden="true" className="patient-refresh-indicator mt-2 inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full border border-solid border-neutral-200 bg-white px-3 text-sm font-medium text-neutral-800 shadow-sm dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-100"
           data-visible={visible} style={{ '--pull-progress': refreshing ? 1 : progress }}>
           {refreshing
             ? <LoaderCircle size={17} className="patient-refresh-loader" />

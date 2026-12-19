@@ -11,7 +11,16 @@ test('fresh, disposable E2E, and QA setups include both branches’ migrations',
   for (const [file, expectedSql] of [
     ['20261205_emr_hospitalization_admission_optional.psql', /ALTER TABLE "HospitalizationRecord"\s+ALTER COLUMN "admissionDate" DROP NOT NULL/],
     ['20261207_emr_operation_date_optional.psql', /ALTER TABLE "OperationRecord"\s+ALTER COLUMN "operationDate" DROP NOT NULL/],
+    ['20261215_scheduler.psql', /CREATE TABLE IF NOT EXISTS service_schedule/],
     ['20261207_appointment_scheduler_deletion.psql', /ALTER TABLE "slotScheduler"\s+ADD COLUMN IF NOT EXISTS "deletedAt"/],
+    ['20261129_healthchat_active_ticket_unique.psql', /CREATE UNIQUE INDEX IF NOT EXISTS "HealthChat_one_active_ticket_per_patient"/],
+    ['20261129_healthchat_message_cursor_index.psql', /CREATE INDEX CONCURRENTLY IF NOT EXISTS "HealthChatPrompt_chat_stamp_id_idx"/],
+    ['20261216_staff_actions.psql', /INSERT INTO "rolesTable"/],
+    ['20261217_employee_profile_catalogs.psql', /CREATE TABLE IF NOT EXISTS employee_departments/],
+    ['20261219_module_activity_schedule.psql', /VALUES \('module-activity'/],
+    ['20261220_document_issuance.psql', /CREATE TABLE IF NOT EXISTS document_original/],
+    ['20261219_system_status.psql', /CREATE TABLE IF NOT EXISTS status_metric/],
+    ['20261219_patient_account_access.psql', /ADD COLUMN IF NOT EXISTS "staffDeactivated"[\s\S]*USERS_ALLOW_ACCOUNT_STATUS/],
   ]) {
     assert.equal(qaSqlMigrations.filter(migration => migration === file).length, 1);
     assert.match(readFileSync(path.join(__dirname, '../schemas/migrations', file), 'utf8'), expectedSql);
@@ -122,6 +131,7 @@ test('restart recreates dependencies before application containers so they read 
     ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'patient'],
     ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'staff'],
     ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'email-worker'],
+    ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'scheduler'],
   ]);
 });
 
@@ -191,4 +201,41 @@ test('health checks follow QA ports and Compose rejects volumes shared with prod
   config.volumes['postgres-data'].name = project + '_postgres-data';
   config.services.postgres.volumes[0].type = 'bind';
   assert.throws(() => healthUrls(config, project), /Unexpected postgres storage/);
+});
+
+test('each initializer checks every SQL input before writing, including notification history', () => {
+  const { sqlInputs } = require('./schema-preflight');
+  for (const file of ['../compose.yaml', '../e2e/compose.yaml']) {
+    const setup = load(readFileSync(path.join(__dirname, file), 'utf8')).services['schema-init'];
+    const command = setup.command[0];
+    const checks = command.slice(0, command.indexOf('psql -h')).match(/\/schema\/[\w./-]+\.p?sql/g);
+    const inputs = sqlInputs(command);
+    assert.deepEqual(checks, inputs);
+    assert.equal(inputs.at(-1), '/schema/MDSystem_additionals.sql');
+    assert.ok(setup.volumes.some(m => m.endsWith(':/schema/MDSystem_additionals.sql:ro')));
+  }
+});
+
+test('reset validates direct mounts and nested migration files before taking down QA', () => {
+  const { sqlInputs, validateSchemaInputs } = require('./schema-preflight');
+  const command = load(readFileSync(path.join(__dirname, '../compose.yaml'), 'utf8')).services['schema-init'].command;
+  const source = path.resolve(__dirname, '../schemas/MDSystem_additionals.sql');
+  const volumes = sqlInputs(command[0]).filter(name => !name.includes('/migrations/'))
+    .map(target => ({ type: 'bind', source, target }));
+  const dir = { type: 'bind', target: '/schema/migrations', source: path.resolve(__dirname, '../schemas/migrations') };
+  volumes.push(dir);
+  const validate = () => validateSchemaInputs({ services: { 'schema-init': { command, volumes } } });
+  validate();
+  dir.source = __dirname;
+  assert.throws(validate, /required SQL file/);
+  dir.source = path.resolve(__dirname, '../schemas/migrations');
+  const extra = volumes.find(m => m.target.endsWith('additionals.sql'));
+  extra.source = __dirname;
+  assert.throws(validate, /required SQL file/);
+  extra.source = source;
+  command[0] = command[0].replace('-f /schema/MDSystem_additionals.sql', '');
+  assert.throws(validate, /Update the installed/);
+  const script = readFileSync(path.join(__dirname, 'deploy-pi-qa.js'), 'utf8');
+  assert.ok(script.indexOf('validateSchemaInputs(config)') > 0);
+  assert.ok(script.indexOf('validateSchemaInputs(config)') < script.indexOf("compose('--profile', 'setup', 'down'"));
 });

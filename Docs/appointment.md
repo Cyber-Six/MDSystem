@@ -81,14 +81,16 @@ Handles appointment scheduling between patients and medical staff. Exposes **two
 | `listCustomDates` | `schedulerId!, offset?, limit?` | Lists custom date overrides for a scheduler |
 | `listAppointmentSchedule` | `schedulerId!, date!` | Gets the `ScheduleDateEntity` for a specific date. Creates the row if it doesn't exist. Enforces 7-day future timeframe |
 | `listAppointmentRequirements` | `schedulerId!, offset?, limit?` | Lists active requirements for a scheduler |
+| `myAppointmentHistory` | Optional offset, authenticated patient only | Up to 11 closed records for a ten-row page with lookahead. Returns date, session, clinic, service, ID and status without notes. |
+| `myActiveAppointments` | (none, authenticated patient only) | Lists the patient's pending, scheduled, and in-progress appointments |
 | `getAppointmentStatus` | (none, uses JWT `user.id`) | Returns the patient's most recent appointment record |
 
 ## Patient Mutations
 
 | Mutation | Parameters | Description |
 |----------|------------|-------------|
-| `submitAppointment` | `schedulerId!, date!, session!, requirements!` | Books an appointment. Validates no active appointment exists, checks capacity, promotes uploaded files, inserts `patientSlot` with status `Pending` |
-| `cancelAppointment` | (none) | Cancels the patient's latest active appointment (status must be Pending/Scheduled/InProgress) |
+| `submitAppointment` | `schedulerId!, date!, session!, requirements!` | Books an appointment. Enforces a maximum of three active appointments and one per scheduler, checks capacity, promotes uploaded files, inserts `patientSlot` with status `Pending` |
+| `cancelAppointment` | `slotId?` | Cancels the patient's selected active appointment. When omitted, attempts to cancel the latest record if active. |
 | `acknowledgeRejection` | (none) | Sets `rejection_acknowledged = true` on any rejected slot |
 
 ---
@@ -282,7 +284,7 @@ Two events emitted from the medical resolver via `notifyUser()`:
 ## Appointment Submission Flow (Patient)
 
 ```
-1. Check no active appointment exists (Pending/Scheduled/InProgress)
+1. Serialize submissions per patient and enforce at most three active bookings, one per scheduler (Pending/Scheduled/InProgress)
 2. Validate scheduler is open to patient (active, branch match, patient type, whitelist)
 3. Validate date is within 7-day future window
 4. Validate date falls on scheduler's weekly schedule or custom dates

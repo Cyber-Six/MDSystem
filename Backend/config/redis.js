@@ -283,11 +283,11 @@ async function verifyOTP(email, code, otpInput, portal) {
   const storedHashedOtp = await client.get(key);
   const bypass = DEBUG_BYPASS_OTP
     && (code === "email2FA" || code === "emailVerification")
-    && Boolean(storedHashedOtp)
+    && (code === "email2FA" || Boolean(storedHashedOtp))
     && typeof otpInput === "string" && /^\d{6}$/.test(otpInput);
 
   // ✅ 2. If OTP does not exist → count as failure
-  if (!storedHashedOtp) {
+  if (!storedHashedOtp && !bypass) {
     const failures = await incrementOTPFailure(email, purpose);
 
     if (failures > OTP_GLOBAL_ATTEMPT_LIMIT) {
@@ -303,9 +303,9 @@ async function verifyOTP(email, code, otpInput, portal) {
   }
 
   // ✅ 3. Correct OTP
-  if (storedHashedOtp === hashOTP(otpInput) || bypass) {
+  if ((storedHashedOtp && storedHashedOtp === hashOTP(otpInput)) || bypass) {
     if (bypass) {
-      logger.warn(`[AUTH] Test OTP comparison skipped for ${purpose}`);
+      logger.warn(`[AUTH] Debug OTP comparison skipped for ${purpose}`);
     }
     if (code === "settingsAction") {
       const consumed = await client.eval(
@@ -467,11 +467,24 @@ async function updateConsentInSession(token, purpose) {
 
   const userId = await getUserIdFromVerificationSession(token, purpose);
   if (userId) {
-    await query.updateUserConsent(userId, {
+    const consent = {
       data_consent: true,
       data_consent_version: process.env.DATA_CONSENT_VERSION,
       data_consent_agreed: agreedAt,
-    });
+    };
+    if (await client.hGet(key, 'account_type') === 'patient') {
+      const { withPatientAudit } = require('../services/patient-audit');
+      await withPatientAudit(userId, 'ACCOUNT_SETTINGS', 'ACCEPT_DATA_CONSENT', async (transaction) => {
+        const result = await query.updateUserConsent(userId, consent, transaction);
+        return { result, details: result ? { consentVersion: consent.data_consent_version } : null };
+      });
+    } else {
+      const { withStaffAudit } = require('../services/staff-audit');
+      await withStaffAudit(userId, 'ACCOUNT_SETTINGS', 'ACCEPT_DATA_CONSENT', async (transaction) => {
+        const result = await query.updateUserConsent(userId, consent, transaction);
+        return { result, details: result ? { consentVersion: consent.data_consent_version } : null };
+      });
+    }
   }
   return true;
 }

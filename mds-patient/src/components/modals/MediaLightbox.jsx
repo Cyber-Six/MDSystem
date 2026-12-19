@@ -165,7 +165,7 @@ const MediaLightbox = ({ url, filename, contentType, onClose }) => {
       onClick={handleBackdropClick}
     >
       <div
-        className={`bg-white dark:bg-neutral-900 rounded-xl shadow-2xl w-full max-w-4xl flex flex-col overflow-hidden ${
+        className={`bg-white dark:bg-neutral-800 rounded-xl shadow-2xl w-full max-w-4xl flex flex-col overflow-hidden ${
           useTallViewport ? 'h-[94vh]' : 'max-h-[90vh]'
         }`}
       >
@@ -185,14 +185,14 @@ const MediaLightbox = ({ url, filename, contentType, onClose }) => {
               <button
                 onClick={zoomOut}
                 disabled={scale <= MIN_SCALE}
-                className="px-2 py-1 rounded text-xs font-semibold text-secondary-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="px-2 py-1 rounded text-xs font-semibold text-secondary-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 title="Zoom out"
               >
                 -
               </button>
               <button
                 onClick={resetView}
-                className="px-2 py-1 rounded text-[11px] font-mono text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
+                className="px-2 py-1 rounded text-[11px] font-mono text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-600 transition-colors"
                 title="Reset zoom"
               >
                 {Math.round(scale * 100)}%
@@ -200,7 +200,7 @@ const MediaLightbox = ({ url, filename, contentType, onClose }) => {
               <button
                 onClick={zoomIn}
                 disabled={scale >= MAX_SCALE}
-                className="px-2 py-1 rounded text-xs font-semibold text-secondary-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="px-2 py-1 rounded text-xs font-semibold text-secondary-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 title="Zoom in"
               >
                 +
@@ -210,7 +210,7 @@ const MediaLightbox = ({ url, filename, contentType, onClose }) => {
 
           <button
             onClick={onClose}
-            className="p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors flex-shrink-0"
+            className="p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-600 rounded-lg transition-colors flex-shrink-0"
             aria-label="Close"
           >
             <X className="w-4 h-4 text-secondary-600 dark:text-neutral-400" />
@@ -218,7 +218,7 @@ const MediaLightbox = ({ url, filename, contentType, onClose }) => {
         </div>
 
         {/* Content */}
-        <div className={`flex-1 bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center min-h-0 ${
+        <div className={`flex-1 bg-neutral-100 dark:bg-neutral-700 flex items-center justify-center min-h-0 ${
           shouldLockContentOverflow ? 'overflow-hidden' : 'overflow-auto'
         }`}>
           {isImage ? (

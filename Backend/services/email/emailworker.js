@@ -1,4 +1,5 @@
 
+const monitor = require('../status-monitor');
 const nodemailer = require('nodemailer');
 const { Worker } = require('bullmq');
 
@@ -26,6 +27,7 @@ const transporter = nodemailer.createTransport({
 });
 
 transporter.verify((error) => {
+  monitor.record('SMTP',error ? 'CONNECTION_FAILURE' : 'OK');
   if (error) {
     logger.error('SMTP connection failed:', { error: error });
   } else {
@@ -70,6 +72,7 @@ function sleep(ms) {
       logger.debug('📧 Preparing to send email',  
         { jobName: job.name });
         
+      const submitted = performance.now();
       const info = await transporter.sendMail({
         from: { name: 'MDSystem', address: process.env.SMTP_USER },
         to: emailDetails.to,
@@ -77,6 +80,7 @@ function sleep(ms) {
         html: emailDetails.htmlContent,
         ...(emailDetails.textContent && { text: emailDetails.textContent }),
       });
+      monitor.record('SMTP','OK',performance.now()-submitted);
 
       // ✅ Store OTP only after successful send (for OTP jobs)
       if (job.name === 'sendEmailVerification' || job.name === 'sendEmail2FA' || job.name === 'sendSettingsOTP') {
@@ -109,15 +113,18 @@ function sleep(ms) {
 
 // -------------------- Worker Event Handlers --------------------
 
+  monitor.start('Email worker', undefined, worker);
   worker.on('active', (job) => {
     logger.info(`🚀 Job ${job.id} started`, { name: job.name, data: job.data });
   });
 
   worker.on('completed', (job, result) => {
+    monitor.record('Email');
     logger.info(`✅ Job ${job.id} completed`, { result });
   });
 
   worker.on('failed', (job, err) => {
+    monitor.record('Email','DELIVERY_FAILURE');
     logger.error(`❌ Job ${job.id} failed: ${err.message}`, {
       stack: err.stack,
       name: job.name,

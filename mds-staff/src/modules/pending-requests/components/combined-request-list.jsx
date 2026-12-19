@@ -1,20 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePermissions } from '../../../context/permissions-context';
-import { useStaffNotifications } from '../../notification/notification-context';
 import { ALL_BRANCHES, BRANCH, TICKET_STATUS, getStatusUpdateTickets } from '../initial-record-service';
 import { enrichWithInitialFlag } from './ticket-type-helper';
 import RecordReviewModal from './record-review-modal';
 import RequestListPanel from './request-list-panel';
 import { matchesRequestSearch, normalizeStatuses, STATUS_OPTIONS } from './request-list-utils';
 import { formatBranchLabel } from '../../../utils/branch-utils';
-import useRequestRefresh from './use-request-refresh';
+import useUpdateRequestRefresh from './use-update-request-refresh';
 
 const EXPIRY_DAYS = 7;
 const isAgeExpired = (ticket) => ticket.created_at
   && Date.now() - new Date(ticket.created_at).getTime() >= EXPIRY_DAYS * 86400000;
 
 export default function CombinedRequestList({ statusFilter, searchQuery }) {
-  const { subscribe } = useStaffNotifications();
   const { branch: permittedBranch, allowedBranches } = usePermissions();
   const [branch, setBranch] = useState(() => permittedBranch || BRANCH.BOTH);
   const [scope, setScope] = useState('All');
@@ -52,8 +50,8 @@ export default function CombinedRequestList({ statusFilter, searchQuery }) {
   }, [branch, selectedStatuses, statuses]);
 
   useEffect(() => { refresh(); }, [refresh]);
-  useEffect(() => subscribe('updateTicket', () => refresh({ force: true })), [subscribe, refresh]);
-  useRequestRefresh(refresh);
+  useUpdateRequestRefresh(refresh, selectedTicket, setSelectedTicket);
+  const closeReview = () => setSelectedTicket((current) => current === selectedTicket ? null : current);
 
   const visibleTickets = tickets.filter((ticket) =>
     (scope === 'All' || ticket.scope === scope) && matchesRequestSearch(ticket, searchQuery));
@@ -61,7 +59,7 @@ export default function CombinedRequestList({ statusFilter, searchQuery }) {
   return <>
     <RequestListPanel kind="all" tickets={visibleTickets} loading={loading} error={error}
       searchQuery={searchQuery} resetKey={JSON.stringify([branch, scope, statusFilter, searchQuery])}
-      onRefresh={() => refresh({ force: true })} onReview={setSelectedTicket}
+      onRefresh={() => refresh({ force: true })} onReview={(ticket) => setSelectedTicket({ ...ticket })}
       filters={<>
         <label className="request-field"><span>Branch</span>
           <select aria-label="Branch" value={branch} disabled={allowedBranches().length === 1}
@@ -80,7 +78,7 @@ export default function CombinedRequestList({ statusFilter, searchQuery }) {
     />
     {selectedTicket && <RecordReviewModal key={`${selectedTicket.requestType}:${selectedTicket.id}`}
       ticket={{ ...selectedTicket, is_initial: selectedTicket.requestType === 'initial' }}
-      onClose={() => setSelectedTicket(null)}
-      onAction={() => { setTickets((current) => current.filter((ticket) => ticket.id !== selectedTicket.id)); setSelectedTicket(null); }} />}
+      onClose={closeReview}
+      onAction={() => { setTickets((current) => current.filter((ticket) => ticket.id !== selectedTicket.id)); closeReview(); }} />}
   </>;
 }

@@ -1,3 +1,4 @@
+jest.mock('../../services/staff-audit', () => ({ withStaffAudit: jest.fn(async (_id, _event, _action, write) => (await write(require('../../config/query'))).result), recordExternalStaffAction: jest.fn(), recordStaffAction: jest.fn() }));
 const mockRouter = { get: jest.fn(), post: jest.fn() };
 jest.mock('express', () => ({ Router: () => mockRouter }));
 jest.mock('qrcode', () => ({ toDataURL: jest.fn() }));

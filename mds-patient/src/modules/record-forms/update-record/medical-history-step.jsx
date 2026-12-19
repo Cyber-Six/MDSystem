@@ -7,9 +7,8 @@ import { ReviewVisionGrades } from '../initial-record/review-components';
 import AllergyOptionGroup from '../allergy-option-group';
 import useCatalogSearch, { isNotApplicableCondition } from '../use-catalog-search';
 import React, { useState, useEffect } from 'react';
-import { Input, Select, Checkbox, Textarea, AccordionSection, TabGroup, RadioButton, StepSectionHeader } from './form-elements';
+import { Input, Select, Checkbox, Textarea, AccordionSection, TabGroup, RadioButton } from './form-elements';
 import { optionCardClass } from './option-card';
-import { HeartPulse } from 'lucide-react';
 import { fetchAllMedicalCatalogs } from './medical-history-service';
 import { useBanner } from '../../../context/use-banner.js';
 import { additionalCatalogItems } from '../initial-record/review-components';
@@ -243,12 +242,10 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
   const allAllergens = [...catalogs.allergens, ...additionalCatalogItems(catalogs.allergens, allergenOthers.dynamicItems)];
 
   return (
-    <div className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
-      <StepSectionHeader icon={<HeartPulse />} title="Medical History" tone="blue" />
-
+    <div className="patient-panel rounded-2xl border border-solid bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
       {/* Medical Conditions Section - Tabs for Yourself/Family */}
       <div className="mb-8">
-        <h4 className="m-0 mb-3 text-base font-semibold text-neutral-800 dark:text-neutral-100">Medical Conditions</h4>
+        <h2 className="m-0 mb-3 text-base font-semibold text-neutral-800 dark:text-neutral-100">Medical Conditions</h2>
         <TabGroup tabs={tabs} activeTab={activeTab} onTabChange={setActiveTab} />
         {/* Yourself Tab Content */}
         {activeTab === 'yourself' && (
@@ -294,7 +291,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                     onChange={(e) => medicalConditionOthers.handleInputChange(e.target.value)}
                   />
                   {medicalConditionOthers.focused && medicalConditionOthers.input.trim().length >= 3 && (
-                    <div className="mt-1 border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 shadow-sm max-h-60 overflow-y-auto">
+                    <div className="form-picker-panel mt-1 max-h-60 overflow-y-auto">
                       {medicalConditionOthers.searching && (
                         <div className="px-4 py-2 text-xs text-secondary-400 dark:text-neutral-500 italic">Searching...</div>
                       )}
@@ -306,7 +303,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                             <button
                               key={result.id}
                               type="button"
-                              className="w-full text-left px-4 py-2 text-sm text-secondary-800 dark:text-neutral-200 hover:bg-primary-50 dark:hover:bg-primary-500/10 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 dark:border-neutral-700 last:border-0"
+                              className="form-picker-option text-sm"
                               onClick={(e) => { e.preventDefault(); const item = medicalConditionOthers.selectItem(result); handleSelfConditionChange(item.id, true); }}
                             >
                               {result.name}
@@ -458,7 +455,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                                 onChange={(e) => allergenOthers.handleInputChange(e.target.value)}
                               />
                               {allergenOthers.focused && allergenOthers.input.trim().length >= 3 && (
-                                <div className="mt-1 border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 shadow-sm max-h-60 overflow-y-auto">
+                                <div className="form-picker-panel mt-1 max-h-60 overflow-y-auto">
                                   {allergenOthers.searching && (
                                     <div className="px-4 py-2 text-xs text-secondary-400 dark:text-neutral-500 italic">Searching...</div>
                                   )}
@@ -468,7 +465,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                                         <button
                                           key={result.id}
                                           type="button"
-                                          className="w-full text-left px-4 py-2 text-sm text-secondary-800 dark:text-neutral-200 hover:bg-primary-50 dark:hover:bg-primary-500/10 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 dark:border-neutral-700 last:border-0"
+                                          className="form-picker-option text-sm"
                                           onClick={(e) => { e.preventDefault(); const item = allergenOthers.selectItem(result); handleCheckboxChange('selectedAllergies', item.id, true); }}
                                         >
                                           {result.allergen} <span className="text-xs text-secondary-400">({result.type})</span>
@@ -763,9 +760,8 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                           <RecordDisclosure open={isChecked}>
                             <div className="record-option-details grid grid-cols-1 gap-x-3">
                               <Input
-                                label="Admission Date" required
+                                label="Admission Date"
                                 type="date"
-                                data-missing-record-detail={formData.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
                                 value={formData.hospitalizationDates?.[condition.id]?.admissionDate || ''}
                                 onChange={(e) => handleInputChange('hospitalizationDates', { ...(formData.hospitalizationDates || {}), [condition.id]: { ...(formData.hospitalizationDates?.[condition.id] || {}), admissionDate: e.target.value } })}
                               />
@@ -797,9 +793,8 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                           <RecordDisclosure open={isChecked}>
                             <div className="record-option-details grid grid-cols-1 gap-x-3">
                               <Input
-                                label="Admission Date" required
+                                label="Admission Date"
                                 type="date"
-                                data-missing-record-detail={formData.hospitalizationDates?.[condition.id]?.admissionDate ? undefined : 'hospitalization'}
                                 value={formData.hospitalizationDates?.[condition.id]?.admissionDate || ''}
                                 onChange={(e) => handleInputChange('hospitalizationDates', { ...(formData.hospitalizationDates || {}), [condition.id]: { ...(formData.hospitalizationDates?.[condition.id] || {}), admissionDate: e.target.value } })}
                               />
@@ -831,7 +826,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                       onChange={(e) => hospitalizationOthers.handleInputChange(e.target.value)}
                     />
                     {hospitalizationOthers.focused && hospitalizationOthers.input.trim().length >= 3 && (
-                      <div className="mt-1 border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 shadow-sm max-h-60 overflow-y-auto">
+                      <div className="form-picker-panel mt-1 max-h-60 overflow-y-auto">
                         {hospitalizationOthers.searching && (
                           <div className="px-4 py-2 text-xs text-secondary-400 dark:text-neutral-500 italic">Searching...</div>
                         )}
@@ -841,7 +836,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                               <button
                                 key={result.id}
                                 type="button"
-                                className="w-full text-left px-4 py-2 text-sm text-secondary-800 dark:text-neutral-200 hover:bg-primary-50 dark:hover:bg-primary-500/10 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 dark:border-neutral-700 last:border-0"
+                                className="form-picker-option text-sm"
                                 onClick={(e) => { e.preventDefault(); const item = hospitalizationOthers.selectItem(result); handleInputChange('hospitalizationConditions', { ...(formData.hospitalizationConditions || {}), [item.id]: true }); }}
                               >
                                 {result.name}
@@ -972,7 +967,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                       onChange={(e) => operationOthers.handleInputChange(e.target.value)}
                     />
                     {operationOthers.focused && operationOthers.input.trim().length >= 3 && (
-                      <div className="mt-1 border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 shadow-sm max-h-60 overflow-y-auto">
+                      <div className="form-picker-panel mt-1 max-h-60 overflow-y-auto">
                         {operationOthers.searching && (
                           <div className="px-4 py-2 text-xs text-secondary-400 dark:text-neutral-500 italic">Searching...</div>
                         )}
@@ -982,7 +977,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                               <button
                                 key={result.id}
                                 type="button"
-                                className="w-full text-left px-4 py-2 text-sm text-secondary-800 dark:text-neutral-200 hover:bg-primary-50 dark:hover:bg-primary-500/10 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 dark:border-neutral-700 last:border-0"
+                                className="form-picker-option text-sm"
                                 onClick={(e) => { e.preventDefault(); const item = operationOthers.selectItem(result); handleInputChange('operationConditions', { ...(formData.operationConditions || {}), [item.id]: true }); }}
                               >
                                 {result.name}
@@ -1089,7 +1084,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                       onChange={(e) => medicationOthers.handleInputChange(e.target.value)}
                     />
                     {medicationOthers.focused && medicationOthers.input.trim().length >= 3 && (
-                      <div className="mt-1 border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 shadow-sm max-h-60 overflow-y-auto">
+                      <div className="form-picker-panel mt-1 max-h-60 overflow-y-auto">
                         {medicationOthers.searching && (
                           <div className="px-4 py-2 text-xs text-secondary-400 dark:text-neutral-500 italic">Searching...</div>
                         )}
@@ -1099,7 +1094,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                               <button
                                 key={result.id}
                                 type="button"
-                                className="w-full text-left px-4 py-2 text-sm text-secondary-800 dark:text-neutral-200 hover:bg-primary-50 dark:hover:bg-primary-500/10 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 dark:border-neutral-700 last:border-0"
+                                className="form-picker-option text-sm"
                                 onClick={(e) => { e.preventDefault(); const item = medicationOthers.selectItem(result); handleInputChange('selectedMedications', { ...(formData.selectedMedications || {}), [item.id]: true }); }}
                               >
                                 {result.name}
@@ -1221,7 +1216,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                   onChange={(e) => medicalConditionOthers.handleInputChange(e.target.value)}
                 />
                 {medicalConditionOthers.focused && medicalConditionOthers.input.trim().length >= 3 && (
-                  <div className="mt-1 border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 shadow-sm max-h-60 overflow-y-auto">
+                  <div className="form-picker-panel mt-1 max-h-60 overflow-y-auto">
                     {medicalConditionOthers.searching && (
                       <div className="px-4 py-2 text-xs text-secondary-400 dark:text-neutral-500 italic">Searching...</div>
                     )}
@@ -1233,7 +1228,7 @@ const MedicalHistoryStep = ({ formData, onChange, onCatalogItemSelected = () => 
                           <button
                             key={result.id}
                             type="button"
-                            className="w-full text-left px-4 py-2 text-sm text-secondary-800 dark:text-neutral-200 hover:bg-primary-50 dark:hover:bg-primary-500/10 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 dark:border-neutral-700 last:border-0"
+                            className="form-picker-option text-sm"
                             onClick={(e) => { e.preventDefault(); const item = medicalConditionOthers.selectItem(result); handleFamilyConditionChange(item.id, true); }}
                           >
                             {result.name}

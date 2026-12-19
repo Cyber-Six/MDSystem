@@ -1,8 +1,8 @@
-jest.mock('../../../../../config/query.js', () => ({ connect: jest.fn(), query: jest.fn(), setSystemAuditLog: jest.fn(), findEmailByUserId: jest.fn(), findUserByEmail: jest.fn(), isActiveMedicalPersonnel: jest.fn(), isUserValidated: jest.fn(), getUserConsentStateByEmail: jest.fn() }));
+jest.mock('../../../../../config/query.js', () => ({ db: jest.fn(), connect: jest.fn(), query: jest.fn(), setSystemAuditLog: jest.fn(), findEmailByUserId: jest.fn(), findUserByEmail: jest.fn(), isActiveMedicalPersonnel: jest.fn(), isUserValidated: jest.fn(), getUserConsentStateByEmail: jest.fn() }));
 jest.mock('../../../../../services/authorization/permit.js', () => ({
   permissions: { is_admin: 'ADMIN' }, isMedicalPermitted: jest.fn(), MODULE_PERMISSION_MAP: {}, MODULE_LABELS: {}, PERMISSION_GROUP_DEFINITIONS: {},
 }));
-jest.mock('../../../../../config/redis.js', () => ({ rateLimitIP: jest.fn(), getAdminTransferSession: jest.fn(), isAdminTransferPasswordLocked: jest.fn(), recordAdminTransferAttempt: jest.fn(), getAdminActivePendingTransfer: jest.fn(), clearAdminTransferPasswordFailures: jest.fn(), createAdminTransferSession: jest.fn() }));
+jest.mock('../../../../../config/redis.js', () => ({ rateLimitIP: jest.fn(), getAdminTransferSession: jest.fn(), isAdminTransferPasswordLocked: jest.fn(), recordAdminTransferAttempt: jest.fn(), getAdminActivePendingTransfer: jest.fn(), clearAdminTransferPasswordFailures: jest.fn(), createAdminTransferSession: jest.fn(), scanAllRefreshSessionsWithMeta: jest.fn().mockResolvedValue([]) }));
 jest.mock('../../../../../services/email/emailservice.js', () => ({ enqueueAdminTransferEmail: jest.fn() }));
 jest.mock('../../../../../config/sockets', () => ({}));
 jest.mock('../../../../../utils/security.js', () => ({ verifyPassword: jest.fn(), generateOTP: jest.fn() }));
@@ -22,6 +22,60 @@ const { withEnvironment } = require('../../../../../test-support/fixtures.cjs');
 const { Query, Mutation } = require('./wrapper.js');
 
 beforeEach(() => jest.clearAllMocks());
+
+test('setting and unsetting Superior updates the profile and restores the original Student type', async () => {
+  let profile = 'Student';
+  const client = {
+    query: jest.fn(async (sql, params) => {
+      if (sql.includes('FOR UPDATE OF uc, p')) return { rows: [{ identity: 'Student', profile }] };
+      if (sql.includes('UPDATE "Patients"')) profile = params[0];
+      return { rows: [] };
+    }),
+    release: jest.fn(),
+  };
+  db.db.mockReturnValue({ connect: jest.fn().mockResolvedValue(client) });
+  const context = { user: { id: '1' }, res: {} };
+
+  await expect(Mutation._setUserSuperiorStatus(null, { userId: '12', superior: true }, context))
+    .resolves.toMatchObject({ ok: true, patientType: 'Superior' });
+  expect(profile).toBe('Superior');
+  await expect(Mutation._setUserSuperiorStatus(null, { userId: '12', superior: true }, context))
+    .resolves.toMatchObject({ ok: true, message: 'Account is already Protected.', patientType: 'Superior' });
+  expect(client.query.mock.calls.filter(([sql]) => sql.includes('UPDATE "Patients"'))).toHaveLength(1);
+
+  await expect(Mutation._setUserSuperiorStatus(null, { userId: '12', superior: false }, context))
+    .resolves.toMatchObject({ ok: true, patientType: 'Student' });
+  expect(profile).toBe('Student');
+  expect(client.query).toHaveBeenCalledWith('COMMIT');
+});
+
+test('setting Superior rejects a missing patient profile and rolls back', async () => {
+  const client = { query: jest.fn().mockResolvedValue({ rows: [] }), release: jest.fn() };
+  db.db.mockReturnValue({ connect: jest.fn().mockResolvedValue(client) });
+
+  await expect(Mutation._setUserSuperiorStatus(null, { userId: '12', superior: true }, { user: { id: '1' }, res: {} }))
+    .rejects.toThrow('GraphQL 404: Patient account not found.');
+  expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+  expect(client.query.mock.calls.some(([sql]) => sql.includes('UPDATE "Patients"'))).toBe(false);
+  expect(client.release).toHaveBeenCalled();
+});
+
+test('patient account listing reads profile and creation date and filters by the saved patient profile', async () => {
+  db.query.mockResolvedValueOnce({ rows: [{ id: 12, type: 'Superior', name: 'Sample Patient', created_at: '2026-12-18T00:00:00.000Z' }] })
+    .mockResolvedValueOnce({ rows: [{ total_count: 1 }] });
+  const result = await Query._listUsers(null, { offset: 0, limit: 10, type: 'Superior' }, { user: { id: '1' }, res: {} });
+
+  expect(result).toMatchObject({
+    users: [{ id: '12', type: 'Superior', createdAt: '2026-12-18T00:00:00.000Z', hasOngoingSession: false }],
+    totalCount: 1,
+  });
+  for (const [sql, params] of db.query.mock.calls) {
+    expect(sql).toContain('LEFT JOIN "Patients" p ON p.id = uc.id');
+    expect(sql).toContain('LOWER(CASE\n');
+    expect(sql).toContain('COALESCE(p.profile::text, uc.identity::text');
+    expect(params).toContain('Superior');
+  }
+});
 
 test('rejects the bootstrap confirmation when bootstrap mode is disabled', async () => {
   const restore = withEnvironment({ ALLOW_BOOTSTRAP_ADMIN: 'false' });
@@ -164,4 +218,45 @@ test('audits staff activity log reads and excludes access events from the feed',
     eventType: 'AUDIT_LOG_ACCESS', actorId: 1, targetId: '5', action: 'VIEW_STAFF_ACTIVITY_LOG',
     details: expect.stringContaining('"actionKeyword":"approve"'),
   }));
+});
+
+test('includes staff login attempts and withholds legacy consultation details', async () => {
+  const created_at = '2026-01-01T10:00:00Z';
+  db.query
+    .mockResolvedValueOnce({ rows: [{ id: '5' }] })
+    .mockResolvedValueOnce({ rows: [{ total_count: 2 }] })
+    .mockResolvedValueOnce({ rows: [
+      { created_at, event_type: 'LOGIN', action: 'LOGIN_FAILED' },
+      { created_at, event_type: 'CONSULTATION_MANAGEMENT', action: 'UPDATE_CONSULTATION_NOTES', payload: { notes: 'synthetic note' } },
+    ] });
+  const page = await Query._getSystemAuditLog(null, { medicalId: '5' }, { user: { id: 1 }, res: {} });
+  expect(page.entries.map(({ action, payload }) => ({ action, payload }))).toEqual([
+    { action: 'LOGIN_FAILED', payload: null },
+    { action: 'UPDATE_CONSULTATION_NOTES', payload: null },
+  ]);
+  for (const [sql] of db.query.mock.calls.slice(1, 3)) {
+    expect(sql).toContain('FROM "UserLoginAttempt"');
+    expect(sql).toContain("type = 'Medical'");
+  }
+});
+
+test('returns patient login and action events in a timestamp timeline and audits access', async () => {
+  db.query.mockResolvedValueOnce({ rows: [{ timestamp: '2026-01-01T10:00:00Z', kind: 'activity', label: 'CREATE_INITIAL_RECORD' }] });
+  db.setSystemAuditLog.mockResolvedValueOnce(1);
+  const result = await Query._patientActivityTimeline(null, { userId: '5', offset: 0, limit: 21, from: '2026-01-01T00:00:00Z' }, { user: { id: 1 }, res: {} });
+  expect(result).toEqual([{ timestamp: '2026-01-01T10:00:00.000Z', kind: 'activity', label: 'CREATE_INITIAL_RECORD' }]);
+  expect(db.query.mock.calls[0][0]).toContain('"changedBy"::text = \'Patient\'');
+  expect(db.query.mock.calls[0][1]).toEqual(['5', 0, 21, new Date('2026-01-01T00:00:00Z'), null]);
+  expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({ action: 'VIEW_PATIENT_ACTIVITY_LOG', actorId: 1, targetId: '5' }));
+});
+
+test('rejects invalid patient timeline ranges before querying', async () => {
+  await expect(Query._patientActivityTimeline(null, { userId: '5', offset: 0, limit: 21, from: 'bad' }, { user: { id: 1 }, res: {} })).rejects.toThrow('Invalid timeline parameters');
+  expect(db.query).not.toHaveBeenCalled();
+});
+
+test('does not return patient timeline events when auditing the read fails', async () => {
+  db.query.mockResolvedValueOnce({ rows: [{ timestamp: '2026-01-01T10:00:00Z', kind: 'login', label: 'Successful login' }] });
+  db.setSystemAuditLog.mockRejectedValueOnce(new Error('audit unavailable'));
+  await expect(Query._patientActivityTimeline(null, { userId: '5', offset: 0, limit: 21 }, { user: { id: 1 }, res: {} })).rejects.toThrow('audit unavailable');
 });

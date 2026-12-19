@@ -2,7 +2,41 @@
 
 ## Overview
 
-GraphQL API for managing medical staff roles, permissions, access control, and admin transfers. Admin-only access.
+For read-only monitoring, grant **System Management > System Status** in a role template. See [System Status](system-status.md) for separate diagnostic grants and reporting limits.
+
+Role assignments, templates, direct grants and administrator transfer require administrator access. User and service operations have their own grants. The staff portal displays only sections and actions available to the signed-in account. The API verifies each action independently.
+
+**Patient Management → Current Sessions** loads a snapshot of ongoing patient sign-ins when you open the tab. Select **Refresh Sessions** to update it. The list groups sessions by patient account and shows the number of unexpired sessions and the latest recorded session update. A current sign-in can remain valid while the patient is away. Staff sessions are available under **Role Management → Staff Accounts**.
+
+In **Patient Accounts**, **Mark as Protected** saves the protection status on the patient profile. The account list and permissions read that saved profile. **Remove protection** uses the account's underlying Student or Employee identity when restoring its profile type.
+
+Medical administrators schedule semester inactivation and patient account deletion under **Service Management → System Schedules → Time-based schedules**. See [Patient account schedules](scheduler.md#patient-account-schedules).
+
+Staff operations are exclusive to administrators under **Role Management → Staff Accounts**. Open an account to edit its title, suspend or restore access, view the activity log, or expand Staff sessions. The session list shows staff portal sign-ins and recent activity signals. Active means a visible staff portal reported recent interaction. Away means it reported inactivity or a hidden tab. No recent signal means the portal has not reported lately. These signals describe portal use and can expire when the browser closes or loses connectivity. Older Staff Operations grants in the database are ignored.
+
+Use the [staff privilege guide](staff-privilege-review.md) for the action groups and rollout considerations. The [action catalog](../Backend/services/authorization/actions.json) defines the supported keys and labels.
+
+In **Role Templates**, select a permission name to open its manual. The manual explains what the grant allows and shows related workflows and prerequisites when available. Use the separate switch to edit a grant. Under **System Management > System Catalog**, expand a catalog group to see its individual permissions.
+
+Each template grant carries a campus scope. When staff have a single campus designation, their clinical grants stay within the intersection of that designation and the template scope. Global administration and service operations require a grant covering Both. The role editor preserves existing action scopes when changing other actions.
+
+Search Patient appears automatically when staff can view at least one patient record tab: Personal, Medical, Dental, Consultations, Appointments, Medicine Requests, or Documents. The search uses the campuses covered by those permissions and the staff member's designation. Patient pickers in Appointments, Notifications, and Inventory use the permission for their own workflow. The former standalone Find patients grant no longer authorizes search. Existing database entries for it can remain in place.
+
+Medicine request revision needs a patient resubmission workflow on web and mobile. The current catalog leaves that action out. Cross-sender notification history and standard form generation are exposed through their protected endpoints. The staff portal does not have standalone controls for those two actions. Scheduled job permissions cover the scheduler operations across both campuses. Rechecking a specific operator?s domain grants when a scheduled job runs remains an open item.
+
+### Raspberry Pi upgrade
+
+Apply [the staff actions migration](../schemas/migrations/20261216_staff_actions.psql) to the intended PostgreSQL database before deploying the updated staff and patient APIs. The Pi pull service stops automatic adoption when a tracked migration changes. Follow the [manual adoption procedure](RASPY_PULL.md) for this release.
+
+Fresh Compose setups and Pi QA database resets run the staff actions migration through the updated setup. QA deployments also apply it to existing QA databases. Use the command below to upgrade an existing production database in place.
+
+From the target checkout on the Pi after backing up the database, run the migration against the existing Compose project.
+
+```bash
+docker compose exec -T postgres sh -ec 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' < schemas/migrations/20261216_staff_actions.psql
+```
+
+The migration adds the action labels and copies existing grants to narrower read permissions while retaining database records used by the previous release. It does not create newly delegated administrative grants or grant the new write actions. Prepare explicit grants for the split write workflows as part of the cutover. Recheck branch scope and refresh staff sessions after upgrading. Do not use the QA database reset for this upgrade.
 
 **Endpoint:** `POST /rolemanagement/admin` (requires JWT auth)
 
@@ -26,7 +60,7 @@ Role Management uses a separate IP rate-limit bucket from staff authentication. 
 - **Granular Permissions:** Individual permission keys (e.g., `profile_allow_view`, `emr_allow_edit`) with branch designations (Manila, QuezonCity, Both)
 - **Module-Level Permissions:** High-level toggles (Appointments, Inventory, Medical Records, etc.) that map to multiple granular keys
 - **Permission Templates:** Reusable permission sets for common roles (Admin, Doctor, Nurse, etc.)
-- **Union Logic:** A granular permission is enabled if ANY module using it is ON; revoked only if ALL modules are OFF
+- **Module summary:** A module shows as available when at least one associated grant is enabled. Grant individual actions in the editor.
 
 ### Identity & Roles
 - **Identity Types:** Medical, Employee, Student, Superior
@@ -64,8 +98,9 @@ Permissions can be designated for specific locations:
 - `getPermissionTemplate(templateId: ID!): PermissionTemplate`
 
 **Sessions:**
-- `listUserSessions(offset: Int!, limit: Int!): UserSessionPage!` — Paginated global sessions
-- `countActiveRefreshTokens: Int!` — Count of all active tokens (no args)
+- `listAllSessions(offset: Int!, limit: Int!): UserSessionPage!` — Current sessions grouped by patient account
+- `listUserSessions(userId: ID!, offset: Int, limit: Int): [LinkedUserSession!]!` — Device sessions for a patient account
+- `countActiveRefreshTokens: Int!` — Current patient session count
 
 ### Mutations
 
@@ -129,7 +164,7 @@ mutation UpdateModuleAccess {
   setStaffModulePermissions(
     userId: "123"
     modules: [
-      { moduleId: "patientSearch", enabled: true }
+      { moduleId: "personalRecords", enabled: true }
       { moduleId: "appointments", enabled: true }
       { moduleId: "inventory", enabled: false }
     ]
@@ -255,7 +290,7 @@ All granular permission keys (mapped to modules):
 **Special (not in any module):**
 - `is_admin` — Admin access (label: `IS_ADMIN`)
 - `is_staff` — Staff portal gate (label: `IS_STAFF`, auto-managed)
-- `privileged_to_perform_on_superior` — Override for Superior identity patients
+- `privileged_to_perform_on_superior` — Allows granted actions on Protected patients
 - `profile_allow_update_email_identifier` — Update email identifier
 - `announcement_allow_crud` — CRUD announcements
 

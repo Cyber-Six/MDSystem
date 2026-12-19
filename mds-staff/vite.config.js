@@ -137,6 +137,8 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           secure: BACKEND_URL.startsWith('https'),  // Only use secure for HTTPS backends
         },
+        '/schedules': { target: BACKEND_URL, changeOrigin: true, secure: BACKEND_URL.startsWith('https') },
+        '/system-status': { target: BACKEND_URL, changeOrigin: true, secure: BACKEND_URL.startsWith('https') },
         '/documents': {
           target: BACKEND_URL,
           changeOrigin: true,

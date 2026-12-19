@@ -597,7 +597,7 @@ export default function MyDocumentsPage() {
                               className={`block w-full px-4 py-8 border-2 border-dashed rounded-lg text-center cursor-pointer transition-all ${
                                 isUploading
                                   ? 'border-neutral-300 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700/30 cursor-not-allowed'
-                                  : 'border-primary-300 dark:border-primary-700 bg-white dark:bg-neutral-900/50 hover:bg-primary-50 dark:hover:bg-primary-900/10 hover:border-primary-400 dark:hover:border-primary-600'
+                                  : 'border-primary-300 dark:border-primary-700 bg-white dark:bg-neutral-800/50 hover:bg-primary-50 dark:hover:bg-primary-900/10 hover:border-primary-400 dark:hover:border-primary-600'
                               }`}
                             >
                               {isUploading ? (

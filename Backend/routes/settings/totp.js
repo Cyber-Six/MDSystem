@@ -3,6 +3,8 @@ const QRCode = require("qrcode");
 
 const { jwtProtect } = require("../../config/middleware/jwtProtect.js");
 const { ipRateLimiter } = require("../../config/middleware/ratelimiter.js");
+const { withStaffAudit } = require("../../services/staff-audit");
+const { withPatientAudit } = require("../../services/patient-audit");
 const query = require("../../config/query.js");
 const logger = require("../../utils/logger.js");
 const { totpGenerateSecret, totpVerify, totpMatchStep, totpKeyUri,
@@ -174,11 +176,15 @@ router.post("/verify", jwtProtect("all"), ipRateLimiter("strictLimiter", "totp-s
     }
 
     // Enable TOTP
-    const saved = await query.query(
+    const update = (client) => client.query(
       `UPDATE "UserCredentials" SET totp_enabled = true
        WHERE id = $1 AND totp_enabled IS NOT TRUE AND totp_secret = $2 RETURNING id`,
       [userId, totp_secret]
     );
+    const saved = await (req.user.role === 'patient' ? withPatientAudit : withStaffAudit)(userId, 'ACCOUNT_SECURITY', 'ENABLE_AUTHENTICATOR', async (client) => {
+        const result = await update(client);
+        return { result, details: result.rowCount === 1 ? {} : null };
+      });
     if (saved.rowCount !== 1) {
       return res.status(409).json({ error: 'TOTP_STATE_CHANGED', message: 'Authenticator setup changed. Start setup again.' });
     }
@@ -242,11 +248,15 @@ router.post("/disable", jwtProtect("all"), ipRateLimiter("strictLimiter", "totp-
     }
 
     // Disable TOTP and clear secret
-    const saved = await query.query(
+    const update = (client) => client.query(
       `UPDATE "UserCredentials" SET totp_enabled = false, totp_secret = NULL
        WHERE id = $1 AND totp_enabled IS TRUE AND totp_secret = $2 RETURNING id`,
       [userId, totp_secret]
     );
+    const saved = await (req.user.role === 'patient' ? withPatientAudit : withStaffAudit)(userId, 'ACCOUNT_SECURITY', 'DISABLE_AUTHENTICATOR', async (client) => {
+        const result = await update(client);
+        return { result, details: result.rowCount === 1 ? {} : null };
+      });
     if (saved.rowCount !== 1) {
       return res.status(409).json({ error: 'TOTP_STATE_CHANGED', message: 'Authenticator settings changed. Reload and try again.' });
     }

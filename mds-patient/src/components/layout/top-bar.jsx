@@ -1,3 +1,4 @@
+import { NotificationActions } from '@mdsystem/core/web/notification-history';
 import React, { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Bell, CalendarDays, FileText, Megaphone, MessageCircle, Pill } from 'lucide-react';
@@ -30,7 +31,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
   const navigate = useNavigate();
   const [showNotifications, setShowNotifications] = useState(false);
   const [visibleNotificationCount, setVisibleNotificationCount] = useState(10);
-  const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll } = usePatientNotifications();
+  const { notifications, unreadCount, markAsRead, markAsUnread, deleteNotification, markAllAsRead } = usePatientNotifications();
   const { settings, updateSettings } = useSettings();
   const displayUnreadCount = settings.showBadges ? unreadCount : 0;
 
@@ -49,6 +50,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
     if (path.includes('/medicine-request')) return 'Medicine Request';
     if (path.includes('/health-chat')) return 'Health Chat';
     if (path.includes('/my-documents')) return 'My Documents';
+    if (path.includes('/settings')) return 'Settings';
     if (path.includes('/dashboard') || path === '/') return 'Dashboard';
     return 'MDSystem';
   };
@@ -83,8 +85,8 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
   return (
     <header
       className={`relative z-[35] h-[56px] shrink-0 transition-colors border-b
-        md:bg-white md:dark:bg-neutral-900 md:border-gray-200 md:dark:border-neutral-700
-        bg-primary-500 dark:bg-neutral-900 border-primary-600 dark:border-neutral-800
+        md:bg-white md:dark:bg-neutral-800 md:border-gray-200 md:dark:border-neutral-700
+        bg-primary-500 dark:bg-neutral-800 border-primary-600 dark:border-neutral-700
       `}
       style={{paddingLeft: 0}}
     >
@@ -96,9 +98,9 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
             aria-label="Open navigation"
             aria-expanded={isSidebarOpen}
             onClick={onMenuClick}
-            className="md:hidden p-2 rounded-lg transition-colors hover:bg-gray-100 dark:hover:bg-neutral-800"
+            className="md:hidden p-2 rounded-lg transition-colors hover:bg-gray-100 dark:hover:bg-neutral-600"
           >
-            <svg className="w-6 h-6 text-black md:text-gray-600 dark:text-gray-300 md:dark:text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-6 h-6 text-black md:text-gray-600 dark:text-neutral-300 md:dark:text-neutral-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
@@ -118,8 +120,8 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
         </div>
 
         {/* Center Title - Visible on mobile when sidebar is closed */}
-        <div className="md:hidden absolute left-1/2 transform -translate-x-1/2">
-          <span className="text-lg font-semibold text-black dark:text-white">{getPageTitle()}</span>
+        <div className="md:hidden min-w-0 flex-1 px-2 text-center min-[390px]:pl-12">
+          <span className="block text-base font-semibold leading-tight text-black dark:text-white sm:text-lg">{getPageTitle()}</span>
         </div>
 
         {/* Right Section */}
@@ -130,9 +132,9 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
               onClick={() => setShowNotifications(!showNotifications)}
               aria-label="Notifications"
               aria-expanded={showNotifications}
-              className="relative p-2 rounded-lg transition-colors hover:bg-gray-100 dark:hover:bg-neutral-800"
+              className="relative p-2 rounded-lg transition-colors hover:bg-gray-100 dark:hover:bg-neutral-600"
             >
-              <svg className="w-6 h-6 text-black md:text-gray-600 dark:text-gray-300 md:dark:text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-6 h-6 text-black md:text-gray-600 dark:text-neutral-300 md:dark:text-neutral-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
               </svg>
               {displayUnreadCount > 0 && (
@@ -144,7 +146,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
 
             {/* Notifications Dropdown */}
             {showNotifications && (
-              <div className="absolute inset-x-2 top-full mt-2 z-50 flex max-h-[calc(var(--patient-viewport-height,100dvh)-100px)] flex-col overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:left-auto sm:right-0 sm:top-auto sm:w-96">
+              <div className="absolute inset-x-2 top-full mt-2 z-50 flex max-h-[calc(var(--patient-viewport-height,100dvh)-100px)] flex-col overflow-hidden rounded-2xl border border-solid border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-800 sm:left-auto sm:right-0 sm:top-auto sm:w-96">
                 {/* Header */}
                 <div className="flex shrink-0 items-center justify-between gap-3 border-0 border-b border-solid border-neutral-200 px-4 py-3 dark:border-neutral-700">
                   <div className="flex min-w-0 items-center gap-2.5">
@@ -158,7 +160,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
                       </span>
                     )}
                   </div>
-                  {displayUnreadCount > 0 && (
+                  {unreadCount > 0 && (
                     <button
                       type="button"
                       onClick={markAllAsRead}
@@ -197,7 +199,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
                 >
                   {notifications.length === 0 ? (
                     <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
-                      <span aria-hidden="true" className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-neutral-100 text-neutral-400 dark:bg-neutral-800">
+                      <span aria-hidden="true" className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-neutral-100 text-neutral-400 dark:bg-neutral-700">
                         <Bell className="h-6 w-6" />
                       </span>
                       <p className="m-0 text-sm font-semibold text-neutral-700 dark:text-neutral-300">No notifications</p>
@@ -211,13 +213,13 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
                         const TypeIcon = cfg.Icon;
 
                         return (
-                          <div
-                            key={notif.id}
+                          <div key={notif.id}>
+                          <button type="button"
                             onClick={() => handleNotifClick(notif)}
-                            className={`flex cursor-pointer items-start gap-3 rounded-xl p-2.5 transition-colors ${
+                            className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border-0 bg-transparent p-2.5 text-left transition-colors ${
                               notif.unread
                                 ? 'bg-primary-50 hover:bg-primary-100 dark:bg-primary-500/10 dark:hover:bg-primary-500/15'
-                                : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                                : 'hover:bg-neutral-100 dark:hover:bg-neutral-600'
                             }`}
                           >
                             <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white ${cfg.tile}`}>
@@ -236,6 +238,8 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
                               )}
                             </div>
                             {notif.unread && <span aria-label="Unread" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary-500" />}
+                          </button>
+                          <NotificationActions notice={notif} markAsRead={markAsRead} markAsUnread={markAsUnread} deleteNotification={deleteNotification} />
                           </div>
                         );
                       })}

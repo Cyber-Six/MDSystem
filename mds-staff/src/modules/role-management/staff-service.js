@@ -1,3 +1,4 @@
+import { MODULE_PERMISSION_MAP } from './role-permissions';
 /**
  * Staff Service — GraphQL client for the role-management module
  * Endpoint: /rolemanagement/admin (staff-only, admin-required)
@@ -6,7 +7,7 @@ import { axiosRequest } from '../../packages-core-adapter';
 
 const ENDPOINT = '/rolemanagement/admin';
 
-const sendGraphQL = async (query, variables = {}) => {
+export const sendGraphQL = async (query, variables = {}) => {
   let response;
   try {
     response = await axiosRequest.post(ENDPOINT, { query, variables });
@@ -157,7 +158,10 @@ const GQL_LIST_USERS = `
         type
         userType
         status
+        initialRecordApproved
         inactiveExpiresAt
+        createdAt
+        hasOngoingSession
         lastLogin
       }
       totalCount
@@ -180,8 +184,8 @@ const GQL_LIST_USER_SESSIONS = `
 `;
 
 const GQL_LIST_USER_LOGIN_ATTEMPTS = `
-  query UserLoginHistory($userId: ID!, $offset: Int!, $limit: Int!) {
-    listUserLoginAttempts(userId: $userId, offset: $offset, limit: $limit) {
+  query UserLoginHistory($userId: ID!, $offset: Int!, $limit: Int!, $from: String, $before: String) {
+    listUserLoginAttempts(userId: $userId, offset: $offset, limit: $limit, from: $from, before: $before) {
       timestamp
       ip
       device
@@ -232,6 +236,7 @@ const GQL_SET_USER_SESSION_REVOKED = `
 const GQL_SET_USER_ACCOUNT_LOCKED = `
   mutation SetUserAccountLocked($userId: ID!, $locked: Boolean!) {
     setUserAccountLocked(userId: $userId, locked: $locked) {
+      status
       ok
       message
     }
@@ -252,6 +257,7 @@ const GQL_SET_USER_SUPERIOR_STATUS = `
     setUserSuperiorStatus(userId: $userId, superior: $superior) {
       ok
       message
+      patientType
     }
   }
 `;
@@ -259,54 +265,6 @@ const GQL_SET_USER_SUPERIOR_STATUS = `
 const GQL_SET_ALL_USER_SESSIONS_REVOKED = `
   mutation SetAllUserSessionsRevoked($userId: ID!, $revoked: Boolean!) {
     setAllUserSessionsRevoked(userId: $userId, revoked: $revoked) {
-      ok
-      message
-    }
-  }
-`;
-
-const GQL_APPLY_SEMESTRAL_INACTIVATION = `
-  mutation ApplySemestralInactivation($branch: String, $department: String, $identities: [Identity!]) {
-    applySemestralInactivation(branch: $branch, department: $department, identities: $identities) {
-      ok
-      message
-    }
-  }
-`;
-
-const GQL_PREVIEW_SEMESTRAL_INACTIVATION = `
-  query PreviewSemestralInactivation($branch: String, $department: String, $identities: [Identity!]) {
-    previewSemestralInactivation(branch: $branch, department: $department, identities: $identities) {
-      ok
-      message
-      scopedCount
-      willUpdateCount
-    }
-  }
-`;
-
-const GQL_SEARCH_PATIENT_DELETION_CANDIDATES = `
-  query SearchPatientDeletionCandidates($search: String, $offset: Int, $limit: Int) {
-    searchPatientDeletionCandidates(search: $search, offset: $offset, limit: $limit) {
-      patients {
-        id
-        name
-        email
-        branch
-        type
-        status
-        updatedAt
-        eligibleAfter
-        eligible
-      }
-      totalCount
-    }
-  }
-`;
-
-const GQL_DELETE_PATIENTS = `
-  mutation DeletePatients($ids: [UUID!]!) {
-    deletePatients(ids: $ids) {
       ok
       message
     }
@@ -420,11 +378,7 @@ const GQL_CONFIRM_ADMIN_TRANSFER = `
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 
-const DOCUMENT_TEMPLATE_PERMISSION_KEYS = Object.freeze([
-  'document_allow_view',
-  'document_allow_manage',
-  'document_allow_generate',
-]);
+const DOCUMENT_TEMPLATE_PERMISSION_KEYS = MODULE_PERMISSION_MAP.documents;
 
 function ensureDocumentTemplateKeys(granularPerms = {}) {
   const normalized = { ...(granularPerms || {}) };
@@ -454,13 +408,13 @@ function toGranularPermissions(permsResponse) {
 /**
  * Convert flat { key: boolean } to ExtendedPermissionInput[] for template mutations.
  */
-function granularToTemplatePerms(granularPerms, branch = 'Both') {
+function granularToTemplatePerms(granularPerms, branches = {}) {
   const normalizedPerms = ensureDocumentTemplateKeys(granularPerms);
 
-  return Object.entries(normalizedPerms).map(([key, enabled]) => ({
+  return Object.entries(normalizedPerms).filter(([key]) => Object.values(MODULE_PERMISSION_MAP).some(keys => keys.includes(key))).map(([key, enabled]) => ({
     key,
     enabled: Boolean(enabled),
-    branch,
+    branch: branches[key] || 'Both',
   }));
 }
 
@@ -649,9 +603,9 @@ export const fetchUserSessions = async (userId, offset = 0, limit = 10) => {
   };
 };
 
-export const fetchUserLoginAttempts = async (userId, offset = 0, limit = 10) => {
+export const fetchUserLoginAttempts = async (userId, offset = 0, limit = 10, range = {}) => {
   const effectiveLimit = Math.max(1, Number(limit) + 1);
-  const data = await sendGraphQL(GQL_LIST_USER_LOGIN_ATTEMPTS, { userId, offset, limit: effectiveLimit });
+  const data = await sendGraphQL(GQL_LIST_USER_LOGIN_ATTEMPTS, { userId, offset, limit: effectiveLimit, ...range });
   const attempts = Array.isArray(data.listUserLoginAttempts) ? data.listUserLoginAttempts : [];
 
   return {
@@ -675,6 +629,15 @@ export const setUserSessionRevoked = async (userId, deviceId, revoked) => {
   return data.setUserSessionRevoked || { ok: false, message: 'Failed to update session status.' };
 };
 
+export const setPatientAccountActive = async (userId, active) => {
+  const data = await sendGraphQL(`
+    mutation SetPatientAccountActive($userId: ID!, $active: Boolean!) {
+      setPatientAccountActive(userId: $userId, active: $active) { ok message }
+    }
+  `, { userId, active });
+  return data.setPatientAccountActive;
+};
+
 export const setUserAccountLocked = async (userId, locked) => {
   const data = await sendGraphQL(GQL_SET_USER_ACCOUNT_LOCKED, { userId, locked: Boolean(locked) });
   return data.setUserAccountLocked || { ok: false, message: 'Failed to update account lock status.' };
@@ -682,84 +645,17 @@ export const setUserAccountLocked = async (userId, locked) => {
 
 export const setUserSuperior = async (userId) => {
   const data = await sendGraphQL(GQL_SET_USER_SUPERIOR, { userId });
-  return data.setUserSuperior || { ok: false, message: 'Failed to set Superior account.' };
+  return data.setUserSuperior || { ok: false, message: 'Failed to mark the account as Protected.' };
 };
 
 export const setUserSuperiorStatus = async (userId, superior) => {
   const data = await sendGraphQL(GQL_SET_USER_SUPERIOR_STATUS, { userId, superior: Boolean(superior) });
-  return data.setUserSuperiorStatus || { ok: false, message: 'Failed to update Superior role.' };
+  return data.setUserSuperiorStatus || { ok: false, message: 'Failed to update account protection.' };
 };
 
 export const setAllUserSessionsRevoked = async (userId, revoked) => {
   const data = await sendGraphQL(GQL_SET_ALL_USER_SESSIONS_REVOKED, { userId, revoked: Boolean(revoked) });
   return data.setAllUserSessionsRevoked || { ok: false, message: 'Failed to update all session tickets.' };
-};
-
-export const applySemestralInactivation = async ({ branch = null, department = null, identities = null } = {}) => {
-  const normalizedBranch = typeof branch === 'string' && branch.trim() ? branch.trim() : null;
-  const normalizedDepartment = typeof department === 'string' && department.trim() ? department.trim() : null;
-  const normalizedIdentities = Array.isArray(identities) && identities.length > 0
-    ? identities.map((value) => String(value || '').trim()).filter(Boolean)
-    : null;
-
-  const data = await sendGraphQL(GQL_APPLY_SEMESTRAL_INACTIVATION, {
-    branch: normalizedBranch,
-    department: normalizedDepartment,
-    identities: normalizedIdentities,
-  });
-
-  return data.applySemestralInactivation || { ok: false, message: 'Failed to apply semestral inactivation.' };
-};
-
-export const previewSemestralInactivation = async ({ branch = null, department = null, identities = null } = {}) => {
-  const normalizedBranch = typeof branch === 'string' && branch.trim() ? branch.trim() : null;
-  const normalizedDepartment = typeof department === 'string' && department.trim() ? department.trim() : null;
-  const normalizedIdentities = Array.isArray(identities) && identities.length > 0
-    ? identities.map((value) => String(value || '').trim()).filter(Boolean)
-    : null;
-
-  const data = await sendGraphQL(GQL_PREVIEW_SEMESTRAL_INACTIVATION, {
-    branch: normalizedBranch,
-    department: normalizedDepartment,
-    identities: normalizedIdentities,
-  });
-
-  return data.previewSemestralInactivation || {
-    ok: false,
-    message: 'Failed to preview semestral inactivation.',
-    scopedCount: 0,
-    willUpdateCount: 0,
-  };
-};
-
-export const searchPatientDeletionCandidates = async ({ search = '', offset = 0, limit = 50 }) => {
-  const normalizedSearch = typeof search === 'string' ? search.trim() : '';
-  const normalizedOffset = Math.max(0, Number(offset) || 0);
-  const normalizedLimit = Math.max(1, Number(limit) || 50);
-
-  const data = await sendGraphQL(GQL_SEARCH_PATIENT_DELETION_CANDIDATES, {
-    search: normalizedSearch || null,
-    offset: normalizedOffset,
-    limit: normalizedLimit,
-  });
-
-  return data.searchPatientDeletionCandidates || { patients: [], totalCount: 0 };
-};
-
-export const deletePatients = async (ids) => {
-  const normalizedIds = Array.isArray(ids)
-    ? [...new Set(ids.map((value) => String(value || '').trim()).filter(Boolean))]
-    : [];
-
-  if (normalizedIds.length === 0) {
-    throw new Error('Select at least one patient account to delete.');
-  }
-
-  const data = await sendGraphQL(GQL_DELETE_PATIENTS, {
-    ids: normalizedIds,
-  });
-
-  return data.deletePatients || { ok: false, message: 'Failed to delete selected patient accounts.' };
 };
 
 // ─── TEMPLATE OPERATIONS ──────────────────────────────────────────────────────
@@ -772,6 +668,7 @@ export const fetchTemplates = async () => {
     createdBy: t.createdBy,
     createdAt: t.createdAt,
     permissions: templatePermsToGranular(t.permissions),
+    permissionBranches: Object.fromEntries((t.permissions || []).filter(p => p.enabled && p.branch).map(p => [p.key, p.branch])),
     permissionGroups: t.permissionGroups || [],
     permissionCount: t.permissionCount,
   }));
@@ -793,16 +690,17 @@ export const createTemplate = async (label, granularPerms) => {
   return {
     id: t.id, label: t.label, createdBy: t.createdBy, createdAt: t.createdAt,
     permissions: templatePermsToGranular(t.permissions),
+    permissionBranches: Object.fromEntries((t.permissions || []).filter(p => p.enabled && p.branch).map(p => [p.key, p.branch])),
     permissionGroups: t.permissionGroups || [],
     permissionCount: t.permissionCount,
   };
 };
 
-export const updateTemplate = async (templateId, label, granularPerms) => {
+export const updateTemplate = async (templateId, label, granularPerms, branches) => {
   const input = {};
   if (label !== undefined) input.label = label;
   if (granularPerms) {
-    input.permissions = granularToTemplatePerms(granularPerms);
+    input.permissions = granularToTemplatePerms(granularPerms, branches);
     input.defaultBranch = 'Both';
   }
   const data = await sendGraphQL(GQL_UPDATE_TEMPLATE, { templateId, input });
@@ -816,6 +714,7 @@ export const updateTemplate = async (templateId, label, granularPerms) => {
     template: {
       id: t.id, label: t.label, createdBy: t.createdBy, createdAt: t.createdAt,
       permissions: templatePermsToGranular(t.permissions),
+      permissionBranches: Object.fromEntries((t.permissions || []).filter(p => p.enabled && p.branch).map(p => [p.key, p.branch])),
       permissionGroups: t.permissionGroups || [],
       permissionCount: t.permissionCount,
     },

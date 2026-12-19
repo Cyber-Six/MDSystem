@@ -41,7 +41,7 @@ const MyPrescriptionsModal = ({ isOpen, onClose }) => {
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-neutral-900 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-lg max-h-[85vh] flex flex-col"
+        className="bg-white dark:bg-neutral-800 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-lg max-h-[85vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -61,7 +61,7 @@ const MyPrescriptionsModal = ({ isOpen, onClose }) => {
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors text-neutral-500 dark:text-neutral-400"
+            className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-600 transition-colors text-neutral-500 dark:text-neutral-400"
           >
             <X className="w-5 h-5" />
           </button>
@@ -131,7 +131,7 @@ const MyPrescriptionsModal = ({ isOpen, onClose }) => {
           <button
             onClick={onClose}
             className="w-full py-2.5 rounded-xl text-sm font-medium text-neutral-600 dark:text-neutral-300
-                       hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+                       hover:bg-neutral-100 dark:hover:bg-neutral-600 transition-colors"
           >
             Close
           </button>

@@ -64,6 +64,10 @@ function jwtProtect(requiredRole = "patient") {
       }
 
       // 🩺 Extra validation for medical role only
+      if (role === 'patient' && req.app?.locals?.authPortal === 'Medical') {
+        const until = await require('../../services/scheduler/maintenance').activeUntil();
+        if (until) return res.status(503).json({ error: 'PATIENT_MAINTENANCE', until });
+      }
       if (role === "medical") {
         if (!decoded.sid) {
           logger.warn(`[AUTH] Missing session anchor (sid) userId=${decoded.id}, route=${req.path}, ip=${req.ip}`);
@@ -93,7 +97,7 @@ function jwtProtect(requiredRole = "patient") {
         }
       }
 
-      await assertAccountAllowed(decoded.id);
+      await assertAccountAllowed(decoded.id, undefined, res.locals);
 
       // ✅ Attach user payload to request for downstream use
       req.user = { ...decoded, role };

@@ -175,6 +175,19 @@
   color: #57534e;
 }
 
+:global(html.dark) .banner {
+  background: var(--color-bg-primary);
+  box-shadow: 0 0 0 1px var(--color-border-medium), 0 4px 16px rgb(0 0 0 / 25%);
+}
+:global(html.dark) .banner .message { color: var(--color-text-primary); }
+:global(html.dark) .success .errorCode { color: #6ee7b7; }
+:global(html.dark) .error .errorCode { color: #fca5a5; }
+:global(html.dark) .info .errorCode { color: var(--color-text-secondary); }
+:global(html.dark) .closeButton:hover {
+  background: var(--color-bg-tertiary);
+  color: var(--color-text-primary);
+}
+
 /* Animations */
 @keyframes slideInRight {
   from {

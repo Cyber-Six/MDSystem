@@ -1,8 +1,9 @@
+const { recordPatientAction } = require('../../../services/patient-audit');
 const express = require('express');
 const logger = require('../../../utils/logger.js');
 const { jwtProtect } = require('../../../config/middleware/jwtProtect.js');
 const db = require('../../../config/db.js');
-const { connect } = require('../../../config/query.js');
+const { connect, setSystemAuditLog } = require('../../../config/query.js');
 const { promoteFile } = require('../../../config/multer.js');
 const { lockDocumentFile, deleteUnreferencedDocumentFile } = require('../../../services/document-storage.js');
 const docGen = require('../../../services/doc-generate-module/index.js');
@@ -23,6 +24,8 @@ const { notifyUser } = require('../../../config/sockets/socket-emitter.js');
 const { checkCredentialsStatus } = require("../../../config/middleware/activeCredential.js");
 
 const router = express.Router();
+const issuance = require('../../../services/doc-generate-module/issuance');
+router.get('/verify/:token', (req, res) => issuance.verify(db, req, res).catch(() => res.sendStatus(503)));
 const configuredCorsOrigins = process.env.CORS_ALLOWED_ORIGINS
   ? process.env.CORS_ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)
   : [];
@@ -316,6 +319,8 @@ async function getMedicalCertificateNormalizedRows(documentId) {
 
 async function buildPatientDocumentPdfBuffer(documentMeta, patientId) {
   const documentId = documentMeta.id;
+  const archived = await issuance.original(db, documentId);
+  if (archived) return archived;
 
   if (documentMeta.templateType === PRESCRIPTION_DOC_TYPE) {
     const normalizedDataResult = await db.query(
@@ -692,6 +697,11 @@ router.post('/requests/:documentId', jwtProtect("patient"), checkCredentialsStat
     );
     const submissionId = updateResult.rows[0].id;
 
+    await setSystemAuditLog({
+      client, eventType: 'PATIENT_DOCUMENT', actorId: patientId, actorType: 'Patient',
+      targetId: patientId, action: 'SUBMIT_REQUIRED_DOCUMENT', changedBy: 'Patient',
+      details: JSON.stringify({ documentId, submissionId: updateResult.rows[0].id }),
+    });
     commitStarted = true;
     await client.query('COMMIT');
 
@@ -874,6 +884,7 @@ router.get('/my/prescription/view/:documentId', jwtProtect("patient"), checkCred
       normalized
     );
 
+    await recordPatientAction(patientId, 'PATIENT_RECORD_ACCESS', 'VIEW_PRESCRIPTION', { documentId });
     res.json({ success: true, prescription: payload });
   } catch (err) {
     logger.error('Patient normalized prescription view failed', {
@@ -929,6 +940,7 @@ router.get('/my/medical-certificate/view/:documentId', jwtProtect("patient"), ch
       normalized
     );
 
+    await recordPatientAction(patientId, 'PATIENT_RECORD_ACCESS', 'VIEW_MEDICAL_CERTIFICATE', { documentId });
     res.json({ success: true, certificate: payload });
   } catch (err) {
     logger.error('Patient normalized medical certificate view failed', {
@@ -957,6 +969,7 @@ async function streamTemplatePdfForPatient(req, res, expectedTemplateType, dispo
     }
 
     const pdfResult = await buildPatientDocumentPdfBuffer(documentMeta, patientId);
+    await recordPatientAction(patientId, 'PATIENT_RECORD_ACCESS', disposition === 'attachment' ? 'DOWNLOAD_DOCUMENT' : 'VIEW_DOCUMENT', { documentId });
     sendPdfBuffer(req, res, pdfResult.buffer, pdfResult.filename || 'document.pdf', disposition, {
       templateType: expectedTemplateType,
       stage: 'patient-template-stream',
@@ -1054,6 +1067,7 @@ router.get('/my/download/:documentId', jwtProtect("patient"), checkCredentialsSt
     const documentMeta = await resolvePatientDocumentMeta(documentId, patientId);
     const pdfResult = await buildPatientDocumentPdfBuffer(documentMeta, patientId);
 
+    await recordPatientAction(patientId, 'PATIENT_RECORD_ACCESS', 'DOWNLOAD_DOCUMENT', { documentId });
     sendPdfBuffer(req, res, pdfResult.buffer, pdfResult.filename || 'document.pdf', 'attachment', {
       templateType: documentMeta.templateType,
       stage: 'patient-generic-download',

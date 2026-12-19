@@ -149,7 +149,7 @@ export const createAxiosRequestHandler = ({
         config.headers['X-Forwarded-Host'] = devSubdomain;
       }
       
-      requestLogger.logRequest(config);
+      if (!config.sensitive) requestLogger.logRequest(config);
       return config;
     },
     (error) => Promise.reject(error)
@@ -159,7 +159,7 @@ export const createAxiosRequestHandler = ({
   axiosRequest.interceptors.response.use(
     (response) => {
       // Log response for debugging
-      requestLogger.logResponse(response);
+      if (!response.config?.sensitive) requestLogger.logResponse(response);
 
       // Show banner notification for configured status codes
       if (onShowBanner && bannerConfig.shouldShowBanner(response.status)) {
@@ -174,9 +174,12 @@ export const createAxiosRequestHandler = ({
     },
     async (error) => {
       // Log error for debugging
-      requestLogger.logError(error);
+      if (!error.config?.sensitive) requestLogger.logError(error);
 
       const originalRequest = error.config;
+      if (originalRequest?.accessCheck && error.response?.data?.error !== 'TOKEN_EXPIRED') {
+        return Promise.reject(error);
+      }
       const isRefreshEndpoint = originalRequest && resolveApiUrl(originalRequest).pathname.replace(/\/$/, '') === refreshPath;
       
       // Handle 401 errors with automatic token refresh (skip if already retrying or is refresh endpoint)
@@ -227,7 +230,7 @@ export const createAxiosRequestHandler = ({
 
       // Handle other HTTP errors
       if (error.response) {
-        if (onShowBanner && bannerConfig.shouldShowBanner(error.response.status, error.response.data?.error)) {
+        if (!originalRequest?.sensitive && onShowBanner && bannerConfig.shouldShowBanner(error.response.status, error.response.data?.error)) {
           const { error: errorCode, message } = bannerConfig.extractBannerData(error.response);
           onShowBanner({
             type: bannerConfig.getBannerType(error.response.status),
@@ -248,5 +251,42 @@ export const createAxiosRequestHandler = ({
     }
   );
 
+  axiosRequest.watchAccess = (path, onDenied, onUpdate) => {
+    const controller = new AbortController();
+    let busy = false;
+    let stopped = false;
+    async function check() {
+      if (busy || stopped || document.hidden) return;
+      busy = true;
+      try {
+        const response = await axiosRequest.get(path, {
+          accessCheck: true, signal: controller.signal, timeout: 8000,
+        });
+        if (!stopped) onUpdate?.(response.data);
+      } catch (error) {
+        const status = error.response?.status;
+        const code = error.response?.data?.error;
+        const denied = (status === 401 && ['INVALID_SESSION', 'TOKEN_INVALID', 'TOKEN_REQUIRED'].includes(code))
+          || (status === 403 && ['ACCOUNT_UNAVAILABLE', 'FORBIDDEN'].includes(code));
+        if (!denied || stopped) return;
+        const current = await tokenService.TokenStorage.getAccessToken();
+        if (stopped || (current && error.config?.headers?.Authorization !== 'Bearer ' + current)) return;
+        stopped = true;
+        await onDenied();
+      } finally {
+        busy = false;
+      }
+    }
+    const interval = window.setInterval(check, 3000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('online', check);
+    return () => {
+      stopped = true;
+      controller.abort();
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('online', check);
+    };
+  };
   return axiosRequest;
 };

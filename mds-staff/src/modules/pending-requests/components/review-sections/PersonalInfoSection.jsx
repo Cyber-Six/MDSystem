@@ -1,5 +1,6 @@
 import { personalInfoLimits } from '@mdsystem/core/validation/personal-info';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { searchEmployeeCatalog } from '../../patient-record-service';
 import SectionWrapper, { DataRow, EditableField, formatReviewDate, hasReviewValue } from './SectionWrapper';
 import { formatBranchLabel } from '../../../../utils/branch-utils';
 
@@ -179,18 +180,14 @@ const PersonalInfoSection = ({
         </SectionWrapper>
       )}
 
-      {isEmployee && [department, role, profile?.position, categoryDescription].some(hasReviewValue) && (
+      {isEmployee && (
         <SectionWrapper title="Employment Information" isEditing={isProfileEditing} hasEdits={hasProfileEdits}
           onToggleEdit={() => setProfileEditing((current) => !current)} isPending={isPending}>
           <dl className="space-y-0">
-            <EditableField
-              label="Department"
-              maxLength={personalInfoLimits.department}
-              value={getVal('department', department)}
-              originalValue={getOriginal('department', department)}
-              isEditing={isProfileEditing}
-              onChange={(v) => onFieldChange?.('department', v)}
-            />
+            {isProfileEditing ? <EmployeeCatalogField kind="department" label="Department"
+              selected={getVal('department', { id: profile?.departmentId, label: department })}
+              onSelect={value => onFieldChange?.('department', value)} />
+              : <DataRow label="Department" value={editedFields.department !== undefined ? editedFields.department?.label : department} />}
             <EditableField
               label="Role"
               value={getVal('role', role)}
@@ -199,14 +196,10 @@ const PersonalInfoSection = ({
               onChange={(v) => onFieldChange?.('role', v)}
             />
             <DataRow label="Employment Category Description" value={categoryDescription} />
-            <EditableField
-              label="Position"
-              maxLength={personalInfoLimits.position}
-              value={getVal('position', profile?.position)}
-              originalValue={getOriginal('position', profile?.position)}
-              isEditing={isProfileEditing}
-              onChange={(v) => onFieldChange?.('position', v)}
-            />
+            {isProfileEditing ? <EmployeeCatalogField kind="position" label="Position"
+              selected={getVal('position', { id: profile?.positionId, label: profile?.position })}
+              onSelect={value => onFieldChange?.('position', value)} />
+              : <DataRow label="Position" value={editedFields.position !== undefined ? editedFields.position?.label : profile?.position} />}
           </dl>
         </SectionWrapper>
       )}
@@ -215,3 +208,39 @@ const PersonalInfoSection = ({
 };
 
 export default PersonalInfoSection;
+
+function EmployeeCatalogField({ kind, label, selected, onSelect }) {
+  const [term, setTerm] = useState('');
+  const [options, setOptions] = useState([]);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let current = true;
+    setError(false);
+    setOptions([]);
+    const timer = setTimeout(() => {
+      searchEmployeeCatalog(kind, term).then(items => {
+        if (current) setOptions(items);
+      }).catch(() => {
+        if (current) setError(true);
+      });
+    }, 250);
+    return () => { current = false; clearTimeout(timer); };
+  }, [kind, term]);
+
+  const entries = selected?.id && !options.some(item => item.id === selected.id) ? [selected, ...options] : options;
+  return <div className="grid gap-1 px-3 py-2">
+    <label className="text-sm">{label} search
+      <input className="form-input ml-2" value={term} onChange={event => setTerm(event.target.value)} />
+    </label>
+    <label className="text-sm">{label}
+      <select className="form-input ml-2" value={selected?.id || ''}
+        onChange={event => onSelect(entries.find(item => String(item.id) === event.target.value) || null)}>
+        <option value="" disabled={kind === 'department'}>
+          {!selected?.id && selected?.label ? selected.label : kind === 'position' ? 'No position' : 'Select department'}
+        </option>
+        {entries.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </select>
+    </label>
+    {error && <p role="status" className="text-sm text-error-600">Search could not be loaded.</p>}
+  </div>;
+}

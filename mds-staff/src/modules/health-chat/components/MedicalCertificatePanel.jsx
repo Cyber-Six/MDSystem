@@ -1,3 +1,4 @@
+import { useAction } from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { X, Loader2, CheckCircle, AlertCircle, FileText, Download, Eye } from 'lucide-react';
@@ -32,13 +33,12 @@ const MedicalCertificatePanel = ({
   const [validUntil, setValidUntil] = useState('');
   const [restrictions, setRestrictions] = useState('');
   const [remarks, setRemarks] = useState('');
-  const [ptrNumber, setPtrNumber] = useState('');
-  const [licenseNumber, setLicenseNumber] = useState('');
-  const [doctorSignatureBase64, setDoctorSignatureBase64] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
+  const can = useAction();
+  const shareInChat = can('document_allow_share') && can('document_allow_issued') && can('health_chat_allow_reply');
   const [attachmentWarning, setAttachmentWarning] = useState(false);
   const [attachmentRetrying, setAttachmentRetrying] = useState(false);
   const [attachmentError, setAttachmentError] = useState('');
@@ -60,9 +60,6 @@ const MedicalCertificatePanel = ({
     setValidUntil('');
     setRestrictions('');
     setRemarks('');
-    setPtrNumber('');
-    setLicenseNumber('');
-    setDoctorSignatureBase64('');
 
     setSubmitting(false);
     setError(null);
@@ -110,10 +107,6 @@ const MedicalCertificatePanel = ({
       const lastName = nameParts.length > 1 ? nameParts[nameParts.length - 1] : '';
       const middleName = nameParts.length > 2 ? nameParts.slice(1, -1).join(' ') : '';
 
-      const signaturePayload = doctorSignatureBase64.trim()
-        ? { base64: doctorSignatureBase64.trim() }
-        : undefined;
-
       const payload = {
         patient: {
           id: patientId || undefined,
@@ -122,11 +115,6 @@ const MedicalCertificatePanel = ({
           lastName,
           dateOfBirth: patientDob || undefined,
           sex: sex || undefined,
-        },
-        physician: {
-          ptrNo: ptrNumber.trim() || undefined,
-          licenseNo: licenseNumber.trim() || undefined,
-          signature: signaturePayload,
         },
         issuedDate: new Date().toISOString().split('T')[0],
         certificate: {
@@ -141,10 +129,10 @@ const MedicalCertificatePanel = ({
       };
 
       const result = await generateMedicalCertificate(patientId, payload, {
-        chatId: activeTicketId || undefined,
+        chatId: shareInChat ? activeTicketId : undefined,
       });
       setDocumentId(result.documentId);
-      setAttachmentWarning(Boolean(activeTicketId && result.healthChatAttachment && !result.healthChatAttachment.attached && !result.healthChatAttachment.alreadyAttached));
+      setAttachmentWarning(Boolean(shareInChat && activeTicketId && result.healthChatAttachment && !result.healthChatAttachment.attached && !result.healthChatAttachment.alreadyAttached));
       setSuccess(true);
       try {
         const pdfBlob = await downloadDocumentBlob(result.documentId);
@@ -153,7 +141,7 @@ const MedicalCertificatePanel = ({
         setPdfError('The certificate was saved, but its PDF could not be loaded. Open it from the patient documents.');
       }
     } catch (err) {
-      setError(err.message || 'Failed to generate medical certificate.');
+      setError(err.response?.data?.message || err.message || 'Failed to generate medical certificate.');
     } finally {
       setSubmitting(false);
     }
@@ -166,9 +154,6 @@ const MedicalCertificatePanel = ({
     validUntil,
     restrictions,
     remarks,
-    ptrNumber,
-    licenseNumber,
-    doctorSignatureBase64,
     patientId,
     patientDob,
     sex,
@@ -398,40 +383,14 @@ const MedicalCertificatePanel = ({
               />
             </div>
 
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 mb-1.5">
-                Doctor Credentials
-              </p>
-              <div className="grid grid-cols-2 gap-1.5">
-                <input
-                  value={ptrNumber}
-                  onChange={(e) => setPtrNumber(e.target.value)}
-                  placeholder="PTR Number"
-                  className={inputCls}
-                />
-                <input
-                  value={licenseNumber}
-                  onChange={(e) => setLicenseNumber(e.target.value)}
-                  placeholder="License Number"
-                  className={inputCls}
-                />
-              </div>
-              <textarea
-                value={doctorSignatureBase64}
-                onChange={(e) => setDoctorSignatureBase64(e.target.value)}
-                placeholder="Doctor signature (optional Base64/Data URL)"
-                rows={3}
-                className={inputCls + ' resize-none mt-1.5'}
-                style={{ scrollbarWidth: 'none' }}
-              />
-            </div>
+            <p className="text-xs text-neutral-500">Your saved license, PTR number and signature will be applied on issuance. Manage them from your sidebar profile.</p>
           </div>
 
           <div className="px-4 py-3 border-t border-neutral-200 dark:border-neutral-700 flex-shrink-0">
             {error && (
               <div className="flex items-center gap-2 text-xs text-red-600 dark:text-red-400 mb-2">
                 <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                <span className="line-clamp-2">{error}</span>
+                <span role="alert" className="min-w-0 break-words">{error}</span>
               </div>
             )}
             <div className="flex items-center justify-end gap-2">

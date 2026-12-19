@@ -1,3 +1,4 @@
+jest.mock('../../../../services/patient-audit', () => ({ recordPatientAction: jest.fn() }));
 jest.mock('../wrapper/wrapper.js', () => ({
   Query: {
     _listOpenAppointments: jest.fn(), _listCustomDates: jest.fn(), _listAppointmentSchedule: jest.fn(),
@@ -6,7 +7,7 @@ jest.mock('../wrapper/wrapper.js', () => ({
   },
   Mutation: { _submitAppointment: jest.fn(), _cancelAppointment: jest.fn() }
 }));
-jest.mock('../../../../config/query.js', () => ({ getUserBranch: jest.fn() }));
+jest.mock('../../../../config/query.js', () => ({ query: jest.fn(), getUserBranch: jest.fn() }));
 jest.mock('../wrapper/helper.js', () => ({ getBranchFromShedulerId: jest.fn() }));
 jest.mock('../../../../utils/validator.js', () => ({ getStudentBranchFromEmail: jest.fn(), ValidateBranchbyUserBranch: jest.fn() }));
 jest.mock('../../../../config/sockets', () => ({ emitToRoom: jest.fn() }));
@@ -21,6 +22,15 @@ const sockets = require('../../../../config/sockets');
 const logger = require('../../../../utils/logger.js');
 const { Query, Mutation } = require('./patient-resolver.js');
 const context = () => ({ user: { id: 7 }, res: { status: jest.fn().mockReturnThis() } });
+
+test('history uses the authenticated patient and pages only closed appointments', async () => {
+  db.query.mockResolvedValue({ rows: [{ id: 2, status: 'Completed' }] });
+  expect(await Query.myAppointmentHistory(null, { userId: 88, offset: -10 }, context())).toEqual([{ id: 2, status: 'Completed' }]);
+  expect(db.query).toHaveBeenCalledWith(expect.stringContaining('ps."patientId" = $1'), [7, 0]);
+  expect(db.query.mock.calls[0][0]).toContain("ps.status IN ('Completed', 'Rejected', 'Expired', 'NoShow', 'CancelledByPatient', 'CancelledByMedical')");
+  await Query.myAppointmentHistory(null, { offset: 10 }, context());
+  expect(db.query).toHaveBeenLastCalledWith(expect.stringContaining('LIMIT 11 OFFSET $2'), [7, 10]);
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -65,20 +75,17 @@ test('branch mismatch rejects schedule queries before the wrapper is called', as
   expect(Wrapper.Query._listCustomDates).not.toHaveBeenCalled();
 });
 
-test('submission rejects active appointments and emits only for a known location', async () => {
+test('submission emits only after successful booking in a known location', async () => {
   const ctx = context(); const args = { schedulerId: 2, date: '2026-10-02', session: 'Morning', requirements: [], purpose: 'Checkup' };
-  Wrapper.Query._getUserAppointmentStatus.mockResolvedValueOnce('Pending');
-  await expect(Mutation.submitAppointment(null, args, ctx)).rejects.toThrow('User already has an active appointment');
-  expect(Wrapper.Mutation._submitAppointment).not.toHaveBeenCalled();
-  Wrapper.Query._getUserAppointmentStatus.mockResolvedValueOnce(null);
+  Wrapper.Mutation._submitAppointment.mockRejectedValueOnce(new Error('You can have up to 3 active appointments.'));
+  await expect(Mutation.submitAppointment(null, args, ctx)).rejects.toThrow('up to 3 active appointments');
+  expect(sockets.emitToRoom).not.toHaveBeenCalled();
   Wrapper.Mutation._submitAppointment.mockResolvedValueOnce({ id: 10, location: 'Manila' });
   expect(await Mutation.submitAppointment(null, args, ctx)).toEqual({ id: 10, location: 'Manila' });
   expect(sockets.emitToRoom).toHaveBeenCalledWith('branch:Manila:appointments', 'appointment:submitted', expect.objectContaining({ slotId: 10, patientId: 7, schedulerId: 2 }));
-  Wrapper.Query._getUserAppointmentStatus.mockResolvedValueOnce('Completed');
   Wrapper.Mutation._submitAppointment.mockResolvedValueOnce({ id: 11 });
   expect(await Mutation.submitAppointment(null, args, ctx)).toEqual({ id: 11 });
   expect(sockets.emitToRoom).toHaveBeenCalledTimes(1);
-  Wrapper.Query._getUserAppointmentStatus.mockResolvedValueOnce(null);
   Wrapper.Mutation._submitAppointment.mockResolvedValueOnce({ id: 12, location: 'Manila' });
   sockets.emitToRoom.mockImplementationOnce(() => { throw Error('socket unavailable'); });
   expect(await Mutation.submitAppointment(null, args, ctx)).toEqual({ id: 12, location: 'Manila' });
@@ -95,4 +102,14 @@ test('cancellation requires an active record and returns the wrapper success fla
   Wrapper.Mutation._cancelAppointment.mockResolvedValueOnce({ success: true });
   expect(await Mutation.cancelAppointment(null, {}, ctx)).toBe(true);
   expect(Wrapper.Mutation._cancelAppointment.mock.calls[0][1]).toEqual({ patientId: 7, cancelledBy: 7, slotId: 9 });
+});
+
+test('active records and targeted cancellation use the authenticated patient', async () => {
+  const ctx = context();
+  Wrapper.Query._getUserAppointmentRecords.mockResolvedValueOnce([{ id: 2 }, { id: 1 }]);
+  await expect(Query.myActiveAppointments(null, {}, ctx)).resolves.toEqual([{ id: 2 }, { id: 1 }]);
+  expect(Wrapper.Query._getUserAppointmentRecords).toHaveBeenCalledWith(null, { userId: 7, activeOnly: true }, ctx);
+  Wrapper.Mutation._cancelAppointment.mockResolvedValueOnce({ success: true });
+  await expect(Mutation.cancelAppointment(null, { slotId: '1' }, ctx)).resolves.toBe(true);
+  expect(Wrapper.Mutation._cancelAppointment).toHaveBeenCalledWith(null, { patientId: 7, cancelledBy: 7, slotId: '1' }, ctx);
 });

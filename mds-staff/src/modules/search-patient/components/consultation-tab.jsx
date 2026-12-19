@@ -1,3 +1,4 @@
+import ActionGate from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useEffect, useMemo, useState } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
@@ -845,14 +846,14 @@ export default function PatientConsultationTab({
             <p className={`text-xs ${submitState.ok ? 'text-success-600 dark:text-success-400' : 'text-error-600 dark:text-error-400'}`}>
               {submitState.message || 'Fill out required details and save consultation.'}
             </p>
-            <button
+            <ActionGate action={'consultation_allow_finalize'}><button
               type="button"
               {...tutorialStep("save-consultation", "Review the consultation", "Check the visit details, diagnosis, and treatment before saving the consultation.")}
               onClick={handleSave}
               className="px-3 py-1.5 text-xs font-medium text-white bg-primary-500 hover:bg-primary-600 rounded-md transition-colors"
             >
               Save Consultation
-            </button>
+            </button></ActionGate>
           </div>
         </div>
       </PatientSectionCard>

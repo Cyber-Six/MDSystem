@@ -161,7 +161,7 @@ const CONTROL_ICON_BUTTON = 'grid h-8 w-8 shrink-0 place-items-center rounded-md
 const SEGMENT_TRACK = 'flex items-center gap-0.5 rounded-md bg-neutral-100 p-0.5 dark:bg-neutral-700/50';
 const segmentButton = (active) => `flex h-6 cursor-pointer items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 ${
   active
-    ? 'bg-primary-500 text-white shadow-sm'
+    ? 'staff-tab-active shadow-sm'
     : 'text-secondary-500 hover:text-secondary-700 dark:text-neutral-400 dark:hover:text-neutral-200'
 }`;
 

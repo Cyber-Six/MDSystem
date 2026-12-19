@@ -54,9 +54,11 @@ async function book(page, purpose, sessionName) {
   await page.getByRole('button', { name: /^Next/ }).click();
   await page.getByPlaceholder(/Briefly describe the reason/).fill(purpose);
   await page.getByRole('button', { name: 'Submit Appointment' }).click();
-  await expect(page.getByRole('heading', { name: 'Your Current Appointment' })).toBeVisible();
-  await expect(page.getByText('Pending', { exact: true })).toBeVisible();
-  await expect(page.getByText(purpose, { exact: true })).toBeVisible();
+  const appointmentCard = page.locator('section').filter({
+    has: page.getByRole('heading', { name: 'U2 Clinic Visit', exact: true }),
+  });
+  await expect(appointmentCard.getByText('Pending', { exact: true })).toBeVisible();
+  await expect(appointmentCard.getByText(purpose, { exact: true })).toBeVisible();
 }
 
 test('appointment cancellation, rebooking, staff completion and patient notifications', async ({ page: patient, browser }) => {

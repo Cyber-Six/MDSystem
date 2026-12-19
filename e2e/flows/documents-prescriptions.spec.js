@@ -19,7 +19,17 @@ test('staff records a consultation and issues a prescription the patient can dow
     const { userId } = await signIn(patient, patientUrl, process.env.E2E_PATIENT_EMAIL);
 
     await test.step('Staff saves a consultation and opens it from history', async () => {
-      await signIn(staff, staffUrl, process.env.E2E_STAFF_EMAIL);
+      const issuer = await signIn(staff, staffUrl, process.env.E2E_STAFF_EMAIL);
+      const image = await staff.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.getContext('2d').fillText('Synthetic', 4, 20);
+        return canvas.toDataURL();
+      });
+      const saved = await staff.request.put(`${staffUrl}/documents/issuer/profile`, {
+        headers: { Authorization: `Bearer ${issuer.accessToken}` },
+        data: { ptrNo: 'TEST-1', licenseNo: 'TEST-2', image, password: process.env.E2E_ACCOUNT_PASSWORD },
+      });
+      expect(saved.status()).toBe(204);
       await staff.goto(`${staffUrl}/patient/${userId}`);
       await staff.getByRole('tab', { name: 'Consultation', exact: true }).click();
       await staff.getByRole('button', { name: 'New Consultation', exact: true }).click();

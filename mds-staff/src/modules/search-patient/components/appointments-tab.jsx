@@ -85,7 +85,7 @@ function RecordList({ records, startIndex, onSelect, emptyMessage }) {
   );
 }
 
-export default function PatientAppointmentsTab({ patient, canManageAppointments = false }) {
+export default function PatientAppointmentsTab({ patient, canManageAppointments = false, canRecordAttendance = false }) {
   const patientId = patient?.id !== undefined && patient?.id !== null ? String(patient.id) : null;
   const patientIdentifier = patient?.identifier ? String(patient.identifier) : null;
 
@@ -284,9 +284,9 @@ export default function PatientAppointmentsTab({ patient, canManageAppointments 
           onClose={() => setSelectedRecord(null)}
           onConfirm={canManageAppointments ? handleModalConfirm : undefined}
           onCancel={canManageAppointments ? handleModalCancel : undefined}
-          onMarkDone={canManageAppointments ? handleModalMarkDone : undefined}
-          onMarkComplete={canManageAppointments ? handleModalMarkComplete : undefined}
-          readOnly={!canManageAppointments}
+          onMarkDone={canRecordAttendance ? handleModalMarkDone : undefined}
+          onMarkComplete={canRecordAttendance ? handleModalMarkComplete : undefined}
+          readOnly={!canManageAppointments && !canRecordAttendance}
           hideHistory
         />
       )}

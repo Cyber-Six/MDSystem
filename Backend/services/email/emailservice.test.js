@@ -7,7 +7,7 @@ const { withEnvironment } = require('../../test-support/fixtures.cjs');
 let restore, service, queue;
 beforeEach(() => {
   jest.resetModules();
-  restore = withEnvironment({ RESET_PASSWORD_DOMAIN_ROUTE: 'test.invalid/reset', VITE_PATIENT_BACKEND_URL: undefined, VITE_STAFF_BACKEND_URL: undefined, EMAIL_VERIF_EXPIRATION: undefined, EMAIL_2FA_EXPIRATION: undefined, EMAIL_PASSWD_RESET_EXPIRATION: undefined, EMAIL_DELAY: undefined });
+  restore = withEnvironment({ DOMAIN_BASE_URL: undefined, RESET_PASSWORD_DOMAIN_ROUTE: 'test.invalid/reset', VITE_PATIENT_BACKEND_URL: undefined, VITE_STAFF_BACKEND_URL: undefined, EMAIL_VERIF_EXPIRATION: undefined, EMAIL_2FA_EXPIRATION: undefined, EMAIL_PASSWD_RESET_EXPIRATION: undefined, EMAIL_DELAY: undefined });
   queue = { add: jest.fn().mockResolvedValue({ id: 'job-1' }), getWaitingCount: jest.fn().mockResolvedValue(2) };
   require('bullmq').Queue.mockReturnValue(queue);
   service = require('./emailservice');
@@ -128,4 +128,12 @@ test('links to the staff reset page when the fallback domain is a full URL', () 
   const { buildEmailTemplate } = require('./emailservice');
   const reset = buildEmailTemplate('sendPasswordResetLink', 'user@test.invalid', { resetpwlink: 'token' }, 'medical');
   expect(reset.htmlContent).toContain('href="https://staff.test.invalid/reset/token"');
+});
+
+test.each([['patient', 'mdsystem'], ['medical', 'mstaff']])('builds %s reset links from DOMAIN_BASE_URL', (portal, host) => {
+  process.env.DOMAIN_BASE_URL = 'https://mdsystem.example.org/';
+  delete process.env.RESET_PASSWORD_DOMAIN_ROUTE;
+  jest.resetModules();
+  const reset = require('./emailservice').buildEmailTemplate('sendPasswordResetLink', 'user@test.invalid', { resetpwlink: 'a/b' }, portal);
+  expect(reset.htmlContent).toContain('https://' + host + '.example.org/auth/password/reset-password/a%2Fb');
 });

@@ -45,7 +45,7 @@ function dataFor(role, mode) {
     allergyNotes: label('allergy notes'), hospitalizationNotes: label('hospitalization notes'),
     operationNotes: label('operation notes'), medicationNotes: label('medication notes'), reason: label('reason'),
     familyRelation: 'Mother', allergenType: 'Environmental',
-    admission: '2025-02-03', discharge: '2025-02-08', operationDate: '2025-03-04', vaccineDate: '2025-01-02',
+    discharge: '2025-02-08', operationDate: '2025-03-04', vaccineDate: '2025-01-02',
     dose: 2, arch: 'Upper', identifier: String(10_000_000 + Math.floor(Math.random() * 80_000_000)) };
 }
 
@@ -154,18 +154,6 @@ async function histories(page, state) {
   else state.inputControls.push(await staffManifest.captureControls(page, 'history'));
 }
 
-async function validateBlockedNext(page, state, marker, message) {
-  await next(page);
-  const close = page.getByRole('button', { name: /I understand, let me fix it|OK, I will fix it/ });
-  const blocked = await close.waitFor({ state: 'visible', timeout: 2_000 }).then(() => true, () => false);
-  compare(state, `Validation: ${message}`, true, blocked);
-  if (blocked) {
-    await expect.soft(page.getByText(new RegExp(message, 'i')).first()).toBeVisible();
-    await close.click();
-    await expect(marker).toBeVisible();
-  } else await back(page);
-}
-
 async function background(page, state) {
   const update = state.mode === 'update';
   const configuration = [
@@ -195,7 +183,7 @@ async function background(page, state) {
         await entry.locator('select').filter({ has: page.locator('option[value="Mild"]') }).selectOption('Mild');
         if (update) await scope.getByPlaceholder('Any additional information about your allergies, severity, reactions, etc.').fill(state.data.allergyNotes);
       } else if (config.key === 'hospitalization') {
-        if (update) await entry.locator('input[type="date"]').nth(0).fill(state.data.admission);
+        await expect(entry.locator('input[type="date"]').nth(0)).toHaveValue('');
         await entry.locator('input[type="date"]').nth(1).fill(state.data.discharge);
         if (update) await scope.getByPlaceholder('Any additional information about your hospitalizations.').fill(state.data.hospitalizationNotes);
       } else if (config.key === 'operation') {
@@ -213,15 +201,6 @@ async function background(page, state) {
   if (update) {
     const vision = await openSection(page, 'Visual Acuity');
     await vision.locator('input[name="visualAcuity"][value="no"]').check();
-  }
-  if (update) {
-    // Deliberately omit a required update-form date, verify blocking, then restore it.
-    const hospital = await openSection(page, 'Hospitalizations');
-    const admission = hospital.locator('input[type="date"]').first();
-    await admission.fill('');
-    await validateBlockedNext(page, state, hospital.getByPlaceholder('Type to search for a condition...'), 'admission date');
-    const restored = await openSection(page, 'Hospitalizations');
-    await restored.locator('input[type="date"]').first().fill(state.data.admission);
   }
 }
 
@@ -391,7 +370,7 @@ async function verify(page, state) {
     if (saved.hospitalization) {
       const hospital = saved.hospitalization.hospitalizations.find(item => String(item.conditionId) === state.created.hospitalization.id);
       compare(state, 'Hospitalization ID', state.created.hospitalization.id, hospital && String(hospital.conditionId));
-      compare(state, 'Admission date', state.mode === 'update' ? state.data.admission : null, hospital?.admissionDate?.slice(0, 10) ?? null);
+      compare(state, 'Admission date', null, hospital?.admissionDate?.slice(0, 10) ?? null);
       compare(state, 'Discharge date', state.data.discharge, hospital?.dischargeDate?.slice(0, 10));
       compare(state, 'hospitalization record notes', state.mode === 'update' ? state.data.hospitalizationNotes : null, hospital?.notes);
     }
@@ -459,7 +438,6 @@ async function loginForUpdate(page, state) {
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   state.headers = {};
   try {
-  await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   const readOtp = await prepareOtp(email, process.env.E2E_TEST_OTP || '111111');

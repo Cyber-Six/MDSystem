@@ -50,6 +50,7 @@ export const QUERY_CATEGORIES = {
     queries: [
       'patients-by-sex', 'students-by-type', 'consultations-by-sex', 'top-diagnoses-by-sex',
       'patients-by-age-group', 'consultations-by-age-group', 'bmi-by-age-group', 'diagnoses-by-age-group',
+      'patients-by-population', 'patients-by-program', 'patients-by-department', 'patients-by-position', 'patients-by-employment-category',
       'consultations-by-department', 'consultations-by-program', 'lifestyle-risks-by-department',
       'sex-age-group-matrix', 'diagnoses-sex-age',
     ],
@@ -95,6 +96,11 @@ export const CHART_TYPE_MAP = {
   'consultations-by-age-group': 'pie',
   'bmi-by-age-group': 'box-plot',
   'diagnoses-by-age-group': 'heatmap',
+  'patients-by-population': 'bar',
+  'patients-by-program': 'bar',
+  'patients-by-department': 'bar',
+  'patients-by-position': 'bar',
+  'patients-by-employment-category': 'bar',
   'consultations-by-department': 'bar',
   'consultations-by-program': 'bar',
   'lifestyle-risks-by-department': 'grouped-bar',
@@ -229,7 +235,11 @@ export async function canExportAnalytics() {
 /**
  * Fetch distinct departments and sex values for demographic filter dropdowns
  */
-export async function fetchFilterOptions() {
+export async function fetchFilterOptions(branch) {
+  if (branch) {
+    const response = await axiosRequest.get('/analytics/filter-options', { params: { branch } });
+    return response.data;
+  }
   try {
     const response = await axiosRequest.get('/analytics/filter-options');
     const backendDepartmentOptions = Array.isArray(response.data.departments) ? response.data.departments : [];
@@ -275,9 +285,15 @@ export async function fetchFilterOptions() {
  * @param {object} [filters] - Optional { department, sex } filters
  * @returns {Promise<{labels: string[], values: number[], total: number}>}
  */
+function cohortFilters(filters) {
+  return Object.fromEntries(['population', 'programId', 'departmentId', 'positionId', 'ageGroup']
+    .filter(key => filters[key]).map(key => [key, filters[key]]));
+}
+
 export async function fetchQueryData(dataType, branch, startDate, endDate, groupBy, filters = {}) {
   const params = { branch, startDate, endDate, groupBy };
   if (filters.department) params.department = filters.department;
+  Object.assign(params, cohortFilters(filters));
   if (filters.sex) params.sex = filters.sex;
 
   const response = await axiosRequest.get(`/analytics/query/${encodeURIComponent(dataType)}`, { params });
@@ -329,6 +345,7 @@ async function fetchBatchChunk(dataTypes, branch, startDate, endDate, groupBy, f
       groupBy,
     };
     if (filters.department) body.department = filters.department;
+    Object.assign(body, cohortFilters(filters));
     if (filters.sex) body.sex = filters.sex;
 
     const response = await axiosRequest.post('/analytics/batch', body);
@@ -428,7 +445,8 @@ export async function exportAnalytics(format, opts) {
     preset,
     groupBy
   };
-  const filters = {};
+  const filters = cohortFilters(opts);
+  Object.assign(body, filters);
   if (department) {
     body.department = department;
     filters.department = department;
@@ -463,7 +481,8 @@ export async function exportSingleMetric(dataType, opts) {
     endDate,
     groupBy,
   };
-  const filters = {};
+  const filters = cohortFilters(opts);
+  Object.assign(body, filters);
   if (department) {
     body.department = department;
     filters.department = department;

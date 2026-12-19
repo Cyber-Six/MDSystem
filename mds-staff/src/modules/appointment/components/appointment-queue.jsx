@@ -324,7 +324,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
             onClick={() => handleTabChange(tab.key)}
             className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium transition-colors border-b-2 -mb-px whitespace-nowrap ${
               activeTab === tab.key
-                ? 'border-primary-500 text-primary-600 dark:text-primary-400'
+                ? 'staff-subtab-active'
                 : 'border-transparent text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
             }`}
           >
@@ -335,7 +335,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
             {loadingCounts ? (
               <span className={`ml-0.5 px-1.5 py-0.5 text-xs rounded-full font-semibold animate-pulse ${
                 activeTab === tab.key
-                  ? 'bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400'
+                  ? 'bg-navigation-soft dark:bg-primary-900/30 text-navigation-strong dark:text-white'
                   : 'bg-neutral-100 dark:bg-neutral-700 text-secondary-500 dark:text-neutral-400'
               }`}>
                 —
@@ -344,7 +344,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
               tabCounts[tab.key] !== undefined && (
                 <span className={`ml-0.5 px-1.5 py-0.5 text-xs rounded-full font-semibold ${
                   activeTab === tab.key
-                    ? 'bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400'
+                    ? 'bg-navigation-soft dark:bg-primary-900/30 text-navigation-strong dark:text-white'
                     : 'bg-neutral-100 dark:bg-neutral-700 text-secondary-500 dark:text-neutral-400'
                 }`}>
                   {formatCount(tabCounts[tab.key])}
@@ -546,6 +546,9 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
                   <div className="flex justify-start">
                     <span className={`inline-block px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap ${STATUS_STYLES[apt.status] || 'bg-neutral-100 text-neutral-700'}`}>
                       {apt.status}
+                      {apt.status === 'Scheduled' && !apt.arrived_at && apt.scheduledDate &&
+                        new Date(apt.scheduledDate).toLocaleDateString('sv-SE', { timeZone: 'Asia/Manila' }) <
+                        new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Manila' }) && ' - Potential no-show'}
                     </span>
                   </div>
 

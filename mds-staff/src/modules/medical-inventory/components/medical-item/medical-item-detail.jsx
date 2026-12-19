@@ -1,3 +1,4 @@
+import ActionGate from '../../../../context/action-gate';
 import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState } from 'react';
 import { getExpiryStatus, CATEGORY_COLORS } from '../../inventory-seed-data';
@@ -42,18 +43,18 @@ const MedicalItemDetail = ({ item, loading, transactions, onBack, onAddSupply, o
               <p className="text-[10px] text-secondary-400 dark:text-neutral-500 leading-none m-0">{item.item_code} · {item.description || ''}</p>
             </div>
           )}
-          <button onClick={onAddSupply} className="px-3 py-1.5 text-xs font-medium text-white bg-primary-500 hover:bg-primary-600 rounded-md transition-colors flex items-center gap-1 shrink-0">
+          <ActionGate action={'inventory_allow_receive'}><button onClick={onAddSupply} className="px-3 py-1.5 text-xs font-medium text-white bg-primary-500 hover:bg-primary-600 rounded-md transition-colors flex items-center gap-1 shrink-0">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
             Add Supply
-          </button>
-          <button onClick={() => onEditItem(item)} className="px-3 py-1.5 text-xs font-medium text-secondary-700 dark:text-neutral-300 bg-blue-100 dark:bg-blue-900/30 hover:bg-blue-200 dark:hover:bg-blue-900/50 rounded-md transition-colors flex items-center gap-1 shrink-0">
+          </button></ActionGate>
+          <ActionGate action={'inventory_allow_configure'}><button onClick={() => onEditItem(item)} className="px-3 py-1.5 text-xs font-medium text-secondary-700 dark:text-neutral-300 bg-blue-100 dark:bg-blue-900/30 hover:bg-blue-200 dark:hover:bg-blue-900/50 rounded-md transition-colors flex items-center gap-1 shrink-0">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
             Edit
-          </button>
-          <button onClick={() => onDeleteItem(item)} className="px-3 py-1.5 text-xs font-medium text-error-700 dark:text-error-400 bg-error-100 dark:bg-error-900/30 hover:bg-error-200 dark:hover:bg-error-900/50 rounded-md transition-colors flex items-center gap-1 shrink-0">
+          </button></ActionGate>
+          <ActionGate action={'inventory_allow_delete'}><button onClick={() => onDeleteItem(item)} className="px-3 py-1.5 text-xs font-medium text-error-700 dark:text-error-400 bg-error-100 dark:bg-error-900/30 hover:bg-error-200 dark:hover:bg-error-900/50 rounded-md transition-colors flex items-center gap-1 shrink-0">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
             Delete
-          </button>
+          </button></ActionGate>
         </div>
 
         {/* Separator */}
@@ -95,10 +96,10 @@ const MedicalItemDetail = ({ item, loading, transactions, onBack, onAddSupply, o
 
       {/* Tabs: Batches | Transactions */}
       <div className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg w-fit">
-        <button onClick={() => setTab('batches')} className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${tab === 'batches' ? 'bg-primary-500 text-white shadow-sm' : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'}`}>
+        <button onClick={() => setTab('batches')} className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${tab === 'batches' ? 'staff-tab-active shadow-sm' : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'}`}>
           Batches ({sortedBatches.length})
         </button>
-        <button onClick={() => setTab('transactions')} className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${tab === 'transactions' ? 'bg-primary-500 text-white shadow-sm' : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'}`}>
+        <button onClick={() => setTab('transactions')} className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${tab === 'transactions' ? 'staff-tab-active shadow-sm' : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'}`}>
           Transactions ({transactions.length})
         </button>
       </div>
@@ -183,9 +184,9 @@ const MedicalItemDetail = ({ item, loading, transactions, onBack, onAddSupply, o
                       <td className="px-3 py-1.5 text-xs text-secondary-500 dark:text-neutral-400 min-w-28 truncate" title={batch.supplierName || ''}>{batch.supplierName || '—'}</td>
                       <td className="px-3 py-1.5 text-center w-20">
                         <div className="flex items-center justify-center gap-1 flex-wrap">
-                          <button onClick={() => onSplit(batch)} className="text-[10px] text-primary-600 dark:text-primary-400 hover:underline font-medium whitespace-nowrap" title="Split / Transfer to other clinic">Split</button>
+                          <ActionGate action={'inventory_allow_edit'}><button onClick={() => onSplit(batch)} className="text-[10px] text-primary-600 dark:text-primary-400 hover:underline font-medium whitespace-nowrap" title="Split / Transfer to other clinic">Split</button></ActionGate>
                           <span className="text-neutral-300 dark:text-neutral-600">·</span>
-                          <button onClick={() => onAdjust(batch)} className="text-[10px] text-warning-600 dark:text-warning-400 hover:underline font-medium whitespace-nowrap" title="Adjust stock quantity">Adjust</button>
+                          <ActionGate action={'inventory_allow_edit'}><button onClick={() => onAdjust(batch)} className="text-[10px] text-warning-600 dark:text-warning-400 hover:underline font-medium whitespace-nowrap" title="Adjust stock quantity">Adjust</button></ActionGate>
                         </div>
                       </td>
                     </tr>

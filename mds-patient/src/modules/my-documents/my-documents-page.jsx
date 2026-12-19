@@ -1,3 +1,4 @@
+import PatientPageHeader from '../../components/layout/patient-page-header';
 import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
 import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
@@ -10,7 +11,7 @@ import {
 } from '../../services/documents-service';
 import { axiosRequest, bannerService } from '../../packages-core-adapter';
 import { usePatientNotifications } from '../notification/notification-context';
-import { Check, CheckCircle2, ChevronDown, CircleAlert, ClipboardList, Clock, Download, Eye, FileCheck, FileText, FolderOpen, Inbox, Lightbulb, Loader2, Send, Upload, UploadCloud, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, CircleAlert, ClipboardList, Clock, Download, Eye, FileCheck, FileText, FolderOpen, Lightbulb, Loader2, Send, Upload, UploadCloud, X } from 'lucide-react';
 
 function DocumentPagination({ page, totalPages, onChange, label }) {
   if (totalPages <= 1) return null;
@@ -65,7 +66,7 @@ function StatusBadge({ status }) {
 }
 
 /**
- * Status filter dropdown — shows the selected status with its count,
+ * Status filter dropdown — shows the selected status,
  * opens a menu with every status. Closes on outside click or Escape.
  */
 function StatusDropdown({ options, value, onChange }) {
@@ -88,20 +89,20 @@ function StatusDropdown({ options, value, onChange }) {
   }, [open]);
 
   return (
-    <div ref={rootRef} className="relative w-fit self-end sm:self-auto">
+    <div ref={rootRef} className="relative w-full sm:w-fit sm:shrink-0">
       <button
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Request status: ${current.label}`}
         onClick={() => setOpen((v) => !v)}
-        className={`flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-solid bg-white px-3.5 text-sm transition-colors dark:bg-neutral-900 ${
+        className={`flex min-h-[44px] w-full cursor-pointer items-center gap-2 rounded-xl border border-solid bg-neutral-50 px-3.5 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700 dark:bg-neutral-900 dark:focus-visible:outline-primary-400 sm:h-10 sm:min-h-0 sm:bg-white sm:dark:bg-neutral-800 ${
           open
             ? 'border-primary-500 ring-2 ring-primary-500/20'
-            : 'border-neutral-300 hover:border-primary-500 dark:border-neutral-600'
+            : 'border-neutral-200 dark:border-neutral-600 sm:border-neutral-300 sm:hover:border-primary-500 sm:dark:border-neutral-600'
         }`}
       >
-        <span className="text-neutral-500 dark:text-neutral-400">Status</span>
+        <span className="mr-auto text-neutral-500 dark:text-neutral-400 sm:mr-0">Status</span>
         <span className="font-semibold text-neutral-800 dark:text-neutral-100">{current.label}</span>
         <ChevronDown aria-hidden="true" className={`ml-1 h-4 w-4 shrink-0 text-neutral-500 transition-transform dark:text-neutral-400 ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -110,7 +111,7 @@ function StatusDropdown({ options, value, onChange }) {
         <ul
           role="listbox"
           aria-label="Request status"
-          className="absolute right-0 z-30 m-0 mt-2 min-w-[10rem] list-none space-y-0.5 rounded-xl border border-solid border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+          className="relative sm:absolute right-0 z-30 m-0 mt-2 w-full list-none space-y-0.5 rounded-xl border border-solid border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-800 sm:w-auto sm:min-w-[10rem]"
         >
           {options.map(({ id, label }) => {
             const selected = id === value;
@@ -119,14 +120,14 @@ function StatusDropdown({ options, value, onChange }) {
                 <button
                   type="button"
                   onClick={() => { onChange(id); setOpen(false); }}
-                  className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border-0 px-3 py-2 text-left text-sm transition-colors ${
+                  className={`flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 rounded-lg border-0 px-3 py-2 text-left text-sm transition-colors sm:min-h-0 ${
                     selected
-                      ? 'bg-neutral-100 font-semibold text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100'
-                      : 'bg-transparent text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
+                      ? 'bg-primary-50 font-semibold text-neutral-800 dark:bg-primary-500/15 dark:text-neutral-100 sm:bg-neutral-100 sm:dark:bg-neutral-700'
+                      : 'bg-transparent text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-600'
                   }`}
                 >
                   {label}
-                  <Check aria-hidden="true" className={`h-4 w-4 shrink-0 text-primary-500 ${selected ? '' : 'invisible'}`} strokeWidth={3} />
+                  <Check aria-hidden="true" className={`h-4 w-4 shrink-0 text-primary-900 dark:text-primary-400 sm:text-primary-500 sm:dark:text-primary-500 ${selected ? '' : 'invisible'}`} strokeWidth={3} />
                 </button>
               </li>
             );
@@ -453,31 +454,12 @@ export default function MyDocumentsPage() {
   const nothingYet = !loading && !loadingRequests && requestedDocs.length === 0 && documents.length === 0;
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* Header Banner (same style as the other pages) */}
-      <header className="relative overflow-hidden rounded-2xl bg-primary-500 px-5 py-5 sm:px-7 sm:py-6">
-        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
-        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
-        <div className="relative flex items-start justify-between gap-4 sm:items-center">
-          <div className="min-w-0">
-            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
-              <FolderOpen aria-hidden="true" className="h-3 w-3" />
-              Health records
-            </p>
-            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">My Documents</h1>
-            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Track document requests and download your issued documents</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-4">
-            <div aria-hidden="true" className="mr-2 hidden items-center gap-3 lg:flex">
-              <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><Upload className="h-6 w-6" /></span>
-              <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-primary-600 shadow-md"><FileText className="h-8 w-8" /></span>
-              <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white text-green-500 shadow-md"><Download className="h-6 w-6" /></span>
-            </div>
-          </div>
-        </div>
-      </header>
+    <div className="patient-module space-y-4 sm:space-y-5">
+      <PatientPageHeader page="documents" title="My Documents">
+        Track document requests and download your issued documents
+      </PatientPageHeader>
 
-      <section className="rounded-2xl border border-solid border-primary-200 bg-primary-50 dark:border-neutral-700 dark:bg-neutral-900">
+      <section className="patient-guide rounded-2xl border border-solid dark:border-neutral-700 dark:bg-neutral-800">
         <button type="button" aria-expanded={guideOpen} aria-controls="document-guide" onClick={() => setGuideOpen(open => !open)} className="flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-transparent px-4 py-3 text-left">
           <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-500 text-white"><Lightbulb className="h-5 w-5" /></span>
           <h2 className="m-0 flex-1 text-sm font-bold text-neutral-800 dark:text-neutral-100">How Documents Work</h2>
@@ -501,8 +483,8 @@ export default function MyDocumentsPage() {
 
       {/* Document Requests */}
       {requestedDocs.length > 0 && (
-        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <section className="patient-panel rounded-2xl border border-solid bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3">
               <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary-500 text-white shadow-sm">
                 <ClipboardList className="h-5 w-5" />
@@ -558,7 +540,7 @@ export default function MyDocumentsPage() {
                 const isOpen = String(openRequestId) === String(doc.id);
 
                 return (
-                  <div key={doc.id} className={`rounded-2xl border border-solid bg-white p-3.5 dark:bg-neutral-900 sm:p-4 ${tone.card}`}>
+                  <div key={doc.id} className={`rounded-2xl border border-solid bg-white p-3.5 dark:bg-neutral-800 sm:p-4 ${tone.card}`}>
                     <button type="button" aria-expanded={isOpen} aria-controls={`document-request-details-${doc.id}`} onClick={() => setOpenRequestId(current => String(current) === String(doc.id) ? null : doc.id)} className="flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-xl border-0 bg-transparent p-0 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-500">
                         <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-sm ${tone.tile}`}>
                           <ToneIcon className="h-5 w-5" strokeWidth={isApproved || isRejected ? 3 : 2} />
@@ -592,7 +574,7 @@ export default function MyDocumentsPage() {
                       <div className={`mt-3 rounded-xl border border-solid px-3 py-2 text-sm ${
                         status === 'Requested' ? 'border-primary-200 bg-primary-50 dark:border-primary-500/30 dark:bg-primary-500/10' :
                         isApproved ? 'border-green-200 bg-green-50 dark:border-green-800/60 dark:bg-green-950/40' :
-                        'border-neutral-200 bg-neutral-100/70 dark:border-neutral-700 dark:bg-neutral-800/60'
+                        'border-neutral-200 bg-neutral-100/70 dark:border-neutral-700 dark:bg-neutral-700/60'
                       }`}>
                         <p className={`m-0 mb-1 text-[10px] font-semibold uppercase tracking-wider ${
                           status === 'Requested' ? 'text-primary-700 dark:text-primary-400' :
@@ -729,14 +711,14 @@ export default function MyDocumentsPage() {
       {loading && (
         <div className="space-y-3">
           {[1, 2, 3].map(i => (
-            <div key={i} className="h-20 animate-pulse rounded-2xl bg-neutral-200/70 dark:bg-neutral-800" />
+            <div key={i} className="h-20 animate-pulse rounded-2xl bg-neutral-200/70 dark:bg-neutral-700" />
           ))}
         </div>
       )}
 
       {/* Nothing at all yet */}
       {nothingYet && (
-        <section className="rounded-2xl border border-solid border-neutral-200 bg-white px-5 py-12 text-center dark:border-neutral-700 dark:bg-neutral-900">
+        <section className="patient-panel rounded-2xl border border-solid bg-white px-5 py-12 text-center dark:border-neutral-700 dark:bg-neutral-800">
           <span aria-hidden="true" className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-blue-500 text-white shadow-sm">
             <FolderOpen className="h-7 w-7" />
           </span>
@@ -749,7 +731,7 @@ export default function MyDocumentsPage() {
 
       {/* My Documents Header - Only show if there are documents */}
       {documents.length > 0 && (
-        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+        <section className="patient-panel rounded-2xl border border-solid bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-500 text-white shadow-sm">
@@ -780,7 +762,7 @@ export default function MyDocumentsPage() {
                   {/* Info */}
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 flex flex-wrap items-center gap-2">
-                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${TYPE_STYLES[doc.templateType] || 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300'}`}>
+                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${TYPE_STYLES[doc.templateType] || 'bg-neutral-100 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300'}`}>
                         {TYPE_LABELS[doc.templateType] || doc.templateType}
                       </span>
                       {doc.description && (
@@ -800,7 +782,7 @@ export default function MyDocumentsPage() {
                   <button
                     onClick={() => handleView(doc)}
                     disabled={downloading === doc.id}
-                    className={`${pillBtn} flex-1 bg-neutral-100 px-4 py-2 text-xs text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 sm:flex-none`}
+                    className={`${pillBtn} flex-1 bg-neutral-100 px-4 py-2 text-xs text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600 sm:flex-none`}
                   >
                     <Eye aria-hidden="true" className="h-3.5 w-3.5" />
                     View

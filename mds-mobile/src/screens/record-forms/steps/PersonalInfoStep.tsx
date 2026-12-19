@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../../context/ThemeContext';
 import { DatePickerInput } from '../../../components/ui/DatePickerInput';
 import type { FormData } from '../../../services/emr-service';
-import { searchStudentProgram } from '../../../services/emr-service';
+import { searchEmployeeCatalog, searchStudentProgram } from '../../../services/emr-service';
 
 interface Props {
   formData: FormData;
@@ -72,6 +72,10 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
   }, [pi.birthday, pi.age, onUpdate]);
 
   // Program modal search state
+  type CatalogField = 'program' | 'department' | 'position';
+  const [catalogField, setCatalogField] = useState<CatalogField>('program');
+  const [catalogError, setCatalogError] = useState(false);
+  const catalogRequest = useRef(0);
   const [programOpen, setProgramOpen] = useState(false);
   const [programSearch, setProgramSearch] = useState('');
   const [programSuggestions, setProgramSuggestions] = useState<Array<{ id: string; label: string }>>([]);
@@ -93,35 +97,45 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
     }).start();
   }, [programOpen, programSearchFocused, expandedPanelHeight, collapsedPanelHeight, programPanelHeight]);
 
-  const handleProgramSearch = useCallback((value: string) => {
+  const handleProgramSearch = useCallback((value: string, field = catalogField) => {
+    const request = ++catalogRequest.current;
     setProgramSearch(value);
+    setCatalogError(false);
+    setProgramSuggestions([]);
     if (programTimerRef.current) clearTimeout(programTimerRef.current);
-    if (value.trim().length < 3) { setProgramSuggestions([]); setProgramSearching(false); return; }
+    if (field === 'program' && value.trim().length < 3) { setProgramSuggestions([]); setProgramSearching(false); return; }
     programTimerRef.current = setTimeout(async () => {
       setProgramSearching(true);
       try {
-        const results = await searchStudentProgram(value.trim());
-        setProgramSuggestions(results);
-      } catch { setProgramSuggestions([]); }
-      setProgramSearching(false);
+        const results = field === 'program'
+          ? await searchStudentProgram(value.trim()) : await searchEmployeeCatalog(field, value.trim());
+        if (request === catalogRequest.current) setProgramSuggestions(results);
+      } catch {
+        if (request === catalogRequest.current) setCatalogError(true);
+      } finally {
+        if (request === catalogRequest.current) setProgramSearching(false);
+      }
     }, 300);
-  }, []);
+  }, [catalogField]);
 
   const closeProgramModal = useCallback(() => {
+    catalogRequest.current += 1;
+    if (programTimerRef.current) clearTimeout(programTimerRef.current);
     Keyboard.dismiss();
     setProgramKeyboardHeight(0);
     setProgramSearchFocused(false);
     setProgramOpen(false);
   }, []);
 
-  const selectProgram = useCallback((item: { id: string; label: string }) => {
-    onUpdate({ program: item.label, programId: item.id });
+  const selectProgram = useCallback((item: { id: string; label: string } | null) => {
+    onUpdate({ [catalogField]: item?.label || '', [`${catalogField}Id`]: item?.id || '' });
     closeProgramModal();
     setProgramSearch('');
     setProgramSuggestions([]);
-  }, [closeProgramModal, onUpdate]);
+  }, [catalogField, closeProgramModal, onUpdate]);
 
-  const openProgramModal = useCallback(() => {
+  const openProgramModal = useCallback((field: CatalogField) => {
+    setCatalogField(field);
     // Keep keyboard closed until user explicitly focuses the search box.
     Keyboard.dismiss();
     setProgramKeyboardHeight(0);
@@ -130,7 +144,8 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
     setProgramSearchFocused(false);
     programPanelHeight.setValue(collapsedPanelHeight);
     setProgramOpen(true);
-  }, [collapsedPanelHeight, programPanelHeight]);
+    handleProgramSearch('', field);
+  }, [collapsedPanelHeight, handleProgramSearch, programPanelHeight]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -281,6 +296,24 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
     );
   };
 
+  const renderCatalogField = (field: CatalogField, label: string, required: boolean) => (
+    <View style={styles.fieldGroup}>
+      <Text style={labelStyle}>{label}{required ? ' *' : ''}</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={label}
+        style={[styles.selectTrigger, {
+          backgroundColor: isDark ? colors.neutral[700] : '#FFF',
+          borderColor: isDark ? colors.neutral[600] : colors.neutral[200],
+        }]}
+        onPress={() => openProgramModal(field)}>
+        <Text style={{ flex: 1, color: isDark ? colors.neutral[100] : colors.neutral[900] }}>
+          {pi[field] || `Select ${label.toLowerCase()}...`}
+        </Text>
+        <Ionicons name="chevron-down" size={14} color={colors.neutral[500]} />
+      </TouchableOpacity>
+      {errors[field] && <Text style={styles.errorText}>{errors[field]}</Text>}
+    </View>
+  );
+
   return (
     <View style={styles.container}>
       {!isUpdate && (
@@ -334,6 +367,107 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
         </>
       )}
 
+      <Modal visible={programOpen} transparent animationType="slide" onRequestClose={closeProgramModal}>
+        <Pressable style={[styles.modalOverlay, styles.programModalOverlay]} onPress={closeProgramModal}>
+          <Animated.View
+            style={[
+              styles.modalContent,
+              styles.programModalContent,
+              {
+                height: programPanelHeight,
+                backgroundColor: isDark ? colors.neutral[800] : '#FFF',
+              },
+              Platform.OS === 'android' && programKeyboardHeight > 0
+                ? { transform: [{ translateY: programKeyboardHeight }] }
+                : null,
+            ]}
+          >
+            <Pressable
+              style={styles.modalPanelInner}
+              onPress={() => {}}
+            >
+              <View style={styles.modalHandleWrap}>
+                <View style={[styles.modalHandle, { backgroundColor: isDark ? colors.neutral[600] : colors.neutral[300] }]} />
+              </View>
+
+              <View style={styles.modalHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.modalTitle, { color: isDark ? colors.neutral[100] : colors.secondary[900] }]}>{`Select ${catalogField}`}</Text>
+                  <Text style={{ fontSize: 12, marginTop: 2, color: isDark ? colors.neutral[400] : colors.neutral[500] }}>
+                    {`Search the ${catalogField} catalog`}
+                  </Text>
+                </View>
+
+                {catalogField === 'position' && <TouchableOpacity onPress={() => selectProgram(null)}>
+                  <Text style={{ marginRight: 16, color: colors.primary[500] }}>Clear</Text>
+                </TouchableOpacity>}
+                <TouchableOpacity onPress={closeProgramModal}>
+                  <Text style={{ color: colors.primary[500], fontWeight: '600', fontSize: 15 }}>Done</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={[styles.modalSearchRow, { borderBottomColor: isDark ? colors.neutral[700] : colors.neutral[200] }]}>
+                <Ionicons name="search" size={16} color={isDark ? colors.neutral[400] : colors.neutral[500]} />
+                <TextInput
+                  style={[styles.modalSearchInput, { color: isDark ? colors.neutral[100] : colors.neutral[900] }]}
+                  value={programSearch}
+                  onChangeText={handleProgramSearch}
+                  onFocus={() => setProgramSearchFocused(true)}
+                  onBlur={() => setProgramSearchFocused(false)}
+                  placeholder={`Search ${catalogField}...`}
+                  placeholderTextColor={isDark ? colors.neutral[500] : colors.neutral[400]}
+                  returnKeyType="done"
+                  onSubmitEditing={() => Keyboard.dismiss()}
+                />
+                {programSearching && <ActivityIndicator size="small" color={colors.primary[500]} />}
+              </View>
+
+              {pi.program ? (
+                <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6 }}>
+                  <Text style={{ fontSize: 12, color: isDark ? colors.neutral[400] : colors.neutral[500] }}>
+                    Current selection:
+                  </Text>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: isDark ? colors.neutral[200] : colors.secondary[800] }} numberOfLines={1}>
+                    {pi.program}
+                  </Text>
+                </View>
+              ) : null}
+
+              {programSuggestions.length > 0 ? (
+                <FlatList
+                  data={programSuggestions.slice(0, 5)}
+                  keyExtractor={item => item.id}
+                  keyboardShouldPersistTaps="handled"
+                  style={{ flex: 1 }}
+                  contentContainerStyle={{ paddingBottom: 12 }}
+                  renderItem={({ item }) => (
+                    <TouchableOpacity
+                      style={[styles.optionItem, { borderBottomColor: isDark ? colors.neutral[700] : colors.neutral[100] }]}
+                      onPress={() => selectProgram(item)}
+                    >
+                      <Text style={{ flex: 1, fontSize: 15, color: item.id === pi[`${catalogField}Id`] ? colors.primary[500] : (isDark ? colors.neutral[200] : colors.neutral[800]), fontWeight: item.id === pi[`${catalogField}Id`] ? '600' : '400' }}>
+                        {item.label}
+                      </Text>
+                      {item.id === pi[`${catalogField}Id`] && <Ionicons name="checkmark" size={16} color={colors.primary[500]} />}
+                    </TouchableOpacity>
+                  )}
+                />
+              ) : (
+                <View style={{ paddingVertical: 32, alignItems: 'center' }}>
+                  <Text style={{ fontSize: 13, color: isDark ? colors.neutral[400] : colors.neutral[500] }}>
+                    {catalogField === 'program' && !programSearchFocused && programSearch.trim().length < 3
+                      ? 'Tap search to start'
+                      : catalogField === 'program' && programSearch.trim().length < 3
+                      ? 'Type at least 3 characters to search'
+                      : programSearching
+                      ? 'Searching...'
+                      : catalogError ? 'Search could not be loaded' : 'No matches found'}
+                  </Text>
+                </View>
+              )}
+            </Pressable>
+          </Animated.View>
+        </Pressable>
+      </Modal>
       {isEmployee ? (
         /* ── Employee Information ── */
         <>
@@ -342,7 +476,7 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
           </Text>
 
           {renderField('Employee ID Number', 'employeeId', 'Enter employee ID number', undefined, { keyboardType: 'number-pad', maxLength: 10 })}
-          {renderField('Department', 'department', 'Enter department')}
+          {renderCatalogField('department', 'Department', true)}
 
           {/* Employment Category */}
           <View style={styles.fieldGroup}>
@@ -437,7 +571,7 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
             </Modal>
           </View>
 
-          {renderField('Position', 'position', 'Enter position/designation', undefined, { required: false })}
+          {renderCatalogField('position', 'Position', false)}
         </>
       ) : (
         /* ── School Information (Student) ── */
@@ -446,126 +580,7 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
             School Information
           </Text>
 
-          {/* Program — modal select with search */}
-          <View style={styles.fieldGroup}>
-            <Text style={labelStyle}>Program *</Text>
-            <TouchableOpacity
-              style={[styles.selectTrigger, {
-                backgroundColor: isDark ? colors.neutral[700] : '#FFF',
-                borderColor: errors.program ? colors.error[500] : isDark ? colors.neutral[600] : colors.neutral[200],
-              }]}
-              onPress={openProgramModal}
-              activeOpacity={0.7}
-            >
-              <Text style={{ flex: 1, fontSize: 15, color: pi.program ? (isDark ? colors.neutral[100] : colors.neutral[900]) : (isDark ? colors.neutral[500] : colors.neutral[400]) }}>
-                {pi.program || 'Select program...'}
-              </Text>
-              {pi.programId ? (
-                <Ionicons name="checkmark-circle" size={18} color={colors.success[500]} />
-              ) : (
-                <Ionicons name="chevron-down" size={14} color={isDark ? colors.neutral[400] : colors.neutral[500]} />
-              )}
-            </TouchableOpacity>
-            {errors.program && <Text style={styles.errorText}>{errors.program}</Text>}
-            <Modal visible={programOpen} transparent animationType="slide">
-              <Pressable style={[styles.modalOverlay, styles.programModalOverlay]} onPress={closeProgramModal}>
-                <Animated.View
-                  style={[
-                    styles.modalContent,
-                    styles.programModalContent,
-                    {
-                      height: programPanelHeight,
-                      backgroundColor: isDark ? colors.neutral[800] : '#FFF',
-                    },
-                    Platform.OS === 'android' && programKeyboardHeight > 0
-                      ? { transform: [{ translateY: programKeyboardHeight }] }
-                      : null,
-                  ]}
-                >
-                  <Pressable
-                    style={styles.modalPanelInner}
-                    onPress={() => {}}
-                  >
-                    <View style={styles.modalHandleWrap}>
-                      <View style={[styles.modalHandle, { backgroundColor: isDark ? colors.neutral[600] : colors.neutral[300] }]} />
-                    </View>
-
-                    <View style={styles.modalHeader}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.modalTitle, { color: isDark ? colors.neutral[100] : colors.secondary[900] }]}>Select Program</Text>
-                        <Text style={{ fontSize: 12, marginTop: 2, color: isDark ? colors.neutral[400] : colors.neutral[500] }}>
-                          Search and choose your school program
-                        </Text>
-                      </View>
-
-                      <TouchableOpacity onPress={closeProgramModal}>
-                        <Text style={{ color: colors.primary[500], fontWeight: '600', fontSize: 15 }}>Done</Text>
-                      </TouchableOpacity>
-                    </View>
-                    <View style={[styles.modalSearchRow, { borderBottomColor: isDark ? colors.neutral[700] : colors.neutral[200] }]}>
-                      <Ionicons name="search" size={16} color={isDark ? colors.neutral[400] : colors.neutral[500]} />
-                      <TextInput
-                        style={[styles.modalSearchInput, { color: isDark ? colors.neutral[100] : colors.neutral[900] }]}
-                        value={programSearch}
-                        onChangeText={handleProgramSearch}
-                        onFocus={() => setProgramSearchFocused(true)}
-                        onBlur={() => setProgramSearchFocused(false)}
-                        placeholder="Search program..."
-                        placeholderTextColor={isDark ? colors.neutral[500] : colors.neutral[400]}
-                        returnKeyType="done"
-                        onSubmitEditing={() => Keyboard.dismiss()}
-                      />
-                      {programSearching && <ActivityIndicator size="small" color={colors.primary[500]} />}
-                    </View>
-
-                    {pi.program ? (
-                      <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6 }}>
-                        <Text style={{ fontSize: 12, color: isDark ? colors.neutral[400] : colors.neutral[500] }}>
-                          Current selection:
-                        </Text>
-                        <Text style={{ fontSize: 13, fontWeight: '600', color: isDark ? colors.neutral[200] : colors.secondary[800] }} numberOfLines={1}>
-                          {pi.program}
-                        </Text>
-                      </View>
-                    ) : null}
-
-                    {programSuggestions.length > 0 ? (
-                      <FlatList
-                        data={programSuggestions.slice(0, 5)}
-                        keyExtractor={item => item.id}
-                        keyboardShouldPersistTaps="handled"
-                        style={{ flex: 1 }}
-                        contentContainerStyle={{ paddingBottom: 12 }}
-                        renderItem={({ item }) => (
-                          <TouchableOpacity
-                            style={[styles.optionItem, { borderBottomColor: isDark ? colors.neutral[700] : colors.neutral[100] }]}
-                            onPress={() => selectProgram(item)}
-                          >
-                            <Text style={{ flex: 1, fontSize: 15, color: item.id === pi.programId ? colors.primary[500] : (isDark ? colors.neutral[200] : colors.neutral[800]), fontWeight: item.id === pi.programId ? '600' : '400' }}>
-                              {item.label}
-                            </Text>
-                            {item.id === pi.programId && <Ionicons name="checkmark" size={16} color={colors.primary[500]} />}
-                          </TouchableOpacity>
-                        )}
-                      />
-                    ) : (
-                      <View style={{ paddingVertical: 32, alignItems: 'center' }}>
-                        <Text style={{ fontSize: 13, color: isDark ? colors.neutral[400] : colors.neutral[500] }}>
-                          {!programSearchFocused && programSearch.trim().length < 3
-                            ? 'Tap search to start'
-                            : programSearch.trim().length < 3
-                            ? 'Type at least 3 characters to search'
-                            : programSearching
-                            ? 'Searching...'
-                            : 'No programs found'}
-                        </Text>
-                      </View>
-                    )}
-                  </Pressable>
-                </Animated.View>
-              </Pressable>
-            </Modal>
-          </View>
+          {renderCatalogField('program', 'Program', true)}
 
           {/* Student Category — dropdown select */}
           <View style={styles.fieldGroup}>

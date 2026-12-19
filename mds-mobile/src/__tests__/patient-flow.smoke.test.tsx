@@ -108,6 +108,7 @@ test('a patient signs in with TOTP, books an appointment, and opens its push not
         const field = body.query.match(/\{\s*(\w+)/)?.[1];
         const data = {
           getAppointmentStatus: booked ? appointment : null,
+          myActiveAppointments: booked ? [appointment] : [],
           listOpenAppointments: [{
             id: schedulerId, label: 'Clinic Consultation', location: 'Manila', schedulePerWeek: ['Tuesday'],
           }],
@@ -118,6 +119,9 @@ test('a patient signs in with TOTP, books an appointment, and opens its push not
         };
         if (!field || !(field in data)) throw new Error(`Unexpected GraphQL operation: ${field}`);
         if (field === 'submitAppointment') booked = true;
+        if (field === 'myActiveAppointments') {
+          return { data: { data: { myActiveAppointments: data.myActiveAppointments, getAppointmentStatus: data.getAppointmentStatus } } };
+        }
         return { data: { data: { [field]: data[field as keyof typeof data] } } };
       }
       default:

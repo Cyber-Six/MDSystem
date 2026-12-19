@@ -1,3 +1,4 @@
+import ActionGate from '../../../../context/action-gate';
 import { tutorialStep } from '../../../../tutorial/tutorial-steps';
 import React, { useState, useMemo, useEffect } from 'react';
 import { STATUS_BADGES } from '../../inventory-seed-data';
@@ -164,7 +165,7 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
             }}
             className={`px-3 py-2 text-xs font-medium transition-colors border-b-2 ${
               filterLocation === loc
-                ? 'border-primary-500 text-primary-600 dark:text-primary-400'
+                ? 'staff-subtab-active'
                 : 'border-transparent text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
             }`}
           >
@@ -304,14 +305,14 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
                       <td className="px-3 py-1.5 text-right">
                         {req.status === 'Pending' && (
                           <div className="inline-flex items-center gap-1">
-                            <button onClick={() => onApprove?.(req)} className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors">
+                            <ActionGate action={'medicine_request_allow_approve'}><button onClick={() => onApprove?.(req)} className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors">
                               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
                               Approve
-                            </button>
-                            <button onClick={() => onReject?.(req)} className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors">
+                            </button></ActionGate>
+                            <ActionGate action={'medicine_request_allow_approve'}><button onClick={() => onReject?.(req)} className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors">
                               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                               Reject
-                            </button>
+                            </button></ActionGate>
                           </div>
                         )}
                         {req.status === 'Approved' && (() => {
@@ -326,14 +327,14 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
                                 </span>
                               )}
                               <div className="inline-flex items-center gap-1">
-                                <button onClick={() => onDispense(req)} className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-primary-500 hover:bg-primary-600 rounded-lg transition-colors">
+                                <ActionGate action={'inventory_allow_dispense'}><button onClick={() => onDispense(req)} className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-primary-500 hover:bg-primary-600 rounded-lg transition-colors">
                                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
                                   Dispense
-                                </button>
-                                <button onClick={() => setCancelConfirmReq(req)} className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-neutral-500 hover:bg-neutral-600 rounded-lg transition-colors" title="Cancel this reservation">
+                                </button></ActionGate>
+                                <ActionGate action={'medicine_request_allow_cancel'}><button onClick={() => setCancelConfirmReq(req)} className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-neutral-500 hover:bg-neutral-600 rounded-lg transition-colors" title="Cancel this reservation">
                                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                                   Cancel
-                                </button>
+                                </button></ActionGate>
                               </div>
                             </div>
                           );
@@ -469,7 +470,7 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
               >
                 Keep
               </button>
-              <button
+              <ActionGate action={'medicine_request_allow_cancel'}><button
                 onClick={() => {
                   onCancel?.(cancelConfirmReq);
                   setCancelConfirmReq(null);
@@ -477,7 +478,7 @@ const DispenseQueue = ({ requests, items, batches, allowedLocations = [], onDisp
                 className="flex-1 px-4 py-2 text-sm font-medium text-white bg-warning-500 hover:bg-warning-600 rounded-lg transition-colors"
               >
                 Yes, Cancel
-              </button>
+              </button></ActionGate>
             </div>
           </div>
         </div>

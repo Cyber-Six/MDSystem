@@ -4,19 +4,20 @@ const db = require('../../config/query.js');
 const { jwtProtect } = require('../../config/middleware/jwtProtect.js');
 const logger = require('../../utils/logger.js');
 const notificationsRouter = require('./notifications.js');
-const { getStaffBranch, isMedicalPermitted, permissions } = require('../../services/authorization/permit.js');
+const { setKey } = require('../../config/redis.js');
+const { staffPresenceKey } = require('../../utils/access-token-session.js');
+const {
+    getStaffBranch, getStaffPermissions, isMedicalAdmin, isMedicalPermitted, permissions,
+} = require('../../services/authorization/permit.js');
+const {
+    patientLookupCampuses, resolvePatientLookupBranch,
+} = require('../../services/authorization/patient-search.js');
 
 const ALLOWED_SEARCH_BRANCHES = new Set(['Manila', 'QuezonCity', 'Both']);
 const MAX_SEARCH_INPUT_LENGTH = 120;
 
 function normalizeText(value) {
     return typeof value === 'string' ? value.trim() : '';
-}
-
-function isBranchWithinScope(scopeBranch, requestedBranch) {
-    if (!ALLOWED_SEARCH_BRANCHES.has(scopeBranch)) return false;
-    // The requested branch is validated before this helper is called.
-    return scopeBranch === 'Both' || scopeBranch === requestedBranch;
 }
 
 function validateSearchInput(value, fieldName) {
@@ -29,7 +30,7 @@ function validateSearchInput(value, fieldName) {
     return null;
 }
 
-async function authorizePatientSearch(req, res, requestedBranch) {
+async function authorizePatientSearch(req, res, requestedBranch, purpose = 'Records') {
     const branch = normalizeText(requestedBranch);
 
     if (!ALLOWED_SEARCH_BRANCHES.has(branch)) {
@@ -40,8 +41,15 @@ async function authorizePatientSearch(req, res, requestedBranch) {
         return null;
     }
 
-    const permissionCheck = await isMedicalPermitted(req.user.id, permissions.profile_allow_view);
-    if (!permissionCheck?.permitted) {
+    const [designation, { permissions: grants }, isAdmin] = await Promise.all([
+        getStaffBranch(req.user.id),
+        getStaffPermissions(req.user.id),
+        isMedicalAdmin(req.user.id),
+    ]);
+    const effectiveBranch = resolvePatientLookupBranch(
+        patientLookupCampuses(grants, designation, isAdmin, purpose), branch
+    );
+    if (!effectiveBranch) {
         res.status(403).json({
             error: 'FORBIDDEN',
             message: 'Insufficient permission to search patient records.',
@@ -49,41 +57,26 @@ async function authorizePatientSearch(req, res, requestedBranch) {
         return null;
     }
 
-    const staffBranch = normalizeText(await getStaffBranch(req.user.id)) || 'Both';
-    if (!isBranchWithinScope(staffBranch, branch)) {
-        res.status(403).json({
-            error: 'FORBIDDEN',
-            message: `Forbidden: Access to branch \`${branch}\` is denied by your staff designation.`,
-        });
-        return null;
-    }
-
-    const permissionBranch = normalizeText(permissionCheck.branch || 'Both') || 'Both';
-    if (!isBranchWithinScope(permissionBranch, branch)) {
-        res.status(403).json({
-            error: 'FORBIDDEN',
-            message: `Forbidden: Access to branch \`${branch}\` is denied by your permission scope.`,
-        });
-        return null;
-    }
-
-    return branch;
+    const { permitted } = await isMedicalPermitted(req.user.id, permissions.privileged_to_perform_on_superior);
+    return { branch: effectiveBranch, canIncludeProtected: permitted === true };
 }
 
 // Helper function to get user ID via identifier
-async function getUserIDViaIdentifier(identifier, branch) {
+async function getUserIDViaIdentifier(identifier, { branch, canIncludeProtected }) {
     const query = `
         SELECT uc.id as "userId", up.first_name, up.middle_name, up.last_name, up.identifier
         FROM "UserCredentials" uc
         INNER JOIN "UsersPersonal" up ON uc.id = up.id
+        JOIN "Patients" p ON p.id = up.id
         WHERE up.identifier::text ILIKE '%' || $1 || '%' AND 
-        (up.branch = $2 OR up.branch = 'Both' OR $2 = 'Both')
+        (up.branch = $2 OR $2 = 'Both')
+        AND ($3::boolean OR p.profile <> 'Superior')
     `;
-    const result = await db.query(query, [identifier, branch]);
+    const result = await db.query(query, [identifier, branch, canIncludeProtected]);
     return result.rows;
 }
 
-async function getUserIdViaName(name, branch) {
+async function getUserIdViaName(name, { branch, canIncludeProtected }) {
     const tags = name
         .split(/\s+/)
         .map(t => t.trim())
@@ -105,7 +98,7 @@ async function getUserIdViaName(name, branch) {
     });
 
     const branchIndex = params.length + 1;
-    params.push(branch);
+    params.push(branch, canIncludeProtected);
 
     const query = `
         SELECT DISTINCT uc.id AS "userId",
@@ -113,8 +106,10 @@ async function getUserIdViaName(name, branch) {
                (${scoreClauses.join(' + ')}) AS score
         FROM "UserCredentials" uc
         JOIN "UsersPersonal" up ON uc.id = up.id
+        JOIN "Patients" p ON p.id = up.id
         WHERE (${searchConditions.join(' AND ')})
-          AND (up.branch = $${branchIndex} OR up.branch = 'Both' OR $${branchIndex} = 'Both')
+          AND (up.branch = $${branchIndex} OR $${branchIndex} = 'Both')
+          AND ($${branchIndex + 1}::boolean OR p.profile <> 'Superior')
         ORDER BY score DESC
         LIMIT 50
     `;
@@ -124,20 +119,22 @@ async function getUserIdViaName(name, branch) {
 }
 
 // Helper function to get user ID via email
-async function getUserIdViaEmail(email, branch) {
+async function getUserIdViaEmail(email, { branch, canIncludeProtected }) {
     const query = `
         SELECT uc.id as "userId", uc.email, up.first_name, up.middle_name, up.last_name, up.identifier
         FROM "UserCredentials" uc
-        LEFT JOIN "UsersPersonal" up ON uc.id = up.id
+        JOIN "UsersPersonal" up ON uc.id = up.id
+        JOIN "Patients" p ON p.id = up.id
         WHERE LOWER(uc.email) LIKE '%' || LOWER($1) || '%' AND 
-        (up.branch = $2 OR up.branch = 'Both' OR $2 = 'Both' OR up.branch IS NULL)
+        (up.branch = $2 OR $2 = 'Both')
+        AND ($3::boolean OR p.profile <> 'Superior')
     `;
-    const result = await db.query(query, [email, branch]);
+    const result = await db.query(query, [email, branch, canIncludeProtected]);
     return result.rows;
 }
 
 // Unified patient search — name, identifier, and email in one query
-async function searchPatients(query, branch) {
+async function searchPatients(query, { branch, canIncludeProtected }) {
     const param = `%${query}%`;
     const sql = `
         SELECT DISTINCT uc.id AS "userId", uc.email,
@@ -145,11 +142,11 @@ async function searchPatients(query, branch) {
                p.profile::text AS profile_type,
                spd.label AS program,
                sp.year,
-               ep.department,
+               COALESCE(ed.label, ep.department) AS department,
                ep.role
         FROM "UserCredentials" uc
-        LEFT JOIN "UsersPersonal" up ON uc.id = up.id
-        LEFT JOIN "Patients" p ON p.id = uc.id
+        JOIN "UsersPersonal" up ON uc.id = up.id
+        JOIN "Patients" p ON p.id = uc.id
         LEFT JOIN LATERAL (
             SELECT pr2.id
             FROM "profileRecord" pr2
@@ -161,6 +158,7 @@ async function searchPatients(query, branch) {
         LEFT JOIN "student_profile" sp ON sp."profileId" = pr.id
         LEFT JOIN "student_programs" spd ON spd.id = sp."programId"
         LEFT JOIN "employee_profile" ep ON ep."profileId" = pr.id
+        LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
         WHERE (
             up.first_name  ILIKE $1 OR
             up.middle_name ILIKE $1 OR
@@ -168,12 +166,26 @@ async function searchPatients(query, branch) {
             LOWER(uc.email) LIKE LOWER($1) OR
             up.identifier::text ILIKE $1
         )
-        AND (up.branch = $2 OR up.branch = 'Both' OR $2 = 'Both' OR up.branch IS NULL)
+        AND (up.branch = $2 OR $2 = 'Both')
+        AND ($3::boolean OR p.profile <> 'Superior')
         LIMIT 50
     `;
-    const result = await db.query(sql, [param, branch]);
+    const result = await db.query(sql, [param, branch, canIncludeProtected]);
     return result.rows;
 }
+
+router.post('/me/presence', jwtProtect('medical'), async (req, res) => {
+    if (!req.user.jti || typeof req.body?.active !== 'boolean') {
+        return res.sendStatus(400);
+    }
+    try {
+        await setKey(staffPresenceKey(req.user.id, req.user.jti), req.body.active ? 'Active' : 'Away', 150);
+        return res.sendStatus(204);
+    } catch (error) {
+        logger.error('Failed to record staff presence:', error);
+        return res.sendStatus(503);
+    }
+});
 
 // Route: Get current staff's own profile info
 router.get('/me/profile', jwtProtect("medical"), async (req, res) => {
@@ -245,44 +257,33 @@ router.get('/me/login-activity', jwtProtect('medical'), async (req, res) => {
 
 // Route: Get current user's module permissions
 router.get('/me/permissions', jwtProtect("medical"), async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
         const {
             getStaffModulePermissions,
-            getStaffPermissions,
-            isMedicalPermitted,
-            permissions: permKeys,
-            getStaffBranch: getStaffDesignation,
+            isGlobalAction,
         } = require('../../services/authorization/permit.js');
         const modulePerms = await getStaffModulePermissions(req.user.id);
         const granularPerms = await getStaffPermissions(req.user.id);
-        const {permitted: isAdmin} = await isMedicalPermitted(req.user.id, permKeys.is_admin);
-        const branch = await getStaffDesignation(req.user.id);
+        const isAdmin = await isMedicalAdmin(req.user.id);
+        const branch = await getStaffBranch(req.user.id);
 
         const granularByKey = {};
         for (const perm of granularPerms?.permissions || []) {
             if (!perm?.key) continue;
-            granularByKey[perm.key] = Boolean(perm.enabled);
+            const global = isGlobalAction?.(perm.key) || false;
+            granularByKey[perm.key] = Boolean(perm.enabled && (!global || perm.branch === 'Both'));
         }
 
-        const searchPatientPermissions = {
-            profile_allow_view: Boolean(granularByKey.profile_allow_view),
-            emr_allow_view: Boolean(granularByKey.emr_allow_view),
-            emr_allow_set_vital_sign: Boolean(granularByKey.emr_allow_set_vital_sign),
-            emr_allow_set_dental_record: Boolean(granularByKey.emr_allow_set_dental_record),
-            consultation_allow_view: Boolean(granularByKey.consultation_allow_view),
-            consultation_allow_edit: Boolean(granularByKey.consultation_allow_edit),
-            appointment_allow_view_records: Boolean(granularByKey.appointment_allow_view_records),
-            inventory_allow_manage_requests: Boolean(granularByKey.inventory_allow_manage_requests),
-            document_allow_view: Boolean(granularByKey.document_allow_view),
-            document_allow_manage: Boolean(granularByKey.document_allow_manage),
-            document_allow_generate: Boolean(granularByKey.document_allow_generate),
-        };
+        const searchPatientPermissions = granularByKey;
 
         res.json({
             modules: modulePerms.modules,
             isAdmin: !!isAdmin,
             branch: branch || 'Both',
             searchPatientPermissions,
+            patientSearchBranches: patientLookupCampuses(granularPerms?.permissions || [], branch, isAdmin, 'Records'),
+            permissionBranches: Object.fromEntries((granularPerms?.permissions || []).filter(perm => perm.enabled).map(perm => [perm.key, perm.branch])),
         });
     } catch (error) {
         logger.error('Error fetching own permissions:', error);
@@ -294,9 +295,6 @@ router.get('/me/permissions', jwtProtect("medical"), async (req, res) => {
 router.get('/id/search', jwtProtect("medical"), async (req, res) => {
     try {
         const query = normalizeText(req.query.query);
-        const branch = await authorizePatientSearch(req, res, req.query.branch);
-        if (!branch) return;
-
         const queryValidationError = validateSearchInput(query, 'query');
         if (queryValidationError) {
             return res.status(400).json({
@@ -304,8 +302,11 @@ router.get('/id/search', jwtProtect("medical"), async (req, res) => {
                 message: queryValidationError,
             });
         }
+        const scope = await authorizePatientSearch(req, res, req.query.branch, 'Inventory');
+        if (!scope) return;
+        const { branch } = scope;
 
-        const users = await searchPatients(query, branch);
+        const users = await searchPatients(query, scope);
 
         logger.info(`[STAFF_SEARCH] userId=${req.user.id} route=/id/search branch=${branch} queryLength=${query.length} results=${users.length}`);
         res.json({
@@ -333,9 +334,6 @@ router.get('/id/search', jwtProtect("medical"), async (req, res) => {
 router.get('/id/identifier/:identifier/:branch', jwtProtect("medical"), async (req, res) => {
     try {
         const identifier = normalizeText(req.params.identifier);
-        const branch = await authorizePatientSearch(req, res, req.params.branch);
-        if (!branch) return;
-
         const identifierValidationError = validateSearchInput(identifier, 'identifier');
         if (identifierValidationError) {
             return res.status(400).json({
@@ -343,8 +341,11 @@ router.get('/id/identifier/:identifier/:branch', jwtProtect("medical"), async (r
                 message: identifierValidationError,
             });
         }
+        const scope = await authorizePatientSearch(req, res, req.params.branch);
+        if (!scope) return;
+        const { branch } = scope;
 
-        const users = await getUserIDViaIdentifier(identifier, branch);
+        const users = await getUserIDViaIdentifier(identifier, scope);
         
         logger.info(`[STAFF_SEARCH] userId=${req.user.id} route=/id/identifier branch=${branch} identifierLength=${identifier.length} results=${users.length}`);
         res.json({ users: users.map(u => ({ id: u.userId, firstName: u.first_name, middleName: u.middle_name, lastName: u.last_name, identifier: u.identifier })) });
@@ -358,9 +359,6 @@ router.get('/id/identifier/:identifier/:branch', jwtProtect("medical"), async (r
 router.get('/id/name/:name/:branch', jwtProtect("medical"), async (req, res) => {
     try {
         const name = normalizeText(req.params.name);
-        const branch = await authorizePatientSearch(req, res, req.params.branch);
-        if (!branch) return;
-
         const nameValidationError = validateSearchInput(name, 'name');
         if (nameValidationError) {
             return res.status(400).json({
@@ -368,8 +366,11 @@ router.get('/id/name/:name/:branch', jwtProtect("medical"), async (req, res) => 
                 message: nameValidationError,
             });
         }
+        const scope = await authorizePatientSearch(req, res, req.params.branch);
+        if (!scope) return;
+        const { branch } = scope;
 
-        const users = await getUserIdViaName(name, branch);
+        const users = await getUserIdViaName(name, scope);
         
         logger.info(`[STAFF_SEARCH] userId=${req.user.id} route=/id/name branch=${branch} nameLength=${name.length} results=${users.length}`);
         res.json({ users: users.map(u => ({ id: u.userId, firstName: u.first_name, middleName: u.middle_name, lastName: u.last_name, identifier: u.identifier })) });
@@ -383,9 +384,6 @@ router.get('/id/name/:name/:branch', jwtProtect("medical"), async (req, res) => 
 router.get('/id/email', jwtProtect("medical"), async (req, res) => {
     try {
         const email = normalizeText(req.query.email);
-        const branch = await authorizePatientSearch(req, res, req.query.branch);
-        if (!branch) return;
-
         const emailValidationError = validateSearchInput(email, 'email');
         if (emailValidationError) {
             return res.status(400).json({
@@ -393,7 +391,10 @@ router.get('/id/email', jwtProtect("medical"), async (req, res) => {
                 message: emailValidationError,
             });
         }
-        const users = await getUserIdViaEmail(email, branch);
+        const scope = await authorizePatientSearch(req, res, req.query.branch);
+        if (!scope) return;
+        const { branch } = scope;
+        const users = await getUserIdViaEmail(email, scope);
         
         logger.info(`[STAFF_SEARCH] userId=${req.user.id} route=/id/email branch=${branch} emailLength=${email.length} results=${users.length}`);
         res.json({ users: users.map(u => ({ id: u.userId, email: u.email, firstName: u.first_name, middleName: u.middle_name, lastName: u.last_name, identifier: u.identifier })) });

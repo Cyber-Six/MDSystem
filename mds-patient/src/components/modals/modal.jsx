@@ -85,6 +85,7 @@ const Modal = ({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
+      data-select-menu-host=""
       aria-labelledby="modal-title"
       style={{ 
         backgroundColor: `rgba(0, 0, 0, ${backdropOpacity})`,
@@ -96,7 +97,7 @@ const Modal = ({
         ref={modalRef}
         className={`
           relative w-full ${sizeClasses[size]} 
-          bg-white dark:bg-neutral-900
+          bg-white dark:bg-neutral-800
           rounded-lg shadow-xl
           max-h-[90vh] flex flex-col
           animate-slide-in
@@ -120,8 +121,8 @@ const Modal = ({
                 onClick={onClose}
                 className="
                   p-2 rounded-lg
-                  text-gray-500 dark:text-gray-400
-                  hover:bg-gray-100 dark:hover:bg-neutral-800
+                  text-gray-500 dark:text-neutral-400
+                  hover:bg-gray-100 dark:hover:bg-neutral-600
                   transition-colors duration-200
                 "
                 aria-label="Close modal"

@@ -3,10 +3,9 @@ const { expect } = require('@playwright/test');
 async function openLogin(page, baseUrl) {
   await page.goto(`${baseUrl}/auth/login`);
   const openLoginButton = page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ });
-  // Both portals start with a closed sliding panel. isVisible() is an immediate
-  // snapshot and can skip opening it when the React UI has not rendered yet.
-  await expect(openLoginButton).toBeVisible({ timeout: 15_000 });
-  await openLoginButton.click();
+  const email = page.getByRole('textbox', { name: 'Email address' });
+  await expect(email.or(openLoginButton).first()).toBeVisible({ timeout: 15_000 });
+  if (await openLoginButton.isVisible()) await openLoginButton.click();
   await expect(page.getByLabel('Email address')).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled();
 }

@@ -53,6 +53,11 @@ const EXPORT_META = {
   'consultations-by-age-group':   { label: 'Consultations by Age Group',     xAxis: 'Age Group',       yAxis: 'Count',    chartType: 'pie' },
   'bmi-by-age-group':             { label: 'BMI Distribution by Age Group',  xAxis: 'Age Group',       yAxis: 'Median BMI',  chartType: 'bar' },
   'diagnoses-by-age-group':       { label: 'Diagnoses by Age Group',         xAxis: 'Age Group',       yAxis: 'Count',    chartType: 'bar', hasSeries: true },
+  'patients-by-population': { label: 'Patients by Population', xAxis: 'Population', yAxis: 'Patients', chartType: 'bar' },
+  'patients-by-program': { label: 'Students by Program', xAxis: 'Program', yAxis: 'Patients', chartType: 'bar' },
+  'patients-by-department': { label: 'Employees by Department', xAxis: 'Department', yAxis: 'Patients', chartType: 'bar' },
+  'patients-by-position': { label: 'Employees by Position', xAxis: 'Position', yAxis: 'Patients', chartType: 'bar' },
+  'patients-by-employment-category': { label: 'Employees by Employment Category', xAxis: 'Employment Category', yAxis: 'Patients', chartType: 'bar' },
   'consultations-by-department':  { label: 'Consultations by Department (Employee)',    xAxis: 'Department',      yAxis: 'Count',    chartType: 'bar' },
   'consultations-by-program':     { label: 'Consultations by Program (Student)',       xAxis: 'Program',         yAxis: 'Count',    chartType: 'bar' },
   'lifestyle-risks-by-department':{ label: 'Lifestyle Risks by Department',  xAxis: 'Department',      yAxis: 'Count',    chartType: 'bar', hasSeries: true },
@@ -120,6 +125,7 @@ const EXPORT_PRESETS = {
     dataTypes: [
       'patients-by-sex', 'students-by-type', 'consultations-by-sex', 'top-diagnoses-by-sex',
       'patients-by-age-group', 'consultations-by-age-group', 'bmi-by-age-group', 'diagnoses-by-age-group',
+      'patients-by-population', 'patients-by-program', 'patients-by-department', 'patients-by-position', 'patients-by-employment-category',
       'consultations-by-department', 'consultations-by-program', 'lifestyle-risks-by-department',
       'sex-age-group-matrix', 'diagnoses-sex-age',
     ],
@@ -284,6 +290,16 @@ function branchLabel(branch) {
   return branch;
 }
 
+function populationFilterSummary(meta) {
+  const filters = [
+    meta.population && `Population: ${meta.population}`,
+    meta.programId && `Program ID: ${meta.programId}`,
+    meta.departmentId && `Department ID: ${meta.departmentId}`,
+    meta.positionId && `Position ID: ${meta.positionId}`,
+  ].filter(Boolean);
+  return filters.length ? ` | ${filters.join(' | ')}` : '';
+}
+
 function formatFilterValue(value, fallback = 'All') {
   if (value === undefined || value === null) return fallback;
   const normalized = String(value).trim();
@@ -341,7 +357,7 @@ function buildDetailedRows(data, meta = {}) {
     const chartContext = result?.chartContext || {};
     const chartTitle = chartContext.title || exportMeta.label || dataType;
     const datasetContext = chartContext.datasetContext || chartContext.key || dataType;
-    const filterParameters = `branch=${branch};startDate=${startDate};endDate=${endDate};groupBy=${groupBy};department=${departmentFilter};sex=${sexFilter};ageGroup=${ageGroupFilter}`;
+    const filterParameters = `branch=${branch};startDate=${startDate};endDate=${endDate};groupBy=${groupBy};department=${departmentFilter};sex=${sexFilter};ageGroup=${ageGroupFilter}${populationFilterSummary(meta)}`;
     const chartType = exportMeta.chartType || '';
     const chartVariant = result?.chartVariant || chartType || 'bar';
     const isTrend = metricTrendType(dataType);
@@ -693,7 +709,7 @@ function generateCSV(data, meta) {
   const departmentFilter = formatFilterValue(meta.department, 'All');
   const sexFilter = formatFilterValue(meta.sex, 'All');
   const ageGroupFilter = formatFilterValue(meta.ageGroup, 'All');
-  const filterParameters = `branch=${branch};startDate=${meta.startDate};endDate=${meta.endDate};groupBy=${groupBy};department=${departmentFilter};sex=${sexFilter};ageGroup=${ageGroupFilter}`;
+  const filterParameters = `branch=${branch};startDate=${meta.startDate};endDate=${meta.endDate};groupBy=${groupBy};department=${departmentFilter};sex=${sexFilter};ageGroup=${ageGroupFilter}${populationFilterSummary(meta)}`;
 
   // 8 metadata lines (kept as comments for easy skipping in external tools).
   lines.push(`# MDSystem Analytics Clean Export`);
@@ -702,7 +718,7 @@ function generateCSV(data, meta) {
   lines.push(`# Group By: ${groupBy}`);
   lines.push(`# Department Filter: ${departmentFilter}`);
   lines.push(`# Sex Filter: ${sexFilter}`);
-  lines.push(`# Age Group Filter: ${ageGroupFilter}`);
+  lines.push(`# Age Group Filter: ${ageGroupFilter}${populationFilterSummary(meta)}`);
   lines.push(`# Generated: ${generatedAt}`);
   lines.push('# Columns: Category,Metric,Chart Title,Dataset Context,Label,Value,% of Total,Min,Q1,Median,Q3,Max,Sample Count,Filter Parameters');
 
@@ -939,7 +955,7 @@ async function generatePDF(data, meta) {
   const departmentFilter = formatFilterValue(meta.department, 'All');
   const sexFilter = formatFilterValue(meta.sex, 'All');
   const ageGroupFilter = formatFilterValue(meta.ageGroup, 'All');
-  const filterSummary = `Group By: ${groupBy} | Department: ${departmentFilter} | Sex: ${sexFilter}`;
+  const filterSummary = `Group By: ${groupBy} | Department: ${departmentFilter} | Sex: ${sexFilter}${populationFilterSummary(meta)}`;
 
   for (const [dataType, result] of Object.entries(data)) {
     const exportMeta = EXPORT_META[dataType];
@@ -1017,7 +1033,7 @@ async function generatePDF(data, meta) {
       || 'Oral Findings Prevalence (Boolean-based percentages).';
   }
   summary.reportDateRange = `${meta.startDate} to ${meta.endDate}`;
-  summary.appliedFilters = `${filterSummary} | Age Group: ${ageGroupFilter}`;
+  summary.appliedFilters = `${filterSummary} | Age Group: ${ageGroupFilter}${populationFilterSummary(meta)}`;
 
   const docData = {
     report: {
@@ -1072,7 +1088,7 @@ async function generateSingleMetricPDF(dataType, result, meta) {
   const departmentFilter = formatFilterValue(meta.department, 'All');
   const sexFilter = formatFilterValue(meta.sex, 'All');
   const ageGroupFilter = formatFilterValue(meta.ageGroup, 'All');
-  const filterSubtitle = `Dept: ${departmentFilter} | Sex: ${sexFilter} | Age Group: ${ageGroupFilter}`;
+  const filterSubtitle = `Dept: ${departmentFilter} | Sex: ${sexFilter} | Age Group: ${ageGroupFilter}${populationFilterSummary(meta)}`;
   const chartTitle = result?.chartContext?.title || exportMeta.label;
   const datasetContext = result?.chartContext?.datasetContext || result?.chartContext?.key || dataType;
 
@@ -1205,7 +1221,7 @@ async function generateSingleMetricPDF(dataType, result, meta) {
       'No chart is shown because these measures use different units.',
       { align: 'center' }
     );
-  } else try {
+  } else {
     const chartLabels = isBoxPlot && boxPlotRows.length > 0
       ? boxPlotRows.map((item) => item.name)
       : sortedIndices.map((i) => labels[i]);
@@ -1213,67 +1229,73 @@ async function generateSingleMetricPDF(dataType, result, meta) {
       ? boxPlotRows.map((item) => Number(item.median) || 0)
       : sortedIndices.map((i) => values[i]);
 
-    let chartBuffer;
-    const chartOpts = { width: 460, height: 250, title: reportTitle };
+    try {
+      let chartBuffer;
+      const chartOpts = { width: 460, height: 250, title: reportTitle };
 
-    if (matrix) {
-      chartBuffer = await pdfHelpers.generateSeriesChart(matrix, { isTrend, ...chartOpts });
-    } else if (isBP && result.diastolicValues) {
-      // Blood Pressure: dual-line chart (systolic + diastolic)
-      chartBuffer = await chart.generateLineChart(chartLabels, [
-        { label: 'Systolic', data: chartValues, borderColor: '#F44336', fill: false },
-        { label: 'Diastolic', data: sortedIndices.map(i => result.diastolicValues[i]), borderColor: '#2196F3', fill: false },
-      ], chartOpts);
-    } else {
-      switch (exportMeta.chartType) {
-        case 'pie':
-          chartBuffer = await chart.generatePieChart(chartLabels, chartValues, chartOpts);
-          break;
-        case 'doughnut':
-          chartBuffer = await chart.generateDoughnutChart(chartLabels, chartValues, chartOpts);
-          break;
-        case 'line':
-          chartBuffer = await chart.generateLineChart(chartLabels, [{
-            label: chartTitle,
-            data: chartValues,
-            borderColor: '#2196F3',
-            fill: false,
-          }], chartOpts);
-          break;
-        case 'bar':
-        default:
-          chartBuffer = await chart.generateBarChart(chartLabels, [{
-            label: chartTitle,
-            data: chartValues,
-            backgroundColor: '#4CAF50',
-          }], chartOpts);
-          break;
+      if (matrix) {
+        chartBuffer = await pdfHelpers.generateSeriesChart(matrix, { isTrend, ...chartOpts });
+      } else if (isBP && result.diastolicValues) {
+        // Blood Pressure: dual-line chart (systolic + diastolic)
+        chartBuffer = await chart.generateLineChart(chartLabels, [
+          { label: 'Systolic', data: chartValues, borderColor: '#F44336', fill: false },
+          { label: 'Diastolic', data: sortedIndices.map(i => result.diastolicValues[i]), borderColor: '#2196F3', fill: false },
+        ], chartOpts);
+      } else {
+        switch (exportMeta.chartType) {
+          case 'pie':
+            chartBuffer = await chart.generatePieChart(chartLabels, chartValues, chartOpts);
+            break;
+          case 'doughnut':
+            chartBuffer = await chart.generateDoughnutChart(chartLabels, chartValues, chartOpts);
+            break;
+          case 'line':
+            chartBuffer = await chart.generateLineChart(chartLabels, [{
+              label: chartTitle,
+              data: chartValues,
+              borderColor: '#2196F3',
+              fill: false,
+            }], chartOpts);
+            break;
+          case 'bar':
+          default:
+            chartBuffer = await chart.generateBarChart(chartLabels, [{
+              label: chartTitle,
+              data: chartValues,
+              backgroundColor: '#4CAF50',
+            }], chartOpts);
+            break;
+        }
       }
+
+      // Add page only if chart (250pt) + heading (~20pt) + padding (20pt) won't fit
+      const chartNeeds = 290;
+      const pageContentBottom = doc.page.height - doc.page.margins.bottom - 20;
+      if (doc.y + chartNeeds > pageContentBottom) {
+        doc.addPage();
+      } else {
+        doc.moveDown(0.5);
+      }
+
+      doc.fontSize(11).font('Helvetica-Bold').fillColor('#2F4F4F').text('Chart Visualization');
+      doc.moveDown(0.3);
+      doc.font('Helvetica').fillColor('#333333');
+
+      const chartX = (doc.page.width - 460) / 2;
+      pdf.embedImage(doc, chartBuffer, { x: chartX, y: doc.y, width: 460, height: 250 });
+      doc.y += 260;
+    } catch (err) {
+      logger.warn('Chart generation failed for single metric PDF', {
+        dataType,
+        error: err.message,
+        stack: err.stack,
+      });
+      pdfHelpers.drawFallbackChart(doc, {
+        title: reportTitle, labels: chartLabels, values: chartValues, matrix,
+        diastolicValues: isBP && result.diastolicValues
+          ? sortedIndices.map(i => result.diastolicValues[i]) : undefined,
+      });
     }
-
-    // Add page only if chart (250pt) + heading (~20pt) + padding (20pt) won't fit
-    const chartNeeds = 290;
-    const pageContentBottom = doc.page.height - doc.page.margins.bottom - 20;
-    if (doc.y + chartNeeds > pageContentBottom) {
-      doc.addPage();
-    } else {
-      doc.moveDown(0.5);
-    }
-
-    doc.fontSize(11).font('Helvetica-Bold').fillColor('#2F4F4F').text('Chart Visualization');
-    doc.moveDown(0.3);
-    doc.font('Helvetica').fillColor('#333333');
-
-    const chartX = (doc.page.width - 460) / 2;
-    pdf.embedImage(doc, chartBuffer, { x: chartX, y: doc.y, width: 460, height: 250 });
-    doc.y += 260;
-  } catch (err) {
-    logger.warn('Chart generation failed for single metric PDF', {
-      dataType,
-      error: err.message,
-      stack: err.stack,
-    });
-    doc.fontSize(8).fillColor('#999999').text('[Chart could not be generated]', { align: 'center' });
   }
 
   // ── Footer ─────────────────────────────────────────────

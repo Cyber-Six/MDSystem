@@ -73,9 +73,9 @@ const RequirementsUpload = ({ requirements, uploadedFiles, onFileUpload, onNext,
         {requirements.map((req) => {
           const done = Boolean(uploadedFiles[req.id]);
           return (
-            <div key={req.id} className={`rounded-xl border border-solid p-3.5 transition-colors sm:p-4 ${done ? 'border-green-300 bg-green-50 dark:border-green-700/60 dark:bg-green-950/40' : 'border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900'}`}>
+            <div key={req.id} className={`rounded-xl border border-solid p-3.5 transition-colors sm:p-4 ${done ? 'border-green-300 bg-green-50 dark:border-green-700/60 dark:bg-green-950/40' : 'border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800'}`}>
               <div className="mb-2 flex items-start gap-2.5">
-                <span aria-hidden="true" className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full ${done ? 'bg-green-600 text-white' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400'}`}>
+                <span aria-hidden="true" className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full ${done ? 'bg-green-600 text-white' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-700 dark:text-neutral-400'}`}>
                   {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : <FileText className="h-3.5 w-3.5" />}
                 </span>
                 <div className="min-w-0 flex-1">

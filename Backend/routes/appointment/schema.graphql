@@ -172,6 +172,15 @@ input patientScheduleRequirementInput {
   filename: UUID!
 }
 
+type AppointmentHistoryEntry {
+  id: ID!
+  scheduledDate: String
+  schedulerLabel: String
+  location: LOCATION_DESIGNATION
+  session: SCHEDULE_SESSION
+  status: SCHEDULING_STATUS!
+}
+
 type patientSlot {
   id: ID!
   patientId: ID!
@@ -213,6 +222,8 @@ type Query {
   listAppointmentRequirements(schedulerId: ID!, offset: Int, limit: Int): [ScheduleRequirement!]
 
   getAppointmentStatus: patientSlot
+  myActiveAppointments: [patientSlot!]!
+  myAppointmentHistory(offset: Int = 0): [AppointmentHistoryEntry!]
   #----------- --^ Patient and --v Medical
   getUserAppointmentStatus(userId: ID, patientIdentifier: String): SCHEDULING_STATUS
 
@@ -232,7 +243,7 @@ type Query {
 # Mutations
 type Mutation {
   submitAppointment(schedulerId: ID!, date: Date!, session: SCHEDULE_SESSION!, requirements: [patientScheduleRequirementInput!]!, purpose: String): patientSlot
-  cancelAppointment: Boolean
+  cancelAppointment(slotId: ID): Boolean
 
   #----------- --^ Patient and --v Medical
   respondAppointment(userId: ID, patientIdentifier: String, slotId: ID, status: SCHEDULING_STATUS!, notes: String): patientSlot

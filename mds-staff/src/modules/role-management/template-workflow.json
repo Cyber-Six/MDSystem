@@ -1,0 +1,453 @@
+{
+  "prerequisites": {
+    "profile_allow_identifiers": [
+      "profile_allow_view"
+    ],
+    "profile_allow_edit": [
+      "profile_allow_view"
+    ],
+    "profile_allow_branch": [
+      "profile_allow_view"
+    ],
+    "profile_allow_approval": [
+      "profile_allow_view"
+    ],
+    "emr_allow_edit": [
+      "emr_allow_view"
+    ],
+    "emr_allow_set_vital_sign": [
+      "emr_allow_view"
+    ],
+    "dental_allow_edit": [
+      "dental_allow_view"
+    ],
+    "emr_allow_set_dental_record": [
+      "dental_allow_view"
+    ],
+    "consultation_allow_edit": [
+      "consultation_allow_view"
+    ],
+    "consultation_allow_finalize": [
+      "consultation_allow_edit"
+    ],
+    "consultation_allow_reopen": [
+      "consultation_allow_view"
+    ],
+    "document_allow_request": [
+      "document_allow_view"
+    ],
+    "document_allow_upload": [
+      "document_allow_view"
+    ],
+    "document_allow_review": [
+      "document_allow_submitted"
+    ],
+    "document_allow_archive": [
+      "document_allow_view"
+    ],
+    "document_allow_custom": [
+      "document_allow_request"
+    ],
+    "document_allow_preview": [
+      "document_allow_view"
+    ],
+    "appointment_allow_approval": [
+      "appointment_allow_view_records"
+    ],
+    "appointment_allow_attendance": [
+      "appointment_allow_view_records"
+    ],
+    "appointment_allow_cancel_bulk": [
+      "appointment_allow_view_records"
+    ],
+    "appointment_allow_edit_configuration": [
+      "appointment_allow_view_configuration"
+    ],
+    "appointment_allow_eligibility": [
+      "appointment_allow_view_configuration"
+    ],
+    "inventory_allow_receive": [
+      "inventory_allow_view"
+    ],
+    "inventory_allow_edit": [
+      "inventory_allow_view"
+    ],
+    "inventory_allow_configure": [
+      "inventory_allow_view"
+    ],
+    "inventory_allow_delete": [
+      "inventory_allow_view"
+    ],
+    "medicine_request_allow_approve": [
+      "medicine_request_allow_view"
+    ],
+    "medicine_request_allow_cancel": [
+      "medicine_request_allow_view"
+    ],
+    "inventory_allow_dispense": [
+      "medicine_request_allow_view",
+      "inventory_allow_view"
+    ],
+    "health_chat_allow_read": [
+      "health_chat_allow_queue"
+    ],
+    "health_chat_allow_triage": [
+      "health_chat_allow_read"
+    ],
+    "health_chat_allow_reply": [
+      "health_chat_allow_read"
+    ],
+    "health_chat_allow_transfer": [
+      "health_chat_allow_read"
+    ],
+    "health_chat_allow_takeover": [
+      "health_chat_allow_read"
+    ],
+    "announcement_allow_publish": [
+      "announcement_allow_view"
+    ],
+    "announcement_allow_delete": [
+      "announcement_allow_view"
+    ],
+    "analytics_allow_export": [
+      "analytics_allow_view"
+    ],
+    "users_allow_revoke": [
+      "users_allow_sessions"
+    ],
+    "users_allow_revoke_all": [
+      "users_allow_sessions"
+    ],
+    "users_allow_account_status": [
+      "users_allow_view"
+    ],
+    "users_allow_lock": [
+      "users_allow_view"
+    ],
+    "users_allow_superior": [
+      "users_allow_view"
+    ],
+    "labels_allow_edit": [
+      "labels_allow_view"
+    ],
+    "labels_allow_delete": [
+      "labels_allow_view"
+    ],
+    "programs_allow_edit": [
+      "programs_allow_view"
+    ],
+    "programs_allow_delete": [
+      "programs_allow_view"
+    ],
+    "emr_allow_edit_catalogs": [
+      "catalogs_allow_view"
+    ],
+    "catalogs_allow_status": [
+      "catalogs_allow_view"
+    ],
+    "catalogs_allow_transfer": [
+      "catalogs_allow_view"
+    ],
+    "catalogs_allow_delete": [
+      "catalogs_allow_view"
+    ],
+    "schedules_allow_edit": [
+      "schedules_allow_view"
+    ],
+    "schedules_allow_delete": [
+      "schedules_allow_view"
+    ],
+    "schedules_allow_run": [
+      "schedules_allow_view"
+    ],
+    "emr_allow_approval": [
+      "emr_allow_view"
+    ],
+    "document_allow_share": [
+      "health_chat_allow_reply",
+      "document_allow_issued"
+    ],
+    "system_status_allow_errors": [
+      "system_status_allow_view"
+    ],
+    "system_status_allow_security": [
+      "system_status_allow_view"
+    ],
+    "system_status_allow_environment": [
+      "system_status_allow_view"
+    ]
+  },
+  "paths": {
+    "profile_allow_view": [
+      "Search Patient > Personal Info > Personal Record and History"
+    ],
+    "profile_allow_identifiers": [
+      "Search Patient > Personal Info > Personal Record > Identifiers"
+    ],
+    "profile_allow_edit": [
+      "Search Patient > Personal Info > Personal Record > Edit"
+    ],
+    "profile_allow_branch": [
+      "Search Patient > Personal Info > Personal Record > Branch and ID"
+    ],
+    "profile_allow_approval": [
+      "Record Requests > Personal details > Review"
+    ],
+    "emr_allow_view": [
+      "Search Patient > Medical Info > Medical Record and History",
+      "Record Requests > Initial or medical update > Medical section"
+    ],
+    "emr_allow_edit": [
+      "Record Requests > Medical section > Edit"
+    ],
+    "emr_allow_set_vital_sign": [
+      "Search Patient > Medical Info > Vital Signs",
+      "Record Requests > Medical section > Vital signs"
+    ],
+    "emr_allow_approval": [
+      "Record Requests > Review > Approve, request revision or reject"
+    ],
+    "dental_allow_view": [
+      "Search Patient > Dental Info > Dental Record and History",
+      "Record Requests > Initial or dental update > Dental section"
+    ],
+    "dental_allow_edit": [
+      "Record Requests > Dental section > Edit"
+    ],
+    "emr_allow_set_dental_record": [
+      "Search Patient > Dental Info > Grading",
+      "Search Patient > Dental Info > Dental Record"
+    ],
+    "consultation_allow_view": [
+      "Search Patient > Consultation > History"
+    ],
+    "consultation_allow_edit": [
+      "Search Patient > Consultation > New Consultation"
+    ],
+    "consultation_allow_finalize": [
+      "Search Patient > Consultation > Finalize"
+    ],
+    "consultation_allow_reopen": [
+      "Search Patient > Consultation > History > Reopen"
+    ],
+    "document_allow_view": [
+      "Search Patient > Documents > Lists and status"
+    ],
+    "document_allow_submitted": [
+      "Search Patient > Documents > Submitted files"
+    ],
+    "document_allow_issued": [
+      "Search Patient > Documents > Issued documents"
+    ],
+    "document_allow_request": [
+      "Search Patient > Documents > Requirements > Request or cancel"
+    ],
+    "document_allow_upload": [
+      "Search Patient > Documents > Upload for patient"
+    ],
+    "document_allow_review": [
+      "Search Patient > Documents > Submitted files > Review"
+    ],
+    "document_allow_archive": [
+      "Search Patient > Documents > Requirements > Archive"
+    ],
+    "document_allow_custom": [
+      "Search Patient > Documents > Requirements > Custom request"
+    ],
+    "document_allow_preview": [
+      "Search Patient > Documents > Preview"
+    ],
+    "document_allow_forms": [
+      "Search Patient > Documents > Generate form"
+    ],
+    "document_allow_certificate": [
+      "Search Patient > Consultation > History > Medical certificate"
+    ],
+    "document_allow_share": [
+      "Health Chat > Assigned chat > Share issued document"
+    ],
+    "appointment_allow_view_records": [
+      "Appointments > Appointment Queue and Patient Lookup"
+    ],
+    "appointment_allow_approval": [
+      "Appointments > Appointment Queue > Booking decision"
+    ],
+    "appointment_allow_attendance": [
+      "Appointments > Appointment Queue > Attendance"
+    ],
+    "appointment_allow_cancel_bulk": [
+      "Appointments > Appointment Queue > Bulk cancellation"
+    ],
+    "appointment_allow_view_configuration": [
+      "Appointments > Availability Manager"
+    ],
+    "appointment_allow_edit_configuration": [
+      "Appointments > Availability Manager > Edit schedule"
+    ],
+    "appointment_allow_eligibility": [
+      "Appointments > Availability Manager > Eligibility"
+    ],
+    "inventory_allow_view": [
+      "Inventory > Overview and Medical Items"
+    ],
+    "inventory_allow_receive": [
+      "Inventory > Medical Items > Receive stock"
+    ],
+    "inventory_allow_edit": [
+      "Inventory > Medical Items > Adjust or split"
+    ],
+    "inventory_allow_configure": [
+      "Inventory > Medical Items > Create or edit"
+    ],
+    "inventory_allow_delete": [
+      "Inventory > Medical Items > Delete"
+    ],
+    "medicine_request_allow_view": [
+      "Inventory > Dispense Queue"
+    ],
+    "medicine_request_allow_approve": [
+      "Inventory > Dispense Queue > Review request"
+    ],
+    "medicine_request_allow_cancel": [
+      "Inventory > Dispense Queue > Cancel"
+    ],
+    "prescription_allow_view": [
+      "Inventory > Prescription history"
+    ],
+    "inventory_allow_prescribe": [
+      "Inventory > Direct Release or Health Chat > Prescription"
+    ],
+    "inventory_allow_dispense": [
+      "Inventory > Dispense Queue > Dispense"
+    ],
+    "health_chat_allow_queue": [
+      "Health Chat > Queue"
+    ],
+    "health_chat_allow_read": [
+      "Health Chat > Queue > Conversation"
+    ],
+    "health_chat_allow_triage": [
+      "Health Chat > Pending ticket > Accept or reject"
+    ],
+    "health_chat_allow_reply": [
+      "Health Chat > Assigned chat > Reply, extend or close"
+    ],
+    "health_chat_allow_transfer": [
+      "Health Chat > Assigned chat > Transfer"
+    ],
+    "health_chat_allow_takeover": [
+      "Health Chat > Active chat > Take over"
+    ],
+    "announcement_allow_view": [
+      "Announcements > List"
+    ],
+    "announcement_allow_publish": [
+      "Announcements > Create or edit"
+    ],
+    "announcement_allow_delete": [
+      "Announcements > Delete"
+    ],
+    "notification_allow_send_to_patients": [
+      "Notifications > Selected patients"
+    ],
+    "notification_allow_groups": [
+      "Notifications > Patient groups"
+    ],
+    "notification_allow_staff": [
+      "Notifications > Staff"
+    ],
+    "notification_allow_history": [
+      "Notifications > Delivery history"
+    ],
+    "analytics_allow_view": [
+      "Analytics > Reports"
+    ],
+    "analytics_allow_export": [
+      "Analytics > Reports > Export"
+    ],
+    "users_allow_view": [
+      "Management > Patient Management > Patient Accounts"
+    ],
+    "users_allow_counts": [
+      "Management > Patient Management > Current Sessions > Counts"
+    ],
+    "users_allow_sessions": [
+      "Management > Patient Management > Current Sessions > Details"
+    ],
+    "users_allow_revoke": [
+      "Management > Patient Management > Current Sessions > One session"
+    ],
+    "users_allow_revoke_all": [
+      "Management > Patient Management > Current Sessions > All sessions"
+    ],
+    "users_allow_lock": [
+      "Management > Patient Management > Patient Accounts > Account lock"
+    ],
+    "users_allow_superior": [
+      "Management > Patient Management > Patient Accounts > Protected status"
+    ],
+    "labels_allow_view": [
+      "Management > Service Management > System Catalog > Document Catalog"
+    ],
+    "labels_allow_edit": [
+      "Management > Service Management > System Catalog > Document Catalog > Add or edit"
+    ],
+    "labels_allow_delete": [
+      "Management > Service Management > System Catalog > Document Catalog > Delete"
+    ],
+    "programs_allow_view": [
+      "Management > Service Management > System Catalog > Student Catalog"
+    ],
+    "programs_allow_edit": [
+      "Management > Service Management > System Catalog > Student Catalog > Add or edit"
+    ],
+    "programs_allow_delete": [
+      "Management > Service Management > System Catalog > Student Catalog > Delete"
+    ],
+    "catalogs_allow_view": [
+      "Management > Service Management > System Catalog > Record Catalog",
+      "Management > Service Management > System Catalog > Employee Catalog"
+    ],
+    "emr_allow_edit_catalogs": [
+      "Management > Service Management > System Catalog > Record Catalog > Add or edit",
+      "Management > Service Management > System Catalog > Employee Catalog > Add or edit"
+    ],
+    "catalogs_allow_status": [
+      "Management > Service Management > System Catalog > Record Catalog > Status"
+    ],
+    "catalogs_allow_transfer": [
+      "Management > Service Management > System Catalog > Record Catalog > Transfer"
+    ],
+    "catalogs_allow_delete": [
+      "Management > Service Management > System Catalog > Record Catalog > Delete",
+      "Management > Service Management > System Catalog > Employee Catalog > Delete"
+    ],
+    "schedules_allow_view": [
+      "Management > Service Management > System Schedules"
+    ],
+    "schedules_allow_edit": [
+      "Management > Service Management > System Schedules > Add or edit"
+    ],
+    "schedules_allow_delete": [
+      "Management > Service Management > System Schedules > Remove"
+    ],
+    "schedules_allow_run": [
+      "Management > Service Management > System Schedules > Run now"
+    ],
+    "privileged_to_perform_on_superior": [
+      "No new screen. Applies within permitted patient workflows."
+    ],
+    "system_status_allow_view": [
+      "Management > Service Management > System Status"
+    ],
+    "system_status_allow_errors": [
+      "Management > Service Management > System Status > View error encounters"
+    ],
+    "system_status_allow_security": [
+      "Management > Service Management > System Status > View security findings"
+    ],
+    "system_status_allow_environment": [
+      "Management > Service Management > System Status > View runtime configuration"
+    ]
+  }
+}

@@ -64,7 +64,7 @@ test('initializes once and starts later stages without restarting dependencies',
     ['up', '-d', '--wait', 'postgres', 'redis', 'smtp'],
     ['up', '--no-deps', '--exit-code-from', 'schema-init', 'schema-init'],
     ['run', '--rm', '--no-deps', 'seed'],
-    ['up', '-d', '--wait', '--no-deps', 'patient', 'staff', 'email-worker'],
+    ['up', '-d', '--wait', '--no-deps', 'patient', 'staff', 'email-worker', 'scheduler'],
     ['run', '--rm', '--no-deps', 'test-runner', 'npx', 'playwright', 'test', '--project=core'],
   ]);
 });

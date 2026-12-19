@@ -14,6 +14,8 @@ const { encodeSchedulingFlags, decodeSchedulingFlags, validateSchedulerDate,
 
 
 const MAX_SCHEDULING_DAYS = parseInt(dotenv.MAX_SCHEDULING_DAYS || 7);
+const ACTIVE_STATUSES = ["Pending", "Scheduled", "InProgress"];
+const MAX_ACTIVE_APPOINTMENTS = 3;
 const ACTIVE_SCHEDULER_BOOKINGS = `
   FROM "patientSlot" ps
   JOIN "ScheduleDateEntity" sde ON sde.id = ps."slotEntityId"
@@ -235,7 +237,7 @@ const Query = {
     return result.rows;
   },
 
-  _getUserAppointmentRecords: async (_, { userId, offset, limit }, { user, res }) => {
+  _getUserAppointmentRecords: async (_, { userId, offset, limit, activeOnly }, { user, res }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -254,10 +256,13 @@ const Query = {
       LEFT JOIN "UsersPersonal" up ON up.id = ps."patientId"
       LEFT JOIN "UsersPersonal" staff ON staff.id = ps."approvedBy"
       WHERE ps."patientId" = $1
+        ${activeOnly ? "AND ps.status::text = ANY($4)" : ""}
       ORDER BY ps.id DESC
       LIMIT $2 OFFSET $3;
     `;
-    const slotResult = await db.query(querySlots, [userId, limit || 10, offset || 0]);
+    const params = [userId, limit || 10, offset || 0];
+    if (activeOnly) params.push(ACTIVE_STATUSES);
+    const slotResult = await db.query(querySlots, params);
     if (slotResult.rowCount === 0) {
       return [];
     }
@@ -649,9 +654,18 @@ const Mutation = {
 
       // Serialize bookings by patient even when they target different sessions or dates.
       await client.query('SELECT id FROM "Patients" WHERE id = $1 FOR NO KEY UPDATE;', [user.id]);
-      const activeStatus = await Query._getUserAppointmentStatus(_, { userId: user.id }, { user, res, client });
-      if (["Pending", "Scheduled", "InProgress"].includes(activeStatus)) {
-        throwGraphQLError(res).message("User already has an active appointment").status(400).throw();
+      const activeBookings = await client.query(
+        `SELECT sde."slotId" = $2 AS "sameScheduler"
+         FROM "patientSlot" ps
+         JOIN "ScheduleDateEntity" sde ON sde.id = ps."slotEntityId"
+         WHERE ps."patientId" = $1 AND ps.status::text = ANY($3);`,
+        [user.id, schedulerId, ACTIVE_STATUSES]
+      );
+      if (activeBookings.rows.length >= MAX_ACTIVE_APPOINTMENTS) {
+        throwGraphQLError(res).message("You can have up to 3 active appointments.").status(400).throw();
+      }
+      if (activeBookings.rows.some(({ sameScheduler }) => sameScheduler)) {
+        throwGraphQLError(res).message("You already have an active appointment for this appointment type.").status(400).throw();
       }
 
       // Share the scheduler lock with cancellation and deletion, even for existing date rows.
@@ -842,7 +856,7 @@ const Mutation = {
       }
 
       // Verify the appointment is in a cancellable state
-      const cancellableStatuses = ["Pending", "Scheduled", "InProgress"];
+      const cancellableStatuses = ACTIVE_STATUSES;
       if (!cancellableStatuses.includes(appointment.status)) {
         await client.query('ROLLBACK');
         throwGraphQLError(res)

@@ -1,3 +1,4 @@
+const { recordPatientAction } = require('../../../../services/patient-audit');
 const Wrapper = require("../wrapper/wrapper.js");
 const { validatePersonalInput } = require('../../personal-input');
 const { validateIdentifier } = require('../../identifier');
@@ -44,7 +45,9 @@ const Query = {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
-    return await Wrapper.Query._getUserPersonalRecord(_, { userId: user.id }, { user, res });
+    const record = await Wrapper.Query._getUserPersonalRecord(_, { userId: user.id }, { user, res });
+    if (record) await recordPatientAction(user.id, 'PATIENT_RECORD_ACCESS', 'VIEW_PERSONAL_RECORD');
+    return record;
   },
 
   getPersonalRecordLog: async (_, __, { user, res }) => { // getting the update status of the logged in user

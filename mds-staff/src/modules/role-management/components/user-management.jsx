@@ -1,36 +1,35 @@
+import ActionGate, { useAction } from '../../../context/action-gate';
+import { formatPatientTypeLabel } from '../../../utils/patient-year-level';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  deletePatients,
   fetchActiveRefreshTokenCount,
   fetchMaxActiveUsersInHours,
-  applySemestralInactivation,
-  previewSemestralInactivation,
-  searchPatientDeletionCandidates,
   fetchAllSessions,
   fetchUserLoginAttempts,
   fetchUserSessions,
   fetchUsers,
   setAllUserSessionsRevoked,
   setUserAccountLocked,
+  setPatientAccountActive,
   setUserSessionRevoked,
   setUserSuperiorStatus,
 } from '../staff-service';
 import ConfirmationModal from '../../../components/modals/ConfirmationModal.jsx';
 import { formatBranchLabel } from '../../../utils/branch-utils';
+import { usePermissions } from '../../../context/permissions-context';
+import PatientActivityTimeline from './patient-activity-timeline';
 
 const USER_PAGE_SIZE_OPTIONS = [10, 20, 50];
 const LOGIN_HISTORY_LIMIT_OPTIONS = [10, 20, 50];
 const SESSION_LIMIT_OPTIONS = [10, 20, 50];
-const PATIENT_DELETION_PAGE_SIZE_OPTIONS = [10, 20, 50];
-const PATIENT_DELETION_DROPDOWN_LIMIT = 200;
 const ACTIVE_USER_WINDOW_OPTIONS = [6, 12, 24, 48, 72];
 const USER_INITIAL_PAGE_SIZE = 10;
 const LOGIN_HISTORY_INITIAL_LIMIT = 10;
 const SESSION_INITIAL_LIMIT = 10;
-const PATIENT_DELETION_INITIAL_PAGE_SIZE = 10;
 const ACTIVE_USERS_DEFAULT_HOURS = 24;
 const ADMIN_REFETCH_MIN_WAIT_MS = 15000;
+const NEW_ACCOUNT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 const USER_BRANCH_FILTER_OPTIONS = [
   { value: 'all', label: 'All Branches' },
@@ -45,18 +44,6 @@ const USER_STATUS_FILTER_OPTIONS = [
   { value: 'Inactive', label: 'Inactive' },
   { value: 'Unverified', label: 'Unverified' },
   { value: 'Locked', label: 'Locked' },
-];
-
-const SEMESTRAL_BRANCH_OPTIONS = [
-  { value: 'Manila', label: 'Manila' },
-  { value: 'QuezonCity', label: 'Quezon City' },
-  { value: 'Both', label: 'MLA & QC' },
-];
-
-const SEMESTRAL_TARGET_OPTIONS = [
-  { value: 'both', label: 'Students and Employees' },
-  { value: 'students', label: 'Students only' },
-  { value: 'employees', label: 'Employees only' },
 ];
 
 const RATE_LIMIT_MESSAGE = 'Rate limit exceeded, please retry later';
@@ -78,12 +65,6 @@ function normalizeText(value) {
   return String(value || '').trim().toLowerCase();
 }
 
-function resolveSemestralTargetIdentities(target) {
-  const normalized = normalizeText(target);
-  if (normalized === 'students') return ['Student'];
-  if (normalized === 'employees') return ['Employee'];
-  return ['Student', 'Employee'];
-}
 
 function toDate(value) {
   if (value === null || value === undefined || value === '') return null;
@@ -113,6 +94,19 @@ function formatDateTime(value) {
   });
 }
 
+function formatLastLogin(value) {
+  if (toDate(value)) return formatDateTime(value);
+  return 'Uninitiated';
+}
+
+function isNewAccount(value) {
+  const createdAt = toDate(value);
+  if (!createdAt) return false;
+
+  const accountAge = Date.now() - createdAt.getTime();
+  return accountAge >= 0 && accountAge <= NEW_ACCOUNT_WINDOW_MS;
+}
+
 function formatWindowLabel(hours) {
   const normalizedHours = Number(hours) || 0;
   if (normalizedHours >= 24 && normalizedHours % 24 === 0) {
@@ -133,7 +127,7 @@ function normalizeTypeLabel(type) {
 
 function getStatusKey(rawStatus) {
   const normalized = normalizeText(rawStatus);
-  if (normalized === 'active') return 'active';
+  if (normalized === 'active' || normalized === 'active (ongoing)') return 'active';
   if (normalized === 'revoked') return 'revoked';
   if (normalized === 'unverified') return 'unverified';
   if (normalized === 'inactive') return 'inactive';
@@ -157,6 +151,12 @@ function formatStatusLabel(rawStatus) {
   return 'Active';
 }
 
+function formatPatientAccountStatus(row) {
+  const statusKey = getStatusKey(row.status);
+  if (statusKey === 'active' && row.hasOngoingSession) return 'Active (Ongoing)';
+  return formatStatusLabel(row.status);
+}
+
 function isRateLimitedError(error) {
   const status = Number(error?.status || error?.response?.status);
   const message = normalizeText(error?.message);
@@ -175,7 +175,7 @@ function isConnectivityError(error) {
 }
 
 /**
- * @param {('patients-list'|'active-sessions'|'account-actions')} [tab] - when set, the
+ * @param {('patients-list'|'active-sessions')} [tab] - when set, the
  *   parent controls the active view and the built-in tab bar is hidden.
  */
 
@@ -183,25 +183,22 @@ function isConnectivityError(error) {
 const TAB_HEADINGS = {
   'patients-list': {
     title: 'Patient accounts',
-    description: 'Search accounts, review their status, and open a row for account details.',
+    description: 'Patient accounts are listed here. Search for an account and open it to review its details and login history.',
     step: 'patients',
     instructions: 'Find an account and check its status. Open a result to review account details and available actions.',
   },
   'active-sessions': {
-    title: 'Active sessions',
-    description: 'Review active devices and revoke access for an individual account.',
+    title: 'Current sessions',
+    description: 'Track ongoing sign-ins for patient accounts only. Select Refresh Sessions for an updated snapshot.',
     step: 'sessions',
-    instructions: 'Review devices associated with a patient account and check which session is active before revoking access.',
-  },
-  'account-actions': {
-    title: 'Account actions',
-    description: 'Review scoped status changes and manage eligible account deletions.',
-    step: 'actions',
-    instructions: 'Review the branch, population, and status filters to see which accounts an action would affect.',
+    instructions: 'Open a patient account to review device sign-ins and available session controls. Select Refresh Sessions to update the list.',
   },
 };
 
 const UserManagement = ({ tab } = {}) => {
+  const can = useAction();
+  const { isAdmin } = usePermissions();
+  const [accountHistoryView, setAccountHistoryView] = useState('login');
   const [internalTab, setActiveTab] = useState('patients-list');
   const isControlled = tab !== undefined;
   const activeTab = isControlled ? tab : internalTab;
@@ -230,9 +227,13 @@ const UserManagement = ({ tab } = {}) => {
   const [loginHistoryRows, setLoginHistoryRows] = useState([]);
   const [loginHistoryLoading, setLoginHistoryLoading] = useState(false);
   const [loginHistoryError, setLoginHistoryError] = useState(null);
+  const [superiorError, setSuperiorError] = useState(null);
   const [loginHistoryOffset, setLoginHistoryOffset] = useState(0);
   const [loginHistoryLimit, setLoginHistoryLimit] = useState(LOGIN_HISTORY_INITIAL_LIMIT);
   const [loginHistoryHasMore, setLoginHistoryHasMore] = useState(false);
+  const [historyFrom, setHistoryFrom] = useState('');
+  const [historyTo, setHistoryTo] = useState('');
+  const [historyRange, setHistoryRange] = useState({});
   const [lockingAccount, setLockingAccount] = useState(false);
   const [settingSuperior, setSettingSuperior] = useState(false);
   const [superiorActionUserId, setSuperiorActionUserId] = useState(null);
@@ -246,12 +247,13 @@ const UserManagement = ({ tab } = {}) => {
   const [userSessionsLoading, setUserSessionsLoading] = useState(false);
   const [userSessionsError, setUserSessionsError] = useState(null);
 
+  const [sessionsRequested, setSessionsRequested] = useState(false);
   const [tokenCount, setTokenCount] = useState(0);
   const [tokenCountLoading, setTokenCountLoading] = useState(false);
   const [tokenCountError, setTokenCountError] = useState(null);
 
   const [activeUsersWindowHours, setActiveUsersWindowHours] = useState(ACTIVE_USERS_DEFAULT_HOURS);
-  const [activeUsersCount, setActiveUsersCount] = useState(0);
+  const [activeUsersCount, setActiveUsersCount] = useState(null);
   const [activeUsersLoading, setActiveUsersLoading] = useState(false);
   const [activeUsersError, setActiveUsersError] = useState(null);
 
@@ -266,30 +268,6 @@ const UserManagement = ({ tab } = {}) => {
   const [bulkSessionAction, setBulkSessionAction] = useState(null);
   const [sessionToastMessage, setSessionToastMessage] = useState(null);
 
-  const [semestralScopeType, setSemestralScopeType] = useState('branch');
-  const [semestralScopeValue, setSemestralScopeValue] = useState(SEMESTRAL_BRANCH_OPTIONS[0].value);
-  const [semestralTarget, setSemestralTarget] = useState('both');
-  const [semestralPreview, setSemestralPreview] = useState(null);
-  const [semestralPreviewLoading, setSemestralPreviewLoading] = useState(false);
-  const [semestralApplying, setSemestralApplying] = useState(false);
-  const [semestralNotice, setSemestralNotice] = useState(null);
-  const [semestralReviewModal, setSemestralReviewModal] = useState(null);
-
-  const [deletionSearch, setDeletionSearch] = useState('');
-  const [deletionRows, setDeletionRows] = useState([]);
-  const [deletionTotal, setDeletionTotal] = useState(0);
-  const [deletionLoading, setDeletionLoading] = useState(false);
-  const [eligibleDropdownLoading, setEligibleDropdownLoading] = useState(false);
-  const [eligibleDropdownRows, setEligibleDropdownRows] = useState([]);
-  const [deletionError, setDeletionError] = useState(null);
-  const [deletionPage, setDeletionPage] = useState(1);
-  const [deletionPageSize, setDeletionPageSize] = useState(PATIENT_DELETION_INITIAL_PAGE_SIZE);
-  const [selectedDeletionIds, setSelectedDeletionIds] = useState([]);
-  const [deletionSelectionMeta, setDeletionSelectionMeta] = useState({});
-  const [deletionToast, setDeletionToast] = useState(null);
-  const [deletionConfirmModalOpen, setDeletionConfirmModalOpen] = useState(false);
-  const [deletionConfirmCountdown, setDeletionConfirmCountdown] = useState(5);
-  const [deletionSubmitting, setDeletionSubmitting] = useState(false);
 
   const [banner, setBanner] = useState(null);
   const [cooldownUntil, setCooldownUntil] = useState(0);
@@ -298,12 +276,10 @@ const UserManagement = ({ tab } = {}) => {
   const rateLimitedRef = useRef(false);
 
   const patientsTabRef = useRef(activeTab);
-  const sessionsTabRef = useRef(activeTab);
-  const accountActionsTabRef = useRef(activeTab);
+  const sessionsTabRef = useRef(null);
   const tabRefetchAtRef = useRef({
     'patients-list': 0,
     'active-sessions': 0,
-    'account-actions': 0,
   });
 
   const markRateLimited = useCallback(() => {
@@ -388,7 +364,10 @@ const UserManagement = ({ tab } = {}) => {
         type: normalizeTypeLabel(row.type),
         userType: normalizeText(row.userType) === 'medical' ? 'medical' : 'patient',
         status: row.status || 'Unknown',
+        initialRecordApproved: row.initialRecordApproved,
         inactiveExpiresAt: row.inactiveExpiresAt || null,
+        createdAt: row.createdAt || null,
+        hasOngoingSession: Boolean(row.hasOngoingSession),
         lastLogin: row.lastLogin || null,
       }));
 
@@ -467,7 +446,7 @@ const UserManagement = ({ tab } = {}) => {
     }
   }, [markNetworkError, markRateLimited, userSessionLimit]);
 
-  const loadLoginHistory = useCallback(async (userId, nextOffset = 0, nextLimit = loginHistoryLimit) => {
+  const loadLoginHistory = useCallback(async (userId, nextOffset = 0, nextLimit = loginHistoryLimit, range = historyRange) => {
     if (rateLimitedRef.current) return;
     if (!userId) return;
 
@@ -475,7 +454,7 @@ const UserManagement = ({ tab } = {}) => {
     setLoginHistoryError(null);
 
     try {
-      const page = await fetchUserLoginAttempts(String(userId), nextOffset, nextLimit);
+      const page = await fetchUserLoginAttempts(String(userId), nextOffset, nextLimit, range);
       const attempts = Array.isArray(page.attempts) ? page.attempts : [];
 
       const rows = attempts.map((attempt, index) => ({
@@ -507,9 +486,10 @@ const UserManagement = ({ tab } = {}) => {
     } finally {
       setLoginHistoryLoading(false);
     }
-  }, [loginHistoryLimit, markNetworkError, markRateLimited]);
+  }, [historyRange, loginHistoryLimit, markNetworkError, markRateLimited]);
 
   const loadTokenCount = useCallback(async () => {
+    if (!can('users_allow_counts')) return;
     if (rateLimitedRef.current) return;
 
     setTokenCountLoading(true);
@@ -536,6 +516,7 @@ const UserManagement = ({ tab } = {}) => {
   }, [markNetworkError, markRateLimited]);
 
   const loadActiveUsersInHours = useCallback(async (hours) => {
+    if (!can('users_allow_counts')) return;
     if (rateLimitedRef.current) return;
 
     setActiveUsersLoading(true);
@@ -562,6 +543,7 @@ const UserManagement = ({ tab } = {}) => {
   }, [markNetworkError, markRateLimited]);
 
   const loadSessionsPage = useCallback(async (nextOffset, nextLimit) => {
+    if (!can('users_allow_sessions')) return;
     if (rateLimitedRef.current) return;
 
     setSessionsLoading(true);
@@ -579,7 +561,7 @@ const UserManagement = ({ tab } = {}) => {
         email: session.email || '--',
         numberOfSessions: Number(session.numberOfSessions) || 0,
         status: session.status || 'unknown',
-        lastActive: session.lastActive || session.exp || null,
+        lastActive: session.lastActive ?? null,
       }));
 
       setSessionRows(rows);
@@ -596,7 +578,7 @@ const UserManagement = ({ tab } = {}) => {
         markNetworkError();
       }
 
-      setSessionsError(error?.message || 'Failed to load active sessions.');
+      setSessionsError(error?.message || 'Failed to load current sessions.');
       setSessionRows([]);
       setSessionTotal(0);
     } finally {
@@ -604,113 +586,22 @@ const UserManagement = ({ tab } = {}) => {
     }
   }, [markNetworkError, markRateLimited]);
 
-  const loadEligibleDropdownCandidates = useCallback(async () => {
-    if (rateLimitedRef.current) return;
+  const loadSessionSnapshot = useCallback((hours, limit) => {
+    setSessionsRequested(true);
+    void Promise.allSettled([
+      loadTokenCount(),
+      loadActiveUsersInHours(hours),
+      loadSessionsPage(0, limit),
+    ]);
+  }, [loadTokenCount, loadActiveUsersInHours, loadSessionsPage]);
 
-    setEligibleDropdownLoading(true);
-
-    try {
-      const page = await searchPatientDeletionCandidates({
-        search: '',
-        offset: 0,
-        limit: PATIENT_DELETION_DROPDOWN_LIMIT,
-      });
-
-      const patients = Array.isArray(page.patients) ? page.patients : [];
-      const normalizedRows = patients
-        .map((row) => ({
-          id: String(row.id || ''),
-          name: row.name || 'Unverified User',
-          email: row.email || '--',
-          branch: normalizeBranchLabel(row.branch),
-          type: normalizeTypeLabel(row.type),
-          status: row.status || 'Unknown',
-          updatedAt: row.updatedAt || null,
-          eligibleAfter: row.eligibleAfter || null,
-          eligible: Boolean(row.eligible),
-        }))
-        .filter((row) => normalizeText(row.status) === 'inactive');
-
-      setEligibleDropdownRows(normalizedRows);
-      setDeletionSelectionMeta((prev) => {
-        const next = { ...prev };
-        for (const row of normalizedRows) {
-          next[row.id] = row;
-        }
-        return next;
-      });
-    } catch (error) {
-      if (isRateLimitedError(error)) {
-        markRateLimited();
-        return;
-      }
-
-      if (isConnectivityError(error)) {
-        markNetworkError();
-      }
-
-      setEligibleDropdownRows([]);
-      setDeletionError(error?.message || 'Failed to load auto-eligible inactive accounts.');
-    } finally {
-      setEligibleDropdownLoading(false);
+  useEffect(() => {
+    const previousTab = sessionsTabRef.current;
+    sessionsTabRef.current = activeTab;
+    if (activeTab === 'active-sessions' && previousTab !== activeTab && !rateLimitedRef.current) {
+      loadSessionSnapshot(activeUsersWindowHours, sessionLimit);
     }
-  }, [markNetworkError, markRateLimited]);
-
-  const loadDeletionCandidates = useCallback(async () => {
-    if (rateLimitedRef.current) return;
-
-    setDeletionLoading(true);
-    setDeletionError(null);
-
-    try {
-      setBanner(null);
-
-      const offset = Math.max(0, (deletionPage - 1) * deletionPageSize);
-      const page = await searchPatientDeletionCandidates({
-        search: deletionSearch,
-        offset,
-        limit: deletionPageSize,
-      });
-
-      const patients = Array.isArray(page.patients) ? page.patients : [];
-      const normalizedRows = patients.map((row) => ({
-        id: String(row.id || ''),
-        name: row.name || 'Unverified User',
-        email: row.email || '--',
-        branch: normalizeBranchLabel(row.branch),
-        type: normalizeTypeLabel(row.type),
-        status: row.status || 'Unknown',
-        updatedAt: row.updatedAt || null,
-        eligibleAfter: row.eligibleAfter || null,
-        eligible: Boolean(row.eligible),
-      }));
-
-      setDeletionRows(normalizedRows);
-      setDeletionTotal(Number(page.totalCount) || 0);
-      setDeletionSelectionMeta((prev) => {
-        const next = { ...prev };
-        for (const row of normalizedRows) {
-          next[row.id] = row;
-        }
-        return next;
-      });
-    } catch (error) {
-      if (isRateLimitedError(error)) {
-        markRateLimited();
-        return;
-      }
-
-      if (isConnectivityError(error)) {
-        markNetworkError();
-      }
-
-      setDeletionError(error?.message || 'Failed to load patient deletion candidates.');
-      setDeletionRows([]);
-      setDeletionTotal(0);
-    } finally {
-      setDeletionLoading(false);
-    }
-  }, [deletionPage, deletionPageSize, deletionSearch, markNetworkError, markRateLimited]);
+  }, [activeTab, activeUsersWindowHours, loadSessionSnapshot, sessionLimit]);
 
   useEffect(() => {
     const switchedTabs = patientsTabRef.current !== activeTab;
@@ -734,71 +625,6 @@ const UserManagement = ({ tab } = {}) => {
     void loadUsers();
   }, [activeTab, getTabRefetchRemainingMs, loadUsers, markTabRefetch, showRefetchCooldown]);
 
-  useEffect(() => {
-    const switchedTabs = sessionsTabRef.current !== activeTab;
-    sessionsTabRef.current = activeTab;
-
-    if (activeTab !== 'active-sessions') return;
-    if (rateLimitedRef.current) return;
-
-    if (switchedTabs) {
-      const remainingMs = getTabRefetchRemainingMs('active-sessions');
-      if (remainingMs > 0) {
-        showRefetchCooldown(remainingMs);
-        return;
-      }
-
-      markTabRefetch('active-sessions');
-      void Promise.allSettled([
-        loadTokenCount(),
-        loadActiveUsersInHours(activeUsersWindowHours),
-        loadSessionsPage(sessionOffset, sessionLimit),
-      ]);
-      return;
-    }
-
-    void loadActiveUsersInHours(activeUsersWindowHours);
-  }, [
-    activeTab,
-    activeUsersWindowHours,
-    getTabRefetchRemainingMs,
-    loadActiveUsersInHours,
-    loadSessionsPage,
-    loadTokenCount,
-    markTabRefetch,
-    sessionLimit,
-    sessionOffset,
-    showRefetchCooldown,
-  ]);
-
-  useEffect(() => {
-    const switchedTabs = accountActionsTabRef.current !== activeTab;
-    accountActionsTabRef.current = activeTab;
-
-    if (activeTab !== 'account-actions') return;
-    if (rateLimitedRef.current) return;
-
-    if (switchedTabs) {
-      const remainingMs = getTabRefetchRemainingMs('account-actions');
-      if (remainingMs > 0) {
-        showRefetchCooldown(remainingMs);
-        return;
-      }
-      markTabRefetch('account-actions');
-    }
-
-    void Promise.allSettled([
-      loadEligibleDropdownCandidates(),
-      loadDeletionCandidates(),
-    ]);
-  }, [
-    activeTab,
-    getTabRefetchRemainingMs,
-    loadDeletionCandidates,
-    loadEligibleDropdownCandidates,
-    markTabRefetch,
-    showRefetchCooldown,
-  ]);
 
   useEffect(() => {
     if (!sessionToastMessage) return;
@@ -810,62 +636,11 @@ const UserManagement = ({ tab } = {}) => {
     return () => clearTimeout(timeoutId);
   }, [sessionToastMessage]);
 
-  useEffect(() => {
-    if (!semestralNotice) return;
-
-    const timeoutId = setTimeout(() => {
-      setSemestralNotice(null);
-    }, 3000);
-
-    return () => clearTimeout(timeoutId);
-  }, [semestralNotice]);
-
-  useEffect(() => {
-    if (!deletionToast) return;
-
-    const timeoutId = setTimeout(() => {
-      setDeletionToast(null);
-    }, 3500);
-
-    return () => clearTimeout(timeoutId);
-  }, [deletionToast]);
-
-  useEffect(() => {
-    if (!deletionConfirmModalOpen) {
-      setDeletionConfirmCountdown(5);
-      return;
-    }
-
-    setDeletionConfirmCountdown(5);
-
-    const intervalId = setInterval(() => {
-      setDeletionConfirmCountdown((current) => (current > 0 ? current - 1 : 0));
-    }, 1000);
-
-    return () => clearInterval(intervalId);
-  }, [deletionConfirmModalOpen]);
-
-  useEffect(() => {
-    if (semestralScopeType === 'branch') {
-      setSemestralScopeValue(SEMESTRAL_BRANCH_OPTIONS[0].value);
-      return;
-    }
-
-    setSemestralScopeValue('');
-  }, [semestralScopeType]);
-
-  useEffect(() => {
-    setSemestralPreview(null);
-    setSemestralReviewModal(null);
-  }, [semestralScopeType, semestralScopeValue, semestralTarget]);
 
   useEffect(() => {
     setUserPage(1);
   }, [userSearch, userBranchFilter, userStatusFilter, userShowUnverified, userPageSize]);
 
-  useEffect(() => {
-    setDeletionPage(1);
-  }, [deletionSearch, deletionPageSize]);
 
   const branchOptions = USER_BRANCH_FILTER_OPTIONS;
   const statusOptions = USER_STATUS_FILTER_OPTIONS;
@@ -875,10 +650,6 @@ const UserManagement = ({ tab } = {}) => {
     [userPageSize, userTotal]
   );
 
-  const deletionTotalPages = useMemo(
-    () => Math.max(1, Math.ceil(deletionTotal / deletionPageSize)),
-    [deletionPageSize, deletionTotal]
-  );
 
   useEffect(() => {
     if (userPage > userTotalPages) {
@@ -886,11 +657,6 @@ const UserManagement = ({ tab } = {}) => {
     }
   }, [userPage, userTotalPages]);
 
-  useEffect(() => {
-    if (deletionPage > deletionTotalPages) {
-      setDeletionPage(deletionTotalPages);
-    }
-  }, [deletionPage, deletionTotalPages]);
 
   const userPageRows = users;
 
@@ -909,15 +675,6 @@ const UserManagement = ({ tab } = {}) => {
     return `Showing ${start}-${end} of ${userTotal}`;
   }, [userPage, userPageRows.length, userPageSize, userTotal]);
 
-  const deletionRangeLabel = useMemo(() => {
-    if (deletionTotal === 0 || deletionRows.length === 0) {
-      return 'Showing 0 of 0';
-    }
-
-    const start = (deletionPage - 1) * deletionPageSize + 1;
-    const end = Math.min(start + deletionRows.length - 1, deletionTotal);
-    return `Showing ${start}-${end} of ${deletionTotal}`;
-  }, [deletionPage, deletionPageSize, deletionRows.length, deletionTotal]);
 
   const canSessionPrev = sessionOffset > 0;
   const canSessionNext = sessionOffset + sessionLimit < sessionTotal;
@@ -958,147 +715,6 @@ const UserManagement = ({ tab } = {}) => {
     return `Showing ${start}-${end}${userSessionHasMore ? '+' : ''}`;
   }, [userSessionHasMore, userSessionOffset, userSessionRows.length]);
 
-  const selectedDeletionIdSet = useMemo(
-    () => new Set(selectedDeletionIds),
-    [selectedDeletionIds]
-  );
-
-  const eligibleDropdownIdSet = useMemo(
-    () => new Set(eligibleDropdownRows.map((row) => row.id)),
-    [eligibleDropdownRows]
-  );
-
-  const selectedEligibleDropdownIds = useMemo(
-    () => selectedDeletionIds.filter((id) => eligibleDropdownIdSet.has(id)),
-    [eligibleDropdownIdSet, selectedDeletionIds]
-  );
-
-  const visibleEligibleIds = useMemo(
-    () => deletionRows.filter((row) => row.eligible).map((row) => row.id),
-    [deletionRows]
-  );
-
-  const allVisibleEligibleSelected = useMemo(
-    () => visibleEligibleIds.length > 0 && visibleEligibleIds.every((id) => selectedDeletionIdSet.has(id)),
-    [selectedDeletionIdSet, visibleEligibleIds]
-  );
-
-  const selectedDeletionRows = useMemo(
-    () => selectedDeletionIds.map((id) => deletionSelectionMeta[id]).filter(Boolean),
-    [deletionSelectionMeta, selectedDeletionIds]
-  );
-
-  const selectedEligibleDeletionCount = useMemo(
-    () => selectedDeletionRows.filter((row) => row.eligible).length,
-    [selectedDeletionRows]
-  );
-
-  const handleEligibleDropdownSelection = useCallback((event) => {
-    const selectedIds = Array.from(event.target.selectedOptions || [])
-      .map((option) => String(option.value || '').trim())
-      .filter(Boolean);
-
-    setSelectedDeletionIds((current) => {
-      const preservedManualSelections = current.filter((id) => !eligibleDropdownIdSet.has(id));
-      return [...new Set([...preservedManualSelections, ...selectedIds])];
-    });
-  }, [eligibleDropdownIdSet]);
-
-  const handleToggleDeletionSelection = useCallback((id, eligible) => {
-    if (!eligible) return;
-
-    const normalizedId = String(id || '').trim();
-    if (!normalizedId) return;
-
-    setSelectedDeletionIds((current) => {
-      if (current.includes(normalizedId)) {
-        return current.filter((value) => value !== normalizedId);
-      }
-      return [...current, normalizedId];
-    });
-  }, []);
-
-  const handleToggleSelectAllVisible = useCallback(() => {
-    if (visibleEligibleIds.length === 0) return;
-
-    setSelectedDeletionIds((current) => {
-      const currentSet = new Set(current);
-      const shouldSelectAll = visibleEligibleIds.some((id) => !currentSet.has(id));
-
-      if (shouldSelectAll) {
-        for (const id of visibleEligibleIds) currentSet.add(id);
-      } else {
-        for (const id of visibleEligibleIds) currentSet.delete(id);
-      }
-
-      return Array.from(currentSet);
-    });
-  }, [visibleEligibleIds]);
-
-  const openDeletionConfirmModal = useCallback(() => {
-    if (selectedDeletionIds.length === 0) {
-      setDeletionToast({ type: 'error', message: 'Select at least one eligible patient account first.' });
-      return;
-    }
-
-    if (selectedEligibleDeletionCount !== selectedDeletionIds.length) {
-      setDeletionToast({
-        type: 'error',
-        message: 'Some selected accounts are no longer eligible. Refresh the list and select eligible rows only.',
-      });
-      return;
-    }
-
-    setDeletionConfirmCountdown(5);
-    setDeletionConfirmModalOpen(true);
-  }, [selectedDeletionIds.length, selectedEligibleDeletionCount]);
-
-  const handleConfirmDeletePatients = useCallback(async () => {
-    if (rateLimitedRef.current) return;
-    if (selectedDeletionIds.length === 0) return;
-
-    setDeletionSubmitting(true);
-    try {
-      const result = await deletePatients(selectedDeletionIds);
-      setDeletionToast({
-        type: 'success',
-        message: result?.message || 'Selected patient accounts deleted successfully.',
-      });
-      setSelectedDeletionIds([]);
-      setDeletionSelectionMeta({});
-      setDeletionConfirmModalOpen(false);
-
-      await Promise.allSettled([
-        loadEligibleDropdownCandidates(),
-        loadDeletionCandidates(),
-        loadUsers(),
-      ]);
-    } catch (error) {
-      if (isRateLimitedError(error)) {
-        markRateLimited();
-        return;
-      }
-
-      if (isConnectivityError(error)) {
-        markNetworkError();
-      }
-
-      setDeletionToast({
-        type: 'error',
-        message: error?.message || 'Deletion failed and transaction was rolled back.',
-      });
-      setDeletionConfirmModalOpen(false);
-    } finally {
-      setDeletionSubmitting(false);
-    }
-  }, [
-    loadDeletionCandidates,
-    loadEligibleDropdownCandidates,
-    loadUsers,
-    markNetworkError,
-    markRateLimited,
-    selectedDeletionIds,
-  ]);
 
   const refreshActiveTab = useCallback(() => {
     if (rateLimitedRef.current) return;
@@ -1116,32 +732,16 @@ const UserManagement = ({ tab } = {}) => {
       return;
     }
 
-    if (activeTab === 'account-actions') {
-      void Promise.allSettled([
-        loadEligibleDropdownCandidates(),
-        loadDeletionCandidates(),
-      ]);
-      return;
-    }
 
-    void Promise.allSettled([
-      loadTokenCount(),
-      loadActiveUsersInHours(activeUsersWindowHours),
-      loadSessionsPage(sessionOffset, sessionLimit),
-    ]);
+    loadSessionSnapshot(activeUsersWindowHours, sessionLimit);
   }, [
     activeTab,
     activeUsersWindowHours,
     getTabRefetchRemainingMs,
-    loadActiveUsersInHours,
-    loadDeletionCandidates,
-    loadEligibleDropdownCandidates,
-    loadSessionsPage,
-    loadTokenCount,
+    loadSessionSnapshot,
     loadUsers,
     markTabRefetch,
     sessionLimit,
-    sessionOffset,
     showRefetchCooldown,
   ]);
 
@@ -1160,7 +760,9 @@ const UserManagement = ({ tab } = {}) => {
       type: row.type || 'Unknown',
       userType: normalizeText(row.userType) === 'medical' ? 'medical' : 'patient',
       status: row.status || 'Unknown',
+      initialRecordApproved: row.initialRecordApproved,
       inactiveExpiresAt: row.inactiveExpiresAt || null,
+      hasOngoingSession: Boolean(row.hasOngoingSession),
       lastLogin: row.lastLogin || null,
     };
 
@@ -1169,11 +771,16 @@ const UserManagement = ({ tab } = {}) => {
     }
 
     setSelectedPatient(normalizedPatient);
+    setAccountHistoryView('login');
+    setHistoryFrom('');
+    setHistoryTo('');
+    setHistoryRange({});
     setLoginHistoryRows([]);
     setLoginHistoryOffset(0);
     setLoginHistoryHasMore(false);
     setLoginHistoryError(null);
-    await loadLoginHistory(normalizedPatient.id, 0, loginHistoryLimit);
+    setSuperiorError(null);
+    if (can('users_allow_sessions')) await loadLoginHistory(normalizedPatient.id, 0, loginHistoryLimit, {});
   }, [loadLoginHistory, loginHistoryLimit]);
 
   const closePatientDetail = useCallback(() => {
@@ -1200,13 +807,14 @@ const UserManagement = ({ tab } = {}) => {
     setLoginHistoryError(null);
 
     try {
-      await setUserAccountLocked(String(selectedPatient.id), nextLocked);
+      const result = await setUserAccountLocked(String(selectedPatient.id), nextLocked);
+      if (!result.ok) throw new Error(result.message);
 
       setSelectedPatient((current) => {
         if (!current) return current;
         return {
           ...current,
-          status: nextLocked ? 'Locked' : 'Active',
+          status: result.status,
         };
       });
 
@@ -1214,7 +822,7 @@ const UserManagement = ({ tab } = {}) => {
         if (currentRow.id !== String(selectedPatient.id)) return currentRow;
         return {
           ...currentRow,
-          status: nextLocked ? 'Locked' : 'Active',
+          status: result.status,
         };
       }));
     } catch (error) {
@@ -1233,9 +841,31 @@ const UserManagement = ({ tab } = {}) => {
     }
   }, [markNetworkError, markRateLimited, selectedPatient]);
 
-  const applySuperiorTypeToState = useCallback((targetUserId, superiorEnabled) => {
+  const handleToggleAccountActive = async () => {
+    const target = selectedPatient;
+    const active = getStatusKey(target.status) === 'inactive';
+    setLockingAccount(true);
+    setLoginHistoryError(null);
+    try {
+      const result = await setPatientAccountActive(target.id, active);
+      if (!result?.ok) throw new Error(result?.message || 'Failed to update account status.');
+      const updateStatus = (row) => row?.id === target.id
+        ? { ...row, status: active ? 'Active' : 'Inactive', inactiveExpiresAt: null }
+        : row;
+      setSelectedPatient(updateStatus);
+      setUsers((rows) => rows.map(updateStatus));
+    } catch (error) {
+      if (isRateLimitedError(error)) markRateLimited();
+      if (isConnectivityError(error)) markNetworkError();
+      setLoginHistoryError(error.message);
+    } finally {
+      setLockingAccount(false);
+    }
+  };
+
+  const applySuperiorTypeToState = useCallback((targetUserId, patientType) => {
     const normalizedUserId = String(targetUserId || '');
-    const nextType = superiorEnabled ? 'Superior' : 'Employee';
+    const nextType = normalizeTypeLabel(patientType);
 
     setUsers((currentRows) => currentRows.map((currentRow) => {
       if (String(currentRow.id) !== normalizedUserId) return currentRow;
@@ -1264,11 +894,14 @@ const UserManagement = ({ tab } = {}) => {
 
     setSettingSuperior(true);
     setSuperiorActionUserId(normalizedUserId);
-    setLoginHistoryError(null);
+    setSuperiorError(null);
 
     try {
-      await setUserSuperiorStatus(normalizedUserId, nextSuperior);
-      applySuperiorTypeToState(normalizedUserId, nextSuperior);
+      const result = await setUserSuperiorStatus(normalizedUserId, nextSuperior);
+      if (!result.ok || !result.patientType) {
+        throw new Error(result.message || 'Failed to update account protection.');
+      }
+      applySuperiorTypeToState(normalizedUserId, result.patientType);
     } catch (error) {
       if (isRateLimitedError(error)) {
         markRateLimited();
@@ -1279,7 +912,7 @@ const UserManagement = ({ tab } = {}) => {
         markNetworkError();
       }
 
-      setLoginHistoryError(error?.message || 'Failed to update Superior role.');
+      setSuperiorError(error?.message || 'Failed to update account protection.');
     } finally {
       setSettingSuperior(false);
       setSuperiorActionUserId(null);
@@ -1392,112 +1025,6 @@ const UserManagement = ({ tab } = {}) => {
     }
   }, [markNetworkError, markRateLimited, selectedSessionUser, userSessionRows]);
 
-  const handleApplySemestralInactivation = useCallback(async () => {
-    if (rateLimitedRef.current) return;
-
-    const identities = resolveSemestralTargetIdentities(semestralTarget);
-
-    const payload = semestralScopeType === 'branch'
-      ? { branch: semestralScopeValue, department: null, identities }
-      : { branch: null, department: semestralScopeValue, identities };
-
-    const normalizedBranch = typeof payload.branch === 'string' ? payload.branch.trim() : '';
-    const normalizedDepartment = typeof payload.department === 'string' ? payload.department.trim() : '';
-
-    if (!normalizedBranch && !normalizedDepartment) {
-      setSemestralNotice({ type: 'error', message: 'Please select a branch or provide a department.' });
-      return;
-    }
-
-    setSemestralPreviewLoading(true);
-    setSemestralNotice(null);
-
-    let preview;
-    try {
-      preview = await previewSemestralInactivation(payload);
-      setSemestralPreview(preview);
-    } catch (error) {
-      if (isRateLimitedError(error)) {
-        markRateLimited();
-        return;
-      }
-
-      if (isConnectivityError(error)) {
-        markNetworkError();
-      }
-
-      setSemestralNotice({ type: 'error', message: error?.message || 'Failed to preview semestral impact.' });
-      return;
-    } finally {
-      setSemestralPreviewLoading(false);
-    }
-
-    const scopedCount = Number(preview?.scopedCount) || 0;
-    const willUpdateCount = Number(preview?.willUpdateCount) || 0;
-
-    if (scopedCount === 0) {
-      setSemestralNotice({ type: 'warning', message: preview?.message || 'No matching accounts found for the selected scope.' });
-      return;
-    }
-
-    setSemestralNotice({
-      type: 'warning',
-      message: `Warning: ${willUpdateCount} of ${scopedCount} scoped account(s) will be set to Inactive.`,
-    });
-
-    const scopeLabel = normalizedBranch || normalizedDepartment;
-    const scopeTypeLabel = normalizedBranch ? 'branch' : 'department';
-    const targetLabel = semestralTarget === 'students'
-      ? 'Student'
-      : (semestralTarget === 'employees' ? 'Employee' : 'Student and Employee');
-
-    setSemestralReviewModal({
-      payload,
-      scopedCount,
-      willUpdateCount,
-      scopeLabel,
-      scopeTypeLabel,
-      targetLabel,
-    });
-  }, [
-    markNetworkError,
-    markRateLimited,
-    semestralScopeType,
-    semestralScopeValue,
-    semestralTarget,
-  ]);
-
-  const handleConfirmSemestralInactivation = useCallback(async () => {
-    if (!semestralReviewModal?.payload) return;
-    if (rateLimitedRef.current) return;
-
-    setSemestralApplying(true);
-
-    try {
-      const result = await applySemestralInactivation(semestralReviewModal.payload);
-      setSemestralNotice({ type: 'success', message: result?.message || 'Semestral action applied successfully.' });
-      await loadUsers();
-      setSemestralReviewModal(null);
-    } catch (error) {
-      if (isRateLimitedError(error)) {
-        markRateLimited();
-        return;
-      }
-
-      if (isConnectivityError(error)) {
-        markNetworkError();
-      }
-
-      setSemestralNotice({ type: 'error', message: error?.message || 'Failed to apply semestral inactivation.' });
-    } finally {
-      setSemestralApplying(false);
-    }
-  }, [
-    loadUsers,
-    markNetworkError,
-    markRateLimited,
-    semestralReviewModal,
-  ]);
 
   const closeUserDetail = useCallback(() => {
     setSelectedSessionUser(null);
@@ -1516,7 +1043,7 @@ const UserManagement = ({ tab } = {}) => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         {isControlled && sectionHeading}
         {!isControlled && (
-        <div role="tablist" aria-label="User management sections" className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
+        <div role="tablist" aria-label="Patient management sections" className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/50 p-0.5 rounded-lg">
           <button
             type="button"
             id="user-management-tab-patients-list"
@@ -1526,11 +1053,11 @@ const UserManagement = ({ tab } = {}) => {
             onClick={() => setActiveTab('patients-list')}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               activeTab === 'patients-list'
-                ? 'bg-primary-500 text-white shadow-sm'
+                ? 'staff-tab-active shadow-sm'
                 : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
             }`}
           >
-            Patients List
+            Patient Accounts
           </button>
           <button
             type="button"
@@ -1541,34 +1068,19 @@ const UserManagement = ({ tab } = {}) => {
             onClick={() => setActiveTab('active-sessions')}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               activeTab === 'active-sessions'
-                ? 'bg-primary-500 text-white shadow-sm'
+                ? 'staff-tab-active shadow-sm'
                 : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
             }`}
           >
-            Active Sessions
-          </button>
-          <button
-            type="button"
-            id="user-management-tab-account-actions"
-            role="tab"
-            aria-selected={activeTab === 'account-actions'}
-            aria-controls="user-management-panel"
-            onClick={() => setActiveTab('account-actions')}
-            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-              activeTab === 'account-actions'
-                ? 'bg-primary-500 text-white shadow-sm'
-                : 'text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
-            }`}
-          >
-            Account Actions
+            Current Sessions
           </button>
         </div>
         )}
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-        {isControlled && activeTab !== 'account-actions' && (
+        {isControlled && (activeTab === 'patients-list' || (activeTab === 'active-sessions' && sessionsRequested && can('users_allow_sessions') && !sessionsLoading && !sessionsError)) && (
           <p className="m-0 text-xs text-secondary-500 dark:text-neutral-400" aria-live="polite">
-            {activeTab === 'patients-list' ? `${userTotal} matched` : `${sessionRows.length} users on this page`}
+            {activeTab === 'patients-list' ? `${userTotal} matched` : `${sessionRows.length} patient accounts on this page`}
           </p>
         )}
         {banner?.type === 'cooldown' && cooldownRemainingSeconds > 0 && (
@@ -1583,20 +1095,14 @@ const UserManagement = ({ tab } = {}) => {
         <button
           type="button"
           onClick={refreshActiveTab}
-          disabled={isRateLimited || (banner?.type === 'cooldown' && cooldownRemainingSeconds > 0)}
+          disabled={isRateLimited || (activeTab === 'active-sessions' && (sessionsLoading || tokenCountLoading || activeUsersLoading)) || (banner?.type === 'cooldown' && cooldownRemainingSeconds > 0)}
           className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-neutral-200 dark:border-neutral-600 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          aria-label={`Refresh ${
-            activeTab === 'patients-list'
-              ? 'patients list'
-              : activeTab === 'active-sessions'
-                ? 'active sessions'
-                : 'account actions'
-          }`}
+          aria-label={activeTab === 'patients-list' ? 'Refresh patients list' : 'Refresh sessions'}
         >
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
-          Refresh
+          {activeTab === 'active-sessions' ? 'Refresh Sessions' : 'Refresh'}
         </button>
         </div>
       </div>
@@ -1623,18 +1129,6 @@ const UserManagement = ({ tab } = {}) => {
         </div>
       )}
 
-      {deletionToast && (
-        <div className="fixed top-4 right-4 z-50 max-w-sm rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-lg px-3 py-2" role="status" aria-live="polite">
-          <p className={`text-xs ${
-            deletionToast.type === 'error'
-              ? 'text-error-700 dark:text-error-300'
-              : 'text-success-700 dark:text-success-300'
-          }`}
-          >
-            {deletionToast.message}
-          </p>
-        </div>
-      )}
 
       {activeTab === 'patients-list' && (
         <section id="user-management-panel" role={panelRole} aria-labelledby="user-management-tab-patients-list" className="space-y-3">
@@ -1702,7 +1196,7 @@ const UserManagement = ({ tab } = {}) => {
           {hasSuperiorUserInPage && (
             <div className="rounded-lg border border-primary-300 dark:border-primary-700 bg-primary-50 dark:bg-primary-900/20 px-3 py-2">
               <p className="text-xs text-primary-700 dark:text-primary-300 m-0">
-                Superior account detected in this result set. Superior users remain protected by stricter permission checks.
+                Protected accounts in these results are subject to stricter permission checks.
               </p>
             </div>
           )}
@@ -1747,8 +1241,8 @@ const UserManagement = ({ tab } = {}) => {
                     <tbody>
                       {userPageRows.map((row) => {
                         const statusKey = getStatusKey(row.status);
-                        const isLocked = statusKey === 'locked';
                         const isSuperior = normalizeText(row.type) === 'superior';
+                        const isRecentlyCreated = isNewAccount(row.createdAt);
 
                         return (
                           <tr
@@ -1770,22 +1264,23 @@ const UserManagement = ({ tab } = {}) => {
                             <td className="px-3 py-3 text-sm font-medium text-secondary-900 dark:text-white">{row.name}</td>
                             <td className="px-3 py-3 text-sm text-secondary-600 dark:text-neutral-300">{row.email}</td>
                             <td className="px-3 py-3 text-sm text-secondary-600 dark:text-neutral-300">{row.branch}</td>
-                            <td className="px-3 py-3 text-sm text-secondary-600 dark:text-neutral-300">{row.type}</td>
+                            <td className="px-3 py-3 text-sm text-secondary-600 dark:text-neutral-300">{formatPatientTypeLabel(row.type)}</td>
                             <td className="px-3 py-3">
                               <div className="space-y-1">
                                 <div className="inline-flex flex-wrap items-center gap-1.5">
                                   <span className="inline-flex items-center gap-1 text-xs text-secondary-700 dark:text-neutral-200">
                                     <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT_CLASS[statusKey] || STATUS_DOT_CLASS.unknown}`} />
-                                    {formatStatusLabel(row.status)}
+                                    {formatPatientAccountStatus(row)}
                                   </span>
-                                  {isLocked && (
-                                    <span className="inline-flex items-center rounded-full border border-error-300 dark:border-error-700 px-1.5 py-0.5 text-[10px] font-medium text-error-700 dark:text-error-300">
-                                      Locked
-                                    </span>
-                                  )}
                                   {isSuperior && (
                                     <span className="inline-flex items-center rounded-full border border-primary-300 dark:border-primary-700 px-1.5 py-0.5 text-[10px] font-medium text-primary-700 dark:text-primary-300">
-                                      Superior
+                                      Protected
+                                    </span>
+                                  )}
+                                  {isRecentlyCreated && (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-success-300 dark:border-success-700 px-1.5 py-0.5 text-[10px] font-medium text-success-700 dark:text-success-300">
+                                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success-500" />
+                                      New Account
                                     </span>
                                   )}
                                 </div>
@@ -1796,7 +1291,7 @@ const UserManagement = ({ tab } = {}) => {
                                 )}
                               </div>
                             </td>
-                            <td className="px-3 py-3 text-sm text-secondary-500 dark:text-neutral-400">{formatDateTime(row.lastLogin)}</td>
+                            <td className="px-3 py-3 text-sm text-secondary-500 dark:text-neutral-400">{formatLastLogin(row.lastLogin)}</td>
                           </tr>
                         );
                       })}
@@ -1821,6 +1316,10 @@ const UserManagement = ({ tab } = {}) => {
                     ))}
                   </select>
 
+                  <label htmlFor="user-page-select" className="text-xs text-secondary-500 dark:text-neutral-400">Page</label>
+                  <select id="user-page-select" value={userPage} onChange={(event) => setUserPage(Number(event.target.value))} className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white">
+                    {Array.from({ length: userTotalPages }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1} of {userTotalPages}</option>)}
+                  </select>
                   <button
                     type="button"
                     onClick={() => setUserPage((currentPage) => Math.max(1, currentPage - 1))}
@@ -1847,32 +1346,31 @@ const UserManagement = ({ tab } = {}) => {
 
       {activeTab === 'active-sessions' && (
         <section id="user-management-panel" role={panelRole} aria-labelledby="user-management-tab-active-sessions" className="space-y-4">
-          {!isControlled && (
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              {sectionHeading}
-              <p className="m-0 ml-auto text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">{sessionRows.length} users on this page</p>
-            </div>
-          )}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
-              <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Active Session Token</p>
+          {!isControlled && sectionHeading}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <ActionGate action={'users_allow_counts'}><div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
+              <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Current Patient Sessions</p>
               {tokenCountLoading ? (
                 <div className="mt-2 w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
               ) : tokenCountError ? (
                 <p className="mt-2 text-xs text-error-600 dark:text-error-400 mb-0">{tokenCountError}</p>
               ) : (
-                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{tokenCount}</p>
+                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{sessionsRequested ? tokenCount : '\u2014'}</p>
               )}
-            </div>
+            </div></ActionGate>
 
-            <div className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800/60">
+            <ActionGate action={'users_allow_counts'}><div className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800/60">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Max Total Active Users in {formatWindowLabel(activeUsersWindowHours)}</p>
-                <label htmlFor="active-users-days" className="sr-only">Active user day window</label>
+                <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Patients with Sessions Expiring Within</p>
+                <label htmlFor="active-users-days" className="sr-only">Session expiry window</label>
                 <select
                   id="active-users-days"
                   value={activeUsersWindowHours}
-                  onChange={(event) => setActiveUsersWindowHours(Number(event.target.value))}
+                  onChange={(event) => {
+                    const hours = Number(event.target.value);
+                    setActiveUsersWindowHours(hours);
+                    void loadActiveUsersInHours(hours);
+                  }}
                   disabled={activeUsersLoading || isRateLimited}
                   className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -1887,23 +1385,16 @@ const UserManagement = ({ tab } = {}) => {
               ) : activeUsersError ? (
                 <p className="mt-2 text-xs text-error-600 dark:text-error-400 mb-0">{activeUsersError}</p>
               ) : (
-                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{activeUsersCount}</p>
+                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{activeUsersCount ?? '\u2014'}</p>
               )}
-            </div>
+            </div></ActionGate>
 
-            <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
-              <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Access Mode</p>
-              <p className="mt-1 text-sm font-semibold text-secondary-900 dark:text-white mb-0">Monitoring and session control</p>
-              <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
-                Open a user row to review device tickets and revoke individual sessions.
-              </p>
-            </div>
           </div>
 
-          {sessionsLoading ? (
+          {can('users_allow_sessions') && sessionsRequested && (sessionsLoading ? (
             <div className="py-12 text-center">
               <div className="w-6 h-6 mx-auto border-2 border-primary-500 border-t-transparent rounded-full animate-spin mb-2" />
-              <p className="text-xs text-secondary-400 dark:text-neutral-500 m-0">Loading active sessions...</p>
+              <p className="text-xs text-secondary-400 dark:text-neutral-500 m-0">Loading current sessions...</p>
             </div>
           ) : sessionsError ? (
             <div className="py-10 text-center">
@@ -1922,19 +1413,19 @@ const UserManagement = ({ tab } = {}) => {
             </div>
           ) : sessionRows.length === 0 ? (
             <div className="py-12 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg">
-              <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No active sessions found.</p>
+              <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No current patient sessions found.</p>
             </div>
           ) : (
             <>
-              <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
+              <ActionGate action={'users_allow_sessions'}><div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
                 <div className="max-h-[520px] overflow-auto">
-                  <table aria-label="Active session accounts" className="w-full min-w-[760px] text-sm">
+                  <table aria-label="Patient accounts with current sessions" className="w-full min-w-[760px] text-sm">
                     <thead>
                       <tr className="bg-neutral-50 dark:bg-neutral-800/50 border-b border-neutral-200 dark:border-neutral-700">
                         <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">User ID</th>
                         <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Email</th>
                         <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Number of Sessions</th>
-                        <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Last Active</th>
+                        <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Last Session Update</th>
                         <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Status</th>
                       </tr>
                     </thead>
@@ -1974,7 +1465,7 @@ const UserManagement = ({ tab } = {}) => {
                     </tbody>
                   </table>
                 </div>
-              </div>
+              </div></ActionGate>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">{sessionRangeLabel}</p>
@@ -2022,450 +1513,10 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
               </div>
             </>
-          )}
+          ))}
         </section>
       )}
 
-      {activeTab === 'account-actions' && (
-        <section id="user-management-panel" role={panelRole} aria-labelledby="user-management-tab-account-actions" className="space-y-4">
-          {!isControlled && sectionHeading}
-          <div className="space-y-4">
-              <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-4 dark:border-neutral-700 dark:bg-neutral-800/60 sm:p-5">
-                <div>
-                  <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Semestral Credential Action</p>
-                  <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
-                    Set all Student and Employee accounts in a selected scope to Inactive.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  <select
-                    aria-label="Scope type"
-                    value={semestralScopeType}
-                    onChange={(event) => setSemestralScopeType(event.target.value)}
-                    disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
-                    className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <option value="branch">Branch Scope</option>
-                    <option value="department">Department Scope</option>
-                  </select>
-
-                  {semestralScopeType === 'branch' ? (
-                    <select
-                      aria-label="Branch"
-                      value={semestralScopeValue}
-                      onChange={(event) => setSemestralScopeValue(event.target.value)}
-                      disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
-                      className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {SEMESTRAL_BRANCH_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>{option.label}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      aria-label="Department"
-                      type="text"
-                      value={semestralScopeValue}
-                      onChange={(event) => setSemestralScopeValue(event.target.value)}
-                      placeholder="Enter employee department"
-                      disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
-                      className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                    />
-                  )}
-
-                  <select
-                    aria-label="Accounts to update"
-                    value={semestralTarget}
-                    onChange={(event) => setSemestralTarget(event.target.value)}
-                    disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
-                    className="px-2.5 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {SEMESTRAL_TARGET_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>{option.label}</option>
-                    ))}
-                  </select>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void handleApplySemestralInactivation();
-                    }}
-                    disabled={semestralApplying || semestralPreviewLoading || isRateLimited}
-                    className="px-2.5 py-1 text-xs font-medium rounded-md border border-warning-300 dark:border-warning-700 text-warning-700 dark:text-warning-300 hover:bg-warning-50 dark:hover:bg-warning-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {semestralApplying ? 'Applying...' : (semestralPreviewLoading ? 'Reviewing...' : 'Set Accounts to Inactive')}
-                  </button>
-                </div>
-              </div>
-
-              {semestralPreview && (
-                <div className="rounded-lg border border-warning-300 dark:border-warning-700 bg-warning-50 dark:bg-warning-900/20 px-3 py-2">
-                  <p className="text-xs font-medium text-warning-700 dark:text-warning-300 m-0">Impact Preview</p>
-                  <p className="text-xs text-warning-700 dark:text-warning-300 mt-1 mb-0">
-                    {Number(semestralPreview.willUpdateCount) || 0} of {Number(semestralPreview.scopedCount) || 0} scoped account(s) will be updated to Inactive.
-                  </p>
-                </div>
-              )}
-
-              {semestralNotice && (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className={`rounded-lg border px-3 py-2 ${
-                    semestralNotice.type === 'error'
-                      ? 'border-error-300 dark:border-error-700 bg-error-50 dark:bg-error-900/20'
-                      : semestralNotice.type === 'warning'
-                        ? 'border-warning-300 dark:border-warning-700 bg-warning-50 dark:bg-warning-900/20'
-                      : 'border-success-300 dark:border-success-700 bg-success-50 dark:bg-success-900/20'
-                  }`}
-                >
-                  <p className={`text-xs ${
-                    semestralNotice.type === 'error'
-                      ? 'text-error-700 dark:text-error-300'
-                      : semestralNotice.type === 'warning'
-                        ? 'text-warning-700 dark:text-warning-300'
-                      : 'text-success-700 dark:text-success-300'
-                  }`}
-                  >
-                    {semestralNotice.message}
-                  </p>
-                </div>
-              )}
-          </div>
-
-          <div className="space-y-4">
-              <div className="rounded-xl border border-error-200 bg-white p-4 space-y-4 dark:border-error-900/70 dark:bg-neutral-800/60 sm:p-5">
-                <div>
-                  <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Account Delete Action</p>
-                  <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
-                    Inactive patient accounts older than 1 year are auto-listed below. Locked accounts must be searched manually using the search bar.
-                  </p>
-                </div>
-
-                <form
-                  className="flex flex-wrap items-center gap-1.5"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void loadDeletionCandidates();
-                  }}
-                >
-                  <label className="flex flex-1 min-w-[240px] items-center gap-2 rounded-md border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700 px-2.5 text-secondary-400 dark:text-neutral-500 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 has-[:disabled]:opacity-50">
-                  <span className="sr-only">Search locked or inactive accounts</span>
-                  <svg className="w-3.5 h-3.5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-                  <input
-                    type="search"
-                    value={deletionSearch}
-                    onChange={(event) => setDeletionSearch(event.target.value)}
-                    placeholder="Search locked/inactive by name, email, or user ID"
-                    disabled={deletionLoading || deletionSubmitting || isRateLimited}
-                    aria-label="Search locked and inactive accounts"
-                    className="min-w-0 flex-1 border-0 rounded-none bg-transparent px-0 py-1 text-xs text-secondary-800 dark:text-white placeholder:text-secondary-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-0 focus:shadow-none disabled:cursor-not-allowed"
-                  />
-                  </label>
-
-                  <button
-                    type="submit"
-                    disabled={deletionLoading || deletionSubmitting || isRateLimited}
-                    className="px-2.5 py-1 text-xs font-medium whitespace-nowrap rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-secondary-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {deletionLoading ? 'Searching...' : 'Search Candidates'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleToggleSelectAllVisible}
-                    disabled={visibleEligibleIds.length === 0 || deletionLoading || deletionSubmitting || isRateLimited}
-                    className="px-2.5 py-1 text-xs font-medium whitespace-nowrap rounded-md text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {allVisibleEligibleSelected ? 'Unselect Visible Eligible' : 'Select Visible Eligible'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={openDeletionConfirmModal}
-                    disabled={deletionSubmitting || selectedEligibleDeletionCount === 0 || isRateLimited}
-                    className="ml-auto px-2.5 py-1 text-xs font-medium whitespace-nowrap rounded-md border border-error-300 dark:border-error-700 bg-error-50 dark:bg-error-900/20 text-error-700 dark:text-error-300 hover:bg-error-100 dark:hover:bg-error-900/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {deletionSubmitting
-                      ? 'Deleting...'
-                      : `Delete Selected Accounts (${selectedEligibleDeletionCount})`}
-                  </button>
-                </form>
-
-                <div className="space-y-1">
-                  <label htmlFor="auto-eligible-patient-dropdown" className="text-xs font-medium text-secondary-700 dark:text-neutral-200">
-                    Eligible Inactive Accounts (Auto-listed)
-                  </label>
-                  <select
-                    id="auto-eligible-patient-dropdown"
-                    multiple
-                    value={selectedEligibleDropdownIds}
-                    onChange={handleEligibleDropdownSelection}
-                    disabled={eligibleDropdownLoading || deletionSubmitting || isRateLimited}
-                    className="w-full min-h-[112px] max-h-48 px-2.5 py-1.5 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {eligibleDropdownRows.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {`${row.name} (${row.email}) - ${formatDateTime(row.updatedAt)}`}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-[11px] text-secondary-500 dark:text-neutral-400 m-0">
-                    Hold Ctrl (Windows/Linux) or Command (macOS) to select multiple accounts.
-                  </p>
-                </div>
-
-                <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">
-                  Deletion rules: Inactive accounts are eligible when updated_at + 1 year &lt; now. Locked accounts can be deleted once manually searched and selected.
-                </p>
-              </div>
-
-              {deletionError && (
-                <div className="rounded-lg border border-error-300 dark:border-error-700 bg-error-50 dark:bg-error-900/20 px-3 py-2">
-                  <p className="text-xs text-error-700 dark:text-error-300 m-0">{deletionError}</p>
-                </div>
-              )}
-
-              {deletionLoading ? (
-                <div className="py-12 text-center">
-                  <div className="w-6 h-6 mx-auto border-2 border-primary-500 border-t-transparent rounded-full animate-spin mb-2" />
-                  <p className="text-xs text-secondary-400 dark:text-neutral-500 m-0">Loading deletion candidates...</p>
-                </div>
-              ) : deletionRows.length === 0 ? (
-                <div className="py-12 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg">
-                  <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No matching deletion candidates found for the current search.</p>
-                </div>
-              ) : (
-                <>
-                    <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
-                    <div className="max-h-[520px] overflow-auto">
-                      <table aria-label="Accounts eligible for deletion" className="w-full min-w-[1080px] text-sm">
-                        <thead className="sticky top-0 z-10">
-                          <tr className="bg-neutral-50 dark:bg-neutral-800 border-b border-neutral-200 dark:border-neutral-700">
-                            <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Select</th>
-                            <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Name</th>
-                            <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Email</th>
-                            <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Branch</th>
-                            <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Type</th>
-                            <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Status</th>
-                            <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Updated At</th>
-                            <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Eligibility</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {deletionRows.map((row) => {
-                            const statusKey = getStatusKey(row.status);
-                            const isLocked = statusKey === 'locked';
-
-                            return (
-                              <tr
-                                key={row.id}
-                                className="border-b border-neutral-100 dark:border-neutral-800 last:border-b-0 hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
-                              >
-                                <td className="py-2.5 px-3">
-                                  <input
-                                    type="checkbox"
-                                    checked={selectedDeletionIdSet.has(row.id)}
-                                    disabled={!row.eligible || deletionSubmitting || isRateLimited}
-                                    onChange={() => handleToggleDeletionSelection(row.id, row.eligible)}
-                                    className="h-3.5 w-3.5 rounded border-neutral-300 dark:border-neutral-600 text-primary-600 focus:ring-primary-500 disabled:opacity-50"
-                                    aria-label={`Select patient ${row.name}`}
-                                  />
-                                </td>
-                                <td className="py-2.5 px-3 text-xs font-medium text-secondary-900 dark:text-white">{row.name}</td>
-                                <td className="py-2.5 px-3 text-xs text-secondary-500 dark:text-neutral-400">{row.email}</td>
-                                <td className="py-2.5 px-3 text-xs text-secondary-600 dark:text-neutral-300">{row.branch}</td>
-                                <td className="py-2.5 px-3 text-xs text-secondary-600 dark:text-neutral-300">{row.type}</td>
-                                <td className="py-2.5 px-3">
-                                  <span className="inline-flex items-center gap-1 text-xs text-secondary-700 dark:text-neutral-200">
-                                    <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT_CLASS[statusKey] || STATUS_DOT_CLASS.unknown}`} />
-                                    {formatStatusLabel(row.status)}
-                                  </span>
-                                </td>
-                                <td className="py-2.5 px-3 text-xs text-secondary-500 dark:text-neutral-400">{formatDateTime(row.updatedAt)}</td>
-                                <td className="py-2.5 px-3">
-                                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                                    isLocked
-                                      ? 'border border-warning-300 dark:border-warning-700 text-warning-700 dark:text-warning-300 bg-warning-50 dark:bg-warning-900/20'
-                                      : 'border border-success-300 dark:border-success-700 text-success-700 dark:text-success-300 bg-success-50 dark:bg-success-900/20'
-                                  }`}
-                                  >
-                                    {isLocked ? 'Locked (manual search)' : 'Inactive > 1 year'}
-                                  </span>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                    <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">{deletionRangeLabel}</p>
-
-                    <div className="flex items-center gap-2">
-                      <label htmlFor="patient-deletion-page-size" className="text-xs text-secondary-500 dark:text-neutral-400">Rows</label>
-                      <select
-                        id="patient-deletion-page-size"
-                        value={deletionPageSize}
-                        onChange={(event) => setDeletionPageSize(Number(event.target.value))}
-                        disabled={deletionLoading || deletionSubmitting || isRateLimited}
-                        className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {PATIENT_DELETION_PAGE_SIZE_OPTIONS.map((option) => (
-                          <option key={option} value={option}>{option}</option>
-                        ))}
-                      </select>
-
-                      <button
-                        type="button"
-                        onClick={() => setDeletionPage((currentPage) => Math.max(1, currentPage - 1))}
-                        disabled={deletionPage <= 1 || deletionLoading || deletionSubmitting || isRateLimited}
-                        className="px-2.5 py-1 text-xs rounded border border-neutral-200 dark:border-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        Previous
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setDeletionPage((currentPage) => Math.min(deletionTotalPages, currentPage + 1))}
-                        disabled={deletionPage >= deletionTotalPages || deletionLoading || deletionSubmitting || isRateLimited}
-                        className="px-2.5 py-1 text-xs rounded border border-neutral-200 dark:border-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        Next
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-          </div>
-        </section>
-      )}
-
-      {semestralReviewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" data-tutorial-view="management-semestral-review" aria-labelledby="semestral-review-title">
-          <div
-            className="absolute inset-0 bg-black/40"
-            onClick={() => {
-              if (!semestralApplying) {
-                setSemestralReviewModal(null);
-              }
-            }}
-            aria-hidden="true"
-          />
-
-          <div className="relative w-full max-w-lg rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-xl">
-            <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
-              <h3 {...tutorialStep("overview", "Review semestral action", "Check the affected account scope and counts before deciding whether to apply the action.")} id="semestral-review-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Review Semestral Action</h3>
-              <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
-                Please review the impact before applying this bulk credential update.
-              </p>
-            </div>
-
-            <div className="px-4 py-3 space-y-2">
-              <p className="text-xs text-secondary-700 dark:text-neutral-200 m-0">
-                <span className="font-medium">Scope:</span> {semestralReviewModal.scopeTypeLabel} "{semestralReviewModal.scopeLabel}"
-              </p>
-              <p className="text-xs text-secondary-700 dark:text-neutral-200 m-0">
-                <span className="font-medium">Target:</span> {semestralReviewModal.targetLabel}
-              </p>
-              <div className="rounded border border-warning-300 dark:border-warning-700 bg-warning-50 dark:bg-warning-900/20 px-3 py-2">
-                <p className="text-xs text-warning-700 dark:text-warning-300 m-0">
-                  {semestralReviewModal.willUpdateCount} of {semestralReviewModal.scopedCount} scoped account(s) will be set to Inactive.
-                </p>
-              </div>
-            </div>
-
-            <div className="px-4 py-3 border-t border-neutral-200 dark:border-neutral-700 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setSemestralReviewModal(null)}
-                disabled={semestralApplying}
-                className="px-3 py-1.5 text-xs rounded border border-neutral-200 dark:border-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void handleConfirmSemestralInactivation();
-                }}
-                disabled={semestralApplying}
-                className="px-3 py-1.5 text-xs rounded border border-warning-300 dark:border-warning-700 text-warning-700 dark:text-warning-300 hover:bg-warning-50 dark:hover:bg-warning-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {semestralApplying ? 'Applying...' : 'Confirm and Apply'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {deletionConfirmModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" data-tutorial-view="management-patient-delete" aria-labelledby="patient-delete-confirm-title">
-          <div
-            className="absolute inset-0 bg-black/40"
-            onClick={() => {
-              if (!deletionSubmitting) {
-                setDeletionConfirmModalOpen(false);
-              }
-            }}
-            aria-hidden="true"
-          />
-
-          <div className="relative w-full max-w-lg rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-xl">
-            <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
-              <h3 {...tutorialStep("overview", "Review account deletion", "Verify the account and read the impact in the confirmation before continuing.")} id="patient-delete-confirm-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Confirm Patient Account Deletion</h3>
-              <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-1 mb-0">
-                This action permanently deletes selected patient accounts and all related records.
-              </p>
-            </div>
-
-            <div className="px-4 py-3 space-y-2">
-              <p className="text-xs text-secondary-700 dark:text-neutral-200 m-0">
-                <span className="font-medium">Selected accounts:</span> {selectedDeletionIds.length}
-              </p>
-              <p className="text-xs text-secondary-700 dark:text-neutral-200 m-0">
-                <span className="font-medium">Eligibility rule:</span> status = Locked OR (status = Inactive and updated_at + 1 year &lt; now)
-              </p>
-              <p className="text-xs text-warning-700 dark:text-warning-300 m-0">
-                Safety timer: confirm button unlocks in {deletionConfirmCountdown}s.
-              </p>
-              <div className="rounded border border-error-300 dark:border-error-700 bg-error-50 dark:bg-error-900/20 px-3 py-2">
-                <p className="text-xs text-error-700 dark:text-error-300 m-0">
-                  If any selected account fails validation, the transaction is rolled back and no account will be deleted.
-                </p>
-              </div>
-            </div>
-
-            <div className="px-4 py-3 border-t border-neutral-200 dark:border-neutral-700 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeletionConfirmModalOpen(false)}
-                disabled={deletionSubmitting}
-                className="px-3 py-1.5 text-xs rounded border border-neutral-200 dark:border-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void handleConfirmDeletePatients();
-                }}
-                disabled={deletionSubmitting || deletionConfirmCountdown > 0}
-                className="px-3 py-1.5 text-xs rounded border border-error-300 dark:border-error-700 text-error-700 dark:text-error-300 hover:bg-error-50 dark:hover:bg-error-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {deletionSubmitting
-                  ? 'Deleting...'
-                  : deletionConfirmCountdown > 0
-                    ? `Confirm in ${deletionConfirmCountdown}s`
-                    : 'Delete Selected Accounts'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {selectedPatient && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" data-tutorial-view="management-patient-detail" aria-labelledby="patient-detail-title">
@@ -2493,8 +1544,18 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedPatient.userType === 'patient' && selectedPatient.initialRecordApproved &&
+                  ['active', 'inactive'].includes(getStatusKey(selectedPatient.status)) && (
+                  <ActionGate action="users_allow_account_status">
+                    <button type="button" onClick={handleToggleAccountActive}
+                      disabled={lockingAccount || settingSuperior || isRateLimited}
+                      className="px-2.5 py-1 text-xs rounded border border-primary-300 dark:border-primary-700 text-primary-700 dark:text-primary-300 hover:bg-primary-50 dark:hover:bg-primary-900/20 disabled:opacity-50">
+                      {getStatusKey(selectedPatient.status) === 'active' ? 'Deactivate Account' : 'Activate Account'}
+                    </button>
+                  </ActionGate>
+                )}
+                {getStatusKey(selectedPatient.status) !== 'inactive' && <ActionGate action={'users_allow_lock'}><button
                   type="button"
                   onClick={() => {
                     setAccountActionConfirm({ type: 'lock' });
@@ -2505,9 +1566,9 @@ const UserManagement = ({ tab } = {}) => {
                   {lockingAccount
                     ? 'Updating...'
                     : (getStatusKey(selectedPatient.status) === 'locked' ? 'Unlock Account' : 'Lock Account')}
-                </button>
+                </button></ActionGate>}
 
-                <button
+                {selectedPatient.userType === 'patient' && <ActionGate action="users_allow_superior"><button
                   type="button"
                   onClick={() => {
                     setAccountActionConfirm({ type: 'superior' });
@@ -2517,8 +1578,8 @@ const UserManagement = ({ tab } = {}) => {
                 >
                   {settingSuperior
                     ? 'Updating...'
-                    : (normalizeText(selectedPatient.type) === 'superior' ? 'Unset Superior' : 'Set Superior')}
-                </button>
+                    : (normalizeText(selectedPatient.type) === 'superior' ? 'Remove protection' : 'Mark as Protected')}
+                </button></ActionGate>}
 
                 <button
                   type="button"
@@ -2532,14 +1593,19 @@ const UserManagement = ({ tab } = {}) => {
             </div>
 
             <div className="p-3 overflow-auto max-h-[calc(85vh-64px)] space-y-2.5">
+              {superiorError && (
+                <p role="alert" className="rounded border border-error-300 bg-error-50 px-3 py-2 text-xs text-error-700 dark:border-error-700 dark:bg-error-900/20 dark:text-error-300">
+                  {superiorError}
+                </p>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-1.5">
                 <div className="rounded border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5">
                   <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400 m-0">Type</p>
-                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{selectedPatient.type}</p>
+                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{formatPatientTypeLabel(selectedPatient.type)}</p>
                 </div>
                 <div className="rounded border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5">
                   <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400 m-0">Account Status</p>
-                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{formatStatusLabel(selectedPatient.status)}</p>
+                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{formatPatientAccountStatus(selectedPatient)}</p>
                   {getStatusKey(selectedPatient.status) === 'inactive' && (
                     <p className="text-[11px] text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0" style={{ lineHeight: 1.2, marginBottom: 0 }}>
                       Update window ends: {formatDateTime(selectedPatient.inactiveExpiresAt)}
@@ -2552,13 +1618,33 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
                 <div className="rounded border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5">
                   <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400 m-0">Last Login</p>
-                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{formatDateTime(selectedPatient.lastLogin)}</p>
+                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{formatLastLogin(selectedPatient.lastLogin)}</p>
                 </div>
               </div>
 
-              <div>
+              {isAdmin && <div className="flex gap-2 border-b border-neutral-200 dark:border-neutral-700 pb-2" aria-label="Account history views">
+                <button type="button" aria-pressed={accountHistoryView === 'login'} onClick={() => setAccountHistoryView('login')} className={`rounded-md border px-3 py-1.5 text-xs font-semibold ${accountHistoryView === 'login' ? 'border-primary-500 bg-primary-500 text-neutral-900' : 'border-neutral-300 dark:border-neutral-600 text-secondary-800 dark:text-white'}`}>Login history</button>
+                <button type="button" aria-pressed={accountHistoryView === 'activity'} onClick={() => setAccountHistoryView('activity')} className={`rounded-md border px-3 py-1.5 text-xs font-semibold ${accountHistoryView === 'activity' ? 'border-primary-500 bg-primary-500 text-neutral-900' : 'border-neutral-300 dark:border-neutral-600 text-secondary-800 dark:text-white'}`}>Activity timeline</button>
+              </div>}
+              {isAdmin && accountHistoryView === 'activity' && <PatientActivityTimeline userId={selectedPatient.id} />}
+              {accountHistoryView === 'login' && <ActionGate action="users_allow_sessions"><div>
                 <p className="text-xs font-semibold text-secondary-900 dark:text-white m-0">Login History</p>
-                <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0">Superior accounts are protected by stricter permission checks for non-admin staff.</p>
+                <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0">Review successful and failed patient portal sign-in attempts. Dates use your local time.</p>
+                <form className="mt-3 flex flex-wrap items-end gap-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900/30 p-3" onSubmit={(event) => {
+                  event.preventDefault();
+                  if (historyFrom && historyTo && historyFrom > historyTo) return;
+                  const range = {};
+                  if (historyFrom) range.from = new Date(`${historyFrom}T00:00:00`).toISOString();
+                  if (historyTo) { const end = new Date(`${historyTo}T00:00:00`); end.setDate(end.getDate() + 1); range.before = end.toISOString(); }
+                  setHistoryRange(range);
+                  void loadLoginHistory(selectedPatient.id, 0, loginHistoryLimit, range);
+                }}>
+                  <label className="text-xs text-secondary-600 dark:text-neutral-300">From<input type="date" value={historyFrom} onChange={(event) => setHistoryFrom(event.target.value)} className="mt-1 block rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 px-2 py-1.5 text-secondary-800 dark:text-white" /></label>
+                  <label className="text-xs text-secondary-600 dark:text-neutral-300">To<input type="date" value={historyTo} onChange={(event) => setHistoryTo(event.target.value)} className="mt-1 block rounded-md border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 px-2 py-1.5 text-secondary-800 dark:text-white" /></label>
+                  <button type="submit" disabled={loginHistoryLoading || isRateLimited || Boolean(historyFrom && historyTo && historyFrom > historyTo)} className="rounded-md bg-primary-500 px-3 py-1.5 text-xs font-semibold text-neutral-900 disabled:opacity-50">Search range</button>
+                  <button type="button" disabled={loginHistoryLoading || isRateLimited} onClick={() => { setHistoryFrom(''); setHistoryTo(''); setHistoryRange({}); void loadLoginHistory(selectedPatient.id, 0, loginHistoryLimit, {}); }} className="rounded-md border border-neutral-300 dark:border-neutral-600 px-3 py-1.5 text-xs text-secondary-700 dark:text-neutral-200 disabled:opacity-50">Clear</button>
+                  {historyFrom && historyTo && historyFrom > historyTo && <p role="alert" className="m-0 text-xs text-error-700 dark:text-error-300">From date must be on or before To date.</p>}
+                </form>
               </div>
 
               {loginHistoryError && (
@@ -2574,7 +1660,7 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
               ) : loginHistoryRows.length === 0 ? (
                 <div className="py-10 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg">
-                  <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No login attempts found for this account.</p>
+                  <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No login attempts found for this account in the selected date range.</p>
                 </div>
               ) : (
                 <>
@@ -2591,7 +1677,7 @@ const UserManagement = ({ tab } = {}) => {
                         </thead>
                         <tbody>
                           {loginHistoryRows.map((attempt) => {
-                            const attemptStatus = normalizeText(attempt.status) === 'success' ? 'active' : 'unknown';
+                            const attemptStatus = normalizeText(attempt.status) === 'success' ? 'active' : 'revoked';
                             return (
                               <tr key={attempt.rowId} className="border-b border-neutral-100 dark:border-neutral-800 last:border-b-0">
                                 <td className="py-2 px-3 text-xs text-secondary-600 dark:text-neutral-300">{formatDateTime(attempt.timestamp)}</td>
@@ -2631,6 +1717,10 @@ const UserManagement = ({ tab } = {}) => {
                         ))}
                       </select>
 
+                      <label htmlFor="login-history-page" className="text-xs text-secondary-500 dark:text-neutral-400">Page</label>
+                      <select id="login-history-page" value={loginHistoryOffset / loginHistoryLimit + 1} onChange={(event) => void loadLoginHistory(selectedPatient.id, (Number(event.target.value) - 1) * loginHistoryLimit, loginHistoryLimit)} disabled={loginHistoryLoading || isRateLimited} className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white">
+                        {Array.from({ length: loginHistoryOffset / loginHistoryLimit + 1 + (loginHistoryHasMore ? 1 : 0) }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}
+                      </select>
                       <button
                         type="button"
                         onClick={() => {
@@ -2657,7 +1747,7 @@ const UserManagement = ({ tab } = {}) => {
                     </div>
                   </div>
                 </>
-              )}
+              )}</ActionGate>}
             </div>
           </div>
         </div>
@@ -2682,18 +1772,18 @@ const UserManagement = ({ tab } = {}) => {
         title={
           accountActionConfirm?.type === 'lock'
             ? `Verify ${getStatusKey(selectedPatient?.status) === 'locked' ? 'Unlock' : 'Lock'} Action`
-            : `Verify ${normalizeText(selectedPatient?.type) === 'superior' ? 'Unset' : 'Set'} Superior`
+            : `Verify ${normalizeText(selectedPatient?.type) === 'superior' ? 'removal of protection' : 'Protected status'}`
         }
         message={
           accountActionConfirm?.type === 'lock'
             ? `Please verify: ${getStatusKey(selectedPatient?.status) === 'locked' ? 'unlock' : 'lock'} this account.`
-            : `Please verify: ${normalizeText(selectedPatient?.type) === 'superior' ? 'unset' : 'set'} Superior for this account.`
+            : `Please verify: ${normalizeText(selectedPatient?.type) === 'superior' ? 'remove protection from' : 'mark as Protected'} this account.`
         }
         description={selectedPatient ? `${selectedPatient.name} (${selectedPatient.email})` : 'Verify this action before continuing.'}
         confirmText={
           accountActionConfirm?.type === 'lock'
             ? `Verify & ${getStatusKey(selectedPatient?.status) === 'locked' ? 'Unlock' : 'Lock'}`
-            : `Verify & ${normalizeText(selectedPatient?.type) === 'superior' ? 'Unset' : 'Set'} Superior`
+            : `Verify & ${normalizeText(selectedPatient?.type) === 'superior' ? 'Remove protection' : 'Mark as Protected'}`
         }
         cancelText="Cancel"
         variant={accountActionConfirm?.type === 'lock' ? 'danger' : 'primary'}
@@ -2706,7 +1796,7 @@ const UserManagement = ({ tab } = {}) => {
           <div className="relative w-full max-w-5xl max-h-[85vh] overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-xl">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
               <div>
-                <h3 {...tutorialStep("overview", "Account devices", "Check the device and activity details to identify the session you intend to revoke.")} id="user-session-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Active Tickets (Devices)</h3>
+                <h3 {...tutorialStep("overview", "Account devices", "Check the device and activity details to identify the session you intend to revoke.")} id="user-session-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Patient Device Sessions</h3>
                 <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0">{selectedSessionUser.name} ({selectedSessionUser.email})</p>
               </div>
 
@@ -2722,7 +1812,7 @@ const UserManagement = ({ tab } = {}) => {
                   Refresh Tickets
                 </button>
 
-                <button
+                <ActionGate action={'users_allow_revoke_all'}><button
                   type="button"
                   onClick={() => {
                     void handleBulkSessionAction();
@@ -2731,7 +1821,7 @@ const UserManagement = ({ tab } = {}) => {
                   className="px-2.5 py-1 text-xs rounded border border-error-300 dark:border-error-700 text-error-700 dark:text-error-300 hover:bg-error-50 dark:hover:bg-error-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {bulkSessionAction === 'revoke' ? 'Revoking...' : 'Revoke All'}
-                </button>
+                </button></ActionGate>
 
 
 
@@ -2805,7 +1895,7 @@ const UserManagement = ({ tab } = {}) => {
                                 </td>
                                 <td className="py-2.5 px-3 text-xs text-secondary-500 dark:text-neutral-400">{formatDateTime(row.expiresAt)}</td>
                                 <td className="py-2.5 px-3">
-                                  <button
+                                  <ActionGate action={'users_allow_revoke'}><button
                                     type="button"
                                     onClick={() => {
                                       void handleRevokeSession(row);
@@ -2815,7 +1905,7 @@ const UserManagement = ({ tab } = {}) => {
                                     aria-label={`Revoke session for device ${row.deviceId}`}
                                   >
                                     {isRevoking ? 'Revoking...' : 'Revoke'}
-                                  </button>
+                                  </button></ActionGate>
                                 </td>
                               </tr>
                             );

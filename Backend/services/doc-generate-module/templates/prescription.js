@@ -1,5 +1,4 @@
 const fs = require('fs');
-const path = require('path');
 const BaseTemplate = require('../base-template.js');
 const pdf = require('../../rendering/pdfkit.js');
 
@@ -15,12 +14,6 @@ const MARGINS = {
   right:  Math.round(14 * MM),
 };
 
-// TIP logo — resolved from this file's location:
-// templates/ → doc-generate-module/ → services/ → Backend/ → MDSystem/mds-staff/public/
-const LOGO_PATH = path.resolve(
-  __dirname,
-  '../../../../mds-staff/public/tip_logoo.jpg',
-);
 
 /**
  * Prescription Template — A5 format matching the TIP prescription layout.
@@ -99,67 +92,8 @@ class PrescriptionTemplate extends BaseTemplate {
   // ─── sections ───────────────────────────────────────────────────────────────
 
   _drawHeader() {
-    const { doc } = this;
-    const lm = this._lm;
-    const uw = this._uw;
-    const topY = doc.page.margins.top;
-
-    // Load logo (fail silently)
-    let logoBuf = null;
-    try { logoBuf = fs.readFileSync(LOGO_PATH); } catch (_) { /* no logo */ }
-
-    const logoSize  = 42;
-    const logoGap   = 8;
-    const textX     = logoBuf ? lm + logoSize + logoGap : lm;
-    const textWidth = logoBuf ? uw - logoSize - logoGap  : uw;
-    const textAlign = logoBuf ? 'left' : 'center';
-
-    if (logoBuf) {
-      doc.image(logoBuf, lm, topY, { width: logoSize, height: logoSize });
-    }
-
-    // Institution name
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(9)
-      .fillColor('#1a1a1a')
-      .text('TECHNOLOGICAL INSTITUTE OF THE PHILIPPINES', textX, topY, {
-        width: textWidth,
-        align: textAlign,
-        lineBreak: true,
-      });
-
-    // Address
-    doc
-      .font('Helvetica')
-      .fontSize(7)
-      .fillColor('#555')
-      .text('363 P. CASAL ST., QUIAPO, MANILA', textX, doc.y + 1, {
-        width: textWidth,
-        align: textAlign,
-      });
-
-    // Align the department line below the taller of logo or text block
-    const afterText   = doc.y + 4;
-    const afterLogo   = logoBuf ? topY + logoSize + 4 : 0;
-    const deptY       = Math.max(afterText, afterLogo);
-
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(8)
-      .fillColor('#2F4F4F')
-      .text('MEDICAL – DENTAL SERVICES', lm, deptY, { width: uw, align: 'center' });
-
-    // Separator line
-    const lineY = doc.y + 4;
-    doc
-      .strokeColor('#555')
-      .lineWidth(0.8)
-      .moveTo(lm, lineY)
-      .lineTo(lm + uw, lineY)
-      .stroke();
-
-    doc.y = lineY + 8;
+    this.doc.y = this.doc.page.margins.top;
+    pdf.addSchoolHeader(this.doc);
   }
 
   _drawPatientInfo() {
@@ -274,6 +208,15 @@ class PrescriptionTemplate extends BaseTemplate {
     const leftH  = complaints ? doc.heightOfString(complaints, { width: colW - pad * 2 }) : 0;
     const rightH = peFindings ? doc.heightOfString(peFindings, { width: col2W - pad * 2 }) : 0;
     const contentH = Math.max(leftH, rightH, 24) + pad * 2;
+    if (y + headerH + contentH > doc.page.height - doc.page.margins.bottom) {
+      // Let PDFKit paginate unusually long clinical narratives as full-width text.
+      for (const [label, value] of [['Chief Complaints', complaints], ['Clinical Findings', peFindings]]) {
+        doc.font('Helvetica-Bold').text(label, lm, doc.y, { width: uw });
+        doc.font('Helvetica').text(value || '—', lm, doc.y, { width: uw });
+        doc.y += 8;
+      }
+      return;
+    }
 
     // ── Header row ──
     doc.save();
@@ -352,17 +295,20 @@ class PrescriptionTemplate extends BaseTemplate {
       { x: lm + col1W,            w: col2W, text: 'Dosage' },
       { x: lm + col1W + col2W,    w: col3W, text: 'Duration' },
     ];
-    cols.forEach(col => {
-      doc.save();
-      doc.rect(col.x, y, col.w, headerH).fill(headerBg);
-      doc.restore();
-      doc.rect(col.x, y, col.w, headerH).stroke(borderC);
-      doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#111')
-        .text(col.text, col.x + pad, y + 3, { width: col.w - pad * 2, align: 'center' });
-    });
-    y += headerH;
+    function drawHeader() {
+      for (const col of cols) {
+        doc.save();
+        doc.rect(col.x, y, col.w, headerH).fill(headerBg);
+        doc.restore();
+        doc.rect(col.x, y, col.w, headerH).stroke(borderC);
+        doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#111')
+          .text(col.text, col.x + pad, y + 3, { width: col.w - pad * 2, align: 'center' });
+      }
+      y += headerH;
+    }
 
     // ── Table rows ──
+    let needsHeader = true;
     medications.forEach((med, i) => {
       // Measure name column content height
       const nameText = `${i + 1}. ${med.name}`;
@@ -384,7 +330,31 @@ class PrescriptionTemplate extends BaseTemplate {
       doc.font('Helvetica').fontSize(7.5);
       const durH = durText ? doc.heightOfString(durText, { width: col3W - pad * 2 }) : 0;
 
-      const rowH = Math.max(nameH + pad * 2, durH + pad * 2, 24);
+      const dosageText = med.dosage || '';
+      doc.font('Helvetica').fontSize(8);
+      const dosageH = doc.heightOfString(dosageText, { width: col2W - pad * 2 });
+      const rowH = Math.max(nameH + pad * 2, durH + pad * 2, dosageH + pad * 2, 24);
+      const bottom = doc.page.height - doc.page.margins.bottom;
+      if (rowH + headerH > bottom - doc.page.margins.top) {
+        doc.text([nameText, med.instructions, dosageText, durText].filter(Boolean).join('\n'),
+          lm, y, { width: uw });
+        y = doc.y + 8;
+        needsHeader = true;
+        return;
+      }
+      if (y + rowH + (needsHeader ? headerH : 0) > bottom) {
+        doc.addPage();
+        if (rowH + headerH + 140 <= bottom - doc.page.margins.top) {
+          this._drawHeader();
+          this._drawPatientInfo();
+        }
+        y = doc.y;
+        needsHeader = true;
+      }
+      if (needsHeader) {
+        drawHeader();
+        needsHeader = false;
+      }
 
       // Draw cell borders
       doc.rect(lm, y, col1W, rowH).stroke(borderC);
@@ -402,7 +372,6 @@ class PrescriptionTemplate extends BaseTemplate {
       }
 
       // Dosage (centered vertically in cell)
-      const dosageText = med.dosage || '';
       doc.font('Helvetica').fontSize(8).fillColor('#111')
         .text(dosageText, lm + col1W + pad, y + pad, {
           width: col2W - pad * 2, align: 'center',
@@ -425,18 +394,28 @@ class PrescriptionTemplate extends BaseTemplate {
   _drawAdvice() {
     const advice = this.data.prescription?.advice;
     const notes = this.data.prescription?.specialInstructions;
-    const content = advice || notes;
+    const content = [...new Set([advice, notes].filter(Boolean))].join('\n');
     if (!content) return;
 
     const { doc } = this;
     const lm = this._lm;
     const uw = this._uw;
 
+    const items = content.split(/[;\n]/).map(s => s.trim()).filter(Boolean);
+    if (this.options.verificationQR) {
+      doc.font('Helvetica').fontSize(8);
+      const adviceHeight = items.reduce((h, item) =>
+        h + doc.heightOfString('  \u2022 ' + item, { width: uw - 6 }), 16);
+      const space = adviceHeight + (this.data.prescription.followUpDate ? 18 : 0) + 105;
+      if (doc.y + space > doc.page.height - doc.page.margins.bottom) {
+        doc.addPage();
+        this._drawHeader();
+        this._drawPatientInfo();
+      }
+    }
     doc.font('Helvetica-Bold').fontSize(8).fillColor('#111')
       .text('Advice:', lm, doc.y);
-
     doc.font('Helvetica').fontSize(8).fillColor('#333');
-    const items = content.split(/[;\n]/).map(s => s.trim()).filter(Boolean);
     items.forEach(item => {
       doc.text(`  \u2022 ${item}`, lm + 6, doc.y, { width: uw - 6 });
     });
@@ -459,6 +438,7 @@ class PrescriptionTemplate extends BaseTemplate {
   }
 
   _drawSignature() {
+    if (this.options.verificationQR) return this.addVerifiedSignature();
     const { doc } = this;
     const { physician } = this.data;
     const lm  = this._lm;
@@ -479,6 +459,11 @@ class PrescriptionTemplate extends BaseTemplate {
     // Block height ≈ 4 lines: line(0) + name(13) + license(13) + ptr(13) = 39 pt above bm
     const blockH = 52;
     const sigY   = pageH - bm - blockH;
+    if (doc.y > sigY - 28) {
+      doc.addPage();
+      this._drawHeader();
+      this._drawPatientInfo();
+    }
 
     // Render signature image above the signature line when available.
     let signatureBuffer = null;
@@ -521,10 +506,10 @@ class PrescriptionTemplate extends BaseTemplate {
       .lineTo(sigX + sigW, sigY)
       .stroke();
 
-    // Doctor name + M.D./DMD
+    // Use the issuing clinician's recorded title.
     doc
       .font('Helvetica-Bold').fontSize(8.5).fillColor('#111')
-      .text(`${doctorName}  M.D. / DMD`, sigX, sigY + 4, {
+      .text([doctorName, physician?.title].filter(Boolean).join(', '), sigX, sigY + 4, {
         width: sigW,
         align: 'center',
         lineBreak: false,

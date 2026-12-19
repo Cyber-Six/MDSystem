@@ -1,7 +1,8 @@
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Lock, Megaphone, Search } from 'lucide-react';
+import { CalendarDays, ChevronRight, Files, Lock, Megaphone, Package, PackageCheck, Search, Stethoscope } from 'lucide-react';
+import './dashboard-home.css';
 import ModuleHeader from '../../components/ui/ModuleHeader';
 import { fetchActiveAnnouncements } from '../anouncement/announcement-service';
 import { formatAnnouncementDate, getAnnouncementTimeZone } from '../anouncement/timezoneUtils';
@@ -22,20 +23,20 @@ const DEFAULT_STATS = {
 const MAX_DASHBOARD_ANNOUNCEMENTS = 4;
 
 /* ── Shared tokens: same values as Inventory / Record Requests / Announcements ── */
-const cardClass = 'min-w-0 rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800';
+const cardClass = 'min-w-0 rounded-lg border border-neutral-200 bg-white shadow-sm dark:shadow-none dark:border-neutral-700 dark:bg-neutral-800';
 const mutedClass = 'text-secondary-500 dark:text-neutral-400';
-const sectionLabelClass = 'm-0 text-[11px] font-semibold uppercase tracking-wide text-secondary-500 dark:text-neutral-400';
-const linkClass = 'rounded text-xs font-medium text-primary-900 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:text-primary-400';
+const sectionLabelClass = 'm-0 text-[11px] font-semibold uppercase tracking-wide text-secondary-800 dark:text-neutral-400';
+const linkClass = 'rounded text-xs font-medium text-[#12618a] hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:text-primary-400';
 const rowClass = 'flex items-center justify-between gap-2 px-3 py-2 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary-500 dark:hover:bg-neutral-700/30';
 const emptyRowClass = `px-3 py-4 text-center text-xs ${mutedClass}`;
 
-/* Flat tint per summary tile. */
+/* Keep each category's color on its icon in both themes. */
 const tileTints = {
-  amber: 'border-amber-300 bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40',
-  blue: 'border-blue-300 bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40',
-  purple: 'border-purple-300 bg-purple-100 dark:border-purple-800 dark:bg-purple-950/40',
-  green: 'border-green-300 bg-green-100 dark:border-green-800 dark:bg-green-950/40',
-  red: 'border-red-300 bg-red-100 dark:border-red-800 dark:bg-red-950/40',
+  amber: { icon: Files, badge: 'bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300' },
+  blue: { icon: CalendarDays, badge: 'bg-blue-100 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300' },
+  purple: { icon: Stethoscope, badge: 'bg-purple-100 text-purple-700 dark:bg-purple-400/15 dark:text-purple-300' },
+  green: { icon: PackageCheck, badge: 'bg-green-100 text-green-700 dark:bg-green-400/15 dark:text-green-300' },
+  red: { icon: Package, badge: 'bg-red-100 text-red-700 dark:bg-red-400/15 dark:text-red-300' },
 };
 
 /* The dot and number color change only when a tile needs attention. */
@@ -267,7 +268,7 @@ const StaffDashboard = () => {
   const branchLabel = branchLabels[branch];
 
   return (
-    <div {...(!loading && !error ? { "data-tutorial-page": "dashboard", "data-tutorial-view": "dashboard" } : {})} className="flex w-full flex-col gap-3">
+    <div {...(!loading && !error ? { "data-tutorial-page": "dashboard", "data-tutorial-view": "dashboard" } : {})} className="staff-dashboard flex w-full flex-col gap-3">
       <ModuleHeader
         title="Dashboard"
         description={branchLabel ? `${today} · ${branchLabel}` : today}
@@ -275,7 +276,7 @@ const StaffDashboard = () => {
           <Link
             {...tutorialStep("quick-actions", "Search patient", "Open patient search to find a record by name or ID.")}
             to="/search"
-            className="inline-flex h-7 items-center gap-1 rounded-md bg-primary-500 px-2.5 text-xs font-medium text-white transition-colors hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
+            className="inline-flex h-7 items-center gap-1 rounded-md bg-primary-500 px-2.5 text-xs font-medium text-neutral-900 hover:text-neutral-900 transition-colors hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
           >
             <Search aria-hidden="true" className="h-3.5 w-3.5" />
             Search patient
@@ -300,15 +301,17 @@ const StaffDashboard = () => {
             const Card = stat.link ? Link : 'div';
             const cardProps = stat.link ? { to: stat.link } : {};
             const tone = stat.tone && !loading ? attentionTones[stat.tone] : null;
+            const { icon: Icon, badge } = tileTints[stat.tint];
             return (
               <Card
                 {...stat.tutorial}
                 key={stat.label}
                 {...cardProps}
-                className={`block min-w-0 rounded-xl border px-4 py-3.5 ${tileTints[stat.tint]} ${stat.link ? 'transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500' : ''} ${loading ? 'animate-pulse' : ''}`}
+                className={`${cardClass} block px-4 py-3.5 ${stat.link ? 'transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500' : ''} ${loading ? 'animate-pulse' : ''}`}
               >
                 <span className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold uppercase tracking-wide text-secondary-600 dark:text-neutral-300">{stat.label}</span>
+                  <Icon aria-hidden="true" className={`ml-auto hidden h-7 w-7 shrink-0 rounded-lg p-1.5 sm:block ${badge}`} />
                   {tone && <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${tone.dot}`} />}
                 </span>
                 <span className={`mt-1.5 block text-2xl font-bold leading-tight tabular-nums ${tone ? tone.text : 'text-secondary-800 dark:text-white'}`}>
@@ -418,7 +421,7 @@ const StaffDashboard = () => {
                               aria-valuenow={booked}
                               className="mt-1 h-1.5 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-700"
                             >
-                              <div className="h-full rounded-full bg-primary-500" style={{ width: `${pct}%` }} />
+                              <div className="h-full rounded-full bg-[#5999b4] dark:bg-primary-500" style={{ width: `${pct}%` }} />
                             </div>
                           </li>
                         );

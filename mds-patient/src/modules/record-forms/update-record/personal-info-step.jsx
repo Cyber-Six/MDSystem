@@ -12,9 +12,12 @@ const PersonalInfoStep = ({ formData, onChange }) => {
   return (
     <div className="space-y-4">
       {formData.profileType === 'Employee' ? (
-      <div className="form-section rounded-xl">
+      <div className="form-section space-y-3 rounded-xl">
         <StepSectionHeader icon={<Briefcase />} title="Employment Information" />
-        <Input maxLength={personalInfoLimits.department} label="Department" data-record-field="department" required placeholder="Enter department" value={formData.employeeDepartment || ''} onChange={(event) => onChange({ ...formData, employeeDepartment: event.target.value })} />
+        <ProgramSearch kind="department" label="Department" required={true}
+          program={formData.employeeDepartment} programId={formData.employeeDepartmentId}
+          onChange={item => onChange({ ...formData, employeeDepartment: item?.label || '', employeeDepartmentId: item?.id || '' })}
+        />
         <Select
           label="Employment Category" data-record-field="employmentCategory"
           required
@@ -29,7 +32,10 @@ const PersonalInfoStep = ({ formData, onChange }) => {
           ]}
         />
         {formData.employeeRole === 'Other' && <Input label="Specify Employment Category" data-record-field="employmentCategoryOther" required placeholder="Enter your employment category" value={formData.employeeCategoryOther || ''} onChange={(event) => onChange({ ...formData, employeeCategoryOther: event.target.value })} />}
-        <Input maxLength={personalInfoLimits.position} label="Position" data-record-field="position" placeholder="Enter position" value={formData.employeePosition || ''} onChange={(event) => onChange({ ...formData, employeePosition: event.target.value })} />
+        <ProgramSearch kind="position" label="Position" required={false}
+          program={formData.employeePosition} programId={formData.employeePositionId}
+          onChange={item => onChange({ ...formData, employeePosition: item?.label || '', employeePositionId: item?.id || '' })}
+        />
       </div>
       ) : (
       <>
@@ -69,7 +75,7 @@ const PersonalInfoStep = ({ formData, onChange }) => {
         <StepSectionHeader icon={<PhoneCall />} title="Emergency Contact" tone="red" />
 
         {/* Primary Emergency Contact */}
-        <div className="mb-3 rounded-xl bg-neutral-100/60 p-3 dark:bg-neutral-800/60 sm:p-4">
+        <div className="mb-3 rounded-xl bg-neutral-100/60 p-3 dark:bg-neutral-700/60 sm:p-4">
           <h5 className="m-0 mb-2 text-sm font-bold text-neutral-800 dark:text-neutral-100">Primary Emergency Contact</h5>
           <div className="grid grid-cols-1 gap-x-3 md:grid-cols-3">
             <Input
@@ -108,7 +114,7 @@ const PersonalInfoStep = ({ formData, onChange }) => {
         </div>
 
         {/* Secondary Emergency Contact */}
-        <div className="rounded-xl bg-neutral-100/60 p-3 dark:bg-neutral-800/60 sm:p-4">
+        <div className="rounded-xl bg-neutral-100/60 p-3 dark:bg-neutral-700/60 sm:p-4">
           <h5 className="m-0 mb-2 text-sm font-bold text-neutral-800 dark:text-neutral-100">Secondary Emergency Contact</h5>
           <div className="grid grid-cols-1 gap-x-3 md:grid-cols-3">
             <Input

@@ -1,8 +1,4 @@
 .about-hero {
-  --about-hero-dots: rgb(139 105 20 / 32%);
-  --about-hero-outline: rgb(139 105 20 / 25%);
-  --about-hero-ring: rgb(255 251 235 / 48%);
-  --about-hero-shadow: rgb(89 61 5 / 20%);
   background: linear-gradient(115deg, var(--color-primary-50) 35%, var(--color-primary-100));
 }
 
@@ -11,10 +7,6 @@
 }
 
 .dark .about-hero {
-  --about-hero-dots: rgb(252 211 77 / 28%);
-  --about-hero-outline: rgb(252 211 77 / 19%);
-  --about-hero-ring: rgb(34 31 23 / 44%);
-  --about-hero-shadow: rgb(0 0 0 / 36%);
   background: linear-gradient(115deg, #1b1a18 35%, #323023);
 }
 
@@ -42,19 +34,46 @@
 }
 
 .about-hero-art {
-  background: radial-gradient(circle, var(--about-hero-dots) 1px, transparent 1px) center / 18px 18px;
-  mask-image: radial-gradient(ellipse at center, #000 54%, transparent 80%);
+  --about-gold-dot: rgb(139 105 20 / 32%);
+  --about-gold-line: rgb(139 105 20 / 27%);
+  --about-gold-band: rgb(241 197 38 / 14%);
+  position: relative;
+  isolation: isolate;
 }
 
-.about-hero-orbit {
-  background: radial-gradient(circle, rgb(241 197 38 / 22%), transparent 67%);
-  border: 1px solid var(--about-hero-outline);
+.dark .about-hero-art {
+  --about-gold-dot: rgb(252 211 77 / 32%);
+  --about-gold-line: rgb(252 211 77 / 22%);
+  --about-gold-band: rgb(241 197 38 / 9%);
+}
+
+.about-hero-art::before,
+.about-hero-art::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.about-hero-art::before {
+  inset: 0;
+  background: radial-gradient(circle, var(--about-gold-dot) 1px, transparent 1px) center / 17px 17px;
+  mask-image: radial-gradient(circle closest-side, #000 58%, transparent 100%);
+}
+
+.about-hero-art::after {
+  inset: 6%;
+  border: 1px solid var(--about-gold-line);
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5rem var(--about-hero-ring), inset 0 0 0 calc(1.5rem + 1px) var(--about-hero-outline);
+  box-shadow: inset 0 0 0 1rem var(--about-gold-band), inset 0 0 0 calc(1rem + 1px) var(--about-gold-line);
 }
 
-.about-hero-logo {
-  box-shadow: 0 0 0 0.5rem var(--about-hero-ring), 0 0.75rem 2rem var(--about-hero-shadow);
+.about-hero-emblem {
+  box-shadow: 0 0 0 0.25rem rgb(139 105 20 / 13%), 0 10px 24px rgb(89 61 5 / 17%);
+}
+
+.dark .about-hero-emblem {
+  box-shadow: 0 0 0 0.25rem rgb(0 0 0 / 23%), 0 10px 24px rgb(0 0 0 / 30%);
 }
 
 .about-developer-card,
@@ -167,10 +186,6 @@
   .about-profile-arrow,
   .about-developer-link {
     transition: transform 200ms ease-out, background-color 200ms ease-out;
-  }
-
-  .about-developer-tag {
-    transition: border-color 200ms ease-out;
   }
 
   .about-developer-card:hover {

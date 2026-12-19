@@ -78,10 +78,12 @@ export interface PersonalInfo {
   // Employee-specific fields
   employeeId?: string;
   department?: string;
+  departmentId?: string;
   employmentCategory?: string;
   employmentCategoryOther?: string;
   employmentStatus?: string;
   position?: string;
+  positionId?: string;
   emergencyContacts: EmergencyContact[];
 }
 
@@ -521,12 +523,13 @@ const mapDentalCleaningRange = (frontendValue: string): string => {
 export const buildBatchInputs = (
   formData: FormData,
   photoIds: { upperTeethFileId: string | null; lowerTeethFileId: string | null },
-  allCatalogs: AllCatalogs
+  allCatalogs: AllCatalogs,
+  isEmployee = Boolean(formData.personalInfo.departmentId || formData.personalInfo.department),
 ) => {
   const inputs: Record<string, any> = {};
 
   // Student profile — only for students
-  if (formData.personalInfo.programId && !formData.personalInfo.department) {
+  if (formData.personalInfo.programId && !isEmployee) {
     inputs.studentProfile = {
       programId: formData.personalInfo.programId,
       year: mapYearLevel(formData.personalInfo.studentCategory),
@@ -534,22 +537,20 @@ export const buildBatchInputs = (
   }
 
   // Employee profile — only for employees
-  if (formData.personalInfo.department) {
-    const ROLE_MAP: Record<string, string> = {
-      'Teaching': 'Faculty',
-      'Teaching (Officer)': 'AcademicHead',
+  if (isEmployee && (formData.personalInfo.departmentId || formData.personalInfo.department)) {
+    const { employmentCategory, employmentCategoryOther } = formData.personalInfo;
+    const roles: Record<string, string> = {
+      'Teaching': 'NonStaff',
+      'Teaching (Officer)': 'NonStaffOfficer',
       'Non-Teaching': 'Staff',
-      'Non-Teaching (Officer)': 'AcademicHead',
+      'Non-Teaching (Officer)': 'StaffOfficer',
       'Other': 'Other',
     };
-    const rawCategory = formData.personalInfo.employmentCategory === 'Other'
-      ? (formData.personalInfo.employmentCategoryOther || 'Other')
-      : (formData.personalInfo.employmentCategory || '');
-    const mappedRole = ROLE_MAP[rawCategory] || 'Employee';
     inputs.employeeProfile = {
-      department: formData.personalInfo.department,
-      role: mappedRole,
-      position: formData.personalInfo.position || '',
+      ...(formData.personalInfo.departmentId ? { departmentId: formData.personalInfo.departmentId } : { department: formData.personalInfo.department }),
+      role: roles[employmentCategory || ''] || 'Staff',
+      ...(formData.personalInfo.positionId ? { positionId: formData.personalInfo.positionId } : { position: formData.personalInfo.position || '' }),
+      ...(employmentCategory === 'Other' ? { employmentCategoryOther } : {}),
     };
   }
 
@@ -729,7 +730,7 @@ const sendBatchedCreateMutations = async (inputs: Record<string, any>, formData:
 
 // ─── Main submission functions ─────────────────────────────────────────────────
 
-export const createInitialMedicalRecord = async (formData: FormData, { isRevision = false, scope = 'Both' as string } = {}) => {
+export const createInitialMedicalRecord = async (formData: FormData, { isRevision = false, scope = 'Both' as string, isEmployee = Boolean(formData.personalInfo.departmentId || formData.personalInfo.department) } = {}) => {
   let ticketCreated = false;
   let profileLogCreated = false;
   let upperTeethFileId: string | null = null;
@@ -739,7 +740,6 @@ export const createInitialMedicalRecord = async (formData: FormData, { isRevisio
     const results: Record<string, any> = {};
 
     // Phase 1: Profile setup — use employeeId as identifier for employees
-    const isEmployee = !!(formData.personalInfo?.department);
     const identifier = isEmployee
       ? formData.personalInfo?.employeeId
       : formData.personalInfo?.studentNumber;
@@ -781,7 +781,7 @@ export const createInitialMedicalRecord = async (formData: FormData, { isRevisio
 
     // Phase 3: Batch mutations
     const allCatalogs = await fetchAllCatalogs();
-    const inputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs);
+    const inputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs, isEmployee);
     const batchResult = await sendBatchedCreateMutations(inputs, formData);
     Object.assign(results, batchResult);
     return { success: true, data: results };
@@ -808,6 +808,7 @@ export const createInitialMedicalRecord = async (formData: FormData, { isRevisio
 export const submitUpdateRecord = async (
   formData: FormData,
   recordType: 'medical' | 'dental' | 'both',
+  isEmployee?: boolean,
 ) => {
   let ticketCreated = false;
   let upperTeethFileId: string | null = null;
@@ -854,7 +855,7 @@ export const submitUpdateRecord = async (
       }
     }
 
-    const allInputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs);
+    const allInputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs, isEmployee);
 
     // Step 3: Personal info — sequential like mds-patient
     if (allInputs.studentProfile) {
@@ -960,6 +961,7 @@ const sendScopedUpdateMutations = async (
   inputs: Record<string, any>,
   formData: FormData,
   recordType: 'medical' | 'dental' | 'both',
+  isEmployee?: boolean,
 ) => {
   const mutationParts: string[] = [];
   const variableDefs: string[] = [];
@@ -1063,6 +1065,14 @@ export interface AllergenCatalogSearchResult {
 /**
  * Search for student programs by label (used by the program search field in personal info).
  */
+export async function searchEmployeeCatalog(kind: 'department' | 'position', label: string): Promise<Array<{ id: string; label: string }>> {
+  const field = kind === 'department' ? 'searchEmployeeDepartment' : 'searchEmployeePosition';
+  const data = await sendGraphQLRequest(
+    `query SearchEmployeeCatalog($label: String) { ${field}(label: $label) { id label } }`, { label }
+  );
+  return data[field] || [];
+}
+
 export const searchStudentProgram = async (query: string): Promise<Array<{ id: string; label: string }>> => {
   const gql = `
     query SearchStudentProgram($label: String) {
@@ -1277,7 +1287,7 @@ export const fetchRevisionPrefill = async (scope: 'medical' | 'dental' | 'both' 
 
   // Build scope-aware EMR query — only request fields relevant to the revision scope
   const emrFields = [
-    `emrProfile: getProfile { ... on StudentProfile { program year } ... on EmployeeProfile { department role } }`,
+    `emrProfile: getProfile { ... on StudentProfile { programId program year } ... on EmployeeProfile { departmentId department role positionId position employmentCategoryOther } }`,
     `emergencyContact: getEmergencyContact {
       firstContact { contactName relationship contactNumber address }
       secondContact { contactName relationship contactNumber address }
@@ -1367,7 +1377,14 @@ export const fetchRevisionPrefill = async (scope: 'medical' | 'dental' | 'both' 
     nationality: pr.nationality || '', religion: pr.religion || '',
     address: pr.present_address || '', provinceAddress: pr.province_address || '',
     contactNumber: pr.contactNumber || '', studentNumber: bid?.identifier || '',
-    program: rawProgram || '', studentCategory: reverseMapYearLevel(emr?.emrProfile?.year || ''),
+    program: rawProgram || '', programId: emr?.emrProfile?.programId || '',
+    studentCategory: reverseMapYearLevel(emr?.emrProfile?.year || ''),
+    employeeId: emr?.emrProfile?.departmentId || emr?.emrProfile?.department ? bid?.identifier || '' : '',
+    departmentId: emr?.emrProfile?.departmentId || '', department: emr?.emrProfile?.department || '',
+    positionId: emr?.emrProfile?.positionId || '', position: emr?.emrProfile?.position || '',
+    employmentCategory: ({ Staff: 'Non-Teaching', NonStaff: 'Teaching', Faculty: 'Teaching',
+      StaffOfficer: 'Non-Teaching (Officer)', NonStaffOfficer: 'Teaching (Officer)', Other: 'Other' } as Record<string, string>)[emr?.emrProfile?.role] || '',
+    employmentCategoryOther: emr?.emrProfile?.employmentCategoryOther || '',
     emergencyContacts: [
       { name: ec.firstContact?.contactName || '', relationship: ec.firstContact?.relationship || '', contactNumber: ec.firstContact?.contactNumber || '', address: ec.firstContact?.address || '' },
       { name: ec.secondContact?.contactName || '', relationship: ec.secondContact?.relationship || '', contactNumber: ec.secondContact?.contactNumber || '', address: ec.secondContact?.address || '' },
@@ -1488,7 +1505,7 @@ export const fetchRevisionPrefill = async (scope: 'medical' | 'dental' | 'both' 
   }
 
   // Resolve programId from the program label returned by the backend
-  if (rawProgram) {
+  if (rawProgram && !base.personalInfo.programId) {
     try {
       const programs = await searchStudentProgram(rawProgram);
       const match = programs.find(p => p.label === rawProgram);

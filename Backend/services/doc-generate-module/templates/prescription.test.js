@@ -4,7 +4,7 @@ mockDoc = new Proxy({ y: 100, page: { width: 420, height: 595, margins: { top: 3
   get(target, key) { if (key in target) return target[key]; if (key === 'heightOfString') return jest.fn(() => 12); if (key === 'text') return mockText; return jest.fn(() => mockDoc); },
 });
 jest.mock('fs', () => ({ existsSync: jest.fn(), readFileSync: jest.fn(() => { throw new Error('file missing'); }) }));
-jest.mock('../../rendering/pdfkit', () => ({ DEFAULT_MARGINS: {}, createDocument: jest.fn(() => mockDoc), toBuffer: jest.fn().mockResolvedValue(Buffer.from('pdf')), streamToResponse: jest.fn(), downloadToResponse: jest.fn() }));
+jest.mock('../../rendering/pdfkit', () => ({ DEFAULT_MARGINS: {}, addSchoolHeader: jest.fn(), createDocument: jest.fn(() => mockDoc), toBuffer: jest.fn().mockResolvedValue(Buffer.from('pdf')), streamToResponse: jest.fn(), downloadToResponse: jest.fn() }));
 
 const pdf = require('../../rendering/pdfkit');
 const fs = require('fs');
@@ -28,10 +28,10 @@ test('supplies sample data and delegates buffer, stream, and download operations
   expect(pdf.downloadToResponse).toHaveBeenCalled();
 });
 
-test('renders an available logo and signature across data URL, base64, file, empty, and failing-image cases', () => {
+test('uses the shared school header and renders a signature across data URL, base64, file, empty, and failing-image cases', () => {
   mockDoc.image = jest.fn();
   const template = new Prescription().setData({ physician: { firstName: 'Doc', lastName: 'Test', licenseNo: 'L1', ptrNo: 'P2' } }).init();
-  fs.readFileSync.mockReturnValueOnce(Buffer.from('logo')).mockReturnValueOnce(Buffer.from('signature'));
+  fs.readFileSync.mockReturnValueOnce(Buffer.from('signature'));
   fs.existsSync.mockReturnValue(true);
   template._drawHeader();
   template.data.physician.signature = { path: '/signature.png' };
@@ -50,7 +50,8 @@ test('renders an available logo and signature across data URL, base64, file, emp
   mockDoc.image.mockImplementationOnce(() => { throw new Error('invalid signature image'); });
   template._drawSignature();
   expect(mockDoc.image).toHaveBeenCalled();
-  expect(mockDoc.image.mock.calls[0][0]).toEqual(Buffer.from('logo'));
+  expect(pdf.addSchoolHeader.mock.calls.at(-1)[0]).toBe(mockDoc);
+  expect(mockDoc.image.mock.calls[0][0]).toEqual(Buffer.from('signature'));
 });
 
 test('handles absent clinical sections and sparse medicine/physician data', () => {

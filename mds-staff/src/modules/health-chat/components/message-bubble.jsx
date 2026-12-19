@@ -133,18 +133,16 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
 function GeneratedDocumentMessage({ message, formatTime }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const label = /^Medical Certificate\b/i.test(message.text || '') ? 'Medical certificate'
+    : /^Prescription\b/i.test(message.text || '') ? 'Prescription' : 'Issued document';
   const openDocument = async () => {
     setLoading(true);
     setError(false);
     try {
       const blob = await downloadDocumentBlob(message.documentId);
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.target = '_blank';
-      link.rel = 'noreferrer';
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setPreview(url);
     } catch {
       setError(true);
     } finally {
@@ -152,11 +150,20 @@ function GeneratedDocumentMessage({ message, formatTime }) {
     }
   };
   return (
-    <div className="flex flex-col items-start mb-2">
-      <button type="button" onClick={openDocument} disabled={loading} className="rounded-xl border px-4 py-3 text-sm text-primary-700 dark:text-primary-300 disabled:opacity-60">
-        {loading ? 'Loading document…' : error ? 'Document unavailable — retry' : 'Open generated document'}
-      </button>
+    <div className="flex flex-col items-end mb-2">
+      <div className="w-[min(18rem,100%)] overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-600 dark:bg-neutral-800">
+        <div className="flex items-center gap-3 p-4">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-400"><File className="h-5 w-5" aria-hidden="true" /></span>
+          <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Issued document</p><p className="break-words text-sm font-semibold text-neutral-900 dark:text-white">{label}</p><p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">PDF document</p></div>
+        </div>
+        <button type="button" onClick={openDocument} disabled={loading} aria-busy={loading} className="flex min-h-11 w-full items-center justify-center gap-2 border-t border-neutral-200 px-4 py-2.5 text-sm font-semibold text-primary-700 transition-colors hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 disabled:opacity-60 dark:border-neutral-700 dark:text-primary-400 dark:hover:bg-neutral-700">
+          {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {loading ? 'Opening document…' : error ? 'Try opening again' : 'View document'}
+        </button>
+        {error && <p role="alert" className="px-4 pb-3 text-xs text-red-600 dark:text-red-400">Could not open this document. Please try again.</p>}
+      </div>
       <span className="text-[10px] mt-1 px-1 text-neutral-400">{formatTime(message.stamp)}</span>
+      {preview && <MediaLightbox url={preview} filename={label + '.pdf'} contentType="application/pdf" onClose={() => { URL.revokeObjectURL(preview); setPreview(null); }} />}
     </div>
   );
 }

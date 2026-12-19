@@ -81,6 +81,8 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false, // Required for Google Sign-In button
 }));
 app.use(compression());
+const monitor = require('./services/status-monitor');
+app.use(monitor.observe);
 app.use(express.json({ limit: '1mb' }));
 const trustedProxyCidrs = (process.env.TRUSTED_PROXY_CIDRS || "").split(",").map(value => value.trim()).filter(Boolean);
 app.set("trust proxy", trustedProxyCidrs.length ? trustedProxyCidrs : false);
@@ -103,6 +105,8 @@ app.use((err, req, res, next) => {
   }
   next();
 });
+
+app.use(require('./services/scheduler/maintenance').patientGate);
 
 //registerGraphQLRoutes(app);
 initPatientEMRGraphQL(app);
@@ -130,6 +134,9 @@ app.use('/auth/email', emailAuthRoutes);
 app.use('/auth/captcha', require('./routes/auth/user/captcha.js'));
 app.use('/auth/refresh', refreshAuthRoutes);
 app.use('/auth/logout', logoutAuthRoutes);
+app.get('/auth/session', require('./config/middleware/jwtProtect').jwtProtect('patient'), (_req, res) => {
+  res.set('Cache-Control', 'private, no-store').json({ status: res.locals.credentialStatus });
+});
 app.use('/auth/push-token', pushTokenRoutes);
 app.use('/auth/oauth', googleOAuthRoutes);
 
@@ -137,12 +144,14 @@ app.use('/info/consent', consentRoutes);
 app.use('/media', mediaRoutes);
 app.use('/announcement', AnnouncementRoutes);
 app.use('/documents', documentPatientRoutes);
+app.use('/automation-inbox', require('./routes/automation-inbox')('patient'));
 app.use('/settings', settingsRoutes);
 app.use('/settings/totp', totpRoutes);
 app.use('/settings/password', settingsPasswordRoutes);
 // ======================================
 
 // Serve static assets for the React app
+app.use(monitor.observeError);
 app.use(express.static(path.join(__dirname, '../mds-patient/dist')));
 
 // Redirect the root URL to '/app'
@@ -170,11 +179,10 @@ async function start() {
   });
 
   await initSocket(server);
-  const stopStagingCleanup = require('./services/staging-cleanup.js').startStagingCleanup();
+  monitor.start('Patient API', getIO);
 
   // Graceful shutdown
   function shutdown(signal) {
-    stopStagingCleanup();
     logger.info(`${signal} received, shutting down gracefully...`);
     const io = getIO();
     if (io) io.close();

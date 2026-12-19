@@ -6,6 +6,7 @@ import StaffDetail from './staff-detail';
 import { useBanner } from '../../../context/use-banner';
 import ConfirmationModal from '../../../components/modals/ConfirmationModal.jsx';
 import { formatBranchLabel } from '../../../utils/branch-utils';
+import { formatPatientTypeLabel } from '../../../utils/patient-year-level';
 
 /**
  * Staff Accounts Component
@@ -603,7 +604,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                                 </span>
                               ) : u.identity !== 'Employee' ? (
                                 <span className="text-[9px] px-1.5 py-0.5 bg-warning-100 dark:bg-warning-900/30 text-warning-700 dark:text-warning-400 rounded font-medium">
-                                  {u.identity} — Not Eligible
+                                  {formatPatientTypeLabel(u.identity)} — Not Eligible
                                 </span>
                               ) : (
                                 <span className="text-[9px] px-1.5 py-0.5 bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400 rounded font-medium">

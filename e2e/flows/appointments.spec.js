@@ -10,6 +10,9 @@ test('patient books, staff approves and records attendance, patient sees the sta
   const patientUrl = process.env.E2E_PATIENT_URL;
   const staffUrl = process.env.E2E_STAFF_URL;
   const purpose = 'E2E appointment attendance';
+  const appointmentCard = patient.locator('section').filter({
+    has: patient.getByRole('heading', { name: 'E2E Appointment', exact: true }),
+  });
   const staff = await browser.newPage();
 
   try {
@@ -32,8 +35,8 @@ test('patient books, staff approves and records attendance, patient sees the sta
       await patient.getByRole('button', { name: /^Next/ }).click();
       await patient.getByPlaceholder(/Briefly describe the reason/).fill(purpose);
       await patient.getByRole('button', { name: 'Submit Appointment' }).click();
-      await expect(patient.getByRole('heading', { name: 'Your Current Appointment' })).toBeVisible();
-      await expect(patient.getByText('Pending', { exact: true })).toBeVisible();
+      await expect(appointmentCard.getByText('Pending', { exact: true })).toBeVisible();
+      await expect(appointmentCard.getByText(purpose, { exact: true })).toBeVisible();
     });
 
     await test.step('Branch staff finds and approves the request', async () => {
@@ -46,7 +49,7 @@ test('patient books, staff approves and records attendance, patient sees the sta
       await staff.getByRole('button', { name: 'Approve', exact: true }).click();
       await expect(staff.getByText('Appointment confirmed.', { exact: true })).toBeVisible();
       await patient.reload();
-      await expect(patient.getByText('Scheduled', { exact: true })).toBeVisible();
+      await expect(appointmentCard.getByText('Scheduled', { exact: true })).toBeVisible();
     });
 
     await test.step('Staff records attendance and the patient sees the persisted status', async () => {
@@ -55,8 +58,8 @@ test('patient books, staff approves and records attendance, patient sees the sta
       await staff.getByRole('button', { name: 'Record Attendance', exact: true }).click();
       await expect(staff.getByText('Attendance recorded.', { exact: true })).toBeVisible();
       await patient.reload();
-      await expect(patient.getByText('InProgress', { exact: true })).toBeVisible();
-      await expect(patient.getByText(purpose, { exact: true })).toBeVisible();
+      await expect(appointmentCard.getByText('InProgress', { exact: true })).toBeVisible();
+      await expect(appointmentCard.getByText(purpose, { exact: true })).toBeVisible();
     });
   } finally {
     await staff.close();

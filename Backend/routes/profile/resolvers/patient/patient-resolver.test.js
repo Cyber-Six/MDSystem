@@ -1,3 +1,4 @@
+jest.mock('../../../../services/patient-audit', () => ({ recordPatientAction: jest.fn() }));
 jest.mock('../wrapper/wrapper.js', () => ({
   Query: { _getUserCredentialStatus: jest.fn(), _getUserPersonalRecord: jest.fn(), _getUserPersonalRecordLog: jest.fn(), _getUserPersonalRecordLogStatus: jest.fn() },
   Mutation: { _UpdatePersonalRecordLog: jest.fn(), _PersonalRecordLog: jest.fn(), _UserBranchIdentifier: jest.fn(), _cancelPersonalRecordLog: jest.fn(), _reloadCredentialStatus: jest.fn() }

@@ -1,3 +1,4 @@
+const { recordPatientAction } = require('../../../../services/patient-audit');
 const Wrapper = require("../wrapper/wrapper.js");
 const path = require("path");
 const dotenv = require("dotenv");
@@ -14,6 +15,23 @@ dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
 // Unless if the user is unverified where the first ticket never expires
 
 const Query = {
+  myAppointmentHistory: async (_, { offset }, { user }) => {
+    // Fetch one extra row to indicate whether another page is available.
+    const result = await db.query(`
+      SELECT ps.id, ps.status, ps.session, ss.label AS "schedulerLabel", ss.location,
+             to_char(sde."scheduledDate", 'YYYY-MM-DD') AS "scheduledDate"
+      FROM "patientSlot" ps
+      LEFT JOIN "ScheduleDateEntity" sde ON sde.id = ps."slotEntityId"
+      LEFT JOIN "slotScheduler" ss ON ss.id = sde."slotId"
+      WHERE ps."patientId" = $1
+        AND ps.status IN ('Completed', 'Rejected', 'Expired', 'NoShow', 'CancelledByPatient', 'CancelledByMedical')
+      ORDER BY sde."scheduledDate" DESC NULLS LAST, ps.id DESC
+      LIMIT 11 OFFSET $2
+    `, [user.id, Math.max(0, offset ?? 0)]);
+    if (result.rows.length) await recordPatientAction(user.id, 'PATIENT_RECORD_ACCESS', 'VIEW_APPOINTMENT_HISTORY');
+    return result.rows;
+  },
+
   listOpenAppointments: async (_, { offset, limit }, { user, res }) => {
     return await Wrapper.Query._listOpenAppointments(_, { offset, limit }, { user, res });
   },
@@ -45,6 +63,10 @@ const Query = {
     return await Wrapper.Query._listAllAppointmentRequirements(_, { schedulerId, offset, limit, isActive: true }, { user, res });
   },
 
+  myActiveAppointments: async (_, __, { user, res }) => {
+    return Wrapper.Query._getUserAppointmentRecords(_, { userId: user.id, activeOnly: true }, { user, res });
+  },
+
   getAppointmentStatus: async (_, __, { user, res }) => {
     const records = await Wrapper.Query._getUserAppointmentRecords(_, { userId: user.id, offset: 0, limit: 1 }, { user, res });
     return records && records.length > 0 ? records[0] : null;
@@ -54,12 +76,6 @@ const Query = {
 const Mutation = {
   submitAppointment: async (_, { schedulerId, date, session, requirements, purpose }, { user, res }) => {
     await validateUserBranchAccess({ schedulerId, userId: user.id, res });
-
-    const userStatus = await Wrapper.Query._getUserAppointmentStatus(_, { userId: user.id }, { user, res });
-
-    if (userStatus && ["Pending", "Scheduled", "InProgress"].includes(userStatus)) {
-      throwGraphQLError(res).message("User already has an active appointment").status(400).throw();
-    }
 
     const result = await Wrapper.Mutation._submitAppointment(_, { schedulerId, date, session, requirements, purpose }, { user, res });
 
@@ -83,14 +99,17 @@ const Mutation = {
     return result;
   },
 
-  cancelAppointment: async (_, __, { user, res }) => {
-    const userRecord = await Wrapper.Query._getUserAppointmentRecords(_, { userId: user.id, offset: 0, limit: 1 }, { user, res });
-
-    if (!userRecord || userRecord.length === 0 || !["Pending", "Scheduled", "InProgress"].includes(userRecord[0].status)) {
-      throwGraphQLError(res).message("No active appointment found to cancel").status(404).throw();
+  cancelAppointment: async (_, { slotId }, { user, res }) => {
+    if (slotId == null) {
+      const records = await Wrapper.Query._getUserAppointmentRecords(_, { userId: user.id, offset: 0, limit: 1 }, { user, res });
+      const latest = records?.[0];
+      if (!latest || !["Pending", "Scheduled", "InProgress"].includes(latest.status)) {
+        throwGraphQLError(res).message("No active appointment found to cancel").status(404).throw();
+      }
+      slotId = latest.id;
     }
 
-    const result = await Wrapper.Mutation._cancelAppointment(_, { patientId: user.id, cancelledBy: user.id, slotId: userRecord[0].id }, { user, res });
+    const result = await Wrapper.Mutation._cancelAppointment(_, { patientId: user.id, cancelledBy: user.id, slotId }, { user, res });
     return result.success;
   },
 };

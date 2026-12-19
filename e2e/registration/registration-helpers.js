@@ -33,8 +33,7 @@ async function registerAndOpenRecord(page, profile, index, hooks = {}) {
   });
 
   await page.goto(`${patientUrl.replace(/\/+$/, '')}/auth/login`);
-  await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
-  await page.getByRole('button', { name: 'Register' }).click();
+  await page.getByRole('button', { name: 'Create Account', exact: true }).click();
   const registrationForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Create Account', exact: true }) });
   await registrationForm.locator('input[name="email"]').fill(email);
   await registrationForm.locator('input[name="password"]').fill(password);
@@ -185,10 +184,9 @@ async function fillAndSubmitRecord(page, profile, index, account, hooks = {}) {
   await test.step('Validate medical-record batch submission', async () => {
     expect(submissionResult.ok, `Medical-record submission failed: ${submissionResult.details}`).toBe(true);
   });
-  await expect(page.getByText('Medical record submitted successfully. You can now access the system.', { exact: true })).toBeVisible({ timeout: 60_000 });
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Initial Record Submitted Successfully', exact: true })).toBeVisible({ timeout: 60_000 });
   await page.reload();
-  // Read the authenticated ticket again: a success modal alone cannot prove
+  // Read the authenticated ticket again: the confirmation screen alone cannot prove
   // that the backend retained a pending submission.
   const headers = Object.fromEntries(Object.entries(await submission.request().allHeaders())
     .filter(([name]) => ['authorization', 'content-type', 'x-csrf-token', 'x-xsrf-token', 'x-portal'].includes(name)));

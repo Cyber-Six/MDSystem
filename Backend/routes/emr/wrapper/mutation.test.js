@@ -80,7 +80,7 @@ test.each([
   for (const entries of [[entry], []]) {
     const input = { notes: 'follow-up', [field]: entries };
     const result = await Mutation[method](null, { args: { input }, recordId: 12 }, { user: { id: 7 }, res: {} });
-    expect(anchor[table]).toHaveBeenCalledWith(12);
+    expect(anchor[table]).toHaveBeenCalledWith(12, undefined, undefined);
     expect(result).toMatchObject({ id: 12, [field]: entries });
     expect(result).not.toHaveProperty('notes');
   }
@@ -188,7 +188,7 @@ test('stores a valid employee role enum and custom category in its text column',
     recordId: 12,
   }, { user: { id: 4 }, res: {} });
 
-  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('"employmentCategoryOther"'), [12, 'Science', 'Other', 'Analyst', 'Research officer']);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('"employmentCategoryOther"'), [12, 'Science', 'Other', 'Analyst', 'Research officer', null, null]);
   expect(result.employmentCategoryOther).toBe('Research officer');
 });
 
@@ -213,7 +213,7 @@ test('stores allergy profile notes in the existing allergy record notes field', 
     recordId: 14,
   }, { user: { id: 4 }, res: {} });
 
-  expect(anchor.Allergy).toHaveBeenCalledWith(14);
+  expect(anchor.Allergy).toHaveBeenCalledWith(14, undefined, undefined);
   expect(db.queryControlled.mock.calls[0][1]).toEqual([14, 8, 'Active', 'Mild', 'Other: seasonal reactions', null]);
   expect(result.allergies[0].notes).toBe('Other: seasonal reactions');
 });
@@ -303,7 +303,7 @@ test.each([['_StudentProfile', 'Student'], ['_EmployeeProfile', 'Employee']])('%
     expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "student_profile"'), [12, '8', 'Junior']);
   }
   if (identity === 'Employee') {
-    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "employee_profile"'), [12, 'Science', 'Other', 'Supervisor', 'Research officer']);
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "employee_profile"'), [12, 'Science', 'Other', 'Supervisor', 'Research officer', null, null]);
   }
 });
 
@@ -312,7 +312,7 @@ test('changing employee category clears its obsolete custom description', async 
   const client = { query: jest.fn().mockResolvedValue({ rows: [{ department: 'Science', role: 'Other', position: 'Analyst', employmentCategoryOther: 'Research officer' }] }), release: jest.fn() };
   db.connect.mockResolvedValue(client);
   await Mutation._EmployeeProfile(null, { args: { userId: 7, input: { role: 'Teaching' } }, recordId: 12 }, { user: { id: 4, role: 'medical' }, res: {} });
-  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "employee_profile"'), [12, 'Science', 'NonStaff', 'Analyst', null]);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "employee_profile"'), [12, 'Science', 'NonStaff', 'Analyst', null, null, null]);
 });
 
 test.each([
@@ -353,4 +353,20 @@ test.each([
   else db.queryControlled.mockRejectedValueOnce(error);
   const request = { recordId: 123, args: { input: { acuity: { acuityId: 40, left_eye: '0', right_eye: '0' } } } };
   await expect(Mutation._VisualAcuityProfile(null, request, { user: { id: 7 }, res: {} })).rejects.toThrow(message);
+});
+
+test('employee catalog IDs take precedence over legacy labels and return catalog readback', async () => {
+  db.getUserIdentity.mockResolvedValue('Employee');
+  const employee = { departmentId: 41, department: 'Operations', positionId: null, position: null, role: 'Staff' };
+  const client = { query: jest.fn().mockResolvedValue({ rows: [employee] }), release: jest.fn() };
+  db.connect.mockResolvedValue(client);
+
+  const result = await Mutation._EmployeeProfile(null, {
+    recordId: 12,
+    args: { input: { departmentId: '41', department: 'Old label', positionId: null, role: 'Non-Teaching' } },
+  }, { user: { id: 4 }, res: {} });
+
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "employee_profile"'),
+    [12, null, 'Staff', null, null, '41', null]);
+  expect(result).toMatchObject({ department: 'Operations', departmentId: 41, position: null, profile_type: 'Employee' });
 });

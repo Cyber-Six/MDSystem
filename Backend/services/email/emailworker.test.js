@@ -1,3 +1,4 @@
+jest.mock('../status-monitor', () => ({ start: jest.fn(), record: jest.fn() }));
 jest.mock('nodemailer', () => ({ createTransport: jest.fn() }));
 jest.mock('bullmq', () => ({ Worker: jest.fn() }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));

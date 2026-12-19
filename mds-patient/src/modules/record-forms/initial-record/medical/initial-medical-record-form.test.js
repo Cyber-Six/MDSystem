@@ -3,22 +3,83 @@ import { createRoot } from 'react-dom/client';
 import InitialMedicalRecordForm from './initial-medical-record-form';
 import InitialEmployeeRecordForm from '../employee/initial-employee-record-form';
 import InitialRecordModal from '../initial-record-modal';
-import { saveRecordFormDraft } from '../../record-form-draft-storage';
-import { fetchAllCatalogs } from '@core/services/emr-service';
+import { readRecordFormDraft, saveRecordFormDraft } from '../../record-form-draft-storage';
+import { createInitialEmployeeRecord, createInitialMedicalRecord, fetchAllCatalogs } from '@core/services/emr-service';
 import { sendGraphQLRequest } from '../../../../utils/graphql-client';
 
 jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
 jest.mock('@core/services/emr-service', () => ({
   ...jest.requireActual('../../../../services/emr-service'),
   fetchAllCatalogs: jest.fn(async () => ({})),
+  createInitialEmployeeRecord: jest.fn(),
+  createInitialMedicalRecord: jest.fn(),
 }), { virtual: true });
 jest.mock('../../../../packages-core-adapter', () => ({
   axiosRequest: { get: jest.fn(async () => ({ data: { fileSizeMB: 7 } })) },
 }));
 jest.mock('../../../../utils/graphql-client', () => ({ sendGraphQLRequest: jest.fn() }));
-jest.mock('@core/utils/data-transformer', () => ({}), { virtual: true });
-jest.mock('@core/components/modals/validation-warning-modal', () => () => null, { virtual: true });
+jest.mock('@core/utils/data-transformer', () => jest.requireActual('../../../../utils/data-transformer'), { virtual: true });
+jest.mock('@core/components/modals/validation-warning-modal', () => ({ isOpen, title }) => isOpen ? <div role="alert">{title}</div> : null, { virtual: true });
 jest.mock('./personal-info', () => ({ data }) => <div data-testid="personal-info-name">{data.firstName}</div>);
+
+const submissionFixture = {
+  personalInfo: {
+    firstName: 'Synthetic', surname: 'Patient', birthday: '2000-01-01', gender: 'Male',
+    civilStatus: 'Single', nationality: 'Filipino', contactNumber: '09170000001',
+    address: 'Synthetic address', programId: '1', program: 'Synthetic Program',
+    studentNumber: '100000001', studentCategory: 'Senior', employeeId: '100000002',
+    department: 'Synthetic department', employmentCategory: 'Teaching', branch: 'Manila',
+    emergencyContacts: [
+      { name: 'First contact', relationship: 'Parent', contactNumber: '09170000002', address: 'Synthetic address' },
+      { name: 'Second contact', relationship: 'Sibling', contactNumber: '09170000003', address: 'Synthetic address' },
+    ],
+  },
+  medicalBackground: { hasAllergies: 'No', hasHospitalization: 'No', hasOperation: 'No' },
+  dentalHistory: {
+    firstTimeDentist: 'No', lastDentalCleaning: '0 to 6 months ago', hasIntraOralAppliance: 'No',
+    upperTeethPhoto: { name: 'synthetic-upper.png' }, lowerTeethPhoto: { name: 'synthetic-lower.png' },
+  },
+};
+
+it.each([
+  ['student', InitialMedicalRecordForm, createInitialMedicalRecord, false, 'Pending'],
+  ['employee', InitialEmployeeRecordForm, createInitialEmployeeRecord, true, 'RevisionSubmitted'],
+])('preserves the %s draft on failure and completes directly on successful submission', async (kind, Form, submit, isRevision, submitStatus) => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  localStorage.setItem('patient_refreshToken', 'synthetic:device:token');
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const onComplete = jest.fn();
+  const flow = 'initial-' + kind + (isRevision ? '-revision' : '');
+  const result = { success: true, data: { submitStatus } };
+  const button = (name) => [...container.querySelectorAll('button')].find(item => item.textContent.trim() === name);
+  fetchAllCatalogs.mockResolvedValue({});
+  sendGraphQLRequest.mockResolvedValue({ getUpdateTicket: null });
+  submit.mockRejectedValueOnce(new Error('Synthetic submission failure')).mockResolvedValueOnce(result);
+  try {
+    await act(async () => root.render(<Form isModal isRevision={isRevision} revisionData={submissionFixture} onComplete={onComplete} />));
+    for (let step = 0; step < 4; step += 1) await act(async () => button('Next').click());
+    await act(async () => container.querySelector('[data-record-field="verified"]').click());
+    await act(async () => button('Submit').click());
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="alert"]').textContent).toBe('Submission Failed');
+    expect(readRecordFormDraft(flow).data.formData.personalInfo.firstName).toBe('Synthetic');
+
+    await act(async () => button('Submit').click());
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledWith(result);
+    expect(button('Continue')).toBeUndefined();
+    expect(readRecordFormDraft(flow)).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    localStorage.clear();
+    sessionStorage.clear();
+    submit.mockReset();
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+});
 
 it.each([
   ['student initial', InitialMedicalRecordForm, false],

@@ -2,6 +2,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const { validateSchemaInputs } = require('./schema-preflight');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -67,11 +68,11 @@ function resolveSqlPath(name, configured) {
 
 const hasSetupProfile = args.some((arg, index) => arg === 'setup' && args[index - 1] === '--profile' || arg === '--profile=setup');
 const command = args.find(arg => ['build', 'up', 'start', 'restart', 'run'].includes(arg));
-const composeServices = new Set(['postgres', 'redis', 'schema-init', 'patient', 'staff', 'email-worker']);
+const composeServices = new Set(['postgres', 'redis', 'schema-init', 'patient', 'staff', 'email-worker', 'scheduler']);
 const hasExplicitService = args.some(arg => composeServices.has(arg));
 const initializesSchema = ['up', 'start', 'run'].includes(command)
   && (args.includes('schema-init') || (hasSetupProfile && command === 'up' && !hasExplicitService));
-const appServices = new Set(['patient', 'staff', 'email-worker']);
+const appServices = new Set(['patient', 'staff', 'email-worker', 'scheduler']);
 const hasExplicitAppService = args.some(arg => appServices.has(arg));
 if (['build', 'up', 'start', 'restart'].includes(command) && (hasExplicitAppService || !hasExplicitService)) {
   const error = runtimeEnvError(fileEnv, env);
@@ -82,6 +83,15 @@ if (initializesSchema) {
   resolveSqlPath('SCHEMA_SQL_PATH', value('SCHEMA_SQL_PATH').trim());
   resolveSqlPath('POST_BUILD_SETUP_SQL_PATH', value('POST_BUILD_SETUP_SQL_PATH').trim() || './schemas/post_build_setup.sql');
   resolveSqlPath('STARTUP_SQL_PATH', value('STARTUP_SQL_PATH').trim() || './schemas/startup.sql');
+  const config = spawnSync('docker', ['compose', '--profile', 'setup', 'config', '--format', 'json'], {
+    cwd: projectDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  if (config.status !== 0) fail('Cannot resolve schema-init mounts.');
+  try {
+    validateSchemaInputs(JSON.parse(config.stdout));
+  } catch (error) {
+    fail(error.message);
+  }
 }
 
 if (nodeEnv === 'test') {

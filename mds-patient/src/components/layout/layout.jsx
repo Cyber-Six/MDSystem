@@ -1,4 +1,5 @@
 import PatientRefreshArea from './patient-refresh-area';
+import './patient-shell.css';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import Sidebar from './sidebar';
@@ -64,7 +65,7 @@ const Layout = ({ children, isInactive = false, allowInactiveRecordUpdate = true
 
   // h-dvh follows the visible height on phones; only <main> scrolls
   return (
-    <div ref={shellRef} data-app-shell="" data-resizing={isResizing ? '' : undefined} className="relative flex overflow-hidden bg-stone-100 dark:bg-neutral-800">
+    <div ref={shellRef} data-app-shell="" data-resizing={isResizing ? '' : undefined} className="relative flex overflow-hidden bg-stone-100 dark:bg-neutral-900">
       {/* Sidebar */}
       <Sidebar
         isOpen={sidebarOpen}

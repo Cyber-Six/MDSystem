@@ -11,26 +11,55 @@ import {
   normalizePermissions,
   setModuleKeys,
 } from './role-permissions';
+import { templateSections, updateTemplatePermissions } from './template-workflow';
+import permissionManual from './permission-manual.json';
+
+test('documents every permission shown in Role Templates', () => {
+  expect(Object.keys(permissionManual).sort()).toEqual(Object.keys(allKeys(false)).sort());
+  expect(Object.values(permissionManual).every(description => description.trim().length > 0)).toBe(true);
+});
+
+test.each([
+  ['Documents', ['Staff Documents', 'Patient Documents'], ['documents']],
+  ['Patient Management', ['Patient Accounts', 'Current Sessions'], ['users']],
+  ['System Management', ['System Catalog', 'System Schedules', 'System Status'], ['labels', 'programs', 'catalogs', 'schedules', 'system_status']],
+])('%s groups every existing permission exactly once', (label, subgroupLabels, sourceModules) => {
+  const section = templateSections.find(item => item.label === label);
+  expect(section.modules.map(module => module.label)).toEqual(subgroupLabels);
+  const expectedKeys = sourceModules.flatMap(id => MODULE_PERMISSION_MAP[id]).sort();
+  expect(section.modules.flatMap(module => module.keys).sort()).toEqual(expectedKeys);
+  expect([...section.keys].sort()).toEqual(expectedKeys);
+});
+
+test('splits catalog permissions without duplicating shared Record and Employee grants', () => {
+  const system = templateSections.find(item => item.label === 'System Management');
+  const catalog = system.modules.find(item => item.label === 'System Catalog');
+  expect(catalog.groups.map(group => group.label)).toEqual([
+    'Document Catalog', 'Record Catalog', 'Record and Employee Catalogs', 'Student Catalog',
+  ]);
+  expect(catalog.groups.flatMap(group => group.keys).sort()).toEqual([...catalog.keys].sort());
+});
 
 describe('role permission helpers', () => {
   it('creates maps for every mapped permission key', () => {
     const enabled = allKeys(true);
-    expect(Object.keys(enabled)).toEqual(expect.arrayContaining(MODULE_PERMISSION_MAP.patientSearch));
+    expect(Object.keys(enabled)).toEqual(expect.arrayContaining(MODULE_PERMISSION_MAP.personalRecords));
     expect(Object.values(enabled)).toEqual(expect.arrayContaining([true]));
     expect(allModules(false)).toEqual(allKeys(false));
   });
 
-  it('expands module switches without overwriting a shared enabled key', () => {
-    const permissions = expandModulePermissions({ patientSearch: true, medicalRecords: false });
+  it('expands profile access independently of medical permissions', () => {
+    const permissions = expandModulePermissions({ personalRecords: true, medicalRecords: false });
     expect(permissions.profile_allow_view).toBe(true);
-    expect(permissions.emr_allow_view).toBe(true);
+    expect(permissions).not.toHaveProperty('patient_allow_search');
+    expect(permissions.emr_allow_view).toBe(false);
     expect(permissions.emr_allow_edit).toBe(false);
   });
 
   it.each([
-    [{}, 'patientSearch', 'off'],
-    [{ profile_allow_view: true }, 'patientSearch', 'partial'],
-    [Object.fromEntries(MODULE_PERMISSION_MAP.patientSearch.map((key) => [key, true])), 'patientSearch', 'on'],
+    [{}, 'personalRecords', 'off'],
+    [{ profile_allow_view: true }, 'personalRecords', 'partial'],
+    [Object.fromEntries(MODULE_PERMISSION_MAP.personalRecords.map((key) => [key, true])), 'personalRecords', 'on'],
     [{}, 'missing', 'off'],
   ])('reports module state %s', (permissions, moduleId, state) => {
     expect(getModuleState(permissions, moduleId)).toBe(state);
@@ -68,4 +97,14 @@ describe('role permission helpers', () => {
     expect(permissions.emr_allow_edit).toBe(false);
     expect(normalizePermissions({}, true).emr_allow_edit).toBe(true);
   });
+});
+
+it.each(['errors', 'security', 'environment'])('links the %s grant only to System Status overview', suffix => {
+  const key = 'system_status_allow_' + suffix;
+  const initial = { schedules_allow_view: true };
+  const enabled = updateTemplatePermissions(initial, [key], true);
+  expect(enabled.linkedChanges).toEqual(['system_status_allow_view']);
+  expect(enabled.permissions).toEqual({ ...initial, [key]: true, system_status_allow_view: true });
+  const revoked = updateTemplatePermissions(enabled.permissions, ['system_status_allow_view'], false);
+  expect(revoked.permissions).toEqual({ ...initial, [key]: false, system_status_allow_view: false });
 });

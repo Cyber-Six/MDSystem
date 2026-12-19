@@ -50,12 +50,12 @@ const PrimaryBtn = ({ loading, loadingLabel, label, disabled, type = 'submit', o
     type={type}
     disabled={disabled || loading}
     onClick={onClick}
-    className="w-full flex items-center justify-center gap-2
+    className={`w-full flex items-center justify-center gap-2
       bg-primary-500 hover:bg-primary-600 active:bg-primary-700
       text-white font-semibold text-sm py-3 rounded-lg
       transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed
       shadow-sm hover:shadow-tip
-      ${className}"
+      ${className}`}
   >
     {loading ? <><Spinner /> {loadingLabel}</>  : label}
   </button>
@@ -471,13 +471,13 @@ const Login = ({ onVerificationViewChange }) => {
   // ── Initial login form ────────────────────────────────────────────────────
   return (
     <>
-      <div className="w-full max-w-md mx-auto">
+      <div className="w-full">
         <ErrorBanner message={error} />
 
-        <form onSubmit={handleInitialLogin} className="auth-credentials mt-2.5 space-y-3">
+        <form onSubmit={handleInitialLogin} className="auth-credentials mt-4 space-y-4">
           {/* Email */}
           <div>
-            <label htmlFor="email" className="block text-xs font-medium text-secondary-700 mb-1">
+            <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-secondary-700">
               Email address
             </label>
             <input
@@ -485,8 +485,8 @@ const Login = ({ onVerificationViewChange }) => {
               placeholder="your.email@tip.edu.ph"
               value={email} onChange={(e) => { setEmail(e.target.value); setError(''); }}
               required disabled={isLoading}
-              className="w-full px-3.5 py-2.5 text-sm bg-neutral-50 text-secondary-900
-                border border-neutral-300 rounded-lg
+              className="min-h-[50px] w-full px-4 py-3 text-[16px] bg-white text-secondary-900
+                border border-neutral-300 rounded-xl
                 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                 placeholder:text-neutral-400 transition-all duration-200
                 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -496,7 +496,7 @@ const Login = ({ onVerificationViewChange }) => {
           {/* Password */}
           <div>
             <div className="mb-1">
-              <label htmlFor="password" className="block text-xs font-medium text-secondary-700">
+              <label htmlFor="password" className="block text-sm font-medium text-secondary-700">
                 Password
               </label>
             </div>
@@ -507,8 +507,8 @@ const Login = ({ onVerificationViewChange }) => {
                 placeholder="Enter your password"
                 value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }}
                 required disabled={isLoading}
-                className="w-full px-3.5 py-2.5 pr-10 text-sm bg-neutral-50 text-secondary-900
-                  border border-neutral-300 rounded-lg
+                className="min-h-[50px] w-full pl-4 pr-12 py-3 text-[16px] bg-white text-secondary-900
+                  border border-neutral-300 rounded-xl
                   focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                   placeholder:text-neutral-400 transition-all duration-200
                   disabled:opacity-50 disabled:cursor-not-allowed"
@@ -529,16 +529,6 @@ const Login = ({ onVerificationViewChange }) => {
                 )}
               </button>
             </div>
-            <div className="flex justify-end mt-2">
-              <button
-                type="button"
-                onClick={() => setShowForgotPassword(true)}
-                className="text-xs text-accent-600 hover:text-accent-700 hover:underline transition-colors font-medium"
-              >
-                Forgot password?
-              </button>
-            </div>
-
           </div>
 
           {/* reCAPTCHA — only rendered when enabled and triggered by the backend */}
@@ -549,13 +539,24 @@ const Login = ({ onVerificationViewChange }) => {
             </div>
           )}
 
-          <div className="mt-10">
+          <div className="pt-1">
             <PrimaryBtn
               loading={isLoading} loadingLabel="Signing in…" label="Sign in"
+              className="min-h-[48px] !rounded-full !text-base !text-secondary-950"
               disabled={captchaRequired && !recaptchaToken}
             />
           </div>
         </form>
+
+        <div className="mt-2 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setShowForgotPassword(true)}
+            className="min-h-[44px] px-3 text-sm font-medium text-slate-700 hover:underline"
+          >
+            Forgot password?
+          </button>
+        </div>
 
         {/* Google OAuth divider + button */}
         {GOOGLE_OAUTH_ENABLED && (

@@ -2,7 +2,7 @@
  * Inventory Patient Search Service
  * 
  * Provides patient search for inventory staff using the /staff/id/search endpoint.
- * Requires only jwtProtect("medical") — no EMR permissions needed.
+ * Search is scoped to the staff member's prescription grant and campus.
  * 
  * Endpoint:
  *   GET /staff/id/search?query=&branch=  → { users: [...] }

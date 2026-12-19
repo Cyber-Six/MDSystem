@@ -1,10 +1,11 @@
+import PatientPageHeader from '../../components/layout/patient-page-header';
 import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { usePatientNotifications } from '../notification/notification-context';
 import { getPatientSettings } from '../../context/settings-context';
 import {
   STATUS,
-  getAppointmentStatus,
+  getPatientAppointments,
   listOpenAppointments,
   countOpenAppointments,
   listRequirements,
@@ -14,10 +15,10 @@ import {
   getMonthAvailability,
   submitAppointment,
   cancelAppointment,
-  ACTIVE_STATUSES,
+  MAX_ACTIVE_APPOINTMENTS,
 } from './patient-appointment-service';
 
-import { CalendarDays, CircleAlert, CircleCheck, CircleX, Clock, Sparkles, Stethoscope, TimerOff, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleX, TimerOff, X } from 'lucide-react';
 import { Spinner } from './components/shared';
 import AppointmentStepper from './components/AppointmentStepper';
 import ActiveAppointmentCard from './components/ActiveAppointmentCard';
@@ -26,6 +27,7 @@ import DateSessionPicker from './components/DateSessionPicker';
 import RequirementsUpload from './components/RequirementsUpload';
 import ReviewSubmit from './components/ReviewSubmit';
 import InfoCard from './components/InfoCard';
+import AppointmentHistory from './components/AppointmentHistory';
 
 // ── Main Component ────────────────────────────────────────────────────────────
 
@@ -33,7 +35,8 @@ const PatientAppointment = () => {
   const { subscribe } = usePatientNotifications();
 
   // Top-level state
-  const [currentAppointment, setCurrentAppointment] = useState(null);
+  const [activeAppointments, setActiveAppointments] = useState([]);
+  const atLimit = activeAppointments.length >= MAX_ACTIVE_APPOINTMENTS;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [socketToast, setSocketToast] = useState(null);
@@ -103,26 +106,14 @@ const PatientAppointment = () => {
     setLoading(true);
     setError(null);
     try {
-      const record = await getAppointmentStatus();
-      const status = record?.status ?? null;
-      setCurrentAppointment(record);
-
-      if (status === STATUS.REJECTED || status === STATUS.EXPIRED) {
-        setSuccessMessage('');
-        setRejectionRecord(record);
-        // Pre-load schedulers so the wizard is ready for new appointment
+      const { active, latest } = await getPatientAppointments();
+      setActiveAppointments(active);
+      setRejectionRecord(latest?.status === STATUS.REJECTED || latest?.status === STATUS.EXPIRED ? latest : null);
+      if (active.length < MAX_ACTIVE_APPOINTMENTS) {
         const [list, count] = await Promise.all([listOpenAppointments(0, 5), countOpenAppointments()]);
         setSchedulerCount(count);
         setSchedulerPage(0);
         setSchedulers(list);
-      } else {
-        setRejectionRecord(null);
-        if (!status || !ACTIVE_STATUSES.includes(status)) {
-          const [list, count] = await Promise.all([listOpenAppointments(0, 5), countOpenAppointments()]);
-          setSchedulerCount(count);
-          setSchedulerPage(0);
-          setSchedulers(list);
-        }
       }
     } catch (err) {
       setError(err.message);
@@ -349,11 +340,11 @@ const PatientAppointment = () => {
     }
   };
 
-  const handleCancel = async () => {
+  const handleCancel = async (slotId) => {
     setCancelling(true);
     setError(null);
     try {
-      await cancelAppointment();
+      await cancelAppointment(slotId);
       setSuccessMessage('Appointment cancelled.');
       await loadStatus();
     } catch (err) {
@@ -393,10 +384,10 @@ const PatientAppointment = () => {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className="patient-module space-y-4 sm:space-y-5">
       {/* Socket live notification toast */}
       {socketToast && (
-        <div role="status" className={`fixed inset-x-4 bottom-4 z-50 flex items-start gap-3 rounded-2xl border border-solid bg-white p-4 shadow-xl dark:bg-neutral-800 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-96 ${
+        <div role="status" className={`fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex items-start gap-3 rounded-2xl border border-solid bg-white p-4 shadow-xl dark:bg-neutral-800 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-96 ${
           socketToast.type === 'success'
             ? 'border-green-200 dark:border-green-700'
             : socketToast.type === 'error'
@@ -431,7 +422,7 @@ const PatientAppointment = () => {
           <button
             onClick={() => setSocketToast(null)}
             type="button"
-            className="-mr-2 -mt-2 grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 dark:text-neutral-300 dark:hover:bg-neutral-700"
+            className="-mr-2 -mt-2 grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 dark:text-neutral-300 dark:hover:bg-neutral-600"
             aria-label="Dismiss appointment notification"
           >
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -441,26 +432,9 @@ const PatientAppointment = () => {
         </div>
       )}
 
-      {/* Header Banner (same style as Record Update) */}
-      <header className="relative overflow-hidden rounded-2xl bg-primary-500 px-5 py-5 sm:px-7 sm:py-6">
-        <span aria-hidden="true" className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/25" />
-        <span aria-hidden="true" className="absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-white/20" />
-        <div className="relative flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="m-0 inline-flex items-center gap-1.5 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
-              <Sparkles aria-hidden="true" className="h-3 w-3" />
-              Book a clinic visit
-            </p>
-            <h1 className="m-0 mt-2 font-heading text-2xl font-bold leading-tight text-white dark:text-white sm:text-3xl">Appointments</h1>
-            <p className="m-0 mt-1 text-sm text-white/90 dark:text-white/90">Schedule and manage your medical and dental appointments</p>
-          </div>
-          <div aria-hidden="true" className="mr-2 hidden shrink-0 items-center gap-3 lg:flex">
-            <span className="grid h-12 w-12 -rotate-12 place-items-center rounded-2xl bg-white text-blue-500 shadow-md"><Stethoscope className="h-6 w-6" /></span>
-            <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-primary-600 shadow-md"><CalendarDays className="h-8 w-8" /></span>
-            <span className="grid h-12 w-12 rotate-12 place-items-center rounded-2xl bg-white text-green-500 shadow-md"><Clock className="h-6 w-6" /></span>
-          </div>
-        </div>
-      </header>
+      <PatientPageHeader page="appointment" title="Appointments">
+        Schedule and manage your medical and dental appointments
+      </PatientPageHeader>
 
       <InfoCard />
 
@@ -481,11 +455,14 @@ const PatientAppointment = () => {
       )}
 
       {/* ── Active Appointment Card ─────────────────────────────────────────── */}
-      {currentAppointment && ACTIVE_STATUSES.includes(currentAppointment.status) ? (
-        <ActiveAppointmentCard appointment={currentAppointment} onCancel={handleCancel} cancelling={cancelling} />
+      {activeAppointments.map((appointment) => (
+        <ActiveAppointmentCard key={appointment.id} appointment={appointment} onCancel={handleCancel} cancelling={cancelling} />
+      ))}
+      {atLimit ? (
+        <p role="status">You have reached the limit of {MAX_ACTIVE_APPOINTMENTS} active appointments.</p>
       ) : rejectionRecord && !startBooking ? (
         /* ── Rejection/Expiration Notice Only ────────────────────────────────── */
-        <section className="rounded-2xl border border-solid border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+        <section className="patient-panel rounded-2xl border border-solid bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
           <div className="mb-4 flex items-start gap-3">
             <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-red-500 text-white">
               {rejectionRecord.status === STATUS.EXPIRED ? <TimerOff className="h-5 w-5" /> : <CircleX className="h-5 w-5" />}
@@ -509,7 +486,7 @@ const PatientAppointment = () => {
             </div>
           )}
 
-          <div className="flex flex-col gap-3 border-t border-solid border-neutral-100 pt-4 dark:border-neutral-800 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 border-t border-solid border-neutral-100 pt-4 dark:border-neutral-700 sm:flex-row sm:items-center sm:justify-between">
             <p className="m-0 text-sm text-neutral-500 dark:text-neutral-400">
               You may submit a new appointment request below.
             </p>
@@ -581,6 +558,7 @@ const PatientAppointment = () => {
         </>
       )}
 
+      <AppointmentHistory />
     </div>
   );
 };

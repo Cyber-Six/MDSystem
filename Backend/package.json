@@ -9,6 +9,7 @@
     "test:documents": "node ../node_modules/jest/bin/jest.js --config jest.config.js --runInBand routes/documents/document/__tests__/document-*.integration.test.js",
     "test:dashboard": "node ../node_modules/jest/bin/jest.js --config jest.config.js --runInBand routes/dashboard/__tests__/dashboard-patient.integration.test.js",
     "start": "node server.js",
+    "scheduler": "node services/scheduler/worker.js",
     "setup:totp-key": "node config/setup-totp-key.js"
   },
   "keywords": [],
@@ -21,6 +22,7 @@
     "axios": "^1.14.0",
     "bcrypt": "^6.0.0",
     "bullmq": "^5.65.0",
+    "cron-parser": "4.9.0",
     "canvas": "^3.2.2",
     "chartjs-node-canvas": "^5.0.0",
     "compression": "^1.8.0",
@@ -39,9 +41,10 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.2",
     "node-fetch": "^2.7.0",
-    "nodemailer": "^8.0.4",
+    "nodemailer": "^10.6.7",
     "pdfkit": "^0.15.2",
     "pg": "^8.16.3",
+    "pngjs": "^5.0.0",
     "qrcode": "^1.5.4",
     "redis": "^5.9.0",
     "socket.io": "^4.8.1",
@@ -49,6 +52,17 @@
     "validator": "^13.15.20",
     "winston": "^3.18.3",
     "xss": "^1.0.15"
+  },
+  "overrides": {
+    "exceljs": {
+      "archiver": "$archiver",
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
+    },
+    "glob": "^15.0.5",
+    "test-exclude": {
+      "minimatch": "^11.0.13"
+    }
   },
   "devDependencies": {
     "@ljharb/tsconfig": "^0.3.2",

@@ -32,8 +32,8 @@ import { TopBar } from '../../components/layout/TopBar';
 import {
   STATUS,
   SESSION,
-  ACTIVE_STATUSES,
-  getAppointmentStatus,
+  MAX_ACTIVE_APPOINTMENTS,
+  getPatientAppointments,
   listOpenAppointments,
   listRequirements,
   listCustomDates,
@@ -229,7 +229,8 @@ export const AppointmentScreen: React.FC = () => {
     || recordStatus?.credentialStatus === 'Inactive'
     || recordStatus?.credentialStatus === 'Unverified';
 
-  const [currentStatus, setCurrentStatus] = useState<string | null>(null);
+  const [activeAppointments, setActiveAppointments] = useState<any[]>([]);
+  const atLimit = activeAppointments.length >= MAX_ACTIVE_APPOINTMENTS;
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -263,7 +264,7 @@ export const AppointmentScreen: React.FC = () => {
   const [rejectionRecord, setRejectionRecord] = useState<any>(null);
 
   // Cancel modal
-  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelSlotId, setCancelSlotId] = useState<string | null>(null);
 
   // Lightbox for local requirement image previews
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
@@ -292,7 +293,7 @@ export const AppointmentScreen: React.FC = () => {
 
   const loadStatus = useCallback(async () => {
     if (shouldSkipAppointmentRequests) {
-      setCurrentStatus(null);
+      setActiveAppointments([]);
       setSchedulers([]);
       setRequirements([]);
       setRejectionRecord(null);
@@ -304,20 +305,11 @@ export const AppointmentScreen: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const record = await getAppointmentStatus();
-      const status = record?.status ?? null;
-      setCurrentStatus(status);
-
-      if (status === STATUS.REJECTED || status === STATUS.EXPIRED) {
-        setRejectionRecord(record);
-        const list = await listOpenAppointments();
-        setSchedulers(list);
-      } else {
-        setRejectionRecord(null);
-        if (!status || !ACTIVE_STATUSES.includes(status)) {
-          const list = await listOpenAppointments();
-          setSchedulers(list);
-        }
+      const { active, latest } = await getPatientAppointments();
+      setActiveAppointments(active);
+      setRejectionRecord(latest?.status === STATUS.REJECTED || latest?.status === STATUS.EXPIRED ? latest : null);
+      if (active.length < MAX_ACTIVE_APPOINTMENTS) {
+        setSchedulers(await listOpenAppointments());
       }
     } catch (err: any) {
       setError(err.message);
@@ -616,12 +608,13 @@ export const AppointmentScreen: React.FC = () => {
   };
 
   const handleCancel = async () => {
+    if (!cancelSlotId) return;
     setCancelling(true);
     setError(null);
     try {
-      await cancelAppointment();
+      await cancelAppointment(cancelSlotId);
       setSuccessMessage('Appointment cancelled.');
-      setShowCancelModal(false);
+      setCancelSlotId(null);
       await loadStatus();
     } catch (err: any) {
       setError(err.message);
@@ -807,23 +800,23 @@ export const AppointmentScreen: React.FC = () => {
         )}
 
         {/* ── Active Appointment ──────────────────────────────────────────── */}
-        {currentStatus && ACTIVE_STATUSES.includes(currentStatus) ? (
-          <View style={[styles.card, { backgroundColor: isDark ? colors.neutral[800] : '#FFFFFF' }]}>
+        {activeAppointments.map((appointment) => (
+          <View key={appointment.id} style={[styles.card, { backgroundColor: isDark ? colors.neutral[800] : '#FFFFFF' }]}>
             <Text style={[styles.cardTitle, { color: isDark ? colors.neutral[100] : colors.secondary[900] }]}>
-              Your Current Appointment
+              {appointment.schedulerLabel || 'Active Appointment'}
             </Text>
             <View style={styles.statusRow}>
               <Text style={[styles.statusLabel, { color: isDark ? colors.neutral[400] : colors.neutral[600] }]}>Status:</Text>
-              <View style={[styles.statusBadge, { backgroundColor: statusColor(currentStatus).bg }]}>
-                <Text style={[styles.statusText, { color: statusColor(currentStatus).text }]}>{currentStatus}</Text>
+              <View style={[styles.statusBadge, { backgroundColor: statusColor(appointment.status).bg }]}>
+                <Text style={[styles.statusText, { color: statusColor(appointment.status).text }]}>{appointment.status}</Text>
               </View>
             </View>
             <Text style={[styles.cardBody, { color: isDark ? colors.neutral[400] : colors.neutral[600] }]}>
-              You currently have an active appointment. You cannot book another one until this is completed or cancelled.
+              {[appointment.scheduledDate?.slice(0, 10), appointment.session].filter(Boolean).join(' \u00b7 ')}
             </Text>
             <TouchableOpacity
               style={[styles.dangerButton, { opacity: cancelling ? 0.5 : 1 }]}
-              onPress={() => setShowCancelModal(true)}
+              onPress={() => setCancelSlotId(appointment.id)}
               disabled={cancelling}
             >
               <Text style={styles.dangerButtonText}>
@@ -831,6 +824,11 @@ export const AppointmentScreen: React.FC = () => {
               </Text>
             </TouchableOpacity>
           </View>
+        ))}
+        {atLimit ? (
+          <Text style={{ color: isDark ? colors.neutral[400] : colors.neutral[600] }}>
+            You have reached the limit of {MAX_ACTIVE_APPOINTMENTS} active appointments.
+          </Text>
         ) : rejectionRecord ? (
           /* ── Rejection / Expired Notice ────────────────────────────── */
           <View style={[styles.card, { backgroundColor: isDark ? colors.neutral[800] : '#FFFFFF' }]}>
@@ -1410,7 +1408,7 @@ export const AppointmentScreen: React.FC = () => {
       </ScrollView>
 
       {/* Cancel Confirmation Modal */}
-      <Modal visible={showCancelModal} transparent animationType="fade">
+      <Modal visible={cancelSlotId !== null} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={[styles.modalCard, { backgroundColor: isDark ? colors.neutral[800] : '#FFFFFF' }]}>
             <View style={styles.modalHeader}>
@@ -1425,7 +1423,7 @@ export const AppointmentScreen: React.FC = () => {
             <View style={styles.modalActions}>
               <TouchableOpacity
                 style={[styles.modalSecondaryBtn, { backgroundColor: isDark ? colors.neutral[700] : colors.neutral[100] }]}
-                onPress={() => setShowCancelModal(false)}
+                onPress={() => setCancelSlotId(null)}
                 disabled={cancelling}
               >
                 <Text style={[styles.modalSecondaryText, { color: isDark ? colors.neutral[200] : colors.neutral[700] }]}>Keep</Text>

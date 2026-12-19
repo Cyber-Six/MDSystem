@@ -5,6 +5,8 @@ const logger = require('../../utils/logger.js');
 const { jwtProtect } = require('../../config/middleware/jwtProtect.js');
 const db = require('../../config/query.js');
 const permit = require('../../services/authorization/permit.js');
+const { recordExternalPatientAction } = require('../../services/patient-audit');
+const { recordExternalStaffAction } = require('../../services/staff-audit');
 // Import helpers from config/multer.js
 const {
   upload,
@@ -54,6 +56,11 @@ mediaRouter.post('/stage/', jwtProtect("all"), parseStagedFile, async (req, res)
 
     // Use helper to stage file
     const stagedFile = await stageFile(req.user.id, req.file.buffer, extension);
+    if (req.user.role === 'patient') {
+      await recordExternalPatientAction(req.user.id, 'PATIENT_DOCUMENT', 'STAGE_FILE_UPLOAD');
+    } else if (req.user.role === 'medical') {
+      await recordExternalStaffAction(req.user.id, 'DOCUMENT_MANAGEMENT', 'STAGE_FILE_UPLOAD');
+    }
 
     logger.info('Media file staged', { fileId: stagedFile });
     res.json({ success: true, fileId: stagedFile });
@@ -75,6 +82,11 @@ mediaRouter.delete('/unstage/:fileId', jwtProtect("all"), async (req, res) => {
     const { fileId } = req.params;
 
     await unstageFile(req.user.id, fileId);
+    if (req.user.role === 'patient') {
+      await recordExternalPatientAction(req.user.id, 'PATIENT_DOCUMENT', 'REMOVE_STAGED_FILE');
+    } else if (req.user.role === 'medical') {
+      await recordExternalStaffAction(req.user.id, 'DOCUMENT_MANAGEMENT', 'REMOVE_STAGED_FILE');
+    }
 
     logger.info('Media file deleted', { fileId });
     res.json({ success: true });
@@ -104,7 +116,7 @@ const privateMedia = {
       WHERE $1 IN (photo."upperTeeth", photo."lowerTeeth")`,
   },
   documents: {
-    permission: permit.permissions.document_allow_view,
+    permission: permit.permissions.document_allow_submitted,
     ownerQuery: 'SELECT "patientId" FROM "patientRawDocument" WHERE file = $1',
   },
   appointmentRequirement: {
@@ -115,7 +127,7 @@ const privateMedia = {
       WHERE attachment.filename = $1`,
   },
   eConsultation: {
-    permission: permit.permissions.health_chat_allow_access,
+    permission: permit.permissions.health_chat_allow_read,
     ownerQuery: `SELECT chat."patientId", chat."medicalId", chat.status, patient.branch
       FROM "HealthChatPrompt" attachment JOIN "HealthChat" chat ON chat.id = attachment."consultationVirtualId"
       JOIN "UsersPersonal" patient ON patient.id = chat."patientId"
@@ -173,6 +185,10 @@ mediaRouter.get('/record/:category/:fileId', jwtProtect("all"), async (req, res)
       if (err) {
         logger.error('Error sending media file', { error: err.message, filePath });
         if (!res.headersSent) res.status(404).json({ error: 'FILE_NOT_FOUND' });
+      } else if (req.user.role === 'patient' && Object.hasOwn(privateMedia, category) && res.statusCode === 200) {
+        void recordExternalPatientAction(req.user.id, 'PATIENT_RECORD_ACCESS', 'VIEW_PRIVATE_ATTACHMENT', { category });
+      } else if (req.user.role === 'medical' && Object.hasOwn(privateMedia, category) && res.statusCode === 200) {
+        void recordExternalStaffAction(req.user.id, 'PATIENT_RECORD_ACCESS', 'VIEW_PRIVATE_ATTACHMENT', { category });
       }
     });
   } catch (err) {

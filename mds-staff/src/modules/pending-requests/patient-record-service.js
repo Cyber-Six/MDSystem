@@ -19,6 +19,12 @@ const sendGraphQL = async (query, variables = {}) => {
   return response.data.data;
 };
 
+export async function searchEmployeeCatalog(kind, label) {
+  const field = kind === 'department' ? 'searchEmployeeDepartment' : 'searchEmployeePosition';
+  const data = await sendGraphQL(`query EmployeeCatalog($label: String) { ${field}(label: $label) { id label } }`, { label });
+  return data[field] || [];
+}
+
 const catalogDefinitions = {
   medicalConditionCatalog: 'getDomainCatalogs(domain: MedicalCondition,',
   hospitalizationCatalog: 'getDomainCatalogs(domain: Hospitalization,',
@@ -644,7 +650,7 @@ export const fetchPatientRecordForReview = async (userId, scope = 'Both', _sex =
       profile: getUserProfile(${sectionArgs}) {
         __typename
         ... on StudentProfile { id program year status created_at }
-        ... on EmployeeProfile { id department role position employmentCategoryOther status created_at }
+        ... on EmployeeProfile { id departmentId department role positionId position employmentCategoryOther status created_at }
       }
       emergencyContact: getUserEmergencyContact(${sectionArgs}) {
         id
@@ -879,7 +885,7 @@ export const staffUpdateVitalSigns = async (userId, input) => {
   const data = await sendStaffEMRGraphQL(
     `mutation CreateVitalSigns($patientId: ID!, $input: VitalSignsInput!) {
        createVitalSigns(patientId: $patientId, input: $input) {
-         id height_cm weight_kg blood_pressure heart_rate temperature
+         id height_cm weight_kg blood_pressure heart_rate temperature notes
        }
      }`,
     { patientId: userId, input },
@@ -1029,12 +1035,15 @@ export const submitStaffEdits = async (userId, editedFields, recordData, ticketI
 
     // Employee profile → /emr/medical
     const employeeFields = {};
-    if (pi.department !== undefined) employeeFields.department = pi.department;
+    for (const field of ['department', 'position']) {
+      if (pi[field] === undefined) continue;
+      if (typeof pi[field] === 'object') employeeFields[`${field}Id`] = pi[field]?.id ?? null;
+      else employeeFields[field] = pi[field];
+    }
     if (pi.role !== undefined) employeeFields.role = pi.role;
-    if (pi.position !== undefined) employeeFields.position = pi.position;
 
     if (Object.keys(employeeFields).length > 0 &&
-        (recordData?.basicInfo?.profile_type === 'Employee' || recordData?.profile?.department)) {
+        (recordData?.basicInfo?.profile_type === 'Employee' || recordData?.profile?.__typename === 'EmployeeProfile' || recordData?.profile?.department)) {
       mutations.push(
         staffUpdateEmployeeProfile(userId, employeeFields, ticketId)
           .catch((e) => { errors.push(`Employee profile: ${e.message}`); }),

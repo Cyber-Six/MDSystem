@@ -18,7 +18,7 @@ const routeModules = [
   'auth/email/emailpassword-reset', 'auth/jwt/refresh', 'auth/jwt/logout', 'auth/push-token', 'auth/oauth/google',
   'info/compliance/consent', 'media/media', 'info/announcement/announcement',
   'documents/document/document-patient', 'documents/document/document-staff',
-  'settings/settings', 'settings/totp', 'settings/password', 'analytics/analytics', 'staff/profile', 'dashboard/rest-endpoint',
+  'settings/settings', 'settings/totp', 'settings/password', 'analytics/analytics', 'staff/profile', 'staff/schedules', 'staff/system-status', 'dashboard/rest-endpoint',
 ];
 
 function serverContract(filename, { portal, defaultPort, portVariable, requiredRoutes, initializers }) {
@@ -32,6 +32,7 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       app = { locals: {}, use: jest.fn(), get: jest.fn(), set: jest.fn(), listen: jest.fn((_port, _host, callback) => { callback(); return server; }) };
       const express = Object.assign(jest.fn(() => app), { json: jest.fn(() => 'json'), static: jest.fn(directory => ({ static: directory })) });
       cors = jest.fn(options => ({ cors: options }));
+      jest.doMock('../services/status-monitor', () => ({ start: jest.fn(), observe: jest.fn(), observeError: jest.fn() }));
       redis = { initRedis: jest.fn().mockResolvedValue() };
       sockets = { initSocket: jest.fn().mockResolvedValue(), getIO: jest.fn(() => io) };
       const stopStagingCleanup = jest.fn();
@@ -57,6 +58,7 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       for (const module of ['health-chat-events', 'notification-events', 'acknowledgement-events']) {
         jest.doMock(path.join(root, `config/sockets/${module}.js`), () => ({}));
       }
+      jest.doMock(path.join(root, 'routes/automation-inbox.js'), () => role => ({ inbox: role }));
       for (const module of routeModules) jest.doMock(path.join(root, `routes/${module}.js`), () => ({ routeModule: module }));
       graphqlInitializers = {};
       for (const [module, names] of Object.entries(graphQL)) {
@@ -82,6 +84,9 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       expect(redis.initRedis).toHaveBeenCalledTimes(1);
       expect(sockets.initSocket).toHaveBeenCalledWith(server);
       expect(app.set).toHaveBeenCalledWith('trust proxy', configured ? ['192.0.2.1', '198.51.100.0/24'] : false);
+      expect(app.use).toHaveBeenCalledWith('/automation-inbox', { inbox: portal });
+      if (portal === 'staff') expect(app.use).toHaveBeenCalledWith('/schedules', { routeModule: 'staff/schedules' });
+      expect(app.use.mock.calls.some(([route]) => route === '/system-status')).toBe(portal === 'staff');
       for (const route of requiredRoutes) expect(app.use.mock.calls.map(call => call[0])).toContain(route);
       for (const name of initializers) expect(graphqlInitializers[name]).toHaveBeenCalledWith(app);
       const functions = app.use.mock.calls.map(call => call[0]).filter(value => typeof value === 'function');

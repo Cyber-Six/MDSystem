@@ -22,7 +22,7 @@ const ProfileModal = ({ isOpen, onClose }) => {
       <div className="flex items-start gap-2.5">
         <Icon className="w-4 h-4 text-primary-500 dark:text-primary-400 mt-0.5 flex-shrink-0" />
         <div className="flex-1 min-w-0">
-          <p style={{ margin: 0, lineHeight: 1.2 }} className="text-[11px] text-gray-500 dark:text-gray-400 mb-0.5">
+          <p style={{ margin: 0, lineHeight: 1.2 }} className="text-[11px] text-gray-500 dark:text-neutral-400 mb-0.5">
             {label}
           </p>
           <p style={{ margin: 0, lineHeight: 1.25 }} className="text-sm font-semibold text-gray-900 dark:text-white break-words">
@@ -79,7 +79,7 @@ const ProfileModal = ({ isOpen, onClose }) => {
                 {userProfile?.name || '—'}
               </h3>
               {identityLabel && (
-                <p style={{ margin: 0, lineHeight: 1.2 }} className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                <p style={{ margin: 0, lineHeight: 1.2 }} className="text-sm text-gray-500 dark:text-neutral-400 mt-1">
                   {identityLabel}
                 </p>
               )}

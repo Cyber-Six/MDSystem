@@ -69,7 +69,7 @@ const PatientLookup = () => {
 
     const timer = setTimeout(async () => {
       try {
-        const data = await searchPatients(trimmed, 15, profile?.branch || null, null, true);
+        const data = await searchPatients(trimmed, 15, profile?.branch || null, null, false, 'Appointments');
         setSearchResults(data);
       } catch (err) {
         setSearchError(err.message || 'Search failed');
@@ -80,7 +80,7 @@ const PatientLookup = () => {
     }, LOOKUP_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, profile?.branch]);
 
   // ── Fetch appointment records for a resolved userId ────────────────────────
   const fetchRecords = useCallback(async (internalId, pageOffset, append = false, patientIdentifier = null) => {
@@ -319,7 +319,7 @@ const PatientLookup = () => {
 
                     {patient.profile_type && (
                       <span className={`text-xs px-1.5 py-0.5 rounded font-medium flex-shrink-0 ${PATIENT_TYPE_COLORS[patient.profile_type] || PATIENT_TYPE_COLORS.Employee}`}>
-                        {getPatientYearLevelLabel(patient) || patient.profile_type}
+                        {getPatientYearLevelLabel(patient) || (patient.profile_type === "Superior" ? "Protected" : patient.profile_type)}
                       </span>
                     )}
                   </button>

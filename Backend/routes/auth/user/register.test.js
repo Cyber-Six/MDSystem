@@ -1,3 +1,4 @@
+jest.mock('../../../services/patient-audit', () => ({ recordExternalPatientAction: jest.fn() }));
 const mockRouter = { post: jest.fn() };
 jest.mock('express', () => ({ Router: () => mockRouter }));
 jest.mock('../../../utils/validator.js', () => ({ isValidEmail: jest.fn(), validatePassword: jest.fn(), PatientRoleFromEmail: jest.fn() }));

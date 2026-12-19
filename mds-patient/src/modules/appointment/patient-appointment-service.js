@@ -26,7 +26,7 @@ export const SESSION = {
   AFTERNOON: 'Afternoon',
 };
 
-// Active statuses that block a new booking
+// Statuses that count toward the active appointment limit
 export const ACTIVE_STATUSES = [STATUS.PENDING, STATUS.SCHEDULED, STATUS.IN_PROGRESS];
 
 // ── Internal helper ──────────────────────────────────────────────────────────
@@ -57,6 +57,41 @@ export const getAppointmentStatus = async () => {
   `);
   return data.getAppointmentStatus;
 };
+
+export const MAX_ACTIVE_APPOINTMENTS = 3;
+
+export const getPatientAppointments = async () => {
+  const data = await sendGraphQL(`
+    query {
+      myActiveAppointments {
+        id
+        status
+        session
+        purpose
+        notes
+        created_at
+        schedulerLabel
+        scheduledDate
+      }
+      getAppointmentStatus {
+        status
+        notes
+      }
+    }
+  `);
+  return { active: data.myActiveAppointments, latest: data.getAppointmentStatus };
+};
+
+export async function getAppointmentHistory(offset) {
+  const data = await sendGraphQL(`
+    query MyAppointmentHistory($offset: Int!) {
+      myAppointmentHistory(offset: $offset) {
+        id scheduledDate schedulerLabel location session status
+      }
+    }
+  `, { offset });
+  return data.myAppointmentHistory;
+}
 
 /**
  * List open appointment schedulers the patient can book (respects whitelist).
@@ -236,15 +271,15 @@ export const submitAppointment = async (schedulerId, date, session, requirements
 };
 
 /**
- * Cancel the patient's current active appointment.
+ * Cancel the selected active appointment.
  * @returns {Promise<boolean>}
  */
-export const cancelAppointment = async () => {
+export const cancelAppointment = async (slotId) => {
   const data = await sendGraphQL(`
-    mutation {
-      cancelAppointment
+    mutation CancelAppointment($slotId: ID!) {
+      cancelAppointment(slotId: $slotId)
     }
-  `);
+  `, { slotId });
   return data.cancelAppointment;
 };
 

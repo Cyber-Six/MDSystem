@@ -1,0 +1,55 @@
+.patient-page-header[data-page="dashboard"] {
+  --photo: url('../../assets/clinic-desk.webp');
+  --focus: center 34%;
+}
+.patient-page-header[data-page="records"] { --photo: url('../../assets/headers/records.webp'); }
+.patient-page-header[data-page="appointment"] { --photo: url('../../assets/headers/appointment.webp'); }
+.patient-page-header[data-page="medicine"] { --photo: url('../../assets/headers/medicine.webp'); }
+.patient-page-header[data-page="chat"] { --photo: url('../../assets/headers/chat.webp'); }
+.patient-page-header[data-page="documents"] { --photo: url('../../assets/headers/documents.webp'); }
+.patient-page-header[data-page="settings"] {
+  --photo: url('../../assets/headers/settings.webp');
+  --focus: 65% 45%;
+}
+
+.patient-page-header {
+  --banner-background: #dcecf3;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 23px 16px;
+  border: 1px solid #cbdfe9;
+  border-radius: 14px;
+  background-color: var(--banner-background);
+}
+
+/* The photo never determines the height or blocks the copy. */
+.patient-page-header::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 45%;
+  background: linear-gradient(to right, var(--banner-background) 32%, transparent 65%),
+              var(--photo) var(--focus, 60% center) / cover no-repeat;
+}
+
+.patient-page-header > * {
+  max-width: 65%;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 768px) {
+  .patient-page-header {
+    padding: 30px 28px;
+    border-radius: 17px;
+  }
+}
+
+.dark .patient-page-header {
+  --banner-background: var(--color-bg-primary);
+  border-color: var(--color-border-light);
+}
+
+.dark .patient-page-header::before {
+  opacity: 0.45;
+}

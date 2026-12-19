@@ -1,3 +1,4 @@
+import ActionGate from '../../../context/action-gate';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
 import { axiosRequest } from '../../../packages-core-adapter';
@@ -369,7 +370,7 @@ const AnnouncementManagement = () => {
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <ActionGate action={'announcement_allow_publish'}><form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
               <div>
                 <label htmlFor="announcement-title" className={fieldLabelClass}>Title</label>
@@ -545,7 +546,7 @@ const AnnouncementManagement = () => {
                 {isSaving ? 'Saving…' : isEdit ? 'Save changes' : 'Create announcement'}
               </button>
             </div>
-          </form>
+          </form></ActionGate>
         </div>
       </div>
     );
@@ -649,10 +650,10 @@ const AnnouncementManagement = () => {
                   ))}
                 </select>
               </label>
-              <button type="button" {...tutorialStep("create", "Manage announcements", "Choose New Announcement to create a notice. Open an existing entry to review its details or edit it.")} onClick={openCreateForm} className={`${primaryButtonClass} h-7 py-0 font-medium sm:ml-1`}>
+              <ActionGate action={'announcement_allow_publish'}><button type="button" {...tutorialStep("create", "Manage announcements", "Choose New Announcement to create a notice. Open an existing entry to review its details or edit it.")} onClick={openCreateForm} className={`${primaryButtonClass} h-7 py-0 font-medium sm:ml-1`}>
                 <Plus aria-hidden="true" className="h-3.5 w-3.5" />
                 New announcement
-              </button>
+              </button></ActionGate>
             </div>
           </div>
 
@@ -710,7 +711,7 @@ const AnnouncementManagement = () => {
                       </span>
 
                       <div className="flex shrink-0 items-center gap-0.5">
-                        <button
+                        <ActionGate action={'announcement_allow_publish'}><button
                           type="button"
                           onClick={() => handleEdit(announcement)}
                           disabled={isSaving}
@@ -719,8 +720,8 @@ const AnnouncementManagement = () => {
                           className={iconButtonClass}
                         >
                           <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
-                        </button>
-                        <button
+                        </button></ActionGate>
+                        <ActionGate action={'announcement_allow_delete'}><button
                           type="button"
                           onClick={() => handleDelete(announcement.id)}
                           disabled={isSaving}
@@ -729,7 +730,7 @@ const AnnouncementManagement = () => {
                           className={`${iconButtonClass} hover:bg-error-50 hover:text-error-600 dark:hover:bg-error-900/20 dark:hover:text-error-400`}
                         >
                           <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                        </button>
+                        </button></ActionGate>
                         <button
                           type="button"
                           tabIndex={-1}
@@ -831,13 +832,13 @@ const AnnouncementManagement = () => {
               <button type="button" autoFocus onClick={() => setDeleteConfirm(null)} className={secondaryButtonClass}>
                 Cancel
               </button>
-              <button
+              <ActionGate action={'announcement_allow_delete'}><button
                 type="button"
                 onClick={confirmDelete}
                 className={`cursor-pointer rounded-md bg-error-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-error-700 ${focusClass} focus-visible:ring-offset-1`}
               >
                 Delete
-              </button>
+              </button></ActionGate>
             </div>
           </div>
         </div>

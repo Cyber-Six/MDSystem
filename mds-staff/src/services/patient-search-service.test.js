@@ -16,7 +16,7 @@ describe('staff patient search service', () => {
     axiosRequest.post.mockResolvedValue({ data: { data: { searchPatients: [{ id: 'p-1' }] } } });
     await expect(searchPatients('Jane', 5, 'Manila', ['Student'], true)).resolves.toEqual([{ id: 'p-1' }]);
     expect(axiosRequest.post).toHaveBeenCalledWith('/emr/medical', expect.objectContaining({
-      variables: { searchTerm: 'Jane', limit: 5, branch: 'Manila', identities: ['Student'], includeLatestTicket: true },
+      variables: { searchTerm: 'Jane', limit: 5, branch: 'Manila', identities: ['Student'], includeLatestTicket: true, purpose: 'Records' },
     }));
   });
 

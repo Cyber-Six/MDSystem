@@ -77,14 +77,18 @@ async function initSocket(server, options = {}) {
 
   // Wire JWT authentication
   io.use(createAuthMiddleware());
+  require('../../services/scheduler/maintenance').protectSockets(io);
   setSessionRevocationHandler((tokenIds, userId) => {
     const rooms = tokenIds.map(id => `auth:jwt:${id}`);
     if (userId != null) rooms.push(`user:${userId}`);
     if (rooms.length) io.in(rooms).disconnectSockets(true);
   });
 
+  io.engine?.on?.('connection_error', () => require('../../services/status-monitor').record('Socket.IO','CONNECTION_FAILURE'));
+
   // Handle new connections
   io.on('connection', async (socket) => {
+    require('../../services/status-monitor').record('Socket.IO');
     const { userId, userRole } = socket;
     logger.info(`[SOCKET] Connected: ${socket.id} (user:${userId}, role:${userRole})`);
 

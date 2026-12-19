@@ -15,9 +15,9 @@ const {
   getReceivedNotifications
 } = require('../../config/sockets/notification-acknowledgement');
 
-async function getPatientNotificationScope(staffUserId) {
+async function getPatientNotificationScope(staffUserId, group = false) {
   const { permitted, branch } = await permit.isMedicalPermitted(
-    staffUserId, permit.permissions.notification_allow_send_to_patients,
+    staffUserId, group ? permit.permissions.notification_allow_groups : permit.permissions.notification_allow_send_to_patients,
   );
   return permitted && GROUP_BRANCHES.includes(branch) ? branch : null;
 }
@@ -25,7 +25,7 @@ async function getPatientNotificationScope(staffUserId) {
 router.get('/notify-patient-groups', jwtProtect('medical'), async (req, res) => {
   try {
     if (!req.user?.id) return res.status(401).json({ error: 'INVALID_TOKEN' });
-    const scope = await getPatientNotificationScope(req.user.id);
+    const scope = await getPatientNotificationScope(req.user.id, true);
     if (!scope) {
       return res.status(403).json({ error: 'FORBIDDEN', message: 'Permission required to send patient notifications.' });
     }
@@ -48,7 +48,7 @@ router.post('/notify-patient-groups', jwtProtect('medical'), async (req, res) =>
       return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Select a patient group and campus, review the recipient count, and enter a message.' });
     }
 
-    const scope = await getPatientNotificationScope(staffUserId);
+    const scope = await getPatientNotificationScope(staffUserId, true);
     if (!scope || (scope !== 'Both' && branch !== scope)) {
       return res.status(403).json({ error: 'FORBIDDEN', message: 'You do not have permission to send to this campus.' });
     }
@@ -94,6 +94,25 @@ router.post('/notify-patient-groups', jwtProtect('medical'), async (req, res) =>
  *     }
  *   }
  */
+router.get('/notify-staff-recipients', jwtProtect('medical'), async (req, res, next) => {
+  try {
+    const grant = await permit.isMedicalPermitted(req.user.id, permit.permissions.notification_allow_staff);
+    if (!grant.permitted || grant.branch !== 'Both') return res.sendStatus(403);
+    const { rows } = await require('../../config/db').query(
+      `SELECT mp.id, mp.role, mp.designation AS branch, uc.email,
+               concat_ws(' ', p.first_name, p.last_name) AS name
+          FROM "MedicalPersonnel" mp
+          JOIN "UsersPersonal" p ON p.id = mp.id
+          JOIN "UserCredentials" uc ON uc.id = mp.id
+         WHERE mp.is_active
+         ORDER BY p.last_name, p.first_name, mp.id`
+    );
+    return res.json({ staff: rows });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.post('/notify-staffs', jwtProtect('medical'), async (req, res) => {
   try {
     const adminUserId = req.user?.id;
@@ -108,12 +127,12 @@ router.post('/notify-staffs', jwtProtect('medical'), async (req, res) => {
     }
 
     // FIXED: Add admin permission check
-    const {permitted: isAdmin} = await permit.isMedicalPermitted(adminUserId, permit.permissions.is_admin);
-    if (!isAdmin) {
+    const {permitted, branch} = await permit.isMedicalPermitted(adminUserId, permit.permissions.notification_allow_staff);
+    if (!permitted || branch !== 'Both') {
       logger.warn(`[NOTIFY_STAFFS_ROUTE] Non-admin user ${adminUserId} attempted to broadcast to all staff`);
       return res.status(403).json({
         error: 'FORBIDDEN',
-        message: 'Admin permission required to send staff notifications'
+        message: 'Staff broadcast permission required to send staff notifications'
       });
     }
 
@@ -473,7 +492,12 @@ router.get('/notify-sent', jwtProtect('medical'), async (req, res) => {
 
     logger.debug(`[SENT_ROUTE] Fetching sent notifications for user:${userId}`);
 
-    const notifications = await getSentNotifications(userId);
+    const senderId = req.query?.senderId || userId;
+    if (String(senderId) !== String(userId)) {
+      const grant = await permit.isMedicalPermitted(userId, permit.permissions.notification_allow_history);
+      if (!grant.permitted || grant.branch !== 'Both') return res.sendStatus(403);
+    }
+    const notifications = await getSentNotifications(senderId);
 
     return res.status(200).json({
       success: true,

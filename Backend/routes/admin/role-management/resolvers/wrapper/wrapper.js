@@ -1,3 +1,4 @@
+const initialRecordApproved = require('../../../../../utils/patient-account-eligibility');
 const db = require('../../../../../config/query.js');
 const {
   permissions,
@@ -22,11 +23,9 @@ const {
 } = require('../../../../../services/authorization/permit.js');
 const {
   setKey,
-  listUserSessions,
+  getKey,
   listUserSessionsWithMeta,
-  scanAllRefreshSessions,
   scanAllRefreshSessionsWithMeta,
-  deleteAllUserSessions,
   revokeRefreshSession,
   getStaffAnchor,
   saveStaffAnchor,
@@ -48,7 +47,7 @@ const { generateOTP, verifyPassword,
   delayRandom, generateUUID } = require('../../../../../utils/security.js');
 const { isTotpAvailable, decryptTotpSecret, totpMatchStep } = require('../../../../../utils/totp.js');
 const crypto = require('crypto');
-const { isAccessTokenExpired } = require('../../../../../utils/access-token-session');
+const { isAccessTokenExpired, getLiveAccessTokens, staffPresenceKey, isValidUserId } = require('../../../../../utils/access-token-session');
 const logger = require('../../../../../utils/logger.js');
 const { throwGraphQLError } = require('../../../../../utils/graphql-helper.js');
 
@@ -58,15 +57,14 @@ dotenv.config({ path: path.resolve(__dirname, "../../../../../../.env") });
 
 const REFRESH_SESSION_TTL_SECONDS = Number(process.env.JWT_REFRESH_EXPIRATION) || 604800;
 const REFRESH_SESSION_TTL_MS = REFRESH_SESSION_TTL_SECONDS * 1000;
-const USER_IDENTITY_ENUM_CANDIDATES = ['userIdentity', 'userIdentity_new'];
-const REQUIRED_USER_IDENTITY_VALUES = ['Student', 'Employee', 'Superior'];
-const SEMESTRAL_ALLOWED_IDENTITIES = ['Student', 'Employee'];
 const USER_LIST_BRANCH_VALUES = ['Manila', 'QuezonCity', 'Both'];
 const USER_LIST_IDENTITY_VALUES = ['Student', 'Employee', 'Medical', 'Superior'];
 const USER_LIST_STATUS_VALUES = ['Unverified', 'Active', 'Inactive', 'Locked'];
 const PATIENT_IDENTITY_VALUES = ['Student', 'Employee', 'Superior'];
-const PATIENT_DELETION_MAX_BATCH = 500;
-const PATIENT_DELETION_MAX_LIMIT = 200;
+const USER_LIST_TYPE_SQL = `CASE
+  WHEN uc.identity::text = 'Medical' OR mp.id IS NOT NULL THEN COALESCE(uc.identity::text, 'Unknown')
+  ELSE COALESCE(p.profile::text, uc.identity::text, 'Unknown')
+END`;
 const AUDIT_LOG_MAX_PAGE_SIZE = 100;
 
 async function applyPermissionChangeWithAudit({ actorId, userId, action, details, apply }) {
@@ -274,337 +272,9 @@ async function logTemplateDocumentPermissionChange({
   });
 }
 
-async function ensureUserIdentityEnumValues() {
-  const enumTypesResult = await db.query(
-    `SELECT typname
-     FROM pg_type
-     WHERE typtype = 'e'
-       AND typname = ANY($1::text[])`,
-    [USER_IDENTITY_ENUM_CANDIDATES]
-  );
-
-  const enumTypes = enumTypesResult.rows.map((row) => String(row.typname || ''));
-
-  for (const enumType of enumTypes) {
-    const labelsResult = await db.query(
-      `SELECT e.enumlabel
-       FROM pg_type t
-       JOIN pg_enum e ON e.enumtypid = t.oid
-       WHERE t.typname = $1`,
-      [enumType]
-    );
-
-    const existingLabels = new Set(labelsResult.rows.map((row) => String(row.enumlabel || '')));
-
-    for (const requiredValue of REQUIRED_USER_IDENTITY_VALUES) {
-      if (existingLabels.has(requiredValue)) continue;
-
-      // enumType is sourced from USER_IDENTITY_ENUM_CANDIDATES and pg_type, so this is safe.
-      await db.query(`ALTER TYPE "${enumType}" ADD VALUE IF NOT EXISTS '${requiredValue}'`);
-      existingLabels.add(requiredValue);
-    }
-  }
-}
-
-function normalizeOptionalScopeValue(value) {
-  if (typeof value !== 'string') return null;
-  const normalized = value.trim();
-  if (!normalized || normalized.toLowerCase() === 'all') return null;
-  return normalized;
-}
-
-function resolveSemestralIdentities(identities, res) {
-  if (!Array.isArray(identities) || identities.length === 0) {
-    return [...SEMESTRAL_ALLOWED_IDENTITIES];
-  }
-
-  const normalized = [...new Set(
-    identities
-      .map((value) => String(value || '').trim())
-      .filter(Boolean)
-  )];
-
-  const invalid = normalized.filter((value) => !SEMESTRAL_ALLOWED_IDENTITIES.includes(value));
-  if (invalid.length > 0) {
-    throwGraphQLError(res)
-      .message('identities must only include Student and/or Employee.')
-      .status(400)
-      .throw();
-  }
-
-  return normalized;
-}
-
-function validateSemestralScope(branch, department, res) {
-  const normalizedBranch = normalizeOptionalScopeValue(branch);
-  const normalizedDepartment = normalizeOptionalScopeValue(department);
-
-  if (!normalizedBranch && !normalizedDepartment) {
-    throwGraphQLError(res)
-      .message('Either branch or department must be provided.')
-      .status(400)
-      .throw();
-  }
-
-  if (normalizedBranch && !['Manila', 'QuezonCity', 'Both'].includes(normalizedBranch)) {
-    throwGraphQLError(res)
-      .message('branch must be one of Manila, QuezonCity, or Both.')
-      .status(400)
-      .throw();
-  }
-
-  return { normalizedBranch, normalizedDepartment };
-}
-
-function normalizeDeletionIds(ids, res) {
-  if (!Array.isArray(ids) || ids.length === 0) {
-    throwGraphQLError(res)
-      .message('ids must contain at least one patient account id.')
-      .status(400)
-      .throw();
-  }
-
-  const normalizedIds = [...new Set(
-    ids
-      .map((value) => String(value || '').trim())
-      .filter(Boolean)
-  )];
-
-  if (normalizedIds.length === 0) {
-    throwGraphQLError(res)
-      .message('ids must contain at least one valid patient account id.')
-      .status(400)
-      .throw();
-  }
-
-  if (normalizedIds.length > PATIENT_DELETION_MAX_BATCH) {
-    throwGraphQLError(res)
-      .message(`A maximum of ${PATIENT_DELETION_MAX_BATCH} patient ids is allowed per delete request.`)
-      .status(400)
-      .throw();
-  }
-
-  return normalizedIds;
-}
-
-function resolveDeleteGuardRole(userRole, isAdminPermission) {
-  const normalizedRole = String(userRole || '').trim().toLowerCase();
-  if (normalizedRole === 'admin' || Boolean(isAdminPermission)) {
-    return 'admin';
-  }
-  return normalizedRole || 'unknown';
-}
-
-function isAdminSelfDeleteAttempt(targetUserId, currentUserId, currentUserRole) {
-  const normalizedTargetId = String(targetUserId || '').trim();
-  const normalizedCurrentUserId = String(currentUserId || '').trim();
-  const normalizedCurrentUserRole = String(currentUserRole || '').trim().toLowerCase();
-
-  return Boolean(
-    normalizedTargetId
-      && normalizedCurrentUserId
-      && normalizedCurrentUserRole === 'admin'
-      && normalizedTargetId === normalizedCurrentUserId
-  );
-}
-
-async function appendAccountDeleteAuditLog({
-  client,
-  actorId,
-  actorRole,
-  targetUserId,
-  targetIdentity,
-  previousStatus,
-  deleteMode,
-  actionType,
-}) {
-  const normalizedActionType = String(actionType || '').trim().toUpperCase();
-  const normalizedDeleteMode = String(deleteMode || '').trim().toLowerCase();
-  const normalizedTargetUserId = String(targetUserId || '').trim();
-  const normalizedTargetIdentity = String(targetIdentity || '').trim() || 'Unknown';
-  const normalizedPreviousStatus = String(previousStatus || '').trim() || 'Unknown';
-  const normalizedActorId = String(actorId || '').trim();
-  const normalizedActorRole = String(actorRole || '').trim().toLowerCase() || 'unknown';
-
-  const isSoftDelete = normalizedActionType === 'SOFT_DELETE';
-  const eventType = isSoftDelete ? 'ACCOUNT_SOFT_DELETE' : 'ACCOUNT_HARD_DELETE';
-  const action = isSoftDelete ? 'SOFT_DELETE_ACCOUNT' : 'HARD_DELETE_ACCOUNT';
-
-  await db.setSystemAuditLog({
-    client,
-    eventType,
-    actorId: normalizedActorId,
-    actorType: 'Staff',
-    // targetId uses FK ON DELETE CASCADE, so hard-delete logs intentionally use null.
-    targetId: isSoftDelete ? normalizedTargetUserId : null,
-    action,
-    details: JSON.stringify({
-      targetUserId: normalizedTargetUserId,
-      targetIdentity: normalizedTargetIdentity,
-      previousStatus: normalizedPreviousStatus,
-      actorRole: normalizedActorRole,
-      actionType: normalizedActionType || 'UNKNOWN',
-      deleteMode: normalizedDeleteMode || 'unknown',
-      timestamp: new Date().toISOString(),
-    }),
-    changedBy: 'Medical',
-  });
-}
-
-function quoteIdentifier(identifier) {
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(identifier || ''))) {
-    throw new Error(`Invalid SQL identifier: ${identifier}`);
-  }
-  return `"${identifier}"`;
-}
-
-async function hasTableColumn(client, tableName, columnName) {
-  const result = await client.query(
-    `SELECT 1
-     FROM information_schema.columns
-     WHERE table_schema = 'public'
-       AND table_name = $1
-       AND column_name = $2
-     LIMIT 1`,
-    [tableName, columnName]
-  );
-
-  return result.rows.length > 0;
-}
-
-async function deleteRowsByIdColumnIfExists(client, tableName, columnName, ids) {
-  if (!Array.isArray(ids) || ids.length === 0) return 0;
-
-  const exists = await hasTableColumn(client, tableName, columnName);
-  if (!exists) return 0;
-
-  const query = `DELETE FROM ${quoteIdentifier(tableName)} WHERE ${quoteIdentifier(columnName)}::text = ANY($1::text[])`;
-  const result = await client.query(query, [ids]);
-  return Number(result.rowCount) || 0;
-}
-
-async function selectColumnValuesByFilter(client, {
-  tableName,
-  selectColumn = 'id',
-  filterColumn = 'id',
-  filterValues = [],
-}) {
-  if (!Array.isArray(filterValues) || filterValues.length === 0) return [];
-
-  const [hasSelectColumn, hasFilterColumn] = await Promise.all([
-    hasTableColumn(client, tableName, selectColumn),
-    hasTableColumn(client, tableName, filterColumn),
-  ]);
-
-  if (!hasSelectColumn || !hasFilterColumn) return [];
-
-  const query = `
-    SELECT DISTINCT ${quoteIdentifier(selectColumn)}::text AS value
-    FROM ${quoteIdentifier(tableName)}
-    WHERE ${quoteIdentifier(filterColumn)}::text = ANY($1::text[])
-  `;
-
-  const result = await client.query(query, [filterValues]);
-  return [...new Set(
-    (result.rows || [])
-      .map((row) => String(row.value || '').trim())
-      .filter(Boolean)
-  )];
-}
-
-async function deleteNonCascadeChildrenByRootIds(client, rootTableNames, ids) {
-  if (!Array.isArray(ids) || ids.length === 0) return 0;
-  if (!Array.isArray(rootTableNames) || rootTableNames.length === 0) return 0;
-
-  const fkResult = await client.query(
-    `SELECT
-       tc.constraint_name,
-       tc.table_name AS child_table,
-       ccu.table_name AS parent_table,
-       rc.delete_rule,
-       array_agg(kcu.column_name ORDER BY kcu.ordinal_position) AS child_columns
-     FROM information_schema.table_constraints tc
-     JOIN information_schema.key_column_usage kcu
-       ON tc.constraint_name = kcu.constraint_name
-      AND tc.table_schema = kcu.table_schema
-     JOIN information_schema.constraint_column_usage ccu
-       ON tc.constraint_name = ccu.constraint_name
-      AND tc.table_schema = ccu.table_schema
-     JOIN information_schema.referential_constraints rc
-       ON tc.constraint_name = rc.constraint_name
-      AND tc.table_schema = rc.constraint_schema
-     WHERE tc.constraint_type = 'FOREIGN KEY'
-       AND tc.table_schema = 'public'
-       AND ccu.table_schema = 'public'
-       AND ccu.table_name = ANY($1::text[])
-     GROUP BY tc.constraint_name, tc.table_name, ccu.table_name, rc.delete_rule`,
-    [rootTableNames]
-  );
-
-  let totalDeleted = 0;
-  const processedKeys = new Set();
-
-  for (const row of fkResult.rows || []) {
-    const deleteRule = String(row.delete_rule || '').toUpperCase();
-    const childTable = String(row.child_table || '').trim();
-    const childColumns = Array.isArray(row.child_columns) ? row.child_columns : [];
-
-    if (!childTable || deleteRule === 'CASCADE') continue;
-    if (rootTableNames.includes(childTable)) continue;
-    if (childColumns.length !== 1) continue;
-
-    const childColumn = String(childColumns[0] || '').trim();
-    if (!childColumn) continue;
-
-    const dedupeKey = `${childTable}.${childColumn}`;
-    if (processedKeys.has(dedupeKey)) continue;
-    processedKeys.add(dedupeKey);
-
-    totalDeleted += await deleteRowsByIdColumnIfExists(client, childTable, childColumn, ids);
-  }
-
-  return totalDeleted;
-}
-
-async function getSemestralScopeSummary({ identities, normalizedBranch, normalizedDepartment }) {
-  const summaryResult = await db.query(
-    `WITH scoped_users AS (
-       SELECT uc.id
-       FROM "UserCredentials" uc
-       LEFT JOIN "UsersPersonal" up ON up.id = uc.id
-       LEFT JOIN LATERAL (
-         SELECT ep.department
-         FROM "patientUpdateLog" pul
-         JOIN "profileRecord" pr ON pr.id = pul.id
-         JOIN "employee_profile" ep ON ep."profileId" = pr.id
-         WHERE pul."patientId" = uc.id
-           AND pr.profile_type = 'Employee'
-         ORDER BY pul.created_at DESC
-         LIMIT 1
-       ) latest_employee ON true
-       WHERE uc.identity::text = ANY($1::text[])
-         AND ($2::text IS NULL OR LOWER(COALESCE(up.branch::text, '')) = LOWER($2))
-         AND ($3::text IS NULL OR LOWER(COALESCE(latest_employee.department, '')) = LOWER($3))
-     )
-     SELECT
-       COUNT(*)::int AS scoped_count,
-       COUNT(*) FILTER (
-         WHERE COALESCE(uc.credentials_status::text, '') <> 'Inactive'
-       )::int AS will_update_count
-     FROM scoped_users su
-     JOIN "UserCredentials" uc ON uc.id = su.id`,
-    [identities, normalizedBranch, normalizedDepartment]
-  );
-
-  return {
-    scopedCount: Number(summaryResult.rows?.[0]?.scoped_count) || 0,
-    willUpdateCount: Number(summaryResult.rows?.[0]?.will_update_count) || 0,
-  };
-}
-
 function normalizeMutableUserSessionRecord(record, expectedUserId) {
   const rawSession = record?.session;
-  if (!rawSession || typeof rawSession !== 'object') {
+  if (!isPatientRefreshSession(rawSession)) {
     return null;
   }
 
@@ -761,34 +431,12 @@ function getSessionExpirationMs(session) {
   return lastTouchedAt + REFRESH_SESSION_TTL_MS;
 }
 
-function normalizeActiveRefreshSession(session, nowMs) {
-  if (!session || session.userId === undefined || session.userId === null) {
-    return null;
-  }
+function isPatientRefreshSession(session) {
+  if (!session || typeof session !== 'object') return false;
 
-  const role = String(session.role || '').toLowerCase();
-  if (role && role !== 'patient') {
-    return null;
-  }
-
-  const status = String(session.status || 'active').toLowerCase();
-  if (status !== 'active') {
-    return null;
-  }
-
-  const expMs = getSessionExpirationMs(session);
-  if (expMs && expMs <= nowMs) {
-    return null;
-  }
-
-  return {
-    userId: String(session.userId),
-    deviceId: String(session.deviceId || 'unknown'),
-    role: role || 'patient',
-    expMs,
-    createdAtMs: toTimestampMs(session.createdAt),
-    updatedAtMs: toTimestampMs(session.updatedAt),
-  };
+  // Older records may omit the role. Callers also verify the patient account.
+  const role = String(session.role ?? '').trim().toLowerCase();
+  return role === 'patient' || role === '';
 }
 
 function compareSessionsByRecencyDesc(a, b) {
@@ -820,7 +468,9 @@ async function getPatientEmailMap(userIds) {
     `SELECT uc.id::text AS "userId", uc.email
      FROM "UserCredentials" uc
      JOIN "Patients" p ON p.id = uc.id
-     WHERE uc.id::text = ANY($1::text[])`,
+     WHERE uc.id::text = ANY($1::text[])
+       AND uc.identity::text IS DISTINCT FROM 'Medical'
+       AND NOT EXISTS (SELECT 1 FROM "MedicalPersonnel" mp WHERE mp.id = uc.id)`,
     [userIds]
   );
 
@@ -829,43 +479,13 @@ async function getPatientEmailMap(userIds) {
   );
 }
 
-async function getActivePatientRefreshSessions() {
-  const nowMs = Date.now();
-  const allSessions = await scanAllRefreshSessions();
-  const normalized = allSessions
-    .map((session) => normalizeActiveRefreshSession(session, nowMs))
-    .filter(Boolean);
-
-  const candidateUserIds = [...new Set(normalized.map((session) => session.userId))];
-  const patientEmails = await getPatientEmailMap(candidateUserIds);
-
-  return normalized
-    .filter((session) => patientEmails.has(session.userId))
-    .map((session) => ({
-      ...session,
-      email: patientEmails.get(session.userId) || 'unknown',
-    }));
-}
-
-async function getUserEmailMap(userIds) {
-  if (!Array.isArray(userIds) || userIds.length === 0) {
-    return new Map();
-  }
-
-  const result = await db.query(
-    `SELECT uc.id::text AS "userId", uc.email
-     FROM "UserCredentials" uc
-     WHERE uc.id::text = ANY($1::text[])`,
-    [userIds]
-  );
-
-  return new Map(
-    result.rows.map((row) => [String(row.userId), row.email || 'unknown'])
-  );
+async function listPatientSessionRecords(userId) {
+  const patientAccounts = await getPatientEmailMap([userId]);
+  return patientAccounts.has(userId) ? listUserSessionsWithMeta(userId) : [];
 }
 
 function normalizeScannedRefreshSession(record, nowMs) {
-  if (!record || !record.session) {
+  if (!isPatientRefreshSession(record?.session)) {
     return null;
   }
 
@@ -905,7 +525,7 @@ function normalizeScannedRefreshSession(record, nowMs) {
 
   const updatedAtMs = toTimestampMs(rawSession.updatedAt);
   const createdAtMs = toTimestampMs(rawSession.createdAt);
-  const lastActiveMs = updatedAtMs || createdAtMs || expMs;
+  const lastActiveMs = updatedAtMs || createdAtMs;
 
   const deviceId = String(rawSession.deviceId || keyDeviceId || 'unknown');
   const userId = String(userIdRaw);
@@ -918,7 +538,7 @@ function normalizeScannedRefreshSession(record, nowMs) {
     ttlSeconds,
     lastActiveMs,
     status,
-    role: String(rawSession.role || 'unknown').toLowerCase(),
+    role: 'patient',
     expMs,
     createdAtMs,
     updatedAtMs,
@@ -945,29 +565,19 @@ function getSessionActivityMs(session) {
   return null;
 }
 
-async function getActiveRefreshSessionsAcrossUsers({ includeEmails = false } = {}) {
+async function getActivePatientRefreshSessions() {
   const nowMs = Date.now();
   const scannedSessions = await scanAllRefreshSessionsWithMeta();
-  logger.debug(
-    `Scanned ${scannedSessions.length} refresh sessions from Redis.`
-  );
-  
   const normalizedSessions = scannedSessions
     .map((record) => normalizeScannedRefreshSession(record, nowMs))
     .filter(Boolean);
 
-  if (!includeEmails || normalizedSessions.length === 0) {
-    return normalizedSessions;
-  }
-
-  logger.info(`Identified ${normalizedSessions.length} active refresh sessions after normalization. Fetching user emails...`);
   const candidateUserIds = [...new Set(normalizedSessions.map((session) => session.userId))];
-  const emailMap = await getUserEmailMap(candidateUserIds);
+  const patientEmails = await getPatientEmailMap(candidateUserIds);
 
-  return normalizedSessions.map((session) => ({
-    ...session,
-    email: emailMap.get(session.userId) || 'unknown',
-  }));
+  return normalizedSessions
+    .filter((session) => patientEmails.has(session.userId))
+    .map((session) => ({ ...session, email: patientEmails.get(session.userId) }));
 }
 
 // ─── QUERIES ──────────────────────────────────────────────────────────────────
@@ -1180,6 +790,8 @@ const Query = {
     const result = await db.query(
       `SELECT
          mp.id, mp.role, mp.title, mp.designation, mp.is_active,
+         NOT EXISTS (SELECT 1 FROM "rolesMap" rm JOIN "rolesTable" rt ON rt.id = rm."rolesId"
+           WHERE rm."personnelId" = mp.id AND rt.label = 'IS_ADMIN') AS can_modify,
          uc.email, uc.identity, uc.credentials_status,
          up.first_name, up.middle_name, up.last_name
        FROM "MedicalPersonnel" mp
@@ -1194,6 +806,7 @@ const Query = {
     );
 
     const personnel = result.rows.map(row => ({
+      canModify: row.can_modify && String(row.id) !== String(user.id),
       id: row.id,
       role: row.role,
       title: row.title,
@@ -1338,12 +951,23 @@ const Query = {
       ];
 
       const countResult = await db.query(
-        `SELECT COUNT(*)::int AS total_count
-         FROM "SystemAuditLog" sal
+        `WITH staff_events AS (
+           SELECT "createdAt", action::text AS action, event_type::text AS event_type,
+                  "actorId", "changedBy"::text AS "changedBy", "targetId", details
+           FROM "SystemAuditLog"
+           WHERE "actorId"::text = $1 AND "changedBy"::text = 'Medical'
+             AND UPPER(COALESCE(event_type::text, '')) <> 'AUDIT_LOG_ACCESS'
+           UNION ALL
+           SELECT attempted_at, CASE WHEN was_successful THEN 'LOGIN_SUCCESS' ELSE 'LOGIN_FAILED' END,
+                  'LOGIN', user_id, 'Medical', NULL, NULL
+           FROM "UserLoginAttempt" WHERE user_id::text = $1 AND type = 'Medical'
+         )
+         SELECT COUNT(*)::int AS total_count
+         FROM staff_events sal
          WHERE sal."actorId"::text = $1
            AND sal."changedBy"::text = 'Medical'
            AND UPPER(COALESCE(sal."event_type"::text, '')) <> 'AUDIT_LOG_ACCESS'
-           AND ($2::text IS NULL OR LOWER(COALESCE(sal."event_type"::text, '')) = LOWER($2))
+           AND ($2::text IS NULL OR ($2 = '__NON_LOGIN__' AND COALESCE(sal."event_type", '') <> 'LOGIN') OR ($2 <> '__NON_LOGIN__' AND LOWER(COALESCE(sal."event_type"::text, '')) = LOWER($2)))
            AND ($3::text IS NULL OR sal."action"::text ILIKE $3)
            AND ($4::timestamptz IS NULL OR sal."createdAt" >= $4::timestamptz)
            AND ($5::timestamptz IS NULL OR sal."createdAt" <= $5::timestamptz)`,
@@ -1351,7 +975,18 @@ const Query = {
       );
 
       const result = await db.query(
-        `SELECT
+        `WITH staff_events AS (
+           SELECT "createdAt", action::text AS action, event_type::text AS event_type,
+                  "actorId", "changedBy"::text AS "changedBy", "targetId", details
+           FROM "SystemAuditLog"
+           WHERE "actorId"::text = $1 AND "changedBy"::text = 'Medical'
+             AND UPPER(COALESCE(event_type::text, '')) <> 'AUDIT_LOG_ACCESS'
+           UNION ALL
+           SELECT attempted_at, CASE WHEN was_successful THEN 'LOGIN_SUCCESS' ELSE 'LOGIN_FAILED' END,
+                  'LOGIN', user_id, 'Medical', NULL, NULL
+           FROM "UserLoginAttempt" WHERE user_id::text = $1 AND type = 'Medical'
+         )
+         SELECT
            sal."createdAt" AS created_at,
            sal."action" AS action,
            sal."event_type" AS event_type,
@@ -1362,12 +997,12 @@ const Query = {
            up.first_name AS target_first_name,
            up.middle_name AS target_middle_name,
            up.last_name AS target_last_name
-         FROM "SystemAuditLog" sal
+         FROM staff_events sal
          LEFT JOIN "UsersPersonal" up ON up.id::text = sal."targetId"::text
          WHERE sal."actorId"::text = $1
            AND sal."changedBy"::text = 'Medical'
            AND UPPER(COALESCE(sal."event_type"::text, '')) <> 'AUDIT_LOG_ACCESS'
-           AND ($2::text IS NULL OR LOWER(COALESCE(sal."event_type"::text, '')) = LOWER($2))
+           AND ($2::text IS NULL OR ($2 = '__NON_LOGIN__' AND COALESCE(sal."event_type", '') <> 'LOGIN') OR ($2 <> '__NON_LOGIN__' AND LOWER(COALESCE(sal."event_type"::text, '')) = LOWER($2)))
            AND ($3::text IS NULL OR sal."action"::text ILIKE $3)
            AND ($4::timestamptz IS NULL OR sal."createdAt" >= $4::timestamptz)
            AND ($5::timestamptz IS NULL OR sal."createdAt" <= $5::timestamptz)
@@ -1390,7 +1025,7 @@ const Query = {
           lastName: row.target_last_name,
         }),
         target_id: row.target_id || null,
-        payload: toAuditPayloadString(row.payload),
+        payload: row.event_type === 'CONSULTATION_MANAGEMENT' ? null : toAuditPayloadString(row.payload),
         actorId: String(row.actor_id || normalizedMedicalId),
         changedBy: row.changed_by || 'Medical',
       }));
@@ -1509,7 +1144,7 @@ const Query = {
       `SELECT
          uc.id::text AS id,
          uc.email,
-         COALESCE(uc.identity::text, 'Unknown') AS type,
+         ${USER_LIST_TYPE_SQL} AS type,
          CASE
            WHEN COALESCE(uc.identity::text, '') = 'Medical' OR mp.id IS NOT NULL THEN 'medical'
            ELSE 'patient'
@@ -1529,11 +1164,14 @@ const Query = {
            )),
            ''
          ) AS name,
-         inactive_ticket.expires_at AS inactive_expires_at,
+         (${initialRecordApproved}) AS initial_record_approved,
+         CASE WHEN NOT uc."staffDeactivated" THEN inactive_ticket.expires_at END AS inactive_expires_at,
+         uc.created_at,
          lla.last_login
        FROM "UserCredentials" uc
        LEFT JOIN "UsersPersonal" up ON up.id = uc.id
        LEFT JOIN "MedicalPersonnel" mp ON mp.id = uc.id
+       LEFT JOIN "Patients" p ON p.id = uc.id
        LEFT JOIN LATERAL (
          SELECT
            pul.created_at,
@@ -1558,7 +1196,7 @@ const Query = {
        ) lla ON true
        WHERE
          ($3::text IS NULL OR LOWER(COALESCE(up.branch::text, '')) = LOWER($3))
-         AND ($4::text IS NULL OR LOWER(COALESCE(uc.identity::text, '')) = LOWER($4))
+         AND ($4::text IS NULL OR LOWER(${USER_LIST_TYPE_SQL}) = LOWER($4))
          AND ($5::text IS NULL OR LOWER(COALESCE(uc.credentials_status::text, '')) = LOWER($5))
          AND (
            $7::boolean = true
@@ -1590,9 +1228,11 @@ const Query = {
       `SELECT COUNT(*)::int AS total_count
        FROM "UserCredentials" uc
        LEFT JOIN "UsersPersonal" up ON up.id = uc.id
+       LEFT JOIN "MedicalPersonnel" mp ON mp.id = uc.id
+       LEFT JOIN "Patients" p ON p.id = uc.id
        WHERE
          ($1::text IS NULL OR LOWER(COALESCE(up.branch::text, '')) = LOWER($1))
-         AND ($2::text IS NULL OR LOWER(COALESCE(uc.identity::text, '')) = LOWER($2))
+         AND ($2::text IS NULL OR LOWER(${USER_LIST_TYPE_SQL}) = LOWER($2))
          AND ($3::text IS NULL OR LOWER(COALESCE(uc.credentials_status::text, '')) = LOWER($3))
          AND (
            $5::boolean = true
@@ -1617,6 +1257,8 @@ const Query = {
       [normalizedBranch, normalizedType, normalizedStatus, searchPattern, shouldIncludeUnverified]
     );
 
+    const activePatientSessions = await getActivePatientRefreshSessions();
+    const usersWithOngoingSessions = new Set(activePatientSessions.map((session) => String(session.userId)));
     const users = listResult.rows.map((row) => {
       const resolvedStatus = String(row.status || 'Unknown');
       const resolvedName = String(row.name || '').trim();
@@ -1632,10 +1274,13 @@ const Query = {
         branch: row.branch || '--',
         type: row.type || 'Unknown',
         userType: row.user_type || 'patient',
+        initialRecordApproved: row.initial_record_approved === true,
         status: resolvedStatus,
         inactiveExpiresAt: resolvedStatus.toLowerCase() === 'inactive' && row.inactive_expires_at
           ? new Date(row.inactive_expires_at).toISOString()
           : null,
+        createdAt: row.created_at ? new Date(row.created_at).toISOString() : null,
+        hasOngoingSession: usersWithOngoingSessions.has(String(row.id)),
         // Last login is sourced from UserLoginAttempt successful attempts only.
         lastLogin: row.last_login ? new Date(row.last_login).toISOString() : null,
       };
@@ -1647,235 +1292,36 @@ const Query = {
     };
   },
 
-  _previewSemestralInactivation: async (_, { branch, department, identities }, { user, res }) => {
-    const { normalizedBranch, normalizedDepartment } = validateSemestralScope(branch, department, res);
-    const targetIdentities = resolveSemestralIdentities(identities, res);
-
-    const { scopedCount, willUpdateCount } = await getSemestralScopeSummary({
-      identities: targetIdentities,
-      normalizedBranch,
-      normalizedDepartment,
-    });
-
-    return {
-      ok: true,
-      message: scopedCount === 0
-        ? `No ${targetIdentities.join(' or ')} accounts matched the selected scope.`
-        : `${willUpdateCount} of ${scopedCount} account(s) will be set to Inactive.`,
-      scopedCount,
-      willUpdateCount,
-    };
-  },
-
-  _searchPatientDeletionCandidates: async (_, { search, offset = 0, limit = 50 }, { user, res }) => {
-    if (!Number.isInteger(offset) || offset < 0) {
-      throwGraphQLError(res).message('offset must be >= 0').status(400).throw();
-    }
-
-    if (!Number.isInteger(limit) || limit < 1 || limit > PATIENT_DELETION_MAX_LIMIT) {
-      throwGraphQLError(res)
-        .message(`limit must be between 1 and ${PATIENT_DELETION_MAX_LIMIT}`)
-        .status(400)
-        .throw();
-    }
-
-    const normalizedSearch = typeof search === 'string' ? search.trim() : '';
-    const searchPattern = normalizedSearch ? `%${normalizedSearch}%` : null;
-    const currentUserId = String(user?.id || '').trim();
-    const { permitted: isCurrentUserAdminPermission } = currentUserId
-      ? await isMedicalPermitted(currentUserId, permissions.is_admin)
-      : { permitted: false };
-    const currentUserRoleForGuard = resolveDeleteGuardRole(user?.role, Boolean(isCurrentUserAdminPermission));
-
-    const listResult = await db.query(
-      `WITH deletion_candidates AS (
-         SELECT
-           uc.id::text AS id,
-           COALESCE(NULLIF(
-             TRIM(CONCAT_WS(
-               ' ',
-               up.first_name,
-               CASE
-                 WHEN up.middle_name IS NOT NULL AND up.middle_name <> '' THEN LEFT(up.middle_name, 1) || '.'
-                 ELSE NULL
-               END,
-               up.last_name,
-               up.suffix
-             )),
-             ''
-           ), 'Unverified User') AS name,
-           COALESCE(uc.email, '--') AS email,
-           COALESCE(up.branch::text, '--') AS branch,
-           COALESCE(uc.identity::text, 'Unknown') AS type,
-           COALESCE(uc.credentials_status::text, 'Unknown') AS status,
-           COALESCE(uc.updated_at, NOW()) AS updated_at,
-           CASE
-             WHEN uc.credentials_status = 'Inactive'::"CredentialStatus"
-               THEN COALESCE(uc.updated_at, NOW()) + INTERVAL '1 year'
-             ELSE NULL
-           END AS eligible_after,
-           CASE
-             WHEN mp.id IS NOT NULL THEN true
-             ELSE false
-           END AS is_medical_personnel,
-           CASE
-             WHEN mp.id IS NOT NULL THEN 'soft'
-             ELSE 'hard'
-           END AS deletion_mode,
-           CASE
-             WHEN $5::text = 'admin' AND uc.id::text = $4::text THEN true
-             ELSE false
-           END AS blocked,
-           CASE
-             WHEN $5::text = 'admin' AND uc.id::text = $4::text
-               THEN 'Administrators cannot delete their own accounts.'
-             ELSE NULL
-           END AS blocked_reason
-         FROM "UserCredentials" uc
-         LEFT JOIN "Patients" p ON p.id = uc.id
-         LEFT JOIN "MedicalPersonnel" mp ON mp.id = uc.id
-         LEFT JOIN "UsersPersonal" up ON up.id = uc.id
-         WHERE (
-           p.id IS NOT NULL
-           OR mp.id IS NOT NULL
-         )
-           AND (
-             (
-               uc.credentials_status = 'Inactive'::"CredentialStatus"
-               AND COALESCE(uc.updated_at, NOW()) + INTERVAL '1 year' < NOW()
-             )
-             OR (
-               $3::text IS NOT NULL
-               AND uc.credentials_status = 'Locked'::"CredentialStatus"
-             )
-           )
-           AND (
-             $3::text IS NULL
-             OR uc.email ILIKE $3
-             OR uc.id::text ILIKE $3
-             OR TRIM(CONCAT_WS(
-               ' ',
-               up.first_name,
-               CASE
-                 WHEN up.middle_name IS NOT NULL AND up.middle_name <> '' THEN LEFT(up.middle_name, 1) || '.'
-                 ELSE NULL
-               END,
-               up.last_name,
-               up.suffix
-             )) ILIKE $3
-           )
-       )
-       SELECT
-         id,
-         name,
-         email,
-         branch,
-         type,
-         status,
-         updated_at,
-         eligible_after,
-         is_medical_personnel,
-         deletion_mode,
-         blocked,
-         blocked_reason,
-         CASE
-           WHEN blocked = true THEN false
-           ELSE true
-         END AS eligible
-       FROM deletion_candidates
-       ORDER BY
-         CASE
-           WHEN status = 'Inactive' THEN 0
-           WHEN status = 'Locked' THEN 1
-           ELSE 2
-         END,
-         eligible_after ASC NULLS LAST,
-         updated_at DESC,
-         id DESC
-       OFFSET $1
-       LIMIT $2`,
-      [offset, limit, searchPattern, currentUserId || null, currentUserRoleForGuard]
-    );
-
-    const countResult = await db.query(
-      `SELECT COUNT(*)::int AS total_count
-       FROM "UserCredentials" uc
-       LEFT JOIN "Patients" p ON p.id = uc.id
-       LEFT JOIN "MedicalPersonnel" mp ON mp.id = uc.id
-       LEFT JOIN "UsersPersonal" up ON up.id = uc.id
-       WHERE (
-         p.id IS NOT NULL
-         OR mp.id IS NOT NULL
-       )
-         AND (
-           (
-             uc.credentials_status = 'Inactive'::"CredentialStatus"
-             AND COALESCE(uc.updated_at, NOW()) + INTERVAL '1 year' < NOW()
-           )
-           OR ($1::text IS NOT NULL AND uc.credentials_status = 'Locked'::"CredentialStatus")
-         )
-         AND (
-           $1::text IS NULL
-           OR uc.email ILIKE $1
-           OR uc.id::text ILIKE $1
-           OR TRIM(CONCAT_WS(
-             ' ',
-             up.first_name,
-             CASE
-               WHEN up.middle_name IS NOT NULL AND up.middle_name <> '' THEN LEFT(up.middle_name, 1) || '.'
-               ELSE NULL
-             END,
-             up.last_name,
-             up.suffix
-           )) ILIKE $1
-         )`,
-      [searchPattern]
-    );
-
-    return {
-      patients: (listResult.rows || []).map((row) => ({
-        id: String(row.id),
-        name: row.name || 'Unverified User',
-        email: row.email || '--',
-        branch: row.branch || '--',
-        type: row.type || 'Unknown',
-        status: row.status || 'Unknown',
-        updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
-        eligibleAfter: row.eligible_after ? new Date(row.eligible_after).toISOString() : null,
-        eligible: Boolean(row.eligible),
-        isMedicalPersonnel: Boolean(row.is_medical_personnel),
-        deletionMode: row.deletion_mode || 'hard',
-        blocked: Boolean(row.blocked),
-        blockedReason: row.blocked_reason || null,
-      })),
-      totalCount: Number(countResult.rows?.[0]?.total_count) || 0,
-    };
-  },
-
   _listStaffSessions: async (_, { userId }, { user, res }) => {
-    // Get all refresh sessions for this user from Redis
-    const sessions = await listUserSessions(String(userId));
-    const currentAnchor = await getStaffAnchor(String(userId));
-
-    // Format sessions for GraphQL response
-    const formattedSessions = sessions.map(session => ({
-      deviceId: session.deviceId || 'unknown',
-      status: session.status || 'active',
-      createdAt: new Date(session.createdAt).toISOString(),
-      updatedAt: session.updatedAt ? new Date(session.updatedAt).toISOString() : null,
-      expiresAt: session.exp ? new Date(session.exp).toISOString() : null,
-      isCurrent: session.deviceId === user.deviceId
+    if (!isValidUserId(userId)) {
+      throwGraphQLError(res).message('Invalid staff ID').status(400).throw();
+    }
+    const [records, anchor] = await Promise.all([listUserSessionsWithMeta(String(userId)), getStaffAnchor(String(userId))]);
+    const sessions = records.map(record => record.session).filter(session => session?.role === 'medical' && session.deviceId);
+    const formattedSessions = await Promise.all(sessions.map(async session => {
+      const isSignedIn = Boolean(anchor && session.sessionId === anchor &&
+        session.status !== 'revoked' && getSessionExpirationMs(session) > Date.now());
+      const tokens = isSignedIn ? getLiveAccessTokens(session) : [];
+      const signals = await Promise.all(tokens.map(({ tokenId }) => getKey(staffPresenceKey(userId, tokenId))));
+      return {
+        deviceId: session.deviceId || 'unknown',
+        status: isSignedIn ? 'Signed in' : 'Ended',
+        presence: signals.includes('Active') ? 'Active' : signals.includes('Away') ? 'Away' : 'No recent signal',
+        createdAt: new Date(session.createdAt).toISOString(),
+        updatedAt: session.updatedAt ? new Date(session.updatedAt).toISOString() : null,
+        expiresAt: session.exp ? new Date(session.exp).toISOString() : null,
+        isCurrent: String(user.id) === String(userId) && tokens.some(({ tokenId }) => tokenId === user.jti),
+      };
     }));
 
     return {
       sessions: formattedSessions,
       count: formattedSessions.length,
-      currentAnchor: currentAnchor || null
     };
   },
 
   _countActiveRefreshTokens: async (_, __, { user, res }) => {
-    const activeSessions = await getActiveRefreshSessionsAcrossUsers();
+    const activeSessions = await getActivePatientRefreshSessions();
     return activeSessions.length;
   },
 
@@ -1887,7 +1333,7 @@ const Query = {
     }
 
     const cutoffMs = Date.now() - normalizedDays * 24 * 60 * 60 * 1000;
-    const activeSessions = await getActiveRefreshSessionsAcrossUsers();
+    const activeSessions = await getActivePatientRefreshSessions();
     const activeUserIds = new Set();
 
     for (const session of activeSessions) {
@@ -1909,7 +1355,7 @@ const Query = {
 
     const nowMs = Date.now();
     const windowEndMs = nowMs + normalizedHours * 60 * 60 * 1000;
-    const activeSessions = await getActiveRefreshSessionsAcrossUsers();
+    const activeSessions = await getActivePatientRefreshSessions();
     const activeUserIds = new Set();
 
     for (const session of activeSessions) {
@@ -1930,7 +1376,7 @@ const Query = {
       throwGraphQLError(res).message('limit must be between 1 and 100').status(400).throw();
     }
 
-    const activeSessions = await getActiveRefreshSessionsAcrossUsers({ includeEmails: true });
+    const activeSessions = await getActivePatientRefreshSessions();
 
     const groupedByUser = new Map();
 
@@ -2008,14 +1454,14 @@ const Query = {
     }
 
     const normalizedUserId = String(userId);
-    const sessionRecords = await listUserSessionsWithMeta(normalizedUserId);
+    const sessionRecords = await listPatientSessionRecords(normalizedUserId);
     const nowMs = Date.now();
 
     const dedupedSessions = new Map();
 
     for (const record of sessionRecords) {
       const rawSession = record?.session;
-      if (!rawSession || typeof rawSession !== 'object') {
+      if (!isPatientRefreshSession(rawSession)) {
         continue;
       }
 
@@ -2079,7 +1525,31 @@ const Query = {
     return sessions.slice(offset, offset + limit);
   },
 
-  _listUserLoginAttempts: async (_, { userId, offset = 0, limit = 10 }, { user, res }) => {
+  _patientActivityTimeline: async (_, { userId, offset, limit, from, before }, { user, res }) => {
+    const start = from ? new Date(from) : null;
+    const end = before ? new Date(before) : null;
+    if (!userId || offset < 0 || limit < 1 || limit > 100 || (start && Number.isNaN(start.getTime())) || (end && Number.isNaN(end.getTime())) || (start && end && start >= end)) {
+      throwGraphQLError(res).message('Invalid timeline parameters').status(400).throw();
+    }
+    const result = await db.query(
+      `SELECT timestamp, kind, label FROM (
+         SELECT attempted_at AS timestamp, 'login' AS kind,
+                CASE WHEN was_successful THEN 'Successful login' ELSE 'Failed login' END AS label
+         FROM "UserLoginAttempt" WHERE user_id::text = $1 AND type = 'Patient'
+         UNION ALL
+         SELECT "createdAt" AS timestamp, 'activity' AS kind, action::text AS label
+         FROM "SystemAuditLog" WHERE "actorId"::text = $1 AND "changedBy"::text = 'Patient'
+       ) events
+       WHERE ($4::timestamptz IS NULL OR timestamp >= $4::timestamptz)
+         AND ($5::timestamptz IS NULL OR timestamp < $5::timestamptz)
+       ORDER BY timestamp DESC, kind, label OFFSET $2 LIMIT $3`,
+      [String(userId), offset, limit, start, end]
+    );
+    await db.setSystemAuditLog({ eventType: 'AUDIT_LOG_ACCESS', actorId: user.id, actorType: 'Staff', targetId: userId, action: 'VIEW_PATIENT_ACTIVITY_LOG', details: JSON.stringify({ offset, limit, from: start, before: end, returnedCount: result.rows.length }), changedBy: 'Medical' });
+    return result.rows.map((row) => ({ timestamp: new Date(row.timestamp).toISOString(), kind: row.kind, label: row.label || 'UNKNOWN_ACTION' }));
+  },
+
+  _listUserLoginAttempts: async (_, { userId, offset = 0, limit = 10, from, before }, { user, res }) => {
     if (!userId) {
       throwGraphQLError(res).message('userId is required').status(400).throw();
     }
@@ -2092,36 +1562,27 @@ const Query = {
       throwGraphQLError(res).message('limit must be between 1 and 100').status(400).throw();
     }
 
+    const start = from ? new Date(from) : null;
+    const end = before ? new Date(before) : null;
+    if ((start && Number.isNaN(start.getTime())) || (end && Number.isNaN(end.getTime())) || (start && end && start >= end)) {
+      throwGraphQLError(res).message('Invalid login history date range').status(400).throw();
+    }
+
     const result = await db.query(
-      `WITH target_user AS (
-         SELECT EXISTS(
-           SELECT 1
-           FROM "UserCredentials" uc
-           LEFT JOIN "MedicalPersonnel" mp ON mp.id = uc.id
-           WHERE uc.id = $1
-             AND (
-               COALESCE(uc.identity::text, '') = 'Medical'
-               OR mp.id IS NOT NULL
-             )
-         ) AS is_medical
-       )
-       SELECT
+      `SELECT
          attempted_at,
          was_successful,
          ip_address,
          user_agent
        FROM "UserLoginAttempt" ula
-       CROSS JOIN target_user tu
        WHERE ula.user_id = $1
-         AND (
-           (tu.is_medical = true AND ula.type = 'Medical')
-           OR
-           (tu.is_medical = false AND ula.type = 'Patient')
-         )
+         AND ula.type = 'Patient'
+         AND ($4::timestamptz IS NULL OR attempted_at >= $4::timestamptz)
+         AND ($5::timestamptz IS NULL OR attempted_at < $5::timestamptz)
        ORDER BY attempted_at DESC
        OFFSET $2
        LIMIT $3`,
-      [userId, offset, limit]
+      [userId, offset, limit, start, end]
     );
 
     return result.rows.map((row) => ({
@@ -2278,6 +1739,10 @@ const Mutation = {
 
   _updateMedicalPersonnel: async (_, { userId, input }, { user, res }) => {
     const { title, role, designation, isActive, templateId } = input;
+    if (isActive === false && (String(userId) === String(user.id) ||
+      (await isMedicalPermitted(userId, permissions.is_admin)).permitted)) {
+      throwGraphQLError(res).message('Cannot suspend this account.').status(403).throw();
+    }
 
     // Validate at least one field provided
     if (title === undefined && role === undefined && designation === undefined && isActive === undefined && templateId === undefined) {
@@ -2346,6 +1811,7 @@ const Mutation = {
 
     const updateResult = await db.query(updateQuery, params);
     const personnel = updateResult.rows[0];
+    if (isActive === false) await saveStaffAnchor(userId, generateUUID());
 
     // If designation changed, update branch in location-specific permissions
     // BUT: Don't override 'Both' permissions since they apply across all locations
@@ -2833,7 +2299,7 @@ const Mutation = {
       // Emission is user-scoped via the user:{id} socket room.
       const updatedRole = updatedStaff?.role ?? role ?? previousRole;
       const updatedBranch = updatedStaff?.branch ?? designation ?? previousBranch;
-      const updatedStatus = updatedStaff?.isActive ? 'Active' : 'Suspended' || status || (targetUser.is_active ? 'Active' : 'Suspended');
+      const updatedStatus = updatedStaff?.status ?? status ?? (targetUser.is_active ? 'Active' : 'Suspended');
 
       const roleChanged = String(updatedRole ?? '') !== String(previousRole ?? '');
       const branchChanged = String(updatedBranch ?? '') !== String(previousBranch ?? '');
@@ -2878,6 +2344,10 @@ const Mutation = {
   },
 
   _rotateStaffAnchor: async (_, { userId }, { user, res }) => {
+    if (String(userId) === String(user.id) ||
+      (await isMedicalPermitted(userId, permissions.is_admin)).permitted) {
+      throwGraphQLError(res).message('Cannot end sessions for this account here.').status(403).throw();
+    }
     // Verify target user exists and is Medical staff
     const targetResult = await db.query(
       `SELECT uc.id, uc.identity, uc.credentials_status, mp.id AS "medicalId"
@@ -2900,35 +2370,21 @@ const Mutation = {
         .throw();
     }
 
-    // Get current sessions count before rotation
-    const sessions = await listUserSessions(userId);
-    const sessionCount = sessions.length;
-
-    const client = await db.db().connect();
     try {
-      await client.query('BEGIN');
-
-      // Save new anchor in transaction context
+      const records = await listUserSessionsWithMeta(userId);
+      const sessions = records.map(record => record.session).filter(session => session?.role === 'medical' && session.deviceId);
       await saveStaffAnchor(userId, generateUUID());
-
-      // Delete all refresh sessions for this user (also needs to be atomic with anchor save)
-      await deleteAllUserSessions(userId);
-
-      await client.query('COMMIT');
-
-      logger.warn(`Staff anchor rotated: userId=${userId}, sessionsInvalidated=${sessionCount}, by adminId=${user.id}`);
+      await Promise.all(sessions.map(session => revokeRefreshSession(userId, session.deviceId, null, true)));
+      logger.warn(`Staff anchor rotated: userId=${userId}, sessionsInvalidated=${sessions.length}, by adminId=${user.id}`);
 
       return {
         ok: true,
         message: 'Staff anchor rotated successfully. All devices have been logged out.',
-        sessionsInvalidated: sessionCount,
+        sessionsInvalidated: sessions.length,
       };
     } catch (error) {
-      await client.query('ROLLBACK');
       logger.error(`Error rotating staff anchor: ${error.message}`);
       throwGraphQLError(res).message(error.message || 'Failed to rotate staff anchor.').status(500).throw();
-    } finally {
-      client.release();
     }
   },
 
@@ -2953,7 +2409,7 @@ const Mutation = {
       };
     }
 
-    const sessionRecords = await listUserSessionsWithMeta(normalizedUserId);
+    const sessionRecords = await listPatientSessionRecords(normalizedUserId);
     const mutableRecords = sessionRecords
       .map((record) => normalizeMutableUserSessionRecord(record, normalizedUserId))
       .filter(Boolean);
@@ -2984,7 +2440,7 @@ const Mutation = {
     };
   },
 
-  _setAllUserSessionsRevoked: async (_, { userId, revoked }, { user, res }) => {
+  _setAllUserSessionsRevoked: async (_, { userId, revoked }, { user, res }, { patientOnly = true } = {}) => {
     const normalizedUserId = String(userId || '').trim();
     const shouldRevoke = Boolean(revoked);
 
@@ -3000,7 +2456,9 @@ const Mutation = {
       };
     }
 
-    const sessionRecords = await listUserSessionsWithMeta(normalizedUserId);
+    const sessionRecords = patientOnly
+      ? await listPatientSessionRecords(normalizedUserId)
+      : await listUserSessionsWithMeta(normalizedUserId);
     const mutableRecords = sessionRecords
       .map((record) => normalizeMutableUserSessionRecord(record, normalizedUserId))
       .filter(Boolean);
@@ -3042,6 +2500,40 @@ const Mutation = {
     return Mutation._setUserSessionRevoked(_, { userId, deviceId, revoked: true }, { user, res });
   },
 
+  _setPatientAccountActive: async (_, { userId, active }, { user, res }) => {
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `UPDATE "UserCredentials" uc
+         SET credentials_status = $2::"CredentialStatus",
+             "staffDeactivated" = NOT $3::boolean, updated_at = NOW()
+         WHERE uc.id = $1 AND uc.deleted_at IS NULL
+           AND uc.credentials_status = $4::"CredentialStatus"
+           AND EXISTS (SELECT 1 FROM "Patients" p WHERE p.id = uc.id)
+           AND NOT EXISTS (SELECT 1 FROM "MedicalPersonnel" mp WHERE mp.id = uc.id)
+           AND uc.identity::text IS DISTINCT FROM 'Medical'
+           AND ${initialRecordApproved}
+         RETURNING uc.id`,
+        [userId, active ? 'Active' : 'Inactive', active, active ? 'Inactive' : 'Active']
+      );
+      if (!result.rowCount) {
+        throwGraphQLError(res).message('This change requires an approved initial medical record and an eligible patient account status.').status(409).throw();
+      }
+      await db.setSystemAuditLog({ client, eventType: 'RECORD_REQUEST', actorId: user.id,
+        actorType: 'Staff', targetId: userId, action: active ? 'ACTIVATE_PATIENT' : 'DEACTIVATE_PATIENT',
+        changedBy: 'Medical' });
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    if (!active) getIO()?.in(`user:${userId}`).disconnectSockets(true);
+    return { ok: true, message: active ? 'Patient account activated.' : 'Patient account deactivated.' };
+  },
+
   _setUserAccountLocked: async (_, { userId, locked }, { user, res }) => {
     const normalizedUserId = String(userId || '').trim();
     const shouldLock = Boolean(locked);
@@ -3063,15 +2555,31 @@ const Mutation = {
     }
 
     const nextStatus = shouldLock ? 'Locked' : 'Active';
-    await db.query(
-      `UPDATE "UserCredentials"
-       SET credentials_status = $1::"CredentialStatus"
-       WHERE id = $2`,
+    const updated = await db.query(
+      `UPDATE "UserCredentials" uc
+       SET credentials_status = CASE
+         WHEN $1 = 'Locked' THEN 'Locked'::"CredentialStatus"
+         WHEN uc.identity::text = 'Medical' OR EXISTS (SELECT 1 FROM "MedicalPersonnel" mp WHERE mp.id = uc.id)
+           OR (${initialRecordApproved}) THEN 'Active'::"CredentialStatus"
+         ELSE 'Unverified'::"CredentialStatus"
+       END
+       WHERE uc.id = $2 AND NOT uc."staffDeactivated"
+         AND (($1 = 'Locked' AND uc.credentials_status IN ('Active', 'Unverified'))
+           OR ($1 = 'Active' AND uc.credentials_status = 'Locked'))
+       RETURNING uc.credentials_status::text AS status`,
       [nextStatus, normalizedUserId]
     );
+    if (!updated.rowCount) {
+      throwGraphQLError(res).message('This account cannot be locked or unlocked in its current state.').status(409).throw();
+    }
 
     if (shouldLock) {
-      await Mutation._setAllUserSessionsRevoked(_, { userId: normalizedUserId, revoked: true }, { user, res });
+      await Mutation._setAllUserSessionsRevoked(
+        _,
+        { userId: normalizedUserId, revoked: true },
+        { user, res },
+        { patientOnly: false }
+      );
       const io = getIO();
       if (io) io.in(`user:${normalizedUserId}`).disconnectSockets(true);
     }
@@ -3085,6 +2593,7 @@ const Mutation = {
     return {
       ok: true,
       message: shouldLock ? 'Account locked successfully.' : 'Account unlocked successfully.',
+      status: updated.rows[0].status,
     };
   },
 
@@ -3100,56 +2609,43 @@ const Mutation = {
       throwGraphQLError(res).message('userId is required').status(400).throw();
     }
 
-    try {
-      await ensureUserIdentityEnumValues();
-    } catch (error) {
-      throwGraphQLError(res)
-        .message(error.message || 'Failed to validate userIdentity enum values.')
-        .status(500)
-        .throw();
-    }
-
     const client = await db.db().connect();
     try {
       await client.query('BEGIN');
 
       const existingResult = await client.query(
-        `SELECT id, identity
-         FROM "UserCredentials"
-         WHERE id = $1
-         FOR UPDATE`,
+        `SELECT uc.identity::text AS identity, p.profile::text AS profile
+         FROM "UserCredentials" uc
+         JOIN "Patients" p ON p.id = uc.id
+         WHERE uc.id = $1
+           AND NOT EXISTS (SELECT 1 FROM "MedicalPersonnel" mp WHERE mp.id = uc.id)
+         FOR UPDATE OF uc, p`,
         [normalizedUserId]
       );
 
       if (existingResult.rows.length === 0) {
-        throwGraphQLError(res).message('User not found').status(404).throw();
+        throwGraphQLError(res).message('Patient account not found.').status(404).throw();
       }
 
-      const currentIdentity = String(existingResult.rows[0].identity || '').trim();
-      const currentIdentityLower = currentIdentity.toLowerCase();
+      const { identity, profile } = existingResult.rows[0];
 
-      if (!['student', 'employee', 'superior'].includes(currentIdentityLower)) {
+      if (!PATIENT_IDENTITY_VALUES.includes(identity)) {
         throwGraphQLError(res)
-          .message('Only Student, Employee, and Superior identities are eligible for Superior role toggling.')
+          .message('Only patient accounts are eligible for protection changes.')
           .status(409)
           .throw();
       }
 
-      let nextIdentity = currentIdentity;
-      if (shouldBeSuperior) {
-        nextIdentity = 'Superior';
-      } else if (currentIdentityLower === 'superior') {
-        nextIdentity = 'Employee';
-      }
-
-      const hasIdentityChanged = String(nextIdentity).toLowerCase() !== currentIdentityLower;
-
-      if (hasIdentityChanged) {
+      const baseType = identity === 'Superior' ? 'Employee' : identity;
+      const unprotectedType = profile && profile !== 'Superior' ? profile : baseType;
+      const nextProfile = shouldBeSuperior ? 'Superior' : unprotectedType;
+      const profileChanged = nextProfile !== profile;
+      if (profileChanged) {
         await client.query(
           `UPDATE "Patients"
            SET profile = $1
            WHERE id = $2`,
-          [nextIdentity, normalizedUserId]
+          [nextProfile, normalizedUserId]
         );
       }
 
@@ -3159,473 +2655,31 @@ const Mutation = {
         adminId: String(user?.id || ''),
         userId: normalizedUserId,
         superior: shouldBeSuperior,
-        previousIdentity: currentIdentity,
-        nextIdentity,
+        previousProfile: profile,
+        nextProfile,
       });
 
-      if (!hasIdentityChanged) {
+      if (!profileChanged) {
         return {
           ok: true,
-          message: shouldBeSuperior ? 'User is already Superior.' : 'User is already not Superior.',
+          patientType: nextProfile,
+          message: shouldBeSuperior ? 'Account is already Protected.' : 'Account protection is already off.',
         };
       }
 
       return {
         ok: true,
+        patientType: nextProfile,
         message: shouldBeSuperior
-          ? 'User set as Superior successfully.'
-          : 'Superior role removed successfully.',
+          ? 'Account marked as Protected.'
+          : 'Account protection removed.',
       };
     } catch (error) {
       await client.query('ROLLBACK');
       if (error?.name === 'GraphQLError') {
         throw error;
       }
-      throwGraphQLError(res).message(error.message || 'Failed to toggle Superior identity.').status(500).throw();
-    } finally {
-      client.release();
-    }
-  },
-
-  _applySemestralInactivation: async (_, { branch, department, identities }, { user, res }) => {
-    const { normalizedBranch, normalizedDepartment } = validateSemestralScope(branch, department, res);
-    const targetIdentities = resolveSemestralIdentities(identities, res);
-
-    const summaryResult = await db.query(
-      `WITH scoped_users AS (
-         SELECT uc.id
-         FROM "UserCredentials" uc
-         LEFT JOIN "UsersPersonal" up ON up.id = uc.id
-         LEFT JOIN LATERAL (
-           SELECT ep.department
-           FROM "patientUpdateLog" pul
-           JOIN "profileRecord" pr ON pr.id = pul.id
-           JOIN "employee_profile" ep ON ep."profileId" = pr.id
-           WHERE pul."patientId" = uc.id
-             AND pr.profile_type = 'Employee'
-           ORDER BY pul.created_at DESC
-           LIMIT 1
-         ) latest_employee ON true
-         WHERE uc.identity::text = ANY($1::text[])
-           AND ($2::text IS NULL OR LOWER(COALESCE(up.branch::text, '')) = LOWER($2))
-           AND ($3::text IS NULL OR LOWER(COALESCE(latest_employee.department, '')) = LOWER($3))
-       ),
-       updated_users AS (
-         UPDATE "UserCredentials" uc
-         SET credentials_status = 'Inactive'::"CredentialStatus"
-         FROM scoped_users su
-         WHERE uc.id = su.id
-           AND COALESCE(uc.credentials_status::text, '') <> 'Inactive'
-         RETURNING uc.id
-       )
-       SELECT
-         (SELECT COUNT(*)::int FROM scoped_users) AS scoped_count,
-         (SELECT COUNT(*)::int FROM updated_users) AS updated_count`,
-      [targetIdentities, normalizedBranch, normalizedDepartment]
-    );
-
-    const scopedCount = Number(summaryResult.rows?.[0]?.scoped_count) || 0;
-    const updatedCount = Number(summaryResult.rows?.[0]?.updated_count) || 0;
-
-    if (scopedCount === 0) {
-      return {
-        ok: true,
-        message: `No ${targetIdentities.join(' or ')} accounts matched the selected scope.`,
-      };
-    }
-
-    logger.info('Semestral inactivation applied by admin', {
-      adminId: String(user?.id || ''),
-      branch: normalizedBranch,
-      department: normalizedDepartment,
-      identities: targetIdentities,
-      scopedCount,
-      updatedCount,
-    });
-
-    return {
-      ok: true,
-      message: `${updatedCount} of ${scopedCount} account(s) set to Inactive.`,
-    };
-  },
-
-  _deletePatients: async (_, { ids }, { user, res }) => {
-    const normalizedIds = normalizeDeletionIds(ids, res);
-    const nowMs = Date.now();
-    const currentUserId = String(user?.id || '').trim();
-    const { permitted: isCurrentUserAdminPermission } = currentUserId
-      ? await isMedicalPermitted(currentUserId, permissions.is_admin)
-      : { permitted: false };
-    const currentUserRoleForGuard = resolveDeleteGuardRole(user?.role, Boolean(isCurrentUserAdminPermission));
-
-    const client = await db.db().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query('SET CONSTRAINTS ALL DEFERRED');
-
-      const eligibilityResult = await client.query(
-        `SELECT
-           uc.id::text AS id,
-           COALESCE(uc.email, '--') AS email,
-           COALESCE(uc.identity::text, 'Unknown') AS identity,
-           COALESCE(uc.credentials_status::text, 'Unknown') AS status,
-           COALESCE(uc.updated_at, NOW()) AS updated_at,
-           COALESCE(uc.updated_at, NOW()) + INTERVAL '1 year' AS inactive_eligible_after,
-           EXISTS (
-             SELECT 1
-             FROM "Patients" p
-             WHERE p.id = uc.id
-           ) AS is_patient,
-           EXISTS (
-             SELECT 1
-             FROM "MedicalPersonnel" mp
-             WHERE mp.id = uc.id
-           ) AS is_medical
-         FROM "UserCredentials" uc
-         WHERE uc.id::text = ANY($1::text[])
-         FOR UPDATE OF uc`,
-        [normalizedIds]
-      );
-
-      const rows = eligibilityResult.rows || [];
-      const foundIds = new Set(rows.map((row) => String(row.id)));
-      const missingIds = normalizedIds.filter((id) => !foundIds.has(id));
-      const failures = [];
-      const softDeleteIds = [];
-      const hardDeleteIds = [];
-      const softDeleteRows = [];
-      const hardDeleteRows = [];
-
-      if (missingIds.length > 0) {
-        failures.push(`Missing ids: ${missingIds.join(', ')}`);
-      }
-
-      for (const row of rows) {
-        const rowReasons = [];
-        const identity = String(row.identity || '');
-        const status = String(row.status || '');
-        const normalizedStatus = status.toLowerCase();
-        const isPatient = Boolean(row.is_patient) || PATIENT_IDENTITY_VALUES.includes(identity);
-        const isMedicalPersonnel = Boolean(row.is_medical);
-        const eligibleAfterMs = row.inactive_eligible_after ? new Date(row.inactive_eligible_after).getTime() : Number.NaN;
-        const intervalElapsed = Number.isFinite(eligibleAfterMs) && eligibleAfterMs < nowMs;
-        const isLocked = normalizedStatus === 'locked';
-        const isInactiveAndOld = normalizedStatus === 'inactive' && intervalElapsed;
-
-        if (isAdminSelfDeleteAttempt(row.id, currentUserId, currentUserRoleForGuard)) {
-          rowReasons.push('administrators cannot delete their own accounts');
-        }
-
-        if (!isLocked && !isInactiveAndOld) {
-          if (normalizedStatus === 'inactive' && !intervalElapsed) {
-            rowReasons.push('inactive account is not older than 1 year');
-          } else if (!['inactive', 'locked'].includes(normalizedStatus)) {
-            rowReasons.push(`status is ${status}`);
-          } else {
-            rowReasons.push('account does not satisfy deletion rules');
-          }
-        }
-
-        if (!isMedicalPersonnel && !isPatient) {
-          rowReasons.push('not a deletable patient or medical personnel account');
-        }
-
-        if (rowReasons.length === 0) {
-          if (isMedicalPersonnel) {
-            softDeleteIds.push(String(row.id));
-            softDeleteRows.push(row);
-          } else {
-            hardDeleteIds.push(String(row.id));
-            hardDeleteRows.push(row);
-          }
-        }
-
-        if (rowReasons.length > 0) {
-          failures.push(`${row.id}: ${rowReasons.join(', ')}`);
-        }
-      }
-
-      if (failures.length > 0) {
-        throwGraphQLError(res)
-          .message(`Deletion preconditions failed. Transaction rolled back. ${failures.slice(0, 10).join(' | ')}`)
-          .status(409)
-          .throw();
-      }
-
-      let deletedRelatedRows = 0;
-      let deletedPatientRows = 0;
-      let deletedPersonalRows = 0;
-      let deletedCredentialCount = 0;
-      let softDeletedCredentialCount = 0;
-
-      if (softDeleteIds.length > 0) {
-        const softDeletePersonnelResult = await client.query(
-          `UPDATE "MedicalPersonnel"
-           SET is_active = false,
-               deleted_at = COALESCE(deleted_at, NOW())
-           WHERE id::text = ANY($1::text[])`,
-          [softDeleteIds]
-        );
-
-        const softDeleteCredentialsResult = await client.query(
-          `UPDATE "UserCredentials"
-           SET credentials_status = 'Inactive'::"CredentialStatus",
-               locked_until = NULL,
-               updated_at = NOW()
-           WHERE id::text = ANY($1::text[])`,
-          [softDeleteIds]
-        );
-
-        const softDeletedPersonnelCount = Number(softDeletePersonnelResult.rowCount) || 0;
-        softDeletedCredentialCount = Number(softDeleteCredentialsResult.rowCount) || 0;
-
-        if (softDeletedPersonnelCount !== softDeleteIds.length || softDeletedCredentialCount !== softDeleteIds.length) {
-          throwGraphQLError(res)
-            .message('Failed to soft delete all selected medical personnel accounts. Transaction rolled back.')
-            .status(409)
-            .throw();
-        }
-      }
-
-      if (hardDeleteIds.length > 0) {
-        const hardDeletionIds = hardDeleteIds;
-
-        const patientUpdateLogIds = await selectColumnValuesByFilter(client, {
-          tableName: 'patientUpdateLog',
-          selectColumn: 'id',
-          filterColumn: 'patientId',
-          filterValues: hardDeletionIds,
-        });
-
-        const consultationIds = await selectColumnValuesByFilter(client, {
-          tableName: 'Consultation',
-          selectColumn: 'id',
-          filterColumn: 'patientId',
-          filterValues: hardDeletionIds,
-        });
-
-        const consultationOutcomeIds = await selectColumnValuesByFilter(client, {
-          tableName: 'ConsultationOutcome',
-          selectColumn: 'id',
-          filterColumn: 'consultationId',
-          filterValues: consultationIds,
-        });
-
-        const healthChatIds = await selectColumnValuesByFilter(client, {
-          tableName: 'HealthChat',
-          selectColumn: 'id',
-          filterColumn: 'patientId',
-          filterValues: hardDeletionIds,
-        });
-
-        const medicineRequestLogIds = await selectColumnValuesByFilter(client, {
-          tableName: 'MedicineRequestLog',
-          selectColumn: 'id',
-          filterColumn: 'patientId',
-          filterValues: hardDeletionIds,
-        });
-
-        const medicineTransactionLogIds = await selectColumnValuesByFilter(client, {
-          tableName: 'MedicineTransactionLog',
-          selectColumn: 'id',
-          filterColumn: 'patientId',
-          filterValues: hardDeletionIds,
-        });
-
-        const supplyTransactionLogIds = await selectColumnValuesByFilter(client, {
-          tableName: 'SupplyTransactionLog',
-          selectColumn: 'id',
-          filterColumn: 'patientId',
-          filterValues: hardDeletionIds,
-        });
-
-        const patientDocumentIds = await selectColumnValuesByFilter(client, {
-          tableName: 'PatientDocuments',
-          selectColumn: 'id',
-          filterColumn: 'patientId',
-          filterValues: hardDeletionIds,
-        });
-
-        const patientSlotIds = await selectColumnValuesByFilter(client, {
-          tableName: 'patientSlot',
-          selectColumn: 'id',
-          filterColumn: 'patientId',
-          filterValues: hardDeletionIds,
-        });
-
-        const dentalRecordIds = await selectColumnValuesByFilter(client, {
-          tableName: 'DentalRecord',
-          selectColumn: 'id',
-          filterColumn: 'patientId',
-          filterValues: hardDeletionIds,
-        });
-
-        const vitalSignsIds = await selectColumnValuesByFilter(client, {
-          tableName: 'VitalSigns',
-          selectColumn: 'id',
-          filterColumn: 'patientId',
-          filterValues: hardDeletionIds,
-        });
-
-        const patientUpdateNestedParents = [
-          'profileRecord',
-          'MedicalHistory',
-          'Hospitalization',
-          'Operation',
-          'Immunization',
-          'Allergy',
-          'OralAppliance',
-          'DentalProcedure',
-          'VisualAcuity',
-        ];
-
-        for (const tableName of patientUpdateNestedParents) {
-          deletedRelatedRows += await deleteNonCascadeChildrenByRootIds(client, [tableName], patientUpdateLogIds);
-        }
-
-        deletedRelatedRows += await deleteNonCascadeChildrenByRootIds(client, ['ConsultationOutcome'], consultationOutcomeIds);
-        deletedRelatedRows += await deleteNonCascadeChildrenByRootIds(client, ['MedicineRequestLog'], medicineRequestLogIds);
-        deletedRelatedRows += await deleteNonCascadeChildrenByRootIds(client, ['MedicineTransactionLog'], medicineTransactionLogIds);
-        deletedRelatedRows += await deleteNonCascadeChildrenByRootIds(client, ['SupplyTransactionLog'], supplyTransactionLogIds);
-        deletedRelatedRows += await deleteNonCascadeChildrenByRootIds(client, ['HealthChat'], healthChatIds);
-        deletedRelatedRows += await deleteNonCascadeChildrenByRootIds(client, ['PatientDocuments'], patientDocumentIds);
-        deletedRelatedRows += await deleteNonCascadeChildrenByRootIds(client, ['patientSlot'], patientSlotIds);
-        deletedRelatedRows += await deleteNonCascadeChildrenByRootIds(client, ['DentalRecord'], dentalRecordIds);
-        deletedRelatedRows += await deleteNonCascadeChildrenByRootIds(client, ['patientUpdateLog'], patientUpdateLogIds);
-
-        const targetedIdDeletes = [
-          { table: 'ConsultationOutcome', ids: consultationOutcomeIds },
-          { table: 'Consultation', ids: consultationIds },
-          { table: 'HealthChat', ids: healthChatIds },
-          { table: 'MedicineRequestLog', ids: medicineRequestLogIds },
-          { table: 'MedicineTransactionLog', ids: medicineTransactionLogIds },
-          { table: 'SupplyTransactionLog', ids: supplyTransactionLogIds },
-          { table: 'PatientDocuments', ids: patientDocumentIds },
-          { table: 'patientSlot', ids: patientSlotIds },
-          { table: 'patientUpdateLog', ids: patientUpdateLogIds },
-          { table: 'VitalSigns', ids: vitalSignsIds },
-          { table: 'DentalRecord', ids: dentalRecordIds },
-        ];
-
-        for (const target of targetedIdDeletes) {
-          deletedRelatedRows += await deleteRowsByIdColumnIfExists(client, target.table, 'id', target.ids);
-        }
-
-        const preCleanupTargets = [
-          { table: 'UsersPreferences', column: 'id' },
-          { table: 'UsersPersonalLog', column: 'user_id' },
-          { table: 'UserLoginAttempt', column: 'user_id' },
-          { table: 'patientRawDocument', column: 'patientId' },
-          { table: 'schedulerWhitelist', column: 'patientId' },
-        ];
-
-        for (const target of preCleanupTargets) {
-          deletedRelatedRows += await deleteRowsByIdColumnIfExists(
-            client,
-            target.table,
-            target.column,
-            hardDeletionIds
-          );
-        }
-
-        deletedRelatedRows += await deleteNonCascadeChildrenByRootIds(
-          client,
-          ['UserCredentials', 'UsersPersonal', 'Patients'],
-          hardDeletionIds
-        );
-
-        const deletedPatients = await client.query(
-          `DELETE FROM "Patients" WHERE id::text = ANY($1::text[])`,
-          [hardDeletionIds]
-        );
-
-        const deletedPersonal = await client.query(
-          `DELETE FROM "UsersPersonal" WHERE id::text = ANY($1::text[])`,
-          [hardDeletionIds]
-        );
-
-        const deletedCredentials = await client.query(
-          `DELETE FROM "UserCredentials" WHERE id::text = ANY($1::text[])`,
-          [hardDeletionIds]
-        );
-
-        deletedPatientRows = Number(deletedPatients.rowCount) || 0;
-        deletedPersonalRows = Number(deletedPersonal.rowCount) || 0;
-        deletedCredentialCount = Number(deletedCredentials.rowCount) || 0;
-
-        if (deletedCredentialCount !== hardDeletionIds.length) {
-          throwGraphQLError(res)
-            .message('Failed to delete all selected patient accounts. Transaction rolled back.')
-            .status(409)
-            .throw();
-        }
-      }
-
-      for (const row of softDeleteRows) {
-        await appendAccountDeleteAuditLog({
-          client,
-          actorId: currentUserId,
-          actorRole: currentUserRoleForGuard,
-          targetUserId: String(row.id),
-          targetIdentity: row.identity,
-          previousStatus: row.status,
-          deleteMode: 'soft',
-          actionType: 'SOFT_DELETE',
-        });
-      }
-
-      for (const row of hardDeleteRows) {
-        await appendAccountDeleteAuditLog({
-          client,
-          actorId: currentUserId,
-          actorRole: currentUserRoleForGuard,
-          targetUserId: String(row.id),
-          targetIdentity: row.identity,
-          previousStatus: row.status,
-          deleteMode: 'hard',
-          actionType: 'HARD_DELETE',
-        });
-      }
-
-      await client.query('COMMIT');
-
-      logger.info('Patient account deletion completed by admin', {
-        adminId: currentUserId,
-        requestedIds: normalizedIds,
-        hardDeletedIds: hardDeleteIds,
-        softDeletedIds: softDeleteIds,
-        deletedCredentialCount,
-        softDeletedCredentialCount,
-        deletedPatientRows,
-        deletedPersonalRows,
-        deletedRelatedRows,
-      });
-
-      const messageParts = [];
-      if (deletedCredentialCount > 0) {
-        messageParts.push(`Hard deleted ${deletedCredentialCount} patient account(s)`);
-      }
-      if (softDeletedCredentialCount > 0) {
-        messageParts.push(`Soft deleted ${softDeletedCredentialCount} medical personnel account(s)`);
-      }
-      messageParts.push(`Removed ${deletedRelatedRows} related record(s)`);
-
-      return {
-        ok: true,
-        message: `${messageParts.join('. ')}.`,
-      };
-    } catch (error) {
-      await client.query('ROLLBACK');
-
-      if (error?.name === 'GraphQLError') {
-        throw error;
-      }
-
-      logger.error(`Patient account deletion failed. Transaction rolled back: ${error.message}`);
-      throwGraphQLError(res)
-        .message(`Patient deletion failed. Transaction rolled back. ${error.message || ''}`.trim())
-        .status(500)
-        .throw();
+      throwGraphQLError(res).message(error.message || 'Failed to update account protection.').status(500).throw();
     } finally {
       client.release();
     }

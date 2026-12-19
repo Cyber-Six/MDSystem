@@ -64,6 +64,29 @@ async function cleanupRetriedStagedFile(message, userId, filename) {
   }
 }
 
+function auditPatientChat(client, userId, action, details) {
+  return db.setSystemAuditLog({
+    client, eventType: 'HEALTHCHAT_ACTIVITY', actorId: userId, actorType: 'Patient',
+    targetId: userId, action, changedBy: 'Patient', details: JSON.stringify(details),
+  });
+}
+
+async function runPatientChatWrite(userId, action, details, sql, params) {
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(sql, params);
+    if (result.rows.length) await auditPatientChat(client, userId, action, details);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch {}
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function persistMessageWithClientRequest({
   chatId, userId, userType, text, filename, promptType, clientRequestId, res, isAdmin = false,
 }) {
@@ -122,6 +145,9 @@ async function persistMessageWithClientRequest({
        RETURNING *, to_char(stamp::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || id::text AS cursor`,
       [chatId, text || null, finalFilename, promptType, userId, userType, clientRequestId, copiedFilename ? filename : null]
     );
+    if (userType === 'Patient') {
+      await auditPatientChat(client, userId, 'SEND_PATIENT_CHAT_MESSAGE', { chatId, messageId: inserted.rows[0].id });
+    }
     commitAttempted = true;
     await client.query('COMMIT');
     if (copiedFilename) {
@@ -1018,7 +1044,7 @@ const Query = {
       [
         chat.medicalId,
         permissions.is_admin,
-        permissions.health_chat_allow_access,
+        permissions.health_chat_allow_read,
         patientBranch,
         patientIdentity,
         permissions.privileged_to_perform_on_superior,
@@ -1082,6 +1108,7 @@ const Mutation = {
          VALUES ($1, 'Consultation request submitted. Waiting for staff response.', 'system', NULL, 'Medical')`,
         [created.id]
       );
+      await auditPatientChat(client, user.id, 'OPEN_HEALTHCHAT_TICKET', { chatId: created.id });
       await client.query('COMMIT');
     } catch (error) {
       try { await client.query('ROLLBACK'); } catch {}
@@ -1170,7 +1197,7 @@ const Mutation = {
       if (filename && promptType === 'file') {
         finalFilename = await promoteFile(user.id, filename, "eConsultation");
       }
-      result = await db.query(
+      result = await runPatientChatWrite(user.id, 'SEND_PATIENT_CHAT_MESSAGE', { chatId },
         `WITH eligible AS (
            SELECT id FROM "HealthChat" hc
            WHERE id = $1 AND "patientId" = $5 AND status IN ('Open', 'Ongoing')
@@ -1237,7 +1264,7 @@ const Mutation = {
     }
 
     await autoExpireTickets(user.id);
-    const result = await db.query(
+    const result = await runPatientChatWrite(user.id, 'CLOSE_HEALTHCHAT_TICKET', { chatId },
       `WITH closed AS (
          UPDATE "HealthChat"
          SET status = 'Closed', session_end = clock_timestamp(), closed_by_type = 'Patient'
@@ -1777,7 +1804,7 @@ const Mutation = {
       getPatientBranch(chat.patientId),
       isMedicalPermittedPatientBased(
         toMedicalId,
-        permissions.health_chat_allow_access,
+        permissions.health_chat_allow_read,
         chat.patientId
       ),
     ]);

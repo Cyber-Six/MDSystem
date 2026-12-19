@@ -58,6 +58,35 @@
     "jest-expo": "^54.0.17",
     "typescript": "~5.9.2"
   },
+  "overrides": {
+    "@expo/metro-config": {
+      "postcss": "^8.5.23"
+    },
+    "@expo/cli": {
+      "tar": "^8.0.2",
+      "minimatch": "^11.0.13"
+    },
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.13"
+    },
+    "glob@>=13 <15": "^15.0.5",
+    "metro@0.83": "0.83.8",
+    "metro-babel-transformer@0.83": "0.83.8",
+    "metro-cache@0.83": "0.83.8",
+    "metro-cache-key@0.83": "0.83.8",
+    "metro-config@0.83": "0.83.8",
+    "metro-core@0.83": "0.83.8",
+    "metro-file-map@0.83": "0.83.8",
+    "metro-minify-terser@0.83": "0.83.8",
+    "metro-resolver@0.83": "0.83.8",
+    "metro-runtime@0.83": "0.83.8",
+    "metro-source-map@0.83": "0.83.8",
+    "metro-symbolicate@0.83": "0.83.8",
+    "metro-transform-plugins@0.83": "0.83.8",
+    "metro-transform-worker@0.83": "0.83.8",
+    "semver@>=6 <7": "^6.3.2",
+    "semver@>=7 <8": "^7.8.6"
+  },
   "expo": {
     "install": {
       "exclude": [

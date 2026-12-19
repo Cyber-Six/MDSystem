@@ -1,15 +1,109 @@
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect } from 'react';
-import { updateStaffAccount, fetchTemplates, deleteMedicalStaff } from '../staff-service';
+import { updateStaffAccount, fetchTemplates, deleteMedicalStaff, sendGraphQL } from '../staff-service';
 import ActivityLog from './activity-log';
 import { useBanner } from '../../../context/use-banner';
 import { usePermissions } from '../../../context/permissions-context';
 import ConfirmationModal from '../../../components/modals/ConfirmationModal.jsx';
 import { formatBranchLabel } from '../../../utils/branch-utils';
 
+const STAFF_SESSIONS_QUERY = `query StaffSessions($id: ID!) {
+  listStaffSessions(userId: $id) {
+    sessions { deviceId status presence createdAt updatedAt expiresAt isCurrent }
+  }
+}`;
+
+const formatSessionTime = value => value ? new Date(value).toLocaleString() : '—';
+
+function StaffSessions({ staffId, canEndSessions }) {
+  const [expanded, setExpanded] = useState(true);
+  const [sessions, setSessions] = useState(null);
+  const [error, setError] = useState('');
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    if (!expanded) return;
+    let mounted = true;
+    async function load() {
+      try {
+        const data = await sendGraphQL(STAFF_SESSIONS_QUERY, { id: staffId });
+        if (!mounted) return;
+        setSessions(data.listStaffSessions.sessions);
+        setError('');
+      } catch (error) {
+        if (mounted) setError(error.message || 'Could not load staff sessions.');
+      }
+    }
+    load();
+    const timer = window.setInterval(load, 30000);
+    return () => {
+      mounted = false;
+      window.clearInterval(timer);
+    };
+  }, [expanded, staffId, revision]);
+
+  async function endSessions() {
+    setEnding(true);
+    setError('');
+    try {
+      const data = await sendGraphQL(
+        'mutation ($id: ID!) { rotateStaffAnchor(userId: $id) { ok message } }',
+        { id: staffId },
+      );
+      if (!data.rotateStaffAnchor?.ok) throw new Error(data.rotateStaffAnchor?.message || 'Could not end sessions.');
+      setConfirmEnd(false);
+      setRevision(value => value + 1);
+    } catch (error) {
+      setError(error.message);
+      setConfirmEnd(false);
+    } finally {
+      setEnding(false);
+    }
+  }
+
+  return (
+    <section className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-700 dark:bg-neutral-800/50">
+        <div><h4 className="text-sm font-semibold">Staff sessions</h4><p className="mt-1 text-xs text-secondary-500 dark:text-neutral-400">Signed-in devices and recent portal activity.</p></div>
+        {canEndSessions && sessions?.some(session => session.status === 'Signed in') && <button type="button" onClick={() => setConfirmEnd(true)} disabled={ending} className="min-h-10 rounded-md border border-error-300 px-3 text-xs font-semibold text-error-700 disabled:opacity-60 dark:border-error-800 dark:text-error-300">{ending ? 'Ending…' : 'End all sessions'}</button>}
+      </header>
+      {sessions && <p className="text-xs text-secondary-500 dark:text-neutral-400">{sessions.length} {sessions.length === 1 ? 'session' : 'sessions'}</p>}
+      <div className="space-y-3 text-sm">
+        {error && <p role="alert" className="text-error-600 dark:text-error-400">{error}</p>}
+        {!sessions && !error && <p role="status">Loading sessions…</p>}
+        {sessions?.length === 0 && <p>No staff sessions found.</p>}
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {sessions?.map(session => (
+            <li key={session.deviceId} className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div><h5 className="text-sm font-semibold">Device {session.deviceId.slice(-8)}</h5>{session.isCurrent && <span className="text-xs text-primary-600 dark:text-primary-300">This device</span>}</div>
+                <span className={session.status === 'Signed in' ? 'rounded-full bg-success-50 px-2 py-1 text-xs font-medium text-success-700 dark:bg-success-900/30 dark:text-success-300' : 'rounded-full bg-neutral-100 px-2 py-1 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'}>{session.status} · {session.presence}</span>
+              </div>
+              <dl className="mt-3 grid gap-2 border-t border-neutral-100 pt-3 text-xs dark:border-neutral-800">
+                <div><dt className="text-secondary-500 dark:text-neutral-400">Signed in</dt><dd>{formatSessionTime(session.createdAt)}</dd></div>
+                <div><dt className="text-secondary-500 dark:text-neutral-400">Last activity</dt><dd>{formatSessionTime(session.updatedAt)}</dd></div>
+                <div><dt className="text-secondary-500 dark:text-neutral-400">Expires</dt><dd>{formatSessionTime(session.expiresAt)}</dd></div>
+              </dl>
+            </li>
+          ))}
+        </ul>
+        {canEndSessions && sessions?.some(session => session.status === 'Signed in') && (
+          <button type="button" onClick={() => setConfirmEnd(true)} disabled={ending}
+            className="rounded bg-error-600 px-2 py-1.5 font-semibold text-white">End all staff sessions</button>
+        )}
+      </div>
+      <ConfirmationModal isOpen={confirmEnd} onClose={() => setConfirmEnd(false)} onConfirm={endSessions}
+        isLoading={ending} title="End staff sessions" message="This signs the staff member out of the staff portal on every device."
+        confirmText="End sessions" cancelText="Cancel" variant="danger" />
+    </section>
+  );
+}
+
 /**
  * Staff Detail Component
- * Centered modal with 2 tabs: Info, Activity Log
+ * Centered modal with Info, Sessions, and Audit Trail tabs
  * Role dropdown populated from backend Role Templates.
  * Permissions are template-only — no per-staff overrides.
  */
@@ -32,6 +126,10 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
+  const [staffTitle, setStaffTitle] = useState(null);
+  const [titleDraft, setTitleDraft] = useState(null);
+  const [titleMessage, setTitleMessage] = useState('');
+  const [titleSaving, setTitleSaving] = useState(false);
 
   // Load templates from backend
   useEffect(() => {
@@ -40,6 +138,35 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
 
   const currentTemplate = templates.find(t => t.label === role);
   const isTargetAdmin = staff.permissions?.is_admin === true;
+
+  useEffect(() => {
+    if (!isCurrentUserAdmin || isPending) return;
+    let active = true;
+    sendGraphQL('query ($id: ID!) { getMedicalPersonnel(userId: $id) { title } }', { id: staff.id })
+      .then(data => { if (active) setStaffTitle(data.getMedicalPersonnel?.title ?? ''); })
+      .catch(() => { if (active) setTitleMessage('Could not load the staff title.'); });
+    return () => { active = false; };
+  }, [staff.id, isCurrentUserAdmin, isPending]);
+
+  async function saveTitle() {
+    setTitleSaving(true);
+    setTitleMessage('');
+    try {
+      const title = titleDraft.trim();
+      const data = await sendGraphQL(
+        'mutation ($id: ID!, $input: UpdateMedicalPersonnelInput!) { updateMedicalPersonnel(userId: $id, input: $input) { ok message } }',
+        { id: staff.id, input: { title } },
+      );
+      if (!data.updateMedicalPersonnel?.ok) throw new Error(data.updateMedicalPersonnel?.message || 'Could not save title.');
+      setStaffTitle(title);
+      setTitleDraft(null);
+      setTitleMessage('Staff title saved.');
+    } catch (error) {
+      setTitleMessage(error.message);
+    } finally {
+      setTitleSaving(false);
+    }
+  }
 
   const handleRoleChange = (newRole) => {
     setRole(newRole);
@@ -119,9 +246,12 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
     }
   };
 
+  const [auditView, setAuditView] = useState('login');
+
   const tabs = [
     { id: 'info', label: 'Info' },
-    { id: 'activity', label: 'Activity Log' },
+    ...(!isPending && isCurrentUserAdmin ? [{ id: 'sessions', label: 'Sessions' }] : []),
+    { id: 'activity', label: 'Audit Trail' },
   ];
 
   return (
@@ -130,7 +260,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
 
       {/* Modal */}
-      <div className={`relative w-full ${activeTab === 'activity' ? 'max-w-6xl' : 'max-w-lg'} bg-white dark:bg-neutral-900 rounded-xl shadow-2xl flex flex-col max-h-[90vh] animate-fade-in`}>
+      <div className={`relative w-full ${activeTab === 'activity' || activeTab === 'sessions' ? 'max-w-6xl' : 'max-w-lg'} bg-white dark:bg-neutral-900 rounded-xl shadow-2xl flex flex-col max-h-[90vh] animate-fade-in`}>
         {/* Header */}
         <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -171,10 +301,15 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
           {tabs.map((tab) => (
             <button
               key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              id={`staff-detail-tab-${tab.id}`}
+              aria-controls={`staff-detail-panel-${tab.id}`}
               onClick={() => setActiveTab(tab.id)}
               className={`px-3 py-1.5 text-xs font-medium transition-colors border-b-2 ${
                 activeTab === tab.id
-                  ? 'border-primary-500 text-primary-600 dark:text-primary-400'
+                  ? 'staff-subtab-active'
                   : 'border-transparent text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
               }`}
             >
@@ -229,6 +364,27 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
                     <p className="text-[10px] font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wider mb-0.5">Last Login</p>
                     <p className="text-xs font-medium text-secondary-900 dark:text-white">{staff.lastLogin || 'Never'}</p>
                   </div>
+                  {isCurrentUserAdmin && !isPending && (
+                    <div className="col-span-full border-t border-neutral-200 pt-2.5 dark:border-neutral-700">
+                      <label htmlFor={titleDraft !== null ? 'staff-title' : undefined} className="block text-[10px] font-medium uppercase tracking-wider text-secondary-500 dark:text-neutral-400">Staff title</label>
+                      {titleDraft !== null ? (
+                        <form onSubmit={event => { event.preventDefault(); saveTitle(); }} className="mt-1 flex flex-wrap gap-2">
+                          <input id="staff-title" autoFocus value={titleDraft} disabled={titleSaving}
+                            onChange={event => setTitleDraft(event.target.value)}
+                            className="min-w-32 flex-1 rounded-md border border-neutral-300 px-2 py-1.5 text-xs dark:border-neutral-600 dark:bg-neutral-800" />
+                          <button type="submit" disabled={titleSaving} className="rounded-md bg-primary-600 px-2.5 py-1.5 text-xs font-semibold text-white">{titleSaving ? 'Saving…' : 'Save title'}</button>
+                          <button type="button" disabled={titleSaving} onClick={() => { setTitleDraft(null); setTitleMessage(''); }} className="rounded-md px-2 py-1.5 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800">Cancel</button>
+                        </form>
+                      ) : staffTitle !== null ? (
+                        <button type="button" onClick={() => { setTitleDraft(staffTitle); setTitleMessage(''); }}
+                          className="mt-0.5 inline-flex max-w-full items-center gap-2 rounded px-1 py-1 text-left text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800">
+                          <span className="break-all font-medium">{staffTitle || 'No title set'}</span>
+                          <span className="shrink-0 font-semibold text-primary-700 dark:text-primary-400">Edit</span>
+                        </button>
+                      ) : !titleMessage ? <p className="text-xs text-secondary-500">Loading title…</p> : null}
+                      {titleMessage && <p role="status" className="mt-1 text-xs">{titleMessage}</p>}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -287,17 +443,24 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
                   ) : (
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-xs font-medium text-secondary-800 dark:text-white">Account Active</p>
-                        <p className="text-xs text-secondary-400 dark:text-neutral-500">Suspended accounts cannot access the staff portal</p>
+                        <p className="text-xs font-medium text-secondary-800 dark:text-white">Suspend staff access</p>
+                        <p className="text-xs text-secondary-400 dark:text-neutral-500">
+                          {status === 'Suspended' ? 'Suspended' : 'Active'} · Save changes to apply.
+                        </p>
                       </div>
                       <button
+                        type="button"
+                        role="switch"
+                        aria-label="Suspend staff access"
+                        aria-checked={status === 'Suspended'}
+                        disabled={!isCurrentUserAdmin || isSaving}
                         onClick={() => { setStatus(status === 'Active' ? 'Suspended' : 'Active'); setHasChanges(true); }}
                         className={`relative w-10 h-5 rounded-full transition-colors ${
-                          status === 'Active' ? 'bg-success-500' : 'bg-neutral-300 dark:bg-neutral-600'
+                          status === 'Suspended' ? 'bg-error-600' : 'bg-neutral-300 dark:bg-neutral-600'
                         }`}
                       >
                         <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all duration-200 ${
-                          status === 'Active' ? 'left-5' : 'left-0.5'
+                          status === 'Suspended' ? 'left-5' : 'left-0.5'
                         }`} />
                       </button>
                     </div>
@@ -339,9 +502,21 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
             </div>
           )}
 
+          {activeTab === 'sessions' && isCurrentUserAdmin && !isPending && (
+            <div id="staff-detail-panel-sessions" role="tabpanel" aria-labelledby="staff-detail-tab-sessions" className="py-2">
+              <StaffSessions key={staff.id} staffId={staff.id} canEndSessions={!isTargetAdmin} />
+            </div>
+          )}
+
           {/* ── Activity Log Tab ── */}
           {activeTab === 'activity' && (
-            <ActivityLog staffId={staff.id} />
+            <div className="space-y-3">
+              <div className="flex gap-2" role="group" aria-label="Audit trail views">
+                <button type="button" aria-pressed={auditView === 'login'} onClick={() => setAuditView('login')} className={auditView === 'login' ? 'rounded-md bg-primary-500 px-3 py-1.5 text-xs font-semibold text-neutral-900' : 'rounded-md border border-neutral-300 dark:border-neutral-600 px-3 py-1.5 text-xs dark:text-white'}>Login History</button>
+                <button type="button" aria-pressed={auditView === 'activity'} onClick={() => setAuditView('activity')} className={auditView === 'activity' ? 'rounded-md bg-primary-500 px-3 py-1.5 text-xs font-semibold text-neutral-900' : 'rounded-md border border-neutral-300 dark:border-neutral-600 px-3 py-1.5 text-xs dark:text-white'}>Activity Log</button>
+              </div>
+              <ActivityLog key={auditView} staffId={staff.id} view={auditView} />
+            </div>
           )}
         </div>
 

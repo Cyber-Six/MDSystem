@@ -1,3 +1,4 @@
+const initialRecordApproved = require('../../../../utils/patient-account-eligibility');
 const db  = require("../../../../config/query.js");
 const { validatePersonalInput } = require('../../personal-input');
 const { validateIdentifier } = require('../../identifier');
@@ -317,24 +318,13 @@ const Mutation = {
   },
 
   _reloadCredentialStatus: async (_, { userId, client=db, caller="profile" }, { user, res }) => {
-    const checkQuery = `
-      SELECT EXISTS (
-        SELECT 1
-        FROM "UsersPersonalLog" upl
-        JOIN "patientUpdateLog" pul
-          ON upl.user_id = pul."patientId"
-        WHERE upl.user_id = $1
-          AND upl.status = 'Approved'
-          AND pul.status = 'Approved'
-      );
-    `;
-
+    const checkQuery = `SELECT (${initialRecordApproved}) AS exists FROM "UserCredentials" uc WHERE uc.id = $1`;
     const result = await client.query(checkQuery, [userId]);
-    if (result.rows[0].exists) {
+    if (result.rows[0]?.exists) {
       const updateQuery = `
         UPDATE "UserCredentials"
         SET credentials_status = 'Active'
-        WHERE id = $1
+        WHERE id = $1 AND NOT "staffDeactivated" AND credentials_status != 'Locked'
         ${caller === "emr" ? "" : "AND credentials_status != 'Inactive'"}
         ;
       `;

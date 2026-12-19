@@ -15,8 +15,9 @@ test('builds certificate sections and includes validity, restrictions, remarks, 
 
 test('supports data URL, base64, file signatures and continues when images cannot load', () => {
   const template = new Template().setData({ physician: { signature: { base64: 'data:image/png;base64,QUJD' } } }).init();
+  template.doc.page.width = 612;
   template._addPhysicianSignature();
-  expect(template.doc.image).toHaveBeenCalledWith(Buffer.from('QUJD', 'base64'), 72, 100, expect.any(Object));
+  expect(template.doc.image).toHaveBeenCalledWith(Buffer.from('QUJD', 'base64'), 226, 100, expect.objectContaining({ align: 'center' }));
   template.data.physician.signature = { base64: 'QUJD' }; template._addPhysicianSignature();
   fs.existsSync.mockReturnValue(true); fs.readFileSync.mockReturnValue(Buffer.from('FILE'));
   template.data.physician.signature = { path: '/signature.png' }; template._addPhysicianSignature();

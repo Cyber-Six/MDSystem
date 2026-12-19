@@ -1,0 +1,167 @@
+@import './patient-page-header.css';
+
+html:not(.dark) [data-app-shell]:has(.patient-dashboard, .patient-module) {
+  background: linear-gradient(150deg, #e5f1f5, #f3f8fb 85%);
+  color: #132d43;
+}
+
+html:not(.dark) [data-app-shell]:has(.patient-dashboard, .patient-module) :is([data-app-column] > header, aside, aside > div) {
+  background-color: #fff;
+  border-color: #dce7ed;
+}
+
+html:not(.dark) [data-app-shell]:has(.patient-dashboard, .patient-module) aside nav a {
+  color: #435e71;
+}
+
+html:not(.dark) [data-app-shell]:has(.patient-dashboard, .patient-module) aside nav a[aria-current="page"] {
+  color: #12557c;
+  background-color: #d9edf9;
+}
+
+html:not(.dark) [data-app-shell]:has(.patient-dashboard, .patient-module) aside nav a[aria-current="page"] > span {
+  color: inherit;
+}
+
+.patient-module {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+html:not(.dark) .patient-module .patient-panel {
+  border-color: #d5e3eb;
+  background-color: #fff;
+  border-radius: 14px;
+}
+
+html:not(.dark) .patient-module .patient-panel:not([role="dialog"]) {
+  box-shadow: 0 2px 4px #24445d06;
+}
+
+html:not(.dark) .patient-module :is(h2, h3) {
+  color: #162f44;
+}
+
+html:not(.dark) .patient-guide {
+  background-color: #f5fafc;
+  border-color: #cbdfe9;
+  color: #162f44;
+}
+
+html:not(.dark) .patient-guide > button > span:first-child {
+  background-color: #dceff8;
+  color: #17648d;
+}
+
+html:not(.dark) .patient-panel span[aria-hidden="true"].bg-primary-500.text-white {
+  background-color: #e6f3fa;
+  color: #17648d;
+}
+
+/* Let short screens and enlarged text scroll to the last action. */
+.patient-module .fixed > [role="dialog"] {
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.patient-module .fixed.inset-0:has(> [role="dialog"]) {
+  top: var(--patient-viewport-top, 0px);
+  bottom: auto;
+  height: 100%;
+  height: var(--patient-viewport-height, 100dvh);
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+/* Keep channel headings aligned with their switches on narrow screens. */
+@media (max-width: 519px) {
+  .settings-channels tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+  }
+
+  .settings-channels thead th:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .settings-channels th[scope="row"] {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+
+  .settings-channels :is(td, th:not(:first-child)) {
+    width: auto;
+    padding-inline: 0.25rem;
+  }
+
+  .patient-settings [role="switch"]::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+}
+
+@media (max-width: 767px) {
+  main > .container:has(> .patient-dashboard, > .patient-module:not([data-active-chat="true"])) {
+    padding-top: 1rem;
+    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  }
+
+  .patient-module :is(input, textarea, select) {
+    font-size: max(16px, 1rem);
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .patient-module .patient-guide > button {
+    padding-inline: 0.75rem;
+    gap: 0.5rem;
+  }
+
+  .patient-module :is(button, summary) {
+    scroll-margin-block: 1rem;
+  }
+
+  .patient-module :is(button.rounded-full:not([role="switch"]), [role="dialog"] button) {
+    min-height: 44px;
+  }
+
+  .patient-module[data-active-chat="true"] .patient-page-header {
+    padding-block: 12px;
+  }
+
+  /* Keep the composer usable when the soft keyboard reduces the viewport. */
+  .patient-module [data-chat-panel] {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .patient-module [data-chat-panel] [role="region"] {
+    min-height: 5rem;
+  }
+
+  .patient-module [data-chat-panel] textarea::placeholder {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+
+  html:not(.dark) [data-app-shell]:has(.patient-dashboard, .patient-module) aside.-translate-x-full {
+    box-shadow: none;
+  }
+
+  html:not(.dark) [data-app-column]:has(.patient-dashboard, .patient-module) > header .text-black {
+    color: #173b53;
+  }
+
+  html:not(.dark) [data-app-column]:has(.patient-dashboard, .patient-module) > header picture img {
+    outline: 1px solid #d8e6ed;
+    outline-offset: 2px;
+  }
+}

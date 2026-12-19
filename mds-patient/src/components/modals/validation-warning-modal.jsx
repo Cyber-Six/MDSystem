@@ -28,25 +28,25 @@ const ValidationWarningModal = ({
   const isError = variant === 'error';
   const colorScheme = isError
     ? {
-        bg: 'bg-red-50',
-        border: 'border-red-200',
+        bg: 'bg-red-50 dark:bg-red-950/40',
+        border: 'border-red-200 dark:border-neutral-700',
         iconBg: 'bg-red-100',
         iconColor: 'text-red-600',
-        titleColor: 'text-red-900',
-        subtitleColor: 'text-red-700',
-        closeColor: 'text-red-600 hover:text-red-800 hover:bg-red-100',
-        sectionLink: 'text-red-600 hover:text-red-800',
+        titleColor: 'text-red-900 dark:text-white',
+        subtitleColor: 'text-red-700 dark:text-neutral-200',
+        closeColor: 'text-red-600 hover:text-red-800 hover:bg-red-100 dark:text-neutral-200 dark:hover:bg-neutral-700',
+        sectionLink: 'text-red-600 hover:text-red-800 dark:text-red-300 dark:hover:text-red-200',
         bulletColor: 'text-red-500',
         btnBg: 'bg-red-600 hover:bg-red-700',
       }
     : {
-        bg: 'bg-yellow-100',
+        bg: 'bg-yellow-100 dark:bg-primary-500/10',
         border: 'border-yellow-400',
         iconBg: 'bg-yellow-200',
         iconColor: 'text-yellow-700',
-        titleColor: 'text-yellow-900',
-        subtitleColor: 'text-yellow-800',
-        closeColor: 'text-yellow-700 hover:text-yellow-900 hover:bg-yellow-200',
+        titleColor: 'text-yellow-900 dark:text-white',
+        subtitleColor: 'text-yellow-800 dark:text-neutral-200',
+        closeColor: 'text-yellow-700 hover:text-yellow-900 hover:bg-yellow-200 dark:text-neutral-200 dark:hover:bg-neutral-700',
         sectionLink: 'text-primary-600 hover:text-primary-800 hover:underline',
         bulletColor: 'text-yellow-600',
         btnBg: 'bg-yellow-600 hover:bg-yellow-700',
@@ -154,7 +154,7 @@ const ValidationWarningModal = ({
       />
 
       {/* Modal */}
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-[640px] max-h-[80vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+      <div className="relative bg-white dark:bg-neutral-800 rounded-2xl shadow-2xl w-full max-w-[640px] max-h-[80vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
         <div className={`flex items-start gap-2.5 px-5 py-3.5 border-b ${colorScheme.border} ${colorScheme.bg} rounded-t-2xl`}>
           <div className={`flex items-center justify-center w-9 h-9 ${colorScheme.iconBg} rounded-full flex-shrink-0`}>
@@ -189,9 +189,9 @@ const ValidationWarningModal = ({
         {/* Body */}
         <div className="overflow-y-auto px-5 py-3 space-y-3">
           {Object.entries(grouped).map(([section, { sectionIndex, items }]) => (
-            <div key={section} className="bg-gray-50 rounded-lg p-3">
+            <div key={section} className="bg-gray-50 dark:bg-neutral-900 rounded-lg p-3">
               <div className="flex items-center justify-between mb-1.5 gap-3">
-                <div className="flex items-center gap-2 text-secondary-800 min-w-0">
+                <div className="flex items-center gap-2 text-secondary-800 dark:text-white min-w-0">
                   <span className="text-amber-600">
                     {sectionIcons[section] || (
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -215,7 +215,7 @@ const ValidationWarningModal = ({
               </div>
               <ul className="space-y-1">
                 {items.map((msg, i) => (
-                  <li key={i} className="flex items-start gap-2 text-sm text-secondary-700">
+                  <li key={i} className="flex items-start gap-2 text-sm text-secondary-700 dark:text-neutral-200">
                     <svg className={`w-3.5 h-3.5 ${colorScheme.bulletColor} mt-1 flex-shrink-0`} fill="currentColor" viewBox="0 0 20 20">
                       <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
                     </svg>
@@ -228,7 +228,7 @@ const ValidationWarningModal = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-gray-200 bg-gray-50 rounded-b-2xl">
+        <div className="px-5 py-3 border-t border-gray-200 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-900 rounded-b-2xl">
           <button
             onClick={handleFixFirstIssue}
             className={`w-full py-2 px-4 ${colorScheme.btnBg} text-white font-semibold rounded-xl transition-colors text-sm`}

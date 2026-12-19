@@ -179,6 +179,10 @@ router.post('/complete', ipRateLimiter("PatientAuthentication", "register"), asy
         id: user.id,
         email: email,
     });
+    await require('../../../services/patient-audit').recordExternalPatientAction(
+        user.id, 'ACCOUNT_SECURITY', 'REGISTER_PATIENT_ACCOUNT',
+        { consentVersion: process.env.DATA_CONSENT_VERSION }
+    );
     const tokens = await AuthSession.create(req, user.id);
     await recordAttempt(true, email, user.id);
     return res.status(201).json({

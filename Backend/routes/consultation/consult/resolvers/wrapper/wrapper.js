@@ -571,7 +571,6 @@ const Mutation = {
         details: JSON.stringify({
           consultationId,
           patientId: Number(queryResult.rows[0].patientId),
-          notes,
         }),
         changedBy: "Medical",
       });
@@ -657,7 +656,6 @@ const Mutation = {
     }
 
     const outcome = await getLatestOutcome(consultationId);
-    console.log("Latest outcome for consultation", consultationId, "is", outcome);
     if (!outcome) {
       throwGraphQLError(res).message("Consultation outcome not found").status(404).throw();
     }
@@ -692,7 +690,6 @@ const Mutation = {
           consultationId,
           outcomeId: outcome.id,
           patientId: Number(patientId),
-          remarks,
         }),
         changedBy: "Medical",
       });
@@ -749,7 +746,6 @@ const Mutation = {
           consultationId,
           outcomeId,
           patientId: Number(patientId),
-          complaints: complaints || [],
         }),
         changedBy: "Medical",
       });
@@ -807,7 +803,6 @@ const Mutation = {
           consultationId,
           outcomeId,
           patientId: Number(patientId),
-          findings: findings || [],
         }),
         changedBy: "Medical",
       });
@@ -865,7 +860,6 @@ const Mutation = {
           consultationId,
           outcomeId,
           patientId: Number(patientId),
-          treatments: treatments || [],
         }),
         changedBy: "Medical",
       });
@@ -928,7 +922,6 @@ const Mutation = {
           consultationId,
           outcomeId,
           patientId: Number(patientId),
-          diagnoses: diagnoses || [],
         }),
         changedBy: "Medical",
       });

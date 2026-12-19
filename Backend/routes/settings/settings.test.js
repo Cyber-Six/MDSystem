@@ -1,7 +1,8 @@
+jest.mock('../../services/staff-audit', () => ({ withStaffAudit: jest.fn(async (_id, _event, _action, write) => (await write(require('../../config/query'))).result), recordExternalStaffAction: jest.fn(), recordStaffAction: jest.fn() }));
 const routes = { get: [], put: [], patch: [], delete: [] };
 jest.mock('express', () => ({ Router: () => Object.fromEntries(Object.keys(routes).map(method => [method, (...args) => routes[method].push(args)])) }));
 jest.mock('../../config/middleware/jwtProtect.js', () => ({ jwtProtect: jest.fn(() => 'auth') }));
-jest.mock('../../config/query.js', () => ({ query: jest.fn(), getUserPreferences: jest.fn(), setUserPreferences: jest.fn() }));
+jest.mock('../../config/query.js', () => ({ query: jest.fn(), getUserPreferences: jest.fn(), setUserPreferences: jest.fn(), ensurePrefsTable: jest.fn() }));
 jest.mock('../../config/redis.js', () => ({ getKey: jest.fn(), setKey: jest.fn(), delKey: jest.fn() }));
 jest.mock('../../utils/logger.js', () => ({ debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
 jest.mock('../../config/sockets/notification-preferences.js', () => ({ invalidateNotifPrefCache: jest.fn() }));
@@ -31,7 +32,7 @@ test('PUT validates empty and oversized patches, persists valid data, and maps f
   res = response(); await handler('put')({ user: { id: 1 }, body: { appearance: { blob: 'x'.repeat(110000) } } }, res); expect(res.status).toHaveBeenCalledWith(413);
   query.setUserPreferences.mockResolvedValueOnce({ appearance: { theme: 'light' } }); redis.delKey.mockResolvedValue(); socketPrefs.invalidateNotifPrefCache.mockResolvedValue(); res = response();
   await handler('put')({ user: { id: 2 }, body: { appearance: { theme: 'light' } } }, res);
-  expect(query.setUserPreferences).toHaveBeenCalledWith(2, { appearance: { theme: 'light' } }); expect(redis.delKey).toHaveBeenCalledWith('prefs:2'); expect(res.status).toHaveBeenCalledWith(200);
+  expect(query.setUserPreferences).toHaveBeenCalledWith(2, { appearance: { theme: 'light' } }, expect.anything()); expect(redis.delKey).toHaveBeenCalledWith('prefs:2'); expect(res.status).toHaveBeenCalledWith(200);
   query.setUserPreferences.mockRejectedValueOnce(Error('offline')); res = response(); await handler('put')({ user: { id: 3 }, body: { notification: {} } }, res); expect(res.status).toHaveBeenCalledWith(500);
 });
 
@@ -48,7 +49,7 @@ test('PATCH merges existing preference state and rejects invalid shapes, empty u
 
 test('DELETE resets preferences and reports persistence failure', async () => {
   query.setUserPreferences.mockResolvedValueOnce(); let res = response(); await handler('delete')({ user: { id: 1 } }, res);
-  expect(query.setUserPreferences).toHaveBeenCalledWith(1, { appearance: {}, notification: {} }); expect(res.status).toHaveBeenCalledWith(200);
+  expect(query.setUserPreferences).toHaveBeenCalledWith(1, { appearance: {}, notification: {} }, expect.anything()); expect(res.status).toHaveBeenCalledWith(200);
   query.setUserPreferences.mockRejectedValueOnce(Error('db')); res = response(); await handler('delete')({ user: { id: 2 } }, res); expect(res.status).toHaveBeenCalledWith(500); expect(logger.error).toHaveBeenCalled();
 });
 

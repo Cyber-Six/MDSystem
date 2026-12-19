@@ -245,11 +245,21 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
 
 function GeneratedDocumentMessage({ message, formatTime }) {
   const { blobUrl, loading, error } = useAuthFile(getFileUrl(`document:${message.documentId}`));
+  const [preview, setPreview] = useState(false);
+  const label = /^Medical Certificate\b/i.test(message.text || '') ? 'Medical certificate'
+    : /^Prescription\b/i.test(message.text || '') ? 'Prescription' : 'Issued document';
   return (
     <div className="flex flex-col items-start mb-2">
-      {blobUrl ? <a href={blobUrl} target="_blank" rel="noreferrer" className="rounded-xl border px-4 py-3 text-sm text-primary-700 dark:text-primary-300">Open generated document</a>
-        : <span className="rounded-xl border px-4 py-3 text-sm text-neutral-500">{loading ? 'Loading document…' : error ? 'Document unavailable' : 'Document unavailable'}</span>}
+      <div className="w-[min(18rem,100%)] overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-600 dark:bg-neutral-800">
+        <div className="flex items-center gap-3 p-4">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-400"><File className="h-5 w-5" aria-hidden="true" /></span>
+          <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Issued document</p><p className="break-words text-sm font-semibold text-neutral-900 dark:text-white">{label}</p><p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">PDF document</p></div>
+        </div>
+        {blobUrl ? <button type="button" onClick={() => setPreview(true)} className="flex min-h-11 w-full items-center justify-center border-t border-neutral-200 px-4 py-2.5 text-sm font-semibold text-primary-700 transition-colors hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 dark:border-neutral-700 dark:text-primary-400 dark:hover:bg-neutral-700">View document</button>
+          : <p role="status" className="flex min-h-11 items-center gap-2 border-t border-neutral-200 px-4 py-2.5 text-sm text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">{loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{loading ? 'Loading document…' : error ? 'Document unavailable. Please try again later.' : 'Document unavailable.'}</p>}
+      </div>
       <span className="text-[10px] mt-1 px-1 text-neutral-400">{formatTime(message.stamp)}</span>
+      {preview && blobUrl && <MediaLightbox url={blobUrl} filename={label + '.pdf'} contentType="application/pdf" onClose={() => setPreview(false)} />}
     </div>
   );
 }

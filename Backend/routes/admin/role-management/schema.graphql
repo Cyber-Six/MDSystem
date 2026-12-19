@@ -39,6 +39,7 @@ type UserInfo {
 }
 
 type MedicalPersonnel {
+  canModify: Boolean
   id: ID!
   role: String               # Free-form role string (can match template label)
   title: String
@@ -126,15 +127,11 @@ type MedicalPersonnelList {
 }
 
 type MutationResult {
+  status: String
   ok: Boolean!
   message: String!
-}
-
-type SemestralInactivationPreview {
-  ok: Boolean!
-  message: String!
-  scopedCount: Int!
-  willUpdateCount: Int!
+  # Returned by the Superior status mutations.
+  patientType: String
 }
 
 type StaffAccountMutationResult {
@@ -177,6 +174,7 @@ type UserSearchResultList {
 type StaffSession {
   deviceId: String!
   status: String!
+  presence: String!
   createdAt: String!
   updatedAt: String
   expiresAt: String
@@ -186,7 +184,6 @@ type StaffSession {
 type StaffSessionList {
   sessions: [StaffSession!]!
   count: Int!
-  currentAnchor: String
 }
 
 type RotateAnchorResult {
@@ -230,8 +227,9 @@ type ConfirmAdminTransferResult {
   newAdminId: ID
 }
 
-# User list item for User Management tab
+# User list item for Patient Management tab
 type UserListItem {
+  initialRecordApproved: Boolean!
   id: ID!
   name: String!
   email: String!
@@ -240,32 +238,13 @@ type UserListItem {
   userType: String!
   status: String!
   inactiveExpiresAt: String
+  createdAt: String
+  hasOngoingSession: Boolean!
   lastLogin: String
 }
 
 type UserListPage {
   users: [UserListItem!]!
-  totalCount: Int!
-}
-
-type PatientDeletionCandidate {
-  id: UUID!
-  name: String!
-  email: String!
-  branch: String!
-  type: String!
-  status: String!
-  updatedAt: String
-  eligibleAfter: String
-  eligible: Boolean!
-  isMedicalPersonnel: Boolean!
-  deletionMode: String!
-  blocked: Boolean!
-  blockedReason: String
-}
-
-type PatientDeletionCandidatePage {
-  patients: [PatientDeletionCandidate!]!
   totalCount: Int!
 }
 
@@ -329,6 +308,12 @@ type SystemAuditLogPage {
   totalCount: Int!
   page: Int!
   pageSize: Int!
+}
+
+type PatientTimelineEntry {
+  timestamp: String!
+  kind: String!
+  label: String!
 }
 
 # ─── INPUT TYPES ───────────────────────────────────────────────────────────────
@@ -429,10 +414,9 @@ type Query {
   countActiveUsersInDays(days: Int!): Int!
   countMaxActiveUsersInHours(hours: Int!): Int!
   listUsers(offset: Int!, limit: Int!, search: String, branch: String, type: String, status: String, includeUnverified: Boolean = false): UserListPage!
-  previewSemestralInactivation(branch: String, department: String, identities: [Identity!]): SemestralInactivationPreview!
-  searchPatientDeletionCandidates(search: String, offset: Int = 0, limit: Int = 50): PatientDeletionCandidatePage!
   listUserSessions(userId: ID!, offset: Int = 0, limit: Int = 10): [LinkedUserSession!]!
-  listUserLoginAttempts(userId: ID!, offset: Int!, limit: Int!): [UserLoginAttempt!]!
+  listUserLoginAttempts(userId: ID!, offset: Int!, limit: Int!, from: String, before: String): [UserLoginAttempt!]!
+  patientActivityTimeline(userId: ID!, offset: Int!, limit: Int!, from: String, before: String): [PatientTimelineEntry!]!
   listAllSessions(offset: Int!, limit: Int!): UserSessionPage!
 
   # Permission Templates
@@ -481,11 +465,10 @@ type Mutation {
   setAllUserSessionsRevoked(userId: ID!, revoked: Boolean!): SessionBlacklistListResult!
 
   # Patient/User Account Controls
+  setPatientAccountActive(userId: ID!, active: Boolean!): MutationResult!
   setUserAccountLocked(userId: ID!, locked: Boolean!): MutationResult!
   setUserSuperior(userId: ID!): MutationResult!
   setUserSuperiorStatus(userId: ID!, superior: Boolean!): MutationResult!
-  applySemestralInactivation(branch: String, department: String, identities: [Identity!]): MutationResult!
-  deletePatients(ids: [UUID!]!): MutationResult!
 
   # Permission Templates
   createPermissionTemplate(input: CreateTemplateInput!): TemplateMutationResult!

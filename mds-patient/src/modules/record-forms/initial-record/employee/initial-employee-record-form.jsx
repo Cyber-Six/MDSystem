@@ -46,8 +46,6 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
   const [showValidationModal, setShowValidationModal] = useState(false);
   const [dbErrors, setDbErrors] = useState([]);
   const [showDbErrorModal, setShowDbErrorModal] = useState(false);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [submittedRecord, setSubmittedRecord] = useState(null);
 
   // Catalog data fetched from the backend
   const [catalogs, setCatalogs] = useState({
@@ -558,32 +556,25 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
     
     setIsSubmitting(true);
     
+    let result;
     try {
       console.log('[Employee Record Form] Submitting to backend...');
-      const result = await createInitialEmployeeRecord(sanitizedData, { isRevision, catalogs: catalogs.catalogsLoading || catalogs.catalogsError ? null : catalogs });
+      result = await createInitialEmployeeRecord(sanitizedData, { isRevision, catalogs: catalogs.catalogsLoading || catalogs.catalogsError ? null : catalogs });
       console.log('[Employee Record Form] Submission successful!', result);
-      clearRecordFormDraft(draftFlow);
-      setSubmittedRecord(result);
-      setShowSuccessModal(true);
     } catch (error) {
       console.error('[Employee Record Form] Submission error:', error);
       const parsedErrors = parseSubmissionError(error);
       setDbErrors(parsedErrors);
       setShowDbErrorModal(true);
+      return;
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  const handleSuccessAcknowledge = () => {
-    const result = submittedRecord;
-    setShowSuccessModal(false);
-    setSubmittedRecord(null);
-
+    clearRecordFormDraft(draftFlow);
     if (onComplete) {
       onComplete(result);
     } else {
-      navigate('/dashboard');
+      navigate('/', { replace: true });
     }
   };
 
@@ -676,7 +667,7 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
         Back
       </Button>
 
-      <div className="text-xs sm:text-sm text-neutral-500">
+      <div className={isModal ? 'hidden' : 'text-xs sm:text-sm text-neutral-500'}>
         Step {formData.personalInfo.gender !== 'Female' && currentStep >= 5 ? currentStep : currentStep + 1} of {formData.personalInfo.gender !== 'Female' ? steps.length - 1 : steps.length}
       </div>
 
@@ -721,12 +712,12 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
     <div className={`record-form-ui ${validationErrors.some(issue => issue.sectionIndex === currentStep) ? 'validation-attempted' : ''} ${
       isModal
         ? 'flex-1 flex flex-col min-h-0'
-        : 'min-h-screen bg-primary-50/40 dark:bg-neutral-950 py-6 px-4'
+        : 'min-h-screen bg-primary-50/40 dark:bg-neutral-900 py-6 px-4'
     }`}>
 
       <div ref={formContentRef} className={`${
         isModal
-          ? 'flex-1 overflow-y-auto min-h-0 bg-primary-50/40 dark:bg-neutral-950 p-4 sm:p-5'
+          ? 'initial-record-body flex-1 overflow-y-auto min-h-0'
           : ''
       }`}>
         <div className="max-w-5xl mx-auto w-full">
@@ -782,11 +773,9 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
       </div>
 
       {isModal && (
-        <div className="record-form-footer shrink-0 border-t border-primary-200 dark:border-primary-800 bg-white dark:bg-neutral-900 px-4 py-3 sm:px-6">
-          <div className="max-w-5xl mx-auto bg-white dark:bg-neutral-800 rounded-2xl px-4 py-3 sm:px-6 sm:py-4 shadow-md border border-primary-200 dark:border-neutral-700">
-            <div className="flex justify-between items-center">
-              {renderNavButtons()}
-            </div>
+        <div className="record-form-footer shrink-0">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+            {renderNavButtons()}
           </div>
         </div>
       )}
@@ -830,34 +819,6 @@ const InitialEmployeeRecordForm = ({ onComplete, isModal = false, revisionData =
         subtitle="The server rejected your submission. Please fix the issue below and try again."
       />
 
-      {showSuccessModal && (
-        <div className="fixed inset-0 z-[10001] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={handleSuccessAcknowledge} />
-          <div className="relative bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-full max-w-md">
-            <div className="flex items-start gap-3 p-6 border-b border-neutral-200 dark:border-neutral-700">
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-              <div>
-                <h3 className="text-lg font-semibold text-secondary-900 dark:text-white">Submission Successful</h3>
-                <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-300">
-                  Medical record submitted successfully. You can now access the system.
-                </p>
-              </div>
-            </div>
-            <div className="p-6 flex justify-end">
-              <button
-                onClick={handleSuccessAcknowledge}
-                className="px-4 py-2 text-sm font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
-              >
-                Continue
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

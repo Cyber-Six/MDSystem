@@ -12,7 +12,7 @@ const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, hideStatus 
   const patient = ticket.patient;
   const initials = getPatientInitials(patient);
   const hasUnread = ticket.unreadCount > 0;
-  const patientType = patient?.profileType || null;
+  const patientType = patient?.profileType === "Superior" ? "Protected" : patient?.profileType || null;
   const isLocked = ticket.canOpenChat === false;
   const handlerName = [ticket.medical?.firstName, ticket.medical?.lastName].filter(Boolean).join(' ');
   const handlerLabel = handlerName ? `Handled by ${handlerName}` : ticket.medicalId ? 'Handled by staff' : 'Unassigned';
