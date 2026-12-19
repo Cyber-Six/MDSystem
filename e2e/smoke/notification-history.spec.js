@@ -29,7 +29,7 @@ for (const portal of ['patient', 'staff']) {
       if (target.pathname.startsWith('/settings/preferences')) return json({ ok: true, preferences: {} });
       const data = {
         getDashboardStats: { pendingRequests: 0 }, getCredentialStatus: 'Active', getUpdateTicket: null,
-        getAppointmentStatus: null, listOpenAppointments: [], countOpenAppointments: 0,
+        getAppointmentStatus: null, myActiveAppointments: [], listOpenAppointments: [], countOpenAppointments: 0,
         myAppointmentHistory: [{ id: '1', scheduledDate: '2026-10-01', schedulerLabel: 'Synthetic visit', status: 'NoShow', location: 'QuezonCity', session: 'Morning' }],
       };
       return json({ ok: true, data });
