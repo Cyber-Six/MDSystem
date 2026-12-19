@@ -1,5 +1,6 @@
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useMemo } from 'react';
+import IssuerProfile from './IssuerProfile';
 import { Link, useLocation } from 'react-router-dom';
 import logo from '@core/assets/MDSystem.png';
 import { useHealthChatBadge } from '../../modules/health-chat/hooks/use-health-chat-badge';
@@ -28,7 +29,9 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
   const location = useLocation();
   const shouldFetchHealthChatBadge = location.pathname.startsWith('/health-chat');
   const pendingChatCount = useHealthChatBadge({ enabled: shouldFetchHealthChatBadge });
-  const { hasPermission, hasSearchPatientAccess, isAdmin, isLoading } = usePermissions();
+  const { hasPermission, hasSearchPatientAccess, isAdmin, isLoading, can, accountId } = usePermissions();
+  const [editing, setEditing] = React.useState(false);
+  const canIssue = can('document_allow_certificate') || can('inventory_allow_prescribe');
   const { settings } = useSettings();
   const showBadges = settings.showBadges;
   const { profile } = useStaffProfile();
@@ -197,7 +200,9 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
         </nav>
 
         {/* Footer - User Info */}
-        <div className="border-t border-neutral-200 dark:border-neutral-700 p-2">
+        <button type="button" disabled={!canIssue} onClick={() => setEditing(true)}
+          title={canIssue ? 'Document credentials' : undefined}
+          className="w-full border-t border-neutral-200 dark:border-neutral-700 p-2 text-left">
           <div className={`flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700 cursor-pointer justify-start`}>
             <div className="w-8 h-8 bg-primary-500 rounded-full flex items-center justify-center text-[#fff] text-xs font-medium flex-shrink-0">
               {profile?.firstName?.[0] ?? profile?.email?.[0]?.toUpperCase() ?? 'S'}
@@ -219,8 +224,9 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
               </div>
             )}
           </div>
-        </div>
+        </button>
       </aside>
+      {editing && canIssue && <IssuerProfile key={accountId} close={() => setEditing(false)} />}
     </>
   );
 };

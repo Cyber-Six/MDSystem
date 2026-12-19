@@ -161,6 +161,12 @@ function configuration(source, env, upload) {
       env.CHATBOT_URL ? 'Configured' : 'Missing',
     );
     const staff = source === 'Staff API';
+    if (staff && env.ALLOW_BOOTSTRAP_ADMIN === 'true')
+      warn(
+        'Critical',
+        'Admin bootstrap mode enabled',
+        'Remove ALLOW_BOOTSTRAP_ADMIN or set it to false, then restart the Staff API.',
+      );
     const limit = staff ? env.STAFF_AUTH_RATE_LIMIT_MAX_REQUESTS : env.PATIENT_AUTH_RATE_LIMIT_MAX_REQUESTS;
     const max = Number(limit) || (staff ? 30 : 40);
     add(
@@ -205,6 +211,46 @@ function configuration(source, env, upload) {
     warn('High', 'Email credentials missing', 'Verify the email worker configuration.');
   if (source === 'Email worker')
     add('SMTP transport', env.SMTP_SECURE === 'true' ? 'Implicit TLS' : 'STARTTLS negotiation');
+  // Only presence crosses the monitoring boundary for these allowlisted keys.
+  function presence(group, keys) {
+    for (const name of keys.split(' ')) {
+      const state = env[name]?.trim() ? 'Configured' : 'Not set';
+      settings.push({ group, name, state, value: null });
+    }
+  }
+  function flag(name, enabled, applicable = true) {
+    const set = Boolean(env[name]?.trim());
+    const value = enabled && !applicable ? 'On (inactive)' : enabled ? 'On' : 'Off';
+    settings.push({ group: 'Feature and development flags', name, value, state: set ? 'Explicit' : 'Default' });
+  }
+  if (api) {
+    presence('Credentials', 'DOCUMENT_ENCRYPTION_KEY');
+    if (source === 'Staff API') presence('Network and storage', 'DOCUMENT_VERIFY_BASE_URL');
+    flag('DEBUG_BYPASS_OTP', env.DEBUG_BYPASS_OTP === 'true', mode === 'test');
+    flag('RECAPTCHA_TEST_MODE', env.RECAPTCHA_TEST_MODE === 'true', mode === 'test');
+    if (source === 'Staff API') flag('ALLOW_BOOTSTRAP_ADMIN', env.ALLOW_BOOTSTRAP_ADMIN === 'true');
+    flag('GOOGLE_OAUTH_ENABLED', env.GOOGLE_OAUTH_ENABLED !== 'false');
+    presence('Credentials', 'JWT_SECRET TOTP_ENCRYPTION_KEY GOOGLE_OAUTH_CLIENT_ID CLIENT_ID CLIENT_SECRET RECAPTCHA_SECRET_KEY RECAPTCHA_SITE_KEY CHATBOT_API_KEY');
+    presence('Network and storage', 'HOST CORS_ALLOWED_ORIGINS TRUSTED_PROXY_CIDRS RECAPTCHA_ALLOWED_HOSTNAMES CHATBOT_URL MEDIA_PATH RESET_PASSWORD_DOMAIN_ROUTE');
+    presence('Authentication', 'JWT_ISSUER JWT_REFRESH_EXPIRATION OTP_GLOBAL_ATTEMPT_LIMIT OTP_GLOBAL_LOCKOUT_SECONDS VERIFICATION_SESSION_EXPIRATION RESET_PW_FAIL_TTL RESET_PW_LOCK_THRESHOLD RESET_PW_LOCK_TTL RT_FAIL_TTL RT_LOCK_THRESHOLD RT_LOCK_TTL');
+    const prefix = source === 'Staff API' ? 'STAFF' : 'PATIENT';
+    presence('Authentication', 'JWT_' + prefix + '_ACCESS_EXPIRATION');
+    for (const suffix of ['AUTH_RATE_LIMIT_WINDOW', 'FAILED_LOGIN_THRESHOLD', 'LOGIN_FAIL_LOCKDOWN_SECONDS', 'LOGIN_FAIL_TTL', 'EMAIL_ATTEMPTS_2FA', 'EMAIL_ATTEMPTS_EMAILV', 'EMAIL_COOLDOWN_2FA', 'EMAIL_COOLDOWN_EMAILV'])
+      presence('Authentication', prefix + '_' + suffix);
+    if (source === 'Staff API')
+      presence('Administration', 'ADMIN_TRANSFER_COOLDOWN ADMIN_TRANSFER_PASSWORD_FAIL_LOCKOUT ADMIN_TRANSFER_PASSWORD_FAIL_THRESHOLD ADMIN_TRANSFER_PASSWORD_FAIL_TTL ROLE_MANAGEMENT_RATE_LIMIT_MAX_REQUESTS ROLE_MANAGEMENT_RATE_LIMIT_WINDOW');
+    presence('Application settings', 'DATA_CONSENT_VERSION EMR_UPDATE_LOCK_HOURS ICD_RELEASE MEDIA_MAX_FILES_STAGING MEDIA_MAX_FILES_STAGING_EXP NOTIF_ACK_TTL NOTIF_MAX_PENDING NOTIF_PENDING_TTL SOCKET_CORS_METHODS SOCKET_CORS_ORIGIN SOCKET_PATH SOCKET_SESSION_TTL UPDATE_TICKET_EXPIRY_SEC');
+  }
+  presence('Credentials', 'POSTGRES_USER POSTGRES_PASSWORD');
+  presence('Network and storage', 'POSTGRES_DB POSTGRES_HOST POSTGRES_PORT POSTGRES_MAX_CONN LOGGER_DIR LOG_LEVEL');
+  if (source !== 'Scheduler') {
+    presence('Credentials', 'REDIS_USERNAME REDIS_PASSWORD');
+    presence('Network and storage', 'REDIS_HOST REDIS_PORT REDIS_DB');
+  }
+  if (source === 'Email worker') {
+    presence('Credentials', 'SMTP_USER SMTP_PASS');
+    presence('Network and storage', 'SMTP_HOST SMTP_PORT');
+  }
   return { settings, findings };
 }
 

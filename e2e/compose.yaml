@@ -36,6 +36,8 @@ x-app-base: &app-base
     SMTP_USER: e2e
     SMTP_PASS: e2e
     JWT_SECRET: ${E2E_JWT_SECRET}
+    DOCUMENT_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    DOCUMENT_VERIFY_BASE_URL: "https://patient.example.invalid"
     JWT_PATIENT_ACCESS_EXPIRATION: 3600
     JWT_STAFF_ACCESS_EXPIRATION: 3600
     JWT_REFRESH_EXPIRATION: 604800
@@ -149,6 +151,7 @@ services:
           /schema/migrations/20261219_patient_account_access.psql \
           /schema/migrations/20261219_system_status.psql \
           /schema/migrations/20261219_module_activity_schedule.psql \
+          /schema/migrations/20261220_document_issuance.psql \
           /schema/MDSystem_additionals.sql; do
           if [ ! -f "$$file" ] || [ ! -r "$$file" ] || [ ! -s "$$file" ]; then
             echo "Missing, unreadable or empty SQL file: $$file" >&2
@@ -176,6 +179,7 @@ services:
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261219_patient_account_access.psql
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261219_system_status.psql
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261219_module_activity_schedule.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261220_document_issuance.psql
         printf '%s\n' "SELECT seed_employee_profile_catalogs(:'department_seed'::jsonb, :'position_seed'::jsonb);" |
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -v department_seed="$$EMPLOYEE_DEPARTMENT_SEED" -v position_seed="$$EMPLOYEE_POSITION_SEED"
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/MDSystem_additionals.sql

@@ -88,6 +88,10 @@ class BaseTemplate {
    * @returns {BaseTemplate}
    */
   setData(data) {
+    if (this.options.verificationQR) {
+      this.data = { ...data };
+      return this;
+    }
     // Merge with sample data for missing fields (if testing)
     const sample = this.constructor.getSampleData();
     this.data = {

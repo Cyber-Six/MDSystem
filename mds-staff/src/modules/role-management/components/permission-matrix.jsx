@@ -329,7 +329,14 @@ const PermissionMatrix = ({ permissions, onChange, readOnly = false }) => {
         </div>
       )}
       <dialog ref={manualDialog} onClose={() => setManualEntry(null)} aria-labelledby={`${matrixId}-manual-title`}
-        className="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-neutral-200 bg-white p-5 text-secondary-900 shadow-xl backdrop:bg-black/60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white sm:p-6">
+        onClick={(event) => {
+          const bounds = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < bounds.left || event.clientX > bounds.right ||
+              event.clientY < bounds.top || event.clientY > bounds.bottom) {
+            event.currentTarget.close();
+          }
+        }}
+        className="fixed left-1/2 top-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-5 text-secondary-900 shadow-xl backdrop:bg-black/60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white sm:p-6">
         {manualEntry && (
           <div className="space-y-4">
             <header>

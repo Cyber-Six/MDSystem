@@ -4,6 +4,7 @@ import Layout from '../components/layout/layout.jsx';
 import ErrorBoundary from '../components/error-boundary.jsx';
 import { checkInitialRecordStatus, fetchRevisionPrefill, getMyPatientType, getPatientProfile } from '../services/emr-service.js';
 import { logoutPatientSession } from '../services/auth-session-service.js';
+import { axiosRequest } from '../packages-core-adapter';
 import {
   getUnverifiedWaitingScreen,
   isInactiveRevisionNeeded,
@@ -259,6 +260,12 @@ const Dashboard = () => {
     statusRefreshInFlightRef.current = pending;
     try { return await pending; } finally { statusRefreshInFlightRef.current = null; }
   }, [loadPatientType]);
+
+  useEffect(() => axiosRequest.watchAccess('/auth/session', () => logoutPatientSession(true), (data) => {
+    if (data?.status && normalizeCredentialStatus(data.status) !== normalizedCredentialStatus) {
+      refreshAccessStateFromNotification().catch(() => {});
+    }
+  }), [normalizedCredentialStatus, refreshAccessStateFromNotification]);
 
   useEffect(() => {
     if (!isCheckingStatus) refreshAccessStateFromNotification().catch(() => {});

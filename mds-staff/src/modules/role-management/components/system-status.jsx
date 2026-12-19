@@ -3,6 +3,7 @@ import { usePermissions } from '../../../context/permissions-context';
 import { axiosRequest } from '../../../packages-core-adapter';
 import SegmentedTabs from '../../../components/ui/SegmentedTabs';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
+import { securityFindingDetails } from './security-finding-details';
 
 const panel = 'rounded-xl border border-neutral-200 p-4 dark:border-neutral-700';
 const muted = 'text-sm text-neutral-600 dark:text-neutral-400';
@@ -292,12 +293,16 @@ function Errors({ data, filters, setFilters }) {
   };
   return (
     <>
-      <div className="flex flex-wrap gap-3">
+      <div className="space-y-1">
+        <h3 className="text-lg font-semibold">Error encounters</h3>
+        <p className={muted}>Review recent errors and filter by service, module, severity, or category.</p>
+      </div>
+      <div className="grid gap-3 rounded-lg border border-neutral-300 p-4 dark:border-neutral-700 sm:grid-cols-2 lg:grid-cols-5">
         {Object.entries(fields).map(([key, values]) => (
-          <label key={key} className="text-sm">
-            <span className="block capitalize">{key === 'code' ? 'Category' : key}</span>
+          <label key={key} className="min-w-0 text-sm">
+            <span className="block font-medium capitalize">{key === 'code' ? 'Category' : key === 'days' ? 'Time range' : key}</span>
             <select
-              className="mt-1 rounded-md border border-neutral-400 bg-transparent p-2 dark:bg-neutral-900"
+              className="mt-1 w-full rounded-md border border-neutral-400 bg-white p-2 dark:border-neutral-600 dark:bg-neutral-900"
               value={filters[key] || ''}
               onChange={(e) => setFilters({ ...filters, [key]: e.target.value || undefined, offset: 0 })}
             >
@@ -317,12 +322,20 @@ function Errors({ data, filters, setFilters }) {
           </label>
         ))}
       </div>
-      {!data.items.length && <p className={muted}>No matching error encounters.</p>}
+      {!data.items.length && (
+        <div role="status" className="rounded-lg border border-neutral-300 px-4 py-10 text-center dark:border-neutral-700">
+          <p className="font-semibold">No matching error encounters</p>
+          <p className={muted + ' mt-1'}>Try a different time range or adjust the filters.</p>
+          <button type="button" className={button + ' mt-3'} onClick={() => setFilters({ days: '1', offset: 0 })}>
+            Reset filters
+          </button>
+        </div>
+      )}
       {data.items.map((e) => {
         const [severity, title, action] = hints[e.code] || hints.UNEXPECTED;
         return (
-          <details className={panel} key={e.reference}>
-            <summary className="cursor-pointer">
+          <details className={panel + ' my-3'} key={e.reference}>
+            <summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-yellow-500">
               <Badge>{severity}</Badge> <strong>{e.module}</strong> · {title} × {e.count}{' '}
               {e.recovered && <Badge>Recovered</Badge>}
               <p className={muted}>
@@ -337,13 +350,13 @@ function Errors({ data, filters, setFilters }) {
           </details>
         );
       })}
-      <div className="flex justify-between">
+      <div className="flex items-center justify-between gap-3">
         {[-50, 50].map((delta) => (
           <button
-            className={button}
+            className={button + ' border border-neutral-300 dark:border-neutral-700'}
             key={delta}
             disabled={delta < 0 ? !filters.offset : !data.more}
-            onClick={() => setFilters({ ...filters, offset: filters.offset + delta })}
+            onClick={() => setFilters({ ...filters, offset: (filters.offset || 0) + delta })}
           >
             {delta < 0 ? 'Previous' : 'Next'}
           </button>
@@ -362,17 +375,54 @@ const riskNames = {
   A10: 'Mishandling of Exceptional Conditions',
 };
 
-function Diagnostics({ section, items }) {
-  if (section === 'security')
-    return (
+const securityTabs = [
+  { key: 'configuration', label: 'Configuration Findings' },
+  { key: 'runtime', label: 'Runtime Anomalies' },
+];
+
+function SecurityFindings({ items }) {
+  const [tab, selectTab] = useState('configuration');
+  const [selected, setSelected] = useState(null);
+  const dialog = React.useRef(null);
+  useEffect(() => {
+    if (selected && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [selected]);
+  const detailKey = selected?.title.replace(/^\d+ (access rejections|rate limits) in 24 hours$/, (_, signal) =>
+    signal === 'access rejections' ? 'Access rejections' : 'Rate limits reached',
+  );
+  const details = detailKey && Object.hasOwn(securityFindingDetails, detailKey)
+    ? securityFindingDetails[detailKey]
+    : null;
+  const visibleItems = items.filter((finding) => {
+    const category = finding.category ?? (
+      finding.evidence || /access rejections|rate limits|storage capacity|overdue cleanup|checks unavailable/i.test(finding.title)
+        ? 'runtime'
+        : 'configuration'
+    );
+    return category === tab;
+  });
+  return (
+    <div className="space-y-4">
+      <SegmentedTabs
+        tabs={securityTabs}
+        activeKey={tab}
+        onChange={selectTab}
+        ariaLabel="Security sections"
+        size="md"
+      />
+      <p className={muted}>
+        {tab === 'configuration'
+          ? 'Findings from the settings reported by each process.'
+          : 'Signals observed during operation. Review the evidence and context before treating a signal as an incident.'}
+      </p>
       <div className={grid}>
-        <div className="col-span-full space-y-1">
-          <h3 className="font-semibold">Runtime security and configuration</h3>
-          <p className={muted}>These checks cover selected OWASP Top 10 (2025) risks. Investigate unusual activity before concluding an attack occurred.</p>
-        </div>
-        {!items.length && <p>No findings from the configured checks.</p>}
-        {items.map((f, i) => (
-          <div key={i} className={panel}>
+        {!visibleItems.length && (
+          <p>{tab === 'configuration' ? 'No configuration findings reported.' : 'No runtime anomalies reported.'}</p>
+        )}
+        {visibleItems.map((f, i) => (
+          <button key={i} type="button" className="h-full cursor-pointer rounded-none border border-neutral-300 p-4 text-left hover:bg-neutral-500/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-yellow-500 dark:border-neutral-600"
+            onClick={() => setSelected(f)}
+          >
             <div className="flex flex-wrap items-center gap-2">
               <Badge>{f.severity}</Badge>
               {f.owasp && <span className={muted}>{f.owasp} · {riskNames[f.owasp]}</span>}
@@ -384,14 +434,55 @@ function Diagnostics({ section, items }) {
               {f.source}{f.module && <> · {f.module}</>} · Last signal {when(f.seen)}
               {f.first && <> · First detected {when(f.first)}</>}
             </p>
-          </div>
+          </button>
         ))}
       </div>
-    );
+      <dialog ref={dialog} onClose={() => setSelected(null)} aria-labelledby="security-finding-title"
+        onClick={(event) => {
+          const bounds = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < bounds.left || event.clientX > bounds.right ||
+              event.clientY < bounds.top || event.clientY > bounds.bottom) {
+            event.currentTarget.close();
+          }
+        }}
+        className="fixed left-1/2 top-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-neutral-300 bg-white p-6 text-neutral-900 shadow-xl backdrop:bg-black/60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white sm:p-8"
+      >
+        {selected && (
+          <div className="space-y-4">
+            <div className="flex items-start justify-between gap-4 border-b border-neutral-200 pb-4 dark:border-neutral-700">
+              <div className="space-y-2">
+                <Badge>{selected.severity}</Badge>
+                <h3 id="security-finding-title" className="text-xl font-semibold">{selected.title}</h3>
+              </div>
+              <form method="dialog"><button className={button} autoFocus>Close</button></form>
+            </div>
+            <p className={muted}>{selected.source}{selected.module && ' · ' + selected.module} · {when(selected.seen)}</p>
+            {selected.evidence && <p>{selected.evidence}</p>}
+            <section className="space-y-1 leading-relaxed">
+              <h4 className="font-semibold">What it means</h4>
+              <p>{details?.[0] ?? selected.title}</p>
+            </section>
+            <section className="space-y-1 leading-relaxed">
+              <h4 className="font-semibold">Why it matters</h4>
+              <p>{details?.[1] ?? 'Review the affected service and its recent activity to determine the impact.'}</p>
+            </section>
+            <section className="space-y-1 leading-relaxed">
+              <h4 className="font-semibold">How to mitigate it</h4>
+              <p>{details?.[2] ?? selected.action}</p>
+            </section>
+          </div>
+        )}
+      </dialog>
+    </div>
+  );
+}
+
+function Diagnostics({ section, items }) {
+  if (section === 'security') return <SecurityFindings items={items} />;
   return (
     <>
       <p className={muted}>
-        Effective settings reported by each process. Credentials and connection details are excluded.
+        Settings reported at startup. Credential and connection rows show only whether a value was supplied. On (inactive) means a test flag is set outside test mode.
       </p>
       <div className="grid items-start gap-4 xl:grid-cols-2">
         {items.map((item) => (
@@ -400,15 +491,22 @@ function Diagnostics({ section, items }) {
               <h4 className="font-semibold">{item.name}</h4><Badge>{item.state}</Badge>
             </header>
             <p className={muted}>{when(item.seen)}</p>
-            {item.settings.map((s) => (
+            {[...new Set(item.settings.map((s) => s.group))].map((group) => (
+              <details key={group || 'summary'} open={!group || group === 'Feature and development flags'}>
+                <summary className="cursor-pointer py-3 text-sm font-semibold">{group || 'Runtime settings'}</summary>
+                {item.settings.filter((s) => s.group === group).map((s) => (
               <div
                 className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-t border-neutral-500/20 py-2 text-sm sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_7rem] sm:items-center"
                 key={s.name}
               >
-                <span>{s.name}</span>
+                <span className={s.value == null ? 'break-all font-mono text-xs sm:col-span-2' : 'break-words'}>{s.name}</span>
+                {s.value != null &&
                 <strong className="col-start-1 row-start-2 min-w-0 break-words sm:col-start-2 sm:row-start-1">{s.value}</strong>
+                }
                 <span className="col-start-2 row-start-1 justify-self-end sm:col-start-3"><Badge>{s.inconsistent ? 'Inconsistent' : s.state}</Badge></span>
               </div>
+                ))}
+              </details>
             ))}
           </div>
         ))}

@@ -257,6 +257,7 @@ router.get('/me/login-activity', jwtProtect('medical'), async (req, res) => {
 
 // Route: Get current user's module permissions
 router.get('/me/permissions', jwtProtect("medical"), async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
         const {
             getStaffModulePermissions,

@@ -29,6 +29,15 @@ integration('issued document download authorization on the Docker E2E stack', ()
       authenticate(staffUrl, process.env.E2E_STAFF_EMAIL),
       authenticate(staffUrl, process.env.E2E_RESTRICTED_STAFF_EMAIL),
     ]);
+    const canvas = require('canvas').createCanvas(100, 40);
+    canvas.getContext('2d').fillText('Synthetic', 4, 20);
+    const saved = await request(staffUrl, staff, 'issuer/profile', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ptrNo: 'TEST-1', licenseNo: 'TEST-2', image: canvas.toDataURL(),
+        password: process.env.E2E_ACCOUNT_PASSWORD }),
+    });
+    expect(saved.status).toBe(204);
   }, 60_000);
 
   afterAll(async () => {

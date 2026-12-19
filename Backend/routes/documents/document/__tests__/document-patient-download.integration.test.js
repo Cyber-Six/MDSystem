@@ -5,7 +5,9 @@ const mockDbQuery = jest.fn();
 const mockGenerateDocumentBuffer = jest.fn();
 
 jest.mock('../../../../config/db.js', () => ({
-  query: (...args) => mockDbQuery(...args),
+  query: (...args) => args[0].includes('FROM document_original')
+    ? Promise.resolve({ rows: [] })
+    : mockDbQuery(...args),
 }));
 
 jest.mock('../../../../config/query.js', () => ({

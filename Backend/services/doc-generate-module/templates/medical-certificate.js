@@ -78,14 +78,19 @@ class MedicalCertificateTemplate extends BaseTemplate {
       signatureBuffer = null;
     }
 
+    const { page } = this.doc;
+    if (this.doc.y + 136 > page.height - page.margins.bottom) this.doc.addPage();
+    if (this.options.verificationQR) {
+      this.doc.image(this.options.verificationQR, page.margins.left, this.doc.y, { width: 80 });
+    }
     if (signatureBuffer) {
       try {
-        this.doc.image(signatureBuffer, this.doc.page.margins.left, this.doc.y, {
+        this.doc.image(signatureBuffer, (page.width - 160) / 2, this.doc.y, {
           fit: [160, 32],
-          align: 'left',
+          align: 'center',
           valign: 'top',
         });
-        this.doc.moveDown(2.2);
+        this.doc.y += 32;
       } catch (_) {
         // Skip invalid signature image payloads and continue with text signature.
       }

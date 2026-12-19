@@ -97,7 +97,7 @@ function jwtProtect(requiredRole = "patient") {
         }
       }
 
-      await assertAccountAllowed(decoded.id);
+      await assertAccountAllowed(decoded.id, undefined, res.locals);
 
       // ✅ Attach user payload to request for downstream use
       req.user = { ...decoded, role };

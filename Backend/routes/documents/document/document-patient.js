@@ -24,6 +24,8 @@ const { notifyUser } = require('../../../config/sockets/socket-emitter.js');
 const { checkCredentialsStatus } = require("../../../config/middleware/activeCredential.js");
 
 const router = express.Router();
+const issuance = require('../../../services/doc-generate-module/issuance');
+router.get('/verify/:token', (req, res) => issuance.verify(db, req, res).catch(() => res.sendStatus(503)));
 const configuredCorsOrigins = process.env.CORS_ALLOWED_ORIGINS
   ? process.env.CORS_ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)
   : [];
@@ -317,6 +319,8 @@ async function getMedicalCertificateNormalizedRows(documentId) {
 
 async function buildPatientDocumentPdfBuffer(documentMeta, patientId) {
   const documentId = documentMeta.id;
+  const archived = await issuance.original(db, documentId);
+  if (archived) return archived;
 
   if (documentMeta.templateType === PRESCRIPTION_DOC_TYPE) {
     const normalizedDataResult = await db.query(

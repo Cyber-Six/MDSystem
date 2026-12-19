@@ -10,6 +10,20 @@ const combinedModules = new Map([
 ));
 
 const managementSubgroups = {
+  documents: [
+    {
+      id: 'staff-documents',
+      label: 'Staff Documents',
+      keys: ['document_allow_issued', 'document_allow_preview', 'document_allow_forms',
+        'document_allow_certificate', 'document_allow_share'],
+    },
+    {
+      id: 'patient-documents',
+      label: 'Patient Documents',
+      keys: ['document_allow_view', 'document_allow_submitted', 'document_allow_request',
+        'document_allow_upload', 'document_allow_review', 'document_allow_archive', 'document_allow_custom'],
+    },
+  ],
   users: [
     {
       id: 'patient-accounts',

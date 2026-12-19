@@ -31,6 +31,45 @@ const { emitToAuthorizedHealthChatRoom, notifyUser } = require('../../../config/
 const { permissions, isMedicalPermittedPatientBased, isMedicalPermitted, isMedicalAdmin } = require('../../../services/authorization/permit.js');
 
 const router = express.Router();
+const issuance = require('../../../services/doc-generate-module/issuance');
+
+router.route('/issuer/profile').all(jwtProtect('medical'), async (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    for (const grant of [permissions.document_allow_certificate, permissions.inventory_allow_prescribe]) {
+      if ((await isMedicalPermitted(req.user.id, grant)).permitted) return next();
+    }
+    return res.sendStatus(403);
+  } catch {
+    return res.sendStatus(503);
+  }
+}).get(async (req, res) => {
+  try {
+    const saved = await issuance.profile(db, req.user.id);
+    res.json({ ptrNo: saved?.ptrNo, licenseNo: saved?.licenseNo, signed: Boolean(saved?.signature) });
+  } catch {
+    res.sendStatus(503);
+  }
+}).put(async (req, res) => {
+  const id = req.user.id;
+  const { ptrNo, licenseNo, image, password } = req.body || {};
+  if (![ptrNo, licenseNo].every(v => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9 ./-]{0,39}$/.test(v))
+      || typeof password !== 'string' || !password || password.length > 256) return res.sendStatus(400);
+  try {
+    const { rateLimitIP } = require('../../../config/redis');
+    if (await rateLimitIP(String(id), 'issuer-profile', 5, 300)) return res.sendStatus(429);
+    const { rows } = await db.query('SELECT password_hash FROM "UserCredentials" WHERE id=$1', [id]);
+    const { verifyPassword } = require('../../../utils/security');
+    if (!rows[0]?.password_hash || !await verifyPassword(password, rows[0].password_hash)) return res.sendStatus(403);
+    const base64 = image ? await issuance.signatureImage(image).catch(() => null)
+      : (await issuance.profile(db, id))?.signature?.base64;
+    if (!base64) return res.sendStatus(400);
+    await issuance.save(db, id, { ptrNo, licenseNo, signature: { base64 } });
+    res.sendStatus(204);
+  } catch {
+    res.sendStatus(503);
+  }
+});
 
 const managedCatalogs = {
   departments: { table: 'employee_departments', name: 'label', max: 50 },
@@ -448,6 +487,8 @@ async function resolveGeneratedDocumentMetaForStaff(documentId, medicalId, expec
 
 async function buildGeneratedDocumentPdfBufferForStaff(docMeta) {
   const documentId = docMeta.id;
+  const archived = await issuance.original(db, documentId);
+  if (archived) return archived;
 
   if (docMeta.templateType === PRESCRIPTION_DOC_TYPE) {
     const normalizedDataResult = await db.query(
@@ -2141,10 +2182,7 @@ router.post('/:docType/preview', jwtProtect('medical'), async (req, res) => {
       return res.status(404).json({ error: 'TEMPLATE_NOT_FOUND' });
     }
 
-    const enrichedData = {
-      ...data,
-      physician: data?.physician || { id: req.user.id },
-    };
+    const enrichedData = { ...data, physician: await resolvePhysicianData(req.user.id) };
 
     if (docType === PRESCRIPTION_DOC_TYPE || docType === MEDICAL_CERTIFICATE_DOC_TYPE) {
       enrichedData.patient = await normalizePrescriptionPatientData(data?.patient?.id, enrichedData.patient);
@@ -2203,10 +2241,22 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
     };
 
     if (isPrescriptionDocument || isMedicalCertificateDocument) {
-      enrichedData.patient = await normalizePrescriptionPatientData(scopedPatientId, enrichedData.patient);
+      enrichedData.patient = await normalizePrescriptionPatientData(scopedPatientId);
+      if (!enrichedData.patient.lastName) return res.status(422).json({ message: 'Patient identity is unavailable.' });
+      enrichedData.clinic = {};
     }
 
-    enrichedData.physician = await resolvePhysicianData(req.user.id, enrichedData.physician);
+    let verification;
+    if (isPrescriptionDocument || isMedicalCertificateDocument) {
+      const saved = await issuance.profile(db, req.user.id);
+      if (!saved) return res.status(409).json({ error: 'PROFILE_REQUIRED', message: 'Open your sidebar profile and save your document credentials first.' });
+      enrichedData.physician = await resolvePhysicianData(req.user.id, saved);
+      if (!enrichedData.physician.lastName) return res.sendStatus(503);
+      enrichedData.issuedDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+      verification = await issuance.verification();
+    } else {
+      enrichedData.physician = await resolvePhysicianData(req.user.id);
+    }
 
     let prescriptionRequirementValues = null;
     let medicalCertificateRequirementValues = null;
@@ -2253,7 +2303,8 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
 
       const generatedDocument = await docGen.generateDocumentBuffer(
         docType,
-        enrichedData
+        enrichedData,
+        { verificationQR: verification?.qr }
       );
       let generatedPdfAudit = null;
       if (isPrescriptionDocument) {
@@ -2298,7 +2349,7 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
             await client.query(
               `INSERT INTO "documentData" ("documentId", "requirementId", "data")
                VALUES ($1, $2, $3)`,
-              [documentId, requirementId, prescriptionRequirementValues[tag]]
+              [documentId, requirementId, tag === 'doctor_signature' ? '{}' : prescriptionRequirementValues[tag]]
             );
           }
 
@@ -2329,7 +2380,7 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
             await client.query(
               `INSERT INTO "documentData" ("documentId", "requirementId", "data")
                VALUES ($1, $2, $3)`,
-              [documentId, requirementId, medicalCertificateRequirementValues[tag]]
+              [documentId, requirementId, tag === 'doctor_signature' ? '{}' : medicalCertificateRequirementValues[tag]]
             );
           }
 
@@ -2398,6 +2449,7 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
           changedBy: 'Medical',
         });
 
+        if (verification) await issuance.archive(client, documentId, verification.tokenHash, generatedDocument.buffer);
         await client.query('COMMIT');
       } catch (err) {
         await client.query('ROLLBACK');

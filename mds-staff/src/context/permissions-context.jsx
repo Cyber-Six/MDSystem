@@ -2,6 +2,7 @@ import { ActionContext } from './action-gate';
 import { PERMISSION_KEY_LABELS } from '../modules/role-management/role-permissions';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { axiosRequest } from '../packages-core-adapter';
+import { logoutStaffSession } from '../services/auth-session-service';
 import useStaffAccount, { getStaffAccountId } from './use-staff-account';
 import {
   deriveEntangledPermissionsFromModules,
@@ -51,14 +52,16 @@ export const PermissionsProvider = ({ children }) => {
   const [verifiedAccount, setVerifiedAccount] = useState(null);
   const latestRequest = useRef(0);
 
-  const fetchPermissions = useCallback(async (force = false) => {
+  const previous = useRef(null);
+  const fetchPermissions = useCallback(async (force = false, update) => {
+    if (update && JSON.stringify(update) === previous.current) return;
     const request = ++latestRequest.current;
     const isCurrent = () => request === latestRequest.current && getStaffAccountId() === accountId;
-    setVerifiedAccount(null);
+    if (!update) setVerifiedAccount(null);
     try {
-      setIsLoading(true);
+      if (!update) setIsLoading(true);
       setError(null);
-      const { data } = await axiosRequest.get('/staff/me/permissions');
+      const data = update || (await axiosRequest.get('/staff/me/permissions')).data;
       if (!isCurrent()) return;
 
       // Convert modules array to flat { moduleId: boolean } map
@@ -79,6 +82,7 @@ export const PermissionsProvider = ({ children }) => {
         exactActionRecords(actionFlags),
       );
 
+      previous.current = JSON.stringify(data);
       setActions(actionFlags);
       setPermissionBranches(nextIsAdmin ? {} : data.permissionBranches || {});
       setModules(flat);
@@ -91,6 +95,7 @@ export const PermissionsProvider = ({ children }) => {
       console.error('Failed to fetch permissions:', err);
       setError(err.message || 'Failed to load permissions');
       // Default to no permissions on error
+      previous.current = null;
       setActions({});
       setPermissionBranches({});
       setModules({});
@@ -106,6 +111,13 @@ export const PermissionsProvider = ({ children }) => {
     fetchPermissions();
     return () => { latestRequest.current += 1; };
   }, [fetchPermissions]);
+
+  useEffect(() => {
+    if (!accountId) return;
+    return axiosRequest.watchAccess('/staff/me/permissions', logoutStaffSession, (data) => {
+      if (getStaffAccountId() === accountId && data) fetchPermissions(false, data);
+    });
+  }, [accountId, fetchPermissions]);
 
   useEffect(() => {
     if (!accountId || verifiedAccount !== accountId) return;

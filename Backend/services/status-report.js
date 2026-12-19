@@ -205,7 +205,9 @@ async function security(pool) {
   const records = await snapshots(pool);
   const items = sources.flatMap((source) =>
     fresh(records[source])
-      ? records[source].payload.findings.map((f) => ({ owasp: 'A02', ...f, source, seen: records[source].seen }))
+      ? records[source].payload.findings.map((f) => ({
+          owasp: 'A02', ...f, category: 'configuration', source, seen: records[source].seen,
+        }))
       : [
           {
             source,

@@ -134,6 +134,9 @@ app.use('/auth/email', emailAuthRoutes);
 app.use('/auth/captcha', require('./routes/auth/user/captcha.js'));
 app.use('/auth/refresh', refreshAuthRoutes);
 app.use('/auth/logout', logoutAuthRoutes);
+app.get('/auth/session', require('./config/middleware/jwtProtect').jwtProtect('patient'), (_req, res) => {
+  res.set('Cache-Control', 'private, no-store').json({ status: res.locals.credentialStatus });
+});
 app.use('/auth/push-token', pushTokenRoutes);
 app.use('/auth/oauth', googleOAuthRoutes);
 

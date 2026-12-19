@@ -20,6 +20,7 @@ test('documents every permission shown in Role Templates', () => {
 });
 
 test.each([
+  ['Documents', ['Staff Documents', 'Patient Documents'], ['documents']],
   ['Patient Management', ['Patient Accounts', 'Current Sessions'], ['users']],
   ['System Management', ['System Catalog', 'System Schedules', 'System Status'], ['labels', 'programs', 'catalogs', 'schedules', 'system_status']],
 ])('%s groups every existing permission exactly once', (label, subgroupLabels, sourceModules) => {
