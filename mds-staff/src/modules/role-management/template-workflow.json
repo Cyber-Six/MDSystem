@@ -118,6 +118,9 @@
     "users_allow_revoke_all": [
       "users_allow_sessions"
     ],
+    "users_allow_account_status": [
+      "users_allow_view"
+    ],
     "users_allow_lock": [
       "users_allow_view"
     ],

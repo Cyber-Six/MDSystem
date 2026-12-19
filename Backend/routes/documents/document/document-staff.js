@@ -33,6 +33,19 @@ const { permissions, isMedicalPermittedPatientBased, isMedicalPermitted, isMedic
 const router = express.Router();
 const issuance = require('../../../services/doc-generate-module/issuance');
 
+function issuerProfileUnavailable(res, error, operation) {
+  const code = error.code === 'DOCUMENT_KEY_NOT_CONFIGURED' ? error.code
+    : error.code === '42P01' ? 'DOCUMENT_MIGRATION_REQUIRED'
+    : 'ISSUER_PROFILE_UNAVAILABLE';
+  logger.warn('Document credential operation unavailable', { operation, code });
+  const message = {
+    DOCUMENT_KEY_NOT_CONFIGURED: 'Ask your administrator to check that DOCUMENT_ENCRYPTION_KEY on the Staff API contains exactly 64 hexadecimal characters.',
+    DOCUMENT_MIGRATION_REQUIRED: 'Ask your administrator to apply the document issuance database migration.',
+    ISSUER_PROFILE_UNAVAILABLE: 'Document credentials are temporarily unavailable. Try again or contact your administrator.',
+  }[code];
+  return res.status(503).json({ error: code, message });
+}
+
 router.route('/issuer/profile').all(jwtProtect('medical'), async (req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   try {
@@ -47,8 +60,8 @@ router.route('/issuer/profile').all(jwtProtect('medical'), async (req, res, next
   try {
     const saved = await issuance.profile(db, req.user.id);
     res.json({ ptrNo: saved?.ptrNo, licenseNo: saved?.licenseNo, signed: Boolean(saved?.signature) });
-  } catch {
-    res.sendStatus(503);
+  } catch (error) {
+    issuerProfileUnavailable(res, error, 'read');
   }
 }).put(async (req, res) => {
   const id = req.user.id;
@@ -71,8 +84,8 @@ router.route('/issuer/profile').all(jwtProtect('medical'), async (req, res, next
       : 'Choose a PNG signature before saving your credentials.' });
     await issuance.save(db, id, { ptrNo, licenseNo, signature: { base64 } });
     res.sendStatus(204);
-  } catch {
-    res.sendStatus(503);
+  } catch (error) {
+    issuerProfileUnavailable(res, error, 'save');
   }
 });
 

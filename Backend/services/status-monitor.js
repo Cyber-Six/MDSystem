@@ -224,7 +224,12 @@ function configuration(source, env, upload) {
     settings.push({ group: 'Feature and development flags', name, value, state: set ? 'Explicit' : 'Default' });
   }
   if (api) {
-    presence('Credentials', 'DOCUMENT_ENCRYPTION_KEY');
+    const documentKey = env.DOCUMENT_ENCRYPTION_KEY;
+    const { isDocumentKeyValid } = require('./doc-generate-module/issuance');
+    settings.push({
+      group: 'Credentials', name: 'DOCUMENT_ENCRYPTION_KEY', value: null,
+      state: !documentKey ? 'Not set' : isDocumentKeyValid(documentKey) ? 'Configured' : 'Invalid',
+    });
     if (source === 'Staff API') presence('Network and storage', 'DOCUMENT_VERIFY_BASE_URL');
     flag('DEBUG_BYPASS_OTP', env.DEBUG_BYPASS_OTP === 'true', mode === 'test');
     flag('RECAPTCHA_TEST_MODE', env.RECAPTCHA_TEST_MODE === 'true', mode === 'test');

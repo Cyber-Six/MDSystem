@@ -1,9 +1,14 @@
 const crypto = require('node:crypto');
 const QRCode = require('qrcode');
+const { PNG } = require('pngjs');
+
+const isDocumentKeyValid = value => typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value);
 
 function key() {
   const value = process.env.DOCUMENT_ENCRYPTION_KEY || '';
-  if (!/^[a-f0-9]{64}$/i.test(value)) throw new Error('Document encryption unavailable');
+  if (!isDocumentKeyValid(value)) {
+    throw Object.assign(new Error('Document encryption unavailable'), { code: 'DOCUMENT_KEY_NOT_CONFIGURED' });
+  }
   return Buffer.from(value, 'hex');
 }
 
@@ -41,13 +46,29 @@ async function signatureImage(input) {
   const width = bytes.readUInt32BE(16);
   const height = bytes.readUInt32BE(20);
   if (!width || !height || width > 4096 || height > 4096 || width * height > 8000000) return null;
-  const { createCanvas, loadImage } = require('canvas');
-  const image = await loadImage(bytes).catch(() => null);
+  let image;
+  try {
+    image = PNG.sync.read(bytes);
+  } catch {
+    return null;
+  }
   if (!image || image.width !== width || image.height !== height) return null;
   const scale = Math.min(1, 1600 / width, 800 / height);
-  const canvas = createCanvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
-  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/png');
+  const normalized = new PNG({
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  });
+  if (scale === 1) {
+    image.data.copy(normalized.data);
+  } else {
+    for (let y = 0; y < normalized.height; y++) {
+      for (let x = 0; x < normalized.width; x++) {
+        const source = (Math.floor(y / scale) * width + Math.floor(x / scale)) * 4;
+        image.data.copy(normalized.data, (y * normalized.width + x) * 4, source, source + 4);
+      }
+    }
+  }
+  return 'data:image/png;base64,' + PNG.sync.write(normalized).toString('base64');
 }
 
 async function verification() {
@@ -105,4 +126,4 @@ async function verify(db, req, res) {
     };
     </script></main>`);
 }
-module.exports = { profile, save, signatureImage, verification, archive, original, verify };
+module.exports = { isDocumentKeyValid, profile, save, signatureImage, verification, archive, original, verify };
