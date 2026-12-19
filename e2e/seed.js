@@ -78,7 +78,6 @@ async function main() {
         if (account.batchU3) {
           roles.push('ALLOW_TO_ACCESS_HEALTH_CHAT', 'ALLOW_TO_VIEW_APPOINTMENT');
         }
-        // The staff portal requires all mapped permissions to enable a module.
         if (account.branch === 'Manila') {
           roles.push(
             'ALLOW_TO_CRUD_ANNOUNCEMENT',
@@ -87,12 +86,13 @@ async function main() {
             'ALLOW_TO_ACCESS_HEALTH_CHAT',
             'ALLOW_TO_VIEW_APPOINTMENT',
             'ALLOW_TO_APPROVE_APPOINTMENT',
+            'APPOINTMENT_ALLOW_ATTENDANCE',
             'ALLOW_TO_VIEW_APPOINTMENT_CONFIGURATION',
             'ALLOW_TO_EDIT_APPOINTMENT_CONFIGURATION',
             'ALLOW_TO_VIEW_INVENTORY',
             'ALLOW_TO_EDIT_INVENTORY',
             'ALLOW_TO_DISPENSE_MEDICINE',
-            'ALLOW_TO_MANAGE_MEDICINE_REQUESTS',
+            'MEDICINE_REQUEST_ALLOW_VIEW',
             'ALLOW_TO_APPROVE_MEDICINE_REQUEST',
             'ALLOW_TO_PRESCRIBE',
             'ALLOW_TO_CONFIGURE_INVENTORY',
