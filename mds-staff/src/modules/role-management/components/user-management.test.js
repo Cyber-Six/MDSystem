@@ -61,7 +61,7 @@ test('Superior control displays save failures and uses the patient type returned
   const root = createRoot(container);
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   fetchUsers.mockResolvedValue({
-    users: [{ id: '12', name: 'Sample Patient', email: 'patient@example.test', type: 'Superior', status: 'Active', createdAt: new Date().toISOString() }],
+    users: [{ id: '12', name: 'Sample Patient', email: 'patient@example.test', type: 'Superior', status: 'Active', createdAt: new Date().toISOString(), hasOngoingSession: true }],
     totalCount: 1,
   });
   setUserSuperiorStatus
@@ -78,6 +78,8 @@ test('Superior control displays save failures and uses the patient type returned
     ));
     expect(container.querySelector('tbody tr td:last-child').textContent).toBe('Uninitiated');
     expect(container.querySelector('tbody tr td:nth-child(5)').textContent).toContain('New Account');
+    expect(container.querySelector('tbody tr td:nth-child(5)').textContent).toContain('Active (Ongoing)');
+    expect(container.querySelector('tbody tr td:nth-child(5)').textContent).not.toContain('Locked');
     await act(async () => container.querySelector('tbody tr').click());
     expect(container.textContent).toContain('Uninitiated');
     await act(async () => button('Remove protection').click());

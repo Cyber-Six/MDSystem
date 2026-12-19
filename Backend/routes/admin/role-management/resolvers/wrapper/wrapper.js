@@ -1255,6 +1255,8 @@ const Query = {
       [normalizedBranch, normalizedType, normalizedStatus, searchPattern, shouldIncludeUnverified]
     );
 
+    const activePatientSessions = await getActivePatientRefreshSessions();
+    const usersWithOngoingSessions = new Set(activePatientSessions.map((session) => String(session.userId)));
     const users = listResult.rows.map((row) => {
       const resolvedStatus = String(row.status || 'Unknown');
       const resolvedName = String(row.name || '').trim();
@@ -1275,6 +1277,7 @@ const Query = {
           ? new Date(row.inactive_expires_at).toISOString()
           : null,
         createdAt: row.created_at ? new Date(row.created_at).toISOString() : null,
+        hasOngoingSession: usersWithOngoingSessions.has(String(row.id)),
         // Last login is sourced from UserLoginAttempt successful attempts only.
         lastLogin: row.last_login ? new Date(row.last_login).toISOString() : null,
       };

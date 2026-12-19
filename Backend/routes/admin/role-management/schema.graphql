@@ -237,6 +237,7 @@ type UserListItem {
   status: String!
   inactiveExpiresAt: String
   createdAt: String
+  hasOngoingSession: Boolean!
   lastLogin: String
 }
 

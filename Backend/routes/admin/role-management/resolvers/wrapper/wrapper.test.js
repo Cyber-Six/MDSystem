@@ -2,7 +2,7 @@ jest.mock('../../../../../config/query.js', () => ({ db: jest.fn(), connect: jes
 jest.mock('../../../../../services/authorization/permit.js', () => ({
   permissions: { is_admin: 'ADMIN' }, isMedicalPermitted: jest.fn(), MODULE_PERMISSION_MAP: {}, MODULE_LABELS: {}, PERMISSION_GROUP_DEFINITIONS: {},
 }));
-jest.mock('../../../../../config/redis.js', () => ({ rateLimitIP: jest.fn(), getAdminTransferSession: jest.fn(), isAdminTransferPasswordLocked: jest.fn(), recordAdminTransferAttempt: jest.fn(), getAdminActivePendingTransfer: jest.fn(), clearAdminTransferPasswordFailures: jest.fn(), createAdminTransferSession: jest.fn() }));
+jest.mock('../../../../../config/redis.js', () => ({ rateLimitIP: jest.fn(), getAdminTransferSession: jest.fn(), isAdminTransferPasswordLocked: jest.fn(), recordAdminTransferAttempt: jest.fn(), getAdminActivePendingTransfer: jest.fn(), clearAdminTransferPasswordFailures: jest.fn(), createAdminTransferSession: jest.fn(), scanAllRefreshSessionsWithMeta: jest.fn().mockResolvedValue([]) }));
 jest.mock('../../../../../services/email/emailservice.js', () => ({ enqueueAdminTransferEmail: jest.fn() }));
 jest.mock('../../../../../config/sockets', () => ({}));
 jest.mock('../../../../../utils/security.js', () => ({ verifyPassword: jest.fn(), generateOTP: jest.fn() }));
@@ -66,7 +66,7 @@ test('patient account listing reads profile and creation date and filters by the
   const result = await Query._listUsers(null, { offset: 0, limit: 10, type: 'Superior' }, { user: { id: '1' }, res: {} });
 
   expect(result).toMatchObject({
-    users: [{ id: '12', type: 'Superior', createdAt: '2026-12-18T00:00:00.000Z' }],
+    users: [{ id: '12', type: 'Superior', createdAt: '2026-12-18T00:00:00.000Z', hasOngoingSession: false }],
     totalCount: 1,
   });
   for (const [sql, params] of db.query.mock.calls) {

@@ -160,6 +160,7 @@ const GQL_LIST_USERS = `
         status
         inactiveExpiresAt
         createdAt
+        hasOngoingSession
         lastLogin
       }
       totalCount

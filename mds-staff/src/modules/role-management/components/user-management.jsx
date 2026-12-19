@@ -126,7 +126,7 @@ function normalizeTypeLabel(type) {
 
 function getStatusKey(rawStatus) {
   const normalized = normalizeText(rawStatus);
-  if (normalized === 'active') return 'active';
+  if (normalized === 'active' || normalized === 'active (ongoing)') return 'active';
   if (normalized === 'revoked') return 'revoked';
   if (normalized === 'unverified') return 'unverified';
   if (normalized === 'inactive') return 'inactive';
@@ -148,6 +148,12 @@ function formatStatusLabel(rawStatus) {
   if (key === 'locked') return 'Locked';
   if (key === 'expired') return 'Expired';
   return 'Active';
+}
+
+function formatPatientAccountStatus(row) {
+  const statusKey = getStatusKey(row.status);
+  if (statusKey === 'active' && row.hasOngoingSession) return 'Active (Ongoing)';
+  return formatStatusLabel(row.status);
 }
 
 function isRateLimitedError(error) {
@@ -359,6 +365,7 @@ const UserManagement = ({ tab } = {}) => {
         status: row.status || 'Unknown',
         inactiveExpiresAt: row.inactiveExpiresAt || null,
         createdAt: row.createdAt || null,
+        hasOngoingSession: Boolean(row.hasOngoingSession),
         lastLogin: row.lastLogin || null,
       }));
 
@@ -752,6 +759,7 @@ const UserManagement = ({ tab } = {}) => {
       userType: normalizeText(row.userType) === 'medical' ? 'medical' : 'patient',
       status: row.status || 'Unknown',
       inactiveExpiresAt: row.inactiveExpiresAt || null,
+      hasOngoingSession: Boolean(row.hasOngoingSession),
       lastLogin: row.lastLogin || null,
     };
 
@@ -1207,7 +1215,6 @@ const UserManagement = ({ tab } = {}) => {
                     <tbody>
                       {userPageRows.map((row) => {
                         const statusKey = getStatusKey(row.status);
-                        const isLocked = statusKey === 'locked';
                         const isSuperior = normalizeText(row.type) === 'superior';
                         const isRecentlyCreated = isNewAccount(row.createdAt);
 
@@ -1237,21 +1244,16 @@ const UserManagement = ({ tab } = {}) => {
                                 <div className="inline-flex flex-wrap items-center gap-1.5">
                                   <span className="inline-flex items-center gap-1 text-xs text-secondary-700 dark:text-neutral-200">
                                     <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT_CLASS[statusKey] || STATUS_DOT_CLASS.unknown}`} />
-                                    {formatStatusLabel(row.status)}
+                                    {formatPatientAccountStatus(row)}
                                   </span>
-                                  {isLocked && (
-                                    <span className="inline-flex items-center rounded-full border border-error-300 dark:border-error-700 px-1.5 py-0.5 text-[10px] font-medium text-error-700 dark:text-error-300">
-                                      Locked
-                                    </span>
-                                  )}
                                   {isSuperior && (
                                     <span className="inline-flex items-center rounded-full border border-primary-300 dark:border-primary-700 px-1.5 py-0.5 text-[10px] font-medium text-primary-700 dark:text-primary-300">
                                       Protected
                                     </span>
                                   )}
                                   {isRecentlyCreated && (
-                                    <span className="inline-flex items-center gap-1 rounded-full border border-primary-300 dark:border-primary-700 px-1.5 py-0.5 text-[10px] font-medium text-primary-700 dark:text-primary-300">
-                                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-primary-500" />
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-success-300 dark:border-success-700 px-1.5 py-0.5 text-[10px] font-medium text-success-700 dark:text-success-300">
+                                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success-500" />
                                       New Account
                                     </span>
                                   )}
@@ -1567,7 +1569,7 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
                 <div className="rounded border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5">
                   <p className="text-[11px] uppercase tracking-wide text-secondary-500 dark:text-neutral-400 m-0">Account Status</p>
-                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{formatStatusLabel(selectedPatient.status)}</p>
+                  <p className="text-xs font-medium text-secondary-900 dark:text-white mt-0.5 mb-0">{formatPatientAccountStatus(selectedPatient)}</p>
                   {getStatusKey(selectedPatient.status) === 'inactive' && (
                     <p className="text-[11px] text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0" style={{ lineHeight: 1.2, marginBottom: 0 }}>
                       Update window ends: {formatDateTime(selectedPatient.inactiveExpiresAt)}
