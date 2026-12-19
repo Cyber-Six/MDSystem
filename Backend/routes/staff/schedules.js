@@ -24,7 +24,18 @@ router.use('/accounts', require('./account-schedules'));
 
 router.get('/', async (req, res, next) => {
   try {
-    const { job, trigger } = req.query;
+    const { job, trigger, status, from, to, before, limit = '100' } = req.query;
+    const validDate = value => {
+      if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
+      const date = new Date(value);
+      return Number.isFinite(+date) && date.toISOString().startsWith(value);
+    };
+    if (!['10', '25', '50', '100'].includes(limit) ||
+        (status !== undefined && !['Running', 'Succeeded', 'Failed'].includes(status)) ||
+        (from !== undefined && !validDate(from)) || (to !== undefined && !validDate(to)) ||
+        (from && to && from > to) ||
+        (before !== undefined && (typeof before !== 'string' || !/^[1-9]\d{0,18}$/.test(before) ||
+          BigInt(before) > 9223372036854775807n))) return res.sendStatus(400);
     if (job !== undefined && typeof job !== 'string') return res.sendStatus(400);
     if (trigger !== undefined && !['manual', 'timer', 'event'].includes(trigger)) return res.sendStatus(400);
     const schedules = await pool.query(`SELECT s.job,s.pattern,s.enabled,s.next_run,s.requested_by,s.parent,
@@ -52,9 +63,14 @@ router.get('/', async (req, res, next) => {
         ($2='manual' AND source='Manual') OR
         ($2='timer' AND source='Timer') OR
         ($2='event' AND (source='Stock change' OR source LIKE 'After %')))
-      ORDER BY r.id DESC LIMIT 100`, [job || null, trigger ?? null, req.scheduleAdmin]);
+      AND ($4::text IS NULL OR r.status=$4)
+      AND ($5::date IS NULL OR r.started >= ($5::date::timestamp AT TIME ZONE 'Asia/Manila'))
+      AND ($6::date IS NULL OR r.started < (($6::date + 1)::timestamp AT TIME ZONE 'Asia/Manila'))
+      AND ($7::bigint IS NULL OR r.id < $7)
+      ORDER BY r.id DESC LIMIT $8`, [job || null, trigger ?? null, req.scheduleAdmin,
+      status ?? null, from ?? null, to ?? null, before ?? null, Number(limit) + 1]);
     const health = await pool.query('SELECT seen FROM scheduler_health');
-    res.json({ catalog: { ...catalog, maintenance: 'Downtime Maintenance' }, rules, accountOperations: req.scheduleAdmin ? operations : {}, schedules: schedules.rows, runs: runs.rows, seen: health.rows[0]?.seen });
+    res.json({ catalog: { ...catalog, maintenance: 'Downtime Maintenance' }, rules, accountOperations: req.scheduleAdmin ? operations : {}, schedules: schedules.rows, runs: runs.rows.slice(0, Number(limit)), hasMore: runs.rows.length > Number(limit), seen: health.rows[0]?.seen });
   } catch (err) { next(err); }
 });
 

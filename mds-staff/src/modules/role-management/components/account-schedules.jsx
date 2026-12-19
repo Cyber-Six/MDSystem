@@ -68,13 +68,12 @@ function PatientSearch({ selected, onChange }) {
   </section>;
 }
 
-export default function AccountEditor({ row, timing, onSaved, onClose }) {
+export default function AccountEditor({ row, timing, onSaved, onClose, busy, setBusy }) {
   const operation = row.account_operation;
   const inactivation = operation === 'semester-inactivation';
   const [draft, setDraft] = useState(null);
   const [preview, setReview] = useState(null);
   const review = preview?.timing === JSON.stringify(timing) ? preview : null;
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     let closed = false;
@@ -128,7 +127,7 @@ export default function AccountEditor({ row, timing, onSaved, onClose }) {
     } finally { setBusy(false); }
   }
   return <div className="space-y-4">
-    {error && <p role="alert">{error}</p>}
+    {!draft && !error && <p role="status">Loading account settings...</p>}
     {draft && <fieldset disabled={busy} className="space-y-4">
         {inactivation ? <div className="flex flex-wrap gap-3">
           <label className="grid gap-1">Scope
@@ -178,12 +177,13 @@ export default function AccountEditor({ row, timing, onSaved, onClose }) {
             : !draft.legacy ? <p>Patients matching today: {review.eligible}. Each run permanently deletes all patients matching both rules at that time.</p>
             : <p>{review.eligible} of {review.selected} selected patients are eligible today. The worker permanently deletes selected patients who still qualify at run time.</p>}
         </div>}
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={primary} disabled={!inactivation && draft.legacy && (!draft.patients.length || draft.patients.length > 500 || (review && review.eligible !== review.selected))} onClick={submit}>
-            {review ? 'Confirm schedule' : 'Review schedule'}
-          </button>
-        </div>
       </fieldset>}
-      <button type="button" className={button} disabled={busy} onClick={onClose}>Cancel</button>
+      {error && <p role="alert" className="text-red-600 dark:text-red-400">{error}</p>}
+      <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-700">
+        <button type="button" className={button} disabled={busy} onClick={onClose}>Cancel</button>
+        {draft && <button type="button" className={primary} disabled={busy || !inactivation && draft.legacy && (!draft.patients.length || draft.patients.length > 500 || (review && review.eligible !== review.selected))} onClick={submit}>
+          {busy ? 'Working...' : review ? 'Confirm schedule' : 'Review schedule'}
+        </button>}
+      </footer>
   </div>;
 }

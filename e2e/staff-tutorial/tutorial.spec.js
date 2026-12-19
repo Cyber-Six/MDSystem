@@ -835,3 +835,61 @@ test('explains timers and edits and deletes only scheduled copies', async ({ pag
   await card.getByText('Delete').click();
   await expect.poll(() => requests[1]).toEqual(['DELETE', { version: 2 }]);
 });
+
+test('schedule dialog keeps the selected card in place and restores keyboard focus', async ({ page }) => {
+  await mockedStaff(page);
+  const schedules = Array.from({ length: 18 }, (_, index) => ({
+    job: 'timer' + index, pattern: '0 6 * * 1', enabled: true, version: 1,
+  }));
+  const catalog = Object.fromEntries(schedules.map(({ job }) => [job, 'Test ' + job]));
+  await page.route(/\/schedules(?:\?|$)/, route => route.fulfill({ json: { catalog, schedules, runs: [] } }));
+  await page.route('**/schedules/timer17', route => route.fulfill({ json: {} }));
+  await page.goto('/settings/roles');
+  await skipStaffTutorials(page);
+  await page.getByRole('button', { name: 'Service Management', exact: true }).click();
+  await page.getByRole('button', { name: 'System Schedules', exact: true }).click();
+  const edit = page.getByRole('article', { name: 'Test timer17' }).getByText('Edit', { exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Test timer17' });
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 640 });
+    await edit.scrollIntoViewIfNeeded();
+    await edit.focus();
+    const before = await edit.boundingBox();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Repeat')).toBeInViewport();
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (width === 390) await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    else await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(edit).toBeFocused();
+    expect((await edit.boundingBox()).y).toBeCloseTo(before.y, 0);
+  }
+});
+
+test('filters and pages execution history', async ({ page }) => {
+  await mockedStaff(page);
+  await page.route(/\/schedules(?:\?|$)/, async route => {
+    const q = new URL(route.request().url()).searchParams;
+    const older = q.has('before');
+    const detail = [q.get('status'), q.get('from'), q.get('to'), q.get('limit'), q.get('before')].filter(Boolean).join('/');
+    await route.fulfill({ json: { catalog: { chat: 'Chats' }, schedules: [], hasMore: !older,
+      runs: [{ id: older ? 2 : 3, job: 'chat', source: 'Timer', status: 'Failed', detail }] } });
+  });
+  await page.goto('/settings/roles');
+  await skipStaffTutorials(page);
+  for (const name of ['Service Management','System Schedules','Execution history'])
+    await page.getByRole('button', { name, exact: true }).click();
+  await page.getByRole('combobox', { name: 'Outcome' }).selectOption('Failed');
+  await page.getByLabel('From', { exact: true }).fill('2026-01-01');
+  await page.getByLabel('Through', { exact: true }).fill('2026-01-31');
+  await page.getByRole('combobox', { name: 'Rows per page' }).selectOption('25');
+  const nav = page.getByRole('navigation', { name: 'Execution pages' });
+  await nav.getByText('Next').click();
+  await expect(page.getByText('Failed/2026-01-01/2026-01-31/25/3')).toBeVisible();
+  await expect(nav.getByText('Next')).toBeDisabled();
+  await nav.getByText('Previous').click();
+  await page.getByText('Clear filters').click();
+  await expect(nav.getByText('Page 1')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Outcome' })).toHaveValue('');
+});

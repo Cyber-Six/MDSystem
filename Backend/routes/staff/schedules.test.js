@@ -38,11 +38,11 @@ test('filters the latest executions by task and trigger before limiting results'
 
   pool.query.mockResolvedValue({ rows: [] });
   await request(app).get('/schedules?job=chat&trigger=event').expect(200);
-  expect(pool.query).toHaveBeenNthCalledWith(2, expect.stringMatching(/source='Stock change'.*source LIKE 'After %'[\s\S]*LIMIT 100/), ['chat', 'event', true]);
+  expect(pool.query).toHaveBeenNthCalledWith(2, expect.stringMatching(/source='Stock change'.*source LIKE 'After %'[\s\S]*LIMIT \$8/), ['chat', 'event', true, null, null, null, null, 101]);
 
   jest.clearAllMocks();
   await request(app).get('/schedules').expect(200);
-  expect(pool.query).toHaveBeenNthCalledWith(2, expect.any(String), [null, null, true]);
+  expect(pool.query).toHaveBeenNthCalledWith(2, expect.any(String), [null, null, true, null, null, null, null, 101]);
 });
 
 test('delegated schedule viewers cannot access account schedules or their history', async () => {
@@ -55,7 +55,7 @@ test('delegated schedule viewers cannot access account schedules or their histor
   const { body } = await request(app).get('/schedules?job=account-deletion').expect(200);
   expect(body.accountOperations).toEqual({});
   expect(pool.query).toHaveBeenNthCalledWith(1, expect.stringContaining('OR s.account_operation IS NULL'), [false]);
-  expect(pool.query).toHaveBeenNthCalledWith(2, expect.stringContaining('OR s.account_operation IS NULL'), ['account-deletion', null, false]);
+  expect(pool.query).toHaveBeenNthCalledWith(2, expect.stringContaining('OR s.account_operation IS NULL'), ['account-deletion', null, false, null, null, null, null, 101]);
   isMedicalPermitted.mockResolvedValue({ permitted: false });
 });
 
@@ -134,4 +134,18 @@ test.each(['chat', 'account-deletion'])('edits and cancels a paused %s copy with
   await request(app).delete(path).send({ version: 1 }).expect(409);
   await request(app).delete(path).send({ version: 2 }).expect(200);
   expect(client.query).toHaveBeenCalledWith(expect.stringContaining('SET deleted=true,enabled=false'), [job]);
+});
+
+test('paginates matching runs by ID and includes the entire last Manila day', async () => {
+  for (const query of ['from=2026-02-30','to=bad','from=2026-01-02&to=2026-01-01','limit=0','before=-1','status=bad']) {
+    await request(app).get('/schedules?' + query).expect(400);
+  }
+  pool.query.mockResolvedValueOnce({ rows: [] })
+    .mockResolvedValueOnce({ rows: Array.from({length: 11}, (_, i) => ({ id: 20-i })) })
+    .mockResolvedValueOnce({ rows: [] });
+  const { body } = await request(app).get('/schedules?status=Failed&from=2026-01-01&to=2026-01-02&limit=10&before=21').expect(200);
+  expect(body.hasMore).toBe(true);
+  expect(body.runs).toHaveLength(10);
+  expect(pool.query).toHaveBeenNthCalledWith(2, expect.stringContaining("($6::date + 1)::timestamp AT TIME ZONE 'Asia/Manila'"),
+    [null,null,true,'Failed','2026-01-01','2026-01-02','21',11]);
 });

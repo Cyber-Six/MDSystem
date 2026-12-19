@@ -1,7 +1,7 @@
 import TimePattern, { describePattern } from './schedule-timing';
 import ScheduleSwitch from './schedule-switch';
 import ActionGate, { useAction } from '../../../context/action-gate';
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 import SegmentedTabs from '../../../components/ui/SegmentedTabs';
 import AccountEditor from './account-schedules';
@@ -14,6 +14,8 @@ const muted = 'text-secondary-500 dark:text-neutral-400';
 const date = value => value ? new Date(value).toLocaleString('en-PH', {
   timeZone: 'Asia/Manila', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
 }) : '—';
+
+const initialHistory = { job: '', trigger: '', status: '', from: '', to: '', limit: 10, cursors: [] };
 
 const scheduleViews = [
   { key: 'timer', label: 'Time-based schedules', empty: 'No tasks are scheduled by time.' },
@@ -41,7 +43,7 @@ const jobDescriptions = {
 };
 
 const explanations = {
-  'semester-inactivation': 'Choose a branch or department and the account types to include. The preview shows today?s count. Each run checks the scope again and leaves locked accounts unchanged.',
+  'semester-inactivation': 'Choose a branch or department and the account types to include. The preview shows today\'s count. Each run checks the scope again and leaves locked accounts unchanged.',
   'account-deletion': 'Both periods must be met. A successful patient login restarts the login period. For someone who never signed in, it starts at account creation. Review the count carefully because deletion is permanent.',
   maintenance: 'Patients see a maintenance notice until the last overlapping window ends. Staff can still sign in and manage schedules. Disabling a window ends its effect immediately.',
   appointments: 'Past pending requests without an arrival expire. Scheduled visits without attendance are counted for review and keep their scheduled status.',
@@ -91,8 +93,17 @@ export default function Schedules() {
   const [data, setData] = useState({ schedules: [], catalog: {}, runs: [] });
   const [draft, setDraft] = useState(null);
   const [preview, setPreview] = useState(null);
-  const [filter, setFilter] = useState('');
-  const [trigger, setTrigger] = useState('');
+  const [query, setQuery] = useState(initialHistory);
+  const { job: filter, trigger, status, from, to, limit, cursors } = query;
+  const invalidRange = Boolean(from && to && from > to);
+  const page = cursors.length + 1;
+  function applyFilters(values) {
+    setQuery(current => ({ ...current, ...values, cursors: [] }));
+  }
+  function changePage(forward) {
+    setQuery({ ...query, cursors: forward ? [...cursors, runs.at(-1).id] : cursors.slice(0, -1) });
+    history.current?.focus();
+  }
   const [view, setView] = useState('timer');
   const [error, setError] = useState('');
   const [offline, setOffline] = useState(false);
@@ -108,17 +119,21 @@ export default function Schedules() {
   const entries = schedules.filter(s => !s.source_job || (s.ends_at ? Date.parse(s.ends_at) > Date.now() : !s.status));
   const visibleSchedules = entries.filter(s => scheduleType(s) === view);
   const [expanded, setExpanded] = useState(null);
-  const historyLoading = loadedHistory?.job !== filter || loadedHistory?.trigger !== trigger;
+  const historyLoading = loadedHistory !== query;
   const stale = !seen || Date.now() - Date.parse(seen) > 90000;
 
   useEffect(() => {
+    if (invalidRange && view === 'history') return;
     let disposed = false, timer;
     async function refresh() {
       try {
-        const result = await axiosRequest.get('/schedules', { params: { job: filter || undefined, trigger: trigger || undefined } });
+        const result = await axiosRequest.get('/schedules', { params: {
+          job: query.job || undefined, trigger: query.trigger || undefined, status: query.status || undefined,
+          from: invalidRange ? undefined : query.from || undefined, to: invalidRange ? undefined : query.to || undefined, limit: query.limit, before: query.cursors.at(-1),
+        } });
         if (!disposed) {
           setData(result.data);
-          setLoadedHistory({ job: filter, trigger });
+          setLoadedHistory(query);
           setOffline(false);
         }
       } catch { if (!disposed) setOffline(true); }
@@ -126,13 +141,20 @@ export default function Schedules() {
     }
     refresh();
     return () => { disposed = true; clearTimeout(timer); };
-  }, [filter, trigger, revision]);
+  }, [query, invalidRange, view, revision]);
 
-  useEffect(() => {
-    if (editing) {
-      editor.current?.focus();
-      editor.current?.scrollIntoView({ block: 'center' });
-    }
+  useLayoutEffect(() => {
+    if (!editing) return;
+    const dialog = editor.current;
+    const opener = document.activeElement;
+    const previousOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      document.documentElement.style.overflow = previousOverflow;
+      opener?.focus({ preventScroll: true });
+    };
   }, [editing]);
 
   useEffect(() => {
@@ -178,10 +200,16 @@ export default function Schedules() {
     finally { setBusy(false); }
   }
   const update = values => setDraft({ ...draft, ...values });
+  function closeEditor() {
+    if (busy) return;
+    setDraft(null);
+    setError('');
+    setPreview(null);
+  }
   function open(row, copy = false) {
     setError('');
     setDraft({ ...row, copy, immediate: copy, pattern: row.pattern || '0 6 * * 1',
-      enabled: row.enabled || !row.pattern,
+      enabled: row.source_job ? row.enabled : row.enabled || !row.pattern,
       runAt: copy ? '' : manilaInput(row.run_at), endsAt: copy ? '' : manilaInput(row.ends_at) });
   }
   const maintenance = draftKey === 'maintenance';
@@ -201,12 +229,29 @@ export default function Schedules() {
       </div>
     </header>
     {offline && <p role="alert">Cannot load schedules. Check worker setup and administrator access.</p>}
-    {error && <p role="alert" className="text-red-500">{error}</p>}
-    {draft && <form className={panel + ' p-4 space-y-4'}
-      onSubmit={e => { e.preventDefault(); if (!draft.account_operation) change(draft); }}>
-      <h3 ref={editor} tabIndex={-1} className="font-bold">{draft.copy ? 'Run a one-time copy' : 'Edit schedule'}</h3>
-      <div className="flex flex-wrap items-end gap-4">
-        <strong>{titles[draft.account_operation || draftKey]}</strong>
+    {!draft && error && <p role="alert" className="text-red-500">{error}</p>}
+    <dialog ref={editor} aria-labelledby="schedule-editor-title"
+      onCancel={event => { event.preventDefault(); closeEditor(); }}
+      className="m-auto w-[min(42rem,94vw)] max-h-[90dvh] overflow-hidden rounded-2xl border border-neutral-200 bg-white p-0 text-secondary-900 shadow-2xl backdrop:bg-black/55 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100">
+    {draft && <form className="flex max-h-[90dvh] flex-col text-sm [&_input]:min-h-11 [&_select]:min-h-11 [&_button]:min-h-11 [&_label]:min-w-0 [&_select]:max-w-full [&_input]:max-w-full [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-primary-500"
+      onSubmit={e => { e.preventDefault(); if (!busy && !draft.account_operation) change(draft); }}>
+      <header className="flex shrink-0 items-start justify-between gap-3 border-b border-neutral-200 px-5 py-4 dark:border-neutral-700">
+        <div>
+          <p className={muted + ' text-xs font-semibold uppercase tracking-wide'}>{draft.copy ? 'One-time run' : draft.source_job ? 'Edit scheduled job' : 'Edit schedule'}</p>
+          <h3 id="schedule-editor-title" className="mt-1 text-lg font-semibold leading-snug">{titles[draft.account_operation || draftKey]}</h3>
+        </div>
+        <button type="button" aria-label="Close editor" disabled={busy} onClick={closeEditor} className={button + ' grid w-11 shrink-0 place-items-center'}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M6 18L18 6" /></svg>
+        </button>
+      </header>
+      <div className="min-h-0 space-y-5 overflow-y-auto overscroll-contain p-5">
+      <p className={muted}>{jobDescriptions[draft.account_operation || draftKey]}</p>
+      <fieldset disabled={busy} className="min-w-0 space-y-3 rounded-xl bg-neutral-50 p-4 dark:bg-neutral-800">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold">Timing <span className={muted + ' text-xs font-normal'}>(Manila time)</span></span>
+          {!oneTime && !maintenance && <ScheduleSwitch label="Enable schedule" enabled={draft.enabled} disabled={busy} onToggle={() => update({ enabled: !draft.enabled })} />}
+        </div>
+        <div className="flex flex-wrap items-end gap-4">
         {draft.copy && <label className="grid gap-1">When
           <select className={field} value={draft.immediate ? 'now' : 'later'} onChange={e => update({ immediate: e.target.value === 'now' })}>
             <option value="now">Immediately</option><option value="later">At a set time</option>
@@ -219,10 +264,11 @@ export default function Schedules() {
         {maintenance && <label className="grid gap-1">End date and time (Manila)
           <input required type="datetime-local" className={field} value={draft.endsAt} onChange={e => update({ endsAt: e.target.value })} />
         </label>}
-      </div>
-      <p className={muted}>{jobDescriptions[draft.account_operation || draftKey]}</p>
-      {!oneTime && !maintenance && <ScheduleSwitch label="Enable schedule" enabled={draft.enabled} disabled={busy} onToggle={() => update({ enabled: !draft.enabled })} />}
-      {draft.account_operation ? <AccountEditor key={draft.job} row={draft} timing={timing} onSaved={saved} onClose={() => setDraft(null)} /> : <>
+        </div>
+        {!oneTime && !maintenance && <p className={muted + ' text-xs'} aria-live="polite">{draft.enabled ? describePattern(draft.pattern) : 'Paused until you enable this timer.'}</p>}
+        {draft.source_job && !draft.enabled && <p className={muted}>This job will stay paused after saving.</p>}
+      </fieldset>
+      {draft.account_operation ? <AccountEditor key={draft.job} row={draft} timing={timing} onSaved={saved} onClose={closeEditor} busy={busy} setBusy={setBusy} /> : <>
       {rule && !draft.copy && <fieldset disabled={busy} className="space-y-3 rounded-lg bg-neutral-50 p-4 dark:bg-neutral-800">
         <legend className="font-semibold">In-app automation</legend>
         <label className="flex flex-wrap items-center gap-3">{rule.label}
@@ -236,11 +282,15 @@ export default function Schedules() {
         <button type="button" className={button} onClick={previewRule}>Preview recipients</button>
         {preview?.draft === draft && <span role="status">{preview.count} new notices if run now. Nothing sent.</span>}
       </fieldset>}
-      <div className="flex gap-3 items-center">
-        <button disabled={busy} className={primary}>{draft.copy ? draft.immediate ? 'Run now' : 'Schedule job' : maintenance && !draft.source_job ? 'Enable maintenance' : 'Save'}</button>
-        <button type="button" className={button} onClick={() => { setDraft(null); setError(''); }}>Cancel</button>
+      {error && <p role="alert" className="text-red-600 dark:text-red-400">{error}</p>}
+      </>}
       </div>
-    </>}</form>}
+      {!draft.account_operation && <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-neutral-200 px-5 py-3 dark:border-neutral-700">
+        <button type="button" disabled={busy} className={button} onClick={closeEditor}>Cancel</button>
+        <button disabled={busy} className={primary}>{busy ? 'Working...' : draft.copy ? draft.immediate ? 'Run now' : 'Schedule job' : maintenance && !draft.source_job ? 'Enable maintenance' : 'Save'}</button>
+      </footer>}
+    </form>}
+    </dialog>
     <SegmentedTabs tabs={scheduleViews.map(item => ({
       ...item,
       badge: item.key === 'history' ? undefined : entries.filter(schedule => scheduleType(schedule) === item.key).length,
@@ -279,7 +329,7 @@ export default function Schedules() {
                   {s.selected_count != null && <p>{s.selected_count} selected patients</p>}
                 </div>
                 {can('schedules_allow_edit') && !restricted ? (
-                  <ScheduleSwitch label={`Enable ${title}`} enabled={s.enabled} disabled={busy || !!draft}
+                  <ScheduleSwitch label={`Enable ${title}`} enabled={s.enabled} disabled={busy && !draft}
                     onToggle={toggle} />
                 ) : <span className="shrink-0 text-xs">{s.enabled ? 'Enabled' : 'Paused'}</span>}
               </header>
@@ -299,7 +349,7 @@ export default function Schedules() {
                   <dd className="mt-1"><Result row={s} /></dd>
                 </div>
               </dl>
-              <fieldset disabled={busy || !!draft} className="mt-auto flex flex-wrap items-center gap-1 border-t border-neutral-200 px-3 py-2 text-xs dark:border-neutral-700">
+              <fieldset disabled={busy && !draft} className="mt-auto flex flex-wrap items-center gap-1 border-t border-neutral-200 px-3 py-2 text-xs dark:border-neutral-700">
                 {!restricted && <>
                   {!s.source_job && <ActionGate action="schedules_allow_run"><button className={button} onClick={() => open(s, true)}>Run now</button></ActionGate>}
                   <ActionGate action="schedules_allow_edit"><button className={button} onClick={() => open({ ...s, active: s.source_job && active })}>Edit</button></ActionGate>
@@ -310,7 +360,7 @@ export default function Schedules() {
                     }}>Delete</button>
                   </ActionGate>}
                 </>}
-                {!s.source_job && <button className={button} onClick={() => { setFilter(key); setTrigger(''); setView('history'); }}>History</button>}
+                {!s.source_job && <button className={button} onClick={() => { setQuery({ ...initialHistory, job: key, limit }); setView('history'); }}>History</button>}
               </fieldset>
             </article>
           );
@@ -320,31 +370,47 @@ export default function Schedules() {
       </>
     ) : (
       <section aria-labelledby="schedule-history" className={panel}>
-        <header className="flex flex-wrap items-end justify-between gap-3 p-4">
-          <div>
-            <h3 id="schedule-history" ref={history} tabIndex={-1} className="font-bold">Execution history</h3>
-            <p className={`mt-1 text-xs ${muted}`}>Latest 100 matching runs · Manila time</p>
+        <header className="space-y-4 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 id="schedule-history" ref={history} tabIndex={-1} className="font-bold">Execution history</h3>
+              <p className={muted + ' mt-1 text-xs'}>Newest first &middot; Dates and times in Manila</p>
+            </div>
+            <button type="button" className={button + ' min-h-11'} disabled={!filter && !trigger && !status && !from && !to}
+              onClick={() => setQuery({ ...initialHistory, limit })}>Clear filters</button>
           </div>
-          <div className="flex min-w-0 flex-wrap gap-2">
+          <div role="group" aria-label="Execution filters" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[2fr_repeat(4,minmax(0,1fr))] [&_label]:min-w-0 [&_input]:min-w-0 [&_input]:min-h-11 [&_select]:min-w-0 [&_select]:min-h-11">
             <label className="grid min-w-0 max-w-full gap-1 text-xs">Task
-              <select className={field + ' min-w-0'} value={filter} onChange={e => setFilter(e.target.value)}>
+              <select className={field + ' min-w-0'} value={filter} onChange={e => applyFilters({ job: e.target.value })}>
                 <option value="">All tasks</option>
                 {Object.entries(catalog).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
                 {Object.entries(accountOperations).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
               </select>
             </label>
             <label className="grid gap-1 text-xs">Run trigger
-              <select className={field} value={trigger} onChange={e => setTrigger(e.target.value)}>
+              <select className={field} value={trigger} onChange={e => applyFilters({ trigger: e.target.value })}>
                 <option value="">All triggers</option>
                 <option value="manual">Manual run</option>
                 <option value="timer">Scheduled time</option>
                 <option value="event">Event trigger</option>
               </select>
             </label>
+            <label className="grid gap-1 text-xs">Outcome
+              <select className={field} value={status} onChange={e => applyFilters({ status: e.target.value })}>
+                <option value="">All outcomes</option>
+                {['Succeeded', 'Failed', 'Running'].map(value => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1 text-xs">From
+              <input className={field} type="date" max={to || undefined} value={from} onChange={e => applyFilters({ from: e.target.value })} />
+            </label>
+            <label className="grid gap-1 text-xs">Through
+              <input className={field} type="date" min={from || undefined} value={to} onChange={e => applyFilters({ to: e.target.value })} />
+            </label>
           </div>
         </header>
         <div className="overflow-x-auto">
-          {historyLoading || !runs.length ? (
+          {invalidRange ? <p role="alert" className="px-4 pb-4 text-red-600 dark:text-red-400">Choose an end date on or after the start date.</p> : historyLoading || !runs.length ? (
             <p role="status" className={`border-t border-neutral-200 p-4 dark:border-neutral-700 ${muted}`}>
               {historyLoading ? (offline ? 'Execution history is unavailable.' : 'Loading executions…') : 'No executions match these filters.'}
             </p>
@@ -363,6 +429,18 @@ export default function Schedules() {
             </table>
           )}
         </div>
+        <nav aria-label="Execution pages" className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 px-4 py-3 text-sm dark:border-neutral-700">
+          <label className="flex items-center gap-2">Rows per page
+            <select className={field + ' min-h-11'} value={limit} onChange={e => applyFilters({ limit: Number(e.target.value) })}>
+              {[10, 25, 50, 100].map(value => <option key={value}>{value}</option>)}
+            </select>
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <button className={button + ' min-h-11'} disabled={page === 1} onClick={() => changePage(false)}>Previous</button>
+            <span aria-live="polite" className="tabular-nums">Page {page}</span>
+            <button className={button + ' min-h-11'} disabled={invalidRange || historyLoading || !data.hasMore || !runs.length} onClick={() => changePage(true)}>Next</button>
+          </div>
+        </nav>
       </section>
     )}
   </section>;
