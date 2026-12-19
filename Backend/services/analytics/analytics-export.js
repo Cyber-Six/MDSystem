@@ -1221,7 +1221,7 @@ async function generateSingleMetricPDF(dataType, result, meta) {
       'No chart is shown because these measures use different units.',
       { align: 'center' }
     );
-  } else try {
+  } else {
     const chartLabels = isBoxPlot && boxPlotRows.length > 0
       ? boxPlotRows.map((item) => item.name)
       : sortedIndices.map((i) => labels[i]);
@@ -1229,67 +1229,73 @@ async function generateSingleMetricPDF(dataType, result, meta) {
       ? boxPlotRows.map((item) => Number(item.median) || 0)
       : sortedIndices.map((i) => values[i]);
 
-    let chartBuffer;
-    const chartOpts = { width: 460, height: 250, title: reportTitle };
+    try {
+      let chartBuffer;
+      const chartOpts = { width: 460, height: 250, title: reportTitle };
 
-    if (matrix) {
-      chartBuffer = await pdfHelpers.generateSeriesChart(matrix, { isTrend, ...chartOpts });
-    } else if (isBP && result.diastolicValues) {
-      // Blood Pressure: dual-line chart (systolic + diastolic)
-      chartBuffer = await chart.generateLineChart(chartLabels, [
-        { label: 'Systolic', data: chartValues, borderColor: '#F44336', fill: false },
-        { label: 'Diastolic', data: sortedIndices.map(i => result.diastolicValues[i]), borderColor: '#2196F3', fill: false },
-      ], chartOpts);
-    } else {
-      switch (exportMeta.chartType) {
-        case 'pie':
-          chartBuffer = await chart.generatePieChart(chartLabels, chartValues, chartOpts);
-          break;
-        case 'doughnut':
-          chartBuffer = await chart.generateDoughnutChart(chartLabels, chartValues, chartOpts);
-          break;
-        case 'line':
-          chartBuffer = await chart.generateLineChart(chartLabels, [{
-            label: chartTitle,
-            data: chartValues,
-            borderColor: '#2196F3',
-            fill: false,
-          }], chartOpts);
-          break;
-        case 'bar':
-        default:
-          chartBuffer = await chart.generateBarChart(chartLabels, [{
-            label: chartTitle,
-            data: chartValues,
-            backgroundColor: '#4CAF50',
-          }], chartOpts);
-          break;
+      if (matrix) {
+        chartBuffer = await pdfHelpers.generateSeriesChart(matrix, { isTrend, ...chartOpts });
+      } else if (isBP && result.diastolicValues) {
+        // Blood Pressure: dual-line chart (systolic + diastolic)
+        chartBuffer = await chart.generateLineChart(chartLabels, [
+          { label: 'Systolic', data: chartValues, borderColor: '#F44336', fill: false },
+          { label: 'Diastolic', data: sortedIndices.map(i => result.diastolicValues[i]), borderColor: '#2196F3', fill: false },
+        ], chartOpts);
+      } else {
+        switch (exportMeta.chartType) {
+          case 'pie':
+            chartBuffer = await chart.generatePieChart(chartLabels, chartValues, chartOpts);
+            break;
+          case 'doughnut':
+            chartBuffer = await chart.generateDoughnutChart(chartLabels, chartValues, chartOpts);
+            break;
+          case 'line':
+            chartBuffer = await chart.generateLineChart(chartLabels, [{
+              label: chartTitle,
+              data: chartValues,
+              borderColor: '#2196F3',
+              fill: false,
+            }], chartOpts);
+            break;
+          case 'bar':
+          default:
+            chartBuffer = await chart.generateBarChart(chartLabels, [{
+              label: chartTitle,
+              data: chartValues,
+              backgroundColor: '#4CAF50',
+            }], chartOpts);
+            break;
+        }
       }
+
+      // Add page only if chart (250pt) + heading (~20pt) + padding (20pt) won't fit
+      const chartNeeds = 290;
+      const pageContentBottom = doc.page.height - doc.page.margins.bottom - 20;
+      if (doc.y + chartNeeds > pageContentBottom) {
+        doc.addPage();
+      } else {
+        doc.moveDown(0.5);
+      }
+
+      doc.fontSize(11).font('Helvetica-Bold').fillColor('#2F4F4F').text('Chart Visualization');
+      doc.moveDown(0.3);
+      doc.font('Helvetica').fillColor('#333333');
+
+      const chartX = (doc.page.width - 460) / 2;
+      pdf.embedImage(doc, chartBuffer, { x: chartX, y: doc.y, width: 460, height: 250 });
+      doc.y += 260;
+    } catch (err) {
+      logger.warn('Chart generation failed for single metric PDF', {
+        dataType,
+        error: err.message,
+        stack: err.stack,
+      });
+      pdfHelpers.drawFallbackChart(doc, {
+        title: reportTitle, labels: chartLabels, values: chartValues, matrix,
+        diastolicValues: isBP && result.diastolicValues
+          ? sortedIndices.map(i => result.diastolicValues[i]) : undefined,
+      });
     }
-
-    // Add page only if chart (250pt) + heading (~20pt) + padding (20pt) won't fit
-    const chartNeeds = 290;
-    const pageContentBottom = doc.page.height - doc.page.margins.bottom - 20;
-    if (doc.y + chartNeeds > pageContentBottom) {
-      doc.addPage();
-    } else {
-      doc.moveDown(0.5);
-    }
-
-    doc.fontSize(11).font('Helvetica-Bold').fillColor('#2F4F4F').text('Chart Visualization');
-    doc.moveDown(0.3);
-    doc.font('Helvetica').fillColor('#333333');
-
-    const chartX = (doc.page.width - 460) / 2;
-    pdf.embedImage(doc, chartBuffer, { x: chartX, y: doc.y, width: 460, height: 250 });
-    doc.y += 260;
-  } catch (err) {
-    logger.warn('Chart generation failed for single metric PDF', {
-      dataType,
-      error: err.message,
-      stack: err.stack,
-    });
-    doc.fontSize(8).fillColor('#999999').text('[Chart could not be generated]', { align: 'center' });
   }
 
   // ── Footer ─────────────────────────────────────────────

@@ -2,6 +2,7 @@ const BaseTemplate = require('../base-template.js');
 const pdf = require('../../rendering/pdfkit.js');
 const chart = require('../../rendering/chart.js');
 const analyticsPdf = require('../../analytics/analytics-pdf-helpers.js');
+const logger = require('../../../utils/logger');
 
 // Standard doc width: 612 - 72 * 2 margins.
 const CONTENT_WIDTH = 468;
@@ -337,10 +338,10 @@ class StaffReportTemplate extends BaseTemplate {
 
         this.doc.y += 250;
       } catch (err) {
-        this.doc
-          .fontSize(pdf.FONT_SIZES.small)
-          .fillColor(pdf.COLORS.secondary)
-          .text('[Chart could not be generated]');
+        logger.warn('Using PDF chart fallback', {
+          type: section.chartType, reason: err.code || err.name,
+        });
+        analyticsPdf.drawFallbackChart(this.doc, section);
       }
 
       // Add summary if provided
