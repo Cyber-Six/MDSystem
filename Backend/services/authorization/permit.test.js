@@ -31,7 +31,10 @@ test('staff action catalog matches the portal and RPi migration', () => {
   const root = path.resolve(__dirname, '../../..');
   const registry = require('./actions.json');
   const portalRegistry = JSON.parse(fs.readFileSync(path.join(root, 'mds-staff/src/modules/role-management/actions.json'), 'utf8'));
-  const migration = fs.readFileSync(path.join(root, 'schemas/migrations/20261216_staff_actions.psql'), 'utf8');
+  const migration = [
+    '20261216_staff_actions',
+    '20261219_patient_account_access',
+  ].map(file => fs.readFileSync(path.join(root, 'schemas/migrations', file + '.psql'), 'utf8')).join('\n');
   const actions = registry.flatMap(group => Object.entries(group.actions));
   expect(portalRegistry).toEqual(registry);
   expect(new Set(actions.map(([, action]) => action.label)).size).toBe(actions.length);

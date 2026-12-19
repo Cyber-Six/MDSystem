@@ -363,6 +363,10 @@
         "name": "Revoke or restore all user sessions",
         "label": "USERS_ALLOW_REVOKE_ALL"
       },
+      "users_allow_account_status": {
+        "name": "Activate or deactivate patient accounts",
+        "label": "USERS_ALLOW_ACCOUNT_STATUS"
+      },
       "users_allow_lock": {
         "name": "Lock or unlock accounts",
         "label": "USERS_ALLOW_LOCK"
