@@ -390,7 +390,7 @@ const MedicalCertificatePanel = ({
             {error && (
               <div className="flex items-center gap-2 text-xs text-red-600 dark:text-red-400 mb-2">
                 <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                <span className="line-clamp-2">{error}</span>
+                <span role="alert" className="min-w-0 break-words">{error}</span>
               </div>
             )}
             <div className="flex items-center justify-end gap-2">

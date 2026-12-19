@@ -38,7 +38,7 @@ export default function IssuerProfile({ close }) {
       const ptrNo = fields.get('ptrNo').trim();
       const licenseNo = fields.get('licenseNo').trim();
       await axiosRequest.put(path, { ptrNo, licenseNo, image, password: fields.get('password') }, { sensitive: true });
-      setProfile({ ptrNo, licenseNo, signed: true });
+      setProfile(previous => ({ ...previous, ptrNo, licenseNo, signed: true }));
       form.elements.image.value = '';
       setMessage('Credentials saved for future documents.');
     } catch (error) {
@@ -61,6 +61,21 @@ export default function IssuerProfile({ close }) {
           <button disabled={saving} onClick={() => dialog.current.close()}>Close</button>
         </div>
         <p>These details and your signature will appear on certificates and prescriptions you issue.</p>
+        {profile && (
+          <div role="status" className={`rounded-md border px-3 py-2 ${profile.signed && profile.ptrNo && profile.licenseNo
+            ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+            : 'border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300'}`}>
+            <p className="font-semibold">{profile.signed && profile.ptrNo && profile.licenseNo ? 'Credentials saved' : 'Credentials incomplete'}</p>
+            <p className="mt-1">{profile.signed
+              ? 'Your signature is saved. Leave the file field empty to keep it, or choose a PNG to replace it.'
+              : 'No signature is saved yet. Add a signature to complete your credentials.'}</p>
+          </div>
+        )}
+        {profile && (profile.issuerName
+          ? <p>Issuer from staff record <strong>{profile.issuerName}</strong></p>
+          : <p role="alert" className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3">
+              Issuing is blocked because your staff record has no surname. Ask an administrator to complete it or use your named clinician account. Saving credentials alone cannot fix this.
+            </p>)}
         {profile && <form onSubmit={save} className="space-y-4">
           <label className="block">PTR number<input required className={input} name="ptrNo" maxLength={40} defaultValue={profile.ptrNo} /></label>
           <label className="block">License number<input required className={input} name="licenseNo" maxLength={40} defaultValue={profile.licenseNo} /></label>

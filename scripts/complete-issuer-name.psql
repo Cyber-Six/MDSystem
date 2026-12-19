@@ -1,0 +1,33 @@
+-- Run interactively as a database administrator only for an individually
+-- assigned clinician account after verifying the name and saved credentials.
+\set ON_ERROR_STOP on
+\prompt 'Clinician staff email: ' email
+SELECT uc.id AS staff_id,
+       COALESCE(NULLIF(btrim(up.last_name), ''), '') = '' AS needs_name
+FROM "UserCredentials" uc
+JOIN "MedicalPersonnel" mp ON mp.id = uc.id AND mp.is_active
+JOIN document_issuer_profile ip ON ip.staff_id = uc.id
+LEFT JOIN "UsersPersonal" up ON up.id = uc.id
+WHERE uc.email = btrim(:'email')
+\gset
+\if :needs_name
+  \echo Staff ID :staff_id has no surname. Do not use a shared administrator account.
+  \prompt 'Verified first name: ' given
+  \prompt 'Verified surname: ' surname
+  \prompt 'Verified individual account and credentials? (yes/no) ' confirmed
+  \if :confirmed
+    INSERT INTO "UsersPersonal" AS p (id, first_name, last_name)
+    SELECT uc.id, btrim(:'given'), btrim(:'surname')
+    FROM "UserCredentials" uc
+    JOIN "MedicalPersonnel" mp ON mp.id = uc.id AND mp.is_active
+    JOIN document_issuer_profile ip ON ip.staff_id = uc.id
+    WHERE uc.id = :staff_id AND uc.email = btrim(:'email')
+      AND btrim(:'given') <> '' AND btrim(:'surname') <> ''
+    ON CONFLICT (id) DO UPDATE SET first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name
+    WHERE NULLIF(btrim(p.last_name), '') IS NULL
+      AND (NULLIF(btrim(p.first_name), '') IS NULL OR btrim(p.first_name) = EXCLUDED.first_name)
+    RETURNING id AS completed_staff_id;
+  \endif
+\else
+  \echo Staff surname already present. No changes made.
+\endif

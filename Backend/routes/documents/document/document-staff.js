@@ -59,7 +59,9 @@ router.route('/issuer/profile').all(jwtProtect('medical'), async (req, res, next
 }).get(async (req, res) => {
   try {
     const saved = await issuance.profile(db, req.user.id);
-    res.json({ ptrNo: saved?.ptrNo, licenseNo: saved?.licenseNo, signed: Boolean(saved?.signature) });
+    const issuer = await resolvePhysicianData(req.user.id, {}, true);
+    res.json({ ptrNo: saved?.ptrNo, licenseNo: saved?.licenseNo, signed: Boolean(saved?.signature),
+      issuerName: issuer.lastName ? [issuer.firstName, issuer.lastName].filter(Boolean).join(' ') : null });
   } catch (error) {
     issuerProfileUnavailable(res, error, 'read');
   }
@@ -665,7 +667,7 @@ async function streamTemplatePdfForStaff(req, res, expectedTemplateType, disposi
   }
 }
 
-async function resolvePhysicianData(physicianId, existingPhysician = {}) {
+async function resolvePhysicianData(physicianId, existingPhysician = {}, strictLookup = false) {
   const base = {
     ...(existingPhysician || {}),
     id: physicianId || existingPhysician?.id,
@@ -703,6 +705,8 @@ async function resolvePhysicianData(physicianId, existingPhysician = {}) {
       signature: base.signature || base.doctorSignature || null,
     };
   } catch (err) {
+    if (strictLookup) throw createRouteError(503, 'ISSUER_LOOKUP_FAILED',
+      'Could not retrieve your staff name. Retry or ask an administrator to check the staff database.');
     logger.warn('Physician enrichment lookup failed', {
       physicianId,
       error: err.message,
@@ -2266,10 +2270,18 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
 
     let verification;
     if (isPrescriptionDocument || isMedicalCertificateDocument) {
-      const saved = await issuance.profile(db, req.user.id);
+      let saved;
+      try {
+        saved = await issuance.profile(db, req.user.id);
+      } catch (error) {
+        return issuerProfileUnavailable(res, error, 'issue');
+      }
       if (!saved) return res.status(409).json({ error: 'PROFILE_REQUIRED', message: 'Open your sidebar profile and save your document credentials first.' });
-      enrichedData.physician = await resolvePhysicianData(req.user.id, saved);
-      if (!enrichedData.physician.lastName) return res.sendStatus(503);
+      enrichedData.physician = await resolvePhysicianData(req.user.id, saved, true);
+      if (!enrichedData.physician.lastName) return res.status(422).json({
+        error: 'ISSUER_NAME_REQUIRED',
+        message: 'Your staff account has no surname. Ask an administrator to complete your staff record or sign in with your named clinician account.',
+      });
       enrichedData.issuedDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
       verification = await issuance.verification();
     } else {

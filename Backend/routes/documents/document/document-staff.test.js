@@ -5,7 +5,7 @@ jest.mock('../../../config/query.js', () => ({ connect: jest.fn(), setSystemAudi
 jest.mock('../../../config/multer.js', () => ({ promoteFile: jest.fn(), deleteFile: jest.fn() }));
 jest.mock('../../../services/doc-generate-module/index.js', () => ({}));
 jest.mock('../../../services/doc-generate-module/prescription-normalized.js', () => ({ normalizeTag: value => String(value).toLowerCase() }));
-jest.mock('../../../services/doc-generate-module/medical-certificate-normalized.js', () => ({}));
+jest.mock('../../../services/doc-generate-module/medical-certificate-normalized.js', () => ({ MEDICAL_CERTIFICATE_DOC_TYPE: 'medical-certificate' }));
 jest.mock('../../health-chat/resolvers/wrapper/helper.js', () => ({ formatMessage: jest.fn(async row => row) }));
 jest.mock('../../../config/sockets', () => ({ emitToRoom: jest.fn(), emitToAuthorizedHealthChatRoom: jest.fn(), notifyUser: jest.fn() }));
 jest.mock('../../../services/authorization/permit.js', () => ({ permissions: Object.fromEntries(Object.keys(jest.requireActual('../../../services/authorization/permit.js').permissions).map(key => [key, key])), isMedicalPermittedPatientBased: jest.fn(), isMedicalPermitted: jest.fn(), isMedicalAdmin: jest.fn() }));
@@ -21,6 +21,39 @@ const catalogRoute = path => router.stack.find(layer => layer.route?.path === pa
 const catalogHandler = (path, method) => router.stack.find(layer => layer.route?.path === path && layer.route.methods[method]).route.stack.at(-1).handle;
 
 beforeEach(() => jest.clearAllMocks());
+
+test.each([
+  [[], 422, 'ISSUER_NAME_REQUIRED'],
+  [[{ last_name: '   ' }], 422, 'ISSUER_NAME_REQUIRED'],
+  [null, 503, 'ISSUER_LOOKUP_FAILED'],
+  [[{ last_name: 'Clinician' }], 503, 'DOCUMENT_VERIFY_URL_INVALID'],
+])('checks issuer identity before issuing a certificate (%j)', async (rows, status, error) => {
+  const generator = require('../../../services/doc-generate-module/index.js');
+  const issuance = require('../../../services/doc-generate-module/issuance');
+  const previous = process.env.DOCUMENT_VERIFY_BASE_URL;
+  try {
+    delete process.env.DOCUMENT_VERIFY_BASE_URL;
+    generator.getTemplate = () => ({});
+    generator.shouldPersist = () => true;
+    jest.spyOn(issuance, 'profile').mockResolvedValueOnce({ licenseNo: 'TEST' });
+    permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(true);
+    db.query.mockResolvedValueOnce({ rows: [{ last_name: 'Patient' }] });
+    if (rows) db.query.mockResolvedValueOnce({ rows });
+    else db.query.mockRejectedValueOnce(new Error('offline'));
+    const res = response();
+    await catalogHandler('/:docType/generate', 'post')({
+      user: { id: 7 }, params: { docType: 'medical-certificate' },
+      body: { patientId: 9, data: { physician: { lastName: 'Untrusted' } } },
+    }, res);
+    expect(res.status).toHaveBeenCalledWith(status);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error, message: expect.any(String) }));
+  } finally {
+    if (previous !== undefined) process.env.DOCUMENT_VERIFY_BASE_URL = previous;
+    delete generator.getTemplate;
+    delete generator.shouldPersist;
+    jest.restoreAllMocks();
+  }
+});
 
 test.each([
   ['post', '/service-catalogs/:kind', 'CREATE_SERVICE_CATALOG_ENTRY', [{}, { rows: [{ id: 10, label: 'Program' }] }, {}]],

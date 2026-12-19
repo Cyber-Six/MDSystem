@@ -72,9 +72,11 @@ async function signatureImage(input) {
 }
 
 async function verification() {
-  const base = new URL(process.env.DOCUMENT_VERIFY_BASE_URL);
-  if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash)
-    throw new Error('Invalid verification URL');
+  const value = process.env.DOCUMENT_VERIFY_BASE_URL;
+  const base = URL.canParse(value) ? new URL(value) : null;
+  if (!base || base.protocol !== 'https:' || base.username || base.password || base.search || base.hash)
+    throw Object.assign(new Error('Ask an administrator to set DOCUMENT_VERIFY_BASE_URL to the public HTTPS patient API base URL.'),
+      { statusCode: 503, errorCode: 'DOCUMENT_VERIFY_URL_INVALID' });
   const token = crypto.randomBytes(32).toString('hex');
   const url = base.href.replace(/\/$/, '') + '/documents/verify/' + token;
   return { tokenHash: digest(token), qr: await QRCode.toBuffer(url, { width: 360, margin: 4 }) };
