@@ -4,7 +4,7 @@ import workflow from './template-workflow.json';
 const combinedModules = new Map([
   ['Patient Records', ['personalRecords', 'medicalRecords', 'dentalRecords']],
   ['Inventory', ['inventory', 'medicineRequests']],
-  ['System Management', ['labels', 'programs', 'catalogs', 'schedules']],
+  ['System Management', ['labels', 'programs', 'catalogs', 'schedules', 'system_status']],
 ].flatMap(
   ([label, ids]) => ids.map(id => [id, { label, ids }])
 ));
@@ -35,6 +35,7 @@ const managementSubgroups = {
       ],
     },
     { id: 'schedules', label: 'System Schedules', keys: MODULE_PERMISSION_MAP.schedules },
+    { id: 'system_status', label: 'System Status', keys: MODULE_PERMISSION_MAP.system_status },
   ],
 };
 

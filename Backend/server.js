@@ -81,6 +81,8 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false, // Required for Google Sign-In button
 }));
 app.use(compression());
+const monitor = require('./services/status-monitor');
+app.use(monitor.observe);
 app.use(express.json({ limit: '1mb' }));
 const trustedProxyCidrs = (process.env.TRUSTED_PROXY_CIDRS || "").split(",").map(value => value.trim()).filter(Boolean);
 app.set("trust proxy", trustedProxyCidrs.length ? trustedProxyCidrs : false);
@@ -146,6 +148,7 @@ app.use('/settings/password', settingsPasswordRoutes);
 // ======================================
 
 // Serve static assets for the React app
+app.use(monitor.observeError);
 app.use(express.static(path.join(__dirname, '../mds-patient/dist')));
 
 // Redirect the root URL to '/app'
@@ -173,6 +176,7 @@ async function start() {
   });
 
   await initSocket(server);
+  monitor.start('Patient API', getIO);
 
   // Graceful shutdown
   function shutdown(signal) {

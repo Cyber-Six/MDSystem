@@ -1,3 +1,4 @@
+const monitor = require('../status-monitor');
 const pool = require('../../config/db');
 const { nextRun } = require('./catalog');
 const { evaluate, rules } = require('./automations');
@@ -22,9 +23,11 @@ async function runAccountSchedule(client, task) {
   await client.query('BEGIN');
   try {
     const detail = await executeAccountOperation(client, { ...task, authorized_by: actor });
+    monitor.record('Schedules');
     await client.query(`UPDATE schedule_run SET finished=now(),status='Succeeded',detail=$2 WHERE id=$1`, [run.id, detail]);
     await client.query('COMMIT');
   } catch (err) {
+    monitor.record('Schedules','JOB_FAILURE');
     await client.query('ROLLBACK');
     const detail = err.code === 'SCHEDULE_ACCESS_REVOKED'
       ? 'The authorizing administrator no longer has access.'
@@ -67,8 +70,10 @@ async function tick(client) {
       const { sent } = await evaluate(handler, task.threshold);
       detail = sent + ' new in-app notices';
     } else detail = await jobs[handler]();
+    monitor.record('Schedules');
   }
   catch (err) {
+    monitor.record('Schedules','JOB_FAILURE');
     status = 'Failed';
     const code = /^[A-Z0-9_]{3,30}$/.test(err.code || '') ? err.code : 'JOB_ERROR';
     const reasons = {
@@ -99,6 +104,7 @@ async function main() {
     await wait(5000);
   await client.query(`UPDATE schedule_run SET status='Failed',finished=now(),detail='Worker interrupted. Verify outcome before retrying.'
     WHERE status='Running'`);
+  monitor.start('Scheduler');
   let stopping = false;
   process.on('SIGTERM', () => { stopping = true; });
   process.on('SIGINT', () => { stopping = true; });

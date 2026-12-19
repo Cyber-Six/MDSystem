@@ -1,5 +1,6 @@
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 
+export const SYSTEM_STATUS_TAB = { key: 'status', label: 'System Status' };
 export const SYSTEM_CATALOG_TAB = { key: 'system-catalog', label: 'System Catalog' };
 export const SYSTEM_SCHEDULES_TAB = { key: 'schedules', label: 'System Schedules' };
 
@@ -13,5 +14,5 @@ export const CATALOG_TABS = [
 export const serviceSectionsTutorial = tutorialStep(
   'sections',
   'Service management',
-  'Open System Catalog to manage record choices, or System Schedules to manage time-based jobs and patient account schedules.',
+  'Review service health in System Status, manage record choices in System Catalog, or check scheduled jobs in System Schedules when available.',
 );

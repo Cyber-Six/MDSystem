@@ -163,6 +163,15 @@
     "document_allow_share": [
       "health_chat_allow_reply",
       "document_allow_issued"
+    ],
+    "system_status_allow_errors": [
+      "system_status_allow_view"
+    ],
+    "system_status_allow_security": [
+      "system_status_allow_view"
+    ],
+    "system_status_allow_environment": [
+      "system_status_allow_view"
     ]
   },
   "paths": {
@@ -424,6 +433,18 @@
     ],
     "privileged_to_perform_on_superior": [
       "No new screen. Applies within permitted patient workflows."
+    ],
+    "system_status_allow_view": [
+      "Management > Service Management > System Status"
+    ],
+    "system_status_allow_errors": [
+      "Management > Service Management > System Status > View error encounters"
+    ],
+    "system_status_allow_security": [
+      "Management > Service Management > System Status > View security findings"
+    ],
+    "system_status_allow_environment": [
+      "Management > Service Management > System Status > View runtime configuration"
     ]
   }
 }

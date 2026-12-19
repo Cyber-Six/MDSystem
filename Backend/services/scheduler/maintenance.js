@@ -12,6 +12,7 @@ async function patientGate(req, res, next) {
     const until = await activeUntil();
     if (req.path === '/info/maintenance') return res.set('Cache-Control', 'no-store').json({ until });
     if (!until) return next();
+    if (res.locals) res.locals.plannedMaintenance = true;
     res.status(503).set('Cache-Control', 'no-store');
     if (req.method === 'GET' && req.headers.accept?.includes('text/html')) {
       return res.send(`<!doctype html><html lang="en"><meta charset="utf-8">

@@ -5,7 +5,7 @@ import StaffAccounts from './components/staff-accounts';
 import AdminTransfer from './components/admin-transfer';
 import UserManagement from './components/user-management';
 import ServiceManagementPage from './components/service-management-page';
-import { CATALOG_TABS, SYSTEM_CATALOG_TAB, SYSTEM_SCHEDULES_TAB, serviceSectionsTutorial } from './components/service-tabs';
+import { CATALOG_TABS, SYSTEM_CATALOG_TAB, SYSTEM_SCHEDULES_TAB, SYSTEM_STATUS_TAB, serviceSectionsTutorial } from './components/service-tabs';
 import { usePermissions } from '../../context/permissions-context';
 import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
 import ModuleHeader from '../../components/ui/ModuleHeader';
@@ -84,7 +84,7 @@ const RoleManagementPage = () => {
     readPersistedViewState(USER_MANAGEMENT_TAB_STORAGE_KEY, 'patients-list', isIn(USER_TABS))
   ));
   const [activeServiceTab, setActiveServiceTab] = useState(() => (
-    readPersistedViewState(SERVICE_TAB_STORAGE_KEY, 'documents', isIn([...CATALOG_TABS, SYSTEM_SCHEDULES_TAB]))
+    readPersistedViewState(SERVICE_TAB_STORAGE_KEY, 'documents', isIn([...CATALOG_TABS, SYSTEM_SCHEDULES_TAB, SYSTEM_STATUS_TAB]))
   ));
   const [lastCatalogTab, setLastCatalogTab] = useState(activeServiceTab);
   const { refetch: refetchPermissions, isAdmin, isLoading, can } = usePermissions();
@@ -97,6 +97,7 @@ const RoleManagementPage = () => {
   const serviceTabs = [
     ...(catalogTabs.length ? [SYSTEM_CATALOG_TAB] : []),
     ...(can('schedules_allow_view') ? [SYSTEM_SCHEDULES_TAB] : []),
+    ...(can('system_status_allow_view') ? [SYSTEM_STATUS_TAB] : []),
   ];
   const visibleModules = MODULES.filter(({ key }) =>
     key === 'roles' ? isAdmin : key === 'users' ? userTabs.length > 0 : serviceTabs.length > 0);
@@ -104,7 +105,7 @@ const RoleManagementPage = () => {
   const current = selected(visibleModules, activeModule);
   const userTab = selected(userTabs, activeUserTab);
   const serviceSection = selected(serviceTabs,
-    activeServiceTab === SYSTEM_SCHEDULES_TAB.key ? SYSTEM_SCHEDULES_TAB.key : SYSTEM_CATALOG_TAB.key);
+    serviceTabs.some(tab => tab.key === activeServiceTab) ? activeServiceTab : SYSTEM_CATALOG_TAB.key);
   const catalogTab = catalogTabs.find(({ key }) => key === lastCatalogTab) ?? catalogTabs[0];
 
   const selectCatalog = (key) => {
@@ -113,7 +114,7 @@ const RoleManagementPage = () => {
   };
 
   const selectServiceSection = (key) => {
-    if (key === SYSTEM_SCHEDULES_TAB.key) setActiveServiceTab(key);
+    if (key !== SYSTEM_CATALOG_TAB.key) setActiveServiceTab(key);
     else selectCatalog(catalogTab.key);
   };
 

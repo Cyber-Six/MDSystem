@@ -2,6 +2,8 @@
 
 ## Overview
 
+For read-only monitoring, grant **System Management > System Status** in a role template. See [System Status](system-status.md) for separate diagnostic grants and reporting limits.
+
 Role assignments, templates, direct grants and administrator transfer require administrator access. User and service operations have their own grants. The staff portal displays only sections and actions available to the signed-in account. The API verifies each action independently.
 
 **Patient Management → Current Sessions** loads a snapshot of ongoing patient sign-ins when you open the tab. Select **Refresh Sessions** to update it. The list groups sessions by patient account and shows the number of unexpired sessions and the latest recorded session update. A current sign-in can remain valid while the patient is away. Staff sessions are available under **Role Management → Staff Accounts**.

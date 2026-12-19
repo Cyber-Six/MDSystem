@@ -446,10 +446,12 @@ async function notifyUser(userId, eventName, data, emailNotif = null, options = 
         logger.warn(`[NOTIF] No email found for user:${userId}, skipping email delivery`);
       }
     } catch (err) {
+      require('../../services/status-monitor').record('Notifications','DELIVERY_FAILURE');
       logger.error(`[NOTIF] Failed to enqueue email for user:${userId}: ${err.message}`);
     }
   }
 
+  if (deliveryMethods.length) require('../../services/status-monitor').record('Notifications');
   if (deliveryMethods.includes('socket')) return outcome('delivered');
   return outcome(deliveryMethods.length ? 'queued' : 'unconfirmed');
 }

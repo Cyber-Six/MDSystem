@@ -464,5 +464,28 @@
         "label": "PRIVILEGED_TO_PERFORM_ON_SUPERIOR"
       }
     }
+  },
+  {
+    "id": "system_status",
+    "label": "System Status",
+    "icon": "settings",
+    "actions": {
+      "system_status_allow_view": {
+        "name": "View system status",
+        "label": "SYSTEM_STATUS_ALLOW_VIEW"
+      },
+      "system_status_allow_errors": {
+        "name": "View error encounters",
+        "label": "SYSTEM_STATUS_ALLOW_ERRORS"
+      },
+      "system_status_allow_security": {
+        "name": "View security findings",
+        "label": "SYSTEM_STATUS_ALLOW_SECURITY"
+      },
+      "system_status_allow_environment": {
+        "name": "View runtime configuration",
+        "label": "SYSTEM_STATUS_ALLOW_ENVIRONMENT"
+      }
+    }
   }
 ]

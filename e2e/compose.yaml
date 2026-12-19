@@ -147,6 +147,7 @@ services:
           /schema/migrations/20261216_staff_actions.psql \
           /schema/migrations/20261217_employee_profile_catalogs.psql \
           /schema/migrations/20261219_patient_account_access.psql \
+          /schema/migrations/20261219_system_status.psql \
           /schema/MDSystem_additionals.sql; do
           if [ ! -f "$$file" ] || [ ! -r "$$file" ] || [ ! -s "$$file" ]; then
             echo "Missing, unreadable or empty SQL file: $$file" >&2
@@ -172,6 +173,7 @@ services:
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261216_staff_actions.psql
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261217_employee_profile_catalogs.psql
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261219_patient_account_access.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/migrations/20261219_system_status.psql
         printf '%s\n' "SELECT seed_employee_profile_catalogs(:'department_seed'::jsonb, :'position_seed'::jsonb);" |
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -v department_seed="$$EMPLOYEE_DEPARTMENT_SEED" -v position_seed="$$EMPLOYEE_POSITION_SEED"
         psql -h postgres -U "$$POSTGRES_USER" -d mdsystem_e2e -v ON_ERROR_STOP=1 -f /schema/MDSystem_additionals.sql

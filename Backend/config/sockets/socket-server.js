@@ -84,8 +84,11 @@ async function initSocket(server, options = {}) {
     if (rooms.length) io.in(rooms).disconnectSockets(true);
   });
 
+  io.engine?.on?.('connection_error', () => require('../../services/status-monitor').record('Socket.IO','CONNECTION_FAILURE'));
+
   // Handle new connections
   io.on('connection', async (socket) => {
+    require('../../services/status-monitor').record('Socket.IO');
     const { userId, userRole } = socket;
     logger.info(`[SOCKET] Connected: ${socket.id} (user:${userId}, role:${userRole})`);
 

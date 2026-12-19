@@ -11,6 +11,7 @@ Use these guides to find the relevant code and workflows, then verify behavior a
 
 ## Operations and testing
 
+- [System Status](system-status.md) - monitoring, diagnostics access and operational limits.
 - [Service schedules](scheduler.md) - worker deployment, triggers and execution history.
 
 - [Docker deployment](DOCKER.md) — prerequisites, first database initialization, routine start/stop, backups, and troubleshooting.

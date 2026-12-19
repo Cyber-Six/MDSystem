@@ -11,7 +11,7 @@ import {
   normalizePermissions,
   setModuleKeys,
 } from './role-permissions';
-import { templateSections } from './template-workflow';
+import { templateSections, updateTemplatePermissions } from './template-workflow';
 import permissionManual from './permission-manual.json';
 
 test('documents every permission shown in Role Templates', () => {
@@ -21,7 +21,7 @@ test('documents every permission shown in Role Templates', () => {
 
 test.each([
   ['Patient Management', ['Patient Accounts', 'Current Sessions'], ['users']],
-  ['System Management', ['System Catalog', 'System Schedules'], ['labels', 'programs', 'catalogs', 'schedules']],
+  ['System Management', ['System Catalog', 'System Schedules', 'System Status'], ['labels', 'programs', 'catalogs', 'schedules', 'system_status']],
 ])('%s groups every existing permission exactly once', (label, subgroupLabels, sourceModules) => {
   const section = templateSections.find(item => item.label === label);
   expect(section.modules.map(module => module.label)).toEqual(subgroupLabels);
@@ -96,4 +96,14 @@ describe('role permission helpers', () => {
     expect(permissions.emr_allow_edit).toBe(false);
     expect(normalizePermissions({}, true).emr_allow_edit).toBe(true);
   });
+});
+
+it.each(['errors', 'security', 'environment'])('links the %s grant only to System Status overview', suffix => {
+  const key = 'system_status_allow_' + suffix;
+  const initial = { schedules_allow_view: true };
+  const enabled = updateTemplatePermissions(initial, [key], true);
+  expect(enabled.linkedChanges).toEqual(['system_status_allow_view']);
+  expect(enabled.permissions).toEqual({ ...initial, [key]: true, system_status_allow_view: true });
+  const revoked = updateTemplatePermissions(enabled.permissions, ['system_status_allow_view'], false);
+  expect(revoked.permissions).toEqual({ ...initial, [key]: false, system_status_allow_view: false });
 });

@@ -92,6 +92,16 @@ async function mockedStaff(page, options = {}) {
       return json({ message: 'Export permission required' }, 403);
     }
     if (url.pathname === '/analytics/queries') return json({ queries: [] });
+    if (url.pathname === '/system-status/overview') return json({state:'Operational',healthy:4,total:4,affected:[],windows:[],seen:new Date()});
+    if (url.pathname === '/system-status/environment') return json({items:[{name:'Patient API',state:'Current',settings:[{name:'Runtime',value:'Production',state:'Configured'}]}]});
+    if (url.pathname === '/system-status/errors') return json({
+      modules: ['EMR'], sources: ['Patient API'], items: [{
+        reference: 'synthetic-group', source: 'Patient API', module: 'EMR', code: 'HTTP_FAILURE', count: 2, recovered: true,
+      }],
+    });
+    if (url.pathname === '/system-status/services') return json({items:[{name:'Redis',state:'Degraded'}]});
+    if (url.pathname === '/system-status/security') return json({items:[{source:'Staff API',severity:'Medium',title:'Non-production runtime'}]});
+    if (url.pathname.startsWith('/system-status/')) return json({items:[]});
     if (url.pathname === '/schedules') return json({ schedules: [], catalog: {}, runs: [] });
     if (url.pathname.startsWith('/documents/service-catalogs/')) {
       const names = { departments: 'Facilities', positions: 'Coordinator' };
@@ -281,7 +291,7 @@ test('groups system catalogs and follows the selected service walkthrough', asyn
   await overlay(page).getByRole('button', { name: 'Finish' }).click();
   await expect(title(page)).toHaveText('Document labels');
   await overlay(page).getByRole('button', { name: 'Finish' }).click();
-  await expect(sections.getByRole('button')).toHaveText(['System Catalog', 'System Schedules']);
+  await expect(sections.getByRole('button')).toHaveText(['System Catalog', 'System Schedules', 'System Status']);
   await expect(catalogs.getByRole('button')).toHaveText(['Document Catalog', 'Record Catalog', 'Student Catalog', 'Employee Catalog']);
   await expect(page.getByRole('region', { name: 'Document Catalog', exact: true })).toBeVisible();
 
@@ -333,6 +343,26 @@ test('groups system catalogs and follows the selected service walkthrough', asyn
   expect(mutations).toEqual([]);
 });
 
+test('System Status shows grouped encounters, health and security without writes', async ({page}) => {
+  const mutations = await mockedStaff(page, {
+    isAdmin: false,
+    modules: [{moduleId:'management',enabled:true}],
+    actionFlags: {system_status_allow_view:true,system_status_allow_errors:true,system_status_allow_security:true},
+  });
+  await page.goto('/settings/roles');
+  await skipStaffTutorials(page);
+  const sections = page.getByRole('group', {name:'System status sections'});
+  await expect(sections.getByRole('button')).toHaveText(['Overview','Services & Modules','Errors','Security']);
+  await sections.getByRole('button',{name:'Services & Modules'}).click();
+  await expect(page.getByText('Redis',{exact:true})).toBeVisible();
+  await sections.getByRole('button',{name:'Errors'}).click();
+  await page.getByText('Recovered',{exact:true}).click();
+  await expect(page.getByText(/synthetic-group/)).toBeVisible();
+  await sections.getByRole('button',{name:'Security'}).click();
+  await expect(page.getByText('Non-production runtime')).toBeVisible();
+  expect(mutations).toEqual([]);
+});
+
 test('shows only service sections and catalog actions granted to the staff member', async ({ page }) => {
   const options = {
     isAdmin: false,
@@ -345,6 +375,16 @@ test('shows only service sections and catalog actions granted to the staff membe
   const sections = page.getByRole('group', { name: 'Service management sections' });
   await expect(sections.getByRole('button')).toHaveText(['System Schedules']);
 
+  options.actionFlags = { system_status_allow_view: true };
+  await page.reload();
+  await expect(sections.getByRole('button')).toHaveText(['System Status']);
+  const status = page.getByRole('group', { name: 'System status sections' });
+  await expect(status.getByRole('button')).toHaveText(['Overview','Services & Modules']);
+  await expect(page.getByText('4 / 4 healthy')).toBeVisible();
+  options.actionFlags.system_status_allow_environment = true;
+  await page.reload();
+  await status.getByRole('button', {name:'Environment'}).click();
+  await expect(page.getByText('Production',{exact:true})).toBeVisible();
   options.actionFlags = { catalogs_allow_view: true };
   await page.reload();
   await expect(sections.getByRole('button')).toHaveText(['System Catalog']);

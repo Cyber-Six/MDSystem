@@ -82,6 +82,8 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false, // Required for Google Sign-In button
 }));
 app.use(compression());
+const monitor = require('./services/status-monitor');
+app.use(monitor.observe);
 app.use(express.json({ limit: '1mb' }));
 const trustedProxyCidrs = (process.env.TRUSTED_PROXY_CIDRS || "").split(",").map(value => value.trim()).filter(Boolean);
 app.set("trust proxy", trustedProxyCidrs.length ? trustedProxyCidrs : false);
@@ -128,6 +130,7 @@ app.use('/auth/logout', logoutAuthRoutes);
 app.use('/auth/oauth', googleOAuthRoutes);
 
 app.use('/info/consent', consentRoutes);
+app.use('/system-status', require('./routes/staff/system-status'));
 app.use('/schedules', require('./routes/staff/schedules'));
 app.use('/staff', staffRoutes);
 app.use('/dashboard/rest', dashboardRestRoutes);
@@ -151,6 +154,7 @@ logger.info(`✅ Chatbot proxy registered at /econsultation/chat → ${process.e
 // ======================================
 
 // Serve static assets for the React app (AFTER API routes)
+app.use(monitor.observeError);
 app.use(express.static(path.join(__dirname, '../mds-staff/dist')));
 
 // Handle all other routes for the React app by serving the index.html
@@ -174,6 +178,7 @@ async function start() {
   });
 
   await initSocket(server);
+  monitor.start('Staff API', getIO);
 
   // Graceful shutdown
   function shutdown(signal) {
