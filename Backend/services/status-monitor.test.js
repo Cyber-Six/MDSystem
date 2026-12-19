@@ -87,7 +87,8 @@ test('stale reports and inactive modules never show healthy', async () => {
       .mockResolvedValueOnce({ rows: [
         { module: 'EMR', requests: 20, failures: 1 },
         { module: 'Appointments', requests: 1, failures: 0, success: new Date() },
-      ] }),
+      ] })
+      .mockResolvedValueOnce({ rows: [] }),
   };
   expect((await services(pool)).items[0].state).toBe('Unknown');
   const { items } = await modules(pool);

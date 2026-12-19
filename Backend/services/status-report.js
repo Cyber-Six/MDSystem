@@ -312,8 +312,23 @@ async function moduleActivity(pool) {
   const { rows: [snapshot] } = await pool.query(
     "SELECT seen,payload FROM status_snapshot WHERE source='Module Activity'",
   );
-  if (snapshot) return { items: snapshot.payload.items, seen: snapshot.seen, scheduled: true };
-  return { items: await activity(pool), seen: new Date(), scheduled: false };
+  const items = snapshot ? snapshot.payload.items : await activity(pool);
+  const records = await snapshots(pool);
+  const chatbotSettings = sources.slice(0, 2).map((source) =>
+    fresh(records[source])
+      ? records[source].payload.settings?.find((setting) => setting.name === 'Chatbot')?.state
+      : undefined,
+  );
+  const chatbotState = chatbotSettings.every((state) => state === 'Missing')
+    ? 'Not configured'
+    : chatbotSettings.includes('Configured') ? null : 'Unknown';
+  return {
+    items: items.map((item) => item.name === 'Chatbot'
+      ? { ...item, state: chatbotState ?? item.state, configurationChecked: true }
+      : item),
+    seen: snapshot ? snapshot.seen : new Date(),
+    scheduled: Boolean(snapshot),
+  };
 }
 
 async function overview(pool, grants) {

@@ -219,7 +219,9 @@ function ModuleActivity({ data }) {
   const getSortValue = activityColumns.find(([label]) => label === sort?.label)?.[2];
   // Older reports omit the counts for modules with no matching operations.
   const rows = data.items.map((row) =>
-    row.state === 'Unknown' && row.requests == null && row.rate === 0
+    row.name === 'Chatbot' && !row.configurationChecked && ['Idle', 'Unknown'].includes(row.state)
+      ? { ...row, state: 'Unknown' }
+      : row.name !== 'Chatbot' && row.state === 'Unknown' && row.requests == null && row.rate === 0
       ? { ...row, state: 'Idle' }
       : row,
   );
@@ -240,7 +242,7 @@ function ModuleActivity({ data }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h4 className="font-semibold">Module activity</h4>
-          <p className={muted}>Operational means recent activity succeeded. Idle means no operations were recorded in this window. Unknown means the available data is inconclusive.</p>
+          <p className={muted}>Operational means recent activity succeeded. Idle means no operations were recorded in this window. Not configured means the integration is disabled in the reported settings. Unknown means the available data is inconclusive.</p>
           <p className={muted}>{data.scheduled ? 'Scheduled snapshot' : 'Live summary'} · 15-minute window ending {when(data.seen)} · {rows.length} of {data.items.length} modules</p>
         </div>
       </div>

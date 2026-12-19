@@ -1,5 +1,16 @@
 const report = require('./status-report');
 
+test('current API configuration overrides idle chatbot in an older activity snapshot', async () => {
+  const seen = new Date();
+  const pool = { query: jest.fn()
+    .mockResolvedValueOnce({ rows: [{ seen, payload: { items: [{ name: 'Chatbot', state: 'Idle' }] } }] })
+    .mockResolvedValueOnce({ rows: ['Staff API', 'Patient API'].map((source) => ({
+      source, seen, payload: { settings: [{ name: 'Chatbot', state: 'Missing' }] },
+    })) }),
+  };
+  expect((await report.modules(pool)).items[0].state).toBe('Not configured');
+});
+
 test('runtime findings show evidence at the threshold and isolate missing heartbeats', async () => {
   const seen = new Date();
   const row = { source: 'Staff API', module: 'Authentication', seen, first: seen };
