@@ -1,3 +1,4 @@
+import { ProfileAvatar } from '../../../../packages/core/src/web/profile-avatar';
 import { NotificationActions } from '@mdsystem/core/web/notification-history';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useRef, useEffect } from 'react';
@@ -120,7 +121,11 @@ const StaffTopBar = ({ onMenuClick }) => {
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('focusin', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('focusin', handleClickOutside);
+    };
   }, []);
 
   const toggleTheme = () => {
@@ -414,9 +419,7 @@ const StaffTopBar = ({ onMenuClick }) => {
             onClick={() => { setShowUserMenu(!showUserMenu); setUserMenuPanel('main'); }}
             className="flex items-center gap-2 p-1 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700"
           >
-            <div className="w-7 h-7 bg-primary-500 rounded-full flex items-center justify-center text-[#fff] text-xs font-medium">
-              {profile?.firstName?.[0] ?? profile?.email?.[0]?.toUpperCase() ?? 'S'}
-            </div>
+            <ProfileAvatar avatar={settings.avatar} size={28} />
             <svg className="w-4 h-4 text-secondary-500 dark:text-neutral-400 hidden sm:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
             </svg>
@@ -432,9 +435,7 @@ const StaffTopBar = ({ onMenuClick }) => {
               `}>
                 {/* User profile header with avatar */}
                 <div className="flex items-center gap-2.5 px-3 py-2 border-b border-neutral-200 dark:border-neutral-700">
-                  <div className="w-10 h-10 rounded-full bg-primary-500 flex items-center justify-center text-[#fff] text-sm font-semibold flex-shrink-0">
-                    {profile?.firstName?.[0] ?? profile?.email?.[0]?.toUpperCase() ?? 'S'}
-                  </div>
+                  <ProfileAvatar avatar={settings.avatar} size={40} />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-secondary-800 dark:text-white truncate leading-tight m-0" title={displayName}>
                       {displayName}

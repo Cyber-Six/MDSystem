@@ -1,11 +1,14 @@
+import { ProfileEditor } from '../../../../packages/core/src/web/profile-avatar';
+import { useSettings } from '../../context/settings-context';
 import React, { useEffect, useRef, useState } from 'react';
-import { Activity, Briefcase, Mail, MapPin, User, X } from 'lucide-react';
+import { Activity, Briefcase, Mail, MapPin, X } from 'lucide-react';
 import { useStaffProfile } from '../../hooks/use-staff-profile';
 import { axiosRequest } from '../../packages-core-adapter';
 import { formatBranchLabel } from '../../utils/branch-utils';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 
 export default function StaffAccountModal({ kind, onClose }) {
+  const { settings, saveProfile } = useSettings();
   const dialogRef = useRef(null);
   const { profile, isLoading, error, refetch } = useStaffProfile();
   const [activity, setActivity] = useState([]);
@@ -39,7 +42,7 @@ export default function StaffAccountModal({ kind, onClose }) {
             isLoading ? <p role="status">Loading profile...</p> : error ? <div role="alert"><p>Unable to load your profile.</p><button type="button" onClick={refetch} className="underline">Retry</button></div> :
             <div {...tutorialStep('details', 'Your profile', 'Review your staff account details here.')} className="space-y-2">
               <div className="flex flex-col items-center border-b border-neutral-200 pb-4 dark:border-neutral-700">
-                <div className="mb-2 flex h-16 w-16 items-center justify-center rounded-full bg-primary-500"><User className="h-8 w-8 text-white" aria-hidden="true" /></div>
+                <ProfileEditor settings={settings} saveProfile={saveProfile} />
                 <h3 className="m-0 text-center text-xl font-semibold">{name}</h3>
                 <p className="m-0 text-sm text-neutral-500 dark:text-neutral-400">Medical Staff</p>
                 <div className="mt-2 flex flex-wrap justify-center gap-1.5">

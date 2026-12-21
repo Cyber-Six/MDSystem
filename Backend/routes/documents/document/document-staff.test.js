@@ -26,7 +26,8 @@ test.each([
   [[], 422, 'ISSUER_NAME_REQUIRED'],
   [[{ last_name: '   ' }], 422, 'ISSUER_NAME_REQUIRED'],
   [null, 503, 'ISSUER_LOOKUP_FAILED'],
-  [[{ last_name: 'Clinician' }], 503, 'DOCUMENT_VERIFY_URL_INVALID'],
+  [[{ last_name: 'Clinician' }], 409, 'PROFILE_REQUIRED'],
+  [[{ last_name: 'Clinician', title: 'MD' }], 503, 'DOCUMENT_VERIFY_URL_INVALID'],
 ])('checks issuer identity before issuing a certificate (%j)', async (rows, status, error) => {
   const generator = require('../../../services/doc-generate-module/index.js');
   const issuance = require('../../../services/doc-generate-module/issuance');
@@ -35,7 +36,7 @@ test.each([
     delete process.env.DOMAIN_BASE_URL;
     generator.getTemplate = () => ({});
     generator.shouldPersist = () => true;
-    jest.spyOn(issuance, 'profile').mockResolvedValueOnce({ licenseNo: 'TEST' });
+    jest.spyOn(issuance, 'profile').mockResolvedValueOnce({ licenseNo: 'TEST', ptrNo: 'TEST', signature: { base64: 'fixture' } });
     permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(true);
     db.query.mockResolvedValueOnce({ rows: [{ last_name: 'Patient' }] });
     if (rows) db.query.mockResolvedValueOnce({ rows });

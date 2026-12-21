@@ -21,7 +21,7 @@ test('GET delegates browser navigation and serves cached, default, and database 
   redis.getKey.mockResolvedValueOnce(JSON.stringify({ appearance: { theme: 'dark' } })); let res = response(); await handler('get')({ user: { id: 1 } }, res);
   expect(res.json).toHaveBeenCalledWith({ ok: true, preferences: { appearance: { theme: 'dark' } } });
   redis.getKey.mockResolvedValueOnce(null); query.getUserPreferences.mockResolvedValueOnce(null); query.setUserPreferences.mockRejectedValueOnce(Error('initialization denied')); redis.setKey.mockRejectedValueOnce(Error('cache down')); res = response();
-  await handler('get')({ user: { id: 2 } }, res); expect(query.setUserPreferences).toHaveBeenCalledWith(2, { appearance: {}, notification: {} }); expect(res.status).toHaveBeenCalledWith(200);
+  await handler('get')({ user: { id: 2 } }, res); expect(query.setUserPreferences).toHaveBeenCalledWith(2, { appearance: { avatar: expect.objectContaining({ hair: expect.any(Number), skin: expect.any(Number) }) }, notification: {} }); expect(res.status).toHaveBeenCalledWith(200);
   redis.getKey.mockResolvedValueOnce(null); query.getUserPreferences.mockResolvedValueOnce({ notification: { email: true } }); res = response(); await handler('get')({ user: { id: 3 } }, res);
   expect(redis.setKey).toHaveBeenCalledWith('prefs:3', JSON.stringify({ notification: { email: true } }), expect.any(Number));
   redis.getKey.mockRejectedValueOnce(Error('bad cache')); query.getUserPreferences.mockRejectedValueOnce(Error('db down')); res = response(); await handler('get')({ user: { id: 4 } }, res); expect(res.status).toHaveBeenCalledWith(500);
@@ -61,4 +61,13 @@ test('startup tolerates and logs preference-table initialization failure', async
   jest.isolateModules(() => require('./settings.js'));
   await new Promise(resolve => setImmediate(resolve));
   expect(startupLogger.error).toHaveBeenCalledWith('[PREFS] Failed to ensure UsersPreferences table:', 'schema unavailable');
+});
+
+test.each(['put', 'patch'])('%s only accepts avatar editor choices', async method => {
+  for (const avatar of [{ photo: 'data:image/jpeg;base64,AA==' }, { hair: 10 }, { eyes: 'wrong' }]) {
+    const res = response();
+    await handler(method)({ user: { id: 2 }, body: { appearance: { avatar } } }, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+  }
+  expect(query.setUserPreferences).not.toHaveBeenCalled();
 });

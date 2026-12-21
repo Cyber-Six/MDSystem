@@ -126,11 +126,6 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
-  const [staffTitle, setStaffTitle] = useState(null);
-  const [titleDraft, setTitleDraft] = useState(null);
-  const [titleMessage, setTitleMessage] = useState('');
-  const [titleSaving, setTitleSaving] = useState(false);
-
   // Load templates from backend
   useEffect(() => {
     fetchTemplates().then(setTemplates).catch(() => setTemplates([]));
@@ -138,35 +133,6 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
 
   const currentTemplate = templates.find(t => t.label === role);
   const isTargetAdmin = staff.permissions?.is_admin === true;
-
-  useEffect(() => {
-    if (!isCurrentUserAdmin || isPending) return;
-    let active = true;
-    sendGraphQL('query ($id: ID!) { getMedicalPersonnel(userId: $id) { title } }', { id: staff.id })
-      .then(data => { if (active) setStaffTitle(data.getMedicalPersonnel?.title ?? ''); })
-      .catch(() => { if (active) setTitleMessage('Could not load the staff title.'); });
-    return () => { active = false; };
-  }, [staff.id, isCurrentUserAdmin, isPending]);
-
-  async function saveTitle() {
-    setTitleSaving(true);
-    setTitleMessage('');
-    try {
-      const title = titleDraft.trim();
-      const data = await sendGraphQL(
-        'mutation ($id: ID!, $input: UpdateMedicalPersonnelInput!) { updateMedicalPersonnel(userId: $id, input: $input) { ok message } }',
-        { id: staff.id, input: { title } },
-      );
-      if (!data.updateMedicalPersonnel?.ok) throw new Error(data.updateMedicalPersonnel?.message || 'Could not save title.');
-      setStaffTitle(title);
-      setTitleDraft(null);
-      setTitleMessage('Staff title saved.');
-    } catch (error) {
-      setTitleMessage(error.message);
-    } finally {
-      setTitleSaving(false);
-    }
-  }
 
   const handleRoleChange = (newRole) => {
     setRole(newRole);
@@ -364,27 +330,6 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
                     <p className="text-[10px] font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wider mb-0.5">Last Login</p>
                     <p className="text-xs font-medium text-secondary-900 dark:text-white">{staff.lastLogin || 'Never'}</p>
                   </div>
-                  {isCurrentUserAdmin && !isPending && (
-                    <div className="col-span-full border-t border-neutral-200 pt-2.5 dark:border-neutral-700">
-                      <label htmlFor={titleDraft !== null ? 'staff-title' : undefined} className="block text-[10px] font-medium uppercase tracking-wider text-secondary-500 dark:text-neutral-400">Staff title</label>
-                      {titleDraft !== null ? (
-                        <form onSubmit={event => { event.preventDefault(); saveTitle(); }} className="mt-1 flex flex-wrap gap-2">
-                          <input id="staff-title" autoFocus value={titleDraft} disabled={titleSaving}
-                            onChange={event => setTitleDraft(event.target.value)}
-                            className="min-w-32 flex-1 rounded-md border border-neutral-300 px-2 py-1.5 text-xs dark:border-neutral-600 dark:bg-neutral-800" />
-                          <button type="submit" disabled={titleSaving} className="rounded-md bg-primary-600 px-2.5 py-1.5 text-xs font-semibold text-white">{titleSaving ? 'Saving…' : 'Save title'}</button>
-                          <button type="button" disabled={titleSaving} onClick={() => { setTitleDraft(null); setTitleMessage(''); }} className="rounded-md px-2 py-1.5 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800">Cancel</button>
-                        </form>
-                      ) : staffTitle !== null ? (
-                        <button type="button" onClick={() => { setTitleDraft(staffTitle); setTitleMessage(''); }}
-                          className="mt-0.5 inline-flex max-w-full items-center gap-2 rounded px-1 py-1 text-left text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800">
-                          <span className="break-all font-medium">{staffTitle || 'No title set'}</span>
-                          <span className="shrink-0 font-semibold text-primary-700 dark:text-primary-400">Edit</span>
-                        </button>
-                      ) : !titleMessage ? <p className="text-xs text-secondary-500">Loading title…</p> : null}
-                      {titleMessage && <p role="status" className="mt-1 text-xs">{titleMessage}</p>}
-                    </div>
-                  )}
                 </div>
               </div>
 

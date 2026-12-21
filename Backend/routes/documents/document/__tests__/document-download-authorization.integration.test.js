@@ -34,7 +34,7 @@ integration('issued document download authorization on the Docker E2E stack', ()
     const saved = await request(staffUrl, staff, 'issuer/profile', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ptrNo: 'TEST-1', licenseNo: 'TEST-2', image: canvas.toDataURL(),
+      body: JSON.stringify({ title: 'MD', ptrNo: 'TEST-1', licenseNo: 'TEST-2', image: canvas.toDataURL(),
         password: process.env.E2E_ACCOUNT_PASSWORD }),
     });
     expect(saved.status).toBe(204);

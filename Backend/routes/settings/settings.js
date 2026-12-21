@@ -38,6 +38,23 @@ ensureTable();
 // CONFIGURATION
 // ========================================
 
+// Avatar preferences contain only indices into the shared web editor's choices.
+const avatarChoices = {
+  background: 8, skin: 8, hairColor: 8, shirt: 8, hair: 8,
+  eyes: 4, mouth: 4, glasses: 4, accessory: 6, outfit: 3,
+};
+
+function validAvatar(avatar) {
+  if (!avatar || typeof avatar !== 'object' || Array.isArray(avatar)) return false;
+  return Object.entries(avatar).every(([field, index]) =>
+    Object.hasOwn(avatarChoices, field) && Number.isInteger(index) && index >= 0 && index < avatarChoices[field]);
+}
+
+function newAvatar() {
+  return Object.fromEntries(Object.entries(avatarChoices).map(([field, count]) =>
+    [field, Math.floor(Math.random() * count)]));
+}
+
 // Max size for all preferences combined (in bytes)
 const MAX_TOTAL_SIZE = Number(process.env.PREF_MAX_TOTAL_SIZE) || 100 * 1024; // 100KB
 
@@ -143,10 +160,10 @@ router.get("/", (req, res, next) => {
     if (!preferences) {
       preferences = await query.getUserPreferences(userId);
 
-      // If user has no preferences yet, create default empty ones
+      // Assign an avatar when creating preferences for a new account.
       if (!preferences) {
         preferences = {
-          appearance: {},
+          appearance: { avatar: newAvatar() },
           notification: {}
         };
         // Try to create the record in the background (don't fail if it errors)
@@ -161,6 +178,9 @@ router.get("/", (req, res, next) => {
       await setCachedPreferences(userId, preferences);
     }
 
+    if (preferences.appearance?.avatar && !validAvatar(preferences.appearance.avatar)) {
+      delete preferences.appearance.avatar;
+    }
     logger.debug(`[PREFS] GET success userId=${userId}`);
     return res.status(200).json({
       ok: true,
@@ -197,6 +217,9 @@ async function savePreferences(user, preferences, action) {
 router.put("/", jwtProtect("all"), async (req, res) => {
   const userId = req.user.id;
   const { appearance, notification } = req.body;
+  if (appearance?.avatar !== undefined && !validAvatar(appearance.avatar)) {
+    return res.status(400).json({ error: 'INVALID_AVATAR', message: 'Choose an avatar using the profile editor.' });
+  }
 
   try {
     logger.debug(`[PREFS] PUT request userId=${userId}`);
@@ -264,6 +287,9 @@ router.put("/", jwtProtect("all"), async (req, res) => {
 router.patch("/", jwtProtect("all"), async (req, res) => {
   const userId = req.user.id;
   const { appearance, notification } = req.body;
+  if (appearance?.avatar !== undefined && !validAvatar(appearance.avatar)) {
+    return res.status(400).json({ error: 'INVALID_AVATAR', message: 'Choose an avatar using the profile editor.' });
+  }
 
   try {
     logger.debug(`[PREFS] PATCH request userId=${userId}`);
@@ -290,6 +316,8 @@ router.patch("/", jwtProtect("all"), async (req, res) => {
       appearance: appearance ? { ...current.appearance, ...appearance } : current.appearance,
       notification: notification ? { ...current.notification, ...notification } : current.notification
     };
+
+    if (!validAvatar(merged.appearance.avatar)) delete merged.appearance.avatar;
 
     // Validate merged sizes
     const sizeError = validatePreferencesSize(merged);

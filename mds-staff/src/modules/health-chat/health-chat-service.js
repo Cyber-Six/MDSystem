@@ -549,6 +549,7 @@ export const getHealthChatStaff = async (chatId) => {
           email
           role
           branch
+          availability
         }
     }
   `;
@@ -560,6 +561,7 @@ export const getHealthChatStaff = async (chatId) => {
     email: staff.email || '',
     role: staff.role || null,
     branch: staff.branch || null,
+    availability: staff.availability,
   }));
 };
 

@@ -1,3 +1,4 @@
+import { normalizeAvatar } from '../../../packages/core/src/web/profile-avatar';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { tokenService, axiosRequest } from '../packages-core-adapter';
 
@@ -146,6 +147,7 @@ function sanitizeSettings(parsed) {
     channels: { ...DEFAULT_SETTINGS.channels },
     moduleChannels: {},
   };
+  safe.avatar = normalizeAvatar(parsed?.avatar, getUserSettingsKey());
   // Initialise moduleChannels from defaults
   for (const key of NOTIFICATION_MODULE_KEYS) {
     safe.moduleChannels[key] = { ...DEFAULT_SETTINGS.channels };
@@ -371,7 +373,18 @@ export function SettingsProvider({ children }) {
     }
   }, []);
 
+  const saveProfile = useCallback(async appearance => {
+    const requestedKey = getUserSettingsKey();
+    await axiosRequest.patch('/settings', { appearance }, { sensitive: true });
+    if (requestedKey !== getUserSettingsKey()) return;
+    const updated = { ...settingsRef.current, ...appearance };
+    settingsRef.current = updated;
+    setSettings(updated);
+    saveSettings(updated);
+  }, []);
+
   const value = {
+    saveProfile,
     settings,
     updateSettings,
     resolvedTheme,

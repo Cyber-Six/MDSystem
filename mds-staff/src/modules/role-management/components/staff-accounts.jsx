@@ -31,7 +31,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
   const [addSearching, setAddSearching] = useState(false);
   const [addSearchError, setAddSearchError] = useState(null);
   const [selectedUser, setSelectedUser] = useState(null);
-  const [addForm, setAddForm] = useState({ title: '', role: '', designation: 'Both', templateId: '' });
+  const [addForm, setAddForm] = useState({ role: '', designation: 'Both', templateId: '' });
   const [addSubmitting, setAddSubmitting] = useState(false);
   const [addError, setAddError] = useState(null);
   const [templates, setTemplates] = useState([]);
@@ -157,7 +157,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
     setAddSearch('');
     setAddSearchResults([]);
     setSelectedUser(null);
-    setAddForm({ title: '', role: '', designation: 'Both', templateId: '' });
+    setAddForm({ role: '', designation: 'Both', templateId: '' });
     setAddError(null);
     setMdsOnly(false);
     if (!templates.length) {
@@ -173,7 +173,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
     try {
       const input = {
         userId: selectedUser.id,
-        title: addForm.title || 'Staff',
+        title: 'Staff',
         role: addForm.role || 'Staff',
         designation: addForm.designation,
       };
@@ -639,18 +639,6 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                     >
                       Change
                     </button>
-                  </div>
-
-                  {/* Title */}
-                  <div>
-                    <label className="block text-[10px] font-medium text-secondary-600 dark:text-neutral-400 mb-1">Title</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Dr., Nurse, Medical Staff"
-                      value={addForm.title}
-                      onChange={(e) => setAddForm(prev => ({ ...prev, title: e.target.value }))}
-                      className="w-full px-3 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-secondary-800 dark:text-white placeholder-neutral-400 focus:ring-2 focus:ring-primary-500 outline-none"
-                    />
                   </div>
 
                   {/* Role (from templates only) */}

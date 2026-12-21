@@ -153,7 +153,7 @@ const TransferModal = ({ isOpen, onClose, onTransfer, currentMedicalEmail, chatI
                       : 'text-secondary-900 dark:text-white'
                   }`}>{s.name}</p>
                   <p className="text-xs text-neutral-400 dark:text-neutral-500 truncate">
-                    {[s.role, branchLabel].filter(Boolean).join(' · ')}
+                    {[s.availability, s.role, branchLabel].filter(Boolean).join(' · ')}
                   </p>
                 </div>
               </button>

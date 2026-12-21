@@ -46,6 +46,11 @@ function issuerProfileUnavailable(res, error, operation) {
   return res.status(503).json({ error: code, message });
 }
 
+function issuerReady(saved, issuer) {
+  return Boolean(issuer.lastName && issuer.title && saved?.ptrNo?.trim() &&
+    saved?.licenseNo?.trim() && saved?.signature?.base64);
+}
+
 router.route('/issuer/profile').all(jwtProtect('medical'), async (req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   try {
@@ -59,8 +64,8 @@ router.route('/issuer/profile').all(jwtProtect('medical'), async (req, res, next
 }).get(async (req, res) => {
   try {
     const saved = await issuance.profile(db, req.user.id);
-    const issuer = await resolvePhysicianData(req.user.id, {}, true);
-    res.json({ ptrNo: saved?.ptrNo, licenseNo: saved?.licenseNo, signed: Boolean(saved?.signature),
+    const issuer = await resolvePhysicianData(req.user.id, saved || {}, true);
+    res.json({ title: issuer.title, ready: issuerReady(saved, issuer), ptrNo: saved?.ptrNo, licenseNo: saved?.licenseNo, signed: Boolean(saved?.signature?.base64),
       issuerName: issuer.lastName ? [issuer.firstName, issuer.lastName].filter(Boolean).join(' ') : null });
   } catch (error) {
     issuerProfileUnavailable(res, error, 'read');
@@ -68,6 +73,10 @@ router.route('/issuer/profile').all(jwtProtect('medical'), async (req, res, next
 }).put(async (req, res) => {
   const id = req.user.id;
   const { ptrNo, licenseNo, image, password } = req.body || {};
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+  if (!/^[\p{L}\p{M}\d .,'’()/-]{1,50}$/u.test(title) || !/\p{L}/u.test(title)) {
+    return res.status(400).json({ message: 'Enter your professional title using up to 50 characters.' });
+  }
   if (![ptrNo, licenseNo].every(v => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9 ./-]{0,39}$/.test(v))
   ) return res.status(400).json({ message: 'Enter a valid PTR number and license number using up to 40 characters each.' });
   if (typeof password !== 'string' || !password || password.length > 256)
@@ -84,7 +93,7 @@ router.route('/issuer/profile').all(jwtProtect('medical'), async (req, res, next
     if (!base64) return res.status(400).json({ message: image
       ? 'The signature must be a readable PNG up to 256 KB, with neither side over 4096 pixels and no more than 8 million pixels.'
       : 'Choose a PNG signature before saving your credentials.' });
-    await issuance.save(db, id, { ptrNo, licenseNo, signature: { base64 } });
+    await issuance.save(db, id, { title, ptrNo, licenseNo, signature: { base64 } });
     res.sendStatus(204);
   } catch (error) {
     issuerProfileUnavailable(res, error, 'save');
@@ -698,7 +707,7 @@ async function resolvePhysicianData(physicianId, existingPhysician = {}, strictL
       id: physicianId,
       firstName: pickFirstNonEmpty(base.firstName, base.first_name, row.first_name),
       lastName: pickFirstNonEmpty(base.lastName, base.last_name, row.last_name),
-      title: pickFirstNonEmpty(base.title, row.title, 'MD'),
+      title: pickFirstNonEmpty(base.title, strictLookup && row.title === 'Staff' ? '' : row.title, strictLookup ? '' : 'MD'),
       licenseNo: pickFirstNonEmpty(base.licenseNo),
       ptrNo: pickFirstNonEmpty(base.ptrNo, base.ptr_number, base.ptrNumber),
       specialization: pickFirstNonEmpty(base.specialization, row.designation),
@@ -2204,9 +2213,11 @@ router.post('/:docType/preview', jwtProtect('medical'), async (req, res) => {
       return res.status(404).json({ error: 'TEMPLATE_NOT_FOUND' });
     }
 
-    const enrichedData = { ...data, physician: await resolvePhysicianData(req.user.id) };
+    const clinical = docType === PRESCRIPTION_DOC_TYPE || docType === MEDICAL_CERTIFICATE_DOC_TYPE;
+    const saved = clinical ? await issuance.profile(db, req.user.id) : null;
+    const enrichedData = { ...data, physician: await resolvePhysicianData(req.user.id, { title: saved?.title }, clinical) };
 
-    if (docType === PRESCRIPTION_DOC_TYPE || docType === MEDICAL_CERTIFICATE_DOC_TYPE) {
+    if (clinical) {
       enrichedData.patient = await normalizePrescriptionPatientData(data?.patient?.id, enrichedData.patient);
     }
 
@@ -2281,6 +2292,10 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
       if (!enrichedData.physician.lastName) return res.status(422).json({
         error: 'ISSUER_NAME_REQUIRED',
         message: 'Your staff account has no surname. Ask an administrator to complete your staff record or sign in with your named clinician account.',
+      });
+      if (!issuerReady(saved, enrichedData.physician)) return res.status(409).json({
+        error: 'PROFILE_REQUIRED',
+        message: 'Complete your title, PTR number, license number and signature in Document credentials.',
       });
       enrichedData.issuedDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
       verification = await issuance.verification();
