@@ -1,9 +1,10 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import ActionGate from '../../../context/action-gate';
 import React, { useState, useEffect } from 'react';
 import { X, Check, Clock, User, AlertCircle, ArrowRightLeft, ChevronLeft, RefreshCw } from 'lucide-react';
 import { useHealthChat } from '../context/health-chat-store';
 import { useStaffProfile } from '../../../hooks/use-staff-profile';
-import { formatPatientName, getPatientInitials } from '../health-chat-service';
+import { formatPatientName } from '../health-chat-service';
 import { formatBranchLabel } from '../../../utils/branch-utils';
 import TicketStatusBadge from './ticket-status-badge';
 import ConfirmModal from './confirm-modal';
@@ -103,9 +104,9 @@ export const ChatHeader = ({ onBack, connectionStatus }) => {
           >
             <ChevronLeft className="w-5 h-5" aria-hidden="true" />
           </button>
-          {/* Initials avatar — centered against the two-line text block */}
-          <div className="relative flex-shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-xs font-bold self-center bg-primary-500 text-secondary-900">
-            {getPatientInitials(patient)}
+          {/* Avatar — centered against the two-line text block */}
+          <div className="relative flex-shrink-0 w-9 h-9 self-center">
+            <AccountAvatar userId={selectedTicket.patientId ?? patient?.id} />
             <span aria-hidden="true" className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-neutral-900 ${isActive && connectionStatus === 'Connected' ? 'bg-green-500' : 'bg-neutral-400'}`} />
           </div>
 

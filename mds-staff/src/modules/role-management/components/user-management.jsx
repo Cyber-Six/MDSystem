@@ -1,3 +1,4 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import ActionGate, { useAction } from '../../../context/action-gate';
 import { formatPatientTypeLabel } from '../../../utils/patient-year-level';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
@@ -1530,13 +1531,7 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
                 <div className="flex items-center gap-3 mt-2.5 pt-2 border-t border-neutral-200 dark:border-neutral-700 min-w-0">
                   <div className="w-7 h-7 rounded-full bg-[#F1C526] text-white flex items-center justify-center text-[10px] font-bold flex-shrink-0">
-                    {String(selectedPatient.name || '')
-                      .split(' ')
-                      .filter(Boolean)
-                      .slice(0, 2)
-                      .map((n) => n[0])
-                      .join('')
-                      .toUpperCase()}
+                    <AccountAvatar userId={selectedPatient.id} />
                   </div>
                   <p className="text-xs text-secondary-500 dark:text-neutral-400 truncate m-0" style={{ lineHeight: 1.2, margin: 0 }}>
                     {selectedPatient.name} ({selectedPatient.email})

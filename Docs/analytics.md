@@ -17,7 +17,9 @@ This guide describes the current staff analytics API and document routes. Analyt
 
 ### Staff timeline and metric scope
 
-A month button selects that entire calendar month. **Select span** accepts two months in either order, including across years. Day presets count today, month presets start on the first day of the earliest month and end today. **Custom** applies a validated inclusive range. Trend grouping is independent of the range. The resolved grouping and dates are sent to dashboard and export requests.
+**Timeline** sets both the navigation buttons and the interval used by trend charts. Auto chooses a resolution from the date range. Choose an hour, day, Monday–Sunday week, month, quarter or year to filter the report. **Select span** accepts endpoints in either order, including across pages. Day presets count today, month presets start on the first day of the earliest month and end today. **Custom** applies a validated inclusive range.
+
+Hourly mode opens the final day of the selected range. Choose another date with the day picker. Hour selections use same-day bounds such as `2026-12-21T08:00:00` through `2026-12-21T11:59:59.999`. Appointments, vaccinations and dental procedures use the full calendar day. The dashboard and exports receive the same dates and grouping.
 
 - **Consultations by weekday** (query key `consultations-by-weekday`) counts consultations by creation date with the same patient and branch filters as consultation trends. Weekdays in the range with no visits show zero. These are totals, so the number of occurrences of a weekday matters.
 - **Stock and units issued** shows current unassigned entities and issues during the selected dates by item type for the selected branch. Patient filters do not apply to this summary or to supply issues. Medicine issue trends and rankings use patient filters.

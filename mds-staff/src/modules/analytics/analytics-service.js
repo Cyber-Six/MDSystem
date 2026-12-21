@@ -112,6 +112,7 @@ export const CHART_TYPE_MAP = {
 // ── Period Preset Options ────────────────────────────────────────────────────
 
 export const PERIOD_PRESETS = [
+  { value: 'hourly', label: 'Hourly' },
   { value: 'daily', label: 'Daily' },
   { value: 'weekly', label: 'Weekly' },
   { value: 'monthly', label: 'Monthly' },

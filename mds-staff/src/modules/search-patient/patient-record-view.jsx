@@ -1156,12 +1156,6 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
   const ticketStatus = (recordData?.getUserUpdateTicket?.status || patient.status || null);
   const bannerCfg = ticketStatus ? STATUS_BANNER[ticketStatus] : null;
 
-  const initials = (patient.name || '--')
-    .split(' ')
-    .map((p) => p[0] || '')
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
 
   // Keep header tags deterministic by relying on API-provided status flags only.
   const moduleStatusTags = buildModuleStatusTags(patient.moduleStatuses);
@@ -1274,7 +1268,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
       <section {...tutorialStep("summary", "Patient summary", "Verify the patient’s identity and check the status badges before opening or changing clinical information.")} className="bg-white dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-600 p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <PatientInitialBadge initials={initials} size="lg" />
+            <PatientInitialBadge userId={patientId} size="lg" />
             <div className="min-w-0 flex flex-col gap-0.5">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h2 style={{ lineHeight: 1.2, margin: 0 }} className="text-sm font-bold text-secondary-900 dark:text-white truncate">{patient.name || 'Unknown Patient'}</h2>

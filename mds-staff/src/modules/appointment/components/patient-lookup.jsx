@@ -1,7 +1,7 @@
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { getPatientAppointmentSnapshot, getPatientRecords, respondToAppointment, recordAttendance, STATUS } from '../staff-appointment-service';
-import { searchPatients, formatPatientName, getProfileLabel, getPatientInitials, getPatientYearLevelLabel } from '../../../services/patient-search-service';
+import { searchPatients, formatPatientName, getProfileLabel, getPatientYearLevelLabel } from '../../../services/patient-search-service';
 import { useStaffProfile } from '../../../hooks/use-staff-profile';
 import AppointmentDetailModal from './appointment-detail-modal';
 import PatientInitialBadge from '../../search-patient/components/patient-initial-badge';
@@ -201,7 +201,7 @@ const PatientLookup = () => {
         {selectedPatient ? (
           /* Selected patient chip */
           <div className="flex items-center gap-3 px-3 py-2 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-md">
-            <PatientInitialBadge initials={getPatientInitials(selectedPatient)} appearance="solidYellow" size="md" className="h-7 w-7 text-[10px]" />
+            <PatientInitialBadge userId={selectedPatient.id} size="md" className="h-7 w-7 text-[10px]" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-secondary-900 dark:text-white truncate m-0" style={{ lineHeight: 1.2, margin: 0 }}>
                 {formatPatientName(selectedPatient)}
@@ -306,7 +306,7 @@ const PatientLookup = () => {
                     onClick={() => handleSelectPatient(patient)}
                     className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-neutral-50 dark:hover:bg-neutral-700/50 transition-colors"
                   >
-                    <PatientInitialBadge initials={getPatientInitials(patient)} appearance="solidYellow" />
+                    <PatientInitialBadge userId={patient.id} />
 
                     <div className="min-w-0 flex-1 flex flex-col" style={{ gap: '2px' }}>
                       <p style={{ lineHeight: 1.2, margin: 0 }} className="text-sm font-semibold text-secondary-900 dark:text-white truncate">{formatPatientName(patient)}</p>

@@ -93,10 +93,18 @@ function isStrictDate(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-function isWithinAnalyticsRange(startDate, endDate, maximumDays = 3660) {
+function isWithinAnalyticsRange(startDate, endDate, groupBy) {
+  if (groupBy === 'hourly') {
+    if (isStrictDate(startDate)) return startDate === endDate;
+    return typeof startDate === 'string' && typeof endDate === 'string'
+      && /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):00:00$/.test(startDate)
+      && /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):59:59\.999$/.test(endDate)
+      && isStrictDate(startDate.slice(0, 10)) && startDate.slice(0, 10) === endDate.slice(0, 10)
+      && startDate <= endDate;
+  }
   if (!isStrictDate(startDate) || !isStrictDate(endDate) || endDate < startDate) return false;
   const days = (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000;
-  return days <= maximumDays;
+  return days <= 3660;
 }
 
 // Backward-compatible aliases for analytics dataType keys.
@@ -262,7 +270,7 @@ router.get('/query/:dataType', jwtProtect('medical'), requireAnalyticsAccess, as
     }
 
     // Validate dates
-    if (!isWithinAnalyticsRange(startDate, endDate)) {
+    if (!isWithinAnalyticsRange(startDate, endDate, groupBy)) {
       return res.status(400).json({ error: 'INVALID_DATE_RANGE' });
     }
 
@@ -342,7 +350,7 @@ router.post('/batch', jwtProtect('medical'), requireAnalyticsAccess, async (req,
       return res.status(400).json({ error: 'INVALID_BRANCH' });
     }
 
-    if (!isWithinAnalyticsRange(startDate, endDate)) {
+    if (!isWithinAnalyticsRange(startDate, endDate, groupBy)) {
       return res.status(400).json({ error: 'INVALID_DATE_RANGE' });
     }
 
@@ -408,6 +416,7 @@ router.post('/batch', jwtProtect('medical'), requireAnalyticsAccess, async (req,
  * Shared validation middleware for export requests
  */
 function validateExportParams(req, res) {
+  const { groupBy } = resolveAnalyticsFilters(req.body, req.query);
   const { format, branch, startDate, endDate } = req.body;
 
   if (!format || !['csv', 'excel', 'pdf'].includes(format)) {
@@ -427,7 +436,7 @@ function validateExportParams(req, res) {
     res.status(400).json({ error: 'DATE_RANGE_REQUIRED' });
     return null;
   }
-  if (!isWithinAnalyticsRange(startDate, endDate)) {
+  if (!isWithinAnalyticsRange(startDate, endDate, groupBy)) {
     res.status(400).json({ error: 'INVALID_DATE_RANGE' });
     return null;
   }
@@ -623,7 +632,7 @@ router.post('/export/single', jwtProtect('medical'), (req, res, next) => require
     if (!startDate || !endDate) {
       return res.status(400).json({ error: 'DATE_RANGE_REQUIRED' });
     }
-    if (!isWithinAnalyticsRange(startDate, endDate)) {
+    if (!isWithinAnalyticsRange(startDate, endDate, groupBy)) {
       return res.status(400).json({ error: 'INVALID_DATE_RANGE' });
     }
 

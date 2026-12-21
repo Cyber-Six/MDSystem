@@ -52,3 +52,12 @@ test('weekday workload follows branch and patient filters and only fills dates i
   expect(params.slice(0, 3)).toEqual(['2026-12-19', '2026-12-21 23:59:59.999', 'Manila']);
   expect(params).toContain('female');
 });
+
+test('hourly queries preserve clock bounds and keep calendar-only metrics on the selected day', async () => {
+  db.query.mockResolvedValue({ rows: [] });
+  const args = ['Both', '2026-12-21T08:00:00', '2026-12-21T09:59:59.999', { groupBy: 'hourly' }];
+  await analytics.executeQuery('bmi-trends', ...args);
+  expect(db.query).toHaveBeenLastCalledWith(expect.stringContaining('HH24:00'), args.slice(1, 3));
+  await analytics.executeQuery('appointments-accommodated-trends', ...args);
+  expect(db.query).toHaveBeenLastCalledWith(expect.not.stringContaining('HH24:00'), ['2026-12-21', '2026-12-21 23:59:59.999']);
+});

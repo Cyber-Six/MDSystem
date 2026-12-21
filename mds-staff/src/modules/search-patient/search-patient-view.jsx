@@ -247,7 +247,7 @@ export default function SearchPatientView() {
               className="flex items-center gap-1.5 min-w-0 flex-1"
               title={`${tab.patientName} - ${tab.label}`}
             >
-              <PatientInitialBadge initials={tab.patientName.charAt(0)} size="sm" />
+              <PatientInitialBadge userId={tab.patientId} size="sm" />
               <span className="truncate font-medium text-xs">
                 {tab.patientName}
               </span>

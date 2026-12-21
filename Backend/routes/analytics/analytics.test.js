@@ -347,3 +347,12 @@ test('batch rejects employee catalog IDs for the student population', async () =
   expect(res.json).toHaveBeenCalledWith({ error: 'INVALID_POPULATION_FILTERS' });
   expect(analytics.executeBatchQueries).not.toHaveBeenCalled();
 });
+
+test('hourly reports require a valid same-day span of whole hours', async () => {
+  const body = { branch: 'Both', format: 'pdf', groupBy: 'hourly', startDate: '2026-12-21T08:00:00' };
+  for (const endDate of ['2026-12-22T09:59:59.999', '2026-12-21T07:59:59.999', '2026-12-21T24:59:59.999', '2026-12-21T09:00:00']) {
+    const res = response();
+    await handler('post', '/export')(req({ body: { ...body, endDate } }), res);
+    expect(res.json).toHaveBeenCalledWith({ error: 'INVALID_DATE_RANGE' });
+  }
+});

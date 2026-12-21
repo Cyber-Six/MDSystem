@@ -1,3 +1,4 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { fetchStaffAccounts, initiateAdminTransfer, confirmAdminTransfer } from '../staff-service';
@@ -169,7 +170,7 @@ const AdminTransfer = () => {
               {selectedStaff && (
                 <div className="mt-1.5 flex items-center gap-2 px-2.5 py-1.5 bg-neutral-50 dark:bg-neutral-800/50 rounded-md">
                   <div className="w-6 h-6 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-[8px] font-bold text-white flex-shrink-0">
-                    {selectedStaff.name.split(' ').map((n) => n[0]).join('').substring(0, 2)}
+                    <AccountAvatar userId={selectedStaff.id} />
                   </div>
                   <div>
                     <p className="text-xs font-medium text-secondary-800 dark:text-white">{selectedStaff.name}</p>
@@ -237,7 +238,7 @@ const AdminTransfer = () => {
               <p className="text-[10px] font-medium text-secondary-400 dark:text-neutral-500 uppercase tracking-wide mb-1.5">Transferring to</p>
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-[9px] font-bold text-white flex-shrink-0">
-                  {selectedStaff.name.split(' ').map((n) => n[0]).join('').substring(0, 2)}
+                  <AccountAvatar userId={selectedStaff.id} />
                 </div>
                 <div>
                   <p className="text-xs font-medium text-secondary-800 dark:text-white">{selectedStaff.name}</p>

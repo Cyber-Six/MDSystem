@@ -1,3 +1,4 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect } from 'react';
 import { updateStaffAccount, fetchTemplates, deleteMedicalStaff, sendGraphQL } from '../staff-service';
@@ -231,7 +232,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
         <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-full bg-[#F1C526] flex items-center justify-center text-[10px] font-bold text-white flex-shrink-0">
-              {staff.name.split(' ').map((n) => n[0]).join('').substring(0, 2)}
+              <AccountAvatar userId={staff.id} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">

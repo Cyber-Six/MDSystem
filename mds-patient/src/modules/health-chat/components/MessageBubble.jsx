@@ -1,9 +1,12 @@
+import { createAccountAvatar } from '../../../../../packages/core/src/web/account-avatar';
+import { axiosRequest } from '../../../packages-core-adapter';
 import React, { useState } from 'react';
-import { Stethoscope, Info, File, Image, Film, Loader2 } from 'lucide-react';
+import { Info, File, Image, Film, Loader2 } from 'lucide-react';
 import { getFileUrl } from '../health-chat-service';
 import { useAuthFile } from '../hooks/use-auth-file';
 import MediaLightbox from '../../../components/modals/MediaLightbox';
 
+const AccountAvatar = createAccountAvatar(axiosRequest);
 const getStaffDisplayName = (sender) => {
   const name = [sender?.firstName, sender?.lastName].filter(Boolean).join(' ').trim();
   return name && !/^unknown(?:\s+user)?$/i.test(name) ? name : 'Medical Staff';
@@ -46,6 +49,7 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
         formatTime={formatTime}
         isFirstInGroup={isFirstInGroup}
         isLastInGroup={isLastInGroup}
+        senderId={message.userId ?? message.sender?.id}
         senderName={getStaffDisplayName(message.sender)}
       />
     );
@@ -62,7 +66,7 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
           className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center bg-blue-500"
           style={!isLastInGroup ? { visibility: 'hidden' } : undefined}
         >
-          <Stethoscope className="w-3.5 h-3.5 text-white" />
+          <AccountAvatar userId={message.userId ?? message.sender?.id} />
         </div>
       )}
 
@@ -120,7 +124,7 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
 /**
  * FileMessage — patient side
  */
-const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup = true, isLastInGroup = true, senderName }) => {
+const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup = true, isLastInGroup = true, senderName, senderId }) => {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const fileUrl = getFileUrl(fileId);
   const { blobUrl, loading: fileLoading, error: fileError, contentType } = useAuthFile(fileUrl);
@@ -148,7 +152,7 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
             className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center bg-blue-500"
             style={!isLastInGroup ? { visibility: 'hidden' } : undefined}
           >
-            <Stethoscope className="w-3.5 h-3.5 text-white" />
+            <AccountAvatar userId={senderId} />
           </div>
         )}
 

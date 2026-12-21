@@ -1,7 +1,8 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import React from 'react';
 import { Lock } from 'lucide-react';
 import TicketStatusBadge from './ticket-status-badge';
-import { formatPatientName, getPatientInitials, formatRelativeTime } from '../health-chat-service';
+import { formatPatientName, formatRelativeTime } from '../health-chat-service';
 
 /**
  * Patient List Item - Messenger Style
@@ -10,7 +11,6 @@ import { formatPatientName, getPatientInitials, formatRelativeTime } from '../he
  */
 const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, hideStatus = false, onClick }) => {
   const patient = ticket.patient;
-  const initials = getPatientInitials(patient);
   const hasUnread = ticket.unreadCount > 0;
   const patientType = patient?.profileType === "Superior" ? "Protected" : patient?.profileType || null;
   const isLocked = ticket.canOpenChat === false;
@@ -82,7 +82,7 @@ const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, hideStatus 
             }
           `}
         >
-          {initials}
+          <AccountAvatar userId={ticket.patientId ?? patient?.id} />
         </div>
       </div>
 

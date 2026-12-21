@@ -1,3 +1,4 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect } from 'react';
 import { X, ArrowRightLeft, Loader2, Search } from 'lucide-react';
@@ -144,7 +145,7 @@ const TransferModal = ({ isOpen, onClose, onTransfer, currentMedicalEmail, chatI
                     ? 'bg-primary-500 text-secondary-900'
                     : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300'
                   }`}>
-                  {s.name?.[0]?.toUpperCase() || '?'}
+                  <AccountAvatar userId={s.id} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className={`text-sm font-medium truncate ${

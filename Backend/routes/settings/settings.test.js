@@ -1,5 +1,5 @@
 jest.mock('../../services/staff-audit', () => ({ withStaffAudit: jest.fn(async (_id, _event, _action, write) => (await write(require('../../config/query'))).result), recordExternalStaffAction: jest.fn(), recordStaffAction: jest.fn() }));
-const routes = { get: [], put: [], patch: [], delete: [] };
+const routes = { get: [], post: [], put: [], patch: [], delete: [] };
 jest.mock('express', () => ({ Router: () => Object.fromEntries(Object.keys(routes).map(method => [method, (...args) => routes[method].push(args)])) }));
 jest.mock('../../config/middleware/jwtProtect.js', () => ({ jwtProtect: jest.fn(() => 'auth') }));
 jest.mock('../../config/query.js', () => ({ query: jest.fn(), getUserPreferences: jest.fn(), setUserPreferences: jest.fn(), ensurePrefsTable: jest.fn() }));
@@ -19,7 +19,7 @@ test('GET delegates browser navigation and serves cached, default, and database 
   const apiNext = jest.fn(); routes.get[0][1]({ headers: { accept: 'application/json' } }, response(), apiNext); expect(apiNext).toHaveBeenCalledWith();
   const authenticatedNext = jest.fn(); routes.get[0][1]({ headers: { authorization: 'Bearer token', accept: 'text/html' } }, response(), authenticatedNext); expect(authenticatedNext).toHaveBeenCalledWith();
   redis.getKey.mockResolvedValueOnce(JSON.stringify({ appearance: { theme: 'dark' } })); let res = response(); await handler('get')({ user: { id: 1 } }, res);
-  expect(res.json).toHaveBeenCalledWith({ ok: true, preferences: { appearance: { theme: 'dark' } } });
+  expect(res.json).toHaveBeenCalledWith({ ok: true, preferences: { appearance: { theme: 'dark', avatar: expect.any(Object) } } });
   redis.getKey.mockResolvedValueOnce(null); query.getUserPreferences.mockResolvedValueOnce(null); query.setUserPreferences.mockRejectedValueOnce(Error('initialization denied')); redis.setKey.mockRejectedValueOnce(Error('cache down')); res = response();
   await handler('get')({ user: { id: 2 } }, res); expect(query.setUserPreferences).toHaveBeenCalledWith(2, { appearance: { avatar: expect.objectContaining({ hair: expect.any(Number), skin: expect.any(Number) }) }, notification: {} }); expect(res.status).toHaveBeenCalledWith(200);
   redis.getKey.mockResolvedValueOnce(null); query.getUserPreferences.mockResolvedValueOnce({ notification: { email: true } }); res = response(); await handler('get')({ user: { id: 3 } }, res);
@@ -70,4 +70,22 @@ test.each(['put', 'patch'])('%s only accepts avatar editor choices', async metho
     expect(res.status).toHaveBeenCalledWith(400);
   }
   expect(query.setUserPreferences).not.toHaveBeenCalled();
+});
+
+test('staff avatar batch returns only editor choices and rejects invalid ids', async () => {
+  const res = response();
+  await handler('post')({ user: { role: 'medical' }, body: { ids: ['2'] } }, res);
+  expect(res.status).toHaveBeenCalledWith(400);
+  query.query.mockResolvedValueOnce({ rows: [{ id: 2, avatar: { hair: 3, hat: 5, outfit: 7 } }, { id: 3, avatar: { photo: 'legacy' } }] });
+  await handler('post')({ user: { role: 'medical' }, body: { ids: [2, 3, 4] } }, res);
+  const { avatars } = res.json.mock.calls.at(-1)[0];
+  expect(avatars[2]).toMatchObject({ hair: 3, hat: 5, outfit: 7 });
+  expect(avatars[3]).not.toHaveProperty('photo');
+  expect(Object.keys(avatars[4])).toEqual(Object.keys(avatars[2]));
+});
+
+test('patient avatar lookups are scoped to their own chat participants', async () => {
+  query.query.mockResolvedValueOnce({ rows: [] });
+  await handler('post')({ user: { id: 12, role: 'patient' }, body: { ids: [5] } }, response());
+  expect(query.query).toHaveBeenCalledWith(expect.stringContaining('hc."patientId" = $2'), [[5], 12]);
 });

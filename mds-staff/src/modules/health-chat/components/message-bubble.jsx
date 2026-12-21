@@ -1,3 +1,4 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import React, { useState } from 'react';
 import { Info, File, Image, Film, Loader2 } from 'lucide-react';
 import { getFileUrl } from '../health-chat-service';
@@ -7,7 +8,7 @@ import { downloadDocumentBlob } from '../prescription-document-service';
 
 /**
  * Staff-side MessageBubble
- * - Patient messages: left, stone background, amber avatar initials
+ * - Patient messages: left, stone background, patient avatar
  * - Staff messages: right, dark secondary background, white text, real sender name above
  * - System: centered pill
  * - isFirstInGroup / isLastInGroup: controls avatar and label visibility
@@ -66,7 +67,7 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
           className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold bg-primary-500 text-secondary-900"
           style={!isLastInGroup ? { visibility: 'hidden' } : undefined}
         >
-          {message.sender?.firstName?.[0] || 'P'}
+          <AccountAvatar userId={message.sender?.id ?? message.userId} />
         </div>
       )}
 
@@ -194,7 +195,7 @@ const FileMessage = ({ message, isPatient, getSenderName, formatTime, isFirstInG
             className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold bg-primary-500 text-secondary-900"
             style={!isLastInGroup ? { visibility: 'hidden' } : undefined}
           >
-            {message.sender?.firstName?.[0] || 'P'}
+            <AccountAvatar userId={message.sender?.id ?? message.userId} />
           </div>
         )}
 

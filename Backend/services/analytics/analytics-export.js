@@ -264,7 +264,7 @@ async function fetchExportData(dataTypes, branch, startDate, endDate, options = 
  */
 function buildFilename(prefix, branch, startDate, endDate, ext) {
   const branchSlug = (branch || 'all').replace(/\s+/g, '_').toLowerCase();
-  const dateSlug = `${startDate}_to_${endDate}`;
+  const dateSlug = `${startDate}_to_${endDate}`.replace(/:/g, '-');
   return `${prefix}_${branchSlug}_${dateSlug}.${ext}`;
 }
 
@@ -943,7 +943,7 @@ async function generateExcel(data, meta) {
  * period preset) is not a grouping, and the queries fall back to monthly for it.
  */
 function effectiveGroupBy(groupBy) {
-  const validGroupBy = analytics.VALID_GROUP_BY || ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'];
+  const validGroupBy = analytics.VALID_GROUP_BY || ['hourly', 'daily', 'weekly', 'monthly', 'quarterly', 'yearly'];
   return validGroupBy.includes(groupBy) ? groupBy : 'monthly';
 }
 
@@ -964,8 +964,8 @@ async function generatePDF(data, meta) {
     const exportMeta = EXPORT_META[dataType];
     if (!exportMeta || !Array.isArray(result?.labels) || result.labels.length === 0) continue;
 
-    const maxRows = 10;
     const isTrend = metricTrendType(dataType);
+    const maxRows = groupBy === 'hourly' && isTrend ? 24 : 10;
     const isBP = dataType === 'blood-pressure-trends';
     const isBoxPlot = Array.isArray(result.boxPlot) && result.boxPlot.length > 0;
     const values = Array.isArray(result.values) ? result.values : [];
@@ -1017,7 +1017,7 @@ async function generatePDF(data, meta) {
         branch: branchLabel(meta.branch),
         startDate: meta.startDate,
         endDate: meta.endDate,
-        groupBy,
+        groupBy: result.groupBy || groupBy,
         department: departmentFilter,
         sex: sexFilter,
         ageGroup: ageGroupFilter,
@@ -1135,7 +1135,7 @@ async function generateSingleMetricPDF(dataType, result, meta) {
 
   // ── Data Table ─────────────────────────────────────────
   // Sort by value descending for non-trend data; keep chronological for trends
-  const maxRows = 15;
+  const maxRows = meta.groupBy === 'hourly' && isTrend ? 24 : 15;
   const sortedIndices = pdfHelpers.selectRowIndices({ labels, values }, {
     isTrend,
     keepOrder: isBoxPlot || hasSeries || ORDERED_METRICS.has(dataType),

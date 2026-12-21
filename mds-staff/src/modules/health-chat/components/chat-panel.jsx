@@ -257,7 +257,7 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
     userType: 'Patient',
     promptType: 'text',
     stamp: firstTicket.session_start,
-    sender: { firstName: selectedTicket?.patient?.firstName || 'Patient' },
+    sender: { id: selectedTicket?.patientId ?? selectedTicket?.patient?.id, firstName: selectedTicket?.patient?.firstName || 'Patient' },
     _isPurpose: true,
   }] : [];
 

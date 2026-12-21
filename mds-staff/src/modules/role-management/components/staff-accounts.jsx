@@ -1,3 +1,4 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import ReactDOM from 'react-dom';
@@ -349,7 +350,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-2">
                         <div className="w-6 h-6 rounded-full bg-[#F1C526] flex items-center justify-center text-[9px] font-bold text-white flex-shrink-0">
-                          {s.name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()}
+                          <AccountAvatar userId={s.id} />
                         </div>
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="text-sm font-medium text-secondary-900 dark:text-white truncate">{s.name}</span>
@@ -627,7 +628,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                   {/* Selected user info */}
                   <div className="flex items-center gap-3 p-3 bg-primary-50 dark:bg-primary-900/20 rounded-lg border border-primary-200 dark:border-primary-800">
                     <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-[10px] font-bold text-white flex-shrink-0">
-                      {selectedUser.name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()}
+                      <AccountAvatar userId={selectedUser.id} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-medium text-secondary-900 dark:text-white truncate">{selectedUser.name}</p>

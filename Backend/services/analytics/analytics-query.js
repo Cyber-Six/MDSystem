@@ -299,7 +299,7 @@ function studentProgramScopedFilterClause(program, paramIndex, alias = 'spg') {
 // DATE GROUPING HELPER
 // ============================================================
 
-const VALID_GROUP_BY = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'];
+const VALID_GROUP_BY = ['hourly', 'daily', 'weekly', 'monthly', 'quarterly', 'yearly'];
 
 /**
  * Returns SQL expression and alias for date grouping.
@@ -309,6 +309,8 @@ const VALID_GROUP_BY = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'];
  */
 function dateGroupExpr(groupBy, dateColumn) {
   switch (groupBy) {
+    case 'hourly':
+      return { expr: `TO_CHAR(${dateColumn}, 'YYYY-MM-DD HH24:00')`, alias: 'period' };
     case 'daily':
       return { expr: `TO_CHAR(${dateColumn}, 'YYYY-MM-DD')`, alias: 'period' };
     case 'weekly':
@@ -2542,10 +2544,18 @@ async function executeQuery(dataType, branch, startDate, endDate, options = {}) 
   if (cached) return cached;
 
   logger.debug(`Executing query: ${dataType}`, { branch, startDate, endDate, options });
-  const result = await config.handler(branch, startDate, toInclusiveEndBound(endDate), options);
+  // Scheduled appointments, immunizations and procedures have calendar dates only.
+  const wholeDay = options.groupBy === 'hourly' && (dataType.startsWith('appointments-')
+    || ['immunization-coverage', 'dental-procedures'].includes(dataType));
+  const effectiveOptions = wholeDay ? { ...options, groupBy: 'daily' } : options;
+  const result = wholeDay
+    ? await config.handler(branch, startDate.slice(0, 10), toInclusiveEndBound(endDate.slice(0, 10)), effectiveOptions)
+    : await config.handler(branch, startDate, toInclusiveEndBound(endDate), options);
+  const context = result?.chartContext || buildChartContext(dataType, effectiveOptions, result);
   const enrichedResult = {
     ...(result || {}),
-    chartContext: result?.chartContext || buildChartContext(dataType, options, result),
+    ...(wholeDay && { groupBy: 'daily' }),
+    chartContext: wholeDay ? { ...context, title: context.title + ' (full day)' } : context,
   };
 
   // Store in cache

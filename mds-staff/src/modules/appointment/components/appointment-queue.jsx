@@ -1,3 +1,4 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo, useRef, forwardRef, useImperativeHandle } from 'react';
 import { searchByStatus, getStatusCounts, listAllSchedulers, loadInitialQueueData } from '../staff-appointment-service';
@@ -478,12 +479,6 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
 
             {/* Rows */}
             {rows.length > 0 ? rows.map((apt) => {
-              const initials = (apt.patientName || '')
-                .split(' ')
-                .map((n) => n[0])
-                .join('')
-                .toUpperCase()
-                .slice(0, 2) || '—';
               
               return (
                 <div
@@ -494,7 +489,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
                   {/* Avatar + Patient Info */}
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-9 h-9 rounded-full bg-primary-500 dark:bg-primary-600 flex-shrink-0 flex items-center justify-center">
-                      <span className="text-xs font-bold text-white">{initials}</span>
+                      <AccountAvatar userId={apt.patientId} />
                     </div>
                     <div className="flex-1 min-w-0" style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
                       <p style={{ margin: 0, lineHeight: 1.2 }} className="text-xs font-semibold text-secondary-900 dark:text-neutral-100 font-mono">
