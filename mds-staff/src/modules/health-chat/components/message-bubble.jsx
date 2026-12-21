@@ -6,6 +6,16 @@ import { useAuthFile } from '../hooks/use-auth-file';
 import MediaLightbox from '../../../components/modals/MediaLightbox';
 import { downloadDocumentBlob } from '../prescription-document-service';
 
+function PatientAvatar({ message, visible, onClick }) {
+  if (!visible) return <span className="w-6 shrink-0" />;
+  return (
+    <button type="button" onClick={onClick} aria-label="View patient information" aria-haspopup="dialog"
+      className="h-6 w-6 shrink-0 rounded-full hover:ring-2 focus-visible:ring-2 ring-primary-500">
+      <AccountAvatar userId={message.sender?.id ?? message.userId} />
+    </button>
+  );
+}
+
 /**
  * Staff-side MessageBubble
  * - Patient messages: left, stone background, patient avatar
@@ -13,7 +23,7 @@ import { downloadDocumentBlob } from '../prescription-document-service';
  * - System: centered pill
  * - isFirstInGroup / isLastInGroup: controls avatar and label visibility
  */
-const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGroup = true }) => {
+const MessageBubble = ({ message, onPatientInfo, formatTime, isFirstInGroup = true, isLastInGroup = true }) => {
   const isPatient = message.userType === 'Patient';
   const isSystem  = message.promptType === 'system';
   const isFile    = message.promptType === 'file';
@@ -45,6 +55,7 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
   if (isFile && message.filename) {
     return (
       <FileMessage
+        onPatientInfo={onPatientInfo}
         message={message}
         isPatient={isPatient}
         getSenderName={getSenderName}
@@ -59,16 +70,11 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
   return (
     <div
       className={`flex gap-2 min-w-0 ${isPatient ? 'flex-row' : 'flex-row-reverse'} items-end`}
-      style={{ marginBottom: isLastInGroup ? '5px' : '1px', width: '100%' }}
+      style={{ marginBottom: isLastInGroup ? '16px' : '2px', width: '100%' }}
     >
       {/* Avatar — patient only, last in group; hidden spacer otherwise */}
       {isPatient && (
-        <div
-          className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold bg-primary-500 text-secondary-900"
-          style={!isLastInGroup ? { visibility: 'hidden' } : undefined}
-        >
-          <AccountAvatar userId={message.sender?.id ?? message.userId} />
-        </div>
+        <PatientAvatar message={message} visible={isLastInGroup} onClick={onPatientInfo} />
       )}
 
       {/* Content */}
@@ -170,7 +176,7 @@ function GeneratedDocumentMessage({ message, formatTime }) {
 }
 
 // ── File sub-component ──
-const FileMessage = ({ message, isPatient, getSenderName, formatTime, isFirstInGroup, isLastInGroup }) => {
+const FileMessage = ({ message, onPatientInfo, isPatient, getSenderName, formatTime, isFirstInGroup, isLastInGroup }) => {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const fileUrl = getFileUrl(message.filename);
   const { blobUrl, loading: fileLoading, error: fileError, contentType } = useAuthFile(fileUrl);
@@ -188,15 +194,10 @@ const FileMessage = ({ message, isPatient, getSenderName, formatTime, isFirstInG
     <>
       <div
         className={`flex gap-2 min-w-0 ${isPatient ? 'flex-row' : 'flex-row-reverse'} items-end`}
-        style={{ marginBottom: isLastInGroup ? '5px' : '1px', width: '100%' }}
+        style={{ marginBottom: isLastInGroup ? '16px' : '2px', width: '100%' }}
       >
         {isPatient && (
-          <div
-            className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold bg-primary-500 text-secondary-900"
-            style={!isLastInGroup ? { visibility: 'hidden' } : undefined}
-          >
-            <AccountAvatar userId={message.sender?.id ?? message.userId} />
-          </div>
+          <PatientAvatar message={message} visible={isLastInGroup} onClick={onPatientInfo} />
         )}
 
         <div

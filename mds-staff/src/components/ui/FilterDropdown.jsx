@@ -9,20 +9,28 @@ import { Check, ChevronDown } from 'lucide-react';
  * same for mouse, touch and keyboard. It reuses the enhancer's menu styles.
  * It is portalled to <body> so cards with overflow-hidden can't clip it.
  */
-export default function FilterDropdown({ label, value, options, onChange, dotClassName }) {
+export default function FilterDropdown({ label, value, options, onChange, disabled = false, dotClassName }) {
   const [menuPosition, setMenuPosition] = useState(null);
   const [active, setActive] = useState(0);
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
   const menuId = useId();
-  const open = menuPosition !== null;
+  const open = !disabled && menuPosition !== null;
   const selectedIndex = Math.max(0, options.findIndex((option) => option.value === value));
 
   const openMenu = () => {
     const rect = buttonRef.current.getBoundingClientRect();
     setActive(selectedIndex);
-    // Right edges line up, since these pills sit at the right of their row
-    setMenuPosition({ top: rect.bottom + 4, right: window.innerWidth - rect.right, minWidth: rect.width });
+    const below = window.innerHeight - rect.bottom - 12;
+    const above = rect.top - 12;
+    const flip = below < 200 && above > below;
+    const width = Math.min(window.innerWidth - 16, Math.max(184, rect.width));
+    setMenuPosition({
+      ...(flip ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+      width,
+      maxHeight: Math.min(320, flip ? above : below),
+    });
   };
 
   const closeMenu = (restoreFocus = true) => {
@@ -53,7 +61,10 @@ export default function FilterDropdown({ label, value, options, onChange, dotCla
   }, [open]);
 
   useEffect(() => {
-    if (open) menuRef.current?.children[active]?.focus({ preventScroll: true });
+    if (!open) return;
+    const item = menuRef.current?.children[active];
+    item?.focus({ preventScroll: true });
+    item?.scrollIntoView?.({ block: 'nearest' });
   }, [open, active]);
 
   const onMenuKeyDown = (event) => {
@@ -79,18 +90,25 @@ export default function FilterDropdown({ label, value, options, onChange, dotCla
       <button
         ref={buttonRef}
         type="button"
+        disabled={disabled}
+        onKeyDown={event => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            openMenu();
+          }
+        }}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => (open ? closeMenu() : openMenu())}
-        className={`inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-solid bg-neutral-50 px-2.5 text-xs focus-visible:border-primary-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:bg-neutral-700 ${
+        className={`inline-flex max-w-full h-7 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center gap-1.5 whitespace-nowrap rounded-md border border-solid bg-neutral-50 px-2.5 text-xs focus-visible:border-primary-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:bg-neutral-700 ${
           open ? 'border-primary-500 ring-1 ring-primary-500' : 'border-neutral-200 dark:border-neutral-600'
         }`}
       >
         {dotClassName && <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClassName}`} />}
-        <span className="font-medium text-secondary-500 dark:text-neutral-400">{label}</span>
-        <span className="text-secondary-800 dark:text-white">{options[selectedIndex]?.label}</span>
-        <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-secondary-400 dark:text-neutral-400" />
+        <span className="shrink-0 font-medium text-secondary-500 dark:text-neutral-400">{label}</span>
+        <span className="max-w-[14rem] truncate text-secondary-800 dark:text-white">{options[selectedIndex]?.label}</span>
+        <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-secondary-400 dark:text-neutral-400" />
       </button>
 
       {open && createPortal(

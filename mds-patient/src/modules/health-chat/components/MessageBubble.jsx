@@ -58,7 +58,7 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
   // Text messages
   return (
     <div className={`flex gap-2 ${isPatient ? 'flex-row-reverse' : 'flex-row'} items-end`}
-      style={{ marginBottom: isLastInGroup ? '6px' : '2px' }}
+      style={{ marginBottom: isLastInGroup ? '16px' : '2px' }}
     >
       {/* Avatar — staff only, hidden on patient side entirely */}
       {!isPatient && (
@@ -144,7 +144,7 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
   return (
     <>
       <div className={`flex gap-2 ${isPatient ? 'flex-row-reverse' : 'flex-row'} items-end`}
-        style={{ marginBottom: isLastInGroup ? '6px' : '2px' }}
+        style={{ marginBottom: isLastInGroup ? '16px' : '2px' }}
       >
         {/* Avatar — staff only */}
         {!isPatient && (

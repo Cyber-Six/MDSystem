@@ -7,7 +7,7 @@ import { useBanner } from '../../context/use-banner';
 import SearchBar from './components/search-bar';
 import SearchResultsList from './components/search-results-list';
 import PatientInitialBadge from './components/patient-initial-badge';
-import { canExpandPatientDetails, SUPERIOR_DETAILS_DENIED_CUE } from './superior-access';
+import { firstPatientSection, canExpandPatientDetails, SUPERIOR_DETAILS_DENIED_CUE } from './superior-access';
 
 const PatientRecordView = lazy(() => import('./patient-record-view.jsx'));
 
@@ -80,16 +80,7 @@ export default function SearchPatientView() {
       return;
     }
 
-    const sections = [
-      ['personal', 'profile_allow_view'],
-      ['medical', 'emr_allow_view'],
-      ['dental', 'dental_allow_view'],
-      ['consultation', 'consultation_allow_view'],
-      ['appointments', 'appointment_allow_view_records'],
-      ['medicines', 'medicine_request_allow_view'],
-      ['documents', 'document_allow_view'],
-    ];
-    const section = sections.find(([, key]) => can(key, patient.branch))?.[0];
+    const section = firstPatientSection(patient.branch, can);
     if (!section) {
       showBanner({
         type: 'error',

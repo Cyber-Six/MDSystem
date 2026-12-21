@@ -86,6 +86,7 @@ export const getPendingTickets = async (offset = 0, limit = 50, location = 'Both
             lastName
             email
             identifier
+            profileType
             branch
           }
           medical {
@@ -148,6 +149,7 @@ export const getActiveTickets = async (offset = 0, limit = 50, location = 'Both'
             lastName
             email
             identifier
+            profileType
             branch
           }
           medical {
@@ -200,6 +202,7 @@ export const getAllTickets = async (status = null, offset = 0, limit = 50, locat
             lastName
             email
             identifier
+            profileType
             branch
           }
           medical {
@@ -342,6 +345,7 @@ export const approveTicket = async (chatId, notes = null) => {
             lastName
             email
             identifier
+            profileType
             branch
           }
           medical {
@@ -474,6 +478,7 @@ export const transferTicket = async (chatId, toMedicalId) => {
             lastName
             email
             identifier
+            profileType
             branch
           }
           medical {
@@ -515,6 +520,7 @@ export const takeoverOngoingTicket = async (chatId) => {
             lastName
             email
             identifier
+            profileType
             branch
           }
           medical {

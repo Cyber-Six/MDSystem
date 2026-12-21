@@ -61,3 +61,27 @@ test('hourly queries preserve clock bounds and keep calendar-only metrics on the
   await analytics.executeQuery('appointments-accommodated-trends', ...args);
   expect(db.query).toHaveBeenLastCalledWith(expect.not.stringContaining('HH24:00'), ['2026-12-21', '2026-12-21 23:59:59.999']);
 });
+
+test.each([
+  'patient-credential-status', 'patient-population-by-branch', 'patients-by-population',
+  'patients-by-sex', 'patients-by-age-group', 'students-by-type', 'sex-age-group-matrix',
+  'patients-by-program', 'patients-by-department', 'patients-by-position', 'patients-by-employment-category',
+])('%s filters account creation before grouping and binds other filters after the dates', async key => {
+  db.query.mockResolvedValue({ rows: [] });
+  const data = await analytics.executeQuery(key, 'Manila', '2025-07-16', '2025-07-16', { sex: 'Female' });
+  const [sql, params] = db.query.mock.calls.at(-1);
+  expect(sql).toContain('JOIN "UserCredentials" uc ON uc.id = p.id');
+  expect(sql).toContain('uc.created_at BETWEEN $1 AND $2');
+  expect(sql).toContain('up."branch" = $3');
+  expect(sql).toContain('LOWER($4)');
+  expect(params).toEqual(['2025-07-16', '2025-07-16 23:59:59.999', 'Manila', 'female']);
+  expect(data.chartContext.title).toContain('Registrations');
+});
+
+test('registration counts follow the selected hours across all branches', async () => {
+  db.query.mockResolvedValue({ rows: [] });
+  const bounds = ['2025-07-16T11:00:00', '2025-07-16T12:59:59.999'];
+  const result = await analytics.executeQuery('patient-credential-status', 'Both', ...bounds, { groupBy: 'hourly' });
+  expect(db.query).toHaveBeenLastCalledWith(expect.stringContaining('uc.created_at BETWEEN $1 AND $2'), bounds);
+  expect(result.total).toBe(0);
+});

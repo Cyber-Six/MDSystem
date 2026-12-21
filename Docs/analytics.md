@@ -21,6 +21,7 @@ This guide describes the current staff analytics API and document routes. Analyt
 
 Hourly mode opens the final day of the selected range. Choose another date with the day picker. Hour selections use same-day bounds such as `2026-12-21T08:00:00` through `2026-12-21T11:59:59.999`. Appointments, vaccinations and dental procedures use the full calendar day. The dashboard and exports receive the same dates and grouping.
 
+- **Registrations** and patient demographic breakdowns count accounts created during the selected period using `UserCredentials.created_at`. Status, age, branch and profile attributes reflect current records. Consultation and diagnosis charts use their own event dates.
 - **Consultations by weekday** (query key `consultations-by-weekday`) counts consultations by creation date with the same patient and branch filters as consultation trends. Weekdays in the range with no visits show zero. These are totals, so the number of occurrences of a weekday matters.
 - **Stock and units issued** shows current unassigned entities and issues during the selected dates by item type for the selected branch. Patient filters do not apply to this summary or to supply issues. Medicine issue trends and rankings use patient filters.
 - One recorded period is shown as values. Trends represent recorded periods. A missing measurement is not a zero reading.
@@ -31,7 +32,7 @@ For analytics requests, valid branches are `Manila`, `QuezonCity`, and `Both`. S
 
 Use `population` with `All`, `Student`, or `Employee` to choose the patient population. The reporting filters accept `programId`, `departmentId`, and `positionId`, using the catalog IDs returned for the selected branch. With `All`, selecting a program and a department includes students in the selected program and employees in the selected department. Department and position filters on employees both apply. A single catalog selection limits the results to its population.
 
-Headcounts use current patient identity and current branch, with catalog assignments taken from the latest approved update that contains a profile. Patients without a recorded assignment appear as Unspecified in the corresponding headcount breakdown. Date ranges apply to activity metrics such as consultations.
+Headcounts use current patient identity and current branch, with catalog assignments taken from the latest approved update that contains a profile. Patients without a recorded assignment appear as Unspecified in the corresponding headcount breakdown. Date ranges apply to account registration for headcounts and to the event date for activity metrics such as consultations.
 
 ## Export behavior
 

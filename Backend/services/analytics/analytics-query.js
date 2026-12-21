@@ -20,7 +20,7 @@ const CACHE_TTL = 300; // 5 minutes
 const CACHE_PREFIX = 'analytics:';
 
 function getCacheKey(dataType, branch, startDate, endDate) {
-  return `${CACHE_PREFIX}${dataType}:${branch}:${startDate}:${endDate}`;
+  return `${CACHE_PREFIX}${REGISTRATION_TITLES[dataType] ? 'registrations:' : ''}${dataType}:${branch}:${startDate}:${endDate}`;
 }
 
 async function getCachedResult(key) {
@@ -1176,22 +1176,32 @@ async function vitalSignsBoxPlot(branch, startDate, endDate, options = {}) {
   };
 }
 
+// Account creation defines the cohort. Profile attributes and credential status
+// describe those accounts today, including changes made after registration.
+function registrationScope(branch, startDate, endDate, options) {
+  const bf = branchFilter(branch, 'up', 3);
+  const params = [startDate, endDate, ...bf.params];
+  const pf = profileFilterClause(options, 'p.id', params.length + 1);
+  return {
+    clause: `uc.created_at BETWEEN $1 AND $2 ${bf.clause} ${pf.clause}`,
+    params: [...params, ...pf.params],
+  };
+}
+
 /**
  * Active vs Inactive credential status distribution for patients.
  */
 async function patientCredentialStatus(branch, startDate, endDate, options = {}) {
-  const bf = branchFilter(branch, 'up', 1);
-  const baseParams = [...bf.params];
-  const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
+  const scope = registrationScope(branch, startDate, endDate, options);
 
   const result = await db.query(`
     SELECT uc.credentials_status::text AS status, COUNT(DISTINCT p.id)::int AS count
     FROM "Patients" p
     INNER JOIN "UserCredentials" uc ON uc.id = p.id
     INNER JOIN "UsersPersonal" up ON up.id = p.id
-    WHERE 1 = 1 ${bf.clause} ${pf.clause}
+    WHERE ${scope.clause}
     GROUP BY uc.credentials_status
-  `, [...baseParams, ...pf.params]);
+  `, scope.params);
 
   const byStatus = new Map(result.rows.map((row) => [String(row.status || ''), parseInt(row.count)]));
   const active = byStatus.get('Active') || 0;
@@ -1207,9 +1217,7 @@ async function patientCredentialStatus(branch, startDate, endDate, options = {})
  * Total patient population split by branch (Manila vs Quezon City).
  */
 async function patientPopulationByBranch(branch, startDate, endDate, options = {}) {
-  const bf = branchFilter(branch, 'up', 1);
-  const baseParams = [...bf.params];
-  const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
+  const scope = registrationScope(branch, startDate, endDate, options);
 
   const result = await db.query(`
     SELECT
@@ -1220,10 +1228,11 @@ async function patientPopulationByBranch(branch, startDate, endDate, options = {
       END AS campus,
       COUNT(DISTINCT p.id)::int AS count
     FROM "Patients" p
+    INNER JOIN "UserCredentials" uc ON uc.id = p.id
     INNER JOIN "UsersPersonal" up ON up.id = p.id
-    WHERE up.branch::text IN ('Manila', 'QuezonCity') ${bf.clause} ${pf.clause}
+    WHERE up.branch::text IN ('Manila', 'QuezonCity') AND ${scope.clause}
     GROUP BY campus
-  `, [...baseParams, ...pf.params]);
+  `, scope.params);
 
   const byCampus = new Map(result.rows.map((row) => [row.campus, parseInt(row.count)]));
   const labels = ['Manila', 'Quezon City'];
@@ -1567,8 +1576,7 @@ const POPULATION_BREAKDOWNS = {
 function populationBreakdown(dimension) {
   const { expression, identity } = POPULATION_BREAKDOWNS[dimension];
   return async (branch, startDate, endDate, options = {}) => {
-    const bf = branchFilter(branch, 'up', 1);
-    const pf = profileFilterClause(options, 'p.id', bf.params.length + 1);
+    const scope = registrationScope(branch, startDate, endDate, options);
     const profileJoins = identity ? `
       LEFT JOIN latest_profile lp ON lp."patientId" = p.id
       LEFT JOIN student_profile sp ON sp."profileId" = lp.id AND lp.profile_type = 'Student'
@@ -1585,9 +1593,9 @@ function populationBreakdown(dimension) {
       ${profileJoins}
       WHERE up.branch IN ('Manila', 'QuezonCity')
         AND uc.identity ${identity ? `= '${identity}'` : "IN ('Student', 'Employee')"}
-        ${bf.clause} ${pf.clause}
+        AND ${scope.clause}
       GROUP BY 1 ORDER BY count DESC, label
-    `, [...bf.params, ...pf.params]);
+    `, scope.params);
     const values = result.rows.map(row => Number(row.count));
     return { labels: result.rows.map(row => row.label), values, total: values.reduce((sum, count) => sum + count, 0) };
   };
@@ -1624,16 +1632,15 @@ const AGE_BRACKET_ORDER = `
  * Patient population by sex
  */
 async function patientsBySex(branch, startDate, endDate, options = {}) {
-  const bf = branchFilter(branch, 'up', 1);
-  const baseParams = [...bf.params];
-  const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
+  const scope = registrationScope(branch, startDate, endDate, options);
   const result = await db.query(`
     SELECT up.sex, COUNT(DISTINCT p.id) as count
     FROM "Patients" p
+    INNER JOIN "UserCredentials" uc ON uc.id = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
-    WHERE TRUE ${bf.clause} ${pf.clause}
+    WHERE ${scope.clause}
     GROUP BY up.sex ORDER BY count DESC
-  `, [...baseParams, ...pf.params]);
+  `, scope.params);
 
   const labels = result.rows.map(r => r.sex || 'Unknown');
   const values = result.rows.map(r => parseInt(r.count));
@@ -1732,20 +1739,19 @@ async function topDiagnosesBySex(branch, startDate, endDate, options = {}) {
  * Includes canonical buckets: Freshman, Sophomore, Junior, Senior, Returnee.
  */
 async function studentsByType(branch, startDate, endDate, options = {}) {
-  const bf = branchFilter(branch, 'up', 1);
-  const baseParams = [...bf.params];
-  const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
+  const scope = registrationScope(branch, startDate, endDate, options);
 
   const result = await db.query(`
     WITH latest_profile AS (${LATEST_APPROVED_PROFILE})
     SELECT sp.year::text AS student_year, COUNT(DISTINCT p.id)::int AS count
     FROM "Patients" p
+    INNER JOIN "UserCredentials" uc ON uc.id = p.id
     INNER JOIN "UsersPersonal" up ON up.id = p.id
     INNER JOIN latest_profile lp ON lp."patientId" = p.id AND lp.profile_type = 'Student'
     INNER JOIN student_profile sp ON sp."profileId" = lp.id
-    WHERE sp.year IS NOT NULL ${bf.clause} ${pf.clause}
+    WHERE sp.year IS NOT NULL AND ${scope.clause}
     GROUP BY sp.year
-  `, [...baseParams, ...pf.params]);
+  `, scope.params);
 
   const countsByType = new Map(STUDENT_TYPE_CANONICAL.map((label) => [label, 0]));
   for (const row of result.rows) {
@@ -1766,17 +1772,16 @@ async function studentsByType(branch, startDate, endDate, options = {}) {
  * Patient population by institutional age bracket
  */
 async function patientsByAgeGroup(branch, startDate, endDate, options = {}) {
-  const bf = branchFilter(branch, 'up', 1);
-  const baseParams = [...bf.params];
-  const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
+  const scope = registrationScope(branch, startDate, endDate, options);
   const result = await db.query(`
     SELECT (${AGE_BRACKET_EXPR}) as age_group, COUNT(DISTINCT p.id) as count
     FROM "Patients" p
+    INNER JOIN "UserCredentials" uc ON uc.id = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
-    WHERE TRUE ${bf.clause} ${pf.clause}
+    WHERE ${scope.clause}
     GROUP BY 1
     ORDER BY ${AGE_BRACKET_ORDER}
-  `, [...baseParams, ...pf.params]);
+  `, scope.params);
 
   const labels = result.rows.map(r => r.age_group);
   const values = result.rows.map(r => parseInt(r.count));
@@ -2148,19 +2153,18 @@ async function lifestyleRisksByDepartment(branch, startDate, endDate, options = 
  * Shape: labels (age groups), series: [{ name: sex, values: [count per age group] }]
  */
 async function sexAgeGroupMatrix(branch, startDate, endDate, options = {}) {
-  const bf = branchFilter(branch, 'up', 1);
-  const baseParams = [...bf.params];
-  const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
+  const scope = registrationScope(branch, startDate, endDate, options);
   const result = await db.query(`
     SELECT COALESCE(NULLIF(TRIM(up.sex::text), ''), 'Unknown') AS sex,
            (${AGE_BRACKET_EXPR}) as age_group,
            COUNT(DISTINCT p.id) as count
     FROM "Patients" p
+    INNER JOIN "UserCredentials" uc ON uc.id = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
-    WHERE TRUE ${bf.clause} ${pf.clause}
+    WHERE ${scope.clause}
     GROUP BY 1, 2
     ORDER BY 1, ${AGE_BRACKET_ORDER}
-  `, [...baseParams, ...pf.params]);
+  `, scope.params);
 
   const ageGroups = ['Under 17', '17–20', '21–25', '26–30', '31–40', '41+', 'Unknown'].filter(ag =>
     result.rows.some(r => r.age_group === ag)
@@ -2422,6 +2426,20 @@ const QUERY_HANDLERS = {
   },
 };
 
+const REGISTRATION_TITLES = Object.freeze({
+  'patient-credential-status': 'Registrations by Current Credential Status',
+  'patient-population-by-branch': 'Registrations by Current Branch',
+  'patients-by-population': 'Registrations by Patient Type',
+  'patients-by-sex': 'Registrations by Sex',
+  'patients-by-age-group': 'Registrations by Current Age Group',
+  'patients-by-program': 'Student Registrations by Program',
+  'patients-by-department': 'Employee Registrations by Department',
+  'patients-by-position': 'Employee Registrations by Position',
+  'patients-by-employment-category': 'Registrations by Employment Category',
+  'students-by-type': 'Registrations by Student Type',
+  'sex-age-group-matrix': 'Registrations by Sex and Current Age Group',
+});
+
 const CHART_CONTEXT_OVERRIDES = Object.freeze({
   'immunization-coverage': { title: 'Patients by Vaccine (Top 10)' },
   'inventory-report-summary': { title: 'Stock and Units Issued' },
@@ -2478,7 +2496,7 @@ function buildChartContext(dataType, options = {}, result = {}) {
 
   return {
     key: override.key || dataType,
-    title: override.title || defaultTitle,
+    title: REGISTRATION_TITLES[dataType] || override.title || defaultTitle,
     datasetContext: override.datasetContext || override.key || dataType,
     description: QUERY_HANDLERS[dataType]?.description || '',
     filterParameters: {

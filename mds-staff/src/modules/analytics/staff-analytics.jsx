@@ -29,7 +29,7 @@ const ALL_QUERY_KEYS = Object.keys(CHART_TYPE_MAP);
 // fetch and the export presets) but is no longer offered as its own sub-section.
 const DEMOGRAPHIC_DIMENSIONS = [
   { key: 'all',        label: 'All' },
-  { key: 'population', label: 'Population' },
+  { key: 'population', label: 'Patient type' },
   { key: 'sex',        label: 'Sex' },
   { key: 'age',        label: 'Age groups' },
   { key: 'studentType', label: 'Student type' },
@@ -45,7 +45,7 @@ const DEMOGRAPHIC_DIMENSION_QUERIES = {
   sex:        ['patients-by-sex', 'consultations-by-sex', 'top-diagnoses-by-sex'],
   age:        ['patients-by-age-group', 'consultations-by-age-group', 'bmi-by-age-group', 'diagnoses-by-age-group'],
   studentType: ['students-by-type'],
-  population: ['patients-by-population', 'patient-population-by-branch'],
+  population: ['patients-by-population'],
   department: ['patients-by-department', 'patients-by-position', 'patients-by-employment-category', 'consultations-by-department', 'lifestyle-risks-by-department'],
   program:    ['patients-by-program', 'consultations-by-program'],
   matrix:     ['sex-age-group-matrix', 'diagnoses-sex-age'],
@@ -64,7 +64,7 @@ const SUB_SECTION_LABELS = {
   vitals: 'Vital signs',
   clinical: 'Clinical data',
   lifestyle: 'Lifestyle & allergies',
-  general: 'Population',
+  general: 'Registrations',
 };
 const getSectionForCategory = (category) => (
   SECTIONS.find((section) => section.categories.includes(category))?.key ?? 'clinical'
@@ -483,6 +483,11 @@ const StaffAnalytics = () => {
       </div>
 
       {/* Summary KPI tiles (Overview only, once data is loaded) */}
+      {activeCategory === 'general' && (
+        <p className="mb-3 text-xs text-secondary-600 dark:text-neutral-300">
+          Patients registered during the selected period, shown by current credential status and branch.
+        </p>
+      )}
       {activeCategory === 'all' && cache.size > 0 && (
         <AnalyticsSummaryCards results={cache} />
       )}
@@ -523,7 +528,7 @@ const StaffAnalytics = () => {
           {emptyQueries.length > 0 && (
             <section aria-label="Metrics without data" className="flex flex-wrap items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-800">
               <span className="mr-0.5 text-xs text-secondary-500 dark:text-neutral-400">
-                No data for this period:
+                {activeCategory === 'general' ? 'No matching registrations for this period.' : 'No data for this period:'}
               </span>
               {emptyQueries.map((queryKey) => (
                 <span key={queryKey} className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-secondary-600 dark:bg-neutral-700 dark:text-neutral-300">

@@ -19,9 +19,9 @@ export default function AnalyticsTimeline({ range, onChange, grouping, onGroupin
   const [anchor, setAnchor] = useState(null);
   const error = draft && rangeError(draft);
 
-  function apply(next) {
+  function apply(next, pageCursor = next.endDate) {
     onChange(next);
-    setCursor(next.endDate);
+    setCursor(pageCursor);
     setDraft(null);
     setAnchor(null);
   }
@@ -34,13 +34,15 @@ export default function AnalyticsTimeline({ range, onChange, grouping, onGroupin
 
   function pickPeriod(period) {
     if (anchor === 'pick') return setAnchor(period);
-    if (!anchor) return apply(period);
+    // The weekly cursor anchors the last visible week, independently of the selection.
+    const keepPage = unit === 'weekly' && grouping === 'weekly';
+    if (!anchor) return apply(period, keepPage ? cursor : period.endDate);
     const [first, last] = period.startDate < anchor.startDate ? [period, anchor] : [anchor, period];
     const next = { startDate: first.startDate, endDate: last.endDate };
     if (!hourly && rangeError(next)) {
       setAnchor(null);
       setDraft(next);
-    } else apply(next);
+    } else apply(next, keepPage ? cursor : next.endDate);
   }
 
   return (

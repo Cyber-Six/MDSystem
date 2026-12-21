@@ -1,13 +1,12 @@
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { memo, useState } from 'react';
 import { RefreshCw, SlidersHorizontal } from 'lucide-react';
+import FilterDropdown from '../../../components/ui/FilterDropdown';
 import AnalyticsTimeline from './analytics-timeline';
 import { BRANCHES } from '../analytics-service';
 
 /* Labelled filter pills — same tokens as the Inventory / Notifications / Announcements filters. */
 const pillClass = 'flex max-w-full h-7 items-center gap-1.5 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 text-xs focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700';
-const pillLabelClass = 'shrink-0 font-medium text-secondary-500 dark:text-neutral-400';
-const pillControlClass = 'min-w-0 cursor-pointer rounded-none border-0 bg-neutral-50 p-0 pr-1 text-xs text-secondary-800 focus:shadow-none focus:outline-none focus:ring-0 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-neutral-700 dark:text-white';
 
 /**
  * Analytics Filter Bar
@@ -45,33 +44,16 @@ const AnalyticsFilterBar = memo(({
     <div {...tutorialStep("filters", "Filter the reports", "Select a month, a span of months or a quick range, then choose a branch. Use the other filters to narrow the patient population where available.")}>
       <AnalyticsTimeline range={range} onChange={onRangeChange} grouping={grouping} onGroupingChange={onGroupingChange} />
       <div className="flex flex-wrap items-center gap-1.5">
-        <label className={pillClass}>
-          <span className={pillLabelClass}>Branch</span>
-          <select value={branch} onChange={(e) => onBranchChange(e.target.value)} disabled={isBranchRestricted} className={pillControlClass}>
-            {branchOptions.map((b) => (
-              <option key={b.value} value={b.value}>{b.label}</option>
-            ))}
-          </select>
-        </label>
-
-        <label className={pillClass}>
-          <span className={pillLabelClass}>Sex</span>
-          <select value={sex} onChange={(e) => onSexChange(e.target.value)} className={pillControlClass}>
-            <option value="">All</option>
-            {sexOptions.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-        </label>
-
-        <label className={pillClass}>
-          <span className={pillLabelClass}>Population</span>
-          <select value={filters.population || 'All'} onChange={e => onPopulationChange(e.target.value)} className={pillControlClass}>
-            <option value="All">Students and employees</option>
-            <option value="Student">Students</option>
-            <option value="Employee">Employees</option>
-          </select>
-        </label>
+        <FilterDropdown label="Branch" value={branch} options={branchOptions}
+          disabled={isBranchRestricted} onChange={onBranchChange} />
+        <FilterDropdown label="Sex" value={sex || ''} onChange={onSexChange}
+          options={[{ value: '', label: 'All' }, ...sexOptions.map(label => ({ value: label, label }))]} />
+        <FilterDropdown label="Population" value={filters.population || 'All'} onChange={onPopulationChange}
+          options={[
+            { value: 'All', label: 'Students and employees' },
+            { value: 'Student', label: 'Students' },
+            { value: 'Employee', label: 'Employees' },
+          ]} />
 
         <button type="button" className={pillClass + ' text-secondary-700 dark:text-neutral-200'}
           aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -116,12 +98,9 @@ AnalyticsFilterBar.displayName = 'AnalyticsFilterBar';
 export default AnalyticsFilterBar;
 
 function CatalogFilter({ label, value, onChange, options = [] }) {
-  return <label className={pillClass}>
-    <span className={pillLabelClass}>{label}</span>
-    <select value={value || ''} onChange={event => onChange(event.target.value)}
-      disabled={!options.length} className={`${pillControlClass} max-w-[14rem] truncate`}>
-      <option value="">All</option>
-      {options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-    </select>
-  </label>;
+  return (
+    <FilterDropdown label={label} value={String(value ?? '')} onChange={onChange}
+      disabled={!options.length}
+      options={[{ value: '', label: 'All' }, ...options.map(item => ({ value: String(item.id), label: item.label }))]} />
+  );
 }

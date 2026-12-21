@@ -1,3 +1,4 @@
+import { sameMessageGroup } from '../../../../../packages/core/src/web/chat-grouping';
 import { useAction } from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useEffect, useRef, useMemo, useState, useCallback } from 'react';
@@ -38,6 +39,8 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
 
   const { profile } = useStaffProfile();
 
+  const patientDialog = useRef(null);
+  const openPatientInfo = useCallback(() => patientDialog.current?.showModal(), []);
   const [showPrescription, setShowPrescription] = useState(false);
   const [showMedicalCertificate, setShowMedicalCertificate] = useState(false);
   const [showConsultation, setShowConsultation] = useState(false);
@@ -270,7 +273,7 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
       className="flex-1 flex flex-col h-full min-h-0 min-w-0 overflow-hidden bg-white dark:bg-neutral-900"
     >
       {/* Header */}
-      <ChatHeader onBack={() => selectChat(null)} connectionStatus={connectionStatus} />
+      <ChatHeader patientDialog={patientDialog} onPatientInfo={openPatientInfo} onBack={() => selectChat(null)} connectionStatus={connectionStatus} />
 
       {/* Messages - only this div scrolls */}
       <div
@@ -322,21 +325,12 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
             const prev = allItems[i - 1];
             const next = allItems[i + 1];
 
-            // Skip dividers when calculating grouping
-            const prevMsg = prev && !prev._isDivider ? prev : null;
-            const nextMsg = next && !next._isDivider ? next : null;
-
-            const isFirst = !prevMsg
-              || prevMsg.userType !== message.userType
-              || prevMsg.promptType === 'system'
-              || message.promptType === 'system';
-            const isLast = !nextMsg
-              || nextMsg.userType !== message.userType
-              || nextMsg.promptType === 'system'
-              || message.promptType === 'system';
+            const isFirst = !sameMessageGroup(prev, message);
+            const isLast = !sameMessageGroup(message, next);
 
             return (
               <MessageBubble
+                onPatientInfo={openPatientInfo}
                 key={message.id}
                 message={message}
                 formatTime={formatTime}

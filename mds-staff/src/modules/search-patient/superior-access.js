@@ -20,3 +20,16 @@ export function canExpandPatientDetails(patient, canViewSuperiorDetails) {
 
   return true;
 }
+
+export function firstPatientSection(branch, can) {
+  const sections = [
+    ['personal', 'profile_allow_view'],
+    ['medical', 'emr_allow_view'],
+    ['dental', 'dental_allow_view'],
+    ['consultation', 'consultation_allow_view'],
+    ['appointments', 'appointment_allow_view_records'],
+    ['medicines', 'medicine_request_allow_view'],
+    ['documents', 'document_allow_view'],
+  ];
+  return sections.find(([, key]) => can(key, branch))?.[0];
+}

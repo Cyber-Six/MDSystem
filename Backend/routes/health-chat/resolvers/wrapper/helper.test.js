@@ -22,7 +22,7 @@ test('participant lookup normalizes dates and optional identity fields', async (
   expect(await helper.getParticipantInfo(null)).toBeNull();
   db.query.mockResolvedValueOnce(rows()); expect(await helper.getParticipantInfo(1)).toBeNull();
   db.query.mockResolvedValueOnce(rows({ id: 2, first_name: 'A', last_name: 'B', email: 'a@example.com', identifier: 'X', profile: 'Student', branch: 'Manila', date_of_birth: new Date('2000-01-02T00:00:00Z'), sex: 'F' }));
-  expect(await helper.getParticipantInfo(2)).toEqual({ id: 2, firstName: 'A', lastName: 'B', email: 'a@example.com', identifier: 'X', profileType: 'Student', branch: 'Student', dateOfBirth: '2000-01-02', sex: 'F' });
+  expect(await helper.getParticipantInfo(2)).toEqual({ id: 2, firstName: 'A', lastName: 'B', email: 'a@example.com', identifier: 'X', profileType: 'Student', branch: 'Manila', dateOfBirth: '2000-01-02', sex: 'F' });
   db.query.mockResolvedValueOnce(rows({ id: 3, date_of_birth: '2001-02-03T12:00:00Z', branch: 'QuezonCity' }));
   expect(await helper.getParticipantInfo(3)).toEqual({ id: 3, firstName: 'Unknown', lastName: 'User', email: undefined, identifier: undefined, profileType: null, branch: 'QuezonCity', dateOfBirth: '2001-02-03', sex: null });
   db.query.mockResolvedValueOnce(rows({ id: 4, date_of_birth: 123 }));
@@ -86,7 +86,7 @@ test('single chat formatting joins patient, medical and last message with expiry
 
 test('batch formatter handles empty input, duplicate user IDs, absent messages and fallback identity data', async () => {
   expect(await helper.formatChatRecordsBatch([])).toEqual([]);
-  db.query.mockResolvedValueOnce(rows({ id: 7, first_name: 'P', last_name: 'One', date_of_birth: '2000-01-02T00:00:00Z' }, { id: 8, date_of_birth: new Date('1999-01-01T00:00:00Z'), profile: 'Staff' }, { id: 9, date_of_birth: 123 }))
+  db.query.mockResolvedValueOnce(rows({ id: 7, first_name: 'P', last_name: 'One', profile: 'Superior', branch: 'Manila', date_of_birth: '2000-01-02T00:00:00Z' }, { id: 8, date_of_birth: new Date('1999-01-01T00:00:00Z'), profile: 'Staff' }, { id: 9, date_of_birth: 123 }))
     .mockResolvedValueOnce(rows({ id: 10, consultationVirtualId: 1, userId: 7, stamp: '2026-01-02T00:00:00Z' }))
     .mockResolvedValueOnce(rows({ chat_id: 1, count: 2 }))
     .mockResolvedValueOnce(rows({ id: 7, first_name: 'P' }));
@@ -99,7 +99,7 @@ test('batch formatter handles empty input, duplicate user IDs, absent messages a
   expect(db.query.mock.calls[1][0]).toContain('ORDER BY "consultationVirtualId", stamp DESC, id DESC');
   expect(db.query.mock.calls[2][0]).toContain('ORDER BY "consultationVirtualId", stamp DESC, id DESC');
   expect(db.query.mock.calls[2][0]).toContain('(p.stamp, p.id) >');
-  expect(formatted[0].patient.firstName).toBe('P'); expect(formatted[0].lastMessage.sender.id).toBe(7);
+  expect(formatted[0].patient).toMatchObject({ firstName: 'P', profileType: 'Superior', branch: 'Manila' }); expect(formatted[0].lastMessage.sender.id).toBe(7);
   expect(formatted[0].expiresAt.toISOString()).toBe('2026-01-05T00:00:00.000Z'); expect(formatted[0].unreadCount).toBe(2);
   expect(formatted[1]).toMatchObject({ lastMessage: null, lastMessageAt: null, unreadCount: 0, expiresAt: null });
   expect(formatted[2]).toMatchObject({ patient: null, medical: null, closedBy: null });

@@ -19,7 +19,7 @@ const MIXED_UNIT_BOX_PLOTS = new Set(['vital-signs-box-plot']);
  * Analytics Chart Card
  * Consistent card wrapper for each analytics chart with title, total, and loading states.
  */
-const SNAPSHOT_METRICS = new Set([
+const REGISTRATION_METRICS = new Set([
   'patient-credential-status', 'patients-by-population', 'patient-population-by-branch', 'patients-by-sex',
   'patients-by-age-group', 'patients-by-program', 'patients-by-department', 'patients-by-position',
   'patients-by-employment-category', 'students-by-type', 'sex-age-group-matrix',
@@ -166,7 +166,7 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
 
   const hasTotal = data?.data?.total !== null && data?.data?.total !== undefined;
   const total = hasTotal ? Number(data.data.total) || 0 : null;
-  const showTotal = !inventory && !singlePeriod && dataType !== 'immunization-coverage' && !loading && !error && total !== null && total > 0 && !isPercentageMetric && !isOralFindingsPrevalence;
+  const showTotal = !inventory && !singlePeriod && dataType !== 'immunization-coverage' && !loading && !error && total !== null && total > 0 && (!isPercentageMetric || dataType === 'patient-population-by-branch') && !isOralFindingsPrevalence;
 
   return (
     <div className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
@@ -174,7 +174,7 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
       <div className="flex items-center justify-between gap-2 border-b border-neutral-200 px-3 py-2 dark:border-neutral-700">
         <div className="flex min-w-0 flex-1 items-baseline gap-2">
           <h3 {...tutorial} className="m-0 break-words text-[11px] font-semibold uppercase leading-4 tracking-wide text-secondary-500 dark:text-neutral-400">{inventory ? 'Stock and units issued' : dataType === 'immunization-coverage' ? 'Patients by vaccine (top 10)' : title}</h3>
-          {SNAPSHOT_METRICS.has(dataType) && <p className="m-0 text-[10px] text-neutral-500">Current population</p>}
+          {REGISTRATION_METRICS.has(dataType) && <p className="m-0 text-[10px] text-neutral-500">Registered in period</p>}
           {showTotal && (
             <span className="shrink-0 text-[11px] tabular-nums text-secondary-400 dark:text-neutral-500">
               {total.toLocaleString()} total
