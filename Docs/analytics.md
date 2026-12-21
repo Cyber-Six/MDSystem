@@ -17,7 +17,9 @@ This guide describes the current staff analytics API and document routes. Analyt
 
 ### Staff timeline and metric scope
 
-**Timeline** sets both the navigation buttons and the interval used by trend charts. Auto chooses a resolution from the date range. Choose an hour, day, Monday–Sunday week, month, quarter or year to filter the report. **Select span** accepts endpoints in either order, including across pages. Day presets count today, month presets start on the first day of the earliest month and end today. **Custom** applies a validated inclusive range.
+Open the calendar to choose an inclusive range in either order across months, enter dates manually, or use a shortcut. Select one day and click **Apply range** for a single day. Day presets count today. Month presets start on the first day of the earliest month and end today. **Group by** sets the chart interval. Auto chooses it from the applied dates.
+
+Open **Filters** to preview branch-specific options, then select **Apply filters** to update the report. Remove individual chips or use **Clear all** to restore permitted defaults.
 
 Hourly mode opens the final day of the selected range. Choose another date with the day picker. Hour selections use same-day bounds such as `2026-12-21T08:00:00` through `2026-12-21T11:59:59.999`. Appointments, vaccinations and dental procedures use the full calendar day. The dashboard and exports receive the same dates and grouping.
 

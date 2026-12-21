@@ -166,13 +166,8 @@ const StaffAnalytics = () => {
     readPersistedViewState(ANALYTICS_DIMENSION_STORAGE_KEY, DEFAULT_DIMENSION, isAnalyticsDimension)
   ));
 
-  // Department / sex filter (global across analytics categories)
-  const [population, setPopulation] = useState('All');
-  const [programId, setProgramId] = useState('');
-  const [departmentId, setDepartmentId] = useState('');
-  const [positionId, setPositionId] = useState('');
-  const [ageGroup, setAgeGroup] = useState('');
-  const [selectedSex, setSelectedSex] = useState('');
+  const [activeFilters, setActiveFilters] = useState({ population: 'All', programId: '', departmentId: '', positionId: '', ageGroup: '', sex: '' });
+  const { sex: selectedSex } = activeFilters;
   const [filterOptions, setFilterOptions] = useState({ departments: [], sexes: [] });
   const [supportedQueryKeys, setSupportedQueryKeys] = useState(() => new Set(ALL_QUERY_KEYS));
   const [queryCatalogReady, setQueryCatalogReady] = useState(false);
@@ -198,7 +193,8 @@ const StaffAnalytics = () => {
   // Sync branch when permissions finish loading
   useEffect(() => {
     if (permBranch && !isAdmin && branch === 'Both' && permBranch !== 'Both') {
-      changeBranch(permBranch);
+      setBranch(permBranch);
+      setActiveFilters(previous => ({ ...previous, programId: '', departmentId: '', positionId: '' }));
     }
   }, [permBranch]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -253,27 +249,6 @@ const StaffAnalytics = () => {
     });
     return () => { current = false; };
   }, [branch]);
-
-  const activeFilters = useMemo(() => ({
-    population, programId, departmentId, positionId, ageGroup, sex: selectedSex,
-  }), [population, programId, departmentId, positionId, ageGroup, selectedSex]);
-
-  function changeBranch(nextBranch) {
-    setProgramId('');
-    setDepartmentId('');
-    setPositionId('');
-    setFilterOptions({});
-    setBranch(nextBranch);
-  }
-
-  function changePopulation(nextPopulation) {
-    if (nextPopulation === 'Student') {
-      setDepartmentId('');
-      setPositionId('');
-    }
-    if (nextPopulation === 'Employee') setProgramId('');
-    setPopulation(nextPopulation);
-  }
 
   const getSupportedQueriesForCategory = useCallback((category, demoDimension = 'all') => {
     const categoryQueries = getQueriesForCategory(category, demoDimension);
@@ -454,18 +429,13 @@ const StaffAnalytics = () => {
             onRangeChange={setRange}
             grouping={grouping}
             onGroupingChange={setGrouping}
-            sex={selectedSex}
             filters={activeFilters}
             filterOptions={filterOptions}
-            sexOptions={filterOptions.sexes}
-            onPopulationChange={changePopulation}
-            onProgramChange={setProgramId}
-            onDepartmentChange={setDepartmentId}
-            onPositionChange={setPositionId}
-            onAgeGroupChange={setAgeGroup}
             allowedBranches={allowedBranches()}
-            onBranchChange={changeBranch}
-            onSexChange={setSelectedSex}
+            onApply={({ branch: nextBranch, ...nextFilters }) => {
+              setBranch(nextBranch);
+              setActiveFilters(nextFilters);
+            }}
             onRefresh={handleRefresh}
             loading={loading}
           />

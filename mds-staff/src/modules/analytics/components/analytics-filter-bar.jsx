@@ -1,106 +1,121 @@
+import React, { memo, useEffect, useState } from 'react';
+import { RefreshCw, SlidersHorizontal, X } from 'lucide-react';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
-import React, { memo, useState } from 'react';
-import { RefreshCw, SlidersHorizontal } from 'lucide-react';
 import FilterDropdown from '../../../components/ui/FilterDropdown';
 import AnalyticsTimeline from './analytics-timeline';
-import { BRANCHES } from '../analytics-service';
+import AnalyticsPopover, { control, primary, quiet } from './analytics-popover';
+import { BRANCHES, fetchFilterOptions } from '../analytics-service';
 
-/* Labelled filter pills — same tokens as the Inventory / Notifications / Announcements filters. */
-const pillClass = 'flex max-w-full h-7 items-center gap-1.5 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 text-xs focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700';
+const emptyCatalog = { programId: '', departmentId: '', positionId: '' };
+const all = { value: '', label: 'All' };
+const labels = (items = []) => [all, ...items.map(label => ({ value: label, label }))];
+const catalog = (items = []) => [all, ...items.map(item => ({ value: String(item.id), label: item.label }))];
 
-/**
- * Analytics Filter Bar
- * Controls for branch, period, date range, sex, and department/program filters.
- */
-const AnalyticsFilterBar = memo(({
-  branch,
-  range,
-  grouping,
-  onRangeChange,
-  onGroupingChange,
-  sex,
-  filters = {},
-  filterOptions = {},
-  onPopulationChange,
-  onProgramChange,
-  onPositionChange,
-  onAgeGroupChange,
-  sexOptions = [],
-  allowedBranches,
-  onBranchChange,
-  onSexChange,
-  onDepartmentChange,
-  onRefresh,
-  loading,
-}) => {
-  const branchOptions = allowedBranches && allowedBranches.length > 0
-    ? BRANCHES.filter((b) => allowedBranches.includes(b.value))
-    : BRANCHES;
-  const [expanded, setExpanded] = useState(false);
-  const detailCount = [filters.ageGroup, filters.programId, filters.departmentId, filters.positionId].filter(Boolean).length;
-  const isBranchRestricted = branchOptions.length === 1;
+function fieldsFor(branches, options, population) {
+  return [
+    ['branch', 'Branch', branches],
+    ['population', 'Population', [
+      { value: 'All', label: 'Students and employees' },
+      { value: 'Student', label: 'Students' },
+      { value: 'Employee', label: 'Employees' },
+    ]],
+    ['sex', 'Sex', labels(options.sexes)],
+    ['ageGroup', 'Age group', labels(options.ageGroups)],
+    ...(population === 'Employee' ? [] : [['programId', 'Student program', catalog(options.programs)]]),
+    ...(population === 'Student' ? [] : [
+      ['departmentId', 'Employee department', catalog(options.departments)],
+      ['positionId', 'Employee position', catalog(options.positions)],
+    ]),
+  ];
+}
+
+function update(values, key, value) {
+  const next = { ...values, [key]: value };
+  if (key === 'branch') return { ...next, ...emptyCatalog };
+  if (key === 'population' && value === 'Employee') next.programId = '';
+  if (key === 'population' && value === 'Student') {
+    next.departmentId = '';
+    next.positionId = '';
+  }
+  return next;
+}
+
+function FilterEditor({ current, defaults, branches, filterOptions, onApply, close }) {
+  const [draft, setDraft] = useState(current);
+  const [preview, setPreview] = useState(null);
+  useEffect(() => {
+    if (draft.branch === current.branch) return undefined;
+    let active = true;
+    fetchFilterOptions(draft.branch).then(options => {
+      if (active) setPreview({ branch: draft.branch, options });
+    }).catch(() => {
+      if (active) setPreview({ branch: draft.branch, options: { error: true } });
+    });
+    return () => { active = false; };
+  }, [draft.branch, current.branch]);
+
+  const options = draft.branch === current.branch ? filterOptions :
+    preview?.branch === draft.branch ? preview.options : {};
+  return <>
+    <div className="grid gap-1.5">
+      {fieldsFor(branches, options, draft.population).map(([key, label, choices]) =>
+        <FilterDropdown key={key} compactBlue label={label} value={draft[key]} options={choices}
+          disabled={choices.length < 2} onChange={value => setDraft(update(draft, key, value))} />)}
+      {options.error && <span role="alert" className="text-error-600 dark:text-error-400">Filter options could not be loaded.</span>}
+      {!Object.keys(options).length && <span role="status">Loading options...</span>}
+      {draft.programId && (draft.departmentId || draft.positionId) &&
+        <span className="text-xs">Includes matching students and employees.</span>}
+    </div>
+    <div className="mt-2 flex justify-between gap-2 border-t border-neutral-200 pt-2 dark:border-neutral-700">
+      <button type="button" className={quiet} onClick={() => setDraft(defaults)}>Reset all</button>
+      <button type="button" className={primary} onClick={() => { onApply(draft); close(); }}>Apply filters</button>
+    </div>
+  </>;
+}
+
+const AnalyticsFilterBar = memo(function AnalyticsFilterBar({
+  branch, range, grouping, onRangeChange, onGroupingChange, filters, filterOptions,
+  allowedBranches, onApply, onRefresh, loading,
+}) {
+  const branches = BRANCHES.filter(item => allowedBranches.includes(item.value));
+  const defaults = { branch: branches[0]?.value ?? branch, population: 'All', ageGroup: '', sex: '', ...emptyCatalog };
+  const current = { ...defaults, ...filters, branch };
+  const chips = fieldsFor(branches, filterOptions, current.population)
+    .filter(([key]) => current[key] !== defaults[key]);
 
   return (
-    <div {...tutorialStep("filters", "Filter the reports", "Select a month, a span of months or a quick range, then choose a branch. Use the other filters to narrow the patient population where available.")}>
-      <AnalyticsTimeline range={range} onChange={onRangeChange} grouping={grouping} onGroupingChange={onGroupingChange} />
-      <div className="flex flex-wrap items-center gap-1.5">
-        <FilterDropdown label="Branch" value={branch} options={branchOptions}
-          disabled={isBranchRestricted} onChange={onBranchChange} />
-        <FilterDropdown label="Sex" value={sex || ''} onChange={onSexChange}
-          options={[{ value: '', label: 'All' }, ...sexOptions.map(label => ({ value: label, label }))]} />
-        <FilterDropdown label="Population" value={filters.population || 'All'} onChange={onPopulationChange}
-          options={[
-            { value: 'All', label: 'Students and employees' },
-            { value: 'Student', label: 'Students' },
-            { value: 'Employee', label: 'Employees' },
-          ]} />
-
-        <button type="button" className={pillClass + ' text-secondary-700 dark:text-neutral-200'}
-          aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-          {expanded ? 'Fewer filters' : 'More filters'}{detailCount > 0 && ' (' + detailCount + ')'}
-        </button>
-        {filterOptions.error && <span role="status" className="text-xs text-error-600">Filter options could not be loaded.</span>}
-
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={loading}
-          aria-label="Refresh data"
-          title="Refresh data"
-          className="ml-auto grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-md border border-neutral-200 bg-neutral-50 text-secondary-500 transition-colors hover:bg-neutral-100 hover:text-secondary-800 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600 dark:hover:text-white"
-        >
-          <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} />
-        </button>
-      </div>
-      {expanded && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <CatalogFilter label="Age group" value={filters.ageGroup} onChange={onAgeGroupChange}
-            options={filterOptions.ageGroups?.map(label => ({ id: label, label }))} />
-          {filters.population !== 'Employee' && <CatalogFilter label="Student program" value={filters.programId}
-            onChange={onProgramChange} options={filterOptions.programs} />}
-          {filters.population !== 'Student' && <>
-            <CatalogFilter label="Employee department" value={filters.departmentId}
-              onChange={onDepartmentChange} options={filterOptions.departments} />
-            <CatalogFilter label="Employee position" value={filters.positionId}
-              onChange={onPositionChange} options={filterOptions.positions} />
-          </>}
-          {filters.programId && (filters.departmentId || filters.positionId) &&
-            <span className="text-xs text-neutral-500">Includes matching students and employees.</span>}
+    <div {...tutorialStep('filters', 'Filter the reports', 'Open the calendar to select dates. Group by changes the chart interval. Open Filters to narrow the branch or patient population.')}
+      className="text-secondary-800 dark:text-neutral-100">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <AnalyticsTimeline range={range} onChange={onRangeChange} grouping={grouping} onGroupingChange={onGroupingChange} />
+        <div className="ml-auto flex items-center gap-2">
+          {branches.length === 1 && <span className="text-xs">{branches[0].label}</span>}
+          <AnalyticsPopover title="Filters" trigger={<>
+            <SlidersHorizontal size={16} />Filters
+            {chips.length > 0 && <span className="rounded-full bg-navigation px-1.5 text-xs font-semibold text-[#fff]">{chips.length}</span>}
+          </>}>
+            {close => <FilterEditor key={branch} current={current} defaults={defaults} branches={branches}
+              filterOptions={filterOptions} onApply={onApply} close={close} />}
+          </AnalyticsPopover>
+          <button type="button" onClick={onRefresh} disabled={loading} aria-label="Refresh data" title="Refresh data"
+            className={control + ' w-8 !px-0 disabled:opacity-60'}>
+            <RefreshCw size={16} className={loading ? 'motion-safe:animate-spin' : ''} />
+          </button>
         </div>
-      )}
+      </div>
+      {chips.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-2">
+        {chips.map(([key, label, choices]) => {
+          const text = choices.find(item => item.value === current[key])?.label || current[key];
+          return <button type="button" key={key} aria-label={'Remove ' + label + ' ' + text}
+            onClick={() => onApply(update(current, key, defaults[key]))}
+            className="inline-flex min-h-8 max-w-full items-center gap-2 rounded-full bg-neutral-100 px-3 text-xs hover:bg-neutral-200 dark:bg-neutral-700 dark:hover:bg-neutral-600">
+            <span className="truncate">{text}</span><X size={14} className="shrink-0" />
+          </button>;
+        })}
+        <button type="button" className="min-h-8 px-2 text-xs font-medium underline underline-offset-4" onClick={() => onApply(defaults)}>Clear all</button>
+      </div>}
     </div>
   );
 });
 
-AnalyticsFilterBar.displayName = 'AnalyticsFilterBar';
-
 export default AnalyticsFilterBar;
-
-function CatalogFilter({ label, value, onChange, options = [] }) {
-  return (
-    <FilterDropdown label={label} value={String(value ?? '')} onChange={onChange}
-      disabled={!options.length}
-      options={[{ value: '', label: 'All' }, ...options.map(item => ({ value: String(item.id), label: item.label }))]} />
-  );
-}
