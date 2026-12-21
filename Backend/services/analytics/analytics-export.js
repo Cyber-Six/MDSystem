@@ -1,7 +1,5 @@
 const ExcelJS = require('exceljs');
-const logger = require('../../utils/logger.js');
 const analytics = require('./analytics-query.js');
-const chart = require('../rendering/chart.js');
 const pdf = require('../rendering/pdfkit.js');
 const docGen = require('../doc-generate-module/index.js');
 const pdfHelpers = require('./analytics-pdf-helpers.js');
@@ -10,6 +8,8 @@ const pdfHelpers = require('./analytics-pdf-helpers.js');
 // EXPORT CONFIGURATION
 // ============================================================
 
+const ORDERED_METRICS = new Set(['consultations-by-weekday', 'patients-by-age-group', 'consultations-by-age-group']);
+
 /**
  * Maps dataType → display metadata used across all export formats.
  * Adding a new query here automatically enables it for CSV/Excel/PDF export.
@@ -17,12 +17,13 @@ const pdfHelpers = require('./analytics-pdf-helpers.js');
 const EXPORT_META = {
   'consultations-by-type':    { label: 'Consultations by Service Type (Medical vs Dental)', xAxis: 'Service Type', yAxis: 'Count', chartType: 'pie' },
   'consultations-by-mode':    { label: 'Consultations by Mode of Delivery (Onsite vs Virtual)', xAxis: 'Mode of Delivery', yAxis: 'Count', chartType: 'doughnut' },
+  'consultations-by-weekday': { label: 'Consultations by Weekday', xAxis: 'Weekday', yAxis: 'Count', chartType: 'bar' },
   'consultation-trends':      { label: 'Consultation Trends Over Time', xAxis: 'Period', yAxis: 'Count', chartType: 'line' },
   'top-diagnoses':            { label: 'Most Frequent Diagnoses Recorded', xAxis: 'Diagnosis', yAxis: 'Count', chartType: 'bar' },
   'diagnoses-by-type':        { label: 'Diagnoses by Type',           xAxis: 'Type',          yAxis: 'Count',   chartType: 'pie' },
   'bmi-trends':               { label: 'BMI Trends',                  xAxis: 'Period',        yAxis: 'Avg BMI', chartType: 'line' },
   'blood-pressure-trends':    { label: 'Blood Pressure Trends',       xAxis: 'Period',        yAxis: 'Avg BP',  chartType: 'line' },
-  'immunization-coverage':    { label: 'Immunization Coverage',       xAxis: 'Vaccine',       yAxis: 'Patients',chartType: 'bar' },
+  'immunization-coverage':    { label: 'Patients by Vaccine (Top 10)',       xAxis: 'Vaccine',       yAxis: 'Patients',chartType: 'bar' },
   'dental-procedures':        { label: 'Top Dental Procedures',       xAxis: 'Procedure',     yAxis: 'Count',   chartType: 'bar' },
   'lifestyle-risks':          { label: 'Lifestyle Risk Factors',      xAxis: 'Risk Factor',   yAxis: 'Percentage (%)',   chartType: 'bar' },
   'allergy-by-type':          { label: 'Allergies by Type',           xAxis: 'Type',          yAxis: 'Count',   chartType: 'pie' },
@@ -33,27 +34,27 @@ const EXPORT_META = {
   'appointments-accommodated-trends': { label: 'Appointments Accommodated Trends', xAxis: 'Period', yAxis: 'Count', chartType: 'line', hasSeries: true },
 
   // EMR / General / Inventory
-  'female-reproductive-health': { label: 'Female Reproductive Health', xAxis: 'Metric', yAxis: 'Count', chartType: 'doughnut' },
+  'female-reproductive-health': { label: 'Female Reproductive Health', xAxis: 'Metric', yAxis: 'Count', chartType: 'bar' },
   'lifestyle-statistics':       { label: 'Lifestyle Statistics (mixed units)', xAxis: 'Metric', yAxis: 'Value by metric unit', chartType: 'table', hasSeries: true },
   'oral-findings-percentages':  { label: 'Oral Findings Prevalence',   xAxis: 'Oral Finding', yAxis: 'Prevalence (%)', chartType: 'bar' },
   'vital-signs-box-plot':       { label: 'Vital Signs Box Plot',       xAxis: 'Vital', yAxis: 'Median', chartType: 'bar' },
   'patient-credential-status':  { label: 'Patient Credential Status',  xAxis: 'Status', yAxis: 'Patients', chartType: 'pie' },
-  'patient-population-by-branch': { label: 'Patient Population by Branch', xAxis: 'Branch', yAxis: 'Percentage (%)', chartType: 'bar' },
+  'patient-population-by-branch': { label: 'Patient Population by Branch', xAxis: 'Branch', yAxis: 'Percentage (%)', chartType: 'doughnut' },
   'most-consumed-medicine':     { label: 'Most Consumed Medicine',     xAxis: 'Medicine', yAxis: 'Units', chartType: 'bar' },
   'most-consumed-supply':       { label: 'Most Consumed Supply',       xAxis: 'Supply', yAxis: 'Units', chartType: 'bar' },
-  'inventory-consumption-trends': { label: 'Inventory Consumption Trends by Item Type', xAxis: 'Period', yAxis: 'Issued items', chartType: 'bar', hasSeries: true },
-  'inventory-report-summary':   { label: 'Inventory Report Summary (Medicine vs MedicalSupply)',   xAxis: 'Metric', yAxis: 'Items', chartType: 'bar', hasSeries: true },
+  'inventory-consumption-trends': { label: 'Inventory Consumption Trends by Item Type', xAxis: 'Period', yAxis: 'Issued items', chartType: 'line', hasSeries: true },
+  'inventory-report-summary':   { label: 'Stock and Units Issued', xAxis: 'Measure', yAxis: 'Units', chartType: 'table', hasSeries: true },
 
   // Demographics
   'patients-by-sex':              { label: 'Patients by Sex',                xAxis: 'Sex',             yAxis: 'Patients', chartType: 'pie' },
-  'students-by-type':             { label: 'Total Students by Student Type', xAxis: 'Student Type',    yAxis: 'Students', chartType: 'bar' },
+  'students-by-type':             { label: 'Total Students by Student Type', xAxis: 'Student Type',    yAxis: 'Students', chartType: 'doughnut' },
   'consultations-by-sex':         { label: 'Consultations by Sex',           xAxis: 'Sex',             yAxis: 'Count',    chartType: 'pie' },
   'top-diagnoses-by-sex':         { label: 'Top Diagnoses by Sex (Top 10)',  xAxis: 'Diagnosis',       yAxis: 'Count',    chartType: 'bar', hasSeries: true },
-  'patients-by-age-group':        { label: 'Patients by Age Group',          xAxis: 'Age Group',       yAxis: 'Patients', chartType: 'pie' },
-  'consultations-by-age-group':   { label: 'Consultations by Age Group',     xAxis: 'Age Group',       yAxis: 'Count',    chartType: 'pie' },
+  'patients-by-age-group':        { label: 'Patients by Age Group',          xAxis: 'Age Group',       yAxis: 'Patients', chartType: 'bar' },
+  'consultations-by-age-group':   { label: 'Consultations by Age Group',     xAxis: 'Age Group',       yAxis: 'Count',    chartType: 'bar' },
   'bmi-by-age-group':             { label: 'BMI Distribution by Age Group',  xAxis: 'Age Group',       yAxis: 'Median BMI',  chartType: 'bar' },
   'diagnoses-by-age-group':       { label: 'Diagnoses by Age Group',         xAxis: 'Age Group',       yAxis: 'Count',    chartType: 'bar', hasSeries: true },
-  'patients-by-population': { label: 'Patients by Population', xAxis: 'Population', yAxis: 'Patients', chartType: 'bar' },
+  'patients-by-population': { label: 'Patients by Population', xAxis: 'Population', yAxis: 'Patients', chartType: 'doughnut' },
   'patients-by-program': { label: 'Students by Program', xAxis: 'Program', yAxis: 'Patients', chartType: 'bar' },
   'patients-by-department': { label: 'Employees by Department', xAxis: 'Department', yAxis: 'Patients', chartType: 'bar' },
   'patients-by-position': { label: 'Employees by Position', xAxis: 'Position', yAxis: 'Patients', chartType: 'bar' },
@@ -76,8 +77,8 @@ const EXPORT_PRESETS = {
   },
   'consultations': {
     label: 'Consultations Report',
-    description: 'Consultation metrics: service type, mode of delivery, and trends',
-    dataTypes: ['consultations-by-type', 'consultations-by-mode', 'consultation-trends'],
+    description: 'Consultation metrics: service type, mode of delivery, weekday and trends',
+    dataTypes: ['consultations-by-type', 'consultations-by-mode', 'consultation-trends', 'consultations-by-weekday'],
   },
   'diagnoses': {
     label: 'Diagnoses Report',
@@ -139,6 +140,7 @@ const EXPORT_CATEGORIES = [
       'consultations-by-type',
       'consultations-by-mode',
       'consultation-trends',
+      'consultations-by-weekday',
       'consultations-by-sex',
       'consultations-by-department',
       'consultations-by-program',
@@ -661,6 +663,7 @@ function buildResearchRows(data) {
       return String(left.metric).localeCompare(String(right.metric));
     }
 
+    if (ORDERED_METRICS.has(left.metricKey)) return 0;
     return String(left.label).localeCompare(String(right.label));
   });
 
@@ -677,7 +680,7 @@ function buildSummaryRows(data, researchRows) {
     .map(([metricKey, result]) => ({
       metricName: EXPORT_META[metricKey]?.label || metricKey,
       category: categoryForMetric(metricKey),
-      totalValue: normalizeNumeric(result?.total),
+      totalValue: result?.total == null ? '' : normalizeNumeric(result.total),
       itemCount: itemCounts[metricKey] || 0,
     }))
     .sort((left, right) => {
@@ -972,7 +975,7 @@ async function generatePDF(data, meta) {
     // natural order for box plots and multi-series matrices.
     const indices = pdfHelpers.selectRowIndices(result, {
       isTrend,
-      keepOrder: isBoxPlot || hasSeries,
+      keepOrder: isBoxPlot || hasSeries || ORDERED_METRICS.has(dataType),
       maxRows,
     });
     const matrix = hasSeries
@@ -995,6 +998,8 @@ async function generatePDF(data, meta) {
     sections.push({
       title: chartContext.title || exportMeta.label,
       chartType: exportMeta.chartType,
+      dataType,
+      isPercentage: result.unit === 'percentage' || exportMeta.yAxis.includes('%'),
       labels: tableLabels,
       values: tableValues,
       diastolicValues: isBP ? indices.map(i => result.diastolicValues?.[i]) : undefined,
@@ -1018,7 +1023,11 @@ async function generatePDF(data, meta) {
         ageGroup: ageGroupFilter,
       },
       // Filters are already printed once in the report header and summary table.
-      summary: `Total Records: ${result.total == null ? 'Not calculated across mixed units or item types' : pdfHelpers.formatPdfNumber(result.total)}  |  ${isTrend ? 'Periods' : 'Items'} shown: ${tableLabels.length}${result.labels.length > tableLabels.length ? ` of ${result.labels.length}` : ''}`,
+      summary: [
+        result.total == null ? '' : 'Total records: ' + pdfHelpers.formatPdfNumber(result.total),
+        (isTrend ? 'Periods' : 'Items') + ' shown: ' + tableLabels.length
+          + (result.labels.length > tableLabels.length ? ' of ' + result.labels.length : ''),
+      ].filter(Boolean).join('  |  '),
     });
   }
 
@@ -1026,7 +1035,14 @@ async function generatePDF(data, meta) {
   const summary = {};
   for (const [dataType, result] of Object.entries(data)) {
     const label = result?.chartContext?.title || EXPORT_META[dataType]?.label || dataType;
-    summary[label] = result.total == null ? 'Not calculated across mixed units or item types' : result.total || 0;
+    if (dataType === 'inventory-report-summary' && result.series?.length) {
+      for (const entry of result.series) {
+        const name = entry.name === 'MedicalSupply' ? 'Supplies' : entry.name;
+        summary[name + ' (branch)'] = entry.values[0] + ' in stock, ' + entry.values[1] + ' issued';
+      }
+    } else {
+      summary[label] = result.total == null ? 'See breakdown by measure' : result.total || 0;
+    }
   }
   if (data['oral-findings-percentages']) {
     summary.oralFindingsNote = data['oral-findings-percentages']?.summary
@@ -1113,7 +1129,7 @@ async function generateSingleMetricPDF(dataType, result, meta) {
   pdf.addField(doc, 'Sex Filter', sexFilter);
   pdf.addField(doc, 'Age Group Filter', ageGroupFilter);
   pdf.addField(doc, 'Dataset Context', datasetContext);
-  pdf.addField(doc, 'Total Records', pdfHelpers.formatPdfNumber(result.total || 0));
+  if (result.total != null) pdf.addField(doc, 'Total Records', pdfHelpers.formatPdfNumber(result.total));
   pdf.addField(doc, 'Generated', pdfHelpers.formatGeneratedAt());
   doc.moveDown(0.5);
 
@@ -1122,7 +1138,7 @@ async function generateSingleMetricPDF(dataType, result, meta) {
   const maxRows = 15;
   const sortedIndices = pdfHelpers.selectRowIndices({ labels, values }, {
     isTrend,
-    keepOrder: isBoxPlot || hasSeries,
+    keepOrder: isBoxPlot || hasSeries || ORDERED_METRICS.has(dataType),
     maxRows,
   });
   const matrix = hasSeries
@@ -1218,7 +1234,7 @@ async function generateSingleMetricPDF(dataType, result, meta) {
   // ── Chart Visualization ────────────────────────────────
   if (exportMeta.chartType === 'table') {
     doc.fontSize(8).fillColor('#666666').text(
-      'No chart is shown because these measures use different units.',
+      pdfHelpers.tableNote(dataType),
       { align: 'center' }
     );
   } else {
@@ -1229,73 +1245,12 @@ async function generateSingleMetricPDF(dataType, result, meta) {
       ? boxPlotRows.map((item) => Number(item.median) || 0)
       : sortedIndices.map((i) => values[i]);
 
-    try {
-      let chartBuffer;
-      const chartOpts = { width: 460, height: 250, title: reportTitle };
-
-      if (matrix) {
-        chartBuffer = await pdfHelpers.generateSeriesChart(matrix, { isTrend, ...chartOpts });
-      } else if (isBP && result.diastolicValues) {
-        // Blood Pressure: dual-line chart (systolic + diastolic)
-        chartBuffer = await chart.generateLineChart(chartLabels, [
-          { label: 'Systolic', data: chartValues, borderColor: '#F44336', fill: false },
-          { label: 'Diastolic', data: sortedIndices.map(i => result.diastolicValues[i]), borderColor: '#2196F3', fill: false },
-        ], chartOpts);
-      } else {
-        switch (exportMeta.chartType) {
-          case 'pie':
-            chartBuffer = await chart.generatePieChart(chartLabels, chartValues, chartOpts);
-            break;
-          case 'doughnut':
-            chartBuffer = await chart.generateDoughnutChart(chartLabels, chartValues, chartOpts);
-            break;
-          case 'line':
-            chartBuffer = await chart.generateLineChart(chartLabels, [{
-              label: chartTitle,
-              data: chartValues,
-              borderColor: '#2196F3',
-              fill: false,
-            }], chartOpts);
-            break;
-          case 'bar':
-          default:
-            chartBuffer = await chart.generateBarChart(chartLabels, [{
-              label: chartTitle,
-              data: chartValues,
-              backgroundColor: '#4CAF50',
-            }], chartOpts);
-            break;
-        }
-      }
-
-      // Add page only if chart (250pt) + heading (~20pt) + padding (20pt) won't fit
-      const chartNeeds = 290;
-      const pageContentBottom = doc.page.height - doc.page.margins.bottom - 20;
-      if (doc.y + chartNeeds > pageContentBottom) {
-        doc.addPage();
-      } else {
-        doc.moveDown(0.5);
-      }
-
-      doc.fontSize(11).font('Helvetica-Bold').fillColor('#2F4F4F').text('Chart Visualization');
-      doc.moveDown(0.3);
-      doc.font('Helvetica').fillColor('#333333');
-
-      const chartX = (doc.page.width - 460) / 2;
-      pdf.embedImage(doc, chartBuffer, { x: chartX, y: doc.y, width: 460, height: 250 });
-      doc.y += 260;
-    } catch (err) {
-      logger.warn('Chart generation failed for single metric PDF', {
-        dataType,
-        error: err.message,
-        stack: err.stack,
-      });
-      pdfHelpers.drawFallbackChart(doc, {
-        title: reportTitle, labels: chartLabels, values: chartValues, matrix,
-        diastolicValues: isBP && result.diastolicValues
-          ? sortedIndices.map(i => result.diastolicValues[i]) : undefined,
-      });
-    }
+    pdfHelpers.drawAnalyticsChart(doc, {
+      title: reportTitle, labels: chartLabels, values: chartValues, matrix,
+      chartType: exportMeta.chartType, isTrend, dataType, boxPlot: boxPlotRows,
+      isPercentage: result.unit === 'percentage' || exportMeta.yAxis.includes('%'),
+      diastolicValues: isBP ? sortedIndices.map(i => result.diastolicValues?.[i]) : undefined,
+    });
   }
 
   // ── Footer ─────────────────────────────────────────────

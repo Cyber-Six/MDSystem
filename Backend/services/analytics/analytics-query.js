@@ -808,23 +808,48 @@ async function appointmentsBySession(branch, startDate, endDate, options = {}) {
 /**
  * Consultation Trends (supports daily/weekly/monthly/quarterly/yearly grouping)
  */
-async function consultationTrends(branch, startDate, endDate, options = {}) {
+async function consultationCounts(branch, startDate, endDate, options, expression) {
   const bf = branchFilter(branch);
-  const groupBy = VALID_GROUP_BY.includes(options.groupBy) ? options.groupBy : 'monthly';
-  const dg = dateGroupExpr(groupBy, 'c."createdAt"');
   const baseParams = [startDate, endDate, ...bf.params];
   const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
   const result = await db.query(`
-    SELECT ${dg.expr} as ${dg.alias}, COUNT(*) as count
+    SELECT ${expression} as period, COUNT(*) as count
     FROM "Consultation" c
     INNER JOIN "Patients" p ON c."patientId" = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
     WHERE c."createdAt" BETWEEN $1 AND $2 ${bf.clause} ${pf.clause}
-    GROUP BY ${dg.expr} ORDER BY ${dg.alias}
+    GROUP BY ${expression} ORDER BY period
   `, [...baseParams, ...pf.params]);
 
-  const labels = result.rows.map(r => r.period);
-  const values = result.rows.map(r => parseInt(r.count));
+  return result.rows;
+}
+
+async function consultationsByWeekday(branch, startDate, endDate, options = {}) {
+  const rows = await consultationCounts(branch, startDate, endDate, options,
+    'EXTRACT(ISODOW FROM c."createdAt")::int');
+  const counts = new Map(rows.map(row => [Number(row.period), Number(row.count)]));
+  const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  // Only include weekdays that occur in this window. A missing day in scope is zero.
+  const start = new Date(startDate.slice(0, 10));
+  const end = new Date(endDate.slice(0, 10));
+  const days = Math.floor((end - start) / 86400000) + 1;
+  const first = (start.getUTCDay() + 6) % 7;
+  const labels = [];
+  const values = [];
+  weekdays.forEach((day, index) => {
+    if ((index - first + 7) % 7 >= days) return;
+    labels.push(day);
+    values.push(counts.get(index + 1) || 0);
+  });
+  return { labels, values, total: values.reduce((a, b) => a + b, 0) };
+}
+
+async function consultationTrends(branch, startDate, endDate, options = {}) {
+  const groupBy = VALID_GROUP_BY.includes(options.groupBy) ? options.groupBy : 'monthly';
+  const dg = dateGroupExpr(groupBy, 'c."createdAt"');
+  const rows = await consultationCounts(branch, startDate, endDate, options, dg.expr);
+  const labels = rows.map(r => r.period);
+  const values = rows.map(r => parseInt(r.count));
   const total = values.reduce((sum, val) => sum + val, 0);
   return { labels, values, total, groupBy };
 }
@@ -1431,7 +1456,7 @@ async function inventoryReportSummary(branch, startDate, endDate, options = {}) 
     total: null,
     unit: 'units by item type',
     source: 'SupplyTransactionLog',
-    chartVariant: 'grouped-bar',
+    chartVariant: 'data-table',
   };
 }
 
@@ -2230,6 +2255,10 @@ const QUERY_HANDLERS = {
     handler: consultationsByMode,
     description: 'Consultations by mode of delivery (Onsite vs Virtual)',
   },
+  'consultations-by-weekday': {
+    handler: consultationsByWeekday,
+    description: 'Total consultations by weekday of creation',
+  },
   'consultation-trends': {
     handler: consultationTrends,
     description: 'Consultation trends over time',
@@ -2323,7 +2352,7 @@ const QUERY_HANDLERS = {
   },
   'inventory-report-summary': {
     handler: inventoryReportSummary,
-    description: 'Inventory report summary stacked by Medicine vs MedicalSupply',
+    description: 'Current branch stock and units issued in the selected period',
   },
   'appointments-accommodated-trends': {
     handler: appointmentsAccommodatedTrends,
@@ -2392,6 +2421,8 @@ const QUERY_HANDLERS = {
 };
 
 const CHART_CONTEXT_OVERRIDES = Object.freeze({
+  'immunization-coverage': { title: 'Patients by Vaccine (Top 10)' },
+  'inventory-report-summary': { title: 'Stock and Units Issued' },
   'consultations-by-type': {
     key: 'serviceType',
     title: 'Consultations by Service Type (Medical vs Dental)',
@@ -2401,6 +2432,11 @@ const CHART_CONTEXT_OVERRIDES = Object.freeze({
     key: 'deliveryMode',
     title: 'Consultations by Mode of Delivery (Onsite vs Virtual)',
     datasetContext: 'deliveryMode',
+  },
+  'consultations-by-weekday': {
+    key: 'consultationWeekday',
+    title: 'Consultations by Weekday',
+    datasetContext: 'weekday',
   },
   'consultation-trends': {
     key: 'consultationTrends',

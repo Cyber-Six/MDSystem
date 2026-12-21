@@ -11,7 +11,7 @@ import { axiosRequest } from '../../packages-core-adapter';
 export const QUERY_CATEGORIES = {
   consultations: {
     label: 'Consultations',
-    queries: ['consultations-by-type', 'consultations-by-mode', 'consultation-trends'],
+    queries: ['consultations-by-type', 'consultations-by-mode', 'consultation-trends', 'consultations-by-weekday'],
   },
   diagnoses: {
     label: 'Diagnoses',
@@ -63,6 +63,7 @@ export const CHART_TYPE_MAP = {
   'consultations-by-type': 'pie',
   'consultations-by-mode': 'doughnut',
   'consultation-trends': 'line',
+  'consultations-by-weekday': 'bar',
   'top-diagnoses': 'bar',
   'diagnoses-by-type': 'pie',
   'bmi-trends': 'line',
@@ -85,18 +86,18 @@ export const CHART_TYPE_MAP = {
   'patient-population-by-branch': 'pie',
   'most-consumed-medicine': 'bar',
   'most-consumed-supply': 'bar',
-  'inventory-consumption-trends': 'grouped-bar',
-  'inventory-report-summary': 'grouped-bar',
+  'inventory-consumption-trends': 'multi-line',
+  'inventory-report-summary': 'data-table',
   // Demographics
   'patients-by-sex': 'pie',
-  'students-by-type': 'bar',
+  'students-by-type': 'doughnut',
   'consultations-by-sex': 'pie',
   'top-diagnoses-by-sex': 'grouped-bar',
-  'patients-by-age-group': 'pie',
-  'consultations-by-age-group': 'pie',
+  'patients-by-age-group': 'bar',
+  'consultations-by-age-group': 'bar',
   'bmi-by-age-group': 'box-plot',
   'diagnoses-by-age-group': 'heatmap',
-  'patients-by-population': 'bar',
+  'patients-by-population': 'doughnut',
   'patients-by-program': 'bar',
   'patients-by-department': 'bar',
   'patients-by-position': 'bar',
@@ -116,7 +117,6 @@ export const PERIOD_PRESETS = [
   { value: 'monthly', label: 'Monthly' },
   { value: 'quarterly', label: 'Quarterly' },
   { value: 'yearly', label: 'Yearly' },
-  { value: 'custom', label: 'Custom Range' },
 ];
 
 /**
@@ -415,7 +415,7 @@ async function fetchBatchChunk(dataTypes, branch, startDate, endDate, groupBy, f
 /** Export presets mirror – used to populate presets in the UI without an API call */
 export const EXPORT_PRESETS = {
   'full-report':    { label: 'Full Analytics Report',       description: 'All analytics metrics combined' },
-  'consultations':  { label: 'Consultations Report',        description: 'Consultation metrics: service type, mode of delivery, and trends' },
+  'consultations':  { label: 'Consultations Report',        description: 'Consultation metrics: service type, mode of delivery, weekday and trends' },
   'diagnoses':      { label: 'Diagnoses Report',            description: 'Diagnosis metrics: top ICD-10, type distribution' },
   'vitals':         { label: 'Vital Signs Report',          description: 'BMI, blood pressure, and distribution analysis' },
   'appointments':   { label: 'Appointments Report',         description: 'Appointment category, status, and accommodated trends' },

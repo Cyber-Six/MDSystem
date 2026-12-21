@@ -2,6 +2,7 @@ import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { usePermissions } from '../../context/permissions-context';
 import { useSettings } from '../../context/settings-context';
+import { automaticGrouping, quickRange } from './timeline';
 import AnalyticsFilterBar from './components/analytics-filter-bar';
 import { Download } from 'lucide-react';
 import ModuleHeader from '../../components/ui/ModuleHeader';
@@ -17,7 +18,7 @@ import {
   fetchFilterOptions,
   QUERY_CATEGORIES,
   CHART_TYPE_MAP,
-  getDateRangeForPeriod,
+  toLocalDateString,
 } from './analytics-service';       
 
 // ── All query keys ───────────────────────────────────────────────────────────
@@ -151,13 +152,13 @@ function resolveMetadataChartTitle(metricResult, fallbackQueryKey = '') {
  * Results are cached — switching tabs does not re-fetch unless filters change.
  */
 const StaffAnalytics = () => {
-  const defaults = getDateRangeForPeriod('monthly');
   const { branch: permBranch, allowedBranches, isAdmin } = usePermissions();
   const { isDarkMode } = useSettings();
   const [branch, setBranch] = useState(() => permBranch || 'Both');
-  const [startDate, setStartDate] = useState(defaults.startDate);
-  const [endDate, setEndDate] = useState(defaults.endDate);
-  const [groupBy, setGroupBy] = useState('monthly');
+  const [range, setRange] = useState(() => quickRange('6m', toLocalDateString(new Date())));
+  const { startDate, endDate } = range;
+  const [grouping, setGrouping] = useState('auto');
+  const groupBy = grouping === 'auto' ? automaticGrouping(range) : grouping;
   const [activeCategory, setActiveCategory] = useState(() => (
     readPersistedViewState(ANALYTICS_CATEGORY_STORAGE_KEY, DEFAULT_CATEGORY, isAnalyticsCategory)
   ));
@@ -178,8 +179,6 @@ const StaffAnalytics = () => {
 
   // Cache: Map<queryKey, result> — persists across tab switches, cleared on filter change
   const [cache, setCache] = useState(new Map());
-  // Track which categories have been fetched for the current filter combo
-  const [fetchedCategories, setFetchedCategories] = useState(new Set());
   const [loading, setLoading] = useState(false);
   const [initialLoad, setInitialLoad] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);
@@ -327,31 +326,16 @@ const StaffAnalytics = () => {
     }
   }, [branch, startDate, endDate, groupBy, cache]);
 
-  /**
-   * Fetch the active category's queries (lazy load on tab switch).
-   * Uses a category-level flag so we don't re-fetch when switching back.
-   */
-  const loadActiveCategory = useCallback(async (force = false) => {
+  // Only completed results enter the cache. A stale response after a timeline
+  // change must never mark an entire category as loaded.
+  const loadActiveCategory = useCallback((force = false) => {
     if (!queryCatalogReady) return;
-
-    const filterKey = JSON.stringify(activeFilters);
-    const catKey = activeCategory === 'demographics'
-      ? `demographics:${demographicDimension}${filterKey}`
-      : `${activeCategory}${filterKey}`;
-
-    if (!force && fetchedCategories.has(catKey)) return;
-
-    const queries = getSupportedQueriesForCategory(activeCategory, demographicDimension);
-    if (queries.length === 0) {
+    if (!visibleQueries.length) {
       setInitialLoad(false);
-      setFetchedCategories(prev => new Set(prev).add(catKey));
       return;
     }
-    const filters = activeFilters;
-    await fetchQueries(queries, { force, filters });
-
-    setFetchedCategories(prev => new Set(prev).add(catKey));
-  }, [queryCatalogReady, activeCategory, demographicDimension, getSupportedQueriesForCategory, activeFilters, fetchedCategories, fetchQueries]);
+    return fetchQueries(visibleQueries, { force, filters: activeFilters });
+  }, [queryCatalogReady, visibleQueries, activeFilters, fetchQueries]);
 
   // If a persisted demographics dimension is no longer supported by the backend, switch to the first available.
   useEffect(() => {
@@ -375,7 +359,6 @@ const StaffAnalytics = () => {
     abortRef.current += 1;
     setLoading(false);
     setCache(new Map());
-    setFetchedCategories(new Set());
     loadActiveCategory(true);
   }, [branch, startDate, endDate, groupBy, activeFilters]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -467,9 +450,10 @@ const StaffAnalytics = () => {
         <div className="px-3 py-2">
           <AnalyticsFilterBar
             branch={branch}
-            startDate={startDate}
-            endDate={endDate}
-            groupBy={groupBy}
+            range={range}
+            onRangeChange={setRange}
+            grouping={grouping}
+            onGroupingChange={setGrouping}
             sex={selectedSex}
             filters={activeFilters}
             filterOptions={filterOptions}
@@ -481,16 +465,6 @@ const StaffAnalytics = () => {
             onAgeGroupChange={setAgeGroup}
             allowedBranches={allowedBranches()}
             onBranchChange={changeBranch}
-            onStartDateChange={setStartDate}
-            onEndDateChange={setEndDate}
-            onGroupByChange={(g) => {
-              setGroupBy(g);
-              if (g !== 'custom') {
-                const range = getDateRangeForPeriod(g);
-                setStartDate(range.startDate);
-                setEndDate(range.endDate);
-              }
-            }}
             onSexChange={setSelectedSex}
             onRefresh={handleRefresh}
             loading={loading}
@@ -523,7 +497,7 @@ const StaffAnalytics = () => {
       ) : (
         <>
           {chartQueries.length > 0 && (
-            <div data-tutorial-view={`analytics-${activeCategory}-results`} className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <div data-tutorial-view={`analytics-${activeCategory}-results`} className={chartQueries.length === 1 ? "grid grid-cols-1" : "grid grid-cols-1 gap-3 lg:grid-cols-2"}>
               {chartQueries.map((queryKey, index) => (
                 <AnalyticsChartCard
                   tutorial={index === 0 && !loading ? tutorialStep("results", "Analytics results", "Review the chart for this report and check the active filters when interpreting the results.") : undefined}

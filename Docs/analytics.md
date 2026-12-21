@@ -15,6 +15,14 @@ This guide describes the current staff analytics API and document routes. Analyt
 | `POST /analytics/export` | Export selected metrics or a preset as CSV, Excel, or PDF. |
 | `POST /analytics/export/single` | Export a single metric as PDF. |
 
+### Staff timeline and metric scope
+
+A month button selects that entire calendar month. **Select span** accepts two months in either order, including across years. Day presets count today, month presets start on the first day of the earliest month and end today. **Custom** applies a validated inclusive range. Trend grouping is independent of the range. The resolved grouping and dates are sent to dashboard and export requests.
+
+- **Consultations by weekday** (query key `consultations-by-weekday`) counts consultations by creation date with the same patient and branch filters as consultation trends. Weekdays in the range with no visits show zero. These are totals, so the number of occurrences of a weekday matters.
+- **Stock and units issued** shows current unassigned entities and issues during the selected dates by item type for the selected branch. Patient filters do not apply to this summary or to supply issues. Medicine issue trends and rankings use patient filters.
+- One recorded period is shown as values. Trends represent recorded periods. A missing measurement is not a zero reading.
+
 For analytics requests, valid branches are `Manila`, `QuezonCity`, and `Both`. Staff branch permissions are checked by the route. Use the running route implementation as the authority for request validation and response details; filters may be extended over time.
 
 ## Patient demographics

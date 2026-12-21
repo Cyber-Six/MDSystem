@@ -1,9 +1,3 @@
-jest.mock('../rendering/chart.js', () => ({
-  generateBarChart: jest.fn().mockResolvedValue(Buffer.from('bar')),
-  generateLineChart: jest.fn().mockResolvedValue(Buffer.from('line')),
-}));
-
-const chart = require('../rendering/chart.js');
 const helpers = require('./analytics-pdf-helpers');
 
 test('trend rows keep the latest periods in chronological order', () => {
@@ -50,18 +44,40 @@ test('series matrix transposes when there are more series than labels and skips 
   expect(helpers.buildSeriesMatrix('x', { labels: ['a'], series: [{ name: 'only', values: [1] }] })).toBeNull();
 });
 
-test('series charts use grouped bars, or lines for trends', async () => {
+test('renders labeled distributions, compact bars and isolated trend points directly in PDFKit', () => {
+  const PDFDocument = require('pdfkit');
+  const doc = new PDFDocument();
+  const arc = jest.spyOn(doc, 'arc');
+  const text = jest.spyOn(doc, 'text');
+  const bar = jest.spyOn(doc, 'roundedRect');
+  const point = jest.spyOn(doc, 'circle');
+  const data = { title: 'Consultations', labels: ['Medical', 'Dental'], values: [1, 1] };
+  helpers.drawAnalyticsChart(doc, { ...data, chartType: 'pie' });
+  expect(arc).toHaveBeenCalledTimes(2);
+  expect(text.mock.calls.map(call => call[0])).toEqual(expect.arrayContaining(['Medical', 'Dental', '1   /   50.0%']));
+  helpers.drawAnalyticsChart(doc, { ...data, chartType: 'bar', isPercentage: true });
+  expect(bar.mock.calls.every(call => call[3] === 8)).toBe(true);
+  expect(bar.mock.calls[1][2]).toBeCloseTo(bar.mock.calls[0][2] / 100);
+  point.mockClear();
+  helpers.drawAnalyticsChart(doc, { title: 'BP', labels: ['Jan', 'Feb'], values: [120, null], diastolicValues: [80, null] });
+  expect(point.mock.calls.filter(call => call[2] === 2.5)).toHaveLength(2);
+  doc.end();
+});
+
+test('renders all matrix series in heatmaps and chronological trends', () => {
+  const PDFDocument = require('pdfkit');
+  const doc = new PDFDocument();
+  const cells = jest.spyOn(doc, 'rect');
+  const points = jest.spyOn(doc, 'circle');
   const matrix = helpers.buildSeriesMatrix('x', {
     labels: ['a', 'b'],
     series: [{ name: 'S1', values: [1, 2] }, { name: 'S2', values: [3, 4] }],
   });
-  await helpers.generateSeriesChart(matrix, { width: 10 });
-  expect(chart.generateBarChart).toHaveBeenCalledWith(['a', 'b'], [
-    expect.objectContaining({ label: 'S1', data: [1, 2] }),
-    expect.objectContaining({ label: 'S2', data: [3, 4] }),
-  ], { width: 10 });
-  await helpers.generateSeriesChart(matrix, { isTrend: true });
-  expect(chart.generateLineChart).toHaveBeenCalled();
+  helpers.drawAnalyticsChart(doc, { title: 'Groups', matrix });
+  expect(cells).toHaveBeenCalledTimes(4);
+  helpers.drawAnalyticsChart(doc, { title: 'Trend', matrix, isTrend: true });
+  expect(points.mock.calls.filter(call => call[2] === 2.5)).toHaveLength(4);
+  doc.end();
 });
 
 test('report metadata helpers handle missing names, all-branch reports and timezone', () => {

@@ -1,8 +1,6 @@
 const BaseTemplate = require('../base-template.js');
 const pdf = require('../../rendering/pdfkit.js');
-const chart = require('../../rendering/chart.js');
 const analyticsPdf = require('../../analytics/analytics-pdf-helpers.js');
-const logger = require('../../../utils/logger');
 
 // Standard doc width: 612 - 72 * 2 margins.
 const CONTENT_WIDTH = 468;
@@ -263,85 +261,9 @@ class StaffReportTemplate extends BaseTemplate {
         this.doc
           .fontSize(pdf.FONT_SIZES.small)
           .fillColor(pdf.COLORS.secondary)
-          .text('No chart is shown because these measures use different units.', { align: 'center' });
-      } else try {
-        let chartBuffer;
-        const chartOptions = {
-          width: 420,
-          height: 240,
-          title: section.title,
-        };
-
-        if (section.matrix) {
-          chartBuffer = await analyticsPdf.generateSeriesChart(section.matrix, {
-            isTrend: section.isTrend,
-            ...chartOptions,
-          });
-        } else if (section.isBP && section.diastolicValues) {
-          chartBuffer = await chart.generateLineChart(
-            section.labels,
-            [
-              { label: 'Systolic', data: section.values, borderColor: '#F44336', fill: false },
-              { label: 'Diastolic', data: section.diastolicValues, borderColor: '#2196F3', fill: false },
-            ],
-            chartOptions
-          );
-        } else {
-          switch (section.chartType) {
-            case 'pie':
-              chartBuffer = await chart.generatePieChart(section.labels, section.values, chartOptions);
-              break;
-            case 'doughnut':
-              chartBuffer = await chart.generateDoughnutChart(section.labels, section.values, chartOptions);
-              break;
-            case 'line':
-              chartBuffer = await chart.generateLineChart(
-                section.labels,
-                [{
-                  label: section.title,
-                  data: section.values,
-                borderColor: '#2196F3',
-                fill: false,
-              }],
-              chartOptions
-            );
-            break;
-          case 'bar':
-          default:
-            chartBuffer = await chart.generateBarChart(
-              section.labels,
-              [{
-                label: section.title,
-                data: section.values,
-                backgroundColor: '#4CAF50',
-              }],
-              chartOptions
-            );
-            break;
-          }
-        }
-
-        // Add page if chart won't fit in remaining space
-        const chartNeeds = 250; // chart height + some padding
-        if (this.doc.y + chartNeeds > pageContentBottom) {
-          this.doc.addPage();
-        } else {
-          this.doc.moveDown(0.3);
-        }
-        const chartX = (this.doc.page.width - 420) / 2;
-        pdf.embedImage(this.doc, chartBuffer, {
-          x: chartX,
-          y: this.doc.y,
-          width: 420,
-          height: 240,
-        });
-
-        this.doc.y += 250;
-      } catch (err) {
-        logger.warn('Using PDF chart fallback', {
-          type: section.chartType, reason: err.code || err.name,
-        });
-        analyticsPdf.drawFallbackChart(this.doc, section);
+          .text(analyticsPdf.tableNote(section.dataType), { align: 'center' });
+      } else {
+        analyticsPdf.drawAnalyticsChart(this.doc, section);
       }
 
       // Add summary if provided

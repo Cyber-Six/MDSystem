@@ -91,6 +91,7 @@ const TAB_CONFIG = Object.freeze([
       'consultations-by-type',
       'consultations-by-mode',
       'consultation-trends',
+      'consultations-by-weekday',
     ],
   },
   {

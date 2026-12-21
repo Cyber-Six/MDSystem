@@ -60,3 +60,18 @@ test('PDF sections carry every series of grouped metrics, generic box plots, and
   expect(grouped.filterParameters.groupBy).toBe('monthly');
   expect(payload.clinic.address).toBe('Manila & Quezon City Campuses, Philippines');
 });
+
+test('exports weekdays in calendar order and separates branch stock from issues', async () => {
+  docGen.generateDocument.mockResolvedValue({ template: { toBuffer: async () => Buffer.from('pdf') } });
+  await exporter.generatePDF({
+    'consultations-by-weekday': { labels: ['Monday', 'Tuesday'], values: [1, 8], total: 9 },
+    'inventory-report-summary': {
+      labels: ['Current stock snapshot', 'Units issued in selected period'],
+      series: [{ name: 'Medicine', values: [50, 0] }, { name: 'MedicalSupply', values: [30, 0] }],
+      total: null,
+    },
+  }, { branch: 'Both', startDate: '2026-12-01', endDate: '2026-12-21' });
+  const [, payload] = docGen.generateDocument.mock.calls.at(-1);
+  expect(payload.sections[0].labels).toEqual(['Monday', 'Tuesday']);
+  expect(payload.sections[1]).toMatchObject({ chartType: 'table', matrix: { showTotal: false } });
+});

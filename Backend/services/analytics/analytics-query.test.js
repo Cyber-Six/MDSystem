@@ -41,3 +41,14 @@ test('recorded department options come only from patient profiles for the branch
   await expect(analytics.getRecordedDepartmentOptions('Manila')).resolves.toEqual(['BS Computer Science', 'Nursing']);
   expect(db.query.mock.calls.every(([, params]) => params[0] === 'Manila')).toBe(true);
 });
+
+test('weekday workload follows branch and patient filters and only fills dates in scope', async () => {
+  db.query.mockReset();
+  db.query.mockResolvedValue({ rows: [{ period: 1, count: '3' }, { period: 6, count: '2' }] });
+  const result = await analytics.executeQuery('consultations-by-weekday', 'Manila', '2026-12-19', '2026-12-21', { sex: 'Female' });
+  expect(result).toMatchObject({ labels: ['Monday', 'Saturday', 'Sunday'], values: [3, 2, 0], total: 5 });
+  const [sql, params] = db.query.mock.calls[0];
+  expect(sql).toContain('EXTRACT(ISODOW');
+  expect(params.slice(0, 3)).toEqual(['2026-12-19', '2026-12-21 23:59:59.999', 'Manila']);
+  expect(params).toContain('female');
+});

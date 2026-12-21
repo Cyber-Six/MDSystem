@@ -153,10 +153,10 @@ function GroupedBarChart({ labels, series, dark = false }) {
     fontSize: '12px',
     padding: '8px 10px',
   };
-  const minChartWidth = Math.max(520, labels.length * 95);
+  const minChartWidth = Math.max(280, labels.length * Math.max(95, series.length * 26));
 
   return (
-    <div className="overflow-x-auto">
+    <div className="mx-auto w-full overflow-x-auto" style={{ maxWidth: Math.max(420, minChartWidth * 1.35) }}>
       <div style={{ width: `${minChartWidth}px`, height: '300px' }} className="min-w-full">
         <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 320, height: 280 }}>
           <BarChart
@@ -165,7 +165,7 @@ function GroupedBarChart({ labels, series, dark = false }) {
             barGap={4}
             barCategoryGap="22%"
           >
-            <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+            <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={gridColor} />
             <XAxis
               dataKey="name"
               tick={{ fontSize: 11, fill: tickColor }}
