@@ -6,7 +6,7 @@ export const GQL_FULL_RECORD = `
       profile_type program year department role employmentCategoryOther position
       credentials_status
       latest_ticket_id latest_status latest_scope latest_updated_at
-      medical_status appointment_status medicine_status healthchat_status document_status
+      activity { module label tone expiresAt }
       access_denied
     }
     getUserUpdateTicket(userId: $userId) { id patientId status scope dentalRecordId }

@@ -1,3 +1,5 @@
+import PatientActivity from './components/patient-activity';
+import PatientTypeBadge from '../pending-requests/components/patient-type-badge';
 import { readVisionGrades } from './visual-acuity';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -50,11 +52,7 @@ const GQL_BASIC_RECORD_FALLBACK = `
       latest_status
       latest_scope
       latest_updated_at
-      medical_status
-      appointment_status
-      medicine_status
-      healthchat_status
-      document_status
+      activity { module label tone expiresAt }
       access_denied
     }
     getUserUpdateTicket(userId: $userId) {
@@ -119,7 +117,7 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
   if (mockPatient) {
     return {
       ...mockPatient,
-      moduleStatuses: mockPatient.moduleStatuses || {},
+      activity: mockPatient.activity || [],
     };
   }
 
@@ -237,14 +235,8 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
     semester: '',
     status: updateTicket?.status || basicInfo?.latest_status || '',
     credentialStatus: basicInfo?.credentials_status || '',
-    type: basicInfo?.profile_type || 'Student',
-    moduleStatuses: {
-      medical_status: basicInfo?.medical_status || null,
-      appointment_status: basicInfo?.appointment_status || null,
-      medicine_status: basicInfo?.medicine_status || null,
-      healthchat_status: basicInfo?.healthchat_status || null,
-      document_status: basicInfo?.document_status || null,
-    },
+    type: basicInfo?.profile_type,
+    activity: basicInfo?.activity || [],
     avatar: null,
     personal: {
       firstName: basicInfo?.first_name || profile?.first_name || '',
@@ -454,46 +446,6 @@ const mapMedicineRequestsForDisplay = (requests = []) => {
     };
   });
 };
-
-const MODULE_STATUS_BADGE_CONFIG = Object.freeze({
-  medical_status: {
-    pending: { label: 'Pending Medical', cls: 'bg-error-100 dark:bg-error-900/30 text-error-700 dark:text-error-400' },
-    approved: { label: 'Medical Approved', cls: 'bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400' },
-    completed: { label: 'Medical Completed', cls: 'bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400' },
-  },
-  appointment_status: {
-    scheduled: { label: 'Appointment Scheduled', cls: 'bg-accent-100 dark:bg-accent-900/30 text-accent-700 dark:text-accent-400' },
-    pending: { label: 'Appointment Pending', cls: 'bg-warning-100 dark:bg-warning-900/30 text-warning-700 dark:text-warning-400' },
-    completed: { label: 'Appointment Completed', cls: 'bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400' },
-  },
-  medicine_status: {
-    pending: { label: 'Medicine Request Pending', cls: 'bg-warning-100 dark:bg-warning-900/30 text-warning-700 dark:text-warning-400' },
-    approved: { label: 'Medicine Request Approved', cls: 'bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400' },
-    dispensed: { label: 'Medicine Dispensed', cls: 'bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400' },
-  },
-  healthchat_status: {
-    active: { label: 'HealthChat Active', cls: 'bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400' },
-    inactive: { label: 'HealthChat Inactive', cls: 'bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400' },
-  },
-  document_status: {
-    submitted: { label: 'Document Submitted', cls: 'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400' },
-    pending: { label: 'Document Pending', cls: 'bg-warning-100 dark:bg-warning-900/30 text-warning-700 dark:text-warning-400' },
-    approved: { label: 'Document Approved', cls: 'bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400' },
-  },
-});
-
-const MODULE_STATUS_ORDER = ['medical_status', 'appointment_status', 'medicine_status', 'healthchat_status', 'document_status'];
-
-function buildModuleStatusTags(moduleStatuses) {
-  return MODULE_STATUS_ORDER
-    .map((statusKey) => {
-      const rawValue = moduleStatuses?.[statusKey];
-      const normalizedValue = typeof rawValue === 'string' ? rawValue.toLowerCase() : '';
-      const config = MODULE_STATUS_BADGE_CONFIG[statusKey]?.[normalizedValue];
-      return config ? { id: statusKey, ...config } : null;
-    })
-    .filter(Boolean);
-}
 
 // ── Main tab icons (16px outline, same set as module section tabs) ───────────
 const tabIcon = (d) => (
@@ -1157,8 +1109,6 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
   const bannerCfg = ticketStatus ? STATUS_BANNER[ticketStatus] : null;
 
 
-  // Keep header tags deterministic by relying on API-provided status flags only.
-  const moduleStatusTags = buildModuleStatusTags(patient.moduleStatuses);
 
   const viewId = {
     personal: personalSubTab,
@@ -1272,14 +1222,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
             <div className="min-w-0 flex flex-col gap-0.5">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h2 style={{ lineHeight: 1.2, margin: 0 }} className="text-sm font-bold text-secondary-900 dark:text-white truncate">{patient.name || 'Unknown Patient'}</h2>
-                {moduleStatusTags.map((tag) => (
-                  <span
-                    key={tag.id}
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${tag.cls}`}
-                  >
-                    {tag.label}
-                  </span>
-                ))}
+                <PatientActivity items={patient.activity} />
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 {patient.personal?.studentNumber || patient.personal?.employeeNumber || patient.id ? (
@@ -1292,10 +1235,7 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
                     {patient.program || patient.department}{patient.year ? ` · ${patient.year}` : ''}
                   </span>
                 )}
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-neutral-100 dark:bg-neutral-700 text-secondary-600 dark:text-neutral-300">{patient.type === "Superior" ? "Protected" : patient.type}</span>
-                {['InProgress', 'Pending', 'Revision', 'RevisionSubmitted'].includes(patient.status) && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400">{patient.status}</span>
-                )}
+                <PatientTypeBadge profileType={patient.type} />
                 {isMockPatient && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300">Mock Mode</span>
                 )}

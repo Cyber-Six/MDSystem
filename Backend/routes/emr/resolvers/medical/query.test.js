@@ -180,7 +180,7 @@ test('masks restricted Superior information, returns permitted details, and hand
   Wrapper._getPatientBasicInfo.mockResolvedValueOnce({ id: 2, profile_type: 'Superior', sex: 'F', role: 'Doctor' });
   permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: false });
   const masked = await Query.getPatientBasicInfo(null, args, context);
-  expect(masked).toMatchObject({ sex: null, role: null, access_denied: true });
+  expect(masked).toMatchObject({ sex: null, role: null, activity: null, access_denied: true });
   Wrapper._getPatientBasicInfo.mockResolvedValueOnce({ id: 3, profile_type: 'Superior', sex: 'F' });
   permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: true });
   await expect(Query.getPatientBasicInfo(null, args, context)).resolves.toMatchObject({ sex: 'F', access_denied: false });

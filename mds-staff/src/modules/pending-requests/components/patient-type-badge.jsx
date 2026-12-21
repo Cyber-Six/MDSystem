@@ -18,7 +18,7 @@ export default function PatientTypeBadge({ profileType }) {
   return (
     <span
       aria-label={`Patient type: ${label}`}
-      className={`inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold ${style}`}
+      className={`inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${style}`}
     >
       {label}
     </span>

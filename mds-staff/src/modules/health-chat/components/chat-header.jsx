@@ -1,3 +1,4 @@
+import PatientTypeBadge from '../../pending-requests/components/patient-type-badge';
 import { useNavigate } from 'react-router-dom';
 import { usePatientTabs } from '../../../context/patient-tabs-context';
 import { usePermissions } from '../../../context/permissions-context';
@@ -45,7 +46,6 @@ export const ChatHeader = ({ onBack, connectionStatus, patientDialog, onPatientI
   const profileType = patient?.profileType || (['Superior', 'Student', 'Employee'].includes(patient?.branch) ? patient.branch : null);
   const branch = ['Manila', 'QuezonCity', 'Both'].includes(patient?.branch) ? patient.branch : null;
   const idLabel = profileType === 'Student' ? 'Student ID' : profileType === 'Employee' ? 'Employee No.' : 'Patient ID';
-  const accountType = profileType === 'Superior' ? 'Protected' : profileType;
   const record = { id: patientId, first_name: patient?.firstName, last_name: patient?.lastName, profile_type: profileType, branch };
   const section = hasSearchPatientAccess && patientId && branch && profileType && selectedTicket.canOpenChat !== false
     && canExpandPatientDetails(record, isAdmin || hasPermission('superiorAccess'))
@@ -227,7 +227,7 @@ export const ChatHeader = ({ onBack, connectionStatus, patientDialog, onPatientI
             <div className="min-w-0 break-words">
               <h3 className="font-semibold text-lg">{formatPatientName(patient)}</h3>
               <div className="flex items-center gap-2 text-xs">
-                {accountType && <span className="rounded-md bg-amber-100 px-2 py-1 font-medium text-amber-900 dark:bg-amber-400/15 dark:text-amber-300">{accountType}</span>}
+                {profileType && <PatientTypeBadge profileType={profileType} />}
                 <TicketStatusBadge status={selectedTicket.status} />
               </div>
             </div>

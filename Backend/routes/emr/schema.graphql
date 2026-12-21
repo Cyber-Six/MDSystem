@@ -777,7 +777,15 @@ type UserTicketIds {
 
 ## -------- Patient Search -------- ##
 
+type PatientActivityBadge {
+  module: String!
+  label: String!
+  tone: String!
+  expiresAt: String
+}
+
 type PatientSearchResult {
+  activity: [PatientActivityBadge!]
   id: ID!
   identifier: String
   branch: DesignationBranch

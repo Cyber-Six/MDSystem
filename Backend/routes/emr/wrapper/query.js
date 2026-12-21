@@ -1,3 +1,4 @@
+const { patientActivity } = require('./patient-activity');
 const db  = require("../../../config/query.js");
 
 const { throwGraphQLError } = require("../../../utils/graphql-helper.js");
@@ -936,10 +937,10 @@ const Query = {
         up.identifier,
         up.branch,
         up.sex,
-        upl.first_name,
-        upl.last_name,
-        upl.middle_name,
-        upl.suffix,
+        COALESCE(upl.first_name, up.first_name) AS first_name,
+        COALESCE(upl.last_name, up.last_name) AS last_name,
+        COALESCE(upl.middle_name, up.middle_name) AS middle_name,
+        COALESCE(upl.suffix, up.suffix) AS suffix,
         p.profile::"patientIdentity" AS profile_type,
         spd.label as program,
         sp.year,
@@ -951,34 +952,14 @@ const Query = {
         latest.status       AS latest_status,
         latest.scope        AS latest_scope,
         latest.created_at   AS latest_updated_at,
-        CASE
-          WHEN latest.status IN ('Pending', 'InProgress', 'Revision', 'RevisionSubmitted') THEN 'pending'
-          WHEN latest.status = 'Approved' THEN 'approved'
-          WHEN latest_consult.status IN ('Completed', 'Referred', 'Monitored') THEN 'completed'
-          ELSE NULL
-        END AS medical_status,
-        CASE
-          WHEN latest_appt.status IN ('Scheduled', 'InProgress') THEN 'scheduled'
-          WHEN latest_appt.status = 'Pending' THEN 'pending'
-          WHEN latest_appt.status = 'Completed' THEN 'completed'
-          ELSE NULL
-        END AS appointment_status,
-        CASE
-          WHEN latest_med.status = 'Pending' THEN 'pending'
-          WHEN latest_med.status = 'Approved' THEN 'approved'
-          WHEN latest_med.status = 'Completed' AND latest_med.updated_at + INTERVAL '1 day' > NOW() THEN 'dispensed'
-          ELSE NULL
-        END AS medicine_status,
-        CASE
-          WHEN latest_chat.status IN ('Open', 'Ongoing') THEN 'active'
-          WHEN latest_chat.archived_at + INTERVAL '1 day' > NOW() THEN 'inactive'
-        END AS healthchat_status,
-        CASE
-          WHEN latest_doc.status = 'Pending' THEN 'submitted'
-          WHEN latest_doc.status = 'Requested' THEN 'pending'
-          WHEN latest_doc.status = 'Recorded' THEN 'approved'
-          ELSE NULL
-        END AS document_status
+        latest.updated_at AS review_time,
+        CASE WHEN latest.status = 'InProgress' AND uc.credentials_status IS DISTINCT FROM 'Unverified'
+          THEN latest.created_at + $2::int * INTERVAL '1 second' END AS draft_until,
+        latest_consult.status AS consult_state, latest_consult."updatedAt" AS consult_time,
+        latest_appt.status AS appt_state, latest_appt.updated_at AS appt_time, latest_appt.appt_until,
+        latest_med.status AS med_state, latest_med.updated_at::timestamptz AS med_time,
+        latest_chat.status AS chat_state, latest_chat.activity AS chat_activity, latest_chat.session_end AS chat_end,
+        latest_doc.status AS doc_state, latest_doc.updated_at AS doc_time
       FROM "UsersPersonal" up
       JOIN "Patients" p ON p.id = up.id
       LEFT JOIN "UserCredentials" uc ON uc.id = up.id
@@ -990,46 +971,52 @@ const Query = {
         LIMIT 1
       ) upl ON true
       LEFT JOIN LATERAL (
-        SELECT pul.id, pul.status, pul.scope, pul.created_at
+        SELECT pul.id, pul.status, pul.scope, pul.created_at, pul.updated_at
         FROM "patientUpdateLog" pul
         WHERE pul."patientId" = up.id
-        ORDER BY pul.created_at DESC
+        ORDER BY pul.created_at DESC, pul.id DESC
         LIMIT 1
       ) latest ON true
       LEFT JOIN LATERAL (
-        SELECT c.status
+        SELECT c.status, c."updatedAt"
         FROM "Consultation" c
         WHERE c."patientId" = up.id
-        ORDER BY c."updatedAt" DESC
+        ORDER BY c."updatedAt" DESC NULLS LAST, c.id DESC
         LIMIT 1
       ) latest_consult ON true
       LEFT JOIN LATERAL (
-        SELECT ps.status
+        SELECT ps.status, ps.updated_at,
+          (sd."scheduledDate" + 1)::timestamp AT TIME ZONE 'Asia/Manila' AS appt_until
         FROM "patientSlot" ps
+        JOIN "ScheduleDateEntity" sd ON sd.id = ps."slotEntityId"
         WHERE ps."patientId" = up.id
-        ORDER BY ps.id DESC
+        ORDER BY (ps.status IN ('Scheduled','Pending','InProgress')
+          AND sd."scheduledDate" >= (NOW() AT TIME ZONE 'Asia/Manila')::date) DESC,
+          ps.updated_at DESC NULLS LAST, ps.id DESC
         LIMIT 1
       ) latest_appt ON true
       LEFT JOIN LATERAL (
         SELECT mrl.status, mrl.updated_at
         FROM "MedicineRequestLog" mrl
         WHERE mrl."patientId" = up.id
-        ORDER BY mrl.created_at DESC
+        ORDER BY (mrl.status IN ('Pending','Approved')) DESC, mrl.updated_at DESC NULLS LAST, mrl.id DESC
         LIMIT 1
       ) latest_med ON true
       LEFT JOIN LATERAL (
-        SELECT hc.status, hc.archived_at
+        SELECT hc.status, hc.session_end,
+          COALESCE((SELECT MAX(hp.stamp) FROM "HealthChatPrompt" hp WHERE hp."consultationVirtualId" = hc.id),
+            CASE WHEN hc.status = 'Ongoing' THEN hc.session_start END)::timestamptz AS activity
         FROM "HealthChat" hc
         WHERE hc."patientId" = up.id
         ORDER BY hc.id DESC
         LIMIT 1
       ) latest_chat ON true
       LEFT JOIN LATERAL (
-        SELECT prd.status
+        SELECT prd.status, prd.updated_at
         FROM "patientRawDocument" prd
         WHERE prd."patientId" = up.id
           AND prd.status <> 'Archived'
-        ORDER BY prd."created_at" DESC
+        ORDER BY (prd.status IN ('Requested','Pending')) DESC, prd.updated_at DESC NULLS LAST, prd.id DESC
         LIMIT 1
       ) latest_doc ON true
       LEFT JOIN LATERAL (
@@ -1047,24 +1034,28 @@ const Query = {
       WHERE up.id = $1
       LIMIT 1;
     `;
-    const result = await db.query(query, [userId]);
+    const result = await db.query(query, [userId, UPDATE_TICKET_EXPIRY_SEC]);
     if (result.rows[0]) {
       result.rows[0].employmentCategoryOther = employeeCategoryFromRole(result.rows[0].role, result.rows[0].employmentCategoryOther);
     }
 
-    return result.rows[0] || null;
+    const row = result.rows[0];
+    return row ? { ...row, ...patientActivity(row) } : null;
   },
 
   _searchPatients: async (_, { searchTerm, branch, identities, offset, limit, includeLatestTicket = false }, { user, res }) => {
     if (!searchTerm || searchTerm.trim().length < 2) return [];
 
     const term = searchTerm.trim();
-    const prefixTerm = term + '%';          // for identifier prefix match
-    const anyTerm   = '%' + term + '%';     // for name contains match
-    const tokens = term.split(/\s+/).filter(Boolean);
-    const hasTwoTokens = tokens.length >= 2;
-    const token1Any = hasTwoTokens ? `%${tokens[0]}%` : null;
-    const token2Any = hasTwoTokens ? `%${tokens[1]}%` : null;
+    // Treat wildcard characters literally, including underscores in email addresses.
+    const escapeLike = value => value.replace(/[!%_]/g, '!$&');
+    const tokens = term.split(/[\s,.]+/).filter(Boolean);
+    if (!tokens.length) return [];
+    const namePatterns = tokens.map(token => token.length === 1
+      ? '% ' + escapeLike(token) + '%'
+      : '%' + escapeLike(token) + '%');
+    const identifier = term.replace(/[\s-]/g, '');
+    const identifierPrefix = /^\d+$/.test(identifier) ? identifier + '%' : null;
     const identitiesFilter = Array.isArray(identities) && identities.length > 0 ? identities : null;
     const includeLatestTicketFields = includeLatestTicket === true;
 
@@ -1073,14 +1064,14 @@ const Query = {
       'up.identifier',
       'up.branch',
       'up.sex',
-      'upl.first_name',
-      'upl.last_name',
-      'upl.middle_name',
-      'upl.suffix',
+      'COALESCE(upl.first_name, up.first_name) AS first_name',
+      'COALESCE(upl.last_name, up.last_name) AS last_name',
+      'COALESCE(upl.middle_name, up.middle_name) AS middle_name',
+      'COALESCE(upl.suffix, up.suffix) AS suffix',
       'p.profile::"patientIdentity" AS profile_type',
       'spd.label as program',
       'sp.year',
-      'COALESCE(ed.label, ep.department)',
+      'COALESCE(ed.label, ep.department) AS department',
       'ep.role',
       'ep."employmentCategoryOther"',
       'uc.credentials_status'
@@ -1091,7 +1082,10 @@ const Query = {
         'latest.id           AS latest_ticket_id',
         'latest.status       AS latest_status',
         'latest.scope        AS latest_scope',
-        'latest.created_at   AS latest_updated_at'
+        'latest.created_at   AS latest_updated_at',
+        'latest.updated_at AS review_time',
+        `CASE WHEN latest.status = 'InProgress' AND uc.credentials_status IS DISTINCT FROM 'Unverified'
+           THEN latest.created_at + $10::int * INTERVAL '1 second' END AS draft_until`
       );
     }
 
@@ -1099,10 +1093,10 @@ const Query = {
       ? `
       -- latest update ticket
       LEFT JOIN LATERAL (
-        SELECT pul.id, pul.status, pul.scope, pul.created_at
+        SELECT pul.id, pul.status, pul.scope, pul.created_at, pul.updated_at
         FROM "patientUpdateLog" pul
         WHERE pul."patientId" = up.id
-        ORDER BY pul.created_at DESC
+        ORDER BY pul.created_at DESC, pul.id DESC
         LIMIT 1
       ) latest ON true`
       : '';
@@ -1118,7 +1112,7 @@ const Query = {
         SELECT l.first_name, l.last_name, l.middle_name, l.suffix
         FROM "UsersPersonalLog" l
         WHERE l.user_id = up.id
-        ORDER BY l.created_at DESC
+        ORDER BY l.created_at DESC, l.id DESC
         LIMIT 1
       ) upl ON true
       ${latestTicketJoin}
@@ -1142,43 +1136,43 @@ const Query = {
           OR up.branch::"UserDesignation" = $1::"UserDesignation"
         )
         AND (
-          COALESCE(array_length($7::text[], 1), 0) = 0
-          OR p.profile::"patientIdentity" = ANY($7::"patientIdentity"[])
+          $5::text[] IS NULL OR p.profile::text = ANY($5::text[])
         )
         AND (
-          up.identifier::text ILIKE $2
-          OR (COALESCE(upl.first_name, '') || ' ' || COALESCE(upl.last_name, '')) ILIKE $3
-          OR (COALESCE(upl.last_name, '')  || ', ' || COALESCE(upl.first_name, '')) ILIKE $3
-          OR COALESCE(upl.first_name, '') ILIKE $3
-          OR COALESCE(upl.last_name, '') ILIKE $3
-          OR uc.email ILIKE $3
-          OR (
-            $6::boolean = true AND (
-              (COALESCE(upl.first_name, '') ILIKE $4 AND COALESCE(upl.last_name, '') ILIKE $5)
-              OR
-              (COALESCE(upl.last_name, '') ILIKE $4 AND COALESCE(upl.first_name, '') ILIKE $5)
-            )
+          up.identifier::text LIKE $2
+          OR uc.email ILIKE $3 ESCAPE '!'
+          OR NOT EXISTS (
+            SELECT 1 FROM unnest($4::text[]) AS token(pattern)
+            WHERE concat_ws(' ', '', COALESCE(upl.first_name, up.first_name),
+              COALESCE(upl.middle_name, up.middle_name), COALESCE(upl.last_name, up.last_name),
+              COALESCE(upl.suffix, up.suffix)) NOT ILIKE token.pattern ESCAPE '!'
           )
         )
-      ORDER BY
-        CASE WHEN up.identifier::text ILIKE $2 THEN 0 ELSE 1 END,
-        upl.last_name, upl.first_name
+      ORDER BY CASE
+        WHEN up.identifier::text = $6 OR LOWER(uc.email) = LOWER($7) THEN 0
+        WHEN up.identifier::text LIKE $2 THEN 1
+        WHEN LOWER(COALESCE(upl.last_name, up.last_name)) = LOWER($7)
+          OR LOWER(COALESCE(upl.first_name, up.first_name)) = LOWER($7) THEN 2
+        ELSE 3 END,
+        last_name, first_name, middle_name, up.id
       LIMIT $8 OFFSET $9;
     `;
 
     const result = await db.query(query, [
       branch || null,
-      prefixTerm,
-      anyTerm,
-      token1Any,
-      token2Any,
-      hasTwoTokens,
+      identifierPrefix,
+      '%' + escapeLike(term) + '%',
+      namePatterns,
       identitiesFilter,
+      identifier,
+      term,
       limit || 15,
       offset || 0,
+      ...(includeLatestTicketFields ? [UPDATE_TICKET_EXPIRY_SEC] : []),
     ]);
 
     for (const row of result.rows) {
+      if (includeLatestTicketFields) row.activity = patientActivity(row).activity;
       row.employmentCategoryOther = employeeCategoryFromRole(row.role, row.employmentCategoryOther);
     }
 

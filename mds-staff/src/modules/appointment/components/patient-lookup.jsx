@@ -1,3 +1,4 @@
+import PatientTypeBadge from '../../pending-requests/components/patient-type-badge';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { getPatientAppointmentSnapshot, getPatientRecords, respondToAppointment, recordAttendance, STATUS } from '../staff-appointment-service';
@@ -21,12 +22,6 @@ const STATUS_COLORS = {
   CancelledByMedical: 'bg-error-100   dark:bg-error-900/30   text-error-700   dark:text-error-400',
   NoShow:             'bg-warning-100 dark:bg-warning-900/30 text-warning-700 dark:text-warning-400',
   Expired:            'bg-neutral-100 dark:bg-neutral-700     text-neutral-500 dark:text-neutral-400',
-};
-
-const PATIENT_TYPE_COLORS = {
-  Student: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
-  Employee: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
-  Superior: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
 };
 
 const PatientLookup = () => {
@@ -317,11 +312,7 @@ const PatientLookup = () => {
                       </p>
                     </div>
 
-                    {patient.profile_type && (
-                      <span className={`text-xs px-1.5 py-0.5 rounded font-medium flex-shrink-0 ${PATIENT_TYPE_COLORS[patient.profile_type] || PATIENT_TYPE_COLORS.Employee}`}>
-                        {getPatientYearLevelLabel(patient) || (patient.profile_type === "Superior" ? "Protected" : patient.profile_type)}
-                      </span>
-                    )}
+                    <PatientTypeBadge profileType={patient.profile_type} />
                   </button>
                 </li>
               ))}
