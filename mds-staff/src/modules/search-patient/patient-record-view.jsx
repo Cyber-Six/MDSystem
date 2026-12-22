@@ -1,3 +1,4 @@
+import { catalogDisplay } from '../catalog-display';
 import PatientActivity from './components/patient-activity';
 import PatientTypeBadge from '../pending-requests/components/patient-type-badge';
 import { readVisionGrades } from './visual-acuity';
@@ -174,28 +175,28 @@ function toDisplayPatient(patientId, data, mockPatient, profileData, vitalsData)
 
   // Build catalog lookup maps (id → name/allergen)
   const allergenMap = {};
-  (data?.allergenCatalogs || []).forEach((c) => { allergenMap[c.id] = c; });
+  (data?.allergenCatalogs || []).forEach((c) => { allergenMap[c.id] = { ...c, allergen: catalogDisplay(c, 'allergen') }; });
 
   const conditionMap = {};
-  (data?.conditionCatalogs || []).forEach((c) => { conditionMap[c.id] = c.name; });
+  (data?.conditionCatalogs || []).forEach((c) => { conditionMap[c.id] = catalogDisplay(c); });
 
   const immunizationMap = {};
-  (data?.immunizationCatalogs || []).forEach((c) => { immunizationMap[c.id] = c.name; });
+  (data?.immunizationCatalogs || []).forEach((c) => { immunizationMap[c.id] = catalogDisplay(c); });
 
   const operationMap = {};
-  (data?.operationCatalogs || []).forEach((c) => { operationMap[c.id] = c.name; });
+  (data?.operationCatalogs || []).forEach((c) => { operationMap[c.id] = catalogDisplay(c); });
 
   const hospitalizationMap = {};
-  (data?.hospitalizationCatalogs || []).forEach((c) => { hospitalizationMap[c.id] = c.name; });
+  (data?.hospitalizationCatalogs || []).forEach((c) => { hospitalizationMap[c.id] = catalogDisplay(c); });
 
   const dentalProcedureMap = {};
-  (data?.dentalProcedureCatalogs || []).forEach((c) => { dentalProcedureMap[c.id] = c.name; });
+  (data?.dentalProcedureCatalogs || []).forEach((c) => { dentalProcedureMap[c.id] = catalogDisplay(c); });
 
   const medicationMap = {};
-  (data?.medicationCatalogs || []).forEach((c) => { medicationMap[c.id] = c.name; });
+  (data?.medicationCatalogs || []).forEach((c) => { medicationMap[c.id] = catalogDisplay(c); });
 
   const applianceTagMap = {};
-  (data?.oralApplianceCatalogs || []).forEach((c) => { applianceTagMap[c.id] = c.name; });
+  (data?.oralApplianceCatalogs || []).forEach((c) => { applianceTagMap[c.id] = catalogDisplay(c); });
 
   const oralFindingCatalogs = data?.oralFindingCatalogs || [];
 

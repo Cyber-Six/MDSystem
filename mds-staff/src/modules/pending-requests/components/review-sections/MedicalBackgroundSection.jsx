@@ -1,3 +1,4 @@
+import { catalogDisplay } from '../../../catalog-display';
 import { displayableAcuityNote, readVisionGrades } from '../../../search-patient/visual-acuity';
 import React from 'react';
 import SectionWrapper, { DataRow, EditableField, formatReviewDate, hasReviewValue, ReviewChip, ReviewGroup, ReviewNote } from './SectionWrapper';
@@ -67,7 +68,7 @@ const MedicalBackgroundSection = ({
   const getCatalogName = (catalog, id, nameField = 'name') => {
     if (!catalog?.length || id === undefined || id === null) return null;
     const item = catalog.find((c) => String(c.id) === String(id));
-    return item?.[nameField] ?? null;
+    return catalogDisplay(item, nameField);
   };
 
   const immunizations = immunizationProfile?.immunizations ?? [];
@@ -125,7 +126,7 @@ const MedicalBackgroundSection = ({
                 const severity = String(item.severity || 'unknown').toLowerCase().replace(/[^a-z]+/g, '-');
                 return (
                   <ReviewChip key={item.id ?? index} tone={`allergy-${category}`} detail={details && `(${details})`} data-severity={severity} data-review-entry={`allergyProfile:${index}`}>
-                    {allergen?.allergen || 'Unresolved choice'}
+                    {catalogDisplay(allergen, 'allergen') || 'Unresolved choice'}
                   </ReviewChip>
                 );
               })}

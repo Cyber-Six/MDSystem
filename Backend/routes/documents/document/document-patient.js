@@ -24,6 +24,7 @@ const { notifyUser } = require('../../../config/sockets/socket-emitter.js');
 const { checkCredentialsStatus } = require("../../../config/middleware/activeCredential.js");
 
 const router = express.Router();
+require('./catalog-review').patientRoutes(router);
 const issuance = require('../../../services/doc-generate-module/issuance');
 router.get('/verify/:token', (req, res) => issuance.verify(db, req, res).catch(() => res.sendStatus(503)));
 const configuredCorsOrigins = process.env.CORS_ALLOWED_ORIGINS

@@ -719,8 +719,8 @@ export default function PatientDocumentsTab({ patient, actions = {} }) {
     >
       <div className="mb-3 flex flex-wrap gap-2">
         <label className="min-w-[220px] flex-1 text-xs font-medium text-secondary-700 dark:text-neutral-200">
-          <span className="sr-only">Search documents by label</span>
-          <input type="search" value={searchLabel} onChange={(event) => setSearchLabel(event.target.value)} placeholder="Search document label" className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-secondary-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-white dark:placeholder:text-neutral-400" />
+          <span className="sr-only">Search documents by title</span>
+          <input type="search" value={searchLabel} onChange={(event) => setSearchLabel(event.target.value)} placeholder="Search document title" className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-secondary-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-white dark:placeholder:text-neutral-400" />
         </label>
         {activeSubTab !== 'generated' && (
           <label className="text-xs font-medium text-secondary-700 dark:text-neutral-200">
@@ -734,7 +734,7 @@ export default function PatientDocumentsTab({ patient, actions = {} }) {
 
       {activeSubTab !== 'generated' && actions.document_allow_custom && actions.labels_allow_edit && (
         <form onSubmit={addCustomRequirement} className="flex flex-wrap items-center gap-2 px-3 py-2">
-          <input name="label" required placeholder="Requirement name" aria-label="Requirement name" className={NOTE_INPUT} />
+          <input name="label" required placeholder="Document title" aria-label="Document title" className={NOTE_INPUT} />
           <input name="description" required placeholder="Description" aria-label="Requirement description" className={NOTE_INPUT} />
           <button className={BUTTON_PRIMARY}>Add custom requirement</button>
         </form>
@@ -772,7 +772,7 @@ export default function PatientDocumentsTab({ patient, actions = {} }) {
               <svg className="w-10 h-10 mx-auto text-secondary-300 dark:text-neutral-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
-              <p className="text-sm text-secondary-500 dark:text-neutral-400">{searchLabel ? 'No generated documents match that label.' : 'No generated documents yet'}</p>
+              <p className="text-sm text-secondary-500 dark:text-neutral-400">{searchLabel ? 'No generated documents match that title.' : 'No generated documents yet'}</p>
             </div>
           )}
 
@@ -1062,7 +1062,7 @@ export default function PatientDocumentsTab({ patient, actions = {} }) {
         <div className="py-6 text-center">
           <p className="text-xs text-secondary-600 dark:text-neutral-300">
             {searchLabel
-              ? `${filter === 'All' ? 'No documents' : `No documents with status "${filter}"`} match that label.`
+              ? `${filter === 'All' ? 'No documents' : `No documents with status "${filter}"`} match that title.`
               : filter === 'All' ? 'No documents found.' : `No documents with status "${filter}"`}
           </p>
         </div>

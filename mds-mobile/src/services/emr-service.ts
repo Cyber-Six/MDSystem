@@ -780,7 +780,7 @@ export const createInitialMedicalRecord = async (formData: FormData, { isRevisio
     if (parallelError && parallelError.status === 'rejected') throw parallelError.reason;
 
     // Phase 3: Batch mutations
-    const allCatalogs = await fetchAllCatalogs();
+    const allCatalogs = await fetchAllCatalogs(true);
     const inputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs, isEmployee);
     const batchResult = await sendBatchedCreateMutations(inputs, formData);
     Object.assign(results, batchResult);
@@ -836,7 +836,7 @@ export const submitUpdateRecord = async (
     }
 
     // Step 2: Build all inputs
-    const allCatalogs = await fetchAllCatalogs();
+    const allCatalogs = await fetchAllCatalogs(true);
 
     // Upload dental photos before building inputs (need photo IDs for dentalPhotoRecord)
     // Always re-upload when uri exists — the backend expects staged file UUIDs,
@@ -1009,22 +1009,35 @@ const sendScopedUpdateMutations = async (
 
 // ─── Catalog fetcher ──────────────────────────────────────────────────────────
 
-export const fetchAllCatalogs = async (): Promise<AllCatalogs> => {
+export const fetchAllCatalogs = async (requireComplete = false): Promise<AllCatalogs> => {
   const query = `
-    query FetchAllCatalogs {
-      medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, filterIsValid: true, limit: 200) { id code name }
-      hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, filterIsValid: true, limit: 200) { id code name }
-      operationCatalog: getDomainCatalogs(domain: Operation, filterIsValid: true, limit: 200) { id code name }
-      medicationCatalog: getDomainCatalogs(domain: Medication, filterIsValid: true, limit: 200) { id code name }
-      immunizationCatalog: getDomainCatalogs(domain: Immunization, filterIsValid: true, limit: 200) { id code name }
-      allergenCatalog: getAllergenCatalogs(filterIsValid: true, limit: 200) { id allergen type }
-      oralApplianceCatalog: getOralApplianceCatalogs(filterIsValid: true, limit: 200) { id name description }
-      visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, filterIsValid: true, limit: 200) { id code name }
-      dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, filterIsValid: true, limit: 200) { id code name }
+    query FetchAllCatalogs($offset: Int!) {
+      medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
+      hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
+      operationCatalog: getDomainCatalogs(domain: Operation, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
+      medicationCatalog: getDomainCatalogs(domain: Medication, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
+      immunizationCatalog: getDomainCatalogs(domain: Immunization, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
+      allergenCatalog: getAllergenCatalogs(filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id allergen type }
+      oralApplianceCatalog: getOralApplianceCatalogs(filterIsValid: true, offset: $offset, limit: 200) { id name description }
+      visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
+      dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
     }
   `;
   try {
-    const data = await sendGraphQLRequest(query, {});
+    const data: Record<string, any[]> = {};
+    for (let offset = 0; ; offset += 200) {
+      const page = await sendGraphQLRequest(query, { offset });
+      let more = false;
+      for (const [key, rows] of Object.entries(page)) {
+        if (!Array.isArray(rows)) throw new Error('Catalog unavailable');
+        const seen = new Set(data[key]?.map(item => item.id));
+        const fresh = rows.filter(row => !seen.has(row.id));
+        if (rows.length && !fresh.length) throw new Error('Catalog pagination stalled');
+        data[key] = [...(data[key] || []), ...fresh];
+        if (rows.length === 200) more = true;
+      }
+      if (!more) break;
+    }
     return {
       medicalConditionCatalog: data.medicalConditionCatalog || [],
       hospitalizationCatalog: data.hospitalizationCatalog || [],
@@ -1036,7 +1049,8 @@ export const fetchAllCatalogs = async (): Promise<AllCatalogs> => {
       visualAcuityCatalog: data.visualAcuityCatalog || [],
       dentalProcedureCatalog: data.dentalProcedureCatalog || [],
     };
-  } catch {
+  } catch (error) {
+    if (requireComplete) throw error;
     return {
       medicalConditionCatalog: [], hospitalizationCatalog: [], operationCatalog: [],
       medicationCatalog: [], immunizationCatalog: [], allergenCatalog: [],

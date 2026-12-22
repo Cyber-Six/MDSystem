@@ -273,6 +273,7 @@ enum oralApplianceArch {
 }
 
 type OralApplianceTag{
+  canonicalName: String
   id: ID!
   name: String!
   description: String
@@ -394,6 +395,7 @@ enum ALLERGY_STATUS{
 }
 
 type AllergenCatalog{
+  canonicalName: String
   id: ID!
   allergen: String!
   type: ALLERGEN_TYPE!
@@ -467,10 +469,11 @@ input AllergyProfileUpdateInput{
 ## Catalog
 
 type DomainCatalog {
+  canonicalName: String
   id: ID!
   domain: String!
   name: String!
-  code: String!
+  code: String
   description: String
   isValid: Boolean!
   created_at: Date
@@ -927,8 +930,8 @@ type Query {
   getProcedureDomain: [DomainType!]
   # get the list of procedure domain available
 
-  getDomainCatalogs(domain: DomainType, filterIsValid: Boolean, offset: Int, limit: Int): [DomainCatalog!]
-  getAllergenCatalogs(type: ALLERGEN_TYPE, filterIsValid: Boolean, offset: Int, limit: Int): [AllergenCatalog!]
+  getDomainCatalogs(domain: DomainType, filterIsValid: Boolean, includeOwn: Boolean, offset: Int, limit: Int): [DomainCatalog!]
+  getAllergenCatalogs(type: ALLERGEN_TYPE, filterIsValid: Boolean, includeOwn: Boolean, offset: Int, limit: Int): [AllergenCatalog!]
   getOralApplianceCatalogs(filterIsValid: Boolean, offset: Int, limit: Int): [OralApplianceTag!]
   # render the list of options per catalog
 

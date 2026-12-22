@@ -1,11 +1,16 @@
+import { axiosRequest } from '../../packages-core-adapter';
 import { useEffect, useId, useState } from 'react';
-import { searchEmployeeCatalog, searchStudentProgram } from '@core/services/emr-service';
+import { searchEmployeeCatalog, searchStudentProgram } from '../../services/emr-service';
 
 export default function ProgramSearch({ program, programId, onChange, error, kind = "program", label = "Program", required = true }) {
   const id = useId();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [requests, setRequests] = useState([]);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const term = query.trim();
@@ -13,8 +18,30 @@ export default function ProgramSearch({ program, programId, onChange, error, kin
   const minLength = isStudentProgram ? 3 : 0;
   const expanded = open && (isStudentProgram ? !programId && Boolean(term) : true);
 
+  const catalog = kind + 's';
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    axiosRequest.get('/documents/catalog-requests').then(({ data }) => {
+      if (current) setRequests(data.requests || []);
+    }).catch(() => { if (current) setNotice('Request history unavailable.'); });
+    return () => { current = false; };
+  }, [open]);
+
+  async function requestEntry() {
+    setSending(true);
+    try {
+      await axiosRequest.post('/documents/catalog-requests', { kind: catalog, name: term });
+      setNotice('Request submitted. Select the approved entry after review.');
+      close();
+    } catch (err) {
+      setNotice(err.response?.data?.message || 'Could not send the request. Try again.');
+    } finally { setSending(false); }
+  }
+
   useEffect(() => {
     if (!open || term.length < minLength || (isStudentProgram && programId)) return;
+    setFailed(false);
     setSearching(true);
     let current = true;
     const timer = setTimeout(async () => {
@@ -22,7 +49,7 @@ export default function ProgramSearch({ program, programId, onChange, error, kin
         const programs = await (kind === "program" ? searchStudentProgram(term) : searchEmployeeCatalog(kind, term));
         if (current) setResults(programs.slice(0, 5));
       } catch {
-        if (current) setResults([]);
+        if (current) { setResults([]); setFailed(true); }
       } finally {
         if (current) setSearching(false);
       }
@@ -99,6 +126,7 @@ export default function ProgramSearch({ program, programId, onChange, error, kin
               setSearching(value.trim().length >= minLength);
               setActive(-1);
             }
+            setNotice('');
             setQuery(value);
             setOpen(true);
             if (isStudentProgram) onChange(null);
@@ -109,7 +137,7 @@ export default function ProgramSearch({ program, programId, onChange, error, kin
             aria-label={`Clear ${label.toLowerCase()}`} onClick={() => { onChange(null); setQuery(''); close(); }}>Clear</button>
         )}
         {expanded && (
-          <div className="form-picker-panel absolute z-20 mt-1 max-h-60 w-full overflow-y-auto">
+          <div className={results.length ? "form-picker-panel absolute z-20 mt-1 max-h-60 w-full overflow-y-auto" : "mt-1"}>
             <ul id={`${id}-results`} role="listbox" aria-label={label} className="m-0 list-none p-0">
               {results.map((item, index) => (
                 <li id={`${id}-option-${index}`} key={item.id} role="option" aria-selected={active === index}
@@ -122,12 +150,20 @@ export default function ProgramSearch({ program, programId, onChange, error, kin
             </ul>
             {!results.length && (
               <p role="status" className="m-0 px-4 py-2 text-xs text-secondary-700 dark:text-neutral-200">
-                {term.length < minLength ? 'Type at least 3 characters to search.' : searching ? 'Searching...' : 'No matches found.'}
+                {term.length < minLength ? 'Type at least 3 characters to search.' : searching ? 'Searching...' : failed ? 'Search unavailable. Try again.' : 'No matches found.'}
               </p>
             )}
           </div>
         )}
       </div>
+      {term && !searching && !failed && term.length >= minLength && !results.length && !notice &&
+        <button type="button" disabled={sending || term.length > (isStudentProgram ? 100 : 50)}
+          className="mt-2 min-h-11 text-sm font-medium underline" onClick={requestEntry}>
+          {sending ? 'Sending...' : 'Request missing ' + kind + ' "' + term + '"'}
+        </button>}
+      {notice && <p role="status" className="mt-1 text-sm">{notice}</p>}
+      {requests.filter(r => r.kind === catalog).slice(0, 3).map((r, index) =>
+        <p key={index} className="mt-1 text-xs dark:text-neutral-300">{r.source_name} ({r.state}){r.target_name && ' - Select ' + r.target_name}</p>)}
       {error && <p id={`${id}-error`} className="mt-1 text-xs text-error-600 dark:text-error-300">{error}</p>}
     </div>
   );

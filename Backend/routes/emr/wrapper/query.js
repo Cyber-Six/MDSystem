@@ -658,14 +658,14 @@ const Query = {
     return domains;
   },
 
-  _getDomainCatalogs: async (_, { domain, filterIsValid, offset, limit }, { user, res }) => {
+  _getDomainCatalogs: async (_, { domain, filterIsValid, includeOwn, offset, limit }, { user, res }) => {
 
     const query = `
-    SELECT *
-    FROM "DomainTypeCatalog"
-    WHERE domain = COALESCE($1, domain)
-      AND "isValid" = COALESCE($2, "isValid")
-    ORDER BY created_at ASC
+    SELECT e.*, (SELECT target_name FROM catalog_alias WHERE catalog='DomainTypeCatalog' AND source_id=e.id) AS "canonicalName"
+      FROM "DomainTypeCatalog" e
+      WHERE ${user?.role === "medical" ? "" : "NOT e.archived AND "}domain = COALESCE($1, domain)
+      AND ($2::boolean IS NULL OR "isValid" = $2 OR created_by = $5)
+    ORDER BY created_at ASC, id
     LIMIT $3 OFFSET $4;
 
     `;
@@ -674,19 +674,20 @@ const Query = {
       domain || null,
       filterIsValid === undefined ? null : filterIsValid,
       limit || 10,
-      offset || 0
+      offset || 0,
+      includeOwn && filterIsValid && user?.role !== "medical" ? user?.id : null
     ]);
 
     return result.rows;
   },
 
-  _getAllergenCatalogs: async (_, { type, filterIsValid, offset, limit }, { user, res }) => {
+  _getAllergenCatalogs: async (_, { type, filterIsValid, includeOwn, offset, limit }, { user, res }) => {
     const query = `
-      SELECT *
-      FROM "AllergenCatalog"
-      WHERE type = COALESCE($1, type)
-        AND "isValid" = COALESCE($2, "isValid")
-      ORDER BY created_at ASC
+      SELECT e.*, (SELECT target_name FROM catalog_alias WHERE catalog='AllergenCatalog' AND source_id=e.id) AS "canonicalName"
+      FROM "AllergenCatalog" e
+      WHERE ${user?.role === "medical" ? "" : "NOT e.archived AND "}type = COALESCE($1, type)
+        AND ($2::boolean IS NULL OR "isValid" = $2 OR created_by = $5)
+      ORDER BY created_at ASC, id
       LIMIT $3 OFFSET $4;
     `;
 
@@ -694,7 +695,8 @@ const Query = {
       type || null,
       filterIsValid === undefined ? null : filterIsValid,
       limit || 10,
-      offset || 0
+      offset || 0,
+      includeOwn && filterIsValid && user?.role !== "medical" ? user?.id : null
     ]);
 
     return result.rows;
@@ -702,10 +704,10 @@ const Query = {
 
   _getOralApplianceCatalogs: async (_, { filterIsValid, offset, limit }, { user, res }) => {
     const query = `
-      SELECT *
-      FROM "oralApplianceCatalog"
-      WHERE "isActive" = COALESCE($1, "isActive")
-      ORDER BY created_at ASC
+      SELECT e.*, (SELECT target_name FROM catalog_alias WHERE catalog='oralApplianceCatalog' AND source_id=e.id) AS "canonicalName"
+      FROM "oralApplianceCatalog" e
+      WHERE ${user?.role === "medical" ? "" : "NOT e.archived AND "}"isActive" = COALESCE($1, "isActive")
+      ORDER BY created_at ASC, id
       LIMIT $2 OFFSET $3;
     `;
 
@@ -769,13 +771,13 @@ const Query = {
 
   _searchDomainCatalogs: async (_, { domain, filterIsValid, names }, { user, res }) => {
     const query = `
-    SELECT *
-    FROM "DomainTypeCatalog"
-    WHERE domain = COALESCE($1, domain)
+    SELECT * FROM "DomainTypeCatalog" e
+      WHERE NOT e.archived AND NOT EXISTS (SELECT FROM catalog_alias a WHERE a.catalog='DomainTypeCatalog' AND a.source_id=e.id)
+        AND domain = COALESCE($1, domain)
       AND EXISTS (
         SELECT 1
         FROM unnest($2::text[]) AS search_term
-        WHERE name ILIKE '%' || search_term || '%'
+        WHERE (name ILIKE '%' || search_term || '%' OR EXISTS (SELECT FROM catalog_alias a WHERE a.catalog='DomainTypeCatalog' AND a.target_id=e.id AND a.source_name ILIKE '%' || search_term || '%'))
       )
       AND "isValid" = COALESCE($3, "isValid")
     ORDER BY created_at ASC;
@@ -792,12 +794,12 @@ const Query = {
 
   _searchAllergenCatalogs: async (_, { allergens, filterIsValid }, { user, res }) => {
     const query = `
-      SELECT *
-      FROM "AllergenCatalog"
-      WHERE EXISTS (
+      SELECT * FROM "AllergenCatalog" e
+      WHERE NOT e.archived AND NOT EXISTS (SELECT FROM catalog_alias a WHERE a.catalog='AllergenCatalog' AND a.source_id=e.id)
+        AND EXISTS (
         SELECT 1
         FROM unnest($1::text[]) AS search_term
-        WHERE allergen ILIKE '%' || search_term || '%'
+        WHERE (allergen ILIKE '%' || search_term || '%' OR EXISTS (SELECT FROM catalog_alias a WHERE a.catalog='AllergenCatalog' AND a.target_id=e.id AND a.source_name ILIKE '%' || search_term || '%'))
       )
         AND "isValid" = COALESCE($2, "isValid")
       ORDER BY created_at ASC;
@@ -813,9 +815,9 @@ const Query = {
 
   _searchOralApplianceCatalogs: async (_, { filterIsValid, names }, { user, res }) => {
     const query = `
-      SELECT *
-      FROM "oralApplianceCatalog"
-      WHERE name = ANY($1)
+      SELECT * FROM "oralApplianceCatalog" e
+      WHERE NOT e.archived AND NOT EXISTS (SELECT FROM catalog_alias a WHERE a.catalog='oralApplianceCatalog' AND a.source_id=e.id)
+        AND (name = ANY($1) OR EXISTS (SELECT FROM catalog_alias a WHERE a.catalog='oralApplianceCatalog' AND a.target_id=e.id AND a.source_name = ANY($1)))
         AND "isActive" = COALESCE($2, "isActive")
       ORDER BY created_at ASC;
     `;

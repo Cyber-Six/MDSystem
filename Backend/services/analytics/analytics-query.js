@@ -610,7 +610,8 @@ async function immunizationCoverage(branch, startDate, endDate, options = {}) {
     FROM "ImmunizationRecord" ir
     INNER JOIN "Immunization" i ON ir."immunizationId" = i.id
     INNER JOIN "patientUpdateLog" pul ON i.id = pul.id
-    INNER JOIN "DomainTypeCatalog" dtc ON ir."vaccineTypeId" = dtc.id
+    LEFT JOIN catalog_alias alias_entry ON alias_entry.catalog = 'DomainTypeCatalog' AND alias_entry.source_id = ir."vaccineTypeId"
+    INNER JOIN "DomainTypeCatalog" dtc ON COALESCE(alias_entry.target_id, ir."vaccineTypeId") = dtc.id
     INNER JOIN "UsersPersonal" up ON pul."patientId" = up.id
     WHERE ir."immunizationDate" BETWEEN $1 AND $2 AND dtc.domain = 'Immunization' AND pul.status = 'Approved' ${bf.clause} ${pf.clause}
     GROUP BY dtc.name ORDER BY patient_count DESC LIMIT 10
@@ -634,7 +635,8 @@ async function dentalProcedures(branch, startDate, endDate, options = {}) {
     FROM "DentalProcedureRecord" dpr
     INNER JOIN "DentalProcedure" dp ON dpr."dentalProcedureId" = dp.id
     INNER JOIN "patientUpdateLog" pul ON dp.id = pul.id
-    INNER JOIN "DomainTypeCatalog" dtc ON dpr."procedureTypeId" = dtc.id
+    LEFT JOIN catalog_alias alias_entry ON alias_entry.catalog = 'DomainTypeCatalog' AND alias_entry.source_id = dpr."procedureTypeId"
+    INNER JOIN "DomainTypeCatalog" dtc ON COALESCE(alias_entry.target_id, dpr."procedureTypeId") = dtc.id
     INNER JOIN "UsersPersonal" up ON pul."patientId" = up.id
     WHERE dpr."procedureDate" BETWEEN $1 AND $2 AND dtc.domain = 'DentalProcedure' ${bf.clause} ${pf.clause}
     GROUP BY dtc.name ORDER BY count DESC LIMIT 10

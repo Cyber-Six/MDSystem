@@ -1,3 +1,4 @@
+import { catalogDisplay } from '../../catalog-display';
 import React, { useState, useEffect, useMemo } from 'react';
 import PatientSectionCard from './section-card';
 import HistorySection from './history-section';
@@ -24,8 +25,8 @@ const GQL_DENTAL_RECORD_HISTORY = `
     getUserTicketIds(userId: $userId, offset: $offset, limit: 50) {
       id dentalRecordId created_at
     }
-    dentalProcedureCatalogs: getDomainCatalogs(domain: DentalProcedure) { id name }
-    oralApplianceCatalogs: getOralApplianceCatalogs { id name }
+    dentalProcedureCatalogs: getDomainCatalogs(domain: DentalProcedure, limit: 1000) { id canonicalName name }
+    oralApplianceCatalogs: getOralApplianceCatalogs(limit: 1000) { id canonicalName name }
   }
 `;
 
@@ -495,9 +496,9 @@ export default function PatientDentalGradeHistoryTab({ patient, canViewDentalRec
   const catalogs = useMemo(() => {
     if (!activeHistoryData) return {};
     const dentalProcedureMap = {};
-    (activeHistoryData.dentalProcedureCatalogs || []).forEach((c) => { dentalProcedureMap[c.id] = c.name; });
+    (activeHistoryData.dentalProcedureCatalogs || []).forEach((c) => { dentalProcedureMap[c.id] = catalogDisplay(c); });
     const applianceTagMap = {};
-    (activeHistoryData.oralApplianceCatalogs || []).forEach((c) => { applianceTagMap[c.id] = c.name; });
+    (activeHistoryData.oralApplianceCatalogs || []).forEach((c) => { applianceTagMap[c.id] = catalogDisplay(c); });
     return { dentalProcedureMap, applianceTagMap, oralFindingCatalogs: activeHistoryData.oralFindingCatalogs || [] };
   }, [activeHistoryData]);
 

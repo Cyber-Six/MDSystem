@@ -19,6 +19,7 @@ test('fresh, disposable E2E, and QA setups include both branches’ migrations',
     ['20261217_employee_profile_catalogs.psql', /CREATE TABLE IF NOT EXISTS employee_departments/],
     ['20261219_module_activity_schedule.psql', /VALUES \('module-activity'/],
     ['20261220_document_issuance.psql', /CREATE TABLE IF NOT EXISTS document_original/],
+    ['20261222_catalog_review.psql', /CREATE TABLE IF NOT EXISTS catalog_review/],
     ['20261219_system_status.psql', /CREATE TABLE IF NOT EXISTS status_metric/],
     ['20261219_patient_account_access.psql', /ADD COLUMN IF NOT EXISTS "staffDeactivated"[\s\S]*USERS_ALLOW_ACCOUNT_STATUS/],
   ]) {
