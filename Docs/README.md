@@ -29,6 +29,7 @@ Use these guides to find the relevant code and workflows, then verify behavior a
 ## Current feature guides
 
 - [Analytics and documents](analytics.md) — analytics queries, report and data exports, document endpoints.
+- [Clinic queue management](CLINIC_QUEUE.md) covers check-in, waiting room displays, ticket tracking, configuration and rollout.
 - [Appointments](appointment.md) — patient and staff GraphQL endpoints, scheduling, and appointment events.
 - [Consultation](consultation.md) — consultation API and workflow.
 - [Patient and staff EMR](emr.md) and [staff EMR details](staff-emr.md).

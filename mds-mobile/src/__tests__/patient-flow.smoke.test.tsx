@@ -11,7 +11,9 @@ import { LoginScreen } from '../screens/auth/LoginScreen';
 const mockReceivePendingNotifications = jest.fn();
 
 jest.mock('../core', () => ({
-  axiosRequest: { get: jest.fn(async () => ({ data: { fileSizeMB: 7 } })), post: jest.fn() },
+  axiosRequest: { get: jest.fn(async (url: string) => url === '/clinic-queue/mine'
+    ? { data: { visit: { ticket: 'M-025', clinic: 'Casal', lane: 'Medical', state: 'Waiting', ahead: 2, estimate: 20 } } }
+    : { data: { fileSizeMB: 7 } }), post: jest.fn() },
   TokenStorage: {
     getAccessToken: jest.fn(),
     getRefreshToken: jest.fn(),
@@ -29,7 +31,7 @@ jest.mock('@mdsystem/core/services/socket-service', () => ({
     receivePendingNotifications: mockReceivePendingNotifications,
   }),
 }));
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({}) }));
+jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({}), useFocusEffect: (fn: () => void) => require('react').useEffect(fn, [fn]) }));
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('nativewind', () => ({
@@ -105,7 +107,7 @@ test('a patient signs in with TOTP, books an appointment, and opens its push not
       case '/auth/push-token':
         return { data: { ok: true } };
       case '/appointment/patient': {
-        const field = body.query.match(/\{\s*(\w+)/)?.[1];
+        const field = (body as { query: string }).query.match(/\{\s*(\w+)/)?.[1];
         const data = {
           getAppointmentStatus: booked ? appointment : null,
           myActiveAppointments: booked ? [appointment] : [],
@@ -128,7 +130,7 @@ test('a patient signs in with TOTP, books an appointment, and opens its push not
         throw new Error(`Unexpected patient API request: ${url}`);
     }
   });
-  jest.mocked(TokenStorage.setTokens).mockImplementation(async access => {
+  jest.mocked(TokenStorage.setTokens).mockImplementation(async (access: string) => {
     jest.mocked(TokenStorage.getAccessToken).mockResolvedValue(access);
   });
   const pushToken = 'ExponentPushToken[patient-smoke]';
@@ -152,6 +154,7 @@ test('a patient signs in with TOTP, books an appointment, and opens its push not
   fireEvent.press(screen.getByText('Sign In'));
   expect(await screen.findByText('Use your authenticator app')).toBeOnTheScreen();
   fireEvent.changeText(screen.getByPlaceholderText('000000'), '123456');
+  expect(await screen.findByText(/M-025/)).toBeOnTheScreen();
   fireEvent.press(await screen.findByText('Clinic Consultation'));
   fireEvent.press(screen.getByText('16'));
   fireEvent.press(await screen.findByText('Morning'));
@@ -180,7 +183,8 @@ test('a patient signs in with TOTP, books an appointment, and opens its push not
   const [onResponse] = listener.mock.calls[0];
   act(() => {
     onResponse({
-      notification: { request: { identifier: 'appointment-update', content: { data: { type: 'appointment' } } } },
+      actionIdentifier: 'default',
+      notification: { date: Date.now(), request: { trigger: null, identifier: 'appointment-update', content: { title: null, subtitle: null, body: null, sound: null, categoryIdentifier: null, data: { type: 'appointment' } } } },
     } as Notifications.NotificationResponse);
   });
   expect(navigate).toHaveBeenCalledWith('MainTabs', { screen: 'Appointments', params: undefined });

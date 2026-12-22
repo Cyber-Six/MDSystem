@@ -1156,6 +1156,7 @@ module.exports = {
   clearMedicalPermits,
   getMedicalpermits,
   getStaffBranch,
+  getAuthorizedClinicLocations: getAuthorizedInventoryLocations,
   getAuthorizedInventoryLocations,
   getInventoryViewersForLocations,
   permissions,

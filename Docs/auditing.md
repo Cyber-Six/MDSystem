@@ -31,3 +31,7 @@ Staff Activity Log combines medical portal login attempts with recorded staff ac
 Administrators can open a patient's Activity timeline from Patient Accounts. It combines patient portal login attempts and actions recorded with the patient as actor, ordered by timestamp. Each timeline read records an `AUDIT_LOG_ACCESS` event. Audit entries do not contain a login-session identifier, so the timeline cannot attribute an action to a particular login or device. Only workflows with audit coverage appear.
 
 When adding an audited workflow, add a test for the audit payload and a failure test proving the database mutation rolls back if audit insertion fails. Keep audit retention and access restricted because audit metadata can still reveal patient activity.
+
+## Clinic queue
+
+Direct ticket issue and state changes use APPOINTMENT_MANAGEMENT events with CLINIC_QUEUE_ISSUE and CLINIC_QUEUE_UPDATE actions. Their database writes and audit entries share a transaction. The appointment closure trigger relies on the appointment audit event. See [Clinic queue management](CLINIC_QUEUE.md) for access and rollout details.

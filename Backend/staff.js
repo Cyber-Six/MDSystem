@@ -155,6 +155,7 @@ logger.info(`✅ Chatbot proxy registered at /econsultation/chat → ${process.e
 // ======================================
 
 // Serve static assets for the React app (AFTER API routes)
+app.use('/clinic-queue', require('./routes/clinic-queue')('medical'));
 app.use(monitor.observeError);
 app.use(express.static(path.join(__dirname, '../mds-staff/dist')));
 

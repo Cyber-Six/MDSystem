@@ -1,3 +1,4 @@
+import ClinicQueue from './components/clinic-queue';
 import { useAction } from '../../context/action-gate';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -33,7 +34,7 @@ import {
 } from './staff-appointment-service';
 
 const APPOINTMENT_SECTION_STORAGE_KEY = 'mds_staff_appointment_active_section';
-const APPOINTMENT_SECTION_KEYS = ['queue', 'availability', 'lookup'];
+const APPOINTMENT_SECTION_KEYS = ['queue', 'clinic', 'availability', 'lookup'];
 const isAppointmentSection = (value) => APPOINTMENT_SECTION_KEYS.includes(value);
 
 /**
@@ -54,7 +55,8 @@ const StaffAppointment = () => {
   const { subscribe } = useStaffNotifications();
   const { state: routeState, key: navigationKey } = useLocation();
   const can = useAction();
-  const allowedSection = key => can(key === 'availability' ? 'appointment_allow_view_configuration' : 'appointment_allow_view_records');
+  const [arrival, setArrival] = useState(null);
+  const allowedSection = key => key === 'clinic' ? can('appointment_allow_view_records') && can('appointment_allow_attendance') : can(key === 'availability' ? 'appointment_allow_view_configuration' : 'appointment_allow_view_records');
   const [requestedSection, setActiveSection] = useState(() => (
     isAppointmentSection(routeState?.section)
       ? routeState.section
@@ -174,6 +176,9 @@ const StaffAppointment = () => {
       ),
     },
     {
+      key: 'clinic', label: 'Clinic Queue',
+    },
+    {
       key: 'availability',
       label: 'Availability Manager',
       icon: (
@@ -238,7 +243,7 @@ const StaffAppointment = () => {
         description="Manage appointment queue and slot availability"
         tabs={sections.filter(section => allowedSection(section.key))}
         activeKey={activeSection}
-        onChange={setActiveSection}
+        onChange={key => { setArrival(null); setActiveSection(key); }}
         ariaLabel="Appointment sections"
       />
 
@@ -246,6 +251,8 @@ const StaffAppointment = () => {
       {activeSection === 'queue' && (
         <AppointmentQueue ref={queueRef} onViewDetails={handleViewDetails} />
       )}
+
+      {activeSection === 'clinic' && <ClinicQueue arrival={arrival} subscribe={subscribe} />}
 
       {activeSection === 'availability' && (
         <AvailabilityManager />
@@ -260,6 +267,11 @@ const StaffAppointment = () => {
         <AppointmentDetailModal
           appointment={selectedAppointment}
           onClose={handleCloseModal}
+          onQueue={allowedSection('clinic') ? () => {
+            setArrival(selectedAppointment);
+            setActiveSection('clinic');
+            handleCloseModal();
+          } : undefined}
           onConfirm={can('appointment_allow_approval') ? handleConfirm : undefined}
           onCancel={can('appointment_allow_approval') ? handleCancel : undefined}
           onMarkDone={can('appointment_allow_attendance') ? handleMarkDone : undefined}

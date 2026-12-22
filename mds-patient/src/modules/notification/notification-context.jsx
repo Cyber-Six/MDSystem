@@ -334,6 +334,9 @@ function PatientSessionNotifications({ children, storageKey }) {
       }
 
       socketRef.current = service;
+      service.on('clinic-queue:changed', () => {
+        subscribersRef.current['clinic-queue:changed']?.forEach(callback => callback());
+      });
 
       [...Object.keys(EVENT_MAP), 'medicine:request:dispensed'].forEach((event) => {
         service.on(event, (data, receipt) => {

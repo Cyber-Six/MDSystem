@@ -465,6 +465,9 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
 
       console.log('[NOTIFICATION] Socket connected successfully');
       socketRef.current = service;
+      service.on('clinic-queue:changed', () => {
+        subscribersRef.current['clinic-queue:changed']?.forEach(callback => callback());
+      });
 
       // Join user-specific room keyed by authenticated staff userId.
       // Server also auto-joins this room, but we emit explicitly for clarity.

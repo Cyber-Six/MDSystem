@@ -59,6 +59,7 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
         jest.doMock(path.join(root, `config/sockets/${module}.js`), () => ({}));
       }
       jest.doMock(path.join(root, 'routes/automation-inbox.js'), () => role => ({ inbox: role }));
+      jest.doMock(path.join(root, 'routes/clinic-queue.js'), () => role => ({ clinicQueue: role }));
       for (const module of routeModules) jest.doMock(path.join(root, `routes/${module}.js`), () => ({ routeModule: module }));
       graphqlInitializers = {};
       for (const [module, names] of Object.entries(graphQL)) {
@@ -84,6 +85,7 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       expect(redis.initRedis).toHaveBeenCalledTimes(1);
       expect(sockets.initSocket).toHaveBeenCalledWith(server);
       expect(app.set).toHaveBeenCalledWith('trust proxy', configured ? ['192.0.2.1', '198.51.100.0/24'] : false);
+      expect(app.use).toHaveBeenCalledWith('/clinic-queue', { clinicQueue: portal === 'staff' ? 'medical' : 'patient' });
       expect(app.use).toHaveBeenCalledWith('/automation-inbox', { inbox: portal });
       if (portal === 'staff') expect(app.use).toHaveBeenCalledWith('/schedules', { routeModule: 'staff/schedules' });
       expect(app.use.mock.calls.some(([route]) => route === '/system-status')).toBe(portal === 'staff');

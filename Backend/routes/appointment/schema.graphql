@@ -182,6 +182,7 @@ type AppointmentHistoryEntry {
 }
 
 type patientSlot {
+  location: LOCATION_DESIGNATION
   id: ID!
   patientId: ID!
   patientIdentifier: Int
