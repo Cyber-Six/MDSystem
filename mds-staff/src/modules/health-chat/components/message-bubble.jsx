@@ -1,16 +1,16 @@
 import AccountAvatar from '../../../components/profile/account-avatar';
-import React, { useState } from 'react';
-import { Info, File, Image, Film, Loader2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Info, File, Image, Film, Loader2, ChevronRight } from 'lucide-react';
 import { getFileUrl } from '../health-chat-service';
 import { useAuthFile } from '../hooks/use-auth-file';
 import MediaLightbox from '../../../components/modals/MediaLightbox';
 import { downloadDocumentBlob } from '../prescription-document-service';
 
 function PatientAvatar({ message, visible, onClick }) {
-  if (!visible) return <span className="w-6 shrink-0" />;
+  if (!visible) return <span className="w-7 shrink-0" />;
   return (
     <button type="button" onClick={onClick} aria-label="View patient information" aria-haspopup="dialog"
-      className="h-6 w-6 shrink-0 rounded-full hover:ring-2 focus-visible:ring-2 ring-primary-500">
+      className="grid h-7 w-7 shrink-0 self-start place-items-center overflow-hidden rounded-full hover:ring-2 focus-visible:ring-2 ring-primary-500">
       <AccountAvatar userId={message.sender?.id ?? message.userId} />
     </button>
   );
@@ -72,9 +72,9 @@ const MessageBubble = ({ message, onPatientInfo, formatTime, isFirstInGroup = tr
       className={`flex gap-2 min-w-0 ${isPatient ? 'flex-row' : 'flex-row-reverse'} items-end`}
       style={{ marginBottom: isLastInGroup ? '16px' : '2px', width: '100%' }}
     >
-      {/* Avatar — patient only, last in group; hidden spacer otherwise */}
+      {/* Avatar — patient only, first in group; hidden spacer otherwise */}
       {isPatient && (
-        <PatientAvatar message={message} visible={isLastInGroup} onClick={onPatientInfo} />
+        <PatientAvatar message={message} visible={isFirstInGroup} onClick={onPatientInfo} />
       )}
 
       {/* Content */}
@@ -136,7 +136,14 @@ const MessageBubble = ({ message, onPatientInfo, formatTime, isFirstInGroup = tr
 function GeneratedDocumentMessage({ message, formatTime }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const [documentBlob, setDocumentBlob] = useState(null);
   const [preview, setPreview] = useState(null);
+  useEffect(() => {
+    if (!documentBlob) return;
+    const url = URL.createObjectURL(documentBlob);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [documentBlob]);
   const label = /^Medical Certificate\b/i.test(message.text || '') ? 'Medical certificate'
     : /^Prescription\b/i.test(message.text || '') ? 'Prescription' : 'Issued document';
   const openDocument = async () => {
@@ -144,8 +151,7 @@ function GeneratedDocumentMessage({ message, formatTime }) {
     setError(false);
     try {
       const blob = await downloadDocumentBlob(message.documentId);
-      const url = URL.createObjectURL(blob);
-      setPreview(url);
+      setDocumentBlob(blob);
     } catch {
       setError(true);
     } finally {
@@ -154,19 +160,26 @@ function GeneratedDocumentMessage({ message, formatTime }) {
   };
   return (
     <div className="flex flex-col items-end mb-2">
-      <div className="w-[min(18rem,100%)] overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-600 dark:bg-neutral-800">
-        <div className="flex items-center gap-3 p-4">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-400"><File className="h-5 w-5" aria-hidden="true" /></span>
-          <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Issued document</p><p className="break-words text-sm font-semibold text-neutral-900 dark:text-white">{label}</p><p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">PDF document</p></div>
-        </div>
-        <button type="button" onClick={openDocument} disabled={loading} aria-busy={loading} className="flex min-h-11 w-full items-center justify-center gap-2 border-t border-neutral-200 px-4 py-2.5 text-sm font-semibold text-primary-700 transition-colors hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 disabled:opacity-60 dark:border-neutral-700 dark:text-primary-400 dark:hover:bg-neutral-700">
-          {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-          {loading ? 'Opening document…' : error ? 'Try opening again' : 'View document'}
+      <div className="w-[min(18rem,100%)]">
+        <button type="button" onClick={openDocument} disabled={loading} aria-busy={loading}
+          aria-label={loading ? `Opening ${label}` : `View ${label}`}
+          className="flex w-full items-center gap-3 rounded-xl border border-neutral-200 bg-white p-3 text-left shadow-sm hover:border-primary-500 hover:bg-primary-50 focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-primary-400 dark:hover:bg-neutral-700">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-400">
+            <File className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block break-words text-sm font-semibold text-neutral-900 dark:text-white">{label}</span>
+            <span className="mt-0.5 block text-xs text-neutral-600 dark:text-neutral-300">
+              {loading ? 'Opening PDF?' : error ? 'Try again' : 'Issued PDF'}
+            </span>
+          </span>
+          {loading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+            : <ChevronRight className="h-4 w-4 shrink-0 text-neutral-500 dark:text-neutral-300" aria-hidden="true" />}
         </button>
-        {error && <p role="alert" className="px-4 pb-3 text-xs text-red-600 dark:text-red-400">Could not open this document. Please try again.</p>}
+        {error && <div role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">Could not open this document.</div>}
       </div>
       <span className="text-[11px] mt-1 px-1 text-[#526278] dark:text-[#bac3d0]">{formatTime(message.stamp)}</span>
-      {preview && <MediaLightbox url={preview} filename={label + '.pdf'} contentType="application/pdf" onClose={() => { URL.revokeObjectURL(preview); setPreview(null); }} />}
+      {preview && <MediaLightbox url={preview} filename={label + '.pdf'} contentType="application/pdf" onClose={() => { setPreview(null); setDocumentBlob(null); }} />}
     </div>
   );
 }
@@ -193,7 +206,7 @@ const FileMessage = ({ message, onPatientInfo, isPatient, getSenderName, formatT
         style={{ marginBottom: isLastInGroup ? '16px' : '2px', width: '100%' }}
       >
         {isPatient && (
-          <PatientAvatar message={message} visible={isLastInGroup} onClick={onPatientInfo} />
+          <PatientAvatar message={message} visible={isFirstInGroup} onClick={onPatientInfo} />
         )}
 
         <div

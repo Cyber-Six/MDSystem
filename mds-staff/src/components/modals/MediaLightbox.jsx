@@ -1,274 +1,136 @@
-import React, { useEffect, useMemo, useCallback, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, FileText } from 'lucide-react';
+import { FileText, Minus, Plus, X } from 'lucide-react';
 
-const MIN_SCALE = 1;
-const MAX_SCALE = 8;
-const ZOOM_MULTIPLIER = 1.1;
-const WHEEL_ZOOM_MULTIPLIER = 1.08;
-
-function normalizeContentType(contentType) {
-	return String(contentType || '').split(';')[0].trim().toLowerCase();
-}
+const ZOOM_STEP = 0.25;
+const MAX_ZOOM = 4;
 
 function getMediaType(contentType, filename) {
-	const normalized = normalizeContentType(contentType);
+  const type = String(contentType || '').split(';')[0].trim().toLowerCase();
+  if (type.startsWith('image/')) return 'image';
+  if (type === 'application/pdf') return 'pdf';
+  if (type.startsWith('video/')) return 'video';
 
-	if (normalized.startsWith('image/')) return 'image';
-	if (normalized === 'application/pdf') return 'pdf';
-	if (normalized.startsWith('video/')) return 'video';
-
-	const ext = (filename || '').split('.').pop()?.toLowerCase() || '';
-	if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp'].includes(ext)) return 'image';
-	if (ext === 'pdf') return 'pdf';
-	if (['mp4', 'mov', 'webm', 'ogg', 'avi'].includes(ext)) return 'video';
-	return 'file';
+  const extension = filename?.split('.').pop()?.toLowerCase();
+  if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp'].includes(extension)) return 'image';
+  if (extension === 'pdf') return 'pdf';
+  if (['mp4', 'mov', 'webm', 'ogg', 'avi'].includes(extension)) return 'video';
+  return 'file';
 }
 
-/**
- * Modal viewer for image/pdf/video attachments.
- * Rendered via portal to avoid being covered by app sidebars/stacking contexts.
- */
-const MediaLightbox = ({ url, filename, contentType, onClose }) => {
-	const mediaType = useMemo(() => getMediaType(contentType, filename), [contentType, filename]);
-	const isImage = mediaType === 'image';
-	const isPdf = mediaType === 'pdf';
-	const useTallViewport = isImage || isPdf;
-	const shouldLockContentOverflow = isImage || isPdf;
-	const [scale, setScale] = useState(1);
-	const [pan, setPan] = useState({ x: 0, y: 0 });
-	const [isDragging, setIsDragging] = useState(false);
-	const dragOriginRef = useRef(null);
+const titles = { image: 'Image preview', pdf: 'Document preview', video: 'Video preview', file: 'Attachment preview' };
+const controlClass = 'grid min-h-11 min-w-11 place-items-center rounded-lg text-neutral-700 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-neutral-200 dark:hover:bg-neutral-700';
 
-	const clampScale = useCallback((nextScale) => {
-		return Math.min(MAX_SCALE, Math.max(MIN_SCALE, Number(nextScale.toFixed(3))));
-	}, []);
+export default function MediaLightbox({ url, filename, contentType, onClose }) {
+  const media = getMediaType(contentType, filename);
+  const isImage = media === 'image';
+  const dialog = useRef(null);
+  const viewport = useRef(null);
+  const imageCenter = useRef(null);
+  const [zoom, setZoom] = useState(1);
+  const [ratio, setRatio] = useState(1);
+  const [failed, setFailed] = useState(false);
+  const displayName = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?:\.\w+)?$/i.test(filename || '') ? '' : filename;
 
-	const resetView = useCallback(() => {
-		setScale(1);
-		setPan({ x: 0, y: 0 });
-		setIsDragging(false);
-		dragOriginRef.current = null;
-	}, []);
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    const previousOverflow = document.body.style.overflow;
+    node.showModal();
+    document.body.style.overflow = 'hidden';
+    return () => {
+      node.close();
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
 
-	const zoomIn = useCallback(() => {
-		setScale((previousScale) => clampScale(previousScale * ZOOM_MULTIPLIER));
-	}, [clampScale]);
+  const changeZoom = useCallback(next => {
+    const clamped = Math.min(MAX_ZOOM, Math.max(1, next));
+    if (clamped === zoom) return;
+    const pane = viewport.current;
+    imageCenter.current = {
+      x: (pane.scrollLeft + pane.clientWidth / 2) / pane.scrollWidth,
+      y: (pane.scrollTop + pane.clientHeight / 2) / pane.scrollHeight,
+    };
+    setZoom(clamped);
+  }, [zoom]);
 
-	const zoomOut = useCallback(() => {
-		setScale((previousScale) => {
-			const nextScale = clampScale(previousScale / ZOOM_MULTIPLIER);
-			if (nextScale <= 1) {
-				setPan({ x: 0, y: 0 });
-			}
-			return nextScale;
-		});
-	}, [clampScale]);
+  useLayoutEffect(() => {
+    const pane = viewport.current;
+    const center = imageCenter.current;
+    if (!pane || !center) return;
+    pane.scrollLeft = center.x * pane.scrollWidth - pane.clientWidth / 2;
+    pane.scrollTop = center.y * pane.scrollHeight - pane.clientHeight / 2;
+    imageCenter.current = null;
+  }, [zoom]);
 
-	const handleKeyDown = useCallback((event) => {
-		if (event.key === 'Escape') {
-			onClose();
-			return;
-		}
+  useEffect(() => {
+    const pane = viewport.current;
+    if (!isImage || failed || !pane) return;
+    const wheelZoom = event => {
+      if (!event.deltaY || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      // Preserve native scrolling when an enlarged image extends beyond the viewer.
+      if (zoom > 1 && !event.altKey) return;
+      event.preventDefault();
+      changeZoom(zoom + (event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP));
+    };
+    pane.addEventListener('wheel', wheelZoom, { passive: false });
+    return () => pane.removeEventListener('wheel', wheelZoom);
+  }, [isImage, failed, zoom, changeZoom]);
 
-		if (!isImage) {
-			return;
-		}
+  function handleKeys(event) {
+    if (!isImage || failed || event.ctrlKey || event.metaKey) return;
+    const next = { '+': zoom + ZOOM_STEP, '=': zoom + ZOOM_STEP, '-': zoom - ZOOM_STEP, '0': 1 }[event.key];
+    if (typeof next !== 'number') return;
+    event.preventDefault();
+    changeZoom(next);
+  }
 
-		if (event.key === '+' || event.key === '=') {
-			event.preventDefault();
-			zoomIn();
-		} else if (event.key === '-') {
-			event.preventDefault();
-			zoomOut();
-		} else if (event.key === '0') {
-			event.preventDefault();
-			resetView();
-		}
-	}, [onClose, isImage, zoomIn, zoomOut, resetView]);
-
-	useEffect(() => {
-		document.addEventListener('keydown', handleKeyDown);
-		const previousOverflow = document.body.style.overflow;
-		document.body.style.overflow = 'hidden';
-
-		return () => {
-			document.removeEventListener('keydown', handleKeyDown);
-			document.body.style.overflow = previousOverflow;
-		};
-	}, [handleKeyDown]);
-
-	const handleBackdropClick = (event) => {
-		if (event.target === event.currentTarget) {
-			onClose();
-		}
-	};
-
-	const handleWheel = useCallback((event) => {
-		if (!isImage) {
-			return;
-		}
-
-		event.preventDefault();
-		const wheelMultiplier = event.deltaY < 0 ? WHEEL_ZOOM_MULTIPLIER : 1 / WHEEL_ZOOM_MULTIPLIER;
-		setScale((previousScale) => {
-			const nextScale = clampScale(previousScale * wheelMultiplier);
-			if (nextScale <= 1) {
-				setPan({ x: 0, y: 0 });
-			}
-			return nextScale;
-		});
-	}, [isImage, clampScale]);
-
-	const handleMouseDown = useCallback((event) => {
-		if (!isImage || scale <= 1 || event.button !== 0) {
-			return;
-		}
-
-		event.preventDefault();
-		setIsDragging(true);
-		dragOriginRef.current = {
-			x: event.clientX - pan.x,
-			y: event.clientY - pan.y
-		};
-	}, [isImage, scale, pan.x, pan.y]);
-
-	const handleMouseMove = useCallback((event) => {
-		if (!isDragging || !dragOriginRef.current) {
-			return;
-		}
-
-		setPan({
-			x: event.clientX - dragOriginRef.current.x,
-			y: event.clientY - dragOriginRef.current.y
-		});
-	}, [isDragging]);
-
-	const handleMouseUp = useCallback(() => {
-		setIsDragging(false);
-		dragOriginRef.current = null;
-	}, []);
-
-	return createPortal(
-		<div
-			data-tutorial-dialog=""
-			className="fixed inset-0 z-[12000] flex items-center justify-center bg-black/80 p-2 md:p-4"
-			onClick={handleBackdropClick}
-		>
-			<div
-				className={`w-full max-w-5xl rounded-xl bg-white shadow-2xl dark:bg-neutral-900 ${
-					useTallViewport ? 'h-[94vh]' : 'max-h-[92vh]'
-				} flex flex-col overflow-hidden`}
-				onClick={(event) => event.stopPropagation()}
-			>
-				<div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 dark:border-neutral-700">
-					<div className="mr-4 min-w-0 flex-1">
-						<p className="text-xs font-semibold text-secondary-800 dark:text-white">
-							{mediaType === 'image' ? 'Image' : mediaType === 'pdf' ? 'Document' : mediaType === 'video' ? 'Video' : 'File'}
-						</p>
-						<p className="truncate font-mono text-[10px] text-secondary-400 dark:text-neutral-500">
-							{filename || 'Attachment'}
-						</p>
-					</div>
-
-					{isImage && (
-						<div className="mr-2 flex items-center gap-1">
-							<button
-								onClick={zoomOut}
-								disabled={scale <= MIN_SCALE}
-								className="rounded-lg px-2 py-1 text-xs font-semibold text-secondary-700 transition-colors hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-neutral-300 dark:hover:bg-neutral-700"
-								title="Zoom out"
-							>
-								-
-							</button>
-							<button
-								onClick={resetView}
-								className="rounded-lg px-2 py-1 text-[11px] font-mono text-secondary-600 transition-colors hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-700"
-								title="Reset zoom"
-							>
-								{Math.round(scale * 100)}%
-							</button>
-							<button
-								onClick={zoomIn}
-								disabled={scale >= MAX_SCALE}
-								className="rounded-lg px-2 py-1 text-xs font-semibold text-secondary-700 transition-colors hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-neutral-300 dark:hover:bg-neutral-700"
-								title="Zoom in"
-							>
-								+
-							</button>
-						</div>
-					)}
-
-					<button
-						onClick={onClose}
-						className="flex-shrink-0 rounded-lg p-1.5 text-secondary-600 transition-colors hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-700"
-						aria-label="Close"
-					>
-						<X className="h-4 w-4" />
-					</button>
-				</div>
-
-				<div className={`min-h-0 flex-1 bg-neutral-100 dark:bg-neutral-800 ${shouldLockContentOverflow ? 'overflow-hidden' : 'overflow-auto'}`}>
-					{isImage ? (
-						<div
-							className="flex h-full w-full items-center justify-center overflow-hidden p-2 sm:p-4"
-							onWheel={handleWheel}
-							onMouseDown={handleMouseDown}
-							onMouseMove={handleMouseMove}
-							onMouseUp={handleMouseUp}
-							onMouseLeave={handleMouseUp}
-							onDoubleClick={resetView}
-							style={{ cursor: scale > 1 ? (isDragging ? 'grabbing' : 'grab') : 'zoom-in' }}
-						>
-							<img
-								src={url}
-								alt={filename || 'Image'}
-								className="object-contain"
-								loading="lazy"
-								draggable={false}
-								onContextMenu={(event) => event.preventDefault()}
-								style={{
-									maxWidth: '100%',
-									maxHeight: '100%',
-									transform: `scale(${scale}) translate(${pan.x / scale}px, ${pan.y / scale}px)`,
-									transformOrigin: 'center center',
-									transition: isDragging ? 'none' : 'transform 120ms ease-out',
-									userSelect: 'none',
-									pointerEvents: 'none'
-								}}
-							/>
-						</div>
-					) : mediaType === 'pdf' ? (
-						<iframe
-							src={url}
-							title={filename || 'PDF Document'}
-							className="h-full w-full border-0"
-						/>
-					) : mediaType === 'video' ? (
-						<div className="flex min-h-full items-center justify-center p-4">
-							<video
-								src={url}
-								controls
-								controlsList="nodownload"
-								className="max-h-full max-w-full"
-							>
-								Your browser does not support video playback.
-							</video>
-						</div>
-					) : (
-						<div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-							<div className="flex h-16 w-16 items-center justify-center rounded-full bg-neutral-200 dark:bg-neutral-700">
-								<FileText className="h-8 w-8 text-neutral-400 dark:text-neutral-500" />
-							</div>
-							<p className="text-sm text-secondary-600 dark:text-neutral-300">Preview not available for this file type.</p>
-							<p className="text-xs text-secondary-400 dark:text-neutral-500">{normalizeContentType(contentType) || 'Unknown type'}</p>
-						</div>
-					)}
-				</div>
-			</div>
-		</div>,
-		document.body
-	);
-};
-
-export default MediaLightbox;
+  return createPortal(
+    <dialog ref={dialog} aria-label={titles[media]} data-tutorial-dialog=""
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      onWheel={event => event.stopPropagation()} onKeyDown={handleKeys}
+      style={isImage ? { width: `min(calc(100vw - 1.5rem), max(19rem, calc((100dvh - 9rem) * ${ratio})), 68rem)` } : undefined}
+      className={`fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl bg-white p-0 text-neutral-900 shadow-2xl backdrop:bg-black/75 dark:bg-neutral-900 dark:text-white ${media === 'pdf' ? 'h-[90dvh] w-[min(54rem,100%)]' : !isImage ? 'w-[min(48rem,100%)]' : ''}`}>
+      <div className="flex max-h-[calc(100dvh-1.5rem)] flex-col" style={media === 'pdf' ? { height: '100%' } : undefined}>
+        <header className="flex shrink-0 flex-wrap items-center gap-x-2 border-b border-neutral-200 px-2 py-1 dark:border-neutral-700">
+          <div className="min-w-0 flex-1 px-2">
+            <div className="text-sm font-semibold">{titles[media]}</div>
+            {displayName && <div className="truncate text-xs text-neutral-600 dark:text-neutral-300" title={displayName}>{displayName}</div>}
+          </div>
+          {isImage && !failed && (
+            <div className="flex items-center" role="group" aria-label="Image zoom">
+              <button type="button" aria-label="Zoom out" disabled={zoom === 1} onClick={() => changeZoom(zoom - ZOOM_STEP)} className={controlClass}><Minus size={17} /></button>
+              <button type="button" aria-label={`Reset zoom, currently ${Math.round(zoom * 100)} percent`} onClick={() => changeZoom(1)} className={controlClass + ' px-1 text-xs tabular-nums'}>{Math.round(zoom * 100)}%</button>
+              <button type="button" aria-label="Zoom in" disabled={zoom === MAX_ZOOM} onClick={() => changeZoom(zoom + ZOOM_STEP)} className={controlClass}><Plus size={17} /></button>
+            </div>
+          )}
+          <button type="button" aria-label="Close preview" onClick={onClose} className={controlClass}><X size={19} /></button>
+        </header>
+        {isImage ? (
+          failed ? <div role="status" className="p-6 text-center text-sm">This image could not be loaded.</div> : (
+            <div ref={viewport} tabIndex={0} aria-label="Image canvas" className="max-h-[calc(100dvh-8rem)] overflow-auto overscroll-contain bg-neutral-100 p-2 dark:bg-neutral-800">
+              <img src={url} alt={displayName || 'Chat attachment'} draggable={false}
+                onLoad={event => {
+                  const { naturalWidth, naturalHeight } = event.currentTarget;
+                  if (naturalWidth && naturalHeight) setRatio(naturalWidth / naturalHeight);
+                }}
+                onError={() => setFailed(true)}
+                className="mx-auto block max-w-none"
+                style={{ width: `calc(min(100%, (100dvh - 9rem) * ${ratio}) * ${zoom})` }} />
+            </div>
+          )
+        ) : media === 'pdf' ? (
+          <iframe src={url} title={displayName || 'PDF document'} className="min-h-0 w-full flex-1 border-0" />
+        ) : media === 'video' ? (
+          <video src={url} controls controlsList="nodownload" className="max-h-[75dvh] w-full bg-black" />
+        ) : (
+          <div className="flex items-center justify-center gap-2 p-8 text-center text-sm">
+            <FileText size={18} aria-hidden="true" /> Preview is unavailable for this file type.
+          </div>
+        )}
+      </div>
+    </dialog>,
+    document.body,
+  );
+}
