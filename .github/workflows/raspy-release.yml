@@ -21,7 +21,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm ci --prefix mds-mobile
-      - run: node --test scripts/check-production.test.js scripts/deploy-pi-qa.test.js
+      - run: node --test scripts/readiness.test.js scripts/check-production.test.js scripts/deploy-pi-qa.test.js
       - run: mds-mobile/node_modules/.bin/tsc -p mds-mobile --noEmit
       - name: Exercise security delivery and handover with disposable PostgreSQL
         run: |

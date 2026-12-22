@@ -11,6 +11,8 @@ Use these guides to find the relevant code and workflows, then verify behavior a
 
 ## Operations and testing
 
+- [Local container validation and performance baseline](LOCAL_VALIDATION.md)
+
 - [Milestone 4 security architecture and monitoring](security/SECURITY_ARCHITECTURE.md)
 - [Production handover and release acceptance](PRODUCTION_HANDOVER.md)
 
