@@ -105,7 +105,8 @@ async function change(req, res, next) {
   const { pattern, enabled, version, runAt, endsAt, immediate } = req.body || {};
   const action = req.method === 'DELETE' ? 'delete' : req.method === 'PUT' ? 'edit' : req.path.endsWith('/run') ? 'run' : 'toggle';
   const maintenance = job === 'maintenance' || job.startsWith('maintenance:');
-  if (maintenance && !req.scheduleAdmin) return res.sendStatus(403);
+  const cleanup = job === 'expired-documents';
+  if ((maintenance || cleanup) && !req.scheduleAdmin) return res.sendStatus(403);
   if (action === 'delete' && (job === 'maintenance' || Object.hasOwn(catalog, job))) return res.sendStatus(405);
   let client;
   try {
@@ -116,6 +117,10 @@ async function change(req, res, next) {
     const reject = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
     if (!current || String(current.version) !== String(version))
       reject('Schedule changed. Refresh and try again.', 409);
+    if (cleanup && (action === 'edit' || (action === 'toggle' && enabled))) {
+      const years = action === 'edit' ? req.body.threshold : current.threshold;
+      if (!Number.isInteger(years) || years < 1 || years > 100) reject('Set retention to 1 to 100 whole years.');
+    }
     let target = job;
     if (action !== 'delete' && !(action === 'toggle' && enabled === false)) {
       const recurring = action !== 'run' && !maintenance && !current.source_job;
@@ -179,7 +184,7 @@ async function change(req, res, next) {
         let due, threshold;
         try {
           due = nextRun(pattern);
-          threshold = thresholdFor(job, req.body.threshold);
+          threshold = cleanup ? req.body.threshold : thresholdFor(job, req.body.threshold);
         } catch { reject('Check the interval and threshold.'); }
         await client.query(`UPDATE service_schedule SET pattern=$2,enabled=$3,next_run=$4,threshold=$5,
           requested_by=NULL,triggered=false,parent=NULL,stock_event=false,after_failure=false,

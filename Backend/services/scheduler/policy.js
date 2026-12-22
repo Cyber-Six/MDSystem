@@ -11,6 +11,7 @@ const policy = {
   'semester-inactivation': { category: 'Administrative', mode: 'once' },
   'account-deletion': { category: 'Administrative', mode: 'both' },
   maintenance: { category: 'Technical', mode: 'once' },
+  'expired-documents': { category: 'Administrative', mode: 'recurring' },
   documents: { category: 'Technical', mode: 'recurring' },
   staging: { category: 'Technical', mode: 'recurring' },
   notifications: { category: 'Technical', mode: 'recurring' },

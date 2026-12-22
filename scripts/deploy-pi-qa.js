@@ -31,6 +31,7 @@ const qaSqlMigrations = [
   '20261222_catalog_review.psql',
   '20261222_clinic_queue.psql',
   '20261222_patient_engagement.psql',
+  '20261223_document_lifecycle.psql',
   '20261222_security_feed.psql',
 ];
 

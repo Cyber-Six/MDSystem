@@ -90,6 +90,8 @@ async function executeRun(client, { handler, task, job, run }) {
     } else if (Object.hasOwn(rules, handler)) {
       const { sent } = await evaluate(handler, task.threshold);
       detail = sent + ' new in-app notices';
+    } else if (handler === 'expired-documents') {
+      detail = await jobs[handler](task.threshold);
     } else detail = await jobs[handler]();
     monitor.record('Schedules');
   }

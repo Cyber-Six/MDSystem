@@ -267,6 +267,7 @@ export default function PatientDocumentsTab({ patient, actions = {} }) {
   const [notes, setNotes] = useState({});
   const [generatedDocuments, setGeneratedDocuments] = useState([]);
   const [generatedLoading, setGeneratedLoading] = useState(false);
+  const [changingStatus, setChangingStatus] = useState(null);
   const [generatedError, setGeneratedError] = useState('');
   const [downloadingGeneratedId, setDownloadingGeneratedId] = useState(null);
   const [viewingGeneratedId, setViewingGeneratedId] = useState(null);
@@ -459,6 +460,22 @@ export default function PatientDocumentsTab({ patient, actions = {} }) {
       URL.revokeObjectURL(previewModal.fileUrl);
     }
     setPreviewModal({ isOpen: false, fileUrl: null, fileType: null, fileName: null });
+  };
+
+  const changeRevocation = async doc => {
+    const revoked = doc.qrStatus === 'Active';
+    const action = revoked ? 'Revoke' : 'Restore';
+    if (!window.confirm(`${action} ${formatTemplateType(doc.templateType)} #${doc.id}? QR verification and PDF access will be ${revoked ? 'disabled' : 'restored'}.`)) return;
+    setChangingStatus(doc.id);
+    setGeneratedError('');
+    try {
+      await axiosRequest.put(`/documents/generated/${doc.id}/revocation`, { revoked });
+      await loadGenerated();
+    } catch (err) {
+      setGeneratedError(err.response?.data?.message || 'Could not update document status. Refresh and try again.');
+    } finally {
+      setChangingStatus(null);
+    }
   };
 
   const handleDownloadGenerated = async (documentId, templateType) => {
@@ -780,11 +797,12 @@ export default function PatientDocumentsTab({ patient, actions = {} }) {
           {!generatedLoading && filteredGeneratedDocuments.length > 0 && (
             <div className="divide-y divide-neutral-100 dark:divide-neutral-700/60 -mx-3 -mb-3">
               {visibleGeneratedDocuments.map((doc) => {
+                const unavailable = ['Removed', 'Revoked'].includes(doc.qrStatus);
                 const isDownloading = downloadingGeneratedId === doc.id;
                 const isViewingGenerated = viewingGeneratedId === doc.id;
                 return (
           <div key={doc.id} className="px-3 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-700/30 transition-colors">
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-sm font-medium leading-5 text-secondary-800 dark:text-white truncate">
                           {formatTemplateType(doc.templateType)}
@@ -794,11 +812,21 @@ export default function PatientDocumentsTab({ patient, actions = {} }) {
                         </p>
                         <div className="mt-1 text-[10px] leading-4 text-secondary-600 dark:text-neutral-300 flex flex-wrap items-center gap-x-3 gap-y-0.5">
                           <span>Issued: {formatDate(doc.createdAt)}</span>
+                          <span>Issuer: {doc.issuedBy?.name || 'Unknown'}</span>
                           <span>Patient: {doc.patient?.name || patient?.name || 'Unknown'}</span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {actions.document_allow_issued && <>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {doc.qrStatus && <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-200">
+                          QR {doc.qrStatus} | Expiry {new Date(doc.qrExpiresAt).toLocaleString('en-PH')}
+                        </span>}
+                        {actions.document_allow_issued && doc.canRevoke && (
+                          <button type="button" disabled={changingStatus !== null} onClick={() => changeRevocation(doc)}
+                            className="rounded-md border border-neutral-300 px-3 py-2 text-xs font-semibold dark:border-neutral-600 disabled:opacity-50">
+                            {changingStatus === doc.id ? 'Updating...' : doc.qrStatus === 'Revoked' ? 'Restore' : 'Revoke'}
+                          </button>
+                        )}
+                        {actions.document_allow_issued && !unavailable && <>
                         <button
                           onClick={() => handleViewGenerated(doc.id, doc.templateType)}
                           disabled={isViewingGenerated}

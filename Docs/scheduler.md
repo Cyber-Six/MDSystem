@@ -1,5 +1,11 @@
 # Service schedules
 
+## Expired staff documents
+
+After applying `20261223_document_lifecycle.psql`, an administrator can configure **Remove expired staff PDFs** in recurring schedules under **Administrative**. The job starts disabled. Set the clinic's approved retention period in whole years (1–100), review the schedule, then enable it. The initial schedule runs at 03:00 Manila time on the first of each month.
+
+Retention starts at the earlier of QR expiry and document expiry. Revocation does not start the clock. Each run permanently clears up to 1,000 eligible encrypted PDFs, oldest expiry first. The issuance record, digest, verification status, clinical data and audit events remain. Patient uploads and backups are outside the job's scope.
+
 Open **Management > Service Management > System Schedules** with a medical administrator account.
 **Recurring schedules** lists actions that can repeat. Filter by category or search by name or description. Select an action to see how it works and its latest result. Edit the interval in Manila time and use the switch to pause or enable it. Pausing allows a running task to finish. Existing custom intervals are preserved until changed.
 

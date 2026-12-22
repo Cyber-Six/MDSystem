@@ -1,9 +1,14 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FileText, Minus, Plus, X } from 'lucide-react';
+import { Download, FileText, Minus, Plus, X } from 'lucide-react';
 
 const ZOOM_STEP = 0.25;
 const MAX_ZOOM = 4;
+
+function normalizeImageExtension(contentType) {
+  const subtype = String(contentType || '').split(';')[0].trim().toLowerCase().match(/^image\/([a-z0-9]+)(?:\+xml)?$/)?.[1];
+  return subtype === 'jpeg' ? 'jpg' : subtype;
+}
 
 function getMediaType(contentType, filename) {
   const type = String(contentType || '').split(';')[0].trim().toLowerCase();
@@ -31,6 +36,10 @@ export default function MediaLightbox({ url, filename, contentType, onClose }) {
   const [ratio, setRatio] = useState(1);
   const [failed, setFailed] = useState(false);
   const displayName = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?:\.\w+)?$/i.test(filename || '') ? '' : filename;
+  const imageExtension = normalizeImageExtension(contentType);
+  const downloadName = displayName && /\.\w+$/.test(displayName)
+    ? displayName
+    : `${displayName || 'chat-image'}${imageExtension ? '.' + imageExtension : ''}`;
 
   useLayoutEffect(() => {
     const node = dialog.current;
@@ -104,6 +113,11 @@ export default function MediaLightbox({ url, filename, contentType, onClose }) {
               <button type="button" aria-label={`Reset zoom, currently ${Math.round(zoom * 100)} percent`} onClick={() => changeZoom(1)} className={controlClass + ' px-1 text-xs tabular-nums'}>{Math.round(zoom * 100)}%</button>
               <button type="button" aria-label="Zoom in" disabled={zoom === MAX_ZOOM} onClick={() => changeZoom(zoom + ZOOM_STEP)} className={controlClass}><Plus size={17} /></button>
             </div>
+          )}
+          {isImage && (
+            <a href={url} download={downloadName} aria-label="Download image" title="Download image" className={controlClass}>
+              <Download size={18} aria-hidden="true" />
+            </a>
           )}
           <button type="button" aria-label="Close preview" onClick={onClose} className={controlClass}><X size={19} /></button>
         </header>

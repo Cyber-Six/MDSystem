@@ -155,7 +155,8 @@ test('a patient signs in with TOTP, books an appointment, and opens its push not
   fireEvent.press(screen.getByText('Sign In'));
   expect(await screen.findByText('Use your authenticator app')).toBeOnTheScreen();
   fireEvent.changeText(screen.getByPlaceholderText('000000'), '123456');
-  expect(await screen.findByText('Dental recall')).toBeOnTheScreen();
+  // Allow the authenticated screen to mount and load its follow-ups on slower runners.
+  expect(await screen.findByText('Dental recall', {}, { timeout: 5000 })).toBeOnTheScreen();
   expect(await screen.findByText(/M-025/)).toBeOnTheScreen();
   fireEvent.press(await screen.findByText('Clinic Consultation'));
   fireEvent.press(screen.getByText('16'));

@@ -23,6 +23,27 @@ const catalogHandler = (path, method) => router.stack.find(layer => layer.route?
 beforeEach(() => jest.clearAllMocks());
 
 test.each([
+  [false, 7, 403], [true, 8, 403], [true, 7, 200],
+])('revocation requires patient permission %s and original issuer %i', async (allowed, issuedBy, status) => {
+  permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(allowed);
+  db.query.mockResolvedValueOnce({ rows: [{ id: 4, patientId: 22, issuedBy }] });
+  if (status === 200) db.query.mockResolvedValueOnce({ rows: [{ document_id: 4 }] });
+  const res = response();
+  await catalogHandler('/generated/:documentId/revocation', 'put')({
+    user: { id: 7 }, params: { documentId: '4' }, body: { revoked: true },
+  }, res);
+  if (status === 200) {
+    expect(res.json).toHaveBeenCalledWith({ success: true, revoked: true });
+    expect(require('../../../config/query.js').setSystemAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: 7, targetId: 22, action: 'REVOKE_PATIENT_DOCUMENT' }));
+    expect(db.query).toHaveBeenLastCalledWith(expect.stringContaining('document_status_event'), ['4', 7, true, 22]);
+  } else {
+    expect(res.status).toHaveBeenCalledWith(status);
+    expect(db.query).toHaveBeenCalledTimes(1);
+  }
+});
+
+test.each([
   [[], 422, 'ISSUER_NAME_REQUIRED'],
   [[{ last_name: '   ' }], 422, 'ISSUER_NAME_REQUIRED'],
   [null, 503, 'ISSUER_LOOKUP_FAILED'],

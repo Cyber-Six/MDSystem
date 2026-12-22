@@ -954,6 +954,8 @@ async function attachGeneratedDocumentToHealthChat({
        FROM "HealthChat" hc
        JOIN "PatientDocuments" pd ON pd.id = $2
        WHERE hc.id = $1
+         AND NOT EXISTS (SELECT 1 FROM document_verification v
+           WHERE v.document_id=pd.id AND v.status <> 'Active')
        FOR UPDATE OF hc, pd`,
       [chatId, documentId]
     );
@@ -2559,10 +2561,53 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
 // GENERATED DOCUMENTS - DOCUMENT ACCESS
 // ============================================================
 
-/**
- * GET /documents/generated/patient/:patientId
- * List all generated documents for a patient (all templates)
- */
+// Only the original issuer may revoke or restore a signed document.
+router.put('/generated/:documentId/revocation', jwtProtect('medical'), async (req, res) => {
+  const { documentId } = req.params;
+  const revoked = req.body?.revoked;
+  if (!/^[1-9]\d{0,9}$/.test(documentId) || Number(documentId) > 2147483647 || typeof revoked !== 'boolean')
+    return res.status(400).json({ message: 'Choose a document and a revocation state.' });
+  try {
+    const meta = await resolveGeneratedDocumentMetaForStaff(documentId, req.user.id);
+    if (Number(meta.issuedBy) !== Number(req.user.id))
+      return res.status(403).json({ message: 'Only the original issuer can change this document.' });
+    const result = await db.query(`WITH changed AS (
+      UPDATE document_original o SET revoked_at=CASE WHEN $3 THEN now() ELSE NULL END
+      FROM "PatientDocuments" pd, document_verification v
+      WHERE pd.id=$1 AND pd."issuedBy"=$2 AND pd."patientId"=$4
+        AND o.document_id=pd.id AND v.document_id=pd.id AND o.removed_at IS NULL
+        AND (o.revoked_at IS NULL)=$3 AND v.expires_at>now()
+      RETURNING o.document_id
+    ) INSERT INTO document_status_event(document_id,actor_id,action)
+      SELECT document_id,$2,CASE WHEN $3 THEN 'revoke' ELSE 'restore' END FROM changed
+      RETURNING document_id`, [documentId, req.user.id, revoked, meta.patientId]);
+    if (!result.rows.length)
+      return res.status(409).json({ message: 'Document changed, expired or unavailable. Refresh the list.' });
+    // The document event is already committed atomically with the status change.
+    try {
+      await setSystemAuditLog({
+        eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff',
+        targetId: Number(meta.patientId), changedBy: 'Medical',
+        action: revoked ? 'REVOKE_PATIENT_DOCUMENT' : 'RESTORE_PATIENT_DOCUMENT',
+        details: JSON.stringify({ documentId: meta.id }),
+      });
+    } catch {
+      logger.warn('Document event could not be mirrored to system audit', { documentId: meta.id });
+    }
+    try {
+      await notifyUser(String(meta.patientId), 'document:status', {
+        documentId: meta.id,
+        message: revoked ? 'The issuer revoked a document. Check My Documents.' : 'The issuer restored a document. Check My Documents.',
+      });
+    } catch {
+      logger.warn('Document status notification failed', { documentId: meta.id });
+    }
+    return res.json({ success: true, revoked });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ message: err.statusCode ? err.message : 'Could not update document status.' });
+  }
+});
+
 router.get('/generated/patient/:patientId', jwtProtect('medical'), async (req, res) => {
   try {
     const { patientId } = req.params;
@@ -2574,10 +2619,12 @@ router.get('/generated/patient/:patientId', jwtProtect('medical'), async (req, r
 
     const result = await db.query(
       `SELECT pd.id, pd."patientId", pd."templateId", pd."issuedBy", pd."expired_at", pd."created_at",
+              v.status AS "qrStatus", v.expires_at AS "qrExpiresAt",
               LOWER(dt.template) as "templateType", dt.description,
               up_patient.first_name as "patientFirstName", up_patient.last_name as "patientLastName",
               up_issuer.first_name as "issuedByFirstName", up_issuer.last_name as "issuedByLastName"
        FROM "PatientDocuments" pd
+       LEFT JOIN document_verification v ON v.document_id=pd.id
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up_patient ON pd."patientId" = up_patient.id
        LEFT JOIN "UsersPersonal" up_issuer ON pd."issuedBy" = up_issuer.id
@@ -2588,6 +2635,10 @@ router.get('/generated/patient/:patientId', jwtProtect('medical'), async (req, r
 
     const documents = result.rows.map((row) => ({
       id: row.id,
+      qrStatus: row.qrStatus,
+      qrExpiresAt: row.qrExpiresAt,
+      canRevoke: Number(row.issuedBy) === Number(req.user.id) && ['Active', 'Revoked'].includes(row.qrStatus)
+        && Date.parse(row.qrExpiresAt) > Date.now(),
       patient: {
         id: row.patientId,
         name: `${row.patientFirstName || ''} ${row.patientLastName || ''}`.trim() || 'Unknown',
@@ -2642,6 +2693,7 @@ router.get('/generated/prescription/patient/:patientId', jwtProtect('medical'), 
        LEFT JOIN "documentRequirements" dr ON dr.id = dd."requirementId"
        LEFT JOIN "documentRequirementsTag" drt ON drt.id = dr."requirementtagId"
        WHERE pd."patientId" = $1 AND LOWER(dt.template) = LOWER($2)
+         AND NOT EXISTS (SELECT 1 FROM document_verification v WHERE v.document_id=pd.id AND v.status IN ('Removed','Revoked'))
        GROUP BY pd.id, pd."patientId", pd."issuedBy", pd."expired_at", pd."created_at",
                 up_issuer.first_name, up_issuer.last_name
        ORDER BY pd."created_at" DESC`,
@@ -2689,6 +2741,7 @@ router.get('/generated/prescription/view/:documentId', jwtProtect('medical'), as
        JOIN "documentTemplate" dt ON dt.id = pd."templateId"
        LEFT JOIN "UsersPersonal" up_issuer ON up_issuer.id = pd."issuedBy"
        WHERE pd.id = $1
+         AND NOT EXISTS (SELECT 1 FROM document_verification v WHERE v.document_id=pd.id AND v.status IN ('Removed','Revoked'))
        LIMIT 1`,
       [documentId]
     );
@@ -2768,6 +2821,7 @@ router.get('/generated/medical-certificate/patient/:patientId', jwtProtect('medi
        LEFT JOIN "documentRequirements" dr ON dr.id = dd."requirementId"
        LEFT JOIN "documentRequirementsTag" drt ON drt.id = dr."requirementtagId"
        WHERE pd."patientId" = $1 AND REPLACE(LOWER(dt.template), ' ', '-') = LOWER($2)
+         AND NOT EXISTS (SELECT 1 FROM document_verification v WHERE v.document_id=pd.id AND v.status IN ('Removed','Revoked'))
        GROUP BY pd.id, pd."patientId", pd."issuedBy", pd."expired_at", pd."created_at",
                 up_issuer.first_name, up_issuer.last_name
        ORDER BY pd."created_at" DESC`,
@@ -2815,6 +2869,7 @@ router.get('/generated/medical-certificate/view/:documentId', jwtProtect('medica
        JOIN "documentTemplate" dt ON dt.id = pd."templateId"
        LEFT JOIN "UsersPersonal" up_issuer ON up_issuer.id = pd."issuedBy"
        WHERE pd.id = $1
+         AND NOT EXISTS (SELECT 1 FROM document_verification v WHERE v.document_id=pd.id AND v.status IN ('Removed','Revoked'))
        LIMIT 1`,
       [documentId]
     );
@@ -2937,9 +2992,11 @@ router.get('/:docType/patient/:patientId', jwtProtect('medical'), async (req, re
 
     const result = await db.query(
       `SELECT pd.id, pd."templateId", pd."issuedBy", pd."expired_at", pd."created_at",
+              v.status AS "qrStatus", v.expires_at AS "qrExpiresAt",
               LOWER(dt.template) as "templateType", dt.description,
               up.first_name as "issuedByFirstName", up.last_name as "issuedByLastName"
        FROM "PatientDocuments" pd
+       LEFT JOIN document_verification v ON v.document_id=pd.id
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up ON pd."issuedBy" = up.id
        WHERE pd."patientId" = $1 AND REPLACE(LOWER(dt.template), ' ', '-') = LOWER($2)
@@ -2949,6 +3006,10 @@ router.get('/:docType/patient/:patientId', jwtProtect('medical'), async (req, re
 
     const documents = result.rows.map((row) => ({
       id: row.id,
+      qrStatus: row.qrStatus,
+      qrExpiresAt: row.qrExpiresAt,
+      canRevoke: Number(row.issuedBy) === Number(req.user.id) && ['Active', 'Revoked'].includes(row.qrStatus)
+        && Date.parse(row.qrExpiresAt) > Date.now(),
       templateType: row.templateType,
       description: row.description,
       issuedBy: {
@@ -3028,10 +3089,12 @@ router.get('/:docType', jwtProtect('medical'), async (req, res) => {
     const result = await db.query(
       `SELECT pd.id, pd."patientId", pd."templateId", pd."issuedBy",
               pd."expired_at", pd."created_at",
+              v.status AS "qrStatus", v.expires_at AS "qrExpiresAt",
               LOWER(dt.template) as "templateType", dt.description,
               up_patient.first_name as "patientFirstName", up_patient.last_name as "patientLastName",
               up_issuer.first_name as "issuedByFirstName", up_issuer.last_name as "issuedByLastName"
        FROM "PatientDocuments" pd
+       LEFT JOIN document_verification v ON v.document_id=pd.id
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up_patient ON pd."patientId" = up_patient.id
        LEFT JOIN "UsersPersonal" up_issuer ON pd."issuedBy" = up_issuer.id
@@ -3047,6 +3110,10 @@ router.get('/:docType', jwtProtect('medical'), async (req, res) => {
     )));
     const documents = permittedRows.filter(Boolean).map((row) => ({
       id: row.id,
+      qrStatus: row.qrStatus,
+      qrExpiresAt: row.qrExpiresAt,
+      canRevoke: Number(row.issuedBy) === Number(req.user.id) && ['Active', 'Revoked'].includes(row.qrStatus)
+        && Date.parse(row.qrExpiresAt) > Date.now(),
       patient: {
         id: row.patientId,
         name: `${row.patientFirstName || ''} ${row.patientLastName || ''}`.trim() || 'Unknown',

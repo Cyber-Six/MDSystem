@@ -14,6 +14,24 @@ beforeEach(() => {
   isMedicalAdmin.mockResolvedValue(true);
 });
 
+test('only admins can enable PDF cleanup and retention must be set first', async () => {
+  const path = '/schedules/expired-documents';
+  const config = { version: 1, enabled: true, pattern: '0 3 1 * *' };
+  isMedicalAdmin.mockResolvedValueOnce(false);
+  isMedicalPermitted.mockResolvedValue({ permitted: true, branch: 'Both' });
+  await request(app).put(path).send({ ...config, threshold: 3 }).expect(403);
+  expect(pool.connect).not.toHaveBeenCalled();
+  isMedicalPermitted.mockResolvedValue({ permitted: false });
+  const client = { query: jest.fn().mockResolvedValue({ rows: [config] }), release: jest.fn() };
+  pool.connect.mockResolvedValue(client);
+  await request(app).post(path + '/toggle').send(config).expect(400);
+  await request(app).put(path).send({ ...config, threshold: 0 }).expect(400);
+  await request(app).post(path + '/run').send(config).expect(400);
+  await request(app).put(path).send({ ...config, threshold: 3 }).expect(200);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('threshold=$5'),
+    ['expired-documents', config.pattern, true, expect.anything(), 3]);
+});
+
 test('preview requires schedule viewing, validates bounds and returns counts', async () => {
   isMedicalAdmin.mockResolvedValueOnce(false);
   await request(app).post('/schedules/reminders/preview').expect(403);

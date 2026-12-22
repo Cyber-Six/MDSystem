@@ -4,6 +4,12 @@ The document module handles external, non-generated files and documents generate
 
 ## Issuer setup and verification
 
+Apply `schemas/migrations/20261223_document_lifecycle.psql` after the scheduler and document issuance migrations and before deploying the updated services. Set `DOCUMENT_QR_VALID_DAYS=90` in the root `.env` and restart the APIs. Valid values are 1 to 3650 whole days. Changes affect future issues only. Existing signed documents get 90 days from the first migration. An earlier document expiry always takes precedence. Older records without a signed original keep their existing behavior.
+
+In **Search Patient → Documents → Staff Documents**, only the original issuer with patient access can revoke or restore a signed document before expiry. Restoration keeps the original deadline. Revocation blocks downloads and QR checks and triggers a patient notification. QR expiry alone stops public verification. Authorized users can still access the archived PDF until [scheduled cleanup](scheduler.md) removes it. Previously downloaded files remain on recipients' devices.
+
+The verification page shows the current status and allows local PDF comparison only for an active QR. The database records revocation, restoration and PDF removal in `document_status_event`. Each event contains a document ID, action, timestamp and staff ID for manual actions.
+
 Apply `schemas/migrations/20261220_document_issuance.psql` before updating either API. Set the same `DOCUMENT_ENCRYPTION_KEY` on both APIs using a dedicated 32-byte random key encoded as 64 hex characters. Generate it once with `openssl rand -hex 32` and store it securely. Preserve a backup separately from the database. Changing or losing this key without re-encryption makes existing originals and profiles unreadable.
 
 Set `DOMAIN_BASE_URL` to the public HTTPS base of the patient API, for example https://mdsystem.example.org. Password resets append /auth/password/reset-password/:token and use mstaff for staff on mdsystem deployments. The public route is `/documents/verify/:token` under that base. Restart both APIs. Test a synthetic document from outside the clinic network before rollout.

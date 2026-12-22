@@ -29,6 +29,7 @@ const jobDescriptions = {
   maintenance: 'Pauses patient web and mobile access for the selected range. Staff access stays available.',
   appointments: 'Expires past pending appointments and counts unattended scheduled visits as potential no-shows.',
   chat: 'Closes inactive health chat tickets.',
+  'expired-documents': 'Remove expired staff PDFs after the retention period.',
   documents: 'Checks document records against stored files and quarantines unreferenced files.',
   email: 'Reports waiting and failed email jobs.',
   inventory: 'Counts expired and soon-to-expire medicine batches that still have stock.',
@@ -51,6 +52,7 @@ const explanations = {
   maintenance: 'Patients see a maintenance notice until the last overlapping window ends. Staff can still sign in and manage schedules. Disabling a window ends its effect immediately.',
   appointments: 'Past pending requests without an arrival expire. Scheduled visits without attendance are counted for review and keep their scheduled status.',
   chat: 'Inactive tickets are closed so they leave the active chat queue. The execution result shows how many closed.',
+  'expired-documents': 'Permanently removes up to 1,000 signed PDFs per run. The clinic retains medical records, verification status and audit history. Revocation alone does not start retention.',
   documents: 'Compares stored files with document records. Unreferenced files go into quarantine and missing files are reported for review.',
   email: 'Checks the queue for failed and waiting messages. The result reports counts without resending messages.',
   inventory: 'Checks batches with remaining stock and reports expired batches and those expiring within 30 days. Stock quantities stay unchanged.',
@@ -81,6 +83,7 @@ const shortNames = {
   lowStock: 'Low stock alert',
   expiry: 'Medicine expiry alert',
   email: 'Check email delivery',
+  'expired-documents': 'Remove expired staff PDFs',
   documents: 'Check document files',
   staging: 'Clear temporary uploads',
   storage: 'Check storage space',
@@ -329,6 +332,12 @@ export default function Schedules() {
         {oneTime && !draft.copy && !draft.enabled && <p className={muted}>This job will stay paused after saving.</p>}
       </fieldset>
       {draft.account_operation ? <AccountEditor key={draft.job} row={draft} timing={timing} onSaved={saved} onClose={closeEditor} busy={busy} setBusy={setBusy} /> : <>
+      {draftKey === 'expired-documents' && (
+        <label className="flex flex-wrap items-center gap-3">Full years to keep PDFs after QR expiry
+          <input className={field + ' w-28'} type="number" required min={1} max={100}
+            value={draft.threshold ?? ''} onChange={event => update({ threshold: Number(event.target.value) || '' })} />
+        </label>
+      )}
       {rule && <fieldset disabled={busy} className="space-y-3 rounded-lg bg-neutral-50 p-4 dark:bg-neutral-800">
         <legend className="font-semibold">In-app automation</legend>
         <label className="flex flex-wrap items-center gap-3">{rule.label}
@@ -410,12 +419,12 @@ export default function Schedules() {
         {group.rows.map(s => {
           const key = taskKey(s);
           const title = s.blocked ? titles[key] : actionTitle(key, !isTimer);
-          const restricted = key === 'maintenance' && !admin;
+          const restricted = ['maintenance', 'expired-documents'].includes(key) && !admin;
           const active = Boolean(s.enabled && s.ends_at && Date.parse(s.run_at) <= Date.now());
           const showDetails = expanded === s.job;
           const missed = !s.enabled && !s.ends_at && Date.parse(s.run_at) <= Date.now();
           const toggle = () => {
-            if ((isTimer && !s.enabled && (!s.pattern || (s.account_operation && !s.configured))) || missed) open({ ...s, enabled: isTimer });
+            if ((isTimer && !s.enabled && (!s.pattern || (key === 'expired-documents' && !s.threshold) || (s.account_operation && !s.configured))) || missed) open({ ...s, enabled: isTimer });
             else change(s, 'toggle');
           };
           return <article key={s.job} aria-label={title} className="px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-900/30">
@@ -427,6 +436,7 @@ export default function Schedules() {
                 </button>
                 <div className={muted + ' text-stack pl-6 text-xs'}>
                   {s.blocked && <p className="text-amber-800 dark:text-amber-300">{s.blocked}</p>}
+                  {key === 'expired-documents' && <p>{s.threshold ? s.threshold + ' years after expiry' : 'Set retention before enabling'}</p>}
                   {data.rules?.[key] && <p>{data.rules[key].label} · {s.threshold ?? data.rules[key].initial}</p>}
                   {s.scope && <p>{s.scope.branch || s.scope.department} / {s.scope.identities.join(' and ')}</p>}
                   {s.inactive_months && <p>Inactive over {s.inactive_months} months · No login for {s.no_login_months} months</p>}
