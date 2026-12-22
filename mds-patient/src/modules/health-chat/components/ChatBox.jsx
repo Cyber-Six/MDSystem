@@ -1,3 +1,4 @@
+import EmojiPicker from '../../../../../packages/core/src/web/chat-emoji-picker';
 import { sameMessageGroup } from '../../../../../packages/core/src/web/chat-grouping';
 import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
 import { axiosRequest } from '../../../packages-core-adapter';
@@ -409,7 +410,7 @@ const ChatBox = ({
 
             {/* Active input */}
         {isActive && (
-          <div className="flex items-center gap-2">
+          <div className="relative flex items-center gap-2">
             {/* Hidden file input */}
             <input
               ref={localFileInputRef}
@@ -496,13 +497,15 @@ const ChatBox = ({
               </button>
             </div>
 
+            <EmojiPicker disabled={!canSendMessage || isLoading} inputRef={inputRef} onChange={onInputChange} />
+
             {/* Textarea */}
             <div className="min-w-0 flex-1 relative">
               <textarea
                 ref={inputRef}
                 aria-label="Message to medical staff"
                 value={inputValue}
-                onChange={onInputChange}
+                onChange={event => onInputChange(event.target.value)}
                 onKeyDown={onKeyDown}
                 onPaste={handlePaste}
                 placeholder={getPlaceholder()}

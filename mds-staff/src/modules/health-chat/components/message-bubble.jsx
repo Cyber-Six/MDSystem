@@ -85,7 +85,7 @@ const MessageBubble = ({ message, onPatientInfo, formatTime, isFirstInGroup = tr
         {/* Sender label — only first in group */}
         {isFirstInGroup && (
           <span
-            className="text-[10px] font-medium mb-0.5 px-1 text-neutral-400 dark:text-neutral-500"
+            className="text-[11px] font-medium mb-0.5 px-1 text-[#526278] dark:text-[#bac3d0]"
             style={{ fontFamily: isPatient ? 'inherit' : 'Fira Code, monospace' }}
           >
             {isPatient ? (message.sender?.firstName || 'Patient') : getSenderName()}
@@ -94,9 +94,8 @@ const MessageBubble = ({ message, onPatientInfo, formatTime, isFirstInGroup = tr
 
         {/* Bubble */}
         {isPatient ? (
-          // Patient bubble - needs dark mode
           <div
-            className="px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words bg-white dark:bg-neutral-800 text-secondary-900 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-700 shadow-sm"
+            className="px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words shadow-sm bg-[#d6f5ec] text-[#104c43] border border-[#a7e3d3] dark:bg-[#194941] dark:text-[#dcfff4] dark:border-[#30675e]"
             style={{
               borderRadius: isFirstInGroup && isLastInGroup ? '4px 14px 14px 14px'
                           : isFirstInGroup                  ? '4px 14px 14px 14px'
@@ -107,16 +106,13 @@ const MessageBubble = ({ message, onPatientInfo, formatTime, isFirstInGroup = tr
             {message.text}
           </div>
         ) : (
-          // Staff bubble - keeps brand gradient (works in both modes)
           <div
-            className="px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words text-secondary-900"
+            className="px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words shadow-sm bg-[#4356b8] text-white dark:bg-[#404f99] dark:text-[#f6f7ff]"
             style={{
-              background: 'linear-gradient(135deg, #f4c430 0%, #DDB322 100%)',
               borderRadius: isFirstInGroup && isLastInGroup ? '14px 4px 14px 14px'
                           : isFirstInGroup                  ? '14px 4px 14px 14px'
                           : isLastInGroup                   ? '14px 14px 14px 4px'
                           :                                   '14px',
-              boxShadow: '0 2px 8px rgba(244,196,48,0.25)'
             }}
           >
             {message.text}
@@ -126,7 +122,7 @@ const MessageBubble = ({ message, onPatientInfo, formatTime, isFirstInGroup = tr
         {/* Timestamp — only last in group */}
         {isLastInGroup && (
           <span
-            className="text-[10px] mt-0.5 px-1 text-neutral-300 dark:text-neutral-600"
+            className="text-[11px] mt-0.5 px-1 text-[#526278] dark:text-[#bac3d0]"
             style={{ fontFamily: 'Fira Code, monospace' }}
           >
             {formatTime(message.stamp)}
@@ -169,7 +165,7 @@ function GeneratedDocumentMessage({ message, formatTime }) {
         </button>
         {error && <p role="alert" className="px-4 pb-3 text-xs text-red-600 dark:text-red-400">Could not open this document. Please try again.</p>}
       </div>
-      <span className="text-[10px] mt-1 px-1 text-neutral-400">{formatTime(message.stamp)}</span>
+      <span className="text-[11px] mt-1 px-1 text-[#526278] dark:text-[#bac3d0]">{formatTime(message.stamp)}</span>
       {preview && <MediaLightbox url={preview} filename={label + '.pdf'} contentType="application/pdf" onClose={() => { URL.revokeObjectURL(preview); setPreview(null); }} />}
     </div>
   );
@@ -205,7 +201,7 @@ const FileMessage = ({ message, onPatientInfo, isPatient, getSenderName, formatT
           style={{ maxWidth: '75%' }}
         >
           {isFirstInGroup && (
-            <span className="text-[10px] font-medium mb-0.5 px-1 text-neutral-400 dark:text-neutral-500">
+            <span className="text-[11px] font-medium mb-0.5 px-1 text-[#526278] dark:text-[#bac3d0]">
               {isPatient ? (message.sender?.firstName || 'Patient') : getSenderName()}
             </span>
           )}
@@ -287,7 +283,7 @@ const FileMessage = ({ message, onPatientInfo, isPatient, getSenderName, formatT
 
           {isLastInGroup && (
             <span
-              className="text-[10px] mt-0.5 px-1 text-neutral-300 dark:text-neutral-600"
+              className="text-[11px] mt-0.5 px-1 text-[#526278] dark:text-[#bac3d0]"
               style={{ fontFamily: 'Fira Code, monospace' }}
             >
               {formatTime(message.stamp)}

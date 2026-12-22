@@ -3,7 +3,7 @@
  * Mirrors mds-patient MessageBubble.jsx for React Native
  *
  * Supports:
- * - Patient (gold) and staff (white/dark) bubble styles
+ * - Patient (mint) and staff (indigo) bubble styles
  * - System event pills
  * - Grouped message layout (avatar/timestamp only on first/last)
  * - Adaptive border radius for conversation flow
@@ -300,7 +300,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
             <Text
               style={[
                 styles.senderLabel,
-                { color: isDark ? colors.neutral[500] : colors.neutral[400] },
+                { color: isDark ? '#bac3d0' : '#526278' },
               ]}
             >
               Medical Staff
@@ -309,7 +309,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
 
           {/* Bubble */}
           {isPatient ? (
-            <View style={[styles.patientBubble, getPatientRadius(), hasAttachment && styles.imageBubble]}>
+            <View style={[styles.patientBubble, !hasAttachment && { backgroundColor: isDark ? '#194941' : '#d6f5ec' }, getPatientRadius(), hasAttachment && styles.imageBubble]}>
               {hasAttachment && (
                 message.documentId ? (
                   <TouchableOpacity onPress={openGeneratedDocument} style={{ padding: 10 }}>
@@ -324,7 +324,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
                 )
               )}
               {message.text ? (
-                <Text style={[styles.patientText, hasAttachment && styles.imageCaption]}>
+                <Text style={[styles.patientText, !hasAttachment && { color: isDark ? '#dcfff4' : '#104c43' }, hasAttachment && styles.imageCaption]}>
                   {message.text}
                 </Text>
               ) : null}
@@ -338,6 +338,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
                   backgroundColor: isDark ? colors.neutral[800] : '#FFFFFF',
                   borderColor: isDark ? colors.neutral[700] : colors.neutral[200],
                 },
+                !hasAttachment && { backgroundColor: isDark ? '#404f99' : '#4356b8', borderWidth: 0 },
                 hasAttachment && styles.imageBubble,
               ]}
             >
@@ -359,6 +360,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
                   style={[
                     styles.staffText,
                     { color: isDark ? colors.neutral[100] : colors.secondary[800] },
+                    !hasAttachment && { color: '#ffffff' },
                     hasAttachment && styles.imageCaption,
                   ]}
                 >
@@ -373,7 +375,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
             <Text
               style={[
                 styles.timestamp,
-                { color: isDark ? colors.neutral[500] : colors.neutral[400] },
+                { color: isDark ? '#bac3d0' : '#526278' },
               ]}
             >
               {formatTime(message.stamp)}
