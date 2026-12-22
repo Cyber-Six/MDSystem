@@ -5,6 +5,7 @@ jest.mock('../../config/db.js', () => ({ query: jest.fn() }));
 jest.mock('../../services/analytics/analytics-query.js', () => ({
   getAvailableQueries: jest.fn(() => ['patients']), getFilterOptions: jest.fn(),
   getCohortFilterOptions: jest.fn(),
+  getDateBounds: jest.fn(),
   hasQuery: jest.fn(), executeQuery: jest.fn(), executeBatchQueries: jest.fn(),
 }));
 jest.mock('../../services/analytics/analytics-export.js', () => ({ EXPORT_PRESETS: { monthly: { label: 'Monthly' } }, EXPORT_META: { patients: { label: 'Patients' } }, resolveDataTypes: jest.fn(), buildFilename: jest.fn(), fetchExportData: jest.fn(), generatePDF: jest.fn(), generateSingleMetricPDF: jest.fn() }));
@@ -36,6 +37,21 @@ function response() {
 const req = (overrides = {}) => ({ user: { id: 9 }, params: {}, query: {}, body: {}, ...overrides });
 
 beforeEach(() => jest.clearAllMocks());
+
+test('date bounds are returned only for the authorized analytics branch', async () => {
+  const getBounds = handler('get', '/date-bounds');
+  const denied = response();
+  await getBounds(req({ analyticsBranch: 'Manila', query: { branch: 'QuezonCity' } }), denied);
+  expect(denied.status).toHaveBeenCalledWith(403);
+  expect(analytics.getDateBounds).not.toHaveBeenCalled();
+
+  const range = { startDate: '2010-02-03', endDate: '2026-07-11' };
+  analytics.getDateBounds.mockResolvedValueOnce(range);
+  const allowed = response();
+  await getBounds(req({ analyticsBranch: 'Manila', query: { branch: 'Manila' } }), allowed);
+  expect(analytics.getDateBounds).toHaveBeenCalledWith('Manila');
+  expect(allowed.json).toHaveBeenCalledWith({ range });
+});
 
 test.each([
   ['post', '/batch'],

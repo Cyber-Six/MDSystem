@@ -102,9 +102,7 @@ function isWithinAnalyticsRange(startDate, endDate, groupBy) {
       && isStrictDate(startDate.slice(0, 10)) && startDate.slice(0, 10) === endDate.slice(0, 10)
       && startDate <= endDate;
   }
-  if (!isStrictDate(startDate) || !isStrictDate(endDate) || endDate < startDate) return false;
-  const days = (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000;
-  return days <= 3660;
+  return isStrictDate(startDate) && isStrictDate(endDate) && startDate <= endDate;
 }
 
 // Backward-compatible aliases for analytics dataType keys.
@@ -237,14 +235,26 @@ router.get('/filter-options', jwtProtect('medical'), requireAnalyticsAccess, asy
   }
 });
 
+// Return the recorded date span for the selected, authorized branch.
+router.get('/date-bounds', jwtProtect('medical'), requireAnalyticsAccess, async (req, res) => {
+  try {
+    const { branch } = req.query;
+    if (!['Both', 'Manila', 'QuezonCity'].includes(branch)) {
+      return res.status(400).json({ error: 'INVALID_BRANCH' });
+    }
+    if (!(await canAccessBranch(req.user.id, branch, req.analyticsBranch))) {
+      return res.status(403).json({ error: 'BRANCH_ACCESS_DENIED' });
+    }
+    return res.json({ range: await analytics.getDateBounds(branch) });
+  } catch (err) {
+    logger.error('Error fetching analytics date bounds', { error: err.message });
+    return res.status(500).json({ error: 'FETCH_FAILED' });
+  }
+});
+
 /**
  * GET /analytics/query/:dataType
- * Get analytics data for frontend rendering
- *
- * Query params:
- *   - branch: 'Manila' | 'QuezonCity' | 'Both'
- *   - startDate: ISO date (YYYY-MM-DD)
- *   - endDate: ISO date (YYYY-MM-DD)
+ * Query params: branch ('Manila' | 'QuezonCity' | 'Both'), startDate and endDate.
  */
 router.get('/query/:dataType', jwtProtect('medical'), requireAnalyticsAccess, async (req, res) => {
   try {

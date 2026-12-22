@@ -2757,6 +2757,47 @@ async function fetchRecordedDepartmentsAndPrograms(branch = 'Both') {
   };
 }
 
+// Use the same dates and branch assignments that the report queries use.
+async function getDateBounds(branch) {
+  const medicine = inventoryLocationFilter(branch, 'mb', 2);
+  const supply = inventoryLocationFilter(branch, 'sb', medicine.params.length + 2);
+  const { rows: [tables] } = await db.query(`SELECT to_regclass('"SupplyTransactionLog"') AS supply_log`);
+  const { rows: [bounds] } = await db.query(`
+    WITH dated_records AS (
+      SELECT p.id AS patient_id, uc.created_at::date AS day
+        FROM "Patients" p JOIN "UserCredentials" uc ON uc.id = p.id
+      UNION ALL SELECT "patientId", "createdAt"::date FROM "Consultation"
+      UNION ALL SELECT c."patientId", co."recordedAt"::date FROM "ConsultationOutcome" co
+        JOIN "Consultation" c ON c.id = co."consultationId"
+      UNION ALL SELECT "patientId", created_at::date FROM "VitalSigns"
+      UNION ALL SELECT "patientId", created_at::date FROM "DentalRecord"
+      UNION ALL SELECT "patientId", created_at::date FROM "patientUpdateLog"
+      UNION ALL SELECT pul."patientId", ir."immunizationDate"::date FROM "ImmunizationRecord" ir
+        JOIN "patientUpdateLog" pul ON pul.id = ir."immunizationId" WHERE pul.status = 'Approved'
+      UNION ALL SELECT pul."patientId", dpr."procedureDate"::date FROM "DentalProcedureRecord" dpr
+        JOIN "patientUpdateLog" pul ON pul.id = dpr."dentalProcedureId" WHERE pul.status = 'Approved'
+      UNION ALL SELECT ps."patientId", sde."scheduledDate"::date FROM "patientSlot" ps
+        JOIN "ScheduleDateEntity" sde ON sde.id = ps."slotEntityId"
+    ), visible_dates AS (
+      SELECT dr.day FROM dated_records dr JOIN "UsersPersonal" up ON up.id = dr.patient_id
+        WHERE $1 = 'Both' OR up.branch::text = $1
+      UNION ALL
+      SELECT mtl."issuedAt"::date FROM "MedicineTransactionLog" mtl
+        JOIN "MedicineEntity" me ON me."transactionId" = mtl.id
+        JOIN "MedicineBatch" mb ON mb.id = me."batchId"
+        WHERE mtl.action = 'Issue' ${medicine.clause}
+      ${tables.supply_log ? `UNION ALL
+      SELECT stl."issuedAt"::date FROM "SupplyTransactionLog" stl
+        JOIN "SupplyEntity" se ON se."transactionId" = stl.id
+        JOIN "SupplyBatch" sb ON sb.id = se."batchId"
+        WHERE stl.action = 'Issue' ${supply.clause}` : ''}
+    )
+    SELECT TO_CHAR(MIN(day), 'YYYY-MM-DD') AS "startDate", TO_CHAR(MAX(day), 'YYYY-MM-DD') AS "endDate"
+    FROM visible_dates WHERE isfinite(day)
+  `, [branch, ...medicine.params, ...(tables.supply_log ? supply.params : [])]);
+  return bounds.startDate ? bounds : null;
+}
+
 module.exports = {
   // Registry access
   QUERY_HANDLERS,
@@ -2773,6 +2814,7 @@ module.exports = {
   hasQuery,
   getFilterOptions,
   getCohortFilterOptions,
+  getDateBounds,
   getRecordedDepartmentOptions,
   toInclusiveEndBound,
 };

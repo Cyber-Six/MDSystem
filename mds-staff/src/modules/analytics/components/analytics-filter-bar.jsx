@@ -42,7 +42,7 @@ const AnalyticsFilterBar = memo(({
 
   return (
     <div {...tutorialStep("filters", "Filter the reports", "Select a month, a span of months or a quick range, then choose a branch. Use the other filters to narrow the patient population where available.")}>
-      <AnalyticsTimeline range={range} onChange={onRangeChange} grouping={grouping} onGroupingChange={onGroupingChange} />
+      <AnalyticsTimeline branch={branch} range={range} onChange={onRangeChange} grouping={grouping} onGroupingChange={onGroupingChange} />
       <div className="flex flex-wrap items-center gap-1.5">
         <FilterDropdown label="Branch" value={branch} options={branchOptions}
           disabled={isBranchRestricted} onChange={onBranchChange} />
