@@ -1,3 +1,4 @@
+import Engagement from './engagement';
 import ClinicTicket from './clinic-ticket';
 import PatientPageHeader from '../../components/layout/patient-page-header';
 import { usePatientRefresh } from '../../components/layout/patient-refresh';
@@ -387,6 +388,7 @@ const PatientAppointment = () => {
   return (
     <div className="patient-module space-y-4 sm:space-y-5">
       <ClinicTicket subscribe={subscribe} />
+      <Engagement />
       {/* Socket live notification toast */}
       {socketToast && (
         <div role="status" className={`fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex items-start gap-3 rounded-2xl border border-solid bg-white p-4 shadow-xl dark:bg-neutral-800 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-96 ${

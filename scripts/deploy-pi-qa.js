@@ -30,6 +30,7 @@ const qaSqlMigrations = [
   '20261220_document_issuance.psql',
   '20261222_catalog_review.psql',
   '20261222_clinic_queue.psql',
+  '20261222_patient_engagement.psql',
 ];
 
 function validateOperation(env) {

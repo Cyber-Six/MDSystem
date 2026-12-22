@@ -36,6 +36,7 @@ const jobDescriptions = {
   storage: 'Reports available space on the media drive.',
   notifications: 'Removes up to 1,000 expired notification history entries per run.',
   'module-activity': 'Captures the last 15 minutes of module activity for System Status.',
+  followups: 'Reminds patients to review open follow-up tasks.',
   reminders: 'Notifies patients about upcoming appointments.',
   overdue: 'Alerts administrators when appointment requests have been waiting past the selected threshold.',
   lowStock: 'Alerts administrators when available medicine stock reaches the selected threshold.',
@@ -57,6 +58,7 @@ const explanations = {
   storage: 'Measures free space on the media volume. Use the storage warning job to notify administrators when usage reaches a threshold.',
   notifications: 'Each run removes up to 1,000 expired history records. Further runs can clear a larger backlog.',
   'module-activity': 'Set how often System Status captures a summary. Each run uses the preceding 15 minutes of recorded operations.',
+  followups: 'Only unanswered tasks through the selected number of days ahead qualify. One notice per task and due date.',
   reminders: 'Choose how many days before the appointment to remind the patient. Only scheduled visits without an arrival qualify.',
   overdue: 'Choose a waiting time in hours. Administrators receive a notice about pending requests for today or later in their branch.',
   lowStock: 'Checks the available units of each medicine per clinic, excluding expired batches. Administrators receive a notice at or below the threshold.',
@@ -71,6 +73,7 @@ const shortNames = {
   'semester-inactivation': 'Deactivate accounts for semester',
   maintenance: 'Pause patient access',
   appointments: 'Expire old appointment requests',
+  followups: 'Send follow-up reminders',
   reminders: 'Send appointment reminders',
   overdue: 'Pending appointment alert',
   chat: 'Close inactive chats',
@@ -333,7 +336,7 @@ export default function Schedules() {
             value={draft.threshold ?? rule.initial}
             onChange={e => update({ threshold: e.target.value === '' ? '' : Number(e.target.value) })}/>
         </label>
-        <p className="text-xs">{draftKey === 'reminders'
+        <p className="text-xs">{draftKey === 'followups' ? 'Open, unanswered tasks only. One reminder per task and due date.' : draftKey === 'reminders'
           ? 'Scheduled patients only. One reminder per appointment date.'
           : 'Active administrators only. One notice per rule per Manila day. Clinic alerts respect assigned branches.'}</p>
         <button type="button" className={button} onClick={previewRule}>Preview recipients</button>

@@ -1,5 +1,7 @@
 # Appointment Module
 
+Use [Patient Engagement](PATIENT_ENGAGEMENT.md) to manage follow-ups and recalls, review past visits without recorded attendance and collect ratings for completed visits.
+
 For same-day walk-ins, arrived bookings, waiting room numbers and queue tracking, see [Clinic queue management](CLINIC_QUEUE.md). The booking and queue states are separate.
 
 Handles appointment scheduling between patients and medical staff. Exposes **two separate GraphQL endpoints** — one for patients, one for medical staff — sharing the same schema but with different resolver subsets and authorization.

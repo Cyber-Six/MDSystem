@@ -40,6 +40,7 @@ Edit an alert or reminder and choose **Preview recipients** to see how many noti
 
 | Task | Initial threshold | Suggested trigger |
 | --- | --- | --- |
+| Clinic follow-up | Unanswered tasks due today or tomorrow | Daily at 6 AM |
 | Appointment reminder | 1 Manila calendar day before a scheduled visit without an arrival | Daily at 6 AM |
 | Pending appointment requests | 24 hours waiting, today or later | Hourly |
 | Low stock | 10 available units or fewer per clinic and item, excluding expired batches | Hourly |
@@ -47,7 +48,7 @@ Edit an alert or reminder and choose **Preview recipients** to see how many noti
 | Media storage warning | 80% of the media filesystem used | Every 15 minutes |
 | Scheduled task failure | One or more failed runs in the past hour | Every 15 minutes |
 
-Reminders go to the patient once per appointment and date. Other rules send one notice per administrator per rule per Manila day. Clinical checks use the administrator's assigned branch. System checks apply to all active administrators. The worker respects module and global web preferences. Matching notifications stay in PostgreSQL even when the browser is closed. The web bells retrieve the latest 50 automated notices every minute while visible and on tab return. Read, unread and delete actions apply across devices. Other web notifications retain their existing browser storage. No email or push is sent by these rules.
+Appointment reminders go to the patient once per appointment and date. [Patient Engagement](PATIENT_ENGAGEMENT.md) reminders use a separate task and due date key. The follow-up schedule starts paused and needs the engagement migration. Other rules send one notice per administrator per rule per Manila day. Clinical checks use the administrator's assigned branch. System checks apply to all active administrators. The worker respects module and global web preferences. Matching notifications stay in PostgreSQL even when the browser is closed. The web bells retrieve the latest 50 automated notices every minute while visible and on tab return. Read, unread and delete actions apply across devices. Other web notifications retain their existing browser storage. No email or push is sent by these rules.
 
 ## Deployment
 

@@ -13,6 +13,7 @@ const mockReceivePendingNotifications = jest.fn();
 jest.mock('../core', () => ({
   axiosRequest: { get: jest.fn(async (url: string) => url === '/clinic-queue/mine'
     ? { data: { visit: { ticket: 'M-025', clinic: 'Casal', lane: 'Medical', state: 'Waiting', ahead: 2, estimate: 20 } } }
+    : url === '/engagement/mine' ? { data: { tasks: [{ id: 4, version: 1, kind: 'Dental recall', clinic: 'Casal', due: '2026-06-20' }], visits: [], responses: ['Acknowledged'] } }
     : { data: { fileSizeMB: 7 } }), post: jest.fn() },
   TokenStorage: {
     getAccessToken: jest.fn(),
@@ -154,6 +155,7 @@ test('a patient signs in with TOTP, books an appointment, and opens its push not
   fireEvent.press(screen.getByText('Sign In'));
   expect(await screen.findByText('Use your authenticator app')).toBeOnTheScreen();
   fireEvent.changeText(screen.getByPlaceholderText('000000'), '123456');
+  expect(await screen.findByText('Dental recall')).toBeOnTheScreen();
   expect(await screen.findByText(/M-025/)).toBeOnTheScreen();
   fireEvent.press(await screen.findByText('Clinic Consultation'));
   fireEvent.press(screen.getByText('16'));

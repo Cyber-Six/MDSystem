@@ -152,6 +152,7 @@ app.use('/settings/password', settingsPasswordRoutes);
 // ======================================
 
 // Serve static assets for the React app
+app.use('/engagement', require('./routes/engagement')('patient'));
 app.use('/clinic-queue', require('./routes/clinic-queue')('patient'));
 app.use(monitor.observeError);
 app.use(express.static(path.join(__dirname, '../mds-patient/dist')));

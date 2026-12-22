@@ -40,7 +40,7 @@ async function verify() {
     catch (error) { if (error.code !== '23505') console.error(error.message); throw error; }
   };
   inject('./config/db', { query, connect: async () => ({ query, release() {} }) });
-  inject('./config/query', { setSystemAuditLog: async () => 1 });
+  inject('./config/query', { connect: async () => ({ query, release() {} }), setSystemAuditLog: async () => 1 });
   inject('./config/middleware/jwtProtect', { jwtProtect: role => (req, res, next) => {
     req.user = { id: role === 'patient' ? 1 : 9 }; next();
   } });
@@ -77,6 +77,7 @@ async function verify() {
   await post({ id: last.id, version: 1, state: 'Called' }, 409, 'transition');
   assert.equal(await mine(), null);
   assert.equal((await post({ identifier: 101, lane: 'Dental' })).body.ticket, 'D-001');
+  if (process.argv.includes('--engagement')) await require('./check-engagement.cjs')({ app, backend, db, request });
   console.log('Clinic queue migration and synthetic visit checks passed.');
 }
 verify().catch(error => { console.error(error.message); process.exitCode = 1; }).finally(() => db.close());

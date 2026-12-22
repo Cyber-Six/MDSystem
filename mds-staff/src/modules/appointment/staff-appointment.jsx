@@ -1,3 +1,4 @@
+import PatientEngagement from './components/patient-engagement';
 import ClinicQueue from './components/clinic-queue';
 import { useAction } from '../../context/action-gate';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
@@ -34,7 +35,7 @@ import {
 } from './staff-appointment-service';
 
 const APPOINTMENT_SECTION_STORAGE_KEY = 'mds_staff_appointment_active_section';
-const APPOINTMENT_SECTION_KEYS = ['queue', 'clinic', 'availability', 'lookup'];
+const APPOINTMENT_SECTION_KEYS = ['queue', 'clinic', 'engagement', 'availability', 'lookup'];
 const isAppointmentSection = (value) => APPOINTMENT_SECTION_KEYS.includes(value);
 
 /**
@@ -56,7 +57,7 @@ const StaffAppointment = () => {
   const { state: routeState, key: navigationKey } = useLocation();
   const can = useAction();
   const [arrival, setArrival] = useState(null);
-  const allowedSection = key => key === 'clinic' ? can('appointment_allow_view_records') && can('appointment_allow_attendance') : can(key === 'availability' ? 'appointment_allow_view_configuration' : 'appointment_allow_view_records');
+  const allowedSection = key => ['clinic','engagement'].includes(key) ? can('appointment_allow_view_records') && can('appointment_allow_attendance') : can(key === 'availability' ? 'appointment_allow_view_configuration' : 'appointment_allow_view_records');
   const [requestedSection, setActiveSection] = useState(() => (
     isAppointmentSection(routeState?.section)
       ? routeState.section
@@ -179,6 +180,9 @@ const StaffAppointment = () => {
       key: 'clinic', label: 'Clinic Queue',
     },
     {
+      key: 'engagement', label: 'Patient Engagement',
+    },
+    {
       key: 'availability',
       label: 'Availability Manager',
       icon: (
@@ -252,6 +256,7 @@ const StaffAppointment = () => {
         <AppointmentQueue ref={queueRef} onViewDetails={handleViewDetails} />
       )}
 
+      {activeSection === 'engagement' && <PatientEngagement />}
       {activeSection === 'clinic' && <ClinicQueue arrival={arrival} subscribe={subscribe} />}
 
       {activeSection === 'availability' && (

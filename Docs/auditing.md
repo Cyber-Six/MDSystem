@@ -35,3 +35,7 @@ When adding an audited workflow, add a test for the audit payload and a failure 
 ## Clinic queue
 
 Direct ticket issue and state changes use APPOINTMENT_MANAGEMENT events with CLINIC_QUEUE_ISSUE and CLINIC_QUEUE_UPDATE actions. Their database writes and audit entries share a transaction. The appointment closure trigger relies on the appointment audit event. See [Clinic queue management](CLINIC_QUEUE.md) for access and rollout details.
+
+## Patient engagement
+
+Staff detail reads record VIEW_ENGAGEMENT. CREATE_ENGAGEMENT and UPDATE_ENGAGEMENT target the affected patient. RESPOND_ENGAGEMENT and SUBMIT_VISIT_RATING use the authenticated patient. The change and audit entry commit together. Ratings and message content stay out of the audit payload. See [Patient Engagement](PATIENT_ENGAGEMENT.md) for reminder history and retention.

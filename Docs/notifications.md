@@ -50,3 +50,7 @@ Appointment-specific event behavior is described in [Appointments](appointment.m
 - Send/status routes: `Backend/routes/staff/notifications.js`.
 - Notification services: `Backend/services/notifications/`.
 - Email queue and worker: `Backend/services/email/`.
+
+## Follow-up notices
+
+The optional [Patient Engagement](PATIENT_ENGAGEMENT.md) scheduler rule writes automation:followups to the patient web inbox. It uses Appointments notification preferences and links to /appointments. The mobile app shows tasks in Appointments when the screen opens or refreshes. No email or push delivery is scheduled by this rule.
