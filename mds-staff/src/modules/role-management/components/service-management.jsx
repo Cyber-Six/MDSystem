@@ -133,7 +133,7 @@ export default function ServiceManagement() {
     </div>
 
     <form onSubmit={create} className={toolbar}>
-      <div className="min-w-0 basis-64 grow">
+      <div className="min-w-0 basis-full grow sm:basis-48">
         <label htmlFor="service-label" className={fieldLabelClassName}>{can('labels_allow_edit') ? 'Search or add title' : 'Search titles'}</label>
         <input {...tutorialStep("labels", "Document titles", "Search for a title. Choose Add title to enter a description for a new title.")}
           id="service-label" type="search" value={label} disabled={busy} maxLength={250} required
@@ -143,14 +143,14 @@ export default function ServiceManagement() {
             setDescription('');
             setEditingId(null);
             setPage(1);
-          }} placeholder="Type a document title" className={fieldClassName} />
+          }} placeholder="Type a document title" className={`${fieldClassName} block h-11`} />
       </div>
       <ActionGate action="labels_allow_edit">
         {adding && !exactMatchExists && <>
-          <div className="min-w-0 basis-72 grow">
+          <div className="min-w-0 basis-full grow sm:basis-48">
             <label htmlFor="service-description" className={fieldLabelClassName}>Description</label>
             <textarea autoFocus disabled={busy} id="service-description" value={description} onChange={event => setDescription(event.target.value)}
-              maxLength={2000} required rows={2} placeholder="What is this document used for?" className={fieldClassName} />
+              maxLength={2000} required rows={1} placeholder="What is this document used for?" className={`${fieldClassName} block h-11 resize-y`} />
           </div>
           <button type="button" disabled={busy} onClick={() => { setAdding(false); setDescription(''); }} className="min-h-11 px-3 text-sm dark:text-white">Cancel</button>
         </>}
@@ -175,12 +175,12 @@ export default function ServiceManagement() {
           <span className="text-xs tabular-nums text-secondary-500 dark:text-neutral-400">{item.recordCount} {Number(item.recordCount) === 1 ? 'record' : 'records'}</span>
         </span>}>
         <ActionGate action="labels_allow_edit">
-          <form onSubmit={event => saveEdit(event, item)} className="grid items-end gap-3 sm:grid-cols-[1fr_2fr_auto]">
-            <label className={fieldLabelClassName}>Title
-              <input value={editLabel} onChange={event => setEditLabel(event.target.value)} maxLength={250} required className={fieldClassName} />
+          <form onSubmit={event => saveEdit(event, item)} className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <label className="grid gap-1 text-xs font-medium text-secondary-700 dark:text-neutral-200">Title
+              <input value={editLabel} onChange={event => setEditLabel(event.target.value)} maxLength={250} required className={`${fieldClassName} h-11`} />
             </label>
-            <label className={fieldLabelClassName}>Description
-              <textarea value={editDescription} onChange={event => setEditDescription(event.target.value)} maxLength={2000} rows={2} className={fieldClassName} />
+            <label className="grid gap-1 text-xs font-medium text-secondary-700 dark:text-neutral-200">Description
+              <textarea value={editDescription} onChange={event => setEditDescription(event.target.value)} maxLength={2000} rows={1} className={`${fieldClassName} h-11 resize-y`} />
             </label>
             <button disabled={busy || !editLabel.trim()} className={primary}>Save changes</button>
           </form>

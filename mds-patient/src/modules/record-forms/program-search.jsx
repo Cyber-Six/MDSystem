@@ -1,5 +1,6 @@
 import { axiosRequest } from '../../packages-core-adapter';
 import { useEffect, useId, useState } from 'react';
+import { Search } from 'lucide-react';
 import { searchEmployeeCatalog, searchStudentProgram } from '../../services/emr-service';
 
 export default function ProgramSearch({ program, programId, onChange, error, kind = "program", label = "Program", required = true }) {
@@ -14,6 +15,7 @@ export default function ProgramSearch({ program, programId, onChange, error, kin
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const term = query.trim();
+  const fieldName = label.toLowerCase();
   const isStudentProgram = kind === "program";
   const minLength = isStudentProgram ? 3 : 0;
   const expanded = open && (isStudentProgram ? !programId && Boolean(term) : true);
@@ -24,7 +26,9 @@ export default function ProgramSearch({ program, programId, onChange, error, kin
     let current = true;
     axiosRequest.get('/documents/catalog-requests').then(({ data }) => {
       if (current) setRequests(data.requests || []);
-    }).catch(() => { if (current) setNotice('Request history unavailable.'); });
+    }).catch(() => {
+      // History is supplementary. A failed lookup should not block a new request.
+    });
     return () => { current = false; };
   }, [open]);
 
@@ -99,11 +103,12 @@ export default function ProgramSearch({ program, programId, onChange, error, kin
     <div className="min-w-0">
       <label htmlFor={id} className="form-label">{label} {required && <span className="text-error-500">*</span>}</label>
       <div className="relative">
+        <Search aria-hidden="true" className="pointer-events-none absolute top-4 left-3 size-4 text-neutral-600 dark:text-neutral-300" />
         <input
           id={id}
           type="text"
-          className="form-input w-full"
-          placeholder={`Search ${label.toLowerCase()}...`}
+          className="form-input w-full !pl-9"
+          placeholder={`Type to search for your ${fieldName}...`}
           data-record-field={kind === "program" ? "programId" : kind}
           role="combobox"
           aria-autocomplete="list"
@@ -112,7 +117,7 @@ export default function ProgramSearch({ program, programId, onChange, error, kin
           aria-controls={expanded ? `${id}-results` : undefined}
           aria-activedescendant={expanded && active >= 0 ? `${id}-option-${active}` : undefined}
           aria-invalid={Boolean(error) || undefined}
-          aria-describedby={error ? `${id}-error` : undefined}
+          aria-describedby={`${id}-help${error ? ` ${id}-error` : ''}`}
           value={isStudentProgram ? (programId ? program || '' : query) : (open ? query : program || '')}
           autoComplete="off"
           onFocus={() => setOpen(true)}
@@ -156,6 +161,9 @@ export default function ProgramSearch({ program, programId, onChange, error, kin
           </div>
         )}
       </div>
+      <p id={`${id}-help`} className="mt-1 mb-0 text-xs text-secondary-700 dark:text-neutral-200">
+        If your {fieldName} isn’t listed, please contact the clinic staff for assistance.
+      </p>
       {term && !searching && !failed && term.length >= minLength && !results.length && !notice &&
         <button type="button" disabled={sending || term.length > (isStudentProgram ? 100 : 50)}
           className="mt-2 min-h-11 text-sm font-medium underline" onClick={requestEntry}>

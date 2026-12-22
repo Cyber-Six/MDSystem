@@ -15,7 +15,7 @@ test('detects an HTML fallback and loads programs after retry', async () => {
   await act(async () => root.render(<ActionContext.Provider value={() => true}><RecordCatalogManagement catalogType="programs" /></ActionContext.Provider>));
   expect(container.querySelector('[role="alert"]').textContent).toContain('staff API');
   expect(container.textContent).not.toContain('0 programs');
-  expect(container.querySelector('button[type="submit"], form button').disabled).toBe(true);
+  expect(container.querySelector('form button')).toBeNull();
   await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === 'Retry loading').click());
   expect(container.textContent).toContain('Computer Engineering');
   expect(axiosRequest.get).toHaveBeenLastCalledWith('/documents/service-catalogs/programs');
@@ -95,5 +95,47 @@ test('linked records only offer compatible validated variants and require confir
   } finally {
     act(() => root.unmount());
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+});
+
+test.each([
+  ['programs', 'programs', 'program'],
+  ['employees', 'departments', 'department'],
+  ['employees', 'positions', 'position'],
+])('adds a missing %s %s entry directly from search', async (catalogType, kind, singular) => {
+  const previousAct = globalThis.IS_REACT_ACT_ENVIRONMENT;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  let entries = [{ id: 1, name: 'Existing entry' }];
+  axiosRequest.get.mockImplementation(async () => ({ data: { success: true, items: entries } }));
+  axiosRequest.post.mockImplementationOnce(async () => {
+    entries = [...entries, { id: 2, name: 'New entry' }];
+  });
+  const add = () => [...container.querySelectorAll('button')].find(button => button.textContent.startsWith('Add ' + singular));
+  try {
+    await act(async () => root.render(<ActionContext.Provider value={() => true}><RecordCatalogManagement catalogType={catalogType} /></ActionContext.Provider>));
+    if (kind === 'positions') {
+      const picker = container.querySelector('#record-catalog');
+      await act(async () => { picker.value = kind; picker.dispatchEvent(new Event('change', { bubbles: true })); });
+    }
+    const input = container.querySelector('#catalog-name');
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    const search = value => act(async () => {
+      setValue.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(add()).toBeUndefined();
+    await search('Existing');
+    expect(add()).toBeUndefined();
+    await search('New entry');
+    expect(add().textContent).toBe('Add ' + singular + ' “New entry”');
+    await act(async () => add().click());
+    expect(axiosRequest.post).toHaveBeenLastCalledWith('/documents/service-catalogs/' + kind, { name: 'New entry', archable: false });
+    expect(container.querySelector('li').textContent).toContain('New entry');
+    expect(add()).toBeUndefined();
+  } finally {
+    act(() => root.unmount());
+    globalThis.IS_REACT_ACT_ENVIRONMENT = previousAct;
   }
 });

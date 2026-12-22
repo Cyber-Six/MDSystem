@@ -10,20 +10,25 @@ jest.mock('../../services/emr-service', () => ({
   searchEmployeeCatalog: jest.fn(async () => []), searchStudentProgram: jest.fn(async () => []),
 }));
 
-test.each(['department', 'position', 'program'])('requesting a missing %s never sets a profile value', async kind => {
+test.each(['department', 'position', 'program'])('a missing %s can be requested even when request history is unavailable', async kind => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   jest.useFakeTimers();
+  axiosRequest.get.mockRejectedValueOnce(new Error('History unavailable'));
   const el = document.createElement('div');
   const root = createRoot(el);
   const onChange = jest.fn();
   try {
-    await act(async () => root.render(<ProgramSearch kind={kind} onChange={onChange} />));
+    await act(async () => root.render(<ProgramSearch kind={kind} label={kind} onChange={onChange} />));
     const input = el.querySelector('input');
+    expect(input.placeholder).toBe(`Type to search for your ${kind}...`);
+    expect(el.textContent).toContain(`If your ${kind} isn’t listed, please contact the clinic staff`);
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Synthetic');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await act(async () => jest.advanceTimersByTimeAsync(301));
+    expect(axiosRequest.get).toHaveBeenCalledWith('/documents/catalog-requests');
+    expect(el.textContent).not.toContain('Request history unavailable');
     await act(async () => el.querySelector('button').click());
     expect(axiosRequest.post).toHaveBeenCalledWith('/documents/catalog-requests', { name: 'Synthetic', kind: kind + 's' });
     expect(onChange.mock.calls.every(([item]) => item === null)).toBe(true);

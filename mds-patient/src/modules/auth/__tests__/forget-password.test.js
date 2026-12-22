@@ -1,16 +1,39 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
-jest.mock('../../../packages-core-adapter.js', () => ({ axiosRequest: { post: jest.fn() } }));
-jest.mock('../../../../../mds-staff/src/packages-core-adapter.js', () => ({ axiosRequest: { post: jest.fn() } }));
+jest.mock('../../../packages-core-adapter.js', () => ({ axiosRequest: { get: jest.fn(), post: jest.fn() } }));
+jest.mock('../../../../../mds-staff/src/packages-core-adapter.js', () => ({ axiosRequest: { get: jest.fn(), post: jest.fn() } }));
+jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
+jest.mock('../data-consent', () => () => null);
 
 const PatientReset = require('../forget-password.jsx').default;
+const Register = require('../register.jsx').default;
 const staffDirectory = require('node:path').dirname(require.resolve('../../../../../mds-staff/package.json'));
 const staffReact = require('node:module').createRequire(staffDirectory + '/package.json').resolve('react');
 if (staffReact !== require.resolve('react')) jest.doMock(staffReact, () => require('react'));
 const StaffReset = require('../../../../../mds-staff/src/modules/auth/forget-password.jsx').default;
 const patientRequest = require('../../../packages-core-adapter.js').axiosRequest;
 const staffRequest = require('../../../../../mds-staff/src/packages-core-adapter.js').axiosRequest;
+
+test.each([
+  ['patient registration', Register, patientRequest],
+  ['patient password reset', PatientReset, patientRequest],
+  ['staff password reset', StaffReset, staffRequest],
+])('%s renders the runtime challenge without a build key', async (_, Form, request) => {
+  request.get.mockResolvedValueOnce({ data: { required: true, siteKey: 'synthetic-runtime-key' } });
+  const previousCaptcha = window.grecaptcha;
+  window.grecaptcha = { render: jest.fn(() => 1) };
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<Form />));
+    expect(request.get).toHaveBeenCalledWith('/auth/captcha/status', expect.objectContaining({ signal: expect.anything() }));
+    expect(window.grecaptcha.render).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({ sitekey: 'synthetic-runtime-key' }));
+  } finally {
+    act(() => root.unmount());
+    window.grecaptcha = previousCaptcha;
+  }
+});
 test.each([
   ['patient', PatientReset, patientRequest],
   ['staff', StaffReset, staffRequest],

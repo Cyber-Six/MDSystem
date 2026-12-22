@@ -63,8 +63,6 @@ export default function RecordCatalogManagement({ catalogType = 'catalogs' }) {
   const [archable, setArchable] = useState(false);
   const [editing, setEditing] = useState(null);
   const [editName, setEditName] = useState('');
-  const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState('');
   const [notice, setNotice] = useState('');
   const [pendingDelete, setPendingDelete] = useState(null);
   const [error, setError] = useState('');
@@ -91,13 +89,15 @@ export default function RecordCatalogManagement({ catalogType = 'catalogs' }) {
       || (statusFilter === 'unknown' && item.active == null);
     return matchesSearch && matchesStatus;
   });
-  const newName = showRecordControls ? name : draft;
+  const newName = showRecordControls ? name : name.trim().replace(/\s+/g, ' ');
   const keyName = newName.trim().replace(/\s+/g, " ").toLowerCase();
   const exactMatchExists = keyName
     ? items.some(item => !item.request && (item.name || '').trim().replace(/\s+/g, ' ').toLowerCase() === keyName)
     : false;
   const pageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
   const visibleItems = filteredItems.slice((page - 1) * pageSize, page * pageSize);
+  const canAddMissing = !showRecordControls && ready && statusFilter === 'all' &&
+    normalizedName && !filteredItems.length && !exactMatchExists;
 
   useEffect(() => {
     let current = true;
@@ -127,17 +127,19 @@ export default function RecordCatalogManagement({ catalogType = 'catalogs' }) {
     if (!showRecordControls) { setStatusFilter('all'); setName(''); }
     setReady(false); setLoading(true); setItems([]);
     if (next === 'appliances' || kind === 'appliances') setStatusFilter(next === 'appliances' ? 'all' : 'invalid');
-    setPage(1); setEditing(null); setAdding(false); setDraft(''); setArchable(false); setError(''); setNotice('');
+    setPage(1); setEditing(null); setArchable(false); setError(''); setNotice('');
   };
   const save = async event => {
     event.preventDefault();
     if (allCatalogs || !ready || busy || !keyName || newName.length > maxLength || !can(editPermission)) return;
+    if (!showRecordControls && !canAddMissing) return;
     if (exactMatchExists) { setError('This entry already exists in the selected catalog.'); return; }
     setBusy(true); setError('');
     try {
       await axiosRequest.post(`/documents/service-catalogs/${kind}`, { name: newName, archable });
       if (!showRecordControls) setStatusFilter('all');
-      setNotice('Entry added.'); setAdding(false); setDraft(''); setName(''); setEditing(null); setArchable(false); setPage(1); await reload();
+      if (showRecordControls) setName('');
+      setNotice('Entry added.'); setEditing(null); setArchable(false); setPage(1); await reload();
     } catch (err) {
       if (err.response?.status === 404 || typeof err.response?.data === 'string') setReady(false);
       setError(errorMessage(err, 'Unable to save the entry.'));
@@ -200,18 +202,13 @@ export default function RecordCatalogManagement({ catalogType = 'catalogs' }) {
       </div>}
       <div className="min-w-0 basis-56 grow"><label htmlFor="catalog-name" className="mb-1 block text-xs font-medium text-secondary-700 dark:text-neutral-200">{!showRecordControls || allCatalogs || !can(editPermission) ? 'Search entries' : 'Search or add entry'}</label><input {...tutorialStep("lookup", "Search or add an entry", "Search for the existing entry before adding a new one. When there is a catalog selector, check which catalog is open.")} id="catalog-name" type="search" disabled={busy} value={name} onChange={e => { setName(e.target.value); setPage(1); setEditing(null); }} maxLength={maxLength} required placeholder="Search by name" className={field} /></div>
       <ActionGate action={editPermission}>
+      {canAddMissing && <button type="button" className={`${primary} max-w-full wrap-break-word sm:max-w-[40%]`} disabled={busy} onClick={save}>
+        Add {singular} “{newName}”
+      </button>}
       {kind === 'appliances' && !exactMatchExists && <label className="flex min-h-10 items-center gap-2 text-sm text-secondary-700 dark:text-neutral-200"><input type="checkbox" checked={archable} onChange={e => setArchable(e.target.checked)} /> Specify upper or lower arch</label>}
-      {!showRecordControls && <button type="button" className={primary} disabled={!ready || busy} onClick={() => { setAdding(true); setEditing(null); }}>Add {singular}</button>}
       {showRecordControls && !allCatalogs && <button disabled={name.length > maxLength || busy || loading || !ready || !name.trim() || exactMatchExists} className={primary}>{exactMatchExists ? 'Already exists' : 'Add entry'}</button>}
       </ActionGate>
     </form>
-    {adding && <ActionGate action={editPermission}><form className={toolbar} onSubmit={save}>
-      <label className="min-w-0 grow text-sm dark:text-neutral-200">New {singular}
-        <input autoFocus className={field} required maxLength={maxLength} disabled={busy} value={draft} onChange={e => setDraft(e.target.value)} />
-      </label>
-      <button type="button" disabled={busy} className="min-h-11 px-3 dark:text-white" onClick={() => { setDraft(''); setAdding(false); }}>Cancel</button>
-      <button className={primary} disabled={!keyName || exactMatchExists || busy}>{exactMatchExists ? 'Already exists' : 'Save'}</button>
-    </form></ActionGate>}
     {ready && (pendingCount > 0 || statusFilter === 'pending') && <button type="button" disabled={busy}
       className="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium dark:border-neutral-600 dark:text-white"
       onClick={() => { setStatusFilter(statusFilter === 'pending' ? (showRecordControls && kind !== 'appliances' ? 'invalid' : 'all') : 'pending'); setPage(1); setName(''); setEditing(null); }}>
@@ -232,7 +229,7 @@ export default function RecordCatalogManagement({ catalogType = 'catalogs' }) {
     {loading ? <p className="mt-3 text-sm text-secondary-500 dark:text-neutral-400">Loading catalog...</p> : ready && visibleItems.length > 0 && <ul className={list}>
       {visibleItems.map(item => <CatalogRow key={`${item.kind}-${item.id}`} busy={busy} expanded={editing === item}
         manageable={can(editPermission) || can(deletePermission) || (showRecordControls && (can('catalogs_allow_status') || can('catalogs_allow_transfer')))}
-        onToggle={() => { setEditing(editing === item ? null : item); setEditName(item.name || ''); setAdding(false); setDraft(''); setError(''); }}
+        onToggle={() => { setEditing(editing === item ? null : item); setEditName(item.name || ''); setError(''); }}
         summary={<span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <span className="min-w-0 grow basis-40 break-words font-medium">{item.name || 'Unnamed entry'}</span>
           {allCatalogs && <span className="text-xs text-secondary-600 sm:w-48 dark:text-neutral-300">{item.catalog}</span>}
@@ -272,7 +269,7 @@ export default function RecordCatalogManagement({ catalogType = 'catalogs' }) {
         </>}
       </CatalogRow>)}
     </ul>}
-    {!loading && !visibleItems.length && !error && <p className="mt-4 text-sm text-secondary-500 dark:text-neutral-400">{normalizedName ? `No entries match “${name.trim()}”. Try changing the filters.` : statusFilter !== 'all' ? 'No entries match these filters.' : 'No entries found.'}</p>}
+    {!loading && !visibleItems.length && (ready || !error) && <p className="m-0 text-sm text-secondary-500 dark:text-neutral-400">{normalizedName ? `No entries match “${name.trim()}”.` : statusFilter !== 'all' ? 'No entries match these filters.' : 'No entries found.'}</p>}
     {!loading && pageCount > 1 && <nav aria-label={isProgramCatalog ? 'Program pages' : 'Catalog pages'} className="mt-3 flex items-center justify-center gap-3">
       <button type="button" disabled={page === 1} onClick={() => setPage(current => Math.max(1, current - 1))} className="min-h-9 rounded-lg border border-neutral-300 px-3 text-sm font-medium text-secondary-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-800">Previous</button>
       <span className="text-sm text-secondary-600 dark:text-neutral-300" aria-live="polite">Page {page} of {pageCount}</span>
