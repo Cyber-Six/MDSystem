@@ -11,6 +11,9 @@ Use these guides to find the relevant code and workflows, then verify behavior a
 
 ## Operations and testing
 
+- [Milestone 4 security architecture and monitoring](security/SECURITY_ARCHITECTURE.md)
+- [Production handover and release acceptance](PRODUCTION_HANDOVER.md)
+
 - [Logging, scheduled backups and recovery drills](RECOVERY.md) covers the Pi host, event fields, retention and isolated recovery.
 
 - [System Status](system-status.md) - monitoring, diagnostics access and operational limits.

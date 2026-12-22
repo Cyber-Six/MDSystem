@@ -2,6 +2,8 @@
 
 This is the starting point for coordinating changes across MDSystem. It maps the live code paths, identifies shared contracts, and gives the lead agent a workflow for assigning and verifying work. The [documentation index](README.md) links to detailed feature guides. Use the current code, tests, and deployment configuration to resolve discrepancies with older documentation. The root `context.txt` contains a coverage snapshot.
 
+Review [production handover](PRODUCTION_HANDOVER.md) before releases. Security feed changes must preserve the [privacy boundary](security/DATA_PRIVACY_BOUNDARIES.md) and [event contract](security/SECURITY_EVENT_SCHEMA.md).
+
 ## System and runtime
 
 - **Patient web** is a React and Vite portal for registration, record intake and updates, appointments, medicine requests, health chat, documents, and settings. Start at [App.jsx](../mds-patient/src/App.jsx), [Dashboard.jsx](../mds-patient/src/pages/Dashboard.jsx), and [feature modules](../mds-patient/src/modules).

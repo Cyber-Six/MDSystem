@@ -39,3 +39,7 @@ Direct ticket issue and state changes use APPOINTMENT_MANAGEMENT events with CLI
 ## Patient engagement
 
 Staff detail reads record VIEW_ENGAGEMENT. CREATE_ENGAGEMENT and UPDATE_ENGAGEMENT target the affected patient. RESPOND_ENGAGEMENT and SUBMIT_VISIT_RATING use the authenticated patient. The change and audit entry commit together. Ratings and message content stay out of the audit payload. See [Patient Engagement](PATIENT_ENGAGEMENT.md) for reminder history and retention.
+
+## Milestone 4 monitoring
+
+See [security architecture](security/SECURITY_ARCHITECTURE.md) and [production acceptance](PRODUCTION_HANDOVER.md). Optional request and session references apply only to new writes using the shared helpers after migration and opt-in. Existing audit records remain unchanged. Backup status and restore drills require independent monitoring. Keep the exporter disabled on recovery copies.

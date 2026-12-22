@@ -22,6 +22,7 @@ test('fresh, disposable E2E, and QA setups include both branches’ migrations',
     ['20261222_catalog_review.psql', /CREATE TABLE IF NOT EXISTS catalog_review/],
     ['20261222_clinic_queue.psql', /CREATE TABLE IF NOT EXISTS clinic_queue/],
     ['20261222_patient_engagement.psql', /CREATE TABLE IF NOT EXISTS engagement_task/],
+    ['20261222_security_feed.psql', /CREATE TABLE IF NOT EXISTS security_feed_control/],
     ['20261219_system_status.psql', /CREATE TABLE IF NOT EXISTS status_metric/],
     ['20261219_patient_account_access.psql', /ADD COLUMN IF NOT EXISTS "staffDeactivated"[\s\S]*USERS_ALLOW_ACCOUNT_STATUS/],
   ]) {

@@ -82,3 +82,7 @@ No live restore, automatic failover, staff portal controls or recovery-time guar
 - `npm.cmd run test:backend -- --silent` passed 1,987 tests, with 21 skipped. A synthetic Winston check linked an HTTP completion and email job by request ID and verified payload filtering.
 - `python -B -m unittest discover -s scripts/raspy -p 'test_*.py'` passed 32 tests. Recovery tests simulate external tools, including unavailable space, invalid snapshots, stale backups and failed restores.
 - Release evidence still needed includes real restic and PostgreSQL recovery on Linux, systemd scheduling after reboot, off-device failure alerts and an attachment reconciliation drill. No live deployment changes were made.
+
+## Milestone 4 monitoring
+
+See [security architecture](security/SECURITY_ARCHITECTURE.md) and [production acceptance](PRODUCTION_HANDOVER.md). Optional request and session references apply only to new writes using the shared helpers after migration and opt-in. Existing audit records remain unchanged. Backup status and restore drills require independent monitoring. Keep the exporter disabled on recovery copies.

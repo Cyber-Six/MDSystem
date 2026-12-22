@@ -1,7 +1,14 @@
 name: mdsystem
 
+x-bounded-logs: &bounded-logs
+  driver: local
+  options:
+    max-size: "${DOCKER_LOG_SIZE:-10m}"
+    max-file: "${DOCKER_LOG_FILES:-3}"
+
 services:
   postgres:
+    logging: *bounded-logs
     image: postgres:17-bookworm
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
@@ -18,6 +25,7 @@ services:
     networks: [backend]
 
   redis:
+    logging: *bounded-logs
     image: redis:7.4-bookworm
     command:
       - sh
@@ -105,6 +113,7 @@ services:
           /schema/migrations/20261222_catalog_review.psql \
           /schema/migrations/20261222_clinic_queue.psql \
           /schema/migrations/20261222_patient_engagement.psql \
+          /schema/migrations/20261222_security_feed.psql \
           /schema/MDSystem_additionals.sql; do
           if [ ! -f "$$file" ] || [ ! -r "$$file" ] || [ ! -s "$$file" ]; then
             echo "Missing, unreadable or empty SQL file: $$file" >&2
@@ -145,6 +154,7 @@ services:
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261222_catalog_review.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261222_clinic_queue.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261222_patient_engagement.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261222_security_feed.psql
         printf '%s\n' "SELECT seed_employee_profile_catalogs(:'department_seed'::jsonb, :'position_seed'::jsonb);" |
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -v department_seed="$$EMPLOYEE_DEPARTMENT_SEED" -v position_seed="$$EMPLOYEE_POSITION_SEED"
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/MDSystem_additionals.sql
@@ -152,6 +162,7 @@ services:
     networks: [backend]
 
   patient:
+    logging: *bounded-logs
     image: ${MD_SYSTEM_IMAGE:-mdsystem}:${IMAGE_TAG:-local}
     build:
       context: .
@@ -190,6 +201,7 @@ services:
     networks: [backend]
 
   staff:
+    logging: *bounded-logs
     image: ${MD_SYSTEM_IMAGE:-mdsystem}:${IMAGE_TAG:-local}
     build:
       context: .
@@ -220,6 +232,7 @@ services:
     networks: [backend]
 
   scheduler:
+    logging: *bounded-logs
     image: ${MD_SYSTEM_IMAGE:-mdsystem}:${IMAGE_TAG:-local}
     build:
       context: .
@@ -243,6 +256,7 @@ services:
     networks: [backend]
 
   email-worker:
+    logging: *bounded-logs
     image: ${MD_SYSTEM_IMAGE:-mdsystem}:${IMAGE_TAG:-local}
     build:
       context: .
