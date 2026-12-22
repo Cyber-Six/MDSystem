@@ -5,6 +5,7 @@ const pool = require('../../config/db');
 const { jwtProtect } = require('../../config/middleware/jwtProtect');
 const { isMedicalAdmin, isMedicalPermitted, permissions } = require('../../services/authorization/permit');
 const { catalog, nextRun } = require('../../services/scheduler/catalog');
+const { policy, timingIssue } = require('../../services/scheduler/policy');
 const { randomUUID } = require('node:crypto');
 const { operations, parseManilaDate } = require('../../services/scheduler/account-operations');
 
@@ -37,7 +38,7 @@ router.get('/', async (req, res, next) => {
         (before !== undefined && (typeof before !== 'string' || !/^[1-9]\d{0,18}$/.test(before) ||
           BigInt(before) > 9223372036854775807n))) return res.sendStatus(400);
     if (job !== undefined && typeof job !== 'string') return res.sendStatus(400);
-    if (trigger !== undefined && !['manual', 'timer', 'event'].includes(trigger)) return res.sendStatus(400);
+    if (trigger !== undefined && !['manual', 'timer', 'event', 'recurring', 'once'].includes(trigger)) return res.sendStatus(400);
     const schedules = await pool.query(`SELECT s.job,s.pattern,s.enabled,s.next_run,s.requested_by,s.parent,
       s.triggered,s.version,s.threshold,s.after_failure,s.stock_event,s.account_operation,s.run_at,s.source_job,s.ends_at,s.operation_config IS NOT NULL AS configured,
       CASE WHEN s.account_operation='semester-inactivation' THEN s.operation_config END AS scope,
@@ -62,6 +63,8 @@ router.get('/', async (req, res, next) => {
       AND ($2::text IS NULL OR
         ($2='manual' AND source='Manual') OR
         ($2='timer' AND source='Timer') OR
+        ($2='recurring' AND source='Timer' AND s.source_job IS NULL AND r.job<>'maintenance') OR
+        ($2='once' AND (source='Manual' OR (source='Timer' AND (s.source_job IS NOT NULL OR r.job='maintenance')))) OR
         ($2='event' AND (source='Stock change' OR source LIKE 'After %')))
       AND ($4::text IS NULL OR r.status=$4)
       AND ($5::date IS NULL OR r.started >= ($5::date::timestamp AT TIME ZONE 'Asia/Manila'))
@@ -70,7 +73,18 @@ router.get('/', async (req, res, next) => {
       ORDER BY r.id DESC LIMIT $8`, [job || null, trigger ?? null, req.scheduleAdmin,
       status ?? null, from ?? null, to ?? null, before ?? null, Number(limit) + 1]);
     const health = await pool.query('SELECT seen FROM scheduler_health');
-    res.json({ catalog: { ...catalog, maintenance: 'Downtime Maintenance' }, rules, accountOperations: req.scheduleAdmin ? operations : {}, schedules: schedules.rows, runs: runs.rows.slice(0, Number(limit)), hasMore: runs.rows.length > Number(limit), seen: health.rows[0]?.seen });
+    const accountOperations = req.scheduleAdmin ? operations : {};
+    const actions = { ...catalog, maintenance: 'Downtime Maintenance' };
+    const classifications = Object.fromEntries(Object.keys({ ...actions, ...accountOperations }).map(key => [key, policy[key]]));
+    const rows = schedules.rows.map(row => {
+      const key = row.account_operation || row.source_job || row.job;
+      const recurring = !row.source_job && key !== 'maintenance';
+      const blocked = (row.pattern || row.run_at || row.enabled)
+        ? timingIssue(key, recurring, row.selected_count != null) : null;
+      return { ...row, blocked };
+    });
+    res.json({ catalog: actions, classifications, rules, accountOperations, schedules: rows,
+      runs: runs.rows.slice(0, Number(limit)), hasMore: runs.rows.length > Number(limit), seen: health.rows[0]?.seen });
   } catch (err) { next(err); }
 });
 
@@ -103,6 +117,13 @@ async function change(req, res, next) {
     if (!current || String(current.version) !== String(version))
       reject('Schedule changed. Refresh and try again.', 409);
     let target = job;
+    if (action !== 'delete' && !(action === 'toggle' && enabled === false)) {
+      const recurring = action !== 'run' && !maintenance && !current.source_job;
+      const issue = timingIssue(current.source_job || job, recurring);
+      if (issue) reject(issue);
+      if (maintenance && pattern) reject('Maintenance requires a one-time window.');
+      if (recurring && action === 'edit' && (runAt || immediate || endsAt)) reject('Choose a repeat schedule.');
+    }
     if (current.source_job && !maintenance && (await client.query(
       'SELECT 1 FROM schedule_run WHERE job=$1 LIMIT 1', [job])).rowCount)
       reject('The worker already claimed this scheduled job.', 409);
@@ -117,7 +138,7 @@ async function change(req, res, next) {
       const due = current.pattern ? nextRun(current.pattern) : current.run_at;
       await client.query(`UPDATE service_schedule SET enabled=$2,next_run=$3,requested_by=NULL,
         triggered=false,version=version+1 WHERE job=$1`, [job, enabled, enabled ? due : null]);
-    } else if (action === 'edit' && current.source_job) {
+    } else if (action === 'edit' && (current.source_job || (maintenance && +current.ends_at > Date.now()))) {
       if (pattern || immediate) reject('Choose a one-time date.');
       const active = maintenance && current.enabled && +current.run_at <= Date.now() && +current.ends_at > Date.now();
       const start = active ? current.run_at : parseManilaDate(runAt);
@@ -137,11 +158,17 @@ async function change(req, res, next) {
         const end = maintenance ? parseManilaDate(endsAt) : null;
         if (end && end <= start) reject('End time must follow the start.');
         if (action === 'run') {
+          if (pattern) reject('Choose a one-time date.');
+          let threshold = current.threshold;
+          if (Object.hasOwn(rules, job)) {
+            try { threshold = thresholdFor(job, req.body.threshold ?? current.threshold); }
+            catch { reject('Check the threshold.'); }
+          }
           target = job + ':' + randomUUID();
           await client.query(`INSERT INTO service_schedule
             (job,source_job,threshold,run_at,next_run,ends_at,authorized_by,requested_by)
             VALUES ($1,$2,$3,$4,$4,$5,$6,$7)`,
-          [target, job, current.threshold, start, end, req.user.id, immediate === true ? req.user.id : null]);
+          [target, job, threshold, start, end, req.user.id, immediate === true ? req.user.id : null]);
         } else {
           await client.query(`UPDATE service_schedule SET run_at=$2,ends_at=$3,next_run=$2,
             enabled=true,authorized_by=$4,version=version+1 WHERE job=$1`, [job,start,end,req.user.id]);

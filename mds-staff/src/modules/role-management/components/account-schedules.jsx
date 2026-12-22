@@ -15,10 +15,14 @@ function PatientSearch({ selected, onChange }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    const controller = new AbortController();
+  function searchCandidates(nextQuery) {
     setResult(null);
     setError('');
+    setQuery(nextQuery);
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
     axiosRequest.get(api + '/candidates', { params: query, signal: controller.signal })
       .then(({ data }) => { if (!controller.signal.aborted) setResult(data); })
       .catch(() => { if (!controller.signal.aborted) setError('Could not load patient candidates. Search again to retry.'); });
@@ -33,11 +37,11 @@ function PatientSearch({ selected, onChange }) {
           onKeyDown={event => {
             if (event.key === 'Enter') {
               event.preventDefault();
-              setQuery({ search: term, offset: 0 });
+              searchCandidates({ search: term, offset: 0 });
             }
           }} />
       </label>
-      <button type="button" className={button} onClick={() => setQuery({ search: term, offset: 0 })}>Search</button>
+      <button type="button" className={button} onClick={() => searchCandidates({ search: term, offset: 0 })}>Search</button>
     </div>
     {error && <p role="alert">{error}</p>}
     {!result && !error && <p role="status">Loading eligible patients…</p>}
@@ -51,9 +55,9 @@ function PatientSearch({ selected, onChange }) {
     </div>}
     {(query.offset > 0 || (result && query.offset + pageSize < result.total)) && <div className="flex gap-2">
       <button type="button" className={button} disabled={!result || query.offset === 0}
-        onClick={() => setQuery({ ...query, offset: Math.max(0, query.offset - pageSize) })}>Previous</button>
+        onClick={() => searchCandidates({ ...query, offset: Math.max(0, query.offset - pageSize) })}>Previous</button>
       <button type="button" className={button} disabled={!result || query.offset + pageSize >= result.total}
-        onClick={() => setQuery({ ...query, offset: query.offset + pageSize })}>Next</button>
+        onClick={() => searchCandidates({ ...query, offset: query.offset + pageSize })}>Next</button>
     </div>}
     <div>
       <p aria-live="polite" className="font-semibold">{selected.length} selected</p>
@@ -71,6 +75,7 @@ function PatientSearch({ selected, onChange }) {
 export default function AccountEditor({ row, timing, onSaved, onClose, busy, setBusy }) {
   const operation = row.account_operation;
   const inactivation = operation === 'semester-inactivation';
+  const selectedOnly = !inactivation && !timing.pattern;
   const [draft, setDraft] = useState(null);
   const [preview, setReview] = useState(null);
   const review = preview?.timing === JSON.stringify(timing) ? preview : null;
@@ -78,22 +83,21 @@ export default function AccountEditor({ row, timing, onSaved, onClose, busy, set
   useEffect(() => {
     let closed = false;
     async function load() {
-      const { data } = row.configured ? await axiosRequest.get(api + '/' + row.job) : { data: {} };
+      const { data } = row.configured && !row.copy ? await axiosRequest.get(api + '/' + row.job) : { data: {} };
       const config = data.config || {};
       if (!closed) setDraft({
         version: data.version ?? row.version,
         scope: config.department ? 'department' : 'branch', branch: config.branch || 'Manila',
         department: config.department || '', target: config.identities?.length === 1 ? config.identities[0] : 'both',
-        legacy: !!config.ids,
         inactive: config.inactiveMonths ?? 12, inactiveUnit: 1,
         noLogin: config.noLoginMonths ?? 12, noLoginUnit: 1,
-        patients: (config.ids || []).map(id =>
+        patients: (selectedOnly && config.ids || []).map(id =>
           data.patients.find(patient => patient.id === id) || { id, name: 'Account unavailable', eligible: false }),
       });
     }
     load().catch(() => setError('Could not load the saved selection.'));
     return () => { closed = true; };
-  }, [row.job]);
+  }, [row.job, row.configured, row.copy, row.version, selectedOnly]);
   function update(values) {
     setDraft({ ...draft, ...values });
     setReview(null);
@@ -107,7 +111,7 @@ export default function AccountEditor({ row, timing, onSaved, onClose, busy, set
       branch: draft.scope === 'branch' ? draft.branch : null,
       department: draft.scope === 'department' ? draft.department : null,
       identities: draft.target === 'both' ? ['Student', 'Employee'] : [draft.target],
-    } : draft.legacy ? { ids: draft.patients.map(patient => patient.id) } : {
+    } : selectedOnly ? { ids: draft.patients.map(patient => patient.id) } : {
       inactiveMonths: Number(draft.inactive) * draft.inactiveUnit,
       noLoginMonths: Number(draft.noLogin) * draft.noLoginUnit,
     };
@@ -150,9 +154,8 @@ export default function AccountEditor({ row, timing, onSaved, onClose, busy, set
               <option value="Employee">Employees only</option>
             </select>
           </label>
-        </div> : draft.legacy ? <>
+        </div> : selectedOnly ? <>
           <PatientSearch selected={draft.patients} onChange={patients => update({ patients })} />
-          <button className={button} type="button" onClick={() => update({ legacy: false })}>Replace selection with inactivity rules</button>
         </> : <>
           <p>Only inactive patients who meet both conditions will be permanently deleted. For patients who never signed in, the second period starts at account creation.</p>
           <div className="flex flex-wrap gap-5">
@@ -174,14 +177,14 @@ export default function AccountEditor({ row, timing, onSaved, onClose, busy, set
           <p className="font-semibold">{timing.pattern ? "Review this recurring operation" : "Review this one-time operation"}</p>
           {inactivation
             ? <p>{review.willUpdateCount} of {review.scopedCount} matching accounts would be set to Inactive today. The worker checks this scope again at run time.</p>
-            : !draft.legacy ? <p>Patients matching today: {review.eligible}. Each run permanently deletes all patients matching both rules at that time.</p>
+            : !selectedOnly ? <p>Patients matching today: {review.eligible}. Each run permanently deletes all patients matching both rules at that time.</p>
             : <p>{review.eligible} of {review.selected} selected patients are eligible today. The worker permanently deletes selected patients who still qualify at run time.</p>}
         </div>}
       </fieldset>}
       {error && <p role="alert" className="text-red-600 dark:text-red-400">{error}</p>}
       <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-700">
         <button type="button" className={button} disabled={busy} onClick={onClose}>Cancel</button>
-        {draft && <button type="button" className={primary} disabled={busy || !inactivation && draft.legacy && (!draft.patients.length || draft.patients.length > 500 || (review && review.eligible !== review.selected))} onClick={submit}>
+        {draft && <button type="button" className={primary} disabled={busy || selectedOnly && (!draft.patients.length || draft.patients.length > 500 || (review && review.eligible !== review.selected))} onClick={submit}>
           {busy ? 'Working...' : review ? 'Confirm schedule' : 'Review schedule'}
         </button>}
       </footer>

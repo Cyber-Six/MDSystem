@@ -1,13 +1,26 @@
 # Service schedules
 
 Open **Management > Service Management > System Schedules** with a medical administrator account.
-**Time-based schedules** lists permanent jobs. Edit the repeat interval in Manila time and use the switch to pause or enable a timer. A running task can finish. Click a timer to read how it works. Permanent timers cannot be deleted. Existing custom schedules keep their timing until edited.
+**Recurring schedules** lists actions that can repeat. Filter by category or search by name or description. Select an action to see how it works and its latest result. Edit the interval in Manila time and use the switch to pause or enable it. Pausing allows a running task to finish. Existing custom intervals are preserved until changed.
 
-**Capture module activity** saves the preceding 15 minutes of recorded operations for Management → Service Management → System Status → Module Activity. It runs every five minutes by default. Editing or pausing the schedule changes when the displayed summary is captured. The report shows the capture time.
+**One-time jobs** lets you choose an action and select **New job**. Set a future date and time or select **Immediately**. A one-time job can run while the recurring schedule is paused. Changes to its alert threshold apply only to that job. Pause, edit or delete pending jobs here. If a paused job missed its start, set a future time before resuming it. For an active maintenance window, edit the end time or pause the window to restore access early.
 
-**Run now** creates an independent copy of a job. Choose **Immediately** or **At a set time**. A manual request works even when the base timer is paused. Scheduled Jobs shows pending copies and active maintenance windows. Disable a copy to prevent execution. Resume it before its start time. Edit a pending copy to change its time or settings. Delete cancels just that copy. For an active maintenance window, edit the end time or delete the window to end it early.
+**Run history** includes both recurring and one-time runs. Filter by action, trigger, outcome and inclusive Manila dates. Choose Recurring schedules or One-time jobs to separate the two. Manual runs only shows immediate requests. The event filter retains historical results. Legacy event and manual-only entries migrate to paused timers. Review their repeat settings before enabling them again.
 
-**Execution history** includes copies. Filter by task, trigger, outcome and inclusive Manila dates. Browse older runs with Next or Previous and choose 10, 25, 50 or 100 rows per page. The event filter retains historical results. Legacy event and manual-only entries migrate to paused timers. Review and configure their repeat settings before enabling them again.
+**Record module activity** saves the preceding 15 minutes of recorded operations for Management → Service Management → System Status → Module Activity. It runs every five minutes by default. Editing or pausing the schedule changes when the displayed summary is captured. The report shows the capture time.
+
+## Categories and timing
+
+Recurring schedules and One-time jobs default to **Group by category**. Each heading counts the matching entries. Choose a category to narrow the list and the one-time action picker. For a flat list choose **By action name** or **By start time**. Run history stays newest first.
+
+| Category | Recurring only | One-time only | Either |
+| --- | --- | --- | --- |
+| Patient care | Expire old appointment requests, close inactive chats, send reminders, alert on pending requests | None | None |
+| Inventory | None | None | Check medicine expiry, low stock alert, medicine expiry alert |
+| Administrative | Delete inactive accounts by rule | Deactivate accounts for semester, delete selected accounts | None |
+| Technical | Check document files, clear temporary uploads, clear expired notices, record module activity, low storage alert, failed job alert | Pause patient access | Check storage space, check email delivery |
+
+The staff server and scheduler worker use the same timing rules in Backend/services/scheduler/policy.js. Deploy both with the staff UI. No schema change is required for these categories. Review existing schedules before rollout. Incompatible jobs appear as blocked. Pause outdated timers or cancel pending jobs and create a supported replacement. If a blocked job becomes due, the worker disables it and records the reason as a failed run without performing the action.
 
 ## Downtime Maintenance
 
@@ -15,15 +28,15 @@ Medical administrators can set a start and end in Manila time or run a copy imme
 
 ## Patient account schedules
 
-Medical administrators can edit recurring timers for **Semester Inactivation** and **Account Deletion** or create one-time copies. Review the impact and confirm before saving. Account Deletion checks both periods at execution. Only inactive patients who have exceeded the inactivity period and have no successful patient login in the second period qualify. Both periods default to 12 months. Never-signed-in accounts must be at least as old as the second period. Existing inactive accounts start their inactivity clock at migration. Reactivation resets it. Older explicit selections retain their original behavior until replaced.
+Medical administrators can schedule **Deactivate accounts for semester** and **Delete selected accounts** as one-time jobs. Use **Delete inactive accounts** for recurring deletion. Review the impact and confirm before saving. Account Deletion checks both periods at execution. Only inactive patients who have exceeded the inactivity period and have no successful patient login in the second period qualify. Both periods default to 12 months. Never-signed-in accounts must be at least as old as the second period. Existing inactive accounts start their inactivity clock at migration. Reactivation resets it. An older recurring selection must be replaced with inactivity rules or scheduled as a new one-time job.
 
 - Semester Inactivation applies to students, employees, or both in the selected branch or department. The preview shows today's counts. The worker checks the scope again on the run date and preserves locked accounts.
-- Account Deletion permanently removes explicitly selected patients who are still locked or have been inactive for more than a year. Search for locked patients by name, email, or ID. The worker skips missing or newly ineligible accounts and reports the counts in Execution history.
+- Delete selected accounts permanently removes explicitly selected patients who are still locked or have been inactive for more than a year. Search for locked patients by name, email, or ID. The worker skips missing or newly ineligible accounts and reports the counts in Run history.
 - The worker verifies the authorizing administrator at execution. One-time deletion selections are reduced to a count when claimed.
 
 ## In-app automations
 
-Edit a **Notify** job and choose **Preview recipients** to see how many notices would be created now. No alert rules are enabled by default.
+Edit an alert or reminder and choose **Preview recipients** to see how many notices would be created now. No alert rules are enabled by default.
 
 | Task | Initial threshold | Suggested trigger |
 | --- | --- | --- |

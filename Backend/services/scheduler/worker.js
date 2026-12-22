@@ -1,6 +1,7 @@
 const monitor = require('../status-monitor');
 const pool = require('../../config/db');
 const { nextRun } = require('./catalog');
+const { timingIssue } = require('./policy');
 const { evaluate, rules } = require('./automations');
 const jobs = require('./jobs');
 const { executeAccountOperation } = require('./account-operations');
@@ -47,6 +48,17 @@ async function tick(client) {
   if (!task) {
     await client.query('COMMIT');
     return false;
+  }
+  const key = task.account_operation || task.source_job || task.job;
+  const issue = timingIssue(key, Boolean(task.pattern), Boolean(task.operation_config?.ids));
+  if (issue) {
+    await client.query(`UPDATE service_schedule SET enabled=false,next_run=NULL,requested_by=NULL,
+      triggered=false,version=version+1 WHERE job=$1`, [task.job]);
+    await client.query(`INSERT INTO schedule_run(job,source,actor,status,finished,detail)
+      VALUES ($1,$2,$3,'Failed',now(),$4)`, [task.job, task.requested_by ? 'Manual' : 'Timer',
+      task.requested_by ?? task.authorized_by ?? null, issue]);
+    await client.query('COMMIT');
+    return true;
   }
   if (task.account_operation) return runAccountSchedule(client, task);
   const { job, requested_by: actor, parent, pattern } = task;
