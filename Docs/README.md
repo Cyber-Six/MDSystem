@@ -11,6 +11,8 @@ Use these guides to find the relevant code and workflows, then verify behavior a
 
 ## Operations and testing
 
+- [Logging, scheduled backups and recovery drills](RECOVERY.md) covers the Pi host, event fields, retention and isolated recovery.
+
 - [System Status](system-status.md) - monitoring, diagnostics access and operational limits.
 - [Service schedules](scheduler.md) - worker deployment, triggers and execution history.
 

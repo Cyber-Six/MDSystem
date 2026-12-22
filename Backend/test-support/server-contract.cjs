@@ -90,7 +90,10 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       for (const route of requiredRoutes) expect(app.use.mock.calls.map(call => call[0])).toContain(route);
       for (const name of initializers) expect(graphqlInitializers[name]).toHaveBeenCalledWith(app);
       const functions = app.use.mock.calls.map(call => call[0]).filter(value => typeof value === 'function');
-      const normalize = functions.find(fn => fn.length === 3), errors = functions.find(fn => fn.length === 4);
+      const [trace, normalize] = functions.filter(fn => fn.length === 3), errors = functions.find(fn => fn.length === 4);
+      const setHeader = jest.fn();
+      trace({}, { setHeader, once: jest.fn() }, jest.fn());
+      expect(setHeader).toHaveBeenCalledWith('X-Request-Id', expect.stringMatching(/^[a-f0-9-]{36}$/));
       const next = jest.fn(), request = {};
       normalize(request, {}, next);
       expect(request.body).toEqual({});

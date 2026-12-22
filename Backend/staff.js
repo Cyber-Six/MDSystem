@@ -48,6 +48,7 @@ require('./config/sockets/notification-events'); // Register notification socket
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 
 const app = express();
+app.use(require('./utils/log-context').requestContext('staff'));
 app.locals.authPortal = 'Medical';
 
 // Middleware
