@@ -123,6 +123,7 @@ const AvailabilityManager = () => {
 
   // Custom dates state
   const [customDates, setCustomDates] = useState([]);
+  const [customDatesReady, setCustomDatesReady] = useState(false);
   const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
   const [customDateInput, setCustomDateInput] = useState({
     scheduledDate: '',
@@ -135,7 +136,7 @@ const AvailabilityManager = () => {
 
   // Month availability state (real booking data for calendar)
   const [monthAvailability, setMonthAvailability] = useState({});
-  const [currentMonthRange, setCurrentMonthRange] = useState(null); // { startDate, endDate }
+  const currentMonthRange = useRef(null);
   const [requiredDocsEnabled, setRequiredDocsEnabled] = useState(false);
   const [requiredDocsSavedEnabled, setRequiredDocsSavedEnabled] = useState(false);
   const [requirementsNotice, setRequirementsNotice] = useState('');
@@ -144,7 +145,7 @@ const AvailabilityManager = () => {
 
   // Derive slot defaults from the active scheduler (or editForm for immediate reflection)
   const slotDefaults = editForm
-    ? { morning: editForm.morningAllowed, afternoon: editForm.afternoonAllowed }
+    ? { morning: editForm.morningAllowed ?? 25, afternoon: editForm.afternoonAllowed ?? 25 }
     : { morning: 25, afternoon: 25 };
 
   // Load schedulers from API
@@ -199,12 +200,20 @@ const AvailabilityManager = () => {
   const loadCustomDates = async (schedulerId) => {
     const request = ++customRequest.current;
     try {
-      const entries = await listCustomDates(schedulerId, 0, 500);
-      if (request === customRequest.current) setCustomDates(entries || []);
+      const pageSize = 500;
+      const entries = [];
+      for (let offset = 0; ; offset += pageSize) {
+        const page = await listCustomDates(schedulerId, offset, pageSize) || [];
+        if (request !== customRequest.current) return;
+        entries.push(...page);
+        if (page.length < pageSize) break;
+      }
+      setCustomDates(entries);
+      setCustomDatesReady(true);
     } catch (err) {
       if (request !== customRequest.current) return;
       console.error('Failed to load custom dates:', err);
-      setCustomDates([]);
+      setError('Could not load the custom dates for this scheduler.');
     }
   };
 
@@ -230,11 +239,11 @@ const AvailabilityManager = () => {
 
   // Handle calendar month change
   const handleMonthChange = useCallback((startDate, endDate) => {
-    setCurrentMonthRange({ startDate, endDate });
-    if (activeScheduler?.id) {
+    currentMonthRange.current = { startDate, endDate };
+    if (!isCreatingNew && activeScheduler?.id) {
       loadMonthAvailability(activeScheduler.id, startDate, endDate);
     }
-  }, [activeScheduler?.id]);
+  }, [activeScheduler?.id, isCreatingNew]);
 
   // Load whitelist count for display
   const loadWhitelistCount = async (schedulerId) => {
@@ -259,77 +268,66 @@ const AvailabilityManager = () => {
     return normalizeDate(dateStr) < todayStr;
   };
 
-  // Handle adding a date as custom date from the calendar inline dropdown.
-  const handleAddCustomDateFromEditor = async (dateStr, morning, afternoon) => {
-    if (!activeScheduler?.id) return;
-    if (isPastDate(dateStr)) {
-      setError('Cannot add, create, or change past dates');
+  const saveDateChange = async (date, actionLabel, persist, cancelAndPersist) => {
+    if (!canEdit || saving || !activeScheduler?.id || occupancyModal) return;
+    setError('');
+    setSaving(true);
+    try {
+      const withFeedback = operation => async () => {
+        try {
+          await operation();
+        } catch (err) {
+          setError(err.message || 'Failed to update the date');
+        }
+      };
+      await _withOccupancyCheck(date, actionLabel, withFeedback(persist), cancelAndPersist && withFeedback(cancelAndPersist));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSetCustomDate = async (scheduledDate, morningAllowed, afternoonAllowed, type = 'Include') => {
+    if (!canEdit || saving || isPastDate(scheduledDate)) return;
+    const entry = { scheduledDate, morningAllowed, afternoonAllowed, type };
+    if (isCreatingNew) {
+      setCustomDates(prev => [...prev.filter(date => date.scheduledDate !== scheduledDate), entry]);
       return;
     }
-    try {
-      await setCustomDatesAPI(activeScheduler.id, [{
-        scheduledDate: dateStr,
-        morningAllowed: morning,
-        afternoonAllowed: afternoon,
-      }]);
+
+    await saveDateChange(scheduledDate, type === 'Exclude' ? 'Disable this date' : 'Update availability for this date', async () => {
+      await setCustomDatesAPI(activeScheduler.id, [entry]);
       await loadCustomDates(activeScheduler.id);
-      // Sync containsCustomDates flag locally
-      setActiveScheduler(prev => prev ? { ...prev, containsCustomDates: true } : prev);
-      setSchedulers(prev => prev.map(s => s.id === activeScheduler.id ? { ...s, containsCustomDates: true } : s));
-      // Refresh month availability
-      if (currentMonthRange) {
-        loadMonthAvailability(activeScheduler.id, currentMonthRange.startDate, currentMonthRange.endDate);
-      }
-    } catch (err) {
-      setError(err.message || 'Failed to add custom date');
+      syncCustomDatesFlag(true);
+      refreshMonthAvailability();
+    });
+  };
+
+  const refreshMonthAvailability = () => {
+    if (currentMonthRange.current) {
+      const { startDate, endDate } = currentMonthRange.current;
+      loadMonthAvailability(activeScheduler.id, startDate, endDate);
     }
   };
 
-  // Handle removing a custom date from DaySlotEditor
-  const handleRemoveCustomDateFromEditor = async (dateStr) => {
-    if (!activeScheduler?.id) return;
-    const normalized = normalizeDate(dateStr);
-    await _withOccupancyCheck(
-      normalized,
-      'Remove this custom date',
-      async () => {
-        try {
-          await _doUnsetCustomDate(normalized);
-        } catch (err) {
-          setError(err.message || 'Failed to remove custom date');
-        }
-      },
-      async () => {
-        try {
-          await cancelDateAppointments(activeScheduler.id, normalized);
-          await _doUnsetCustomDate(normalized);
-        } catch (err) {
-          setError(err.message || 'Failed to cancel appointments and remove custom date');
-        }
-      },
-    );
+  const syncCustomDatesFlag = (containsCustomDates) => {
+    const update = scheduler => scheduler?.id === activeScheduler.id
+      ? { ...scheduler, containsCustomDates }
+      : scheduler;
+    setActiveScheduler(update);
+    setEditForm(update);
+    setSchedulers(prev => prev.map(update));
   };
 
-  // Save both slot values for a date from the inline dropdown.
-  const handleSaveDateSlots = async (dateStr, morningAllowed, afternoonAllowed) => {
-    if (!activeScheduler?.id || !dateStr) return;
-    if (isPastDate(dateStr)) {
-      setError('Cannot add, create, or change past dates');
-      throw new Error('Cannot add, create, or change past dates');
+  const handleSaveDateSlots = async (date, morningAllowed, afternoonAllowed) => {
+    if (isPastDate(date)) return;
+    if (isCreatingNew || customDates.some(entry => normalizeDate(entry.scheduledDate) === date)) {
+      await handleSetCustomDate(date, morningAllowed, afternoonAllowed);
+      return;
     }
-    try {
-      await updateDateIdentity(activeScheduler.id, dateStr, {
-        morningAllowed,
-        afternoonAllowed,
-      });
-      // Refresh month availability to update calendar view
-      if (currentMonthRange) {
-        loadMonthAvailability(activeScheduler.id, currentMonthRange.startDate, currentMonthRange.endDate);
-      }
-    } catch (err) {
-      setError(err.message || 'Failed to update day settings');
-      throw err;
-    }
+    await saveDateChange(date, 'Update slot limits for this date', async () => {
+      await updateDateIdentity(activeScheduler.id, date, { morningAllowed, afternoonAllowed });
+      refreshMonthAvailability();
+    });
   };
 
   const _doUnsetCustomDate = async (normalized) => {
@@ -337,11 +335,8 @@ const AvailabilityManager = () => {
     const remaining = await listCustomDates(activeScheduler.id, 0, 1);
     const stillHas = (remaining?.length || 0) > 0;
     setCustomDates(prev => prev.filter(d => normalizeDate(d.scheduledDate) !== normalized));
-    setActiveScheduler(prev => prev ? { ...prev, containsCustomDates: stillHas } : prev);
-    setSchedulers(prev => prev.map(s => s.id === activeScheduler.id ? { ...s, containsCustomDates: stillHas } : s));
-    if (currentMonthRange) {
-      loadMonthAvailability(activeScheduler.id, currentMonthRange.startDate, currentMonthRange.endDate);
-    }
+    syncCustomDatesFlag(stillHas);
+    refreshMonthAvailability();
   };
 
   // Shared: show the occupancy modal if the date has active bookings, else run immediately
@@ -361,6 +356,9 @@ const AvailabilityManager = () => {
   const handleSelectScheduler = (sched) => {
     setShowDropdown(false);
     if (!isCreatingNew && sched.id === activeScheduler?.id) return;
+    customRequest.current += 1;
+    monthRequest.current += 1;
+    setCustomDatesReady(false);
     requirementsLoadId.current += 1;
     setRequirementsLoading(true);
     setRequirements([]);
@@ -384,10 +382,13 @@ const AvailabilityManager = () => {
   };
 
   const handleCreateNew = () => {
+    customRequest.current += 1;
+    monthRequest.current += 1;
     requirementsLoadId.current += 1;
     setRequirementsLoading(false);
     setRequirementsNotice('');
     setIsCreatingNew(true);
+    setPanelTab('settings');
     // Clear selected calendar state
     setSelectedCalendarDate(null);
     // Clear custom dates state
@@ -425,46 +426,12 @@ const AvailabilityManager = () => {
       return;
     }
 
-    const morning = customDateInput.morningAllowed === '' || customDateInput.morningAllowed == null
-      ? editForm?.morningAllowed ?? 25
-      : parseInt(customDateInput.morningAllowed, 10) || 0;
-    const afternoon = customDateInput.afternoonAllowed === '' || customDateInput.afternoonAllowed == null
-      ? editForm?.afternoonAllowed ?? 25
-      : parseInt(customDateInput.afternoonAllowed, 10) || 0;
-    const derivedType = (morning === 0 && afternoon === 0) ? 'Exclude' : 'Include';
-
-    if (isCreatingNew) {
-      // For new scheduler, just add to local state (will be saved with scheduler)
-      setCustomDates(prev => [...prev, {
-        scheduledDate: customDateInput.scheduledDate,
-        morningAllowed: morning,
-        afternoonAllowed: afternoon,
-        type: derivedType,
-        id: `temp-${Date.now()}`,
-      }]);
-    } else if (activeScheduler?.id) {
-      // For existing scheduler, save to backend immediately
-      try {
-        setSaving(true);
-        await setCustomDatesAPI(activeScheduler.id, [{
-          scheduledDate: customDateInput.scheduledDate,
-          morningAllowed: morning,
-          afternoonAllowed: afternoon,
-        }]);
-        await loadCustomDates(activeScheduler.id);
-        // Sync containsCustomDates flag locally
-        setActiveScheduler(prev => prev ? { ...prev, containsCustomDates: true } : prev);
-        setSchedulers(prev => prev.map(s => s.id === activeScheduler.id ? { ...s, containsCustomDates: true } : s));
-        // Refresh calendar to reflect the new ScheduleDateEntity entries
-        if (currentMonthRange) {
-          loadMonthAvailability(activeScheduler.id, currentMonthRange.startDate, currentMonthRange.endDate);
-        }
-      } catch (err) {
-        setError(err.message || 'Failed to add custom date');
-      } finally {
-        setSaving(false);
-      }
-    }
+    await handleSetCustomDate(
+      customDateInput.scheduledDate,
+      getCustomInputValue('morningAllowed', slotDefaults.morning),
+      getCustomInputValue('afternoonAllowed', slotDefaults.afternoon),
+      customDateInput.type,
+    );
 
     // Reset input
     setCustomDateInput({
@@ -508,48 +475,33 @@ const AvailabilityManager = () => {
     setShowCustomDatePicker(true);
     setCustomDateInput((prev) => ({
       ...prev,
-      morningAllowed: prev.morningAllowed === '' ? 25 : prev.morningAllowed,
-      afternoonAllowed: prev.afternoonAllowed === '' ? 25 : prev.afternoonAllowed,
+      morningAllowed: slotDefaults.morning,
+      afternoonAllowed: slotDefaults.afternoon,
     }));
   };
 
   // Handle removing a custom date
-  const handleRemoveCustomDate = async (dateStr) => {
+  const handleRemoveCustomDate = async (dateStr, restore = false) => {
     const normalized = normalizeDate(dateStr);
+    if (!canEdit || saving || isPastDate(normalized)) return;
     if (isCreatingNew) {
       // For new scheduler, just remove from local state (no bookings possible)
       setCustomDates(prev => prev.filter(d => normalizeDate(d.scheduledDate) !== normalized));
-    } else if (activeScheduler?.id) {
-      await _withOccupancyCheck(
+    } else {
+      await saveDateChange(
         normalized,
-        'Remove this custom date',
-        async () => {
-          try {
-            setSaving(true);
-            await _doUnsetCustomDate(normalized);
-          } catch (err) {
-            setError(err.message || 'Failed to remove custom date');
-          } finally {
-            setSaving(false);
-          }
-        },
-        async () => {
-          try {
-            setSaving(true);
-            await cancelDateAppointments(activeScheduler.id, normalized);
-            await _doUnsetCustomDate(normalized);
-          } catch (err) {
-            setError(err.message || 'Failed to cancel appointments and remove custom date');
-          } finally {
-            setSaving(false);
-          }
+        restore ? 'Restore the weekly schedule for this date' : 'Remove this custom date',
+        () => _doUnsetCustomDate(normalized),
+        restore ? undefined : async () => {
+          await cancelDateAppointments(activeScheduler.id, normalized);
+          await _doUnsetCustomDate(normalized);
         },
       );
     }
   };
 
   const handleSaveScheduler = async () => {
-    if (!editForm) return;
+    if (!editForm || saving) return;
     if (!editForm.label?.trim()) {
       setError('Scheduler name is required');
       return;
@@ -612,6 +564,7 @@ const AvailabilityManager = () => {
           purposeRequired: editForm.purposeRequired ?? false,
           slotIncludedDates: [],
           slotExcludedDates: [],
+          customDates,
           whiteLists: [],
         });
 
@@ -625,17 +578,6 @@ const AvailabilityManager = () => {
           }
         }
         setPendingRequirements([]);
-
-        // After scheduler created, add any pending custom dates
-        if (created?.id && customDates.length > 0) {
-          const dateInputs = customDates.map(cd => ({
-            scheduledDate: cd.scheduledDate,
-            morningAllowed: cd.morningAllowed ?? editForm.morningAllowed,
-            afternoonAllowed: cd.afternoonAllowed ?? editForm.afternoonAllowed,
-          }));
-          await setCustomDatesAPI(created.id, dateInputs);
-          setCustomDates([]);
-        }
 
         await loadSchedulers(created?.id);
         if (created?.id) await loadRequirements(created.id);
@@ -679,8 +621,9 @@ const AvailabilityManager = () => {
           setDeleteTarget({ ...deleteTarget, activeCount: 0 });
           setDeleteFeedback({ message: `${cancelled} appointment(s) cancelled. The scheduler is closed to new bookings.` });
           await loadSchedulers(deleteTarget.id);
-          if (currentMonthRange) {
-            await loadMonthAvailability(deleteTarget.id, currentMonthRange.startDate, currentMonthRange.endDate);
+          if (currentMonthRange.current) {
+            const { startDate, endDate } = currentMonthRange.current;
+            await loadMonthAvailability(deleteTarget.id, startDate, endDate);
           }
           return;
         }
@@ -716,6 +659,9 @@ const AvailabilityManager = () => {
     setRequirementsNotice('');
     if (isCreatingNew) {
       setIsCreatingNew(false);
+      setCustomDates([]);
+      setCustomDatesReady(false);
+      setSelectedCalendarDate(null);
       setPendingRequirements([]);
       setRequirementForm({ label: '', isActive: true });
       if (activeScheduler) {
@@ -874,6 +820,7 @@ const AvailabilityManager = () => {
           <button
             {...tutorialStep("scheduler", "Choose a scheduler", "Select a scheduler to view its calendar and booking rules. Use the create control to configure a new schedule.")}
             onClick={() => setShowDropdown(!showDropdown)}
+            disabled={saving || Boolean(occupancyModal)}
             aria-haspopup="listbox"
             aria-expanded={showDropdown}
             className={`${toolbarControlClass} min-w-[160px] max-w-[260px]`}
@@ -901,6 +848,7 @@ const AvailabilityManager = () => {
                     <button
                       key={sched.id}
                       onClick={() => handleSelectScheduler(sched)}
+                      disabled={saving || Boolean(occupancyModal)}
                       className={`flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-700 ${
                         isSelected ? 'bg-primary-50 dark:bg-primary-900/20' : ''
                       }`}
@@ -937,6 +885,7 @@ const AvailabilityManager = () => {
         {/* Create New Scheduler Button - Always visible */}
         {editableLocations.length > 0 && <button
           onClick={handleCreateNew}
+          disabled={saving || Boolean(occupancyModal)}
           className={actionColors + ' flex h-8 cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 focus-visible:ring-offset-1'}
         >
           <Plus className="w-3.5 h-3.5" />
@@ -964,30 +913,23 @@ const AvailabilityManager = () => {
         <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-12">
           {/* Calendar + Custom Dates */}
           <div className="flex flex-col gap-3 lg:col-span-8">
-            <div>
-              {!isCreatingNew && activeScheduler ? (
-                <AvailabilityCalendar
-                  canEdit={canEdit}
-                  selectedDate={selectedCalendarDate}
-                  onSelectDate={handleDateSelect}
-                  events={events}
-                  slotDefaults={slotDefaults}
-                  activeScheduler={activeScheduler}
-                  editForm={editForm}
-                  customDates={customDates}
-                  monthAvailability={monthAvailability}
-                  onMonthChange={handleMonthChange}
-                  onSaveDateSlots={handleSaveDateSlots}
-                  onAddCustomDate={handleAddCustomDateFromEditor}
-                  onRemoveCustomDate={handleRemoveCustomDateFromEditor}
-                />
-              ) : (
-                <div className="rounded-lg border border-neutral-200 bg-white px-6 py-12 text-center dark:border-neutral-700 dark:bg-neutral-800">
-                  <Calendar className="mx-auto mb-2 h-7 w-7 text-secondary-300 dark:text-neutral-600" />
-                  <p className="m-0 text-xs text-secondary-500 dark:text-neutral-400">Save the scheduler to see its calendar.</p>
-                </div>
-              )}
-            </div>
+            <AvailabilityCalendar
+              key={isCreatingNew ? 'draft' : activeScheduler.id}
+              canEdit={canEdit && (isCreatingNew || customDatesReady)}
+              busy={saving || Boolean(occupancyModal)}
+              selectedDate={selectedCalendarDate}
+              onSelectDate={handleDateSelect}
+              events={events}
+              slotDefaults={slotDefaults}
+              activeScheduler={isCreatingNew ? null : activeScheduler}
+              editForm={editForm}
+              customDates={customDates}
+              monthAvailability={isCreatingNew ? undefined : monthAvailability}
+              onMonthChange={handleMonthChange}
+              onSaveDateSlots={handleSaveDateSlots}
+              onAddCustomDate={handleSetCustomDate}
+              onRemoveCustomDate={handleRemoveCustomDate}
+            />
           </div>
 
           {/* Settings Panel — tabs: Settings / Custom dates */}
@@ -1030,7 +972,7 @@ const AvailabilityManager = () => {
                 <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
                   <div className="flex items-start justify-between gap-2">
                     <p className={`m-0 text-xs ${panelMutedClass}`}>
-                      Set slot counts for specific dates. AM and PM both at 0 blocks the date.
+                      Open or disable specific dates outside the weekly rules.
                     </p>
                     {canEdit && <button
                       type="button"
@@ -1055,7 +997,18 @@ const AvailabilityManager = () => {
                         />
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2">
+                      <label className="flex items-center gap-2 text-xs font-medium text-secondary-600 dark:text-neutral-300">
+                        <input
+                          type="checkbox"
+                          checked={customDateInput.type === 'Exclude'}
+                          onChange={(event) => setCustomDateInput(prev => ({
+                            ...prev, type: event.target.checked ? 'Exclude' : 'Include',
+                          }))}
+                        />
+                        Disable this date
+                      </label>
+
+                      <fieldset className="grid grid-cols-2 gap-2" disabled={customDateInput.type === 'Exclude'}>
                         {[
                           { key: 'morningAllowed', label: 'Morning', icon: <Sun aria-hidden="true" className="h-3 w-3" />, tint: SESSION_TINTS.morning },
                           { key: 'afternoonAllowed', label: 'Afternoon', icon: <Clock aria-hidden="true" className="h-3 w-3" />, tint: SESSION_TINTS.afternoon },
@@ -1065,7 +1018,7 @@ const AvailabilityManager = () => {
                               {icon} {label}
                             </p>
                             <div className="flex items-center gap-1">
-                              <button type="button" onClick={() => stepCustomInputValue(key, -1, 25)} aria-label={`Fewer ${label.toLowerCase()} slots`} className={panelStepperClass}>
+                              <button type="button" onClick={() => stepCustomInputValue(key, -1, editForm[key])} aria-label={`Fewer ${label.toLowerCase()} slots`} className={panelStepperClass}>
                                 <Minus className="h-3.5 w-3.5" />
                               </button>
                               <input
@@ -1081,29 +1034,18 @@ const AvailabilityManager = () => {
                                 }}
                                 onBlur={() => {
                                   if (customDateInput[key] === '' || customDateInput[key] == null) {
-                                    setCustomDateInput({ ...customDateInput, [key]: 25 });
+                                    setCustomDateInput({ ...customDateInput, [key]: editForm[key] });
                                   }
                                 }}
                                 className={`${panelFieldClass} h-7 bg-white/90 py-0 text-center font-semibold tabular-nums dark:bg-neutral-800 ${tint.input}`}
                               />
-                              <button type="button" onClick={() => stepCustomInputValue(key, 1, 25)} aria-label={`More ${label.toLowerCase()} slots`} className={panelStepperClass}>
+                              <button type="button" onClick={() => stepCustomInputValue(key, 1, editForm[key])} aria-label={`More ${label.toLowerCase()} slots`} className={panelStepperClass}>
                                 <Plus className="h-3.5 w-3.5" />
                               </button>
                             </div>
                           </div>
                         ))}
-                      </div>
-
-                      {(() => {
-                        const m = getCustomInputValue('morningAllowed', 25);
-                        const a = getCustomInputValue('afternoonAllowed', 25);
-                        const isExclude = m === 0 && a === 0;
-                        return (
-                          <p className={`m-0 text-xs font-medium ${isExclude ? 'text-rose-700 dark:text-rose-300' : panelMutedClass}`}>
-                            {isExclude ? 'This date will be blocked.' : 'This date will be open with the slots above.'}
-                          </p>
-                        );
-                      })()}
+                      </fieldset>
 
                       {customDateInput.scheduledDate && isPastDate(customDateInput.scheduledDate) && (
                         <p className="m-0 text-xs font-medium text-rose-700 dark:text-rose-300">
@@ -1117,7 +1059,7 @@ const AvailabilityManager = () => {
                         disabled={!customDateInput.scheduledDate || saving || isPastDate(customDateInput.scheduledDate)}
                         className={`w-full justify-center ${panelPrimaryButtonClass}`}
                       >
-                        Add custom date
+                        {customDateInput.type === 'Exclude' ? 'Disable date' : 'Add custom date'}
                       </button>}
                     </div>
                   )}
@@ -1146,9 +1088,10 @@ const AvailabilityManager = () => {
                                 </span>
                               </span>
                             </span>
-                            {canEdit && <button
+                            {canEdit && !isPast && <button
                               type="button"
-                              onClick={() => handleRemoveCustomDate(normalized)}
+                              disabled={saving || Boolean(occupancyModal)}
+                              onClick={() => handleRemoveCustomDate(normalized, cd.type === 'Exclude')}
                               aria-label={`Delete custom date ${dateLabel}`}
                               title="Delete custom date"
                               className="grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded-md text-secondary-400 transition-colors hover:bg-error-50 hover:text-error-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:text-neutral-500 dark:hover:bg-error-900/20 dark:hover:text-error-400"

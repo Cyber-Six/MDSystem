@@ -620,9 +620,9 @@ export const deleteRequirement = async (schedulerId, label) => {
 
 /**
  * Add custom dates to a scheduler with slot configuration.
- * Type is auto-derived: both morningAllowed and afternoonAllowed = 0 → Exclude, else → Include.
+ * When type is omitted, both capacities defaulting to zero produces an Exclude.
  * @param {string} schedulerId
- * @param {Array<{scheduledDate: string, morningAllowed?: number, afternoonAllowed?: number}>} dates
+ * @param {Array<{scheduledDate: string, morningAllowed?: number, afternoonAllowed?: number, type?: 'Include'|'Exclude'}>} dates
  * @returns {Promise<Array>} SlotCustomDateEntry[]
  */
 export const setCustomDates = async (schedulerId, dates) => {
@@ -704,7 +704,6 @@ export const listWhitelist = async (schedulerId, offset = 0, limit = 50) => {
         slotSchedulerId
         patientId
         patientIdentifier
-        location
         patientName
       }
     }

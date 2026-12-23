@@ -38,6 +38,19 @@ function isPastDate(dateStr) {
   return String(dateStr).slice(0, 10) < todayStr;
 }
 
+function resolveCustomDate(date, defaults) {
+  const entry = typeof date === 'string' ? { scheduledDate: date } : date;
+  const morningAllowed = entry.morningAllowed ?? defaults.morningAllowed;
+  const afternoonAllowed = entry.afternoonAllowed ?? defaults.afternoonAllowed;
+  const type = entry.type ?? (morningAllowed === 0 && afternoonAllowed === 0 ? 'Exclude' : 'Include');
+  return {
+    scheduledDate: entry.scheduledDate,
+    type,
+    morningAllowed,
+    afternoonAllowed,
+  };
+}
+
 const Query = {
   _listOpenAppointments: async (_, { offset, limit, schedulerId = null, countOnly = false }, { user, res }) => {
     if (!user) {
@@ -687,6 +700,11 @@ const Mutation = {
         throwGraphQLError(res).message("Purpose / reason for visit is required for this appointment type.").status(400).throw();
       }
 
+      // Recheck after locking the scheduler, which serializes date exceptions with bookings.
+      if (!(await validateSchedulerDate(schedulerId, date, client))) {
+        throwGraphQLError(res).message("Invalid date for scheduler").status(400).throw();
+      }
+
       await validateSatisfiedAllRequirements(schedulerId, requirements, res, client);
 
       // Get or create schedule within transaction with lock
@@ -1082,22 +1100,26 @@ const Mutation = {
       }
 
       // Reject any past dates in the initial custom date lists
-      const allInitialDates = [
-        ...(input.slotIncludedDates || []),
-        ...(input.slotExcludedDates || [])
-      ];
-      const pastInitial = allInitialDates.filter(isPastDate);
+      const initialDates = new Map();
+      for (const scheduledDate of input.slotIncludedDates || []) {
+        initialDates.set(scheduledDate, resolveCustomDate({ scheduledDate, type: 'Include' }, input));
+      }
+      for (const scheduledDate of input.slotExcludedDates || []) {
+        if (!initialDates.has(scheduledDate)) {
+          initialDates.set(scheduledDate, { scheduledDate, type: 'Exclude', morningAllowed: 0, afternoonAllowed: 0 });
+        }
+      }
+      for (const entry of input.customDates || []) {
+        initialDates.set(entry.scheduledDate, resolveCustomDate(entry, input));
+      }
+      const customDates = [...initialDates.values()];
+      const pastInitial = [...initialDates.keys()].filter(isPastDate);
       if (pastInitial.length > 0) {
         throwGraphQLError(res)
           .message(`Cannot add, create, or change past dates: ${pastInitial.join(', ')}`)
           .status(400)
           .throw();
       }
-
-      // Check if there are any custom dates (Include or Exclude)
-      const hasCustomDates = 
-        (input.slotIncludedDates && input.slotIncludedDates.length > 0) ||
-        (input.slotExcludedDates && input.slotExcludedDates.length > 0);
 
       const result = await client.query(
         `INSERT INTO "slotScheduler"
@@ -1112,7 +1134,7 @@ const Mutation = {
           input.morningAllowed,
           input.afternoonAllowed,
           input.whitelistOnly || false,
-          hasCustomDates,
+          customDates.length > 0,
           input.purposeRequired || false,
           input.notes || null,
         ]
@@ -1124,44 +1146,13 @@ const Mutation = {
 
       const schedulerId = result.rows[0].id;
 
-      // Process Include dates
-      if (input.slotIncludedDates && input.slotIncludedDates.length > 0) {
-        const includeDatesWithType = input.slotIncludedDates.map(date => ({
-          scheduledDate: date,
-          type: 'Include'
-        }));
-        await insertSlotCustomDates(schedulerId, includeDatesWithType, client);
-        
-        // Initialize ScheduleDateEntity for each included date
-        for (const scheduledDate of input.slotIncludedDates) {
+      if (customDates.length > 0) {
+        await insertSlotCustomDates(schedulerId, customDates, client);
+        for (const { scheduledDate, morningAllowed, afternoonAllowed } of customDates) {
           await client.query(
             `INSERT INTO "ScheduleDateEntity" ("slotId", "scheduledDate", "morningAllowed", "afternoonAllowed")
-             SELECT $1, $2, $3, $4
-             WHERE NOT EXISTS (
-               SELECT 1 FROM "ScheduleDateEntity" WHERE "slotId" = $1 AND "scheduledDate" = $2
-             );`,
-            [schedulerId, scheduledDate, input.morningAllowed, input.afternoonAllowed]
-          );
-        }
-      }
-
-      // Process Exclude dates
-      if (input.slotExcludedDates && input.slotExcludedDates.length > 0) {
-        const excludeDatesWithType = input.slotExcludedDates.map(date => ({
-          scheduledDate: date,
-          type: 'Exclude'
-        }));
-        await insertSlotCustomDates(schedulerId, excludeDatesWithType, client);
-        
-        // Initialize ScheduleDateEntity for each excluded date with 0 slots
-        for (const scheduledDate of input.slotExcludedDates) {
-          await client.query(
-            `INSERT INTO "ScheduleDateEntity" ("slotId", "scheduledDate", "morningAllowed", "afternoonAllowed")
-             SELECT $1, $2, $3, $4
-             WHERE NOT EXISTS (
-               SELECT 1 FROM "ScheduleDateEntity" WHERE "slotId" = $1 AND "scheduledDate" = $2
-             );`,
-            [schedulerId, scheduledDate, 0, 0]
+             VALUES ($1, $2, $3, $4);`,
+            [schedulerId, scheduledDate, morningAllowed, afternoonAllowed]
           );
         }
       }
@@ -1186,8 +1177,8 @@ const Mutation = {
           afternoonAllowed: input.afternoonAllowed,
           whitelistOnly: input.whitelistOnly || false,
           purposeRequired: input.purposeRequired || false,
-          includeDatesCount: input.slotIncludedDates?.length || 0,
-          excludeDatesCount: input.slotExcludedDates?.length || 0,
+          includeDatesCount: customDates.filter(date => date.type === 'Include').length,
+          excludeDatesCount: customDates.filter(date => date.type === 'Exclude').length,
           whitelistCount: input.whiteLists?.length || 0,
         }),
         changedBy: "Medical",
@@ -1595,29 +1586,20 @@ const Mutation = {
     try {
       await client.query('BEGIN');
 
-      // Fetch scheduler defaults for slot count fallback
+      // Take the scheduler lock before touching date rows, in the same order as booking.
       const schedulerResult = await client.query(
-        `SELECT "morningAllowed", "afternoonAllowed", "containsCustomDates" FROM "slotScheduler" WHERE id = $1;`,
+        `SELECT "morningAllowed", "afternoonAllowed", "containsCustomDates"
+         FROM "slotScheduler" WHERE id = $1 AND "deletedAt" IS NULL FOR NO KEY UPDATE;`,
         [schedulerId]
       );
       if (schedulerResult.rowCount === 0) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res).message("Scheduler not found").status(404).throw();
       }
       const defaults = schedulerResult.rows[0];
 
-      // Auto-derive type for each date from morningAllowed/afternoonAllowed
-      // Both 0 → Exclude, otherwise → Include
       // Insert/upsert SlotCustomDate entries and ScheduleDateEntity entries
       for (const dateEntry of dates) {
-        const scheduledDate = typeof dateEntry === 'string' ? dateEntry : dateEntry.scheduledDate;
-        const morning = (typeof dateEntry === 'object' && dateEntry.morningAllowed != null)
-          ? dateEntry.morningAllowed
-          : defaults.morningAllowed;
-        const afternoon = (typeof dateEntry === 'object' && dateEntry.afternoonAllowed != null)
-          ? dateEntry.afternoonAllowed
-          : defaults.afternoonAllowed;
-        const derivedType = (morning === 0 && afternoon === 0) ? 'Exclude' : 'Include';
+        const { scheduledDate, type, morningAllowed, afternoonAllowed } = resolveCustomDate(dateEntry, defaults);
 
         // Upsert SlotCustomDate (insert or update type if already exists)
         await client.query(
@@ -1625,29 +1607,18 @@ const Mutation = {
            VALUES ($1, $2, $3::"SlotCustomType")
            ON CONFLICT ("slotScheduleId", "scheduledDate")
            DO UPDATE SET "type" = $3::"SlotCustomType";`,
-          [schedulerId, scheduledDate, derivedType]
+          [schedulerId, scheduledDate, type]
         );
 
-        // Upsert ScheduleDateEntity
-        const existing = await client.query(
-          `SELECT id FROM "ScheduleDateEntity" WHERE "slotId" = $1 AND "scheduledDate" = $2 LIMIT 1;`,
-          [schedulerId, scheduledDate]
+        const preserveCapacity = typeof dateEntry === 'object' && dateEntry.type === 'Exclude';
+        await client.query(
+          `INSERT INTO "ScheduleDateEntity" ("slotId", "scheduledDate", "morningAllowed", "afternoonAllowed")
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT ("slotId", "scheduledDate") DO UPDATE SET
+             "morningAllowed" = CASE WHEN $5 THEN "ScheduleDateEntity"."morningAllowed" ELSE EXCLUDED."morningAllowed" END,
+             "afternoonAllowed" = CASE WHEN $5 THEN "ScheduleDateEntity"."afternoonAllowed" ELSE EXCLUDED."afternoonAllowed" END;`,
+          [schedulerId, scheduledDate, morningAllowed, afternoonAllowed, preserveCapacity]
         );
-
-        if (existing.rowCount > 0) {
-          await client.query(
-            `UPDATE "ScheduleDateEntity"
-             SET "morningAllowed" = $1, "afternoonAllowed" = $2
-             WHERE "slotId" = $3 AND "scheduledDate" = $4;`,
-            [morning, afternoon, schedulerId, scheduledDate]
-          );
-        } else {
-          await client.query(
-            `INSERT INTO "ScheduleDateEntity" ("slotId", "scheduledDate", "morningAllowed", "afternoonAllowed")
-             VALUES ($1, $2, $3, $4);`,
-            [schedulerId, scheduledDate, morning, afternoon]
-          );
-        }
       }
 
       // If containsCustomDates is currently false, set it to true
@@ -1697,6 +1668,7 @@ const Mutation = {
       return finalResult.rows;
     } catch (err) {
       await client.query('ROLLBACK');
+      if (err instanceof GraphQLError) throw err;
       logger.error("Error in _setCustomDates:", err);
       throwGraphQLError(res)
         .message(`Failed to set custom dates: ${err.message}`)
@@ -1719,19 +1691,19 @@ const Mutation = {
         .throw();
     }
 
-    // Fetch scheduler defaults and scheduleFlags before opening the transaction
-    const schedulerResult = await db.query(
-      `SELECT "scheduleFlags", "morningAllowed", "afternoonAllowed" FROM "slotScheduler" WHERE id = $1;`,
-      [schedulerId]
-    );
-    if (schedulerResult.rowCount === 0) {
-      throwGraphQLError(res).message("Scheduler not found").status(404).throw();
-    }
-    const { scheduleFlags, morningAllowed: defMorning, afternoonAllowed: defAfternoon } = schedulerResult.rows[0];
-
     const client = await db.connect();
     try {
       await client.query('BEGIN');
+
+      const schedulerResult = await client.query(
+        `SELECT "scheduleFlags", "morningAllowed", "afternoonAllowed"
+         FROM "slotScheduler" WHERE id = $1 AND "deletedAt" IS NULL FOR NO KEY UPDATE;`,
+        [schedulerId]
+      );
+      if (schedulerResult.rowCount === 0) {
+        throwGraphQLError(res).message("Scheduler not found").status(404).throw();
+      }
+      const { scheduleFlags, morningAllowed: defMorning, afternoonAllowed: defAfternoon } = schedulerResult.rows[0];
 
       // Normalize dates to plain DATE strings and cast in query to avoid type mismatch
       const normalizedDates = dates.map(d => (typeof d === 'string' ? d.split('T')[0] : d));
@@ -1740,12 +1712,11 @@ const Mutation = {
         `DELETE FROM "SlotCustomDate"
          WHERE "slotScheduleId" = $1
          AND "scheduledDate"::date = ANY($2::date[])
-         RETURNING "scheduledDate"::date::text AS "scheduledDate";`,
+         RETURNING "scheduledDate"::date::text AS "scheduledDate", "type";`,
         [schedulerId, normalizedDates]
       );
 
       if (result.rowCount === 0) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res)
           .message("No matching custom dates found to unset")
           .status(404)
@@ -1759,7 +1730,7 @@ const Mutation = {
       // - If not → delete ScheduleDateEntity (only if no appointments reference it)
       //
       // DOW mapping: Sun=0→64, Mon=1→1, Tue=2→2, Wed=3→4, Thu=4→8, Fri=5→16, Sat=6→32
-      for (const dateStr of deletedDates) {
+      for (const { scheduledDate: dateStr, type } of result.rows) {
         const [y, m, d] = dateStr.split('-').map(Number);
         const dow = new Date(y, m - 1, d).getDay(); // 0=Sun
         const flagMap = [64, 1, 2, 4, 8, 16, 32]; // index by DOW
@@ -1767,12 +1738,13 @@ const Mutation = {
         const isDefaultScheduled = (scheduleFlags & dayFlag) > 0;
 
         if (isDefaultScheduled) {
-          // Reset to scheduler defaults rather than deleting
+          // Retain capacity saved on disabled dates. Older exclusions had zero capacity.
           await client.query(
             `UPDATE "ScheduleDateEntity"
              SET "morningAllowed" = $1, "afternoonAllowed" = $2
-             WHERE "slotId" = $3 AND "scheduledDate"::date = $4::date;`,
-            [defMorning, defAfternoon, schedulerId, dateStr]
+             WHERE "slotId" = $3 AND "scheduledDate"::date = $4::date
+               AND ($5 <> 'Exclude' OR ("morningAllowed" = 0 AND "afternoonAllowed" = 0));`,
+            [defMorning, defAfternoon, schedulerId, dateStr, type]
           );
         } else {
           // Delete if no appointments reference this entity
@@ -1820,6 +1792,7 @@ const Mutation = {
       return deletedDates;
     } catch (err) {
       await client.query('ROLLBACK');
+      if (err instanceof GraphQLError) throw err;
       logger.error("Error in _unsetCustomDates:", err);
       throwGraphQLError(res)
         .message(`Failed to unset custom dates: ${err.message}`)

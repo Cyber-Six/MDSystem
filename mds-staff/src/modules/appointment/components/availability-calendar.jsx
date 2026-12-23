@@ -12,9 +12,11 @@ import { Sun, Clock, X, ChevronLeft, ChevronRight, Minus, Plus, AlertTriangle } 
 // `daySlots` recompute every render, which re-ran the popover reposition effect in a loop
 // ("Maximum update depth exceeded").
 const DAY_INDEX_TO_NAME = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const EMPTY_AVAILABILITY = {};
 
 const AvailabilityCalendar = ({
   canEdit = false,
+  busy = false,
   selectedDate,
   onSelectDate,
   events,
@@ -22,7 +24,7 @@ const AvailabilityCalendar = ({
   activeScheduler,
   editForm,
   customDates = [],
-  monthAvailability = {},
+  monthAvailability = EMPTY_AVAILABILITY,
   onMonthChange,
   onSaveDateSlots,
   onAddCustomDate,
@@ -34,6 +36,7 @@ const AvailabilityCalendar = ({
   const [editorDraft, setEditorDraft] = useState({ morningAllowed: 0, afternoonAllowed: 0 });
   const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
   const popupRef = useRef(null);
+  const clickTimer = useRef(null);
   const cellRefs = useRef({});
   const morningInputRef = useRef(null);
   const afternoonInputRef = useRef(null);
@@ -56,11 +59,13 @@ const AvailabilityCalendar = ({
   const dayIndexToName = DAY_INDEX_TO_NAME;
 
   const navigateMonth = (delta) => {
+    clearTimeout(clickTimer.current);
     const newMonth = new Date(year, month + delta);
     setCurrentMonth(newMonth);
   };
 
   const goToToday = () => {
+    clearTimeout(clickTimer.current);
     const now = new Date();
     setCurrentMonth(new Date(now.getFullYear(), now.getMonth()));
   };
@@ -177,9 +182,8 @@ const AvailabilityCalendar = ({
       const afternoonPending = apiData?.afternoonPending ?? 0;
 
       data[dateStr] = {
-        isAvailable,
+        isRecurringDay: currentSchedulePerWeek.includes(dayIndexToName[dayOfWeek]),
         isUnscheduled: !isAvailable && !customDateSet.has(dateStr),
-        isClosed: !isAvailable,
         isExcluded,
         isSuspended: dayEvent?.effect === 'Suspend',
         morningAllowed,
@@ -213,6 +217,7 @@ const AvailabilityCalendar = ({
   const getSubtitle = useCallback((info) => {
     if (!info) return 'Not scheduled';
     if (info.isUnscheduled) return 'Not scheduled';
+    if (info.isExcluded) return 'Disabled custom date';
     if (info.isSlotCustomDate) return 'Custom date';
     return 'Regular slot';
   }, []);
@@ -227,11 +232,12 @@ const AvailabilityCalendar = ({
 
   const getDayStatus = (info) => {
     if (!info || info.isUnscheduled) return 'none';
+    if (info.isExcluded) return 'disabled';
     if (info.isSuspended) return 'full';
     if (info.event) return 'event';
 
     const { capacity, ratio } = getDayUtilization(info);
-    if (capacity <= 0 || info.isExcluded) return 'disabled';
+    if (capacity <= 0) return 'disabled';
     if (info.isSlotCustomDate || info.isCustomDate) return 'custom';
     if (ratio >= 1) return 'full';
     if (ratio >= 0.7) return 'filling';
@@ -274,9 +280,10 @@ const AvailabilityCalendar = ({
 
   const closeInlineEditor = useCallback(() => {
     setInlineEditor(null);
-    setSaving(false);
     onSelectDate?.(null, false);
   }, [onSelectDate]);
+
+  useEffect(() => () => clearTimeout(clickTimer.current), []);
 
   // Close popup when clicking outside.
   useEffect(() => {
@@ -367,9 +374,25 @@ const AvailabilityCalendar = ({
     updateDropdownPosition(dateStr, info, 'slots');
   };
 
-  const handleSessionBadgeClick = (e, dateStr, session) => {
-    e.stopPropagation();
-    openSlotEditor(dateStr, session);
+  const handleDateClick = (event, date, session) => {
+    event.stopPropagation();
+    if (!canEdit || busy || saving || date < todayStr) return;
+    clearTimeout(clickTimer.current);
+    const openEditor = () => session ? openSlotEditor(date, session) : openActionMenu(date);
+    if (event.detail === 0) openEditor();
+    else if (event.detail === 1) clickTimer.current = setTimeout(openEditor, 300);
+  };
+
+  const handleDateDoubleClick = async (event, date, info) => {
+    clearTimeout(clickTimer.current);
+    if (!canEdit || busy || saving || date < todayStr) return;
+    event.preventDefault();
+    closeInlineEditor();
+    if (info.isRecurringDay && !info.isExcluded) {
+      await onAddCustomDate(date, info.morningAllowed, info.afternoonAllowed, 'Exclude');
+    } else if (!info.isRecurringDay && (info.isUnscheduled || info.isExcluded)) {
+      await onAddCustomDate(date, slotDefaults.morning, slotDefaults.afternoon, 'Include');
+    }
   };
 
   const updateDraftValue = (field, value) => {
@@ -452,7 +475,8 @@ const AvailabilityCalendar = ({
     if (!inlineEditor) return;
     setSaving(true);
     try {
-      await persistDateSlots(inlineEditor.dateStr, 0, 0);
+      const info = daySlots[inlineEditor.dateStr];
+      await onAddCustomDate(inlineEditor.dateStr, info.morningAllowed, info.afternoonAllowed, 'Exclude');
       closeInlineEditor();
     } catch (err) {
       console.error('Failed to disable date:', err);
@@ -480,7 +504,7 @@ const AvailabilityCalendar = ({
     if (!inlineEditor || !onRemoveCustomDate) return;
     setSaving(true);
     try {
-      await onRemoveCustomDate(inlineEditor.dateStr);
+      await onRemoveCustomDate(inlineEditor.dateStr, daySlots[inlineEditor.dateStr]?.isExcluded);
       closeInlineEditor();
     } catch (err) {
       console.error('Failed to delete custom date:', err);
@@ -631,8 +655,8 @@ const AvailabilityCalendar = ({
           const isPastDate = cell.dateStr < todayStr;
           const isSelected = cell.dateStr === selectedDate || inlineEditor?.dateStr === cell.dateStr;
           const isToday = cell.dateStr === todayStr;
-          const showBadgeCounts = !slotInfo.isUnscheduled;
-          const canOpen = canEdit && !isPastDate;
+          const showBadgeCounts = !slotInfo.isUnscheduled && !slotInfo.isExcluded;
+          const canOpen = canEdit && !busy && !isPastDate;
           const utilization = getDayUtilization(slotInfo);
           const dayStatus = getDayStatus(slotInfo);
           const status = STATUS_STYLES[dayStatus] || STATUS_STYLES.none;
@@ -667,25 +691,26 @@ const AvailabilityCalendar = ({
                   delete cellRefs.current[cell.dateStr];
                 }
               }}
-              onClick={() => {
-                if (!canOpen) return;
-                openActionMenu(cell.dateStr);
-              }}
+              onClick={(event) => handleDateClick(event, cell.dateStr)}
+              onDoubleClick={(event) => handleDateDoubleClick(event, cell.dateStr, slotInfo)}
               title={status.label || undefined}
               className={`group relative min-h-[72px] overflow-hidden border-b border-r border-neutral-100 px-1.5 pb-2 pt-1.5 transition-colors dark:border-neutral-700/60 md:h-24 ${
                 canOpen ? `cursor-pointer ${status.hover}` : 'cursor-not-allowed'
               } ${status.cell} ${isSelected ? 'ring-2 ring-inset ring-primary-500' : ''} ${isPastDate ? 'opacity-50' : ''}`}
             >
               <div className="mb-0.5 flex items-center justify-between gap-1">
-                <span
-                  className={`grid h-6 min-w-6 place-items-center rounded-full px-1 text-xs font-semibold tabular-nums ${
+                <button
+                  type="button"
+                  aria-label={`${formatDateLabel(cell.dateStr)}${status.label ? `, ${status.label}` : ''}`}
+                  disabled={!canOpen}
+                  className={`grid h-6 min-w-6 place-items-center rounded-full border-0 bg-transparent px-1 text-xs font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-primary-500 ${
                     isToday
                       ? 'bg-primary-500 text-neutral-950'
                       : status.number
                   }`}
                 >
                   {cell.day}
-                </span>
+                </button>
                 {status.dot && (
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${status.dot}`} />
                 )}
@@ -696,10 +721,7 @@ const AvailabilityCalendar = ({
                   <button
                     type="button"
                     disabled={!canOpen}
-                    onClick={(e) => {
-                      if (!canOpen) return;
-                      handleSessionBadgeClick(e, cell.dateStr, 'morning');
-                    }}
+                    onClick={(event) => handleDateClick(event, cell.dateStr, 'morning')}
                     className={`${sessionButtonClass} ${morningSessionClass}`}
                     title="Edit morning slots"
                   >
@@ -709,10 +731,7 @@ const AvailabilityCalendar = ({
                   <button
                     type="button"
                     disabled={!canOpen}
-                    onClick={(e) => {
-                      if (!canOpen) return;
-                      handleSessionBadgeClick(e, cell.dateStr, 'afternoon');
-                    }}
+                    onClick={(event) => handleDateClick(event, cell.dateStr, 'afternoon')}
                     className={`${sessionButtonClass} ${afternoonSessionClass}`}
                     title="Edit afternoon slots"
                   >
@@ -721,6 +740,8 @@ const AvailabilityCalendar = ({
                   </button>
                 </div>
               )}
+
+              {slotInfo.isExcluded && <p className="m-0 text-[11px] font-medium text-orange-700 dark:text-orange-300">Disabled</p>}
 
               {slotInfo.isSuspended && (
                 <p className="m-0 mt-0.5 flex items-center gap-1 truncate text-[10px] font-semibold text-rose-700 dark:text-rose-300">
@@ -831,6 +852,10 @@ const AvailabilityCalendar = ({
                       <Plus className="h-3.5 w-3.5" />
                       Add custom date
                     </button>
+                  ) : info.isExcluded ? (
+                    <button type="button" onClick={handleDeleteCustomDate} disabled={saving} className={popoverPrimaryClass}>
+                      {info.isRecurringDay ? 'Restore weekly schedule' : 'Remove disabled date'}
+                    </button>
                   ) : isCustom ? (
                     <div className="grid grid-cols-2 gap-1.5">
                       <button type="button" onClick={handleDisableCurrentDate} disabled={saving || isDisabled} className={popoverDangerClass}>
@@ -868,7 +893,7 @@ const AvailabilityCalendar = ({
           <span className="h-2 w-2 rounded-full bg-primary-500" />
           Today
         </span>
-        <span className="ml-auto hidden text-[11px] text-secondary-400 dark:text-neutral-500 sm:inline">Click a day or a session to edit</span>
+        {canEdit && <span className="ml-auto text-[11px] text-secondary-500 dark:text-neutral-400">Double-click a date to open or disable it. Click once to edit.</span>}
       </div>
     </div>
   );

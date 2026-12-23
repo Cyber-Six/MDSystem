@@ -65,6 +65,7 @@ input SlotCustomDateInput {
   scheduledDate: Date!
   morningAllowed: Int
   afternoonAllowed: Int
+  type: SCHEDULER_CUSTOM_DATE_TYPE
 }
 
 
@@ -79,6 +80,7 @@ input SlotSchedulerInput {
   purposeRequired: Boolean
   slotIncludedDates: [Date!]!
   slotExcludedDates: [Date!]!
+  customDates: [SlotCustomDateInput!]
   whiteLists: [ID!]!
   whitelistOnly: Boolean!
 }

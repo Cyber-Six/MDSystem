@@ -189,12 +189,69 @@ test('removing a scheduler requirement keeps submitted appointment files linked'
   expect(client.query).toHaveBeenLastCalledWith('COMMIT');
 });
 
+test('creates scheduler date flags and capacities in the creation transaction', async () => {
+  const customDates = [
+    { scheduledDate: '2099-01-05', type: 'Exclude' },
+    { scheduledDate: '2099-01-06', type: 'Include', morningAllowed: 0, afternoonAllowed: 8 },
+  ];
+  helper.encodeSchedulingFlags.mockReturnValueOnce(1);
+  const client = { query: jest.fn().mockResolvedValue({ rowCount: 1, rows: [{ id: 7 }] }), release: jest.fn() };
+  db.connect.mockResolvedValueOnce(client);
+  await Mutation._createScheduler(null, {
+    input: { label: 'Clinic', location: 'Arlegui', schedulePerWeek: ['Monday'], morningAllowed: 20, afternoonAllowed: 15, customDates },
+  }, { user: { id: 3 }, res: {} });
+  expect(helper.insertSlotCustomDates).toHaveBeenCalledWith(7, [
+    { ...customDates[0], morningAllowed: 20, afternoonAllowed: 15 },
+    customDates[1],
+  ], client);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "ScheduleDateEntity"'), [7, '2099-01-05', 20, 15]);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "ScheduleDateEntity"'), [7, '2099-01-06', 0, 8]);
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+});
+
+test('excluding an existing date preserves its capacity and appointment references', async () => {
+  const date = '2099-01-05';
+  const client = {
+    query: jest.fn().mockResolvedValue({ rowCount: 1, rows: [{ morningAllowed: 20, afternoonAllowed: 15 }] }),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValueOnce(client);
+  db.query.mockResolvedValueOnce({ rows: [{ scheduledDate: date, type: 'Exclude', morningAllowed: 7, afternoonAllowed: 4 }] });
+  await expect(Mutation._setCustomDates(null, {
+    schedulerId: 7, dates: [{ scheduledDate: date, type: 'Exclude' }],
+  }, { user: { id: 3 }, res: {} })).resolves.toEqual([
+    { scheduledDate: date, type: 'Exclude', morningAllowed: 7, afternoonAllowed: 4 },
+  ]);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('FOR NO KEY UPDATE'), [7]);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "SlotCustomDate"'), [7, date, 'Exclude']);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('CASE WHEN $5'), [7, date, 20, 15, true]);
+  expect(client.query.mock.calls.some(([sql]) => sql.includes('"patientSlot"'))).toBe(false);
+});
+
+test('a booking that passed preflight is rejected when the date closes before the scheduler lock', async () => {
+  db.query.mockResolvedValueOnce({ rows: [{ id: 1 }] });
+  helper.validateSchedulerDate.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  helper.isWithinFutureTimeframe.mockReturnValueOnce(true);
+  const client = {
+    query: jest.fn(async sql => sql.includes('FOR SHARE')
+      ? { rowCount: 1, rows: [{ id: 1 }] }
+      : { rows: [] }),
+    release: jest.fn(),
+  };
+  db.connect.mockResolvedValueOnce(client);
+  await expect(Mutation._submitAppointment(null, {
+    schedulerId: 1, date: '2099-01-05', session: 'Morning', requirements: [],
+  }, { user: { id: 2 }, res: {} })).rejects.toThrow('Invalid date for scheduler');
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(client.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO "patientSlot"'))).toBe(false);
+});
+
 test.each([false, true])('booking uses transactional requirement rows and keeps staged originals on rollback (rollback=%s)', async rollback => {
   const media = require('../../../../config/multer.js');
   const input = { schedulerId: 1, date: '2099-01-01', session: 'Morning', requirements: [{ scheduleRequirementId: '3', filename: 'staged' }] };
   const saved = { id: 17, filename: 'copied' };
   db.query.mockResolvedValueOnce({ rows: [{ id: 1, location: 'Arlegui' }] });
-  helper.validateSchedulerDate.mockResolvedValueOnce(true);
+  helper.validateSchedulerDate.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
   helper.isWithinFutureTimeframe.mockReturnValueOnce(true);
   media.copyStagedFile.mockResolvedValueOnce('copied');
   const client = {
@@ -226,6 +283,7 @@ test.each([false, true])('booking uses transactional requirement rows and keeps 
   }
   expect(db.query).toHaveBeenCalledTimes(1);
   expect(helper.validateSatisfiedAllRequirements).toHaveBeenCalledWith(1, input.requirements, {}, client);
+  expect(helper.validateSchedulerDate).toHaveBeenLastCalledWith(1, input.date, client);
   expect(input.requirements[0].filename).toBe('staged');
 });
 
