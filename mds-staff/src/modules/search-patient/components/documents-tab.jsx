@@ -1,7 +1,7 @@
 import { uploadFile, unstageFile } from '../../health-chat/health-chat-service';
 import { axiosRequest } from '../../../packages-core-adapter';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
-import { Archive, Check, Eye, FileText, Plus, X } from 'lucide-react';
+import { Archive, Check, Eye, FileText, Plus, X, ShieldOff, RotateCcw } from 'lucide-react';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import PatientSectionCard from './section-card';
 import UnderlineTabs from '../../../components/ui/UnderlineTabs';
@@ -268,6 +268,7 @@ export default function PatientDocumentsTab({ patient, actions = {} }) {
   const [generatedDocuments, setGeneratedDocuments] = useState([]);
   const [generatedLoading, setGeneratedLoading] = useState(false);
   const [changingStatus, setChangingStatus] = useState(null);
+  const [revocationDocument, setRevocationDocument] = useState(null);
   const [generatedError, setGeneratedError] = useState('');
   const [downloadingGeneratedId, setDownloadingGeneratedId] = useState(null);
   const [viewingGeneratedId, setViewingGeneratedId] = useState(null);
@@ -464,14 +465,14 @@ export default function PatientDocumentsTab({ patient, actions = {} }) {
 
   const changeRevocation = async doc => {
     const revoked = doc.qrStatus === 'Active';
-    const action = revoked ? 'Revoke' : 'Restore';
-    if (!window.confirm(`${action} ${formatTemplateType(doc.templateType)} #${doc.id}? QR verification and PDF access will be ${revoked ? 'disabled' : 'restored'}.`)) return;
     setChangingStatus(doc.id);
     setGeneratedError('');
     try {
       await axiosRequest.put(`/documents/generated/${doc.id}/revocation`, { revoked });
+      setRevocationDocument(null);
       await loadGenerated();
     } catch (err) {
+      setRevocationDocument(null);
       setGeneratedError(err.response?.data?.message || 'Could not update document status. Refresh and try again.');
     } finally {
       setChangingStatus(null);
@@ -821,8 +822,9 @@ export default function PatientDocumentsTab({ patient, actions = {} }) {
                           QR {doc.qrStatus} | Expiry {new Date(doc.qrExpiresAt).toLocaleString('en-PH')}
                         </span>}
                         {actions.document_allow_issued && doc.canRevoke && (
-                          <button type="button" disabled={changingStatus !== null} onClick={() => changeRevocation(doc)}
-                            className="rounded-md border border-neutral-300 px-3 py-2 text-xs font-semibold dark:border-neutral-600 disabled:opacity-50">
+                          <button type="button" disabled={changingStatus !== null} onClick={() => setRevocationDocument(doc)}
+                            className={doc.qrStatus === 'Revoked' ? BUTTON_SUCCESS : BUTTON_DANGER_SOFT}>
+                            {doc.qrStatus === 'Revoked' ? <RotateCcw size={14} /> : <ShieldOff size={14} />}
                             {changingStatus === doc.id ? 'Updating...' : doc.qrStatus === 'Revoked' ? 'Restore' : 'Revoke'}
                           </button>
                         )}
@@ -1108,6 +1110,19 @@ export default function PatientDocumentsTab({ patient, actions = {} }) {
       />
 
       {/* Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={Boolean(revocationDocument)}
+        onClose={() => { if (!changingStatus) setRevocationDocument(null); }}
+        onConfirm={() => changeRevocation(revocationDocument)}
+        isLoading={changingStatus !== null}
+        title={revocationDocument?.qrStatus === 'Revoked' ? 'Restore document?' : 'Revoke document?'}
+        message={revocationDocument ? `${formatTemplateType(revocationDocument.templateType)} #${revocationDocument.id}` : ''}
+        description={revocationDocument?.qrStatus === 'Revoked'
+          ? 'QR verification and PDF access will be restored until the existing expiration date.'
+          : 'QR verification and PDF access will be disabled. The patient will be notified.'}
+        confirmText={revocationDocument?.qrStatus === 'Revoked' ? 'Restore document' : 'Revoke document'}
+        variant={revocationDocument?.qrStatus === 'Revoked' ? 'primary' : 'danger'}
+      />
       <ConfirmationModal
         isOpen={confirmModal.isOpen}
         onClose={closeConfirmModal}

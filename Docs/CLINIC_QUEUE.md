@@ -1,10 +1,10 @@
 # Milestone 2 · Clinic queue management
 
-The clinic queue starts when a patient is physically present. The existing [appointment queue](appointment.md) handles booking requests, attendance and final booking outcomes. Both live under **Staff → Appointments**. The new queue supports Arlegui, Casal and Quezon City with separate Medical and Dental lines. A ticket describes progress through a visit. It does not create clinical records, dispense stock, issue documents or send email.
+The clinic queue starts when a patient is physically present. The existing [appointment queue](appointment.md) handles booking requests, attendance and final booking outcomes. Both live under **Staff → Appointments → Appointment Management**. The new queue supports Arlegui, Casal and Quezon City with separate Medical and Dental lines. A ticket describes progress through a visit. It does not create clinical records, dispense stock, issue documents or send email.
 
 ## Staff workflow
 
-1. **Booked arrival.** Record attendance in Appointment Queue. Reopen the in-progress booking and choose **Add to clinic queue**. Check the clinic and select the intended service. The booking ID and patient identifier come from the booking. Attendance is recorded only once. Existing in-progress visits can also be linked after rollout.
+1. **Booked arrival.** Record attendance in Appointment Queue. In the same dialog, choose **Add to clinic queue**. Check the clinic and select the intended service. The booking determines the patient. The displayed ID must match the booked account, even when other accounts share that ID. The account must be active. Attendance is recorded only once. Existing in-progress visits can also be linked after rollout.
 2. **Walk-in.** Open **Clinic Queue**, choose the clinic and service, verify the patient's student or employee ID and enter it. This requires a unique matching active patient. An unregistered visitor needs an account before a ticket can be issued. Use the appointment path for booked visits so closure stays linked.
 3. **Issue ticket.** Staff can select priority according to local clinic policy before issuing. Confirm the ticket number with the patient. Numbers start at M-001 or D-001 per clinic, service and Manila calendar day. One patient may have one active ticket across all lines per day. Cancel a mistaken ticket and reissue it. Ticket numbers are never recycled during that day.
 4. **Call and serve.** Rows are ordered by priority then number. Staff choose whom to call. A skipped patient keeps their number and can be recalled. Triage and dispensing are optional. Record clinical actions through the existing consultation and inventory modules.
@@ -38,7 +38,7 @@ Open **Appointments** on patient web or mobile. The active ticket shows the clin
 | GET /clinic-queue/mine | Patient API, patient JWT plus active credential. Returns enabled, refreshMs and visit or null. Owner comes from the authenticated token. |
 | GET /clinic-queue/config | Staff API, medical JWT. Returns authorized clinics, lanes, enabled and refreshMs. |
 | GET /clinic-queue | Staff, clinic and lane required. Optional day in YYYY-MM-DD. Ticket numbers, state, timing, version and allowed actions only. No patient names, patient IDs or appointment IDs. |
-| POST /clinic-queue/issue | Staff, clinic, lane, numeric identifier, optional boolean priority and optional numeric slot. A linked slot must match today's patient, physical location and recorded arrival. |
+| POST /clinic-queue/issue | Staff, clinic, lane, numeric identifier (nullable only for a booking without one), optional boolean priority and optional numeric slot. A linked slot must match today's patient, physical location and recorded arrival. |
 | POST /clinic-queue/transition | Staff, clinic, lane, numeric ticket id and version, destination state. Concurrent changes return 409. Reload before retrying. |
 
 Staff need **View bookings** and **Record attendance** for the same clinic. Location scope intersects active staff designation and role assignments. Manila covers Arlegui and Casal. Admin roles retain their designation boundary. Patient-level permissions including superior restrictions are checked for writes. The patient and staff clients never choose a patient account ID for a self-service read.
@@ -47,8 +47,8 @@ Each successful direct ticket change writes a CLINIC_QUEUE_ISSUE or CLINIC_QUEUE
 
 - 400 indicates invalid input or a disabled staff operation. Check the lane, date and numeric fields.
 - 401 or 403 indicates authentication, credential, clinic or patient permission failure. Stop and verify access.
-- 404 indicates no unique active patient for the supplied identifier.
-- 409 can indicate a stale version, invalid transition, duplicate ticket, attendance mismatch or exhausted daily limit. Refresh before deciding whether to retry.
+- 404 indicates no unique active walk-in patient for the supplied identifier.
+- 409 can indicate a stale version, invalid transition, duplicate ticket, attendance mismatch, inactive booked account or exhausted daily limit. Refresh before deciding whether to retry.
 - 503 indicates a backend failure. Check the migration and application logs. Do not assume an interrupted response means a write failed.
 
 ## Configuration and scale

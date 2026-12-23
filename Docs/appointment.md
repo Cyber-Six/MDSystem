@@ -109,7 +109,7 @@ Handles appointment scheduling between patients and medical staff. Exposes **two
 | `resolvePatientByIdentifier` | `appointment_allow_view_records` | `identifier!` | Look up patient ID from their identifier number |
 | `listAllOpenAppointments` | `appointment_allow_view_configuration` | `offset?, limit?` | List all schedulers (no branch/type filtering) |
 | `listAllAppointmentRequirements` | `appointment_allow_view_configuration` | `schedulerId!, offset?, limit?` | List all requirements (including inactive) |
-| `searchAppointmentStatuses` | `appointment_allow_view_records` | `status!, offset?, limit?` | Search all appointment records by status |
+| `searchAppointmentStatuses` | `appointment_allow_view_records` | `status!, additionalStatuses?, offset?, limit?` | Search one or more statuses with shared pagination |
 | `getAppointmentStatusCounts` | `appointment_allow_view_records` | (none) | Counts of all records grouped by status |
 | `listAppointmentSchedule` | `appointment_allow_view_configuration` | `schedulerId!, date!` | Same as patient version but skips timeframe validation |
 | `listCustomDates` | `appointment_allow_view_configuration` | `schedulerId!, offset?, limit?` | List custom dates for a scheduler |
@@ -145,18 +145,11 @@ Apply [the scheduler deletion migration](../schemas/migrations/20261207_appointm
 
 ## State Machine
 
-```
-[submitAppointment]
-        |
-        v
-     Pending ────[respondAppointment]───> Scheduled ──[recordAttendance]──> InProgress ──> Completed
-        |                                     |                                 |
-        |──> Rejected                         |──> CancelledByMedical           |──> NoShow
-        |                                     |
-        |──> CancelledByPatient               |──> NoShow
-        |
-        |──> CancelledByMedical
-```
+Staff open **Appointments > Appointment Management** for Appointment Queue, Clinic Queue, Patient Engagement and Patient Lookup. Appointment Queue and Patient Lookup require booking access. Clinic Queue and Patient Engagement also require attendance permission at the same campus. Schedule Management uses schedule viewing permission, with separate controls for editing, eligibility and bulk cancellation.
+
+- **Requests** contains pending bookings. Staff can approve, reject or cancel. Approval is available through the scheduled Manila date.
+- **Visits** combines Scheduled and InProgress. Attendance uses the server clock on the appointment day, regardless of session. The same dialog then offers clinic queue entry or completion. Both visit actions require that day. Patients and authorized staff can cancel active bookings even before the visit date.
+- **History** contains completed, rejected, cancelled, expired and no-show records. Once the Manila day ends, the appointments worker expires unattended pending requests and marks unattended scheduled visits as NoShow. It never marks checked-in visits absent.
 
 ## Notifications
 
@@ -167,9 +160,9 @@ Appointment changes also notify the relevant user through the shared notificatio
 **Medical transitions**:
 | From | To |
 |------|----|
-| `Pending` | `Scheduled`, `Rejected` |
-| `Scheduled` | `CancelledByMedical`, `NoShow` |
-| `InProgress` | `Completed`, `NoShow` |
+| `Pending` | `Scheduled`, `Rejected`, `CancelledByMedical` |
+| `Scheduled` | `InProgress` (attendance), `CancelledByMedical` |
+| `InProgress` | `Completed`, `CancelledByMedical` |
 
 ---
 

@@ -1,6 +1,6 @@
 # Milestone 3 · Patient Engagement
 
-Staff use **Appointments → Patient Engagement** to arrange follow-ups, track medical and dental recalls, review missed visits and handle contact requests. Patients use **Appointments** on web and mobile. A task does not reserve an appointment, change attendance, update a clinical outcome or create a prescription.
+Staff use **Appointments → Appointment Management → Patient Engagement** to arrange follow-ups, track medical and dental recalls, review missed visits and handle contact requests. Patients use **Appointments** on web and mobile. A task does not reserve an appointment, change attendance, update a clinical outcome or create a prescription.
 
 ## Staff guide
 
@@ -14,7 +14,7 @@ Staff use **Appointments → Patient Engagement** to arrange follow-ups, track m
 
 ### Missed visits
 
-The missed list includes past appointments in the configured review window with no arrival and a status of Scheduled or NoShow. A scheduled visit without attendance is labeled **Attendance unconfirmed**. Verify it first. The system never marks a patient absent automatically. Select **Review**, confirm identity and date, then create the follow-up. One task is allowed per source booking, even after closure. The original booking keeps its status. Each clinic reviews its own visits.
+The missed list includes past appointments in the configured review window with no arrival and a status of Scheduled or NoShow. A scheduled visit without attendance is labeled **Attendance unconfirmed**. Verify it first. The appointments job marks unattended scheduled visits as NoShow after the Manila day ends. Select **Review**, confirm identity and date, then create the follow-up. One task is allowed per source booking, even after closure. The original booking keeps its status. Each clinic reviews its own visits.
 
 ### Patient responses and feedback
 

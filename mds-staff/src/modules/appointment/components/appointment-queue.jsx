@@ -1,3 +1,7 @@
+import { useAction } from '../../../context/action-gate';
+import { QueueEmpty } from './queue-parts';
+import { workspace } from './appointment-styles';
+import useManilaDay from './use-manila-day';
 import AccountAvatar from '../../../components/profile/account-avatar';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo, useRef, forwardRef, useImperativeHandle } from 'react';
@@ -28,17 +32,20 @@ const SESSION_STYLES = {
   Afternoon: 'bg-warning-100 dark:bg-warning-900/40 text-warning-800 dark:text-warning-300',
 };
 
-/* Each tab maps to a backend SCHEDULING_STATUS for searchAppointmentStatuses */
-const TABS = [
-  { key: 'Pending',            label: 'Pending',     icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
-  { key: 'Scheduled',          label: 'Scheduled',   icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
-  { key: 'InProgress',         label: 'In Progress', icon: 'M13 10V3L4 14h7v7l9-11h-7z' },
-  { key: 'Completed',          label: 'Completed',   icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z' },
-  { key: 'NoShow',             label: 'No Show',     icon: 'M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636' },
-  { key: 'CancelledByPatient', label: 'Patient Cancel', icon: 'M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z' },
-  { key: 'CancelledByMedical', label: 'Staff Cancel',  icon: 'M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z' },
-  { key: 'Rejected',           label: 'Rejected',    icon: 'M6 18L18 6M6 6l12 12' },
+const PHASES = [
+  { key: 'Pending', label: 'Requests', statuses: ['Pending'] },
+  { key: 'Visits', label: 'Visits', statuses: ['Scheduled', 'InProgress'] },
+  { key: 'History', label: 'History', statuses: ['Completed', 'NoShow', 'CancelledByPatient', 'CancelledByMedical', 'Rejected', 'Expired'] },
 ];
+const statusLabel = status => ({
+  InProgress: 'In progress', NoShow: 'No-show', CancelledByPatient: 'Patient cancelled',
+  CancelledByMedical: 'Staff cancelled',
+})[status] || status;
+
+function searchPhase(key, offset, limit, filters) {
+  const [status, ...additionalStatuses] = PHASES.find(phase => phase.key === key)?.statuses || [key];
+  return searchByStatus(status, offset, limit, { ...filters, additionalStatuses });
+}
 
 /** Format count for badge display: 99+ if >= 100 */
 const formatCount = (count) => {
@@ -47,9 +54,12 @@ const formatCount = (count) => {
 };
 
 /* ── component ─────────────────────────────────────── */
-const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
+const AppointmentQueue = forwardRef(({ onViewDetails, canViewSchedules = false }, ref) => {
+  const today = useManilaDay();
   const { profile } = useStaffProfile();
-  const allowedLocations = useMemo(() => getLocationsByBranch(profile?.branch), [profile?.branch]);
+  const can = useAction();
+  const allowedLocations = useMemo(() => getLocationsByBranch(profile?.branch).filter(location =>
+    can('appointment_allow_view_records', location === 'QuezonCity' ? 'QuezonCity' : 'Manila')), [can, profile?.branch]);
 
   const [activeTab,   setActiveTab]   = useState('Pending');
   const [search,      setSearch]      = useState('');
@@ -61,7 +71,8 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
 
   // Filter state
   const [filterDate,        setFilterDate]        = useState('');
-  const [filterSchedulerId, setFilterSchedulerId] = useState('');
+  const [selectedSchedule, setFilterSchedulerId] = useState('');
+  const filterSchedulerId = canViewSchedules ? selectedSchedule : '';
   const [filterLocation,    setFilterLocation]    = useState('');
   const [schedulers,        setSchedulers]        = useState([]);
 
@@ -95,11 +106,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
         schedulerId: schedulerId || null,
         location: location || null,
       });
-      const updated = {};
-      for (const tab of TABS) {
-        updated[tab.key] = counts[tab.key] || 0;
-      }
-      if (request === countsRequest.current) setTabCounts(updated);
+      if (request === countsRequest.current) setTabCounts(counts || {});
     } catch (err) {
       console.error('Failed to load appointment counts:', err);
     } finally {
@@ -116,7 +123,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
     setHasMore(false);
     setOffset(0);
     try {
-      const data = await searchByStatus(status, 0, PAGE_SIZE, {
+      const data = await searchPhase(status, 0, PAGE_SIZE, {
         date: date || null,
         schedulerId: schedulerId || null,
         location: location || null,
@@ -136,27 +143,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
   }, []);
 
   
-  /* Expose removeAppointment so the parent can optimistically move an item
-     out of the current tab after a status-changing action, and update counts.
-     Expose refresh so the parent can trigger a full queue reload (e.g., via socket). */
   useImperativeHandle(ref, () => ({
-    removeAppointment: (id, newStatus) => {
-      setAppointments((prev) => prev.filter((a) => a.id !== id));
-      setTabCounts((prev) => {
-        const updated = { ...prev };
-        // Decrement old status count (current active tab)
-        if (updated[activeTab] !== undefined && updated[activeTab] > 0) {
-          updated[activeTab] = updated[activeTab] - 1;
-        }
-        // Increment new status count (always increment, even if was 0/undefined)
-        if (newStatus) {
-          updated[newStatus] = (updated[newStatus] || 0) + 1;
-        }
-        return updated;
-      });
-      // Also re-fetch actual counts from server to stay in sync
-      refreshCounts(filterDate, filterSchedulerId, filterLocation);
-    },
     refresh: () => {
       fetchAppointments(activeTab, filterDate, filterSchedulerId, filterLocation, debouncedSearch);
       refreshCounts(filterDate, filterSchedulerId, filterLocation);
@@ -166,7 +153,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
   /* Load scheduler list once on mount — independent of the batched query so a
      permission hiccup on one doesn't block the other. */
   useEffect(() => {
-    if (!allowedLocations.length) return;
+    if (!canViewSchedules || !allowedLocations.length) return;
     let cancelled = false;
     const load = async () => {
       try {
@@ -182,7 +169,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
     };
     load();
     return () => { cancelled = true; };
-  }, [allowedLocations]);
+  }, [allowedLocations, canViewSchedules]);
 
   /* Initial load — combines counts + first-page appointments into a single
      HTTP request to minimise round-trips on a low-power server.
@@ -271,7 +258,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
     const gen = fetchGenRef.current;
     const nextOffset = offset + PAGE_SIZE;
     try {
-      const data = await searchByStatus(activeTab, nextOffset, PAGE_SIZE, {
+      const data = await searchPhase(activeTab, nextOffset, PAGE_SIZE, {
         date: filterDate || null,
         schedulerId: filterSchedulerId || null,
         location: filterLocation || null,
@@ -303,6 +290,8 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
 
   const rows = appointments;
 
+  const phase = PHASES.find(p => p.key === activeTab || p.statuses.includes(activeTab));
+
   /* Allow clicking the active tab to refresh data */
   const handleTabChange = (key) => {
     if (key === activeTab) {
@@ -315,49 +304,41 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
   };
 
   return (
-    <div data-tutorial-view="appointment-queue" className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700">
+    <div data-tutorial-view="appointment-queue" className={workspace}>
 
       {/* ─── Tabs ─── */}
-      <div {...tutorialStep("status", "Appointment queue", "Choose a status to see the bookings at that stage. Open a row for its purpose, requirements, and available actions.")} className="flex border-b border-neutral-200 dark:border-neutral-700 overflow-x-auto overflow-y-hidden min-h-[48px]">
-        {TABS.map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => handleTabChange(tab.key)}
-            className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium transition-colors border-b-2 -mb-px whitespace-nowrap ${
-              activeTab === tab.key
-                ? 'staff-subtab-active'
-                : 'border-transparent text-secondary-500 dark:text-neutral-400 hover:text-secondary-700 dark:hover:text-neutral-300'
-            }`}
-          >
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={tab.icon} />
-            </svg>
-            {tab.label}
-            {loadingCounts ? (
-              <span className={`ml-0.5 px-1.5 py-0.5 text-xs rounded-full font-semibold animate-pulse ${
-                activeTab === tab.key
-                  ? 'bg-navigation-soft dark:bg-primary-900/30 text-navigation-strong dark:text-white'
-                  : 'bg-neutral-100 dark:bg-neutral-700 text-secondary-500 dark:text-neutral-400'
-              }`}>
-                —
-              </span>
-            ) : (
-              tabCounts[tab.key] !== undefined && (
-                <span className={`ml-0.5 px-1.5 py-0.5 text-xs rounded-full font-semibold ${
-                  activeTab === tab.key
-                    ? 'bg-navigation-soft dark:bg-primary-900/30 text-navigation-strong dark:text-white'
-                    : 'bg-neutral-100 dark:bg-neutral-700 text-secondary-500 dark:text-neutral-400'
-                }`}>
-                  {formatCount(tabCounts[tab.key])}
-                </span>
-              )
-            )}
+      <div {...tutorialStep("status", "Appointment queue", "Review pending requests, manage scheduled visits or look up past outcomes.")} className="flex flex-wrap items-center border-b border-neutral-200 dark:border-neutral-700">
+        {PHASES.map(tab => {
+          const count = tab.statuses.reduce((sum, status) => sum + (tabCounts[status] || 0), 0);
+          const active = phase.key === tab.key;
+          return (
+            <button key={tab.key} aria-pressed={active} onClick={() => handleTabChange(tab.key)}
+              className={'flex items-center gap-1.5 px-3 py-3 text-xs font-semibold ' + (active
+                ? 'staff-subtab-active' : 'text-secondary-500 hover:text-secondary-800 dark:text-neutral-400 dark:hover:text-white')}>
+              {tab.label}
+              {!loadingCounts && count > 0 && <span className={'rounded-full px-1.5 text-xs ' + (active
+                ? 'bg-navigation-soft text-navigation-strong dark:bg-primary-900/30 dark:text-primary-200'
+                : 'bg-neutral-100 dark:bg-neutral-700')}>{formatCount(count)}</span>}
+            </button>
+          );
+        })}
+        {phase.key === 'Visits' && (
+          <button type="button" aria-pressed={filterDate === today}
+            onClick={() => setFilterDate(filterDate === today ? '' : today)}
+            className="mx-2 rounded-md px-2 py-1 text-xs font-semibold text-navigation-ink aria-pressed:bg-navigation-soft dark:text-primary-300 dark:aria-pressed:bg-primary-900/30">
+            Today
           </button>
-        ))}
+        )}
+        {phase.statuses.length > 1 && (
+          <select aria-label="Filter by status" className="my-1 ml-auto mr-3 rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100"
+            value={activeTab} onChange={e => handleTabChange(e.target.value)}>
+            <option value={phase.key}>All {phase.label === 'Visits' ? 'visits' : 'outcomes'}</option>
+            {phase.statuses.map(status => <option key={status} value={status}>{statusLabel(status)} ({tabCounts[status] || 0})</option>)}
+          </select>
+        )}
       </div>
 
-      {/* ─── Inline Filters ─── */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 px-3 py-2 border-b border-neutral-100 dark:border-neutral-700/60">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-1.5 px-3 py-2 border-b border-neutral-100 dark:border-neutral-700/60">
         {/* Search */}
         <div className="relative flex-1">
           <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-secondary-400 dark:text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -379,7 +360,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
             <input
-              type="date"
+              type="date" aria-label="Appointment date (Manila)"
               value={filterDate}
               onChange={(e) => setFilterDate(e.target.value)}
               className="pl-8 pr-3 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
@@ -399,7 +380,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
         </div>
 
         {/* Scheduler filter */}
-        <div className="relative">
+        {canViewSchedules && <div className="relative">
           <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-secondary-400 dark:text-neutral-500 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
           </svg>
@@ -413,7 +394,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
               <option key={s.id} value={s.id}>{s.label}</option>
             ))}
           </select>
-        </div>
+        </div>}
 
         {/* Location filter */}
         <div className="relative">
@@ -446,7 +427,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
 
         {/* Result count + refresh */}
         <button
-          onClick={() => { fetchAppointments(activeTab, filterDate, filterSchedulerId, filterLocation); refreshCounts(filterDate, filterSchedulerId, filterLocation); }}
+          onClick={() => { fetchAppointments(activeTab, filterDate, filterSchedulerId, filterLocation, debouncedSearch); refreshCounts(filterDate, filterSchedulerId, filterLocation); }}
           className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-600 transition-colors"
         >
           Refresh
@@ -519,8 +500,13 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
                     {apt.scheduledDate ? (
                       <>
                         <p style={{ margin: 0, lineHeight: 1.2 }} className="text-xs font-semibold text-secondary-900 dark:text-neutral-100">
-                          {new Date(apt.scheduledDate).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' })}
+                          {new Date(apt.scheduledDate).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric', timeZone: 'Asia/Manila' })}
                         </p>
+                        {phase.key === 'Visits' && apt.scheduledDate.slice(0, 10) !== today && (
+                          <span className="text-xs text-secondary-500 dark:text-neutral-400">
+                            {apt.scheduledDate.slice(0, 10) > today ? 'Upcoming' : 'Visit day ended'}
+                          </span>
+                        )}
                         {apt.schedulerLabel && (
                           <p style={{ margin: 0, lineHeight: 1.2 }} className="text-xs text-secondary-700 dark:text-neutral-300">{apt.schedulerLabel}</p>
                         )}
@@ -540,10 +526,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
                   {/* Status - Change position: flex justify-start (left) / justify-center (center) / justify-end (right) */}
                   <div className="flex justify-start">
                     <span className={`inline-block px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap ${STATUS_STYLES[apt.status] || 'bg-neutral-100 text-neutral-700'}`}>
-                      {apt.status}
-                      {apt.status === 'Scheduled' && !apt.arrived_at && apt.scheduledDate &&
-                        new Date(apt.scheduledDate).toLocaleDateString('sv-SE', { timeZone: 'Asia/Manila' }) <
-                        new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Manila' }) && ' - Potential no-show'}
+                      {statusLabel(apt.status)}
                     </span>
                   </div>
 
@@ -556,17 +539,11 @@ const AppointmentQueue = forwardRef(({ onViewDetails }, ref) => {
                 </div>
               );
             }) : (
-              <div className="px-4 py-12 text-center">
-                <svg className="mx-auto w-8 h-8 text-secondary-300 dark:text-neutral-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                </svg>
-                <p className="text-sm font-medium text-secondary-500 dark:text-neutral-400">No appointments found</p>
-                <p className="text-xs text-secondary-400 dark:text-neutral-500 mt-0.5">
-                  {filterDate || filterSchedulerId || filterLocation
-                    ? 'Try adjusting or clearing the active filters'
-                    : `No ${activeTab} appointments at the moment`}
-                </p>
-              </div>
+              <QueueEmpty title="No appointments found">
+                {filterDate || filterSchedulerId || filterLocation || debouncedSearch
+                  ? 'Try adjusting or clearing the active filters'
+                  : `No matching appointments in ${phase.label}`}
+              </QueueEmpty>
             )}
           </div>
 

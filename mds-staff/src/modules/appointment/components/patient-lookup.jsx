@@ -1,3 +1,4 @@
+import { useAction } from '../../../context/action-gate';
 import PatientTypeBadge from '../../pending-requests/components/patient-type-badge';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -24,7 +25,8 @@ const STATUS_COLORS = {
   Expired:            'bg-neutral-100 dark:bg-neutral-700     text-neutral-500 dark:text-neutral-400',
 };
 
-const PatientLookup = () => {
+const PatientLookup = ({ onQueue }) => {
+  const can = useAction();
   // ── Search state ─────────────────────────────────────────────
   const { profile } = useStaffProfile();
   const [searchInput, setSearchInput]       = useState('');
@@ -151,6 +153,10 @@ const PatientLookup = () => {
     setCurrentStatus(snapshot.status);
   }, [resolvedUserId, resolvedPatientIdentifier]);
 
+  const selectedBranch = selectedRecord?.location === 'QuezonCity' ? 'QuezonCity' : 'Manila';
+  const canAttend = can('appointment_allow_attendance', selectedBranch);
+  const canDecide = can('appointment_allow_approval', selectedBranch);
+
   const handleModalConfirm = async (patientId, slotId) => {
     await respondToAppointment(patientId, STATUS.SCHEDULED, undefined, slotId);
     setSelectedRecord(null);
@@ -164,8 +170,8 @@ const PatientLookup = () => {
   };
 
   const handleModalMarkDone = async (id) => {
-    await recordAttendance(id, new Date().toISOString());
-    setSelectedRecord(null);
+    const visit = await recordAttendance(id, new Date().toISOString());
+    setSelectedRecord(current => current?.id === id ? { ...current, ...visit } : current);
     await refreshRecords();
   };
 
@@ -195,7 +201,7 @@ const PatientLookup = () => {
       <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-2.5">
         {selectedPatient ? (
           /* Selected patient chip */
-          <div className="flex items-center gap-3 px-3 py-2 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-md">
+          <div className="flex items-center gap-3 px-3 py-2 bg-navigation-soft dark:bg-primary-900/20 border border-navigation/20 dark:border-primary-800 rounded-md">
             <PatientInitialBadge userId={selectedPatient.id} size="md" className="h-7 w-7 text-[10px]" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-secondary-900 dark:text-white truncate m-0" style={{ lineHeight: 1.2, margin: 0 }}>
@@ -376,7 +382,7 @@ const PatientLookup = () => {
               <button
                 onClick={handleLoadMore}
                 disabled={loadingMore}
-                className="px-4 py-1.5 text-sm font-medium text-primary-600 dark:text-primary-400 border border-primary-200 dark:border-primary-800 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded-md transition-colors disabled:opacity-50"
+                className="px-4 py-1.5 text-sm font-medium text-navigation-ink dark:text-primary-400 border border-navigation/30 dark:border-primary-800 hover:bg-navigation-soft dark:hover:bg-primary-900/20 rounded-md transition-colors disabled:opacity-50"
               >
                 {loadingMore ? 'Loading…' : 'Load more'}
               </button>
@@ -390,10 +396,11 @@ const PatientLookup = () => {
         <AppointmentDetailModal
           appointment={selectedRecord}
           onClose={() => setSelectedRecord(null)}
-          onConfirm={handleModalConfirm}
-          onCancel={handleModalCancel}
-          onMarkDone={handleModalMarkDone}
-          onMarkComplete={handleModalMarkComplete}
+          onQueue={onQueue && canAttend && can('appointment_allow_view_records', selectedBranch) ? () => onQueue(selectedRecord) : undefined}
+          onConfirm={canDecide ? handleModalConfirm : undefined}
+          onCancel={canDecide ? handleModalCancel : undefined}
+          onMarkDone={canAttend ? handleModalMarkDone : undefined}
+          onMarkComplete={canAttend ? handleModalMarkComplete : undefined}
           hideHistory
         />
       )}

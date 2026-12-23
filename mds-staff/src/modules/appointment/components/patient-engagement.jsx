@@ -1,9 +1,9 @@
+import { QueueEmpty, QueueSummary } from './queue-parts';
 import React, { useEffect, useState } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
 
-const field = 'rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-600 dark:bg-neutral-800';
-const button = 'rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50';
-const panel = 'rounded-xl border border-neutral-200 p-4 dark:border-neutral-700';
+import { panel, workspace, listHeading, listTab, toolbar, formRow, field, button, board as boardStyle } from './appointment-styles';
+
 const filters = { Open: 'All open', Mine: 'My tasks', Requests: 'Contact requests', Overdue: 'Overdue', Missed: 'Missed visits', Closed: 'Closed' };
 const dateLabel = value => new Date(value + 'T00:00:00').toLocaleDateString('en-PH', { month:'short',day:'numeric',year:'numeric' });
 
@@ -81,35 +81,30 @@ export default function PatientEngagement() {
   const needsContact = task?.state === 'Open' && task.mine && task.response === 'Contact requested' && !task.contacted_at;
 
   return (
-    <section className="space-y-4 py-4 text-neutral-900 dark:text-neutral-100">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="mr-auto text-lg font-bold">Patient engagement</h2>
+    <section className={workspace}>
+      <div className={toolbar}>
+        <label className="grid gap-1 text-xs font-semibold">Clinic
         <select aria-label="Clinic" className={field} disabled={busy} value={clinic} onChange={e => { reset(); setPage(0); setClinic(e.target.value); }}>
           {config.clinics.map(c => <option key={c} value={c}>{c === 'QuezonCity' ? 'Quezon City' : c}</option>)}
         </select>
+        </label>
         <button className={field} disabled={busy} onClick={() => { reset(); reload(n => n+1); }}>Refresh</button>
       </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {[['Open tasks',stats?.open],['Overdue',stats?.overdue],['Contact requests',stats?.requests],
-          ['Completed / resolved',stats ? stats.completed + ' / ' + stats.resolved : null]].map(([label,value]) =>
-          <div key={label} className={panel}>
-            <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">{label}</div>
-            <strong className="mt-1 block text-2xl tabular-nums">{value ?? '—'}</strong>
-          </div>)}
-      </div>
+      <QueueSummary items={[['Open tasks',stats?.open],['Overdue',stats?.overdue],['Contact requests',stats?.requests],
+          ['Completed / resolved',stats ? stats.completed + ' / ' + stats.resolved : null]]} />
 
-      <fieldset disabled={busy} className="min-w-0 space-y-4">
-        <form className="flex flex-wrap items-center gap-2 rounded-xl bg-primary-50 p-4 dark:bg-primary-950"
+      <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
+        <form className={formRow}
           onSubmit={e => { e.preventDefault(); select(null); send('inspect',{ identifier:Number(identifier) }); }}>
-          <label className="mr-auto text-sm font-semibold" htmlFor="engagement-id">New follow-up or recall</label>
+          <label className="mr-2 text-sm font-semibold" htmlFor="engagement-id">New follow-up or recall</label>
           <input id="engagement-id" className={field + ' min-w-0'} placeholder="Student or employee ID" required
             inputMode="numeric" pattern="[0-9]{1,10}" value={identifier} onChange={e => { select(null); setIdentifier(e.target.value); }} />
           <button className={button}>Verify patient</button>
         </form>
-        {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
-        {notice && <p role="status" className="text-sm font-medium text-primary-700 dark:text-primary-200">{notice}</p>}
+        {error && <p role="alert" className="mx-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
+        {notice && <p role="status" className="mx-3 text-sm font-medium text-navigation-ink dark:text-primary-200">{notice}</p>}
 
-        {selection && <div className={panel + ' space-y-3'}>
+        {selection && <div className={panel + ' m-3 space-y-3'}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <strong>{selection.profile.name} · ID {selection.profile.identifier}</strong>
             <button className={field} onClick={reset}>Close details</button>
@@ -117,7 +112,7 @@ export default function PatientEngagement() {
           {selection.source.id ? <>
             <p className="text-sm">#{task.id} · {task.kind} · Due {dateLabel(task.due)} · {task.contacted_at ? 'Contact made' : task.response || task.state}</p>
             {selection.consultations.map(c => <p key={c.id} className="text-sm">Consultation #{c.id} · {c.type} · {dateLabel(c.day)}</p>)}
-            {needsContact && <div className="space-y-2 rounded-lg bg-primary-50 p-3 text-sm dark:bg-primary-950">
+            {needsContact && <div className="space-y-2 rounded-lg bg-navigation-soft p-3 text-sm dark:bg-neutral-900">
               <p>Use the clinic’s approved contact channel, then log the outcome here. These buttons do not send messages.</p>
               <div className="flex flex-wrap gap-2">
                 {['Contact attempted','Contact made'].map(action => <button key={action} className={field}
@@ -137,7 +132,7 @@ export default function PatientEngagement() {
                   send('update',{id:task.id,version:task.version,action});
                 }}>{action === 'Claim' && !task.available ? 'Take ownership' : action + ' task'}</button>)}
             </div>
-          </> : <form className="flex flex-wrap items-end gap-3" onSubmit={e => {
+          </> : <form className={toolbar} onSubmit={e => {
             e.preventDefault();
             send('tasks',{...selection.source,patient:selection.patient,kind,due,consultation:consultation ? Number(consultation) : null});
           }}>
@@ -161,12 +156,12 @@ export default function PatientEngagement() {
           </form>}
         </div>}
 
-        <div className="flex flex-wrap gap-2" aria-label="Task filters">
+        <div className={listHeading} role="group" aria-label="Task filters">
           {Object.entries(filters).map(([key,label]) => <button key={key} aria-pressed={filter===key}
-            className={filter === key ? button : field} onClick={() => { reset(); setFilter(key); setPage(0); }}>{label}</button>)}
+            className={filter === key ? 'staff-subtab-active px-2 py-3 text-xs font-semibold' : listTab} onClick={() => { reset(); setFilter(key); setPage(0); }}>{label}</button>)}
         </div>
-        {filter === 'Missed' && <p className="text-sm">Last {config.reviewDays} days. A missing attendance record needs review and does not confirm a no-show.</p>}
-        <div className="divide-y divide-neutral-200 dark:divide-neutral-700">
+        {filter === 'Missed' && <p className="m-0 px-4 py-2 text-xs">Last {config.reviewDays} days. Unattended scheduled visits become no-shows after the visit day. Review the record before following up.</p>}
+        <div className={boardStyle}>
           {board?.rows.map(r => <article key={r.slot || r.id} className="flex flex-wrap items-center gap-3 py-3">
             <div className="mr-auto">
               <strong className="text-sm">{r.slot ? 'Booking #' + r.slot : '#' + r.id + ' · ' + r.kind}</strong>
@@ -176,15 +171,17 @@ export default function PatientEngagement() {
             <span className={r.overdue ? 'text-sm font-semibold text-red-600 dark:text-red-300' : 'text-sm'}>{r.overdue && 'Overdue · '}{dateLabel(r.due)}</span>
             <button className={field} onClick={() => send('inspect',r.slot ? { slot:r.slot } : { id:r.id },r)}>Review</button>
           </article>)}
-          {!board?.rows.length && <p className="py-6 text-center text-sm">{board ? 'Nothing in this view.' : error ? 'Refresh to retry.' : 'Loading…'}</p>}
+          {!board?.rows.length && <QueueEmpty title={board ? (filter === 'Missed' ? 'No missed visits' : 'No matching tasks') : error ? 'Tasks unavailable' : 'Loading tasks...'}>
+            {board ? 'Choose another filter or verify a patient to start a follow-up.' : error ? 'Refresh to retry.' : null}
+          </QueueEmpty>}
         </div>
-        {(page > 0 || board?.more) && <div className="flex items-center justify-end gap-3">
+        {(page > 0 || board?.more) && <div className="flex items-center justify-end gap-3 p-3">
           <button className={field} disabled={!page} onClick={() => { reset(); setPage(page-1); }}>Previous</button>
           <span>Page {page+1}</span>
           <button className={field} disabled={!board?.more} onClick={() => { reset(); setPage(page+1); }}>Next</button>
         </div>}
       </fieldset>
-      <aside className={panel}>
+      <aside className="border-t border-neutral-200 p-4 dark:border-neutral-700">
         <h3 className="text-sm font-semibold">Visit ratings · Last {config.reviewDays} days</h3>
         <div className="mt-2 flex flex-wrap gap-4 text-sm">
           {board?.feedback.map(f => <span key={f.topic}>{f.topic} <strong>{f.score}/5</strong> ({f.count})</span>)}

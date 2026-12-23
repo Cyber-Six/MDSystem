@@ -27,7 +27,7 @@ const FAQsModal = ({ isOpen, onClose }) => {
     },
     {
       question: 'How do I manage appointments?',
-      answer: 'Use the Appointments module to view, approve, decline, or reschedule patient appointment requests. You can also configure available services, dates, and session slots from the availability manager.'
+      answer: 'Use Appointment Management to review requests, record attendance and manage follow-ups. Schedule Management lets authorized staff configure dates and session slots.'
     },
     {
       question: 'How do medicine requests work?',

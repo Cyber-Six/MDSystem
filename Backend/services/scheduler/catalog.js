@@ -7,7 +7,7 @@ const catalog = {
   'expired-documents': 'Remove expired staff PDFs after retention',
   documents: 'Reconcile and quarantine unreferenced documents',
   chat: 'Expire inactive health chats',
-  appointments: 'Expire past pending appointments and count potential no-shows',
+  appointments: 'Expire past pending appointments and mark unattended scheduled visits as no-shows',
   inventory: 'Report expired and expiring medicine stock',
   storage: 'Check media disk space',
   email: 'Check email backlog and failures',

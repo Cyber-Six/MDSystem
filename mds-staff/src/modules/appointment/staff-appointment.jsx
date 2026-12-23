@@ -1,8 +1,9 @@
+import { CalendarDays, ClipboardList, ListOrdered, MessagesSquare, Search, CalendarCheck } from 'lucide-react';
 import PatientEngagement from './components/patient-engagement';
 import ClinicQueue from './components/clinic-queue';
 import { useAction } from '../../context/action-gate';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import AppointmentQueue from './components/appointment-queue';
 import AvailabilityManager from './components/availability-manager';
@@ -12,27 +13,18 @@ import { useStaffNotifications } from '../notification/notification-context';
 import { getStaffSettings } from '../../context/settings-context';
 import { readPersistedViewState, writePersistedViewState } from '../../utils/persistent-view-state';
 import ModuleHeader from '../../components/ui/ModuleHeader';
-import {
-  STATUS,
-  SESSION,
-  ALL_STATUSES,
-  ALL_LOCATIONS,
-  searchByStatus,
-  respondToAppointment,
-  recordAttendance,
-  listAllSchedulers,
-  createScheduler,
-  updateScheduler,
-  deleteScheduler,
-  listAllRequirements,
-  updateRequirement,
-  deleteRequirement,
-  setCustomDates,
-  unsetCustomDates,
-  addWhitelist,
-  removeWhitelist,
-  updateDateIdentity,
-} from './staff-appointment-service';
+import { STATUS, respondToAppointment, recordAttendance } from './staff-appointment-service';
+
+const workflows = [
+  { key: 'queue', label: 'Appointment Queue', description: 'Review booking requests, track attendance and check visit outcomes.', icon: <ClipboardList size={16} aria-hidden /> },
+  { key: 'clinic', label: 'Clinic Queue', description: 'Issue tickets for arrivals and walk-ins, call patients and track their progress through the clinic.', icon: <ListOrdered size={16} aria-hidden /> },
+  { key: 'engagement', label: 'Patient Engagement', description: 'Manage follow-ups, recalls and contact requests. Review missed visits and patient ratings.', icon: <MessagesSquare size={16} aria-hidden /> },
+  { key: 'lookup', label: 'Patient Lookup', description: 'Find one patient to review their current bookings and appointment history.', icon: <Search size={16} aria-hidden /> },
+];
+const sections = [
+  { key: 'management', label: 'Appointment Management', icon: <CalendarCheck size={16} aria-hidden /> },
+  { key: 'availability', label: 'Schedule Management', icon: <CalendarDays size={16} aria-hidden /> },
+];
 
 const APPOINTMENT_SECTION_STORAGE_KEY = 'mds_staff_appointment_active_section';
 const APPOINTMENT_SECTION_KEYS = ['queue', 'clinic', 'engagement', 'availability', 'lookup'];
@@ -40,10 +32,6 @@ const isAppointmentSection = (value) => APPOINTMENT_SECTION_KEYS.includes(value)
 
 /**
  * Staff Appointment Page (v2 — clean UI)
- *
- * Two sub-sections:
- *   1. Queue — incoming / pending / today's bookings (SRS §3.4.5)
- *   2. Availability — slot control, scheduler config (SRS §3.4.2)
  *
  * Uses the real backend service at /appointment/medical (GraphQL).
  *
@@ -53,27 +41,33 @@ const isAppointmentSection = (value) => APPOINTMENT_SECTION_KEYS.includes(value)
  * Locations: Arlegui, Casal, QuezonCity
  */
 const StaffAppointment = () => {
+  const { state, key } = useLocation();
+  return <AppointmentWorkspace key={key} routeState={state} />;
+};
+
+const AppointmentWorkspace = ({ routeState }) => {
   const { subscribe } = useStaffNotifications();
-  const { state: routeState, key: navigationKey } = useLocation();
   const can = useAction();
   const [arrival, setArrival] = useState(null);
-  const allowedSection = key => ['clinic','engagement'].includes(key) ? can('appointment_allow_view_records') && can('appointment_allow_attendance') : can(key === 'availability' ? 'appointment_allow_view_configuration' : 'appointment_allow_view_records');
+  const records = can('appointment_allow_view_records');
+  const scheduling = can('appointment_allow_view_configuration');
+  const attendance = records && ['Manila', 'QuezonCity'].some(branch =>
+    can('appointment_allow_view_records', branch) && can('appointment_allow_attendance', branch));
+  const access = { management: records, queue: records, clinic: attendance, engagement: attendance,
+    availability: scheduling, lookup: records };
+  const visibleWorkflows = workflows.filter(item => access[item.key]);
   const [requestedSection, setActiveSection] = useState(() => (
     isAppointmentSection(routeState?.section)
       ? routeState.section
       : readPersistedViewState(APPOINTMENT_SECTION_STORAGE_KEY, 'queue', isAppointmentSection)
   ));
-  const activeSection = allowedSection(requestedSection) ? requestedSection : ['queue', 'availability'].find(allowedSection);
+  const activeSection = access[requestedSection] ? requestedSection : ['queue', 'availability'].find(key => access[key]);
+  const activeWorkflow = visibleWorkflows.find(item => item.key === activeSection);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
-  const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [socketToast, setSocketToast] = useState(null);
   const queueRef = useRef(null);
   const toastTimerRef = useRef(null);
-
-  useEffect(() => {
-    if (isAppointmentSection(routeState?.section)) setActiveSection(routeState.section);
-  }, [navigationKey, routeState]);
 
   useEffect(() => {
     if (!isAppointmentSection(activeSection)) return;
@@ -88,14 +82,15 @@ const StaffAppointment = () => {
 
   // Auto-dismiss feedback messages
   useEffect(() => {
-    if (error || successMsg) {
-      const timer = setTimeout(() => { setError(''); setSuccessMsg(''); }, 4000);
+    if (successMsg) {
+      const timer = setTimeout(() => { setSuccessMsg(''); }, 4000);
       return () => clearTimeout(timer);
     }
-  }, [error, successMsg]);
+  }, [successMsg]);
 
   // Refresh the queue and show a toast when a patient submits a new appointment
   useEffect(() => {
+    if (!records) return;
     const unsub = subscribe('appointment:submitted', (data) => {
       queueRef.current?.refresh();
       const settings = getStaffSettings();
@@ -107,7 +102,7 @@ const StaffAppointment = () => {
       });
     });
     return unsub;
-  }, [subscribe, showToast]);
+  }, [records, subscribe, showToast]);
 
   /* ── Handlers mapped to real service ─────────────────────────────────── */
 
@@ -120,96 +115,53 @@ const StaffAppointment = () => {
   };
 
   const handleConfirm = async (userId, slotId) => {
-    try {
-      await respondToAppointment(userId, STATUS.SCHEDULED, undefined, slotId);
-      setSuccessMsg('Appointment confirmed.');
-      handleCloseModal();
-      queueRef.current?.removeAppointment(slotId, STATUS.SCHEDULED);
-    } catch (err) {
-      setError(err.message);
-    }
+    await respondToAppointment(userId, STATUS.SCHEDULED, undefined, slotId);
+    setSuccessMsg('Appointment confirmed.');
+    handleCloseModal();
+    queueRef.current?.refresh();
   };
 
   const handleCancel = async (userId, reason, cancelStatus, slotId) => {
-    try {
-      const status = cancelStatus || STATUS.REJECTED;
-      await respondToAppointment(userId, status, reason, slotId);
-      setSuccessMsg(status === STATUS.REJECTED ? 'Appointment rejected.' : 'Appointment cancelled.');
-      handleCloseModal();
-      queueRef.current?.removeAppointment(slotId, status);
-    } catch (err) {
-      setError(err.message);
-    }
+    const status = cancelStatus || STATUS.REJECTED;
+    await respondToAppointment(userId, status, reason, slotId);
+    setSuccessMsg(status === STATUS.REJECTED ? 'Appointment rejected.' : 'Appointment cancelled.');
+    handleCloseModal();
+    queueRef.current?.refresh();
   };
 
-  const handleMarkDone = async (id, notes) => {
-    try {
-      await recordAttendance(id, new Date().toISOString());
-      setSuccessMsg('Attendance recorded.');
-      handleCloseModal();
-      queueRef.current?.removeAppointment(id, STATUS.IN_PROGRESS);
-    } catch (err) {
-      setError(err.message);
-    }
+  const handleMarkDone = async id => {
+    const visit = await recordAttendance(id, new Date().toISOString());
+    setSelectedAppointment(current => current?.id === id ? { ...current, ...visit } : current);
+    queueRef.current?.refresh();
+  };
+
+  const openClinicQueue = appointment => {
+    setArrival(appointment);
+    setActiveSection('clinic');
+    handleCloseModal();
   };
 
   const handleMarkComplete = async (userId, slotId) => {
-    try {
-      await respondToAppointment(userId, STATUS.COMPLETED, undefined, slotId);
-      setSuccessMsg('Appointment marked as completed.');
-      handleCloseModal();
-      queueRef.current?.removeAppointment(slotId, STATUS.COMPLETED);
-    } catch (err) {
-      setError(err.message);
-    }
+    await respondToAppointment(userId, STATUS.COMPLETED, undefined, slotId);
+    setSuccessMsg('Appointment marked as completed.');
+    handleCloseModal();
+    queueRef.current?.refresh();
   };
 
-  /* ── Section switcher tabs ───────────────────────────────────────────── */
+  const selectedBranch = selectedAppointment?.location === 'QuezonCity' ? 'QuezonCity' : 'Manila';
+  const canDecide = can('appointment_allow_approval', selectedBranch);
+  const canAttend = can('appointment_allow_attendance', selectedBranch);
 
-  const sections = [
-    {
-      key: 'queue',
-      label: 'Appointment Queue',
-      icon: (
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-        </svg>
-      ),
-    },
-    {
-      key: 'clinic', label: 'Clinic Queue',
-    },
-    {
-      key: 'engagement', label: 'Patient Engagement',
-    },
-    {
-      key: 'availability',
-      label: 'Availability Manager',
-      icon: (
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-        </svg>
-      ),
-    },
-    {
-      key: 'lookup',
-      label: 'Patient Lookup',
-      icon: (
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
-        </svg>
-      ),
-    },
-  ];
+  const selectSection = key => {
+    if (key === activeSection || (key === 'management' && activeWorkflow)) return;
+    setArrival(null);
+    setSelectedAppointment(null);
+    setActiveSection(key === 'management' ? 'queue' : key);
+  };
 
   return (
-    <div data-tutorial-page="appointments" data-tutorial-view="appointments" className="space-y-1">
+    <div data-tutorial-page="appointments" data-tutorial-view="appointments" className="space-y-3 dark:[&_.staff-tab-active]:text-neutral-900">
       {/* Feedback banners */}
-      {error && (
-        <div className="px-3 py-2 bg-error-50 dark:bg-error-900/30 border border-error-200 dark:border-error-800 text-error-700 dark:text-error-400 text-sm rounded-lg">
-          {error}
-        </div>
-      )}
       {successMsg && (
         <div className="px-3 py-2 bg-success-50 dark:bg-success-900/30 border border-success-200 dark:border-success-800 text-success-700 dark:text-success-400 text-sm rounded-lg">
           {successMsg}
@@ -242,18 +194,30 @@ const StaffAppointment = () => {
 
       {/* Page Header + Section Switcher */}
       <ModuleHeader
-        tabsTutorial={tutorialStep("sections", "Appointment workspaces", "Open the queue to review bookings. Use Availability Manager to configure slots or Patient Lookup to find a patient when these views are available to you.")}
+        tabsTutorial={tutorialStep("sections", "Appointment workspaces", "Open Appointment Management for bookings, clinic visits, follow-ups and Patient Lookup. Use Schedule Management for slots and booking rules.")}
         title="Appointments"
-        description="Manage appointment queue and slot availability"
-        tabs={sections.filter(section => allowedSection(section.key))}
-        activeKey={activeSection}
-        onChange={key => { setArrival(null); setActiveSection(key); }}
+        description={activeWorkflow?.description || (scheduling ? 'Manage clinic schedules, session capacity and booking requirements.' : '')}
+        tabs={sections.filter(section => access[section.key])}
+        activeKey={activeWorkflow ? 'management' : activeSection}
+        onChange={selectSection}
         ariaLabel="Appointment sections"
       />
 
-      {/* Content */}
+      {!activeSection && <p role="status" className="text-sm">No appointment views are available for your role.</p>}
+      {activeWorkflow && (
+        <nav aria-label="Appointment Management" className="flex flex-wrap gap-x-1 border-b border-neutral-200 dark:border-neutral-700">
+          {visibleWorkflows.map(({ key, label, icon }) => (
+            <button key={key} type="button" aria-pressed={activeSection === key} onClick={() => selectSection(key)}
+              className={'inline-flex items-center gap-2 px-3 py-2.5 text-sm font-semibold transition-colors ' +
+                (activeSection === key ? 'staff-subtab-active bg-navigation-soft/50 dark:bg-primary-500/10'
+                  : 'text-secondary-500 hover:text-navigation-ink dark:text-neutral-400 dark:hover:text-white')}>
+              {icon}{label}
+            </button>
+          ))}
+        </nav>
+      )}
       {activeSection === 'queue' && (
-        <AppointmentQueue ref={queueRef} onViewDetails={handleViewDetails} />
+        <AppointmentQueue canViewSchedules={scheduling} ref={queueRef} onViewDetails={handleViewDetails} />
       )}
 
       {activeSection === 'engagement' && <PatientEngagement />}
@@ -264,23 +228,19 @@ const StaffAppointment = () => {
       )}
 
       {activeSection === 'lookup' && (
-        <PatientLookup />
+        <PatientLookup onQueue={attendance ? openClinicQueue : undefined} />
       )}
 
       {/* Appointment Detail Modal */}
-      {selectedAppointment && (
+      {activeSection === 'queue' && selectedAppointment && (
         <AppointmentDetailModal
           appointment={selectedAppointment}
           onClose={handleCloseModal}
-          onQueue={allowedSection('clinic') ? () => {
-            setArrival(selectedAppointment);
-            setActiveSection('clinic');
-            handleCloseModal();
-          } : undefined}
-          onConfirm={can('appointment_allow_approval') ? handleConfirm : undefined}
-          onCancel={can('appointment_allow_approval') ? handleCancel : undefined}
-          onMarkDone={can('appointment_allow_attendance') ? handleMarkDone : undefined}
-          onMarkComplete={can('appointment_allow_attendance') ? handleMarkComplete : undefined}
+          onQueue={attendance && canAttend ? () => openClinicQueue(selectedAppointment) : undefined}
+          onConfirm={canDecide ? handleConfirm : undefined}
+          onCancel={canDecide ? handleCancel : undefined}
+          onMarkDone={canAttend ? handleMarkDone : undefined}
+          onMarkComplete={canAttend ? handleMarkComplete : undefined}
           hideHistory
         />
       )}

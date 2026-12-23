@@ -52,6 +52,8 @@ module.exports = async ({ app, request, today, db }) => {
           return { data:res.body };
         });
         await page.setContent('<div id="root"></div>');
+        if (portal === 'staff') await page.locator('#root').evaluate(el => el.classList.add('staff-workspace'));
+        if (width === 1280 && portal === 'staff') await page.locator('html').evaluate(el => el.classList.add('dark'));
         const assets = 'mds-' + portal + '/dist/assets/';
         await page.addStyleTag({path:assets + fs.readdirSync(assets).find(p => /^index-.*\.css$/.test(p))});
         await page.addScriptTag({content:panels[portal]});
@@ -81,7 +83,7 @@ module.exports = async ({ app, request, today, db }) => {
       await click(staff,'Review');
       await staff.getByText(/Consultation #4/).waitFor();
       await click(staff,'Contact made');
-      await staff.getByText('Nothing in this view.').waitFor();
+      await staff.getByText('No matching tasks').waitFor();
       await click(patient,'Refresh');
       await patient.getByText(/Clinic recorded contact/).waitFor();
       await click(staff,'My tasks');

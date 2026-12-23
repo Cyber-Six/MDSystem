@@ -15,6 +15,12 @@ const { encodeSchedulingFlags, decodeSchedulingFlags, validateSchedulerDate,
 
 const MAX_SCHEDULING_DAYS = parseInt(dotenv.MAX_SCHEDULING_DAYS || 7);
 const ACTIVE_STATUSES = ["Pending", "Scheduled", "InProgress"];
+const LOCK_VISIT = `
+  SELECT ps.status, ps.arrived_at,
+    d."scheduledDate" = (now() AT TIME ZONE 'Asia/Manila')::date AS today,
+    d."scheduledDate" < (now() AT TIME ZONE 'Asia/Manila')::date AS past
+  FROM "patientSlot" ps JOIN "ScheduleDateEntity" d ON d.id=ps."slotEntityId"
+  WHERE ps.id=$1 FOR UPDATE OF ps FOR SHARE OF d`;
 const MAX_ACTIVE_APPOINTMENTS = 3;
 const ACTIVE_SCHEDULER_BOOKINGS = `
   FROM "patientSlot" ps
@@ -244,7 +250,7 @@ const Query = {
 
     // Fetch the patient slots (with identifier + name from UsersPersonal)
     const querySlots = `
-      SELECT ps.*,
+      SELECT ps.*, ss.location,
         ss.label AS "schedulerLabel",
         sde."scheduledDate" AS "scheduledDate",
         up."identifier" AS "patientIdentifier",
@@ -321,7 +327,7 @@ const Query = {
     return result.rows[0].status;
   },
 
-  _searchAppointmentStatuses: async (_, { status, location, staffBranch = 'Both', date, schedulerId, searchTerm, offset, limit }, { user, res }) => {
+  _searchAppointmentStatuses: async (_, { status, additionalStatuses, location, staffBranch = 'Both', date, schedulerId, searchTerm, offset, limit }, { user, res }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -351,7 +357,7 @@ const Query = {
       LEFT JOIN "UserCredentials" uc ON uc.id = ps."patientId"
       LEFT JOIN "UsersPersonal" staff ON staff.id = ps."approvedBy"
 
-      WHERE ps.status = $1
+      WHERE ps.status = ANY($1::text[]::"schedulingStatus"[])
       AND (
         $7 = 'Both'
         OR ($7 = 'Manila'      AND ss.location IN ('Arlegui', 'Casal'))
@@ -376,12 +382,12 @@ const Query = {
           )
         )
       )
-      ORDER BY sde."scheduledDate" ASC, ps.id DESC
+      ORDER BY ${ACTIVE_STATUSES.includes(status) ? 'sde."scheduledDate" ASC' : 'sde."scheduledDate" DESC'}, ps.id DESC
       LIMIT $2 OFFSET $3;
     `;
 
     const result = await db.query(query,
-      [status, limit || 10,
+      [[status, ...(additionalStatuses || [])], limit || 10,
        offset || 0, location, date || null, schedulerId ? parseInt(schedulerId, 10) : null, staffBranch,
        hasSearchTerm, prefixTerm, anyTerm, token1Any, token2Any, hasTwoTokens]);
     const slots = result.rows;
@@ -915,7 +921,7 @@ const Mutation = {
 
     // Valid state transitions per appointment state machine
     const validTransitions = {
-      Pending: ["Scheduled", "Rejected"],
+      Pending: ["Scheduled", "Rejected", "CancelledByMedical"],
       Scheduled: ["CancelledByMedical"],
       InProgress: ["Completed", "CancelledByMedical"],
     };
@@ -926,7 +932,7 @@ const Mutation = {
 
       // Lock the slot row to prevent concurrent status changes
       const { rows } = await client.query(
-        `SELECT status FROM "patientSlot" WHERE id = $1 FOR UPDATE;`,
+        LOCK_VISIT,
         [slotId]
       );
 
@@ -936,6 +942,12 @@ const Mutation = {
       }
 
       const currentStatus = rows[0].status;
+      if (status === 'Scheduled' && rows[0].past) {
+        throwGraphQLError(res).message("The appointment date has passed.").status(409).throw();
+      }
+      if (status === 'Completed' && (!rows[0].today || !rows[0].arrived_at)) {
+        throwGraphQLError(res).message("Completion requires attendance on the appointment day (Manila time).").status(409).throw();
+      }
       const allowed = validTransitions[currentStatus];
 
       if (!allowed || !allowed.includes(status)) {
@@ -981,6 +993,7 @@ const Mutation = {
       return { ...row, requirements: [] };
     } catch (err) {
       await client.query('ROLLBACK');
+      if (err instanceof GraphQLError) throw err;
       logger.error("Error in _respondAppointment:", err);
       throwGraphQLError(res).message(err.message || "Failed to update slot status").status(err.status || 500).throw();
     } finally {
@@ -988,7 +1001,7 @@ const Mutation = {
     }
   },
 
-  _recordAppointmentAttendance: async (_, { slotId, arrived_at }, { user, res }) => {
+  _recordAppointmentAttendance: async (_, { slotId }, { user, res }) => {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -999,7 +1012,7 @@ const Mutation = {
 
       // Lock the slot row to prevent concurrent status changes
       const { rows } = await client.query(
-        `SELECT status FROM "patientSlot" WHERE id = $1 FOR UPDATE;`,
+        LOCK_VISIT,
         [slotId]
       );
 
@@ -1008,7 +1021,10 @@ const Mutation = {
         throwGraphQLError(res).message("Slot not found").status(404).throw();
       }
 
-      if (rows[0].status !== "Scheduled") {
+      if (!rows[0].today) {
+        throwGraphQLError(res).message("Attendance is available only on the appointment day (Manila time).").status(409).throw();
+      }
+      if (rows[0].status !== "Scheduled" || rows[0].arrived_at) {
         await client.query('ROLLBACK');
         throwGraphQLError(res)
           .message("Slot status must be Scheduled to record attendance")
@@ -1018,8 +1034,8 @@ const Mutation = {
 
       // Perform update within transaction
       const updateResult = await client.query(
-        `UPDATE "patientSlot" SET status = 'InProgress', arrived_at = $1 WHERE id = $2 RETURNING *;`,
-        [arrived_at, slotId]
+        `UPDATE "patientSlot" SET status = 'InProgress', arrived_at = now() AT TIME ZONE 'Asia/Manila' WHERE id = $1 RETURNING *;`,
+        [slotId]
       );
 
       await db.setSystemAuditLog({
@@ -1033,7 +1049,7 @@ const Mutation = {
           slotId: Number(slotId),
           previousStatus: rows[0].status,
           newStatus: "InProgress",
-          arrivedAt: arrived_at || null,
+          arrivedAt: updateResult.rows[0].arrived_at,
         }),
         changedBy: "Medical",
       });
@@ -1043,6 +1059,7 @@ const Mutation = {
       return { ...updateResult.rows[0], requirements: [] };
     } catch (err) {
       await client.query('ROLLBACK');
+      if (err instanceof GraphQLError) throw err;
       logger.error("Error in _recordAppointmentAttendance:", err);
       throwGraphQLError(res).message(err.message || "Failed to record attendance").status(err.status || 500).throw();
     } finally {

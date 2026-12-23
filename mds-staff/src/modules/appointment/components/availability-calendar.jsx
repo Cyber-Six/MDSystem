@@ -14,6 +14,7 @@ import { Sun, Clock, X, ChevronLeft, ChevronRight, Minus, Plus, AlertTriangle } 
 const DAY_INDEX_TO_NAME = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const AvailabilityCalendar = ({
+  canEdit = false,
   selectedDate,
   onSelectDate,
   events,
@@ -82,10 +83,11 @@ const AvailabilityCalendar = ({
       const endDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
       onMonthChange(startDate, endDate);
     }
-  }, [year, month, daysInMonth]);
+  }, [year, month, daysInMonth, onMonthChange]);
 
   // Use editForm.schedulePerWeek for immediate reflection of changes, fallback to activeScheduler
-  const currentSchedulePerWeek = editForm?.schedulePerWeek || activeScheduler?.schedulePerWeek || [];
+  const currentSchedulePerWeek = useMemo(() => editForm?.schedulePerWeek || activeScheduler?.schedulePerWeek || [],
+    [editForm?.schedulePerWeek, activeScheduler?.schedulePerWeek]);
 
   // Normalize an API date value to local "YYYY-MM-DD" (handles UTC ISO timestamps from pg)
   const toLocalDateKey = (val) => {
@@ -490,11 +492,11 @@ const AvailabilityCalendar = ({
   const renderSlotEditor = () => {
     const sessions = [
       {
-        key: 'morningAllowed', label: 'Morning', Icon: Sun, ref: morningInputRef,
+        key: 'morningAllowed', label: 'Morning', icon: <Sun aria-hidden="true" className="h-3 w-3" />, ref: morningInputRef,
         card: 'border-amber-300 bg-amber-50/80 dark:border-amber-700 dark:bg-amber-900/30', title: 'text-amber-700 dark:text-amber-300', input: 'border-amber-300 dark:border-amber-700',
       },
       {
-        key: 'afternoonAllowed', label: 'Afternoon', Icon: Clock, ref: afternoonInputRef,
+        key: 'afternoonAllowed', label: 'Afternoon', icon: <Clock aria-hidden="true" className="h-3 w-3" />, ref: afternoonInputRef,
         card: 'border-sky-300 bg-sky-50/80 dark:border-sky-700 dark:bg-sky-900/30', title: 'text-sky-700 dark:text-sky-300', input: 'border-sky-300 dark:border-sky-700',
       },
     ];
@@ -502,10 +504,10 @@ const AvailabilityCalendar = ({
 
     return (
       <div className="grid grid-cols-2 gap-2">
-        {sessions.map(({ key, label, Icon, ref, card, title, input }) => (
+        {sessions.map(({ key, label, icon, ref, card, title, input }) => (
           <div key={key} className={`min-w-0 rounded-md border p-1.5 ${card}`}>
             <p className={`m-0 mb-1 flex items-center gap-1 text-xs font-semibold ${title}`}>
-              <Icon aria-hidden="true" className="h-3 w-3" />
+              {icon}
               {label}
             </p>
             <div className="flex items-center gap-1">
@@ -630,7 +632,7 @@ const AvailabilityCalendar = ({
           const isSelected = cell.dateStr === selectedDate || inlineEditor?.dateStr === cell.dateStr;
           const isToday = cell.dateStr === todayStr;
           const showBadgeCounts = !slotInfo.isUnscheduled;
-          const canOpen = !isPastDate;
+          const canOpen = canEdit && !isPastDate;
           const utilization = getDayUtilization(slotInfo);
           const dayStatus = getDayStatus(slotInfo);
           const status = STATUS_STYLES[dayStatus] || STATUS_STYLES.none;
@@ -693,6 +695,7 @@ const AvailabilityCalendar = ({
                 <div className="flex flex-col gap-0.5">
                   <button
                     type="button"
+                    disabled={!canOpen}
                     onClick={(e) => {
                       if (!canOpen) return;
                       handleSessionBadgeClick(e, cell.dateStr, 'morning');
@@ -705,6 +708,7 @@ const AvailabilityCalendar = ({
                   </button>
                   <button
                     type="button"
+                    disabled={!canOpen}
                     onClick={(e) => {
                       if (!canOpen) return;
                       handleSessionBadgeClick(e, cell.dateStr, 'afternoon');
@@ -743,7 +747,7 @@ const AvailabilityCalendar = ({
           );
         })}
 
-        {inlineEditor && (
+        {canEdit && inlineEditor && (
           <div
             ref={popupRef}
             role="dialog"

@@ -86,7 +86,7 @@ const DateOccupancyModal = ({ isOpen, onClose, date, count, actionLabel, onKeep,
             </p>
           </div>
 
-          {phase === 'choice' ? (
+          {phase === 'choice' || !onCancelAll ? (
             <>
               <p className="text-sm text-neutral-600 dark:text-neutral-400">
                 You are about to <span className="font-medium text-neutral-800 dark:text-neutral-200">{actionLabel.toLowerCase()}</span>.
@@ -108,7 +108,7 @@ const DateOccupancyModal = ({ isOpen, onClose, date, count, actionLabel, onKeep,
               </button>
 
               {/* Option 2 — Cancel all */}
-              <ActionGate action={'appointment_allow_cancel_bulk'}><button
+              {onCancelAll && <ActionGate action={'appointment_allow_cancel_bulk'}><button
                 onClick={() => setPhase('confirm-cancel')}
                 disabled={busy}
                 className="w-full text-left px-4 py-3 rounded-lg border-2 border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-900/20 hover:border-rose-400 dark:hover:border-rose-600 hover:bg-rose-100 dark:hover:bg-rose-900/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -119,7 +119,7 @@ const DateOccupancyModal = ({ isOpen, onClose, date, count, actionLabel, onKeep,
                 <p className="text-xs text-rose-700 dark:text-rose-400 mt-0.5">
                   Reject all {count} appointment{count !== 1 ? 's' : ''} with a "date unavailable" notice, then {actionLabel.toLowerCase()}.
                 </p>
-              </button></ActionGate>
+              </button></ActionGate>}
             </>
           ) : (
             <>

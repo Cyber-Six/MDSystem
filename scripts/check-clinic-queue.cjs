@@ -61,7 +61,13 @@ async function verify() {
   await post({ identifier: 101, slot: 12 }, 409);
   assert.equal((await post({ identifier: 101 })).body.ticket, 'M-001');
   await post({ identifier: 101 }, 409);
+  await db.exec(`UPDATE "UserCredentials" SET credentials_status='Inactive' WHERE id=2`);
+  await post({ identifier: 102, slot: 12 }, 409);
+  await db.exec(`UPDATE "UserCredentials" SET credentials_status='Active' WHERE id=2;
+    UPDATE "UsersPersonal" SET identifier=102 WHERE id=3`);
+  await post({ identifier: 102 }, 404);
   assert.equal((await post({ identifier: 102, priority: true, slot: 12 })).body.ticket, 'M-002');
+  await db.exec('UPDATE "UsersPersonal" SET identifier=103 WHERE id=3');
   const [first, last] = await board();
   assert.equal(first.ticket, 'M-002');
   assert.equal(first.patient, undefined);
@@ -78,6 +84,10 @@ async function verify() {
   assert.equal(await mine(), null);
   assert.equal((await post({ identifier: 101, lane: 'Dental' })).body.ticket, 'D-001');
   if (process.argv.includes('--engagement')) await require('./check-engagement.cjs')({ app, backend, db, request });
+  await db.exec(`UPDATE "UsersPersonal" SET identifier=NULL WHERE id=2;
+    INSERT INTO "patientSlot" VALUES(99,2,10,'InProgress',now())`);
+  await post({ identifier: null }, 400);
+  await post({ identifier: null, slot: 99 });
   console.log('Clinic queue migration and synthetic visit checks passed.');
 }
 verify().catch(error => { console.error(error.message); process.exitCode = 1; }).finally(() => db.close());

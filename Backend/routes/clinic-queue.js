@@ -108,20 +108,37 @@ async function authorizePatient(actor, patient) {
 }
 
 async function issue(actor, { identifier, clinic, lane, priority = false, slot = null }) {
-  requireThat(integer(identifier) && typeof priority === 'boolean' && (slot === null || integer(slot)));
-  const { rows } = await pool.query(`SELECT p.id FROM "Patients" p JOIN "UsersPersonal" u ON u.id=p.id
-    JOIN "UserCredentials" c ON c.id=p.id WHERE u.identifier=$1 AND c.credentials_status='Active' LIMIT 2`, [identifier]);
-  requireThat(rows.length === 1, 404, 'Check the patient identifier and active account.');
-  const patient = rows[0].id;
+  requireThat(typeof priority === 'boolean' && (slot === null ? integer(identifier)
+    : integer(slot) && (identifier == null || integer(identifier))));
+  let patient;
+  if (slot !== null) {
+    // A booking has a unique owner even when the student/employee ID is shared.
+    const { rows: [owner] } = await pool.query(`SELECT ps."patientId" AS id, u.identifier FROM "patientSlot" ps
+      LEFT JOIN "UsersPersonal" u ON u.id=ps."patientId"
+      JOIN "ScheduleDateEntity" d ON d.id=ps."slotEntityId"
+      JOIN "slotScheduler" s ON s.id=d."slotId"
+      WHERE ps.id=$1 AND s.location=$2`, [slot, clinic]);
+    requireThat(owner && owner.identifier === (identifier ?? null), 409,
+      'Booking details changed. Reopen the appointment and verify the patient and clinic.');
+    patient = owner.id;
+  } else {
+    const { rows } = await pool.query(`SELECT p.id FROM "Patients" p JOIN "UsersPersonal" u ON u.id=p.id
+      JOIN "UserCredentials" c ON c.id=p.id WHERE u.identifier=$1 AND c.credentials_status='Active' LIMIT 2`, [identifier]);
+    requireThat(rows.length === 1, 404, 'No unique active patient found. Verify the ID in Patient Lookup.');
+    patient = rows[0].id;
+  }
   await authorizePatient(actor, patient);
   return transaction(actor, 'ISSUE', async client => {
     if (slot !== null) {
-      const linked = await client.query(`SELECT ps.id FROM "patientSlot" ps
+      const linked = await client.query(`SELECT c.credentials_status AS status FROM "patientSlot" ps
+        JOIN "UserCredentials" c ON c.id=ps."patientId"
         JOIN "ScheduleDateEntity" d ON d.id=ps."slotEntityId"
         JOIN "slotScheduler" s ON s.id=d."slotId"
         WHERE ps.id=$1 AND ps."patientId"=$2 AND ps.status='InProgress' AND ps.arrived_at IS NOT NULL
-          AND d."scheduledDate"=${today} AND s.location=$3 FOR UPDATE OF ps`, [slot, patient, clinic]);
+          AND d."scheduledDate"=${today} AND s.location=$3 FOR UPDATE OF ps FOR SHARE OF c`, [slot, patient, clinic]);
       requireThat(linked.rows.length, 409, 'Record attendance first and check today’s clinic and booking ID.');
+      requireThat(linked.rows[0].status === 'Active', 409,
+        'This booking requires an active patient account. Check the account before issuing a ticket.');
     }
     const { rows: [counter] } = await client.query(`INSERT INTO clinic_queue_counter AS c (clinic,lane,day,number)
       VALUES ($1,$2,${today},1) ON CONFLICT (clinic,lane,day)

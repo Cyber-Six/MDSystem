@@ -67,7 +67,7 @@ Allow at least two PostgreSQL pool connections in the worker.
 
 The migration seeds seven jobs due immediately. Review older appointments before first startup.
 Past Manila dates with Pending status and no arrival become Expired with a system audit entry.
-Past Scheduled appointments without attendance remain Scheduled and show a potential no-show flag.
+Past Scheduled appointments without attendance become NoShow with a system audit entry. The default job runs every 15 minutes. Its first run also closes older unattended bookings.
 Inventory, disk and email checks report counts in execution history. They do not send alerts.
 Notification history purge is opt-in and requires the function in MDSystem_additionals.sql.
 

@@ -87,10 +87,10 @@ const buildPatientLookupVariables = (userId = null, patientIdentifier = null, of
  * @param {{ date?: string, schedulerId?: string, location?: string, searchTerm?: string }} [filters]
  * @returns {Promise<Array>} patientSlot[]
  */
-export const searchByStatus = async (status, offset = 0, limit = 20, { date, schedulerId, location, searchTerm } = {}) => {
+export const searchByStatus = async (status, offset = 0, limit = 20, { additionalStatuses, date, schedulerId, location, searchTerm } = {}) => {
   const data = await sendGraphQL(`
-    query SearchAppointmentStatuses($status: SCHEDULING_STATUS!, $offset: Int, $limit: Int, $date: Date, $schedulerId: ID, $location: LOCATION_DESIGNATION, $searchTerm: String) {
-      searchAppointmentStatuses(status: $status, offset: $offset, limit: $limit, date: $date, schedulerId: $schedulerId, location: $location, searchTerm: $searchTerm) {
+    query SearchAppointmentStatuses($status: SCHEDULING_STATUS!, $additionalStatuses: [SCHEDULING_STATUS!], $offset: Int, $limit: Int, $date: Date, $schedulerId: ID, $location: LOCATION_DESIGNATION, $searchTerm: String) {
+      searchAppointmentStatuses(status: $status, additionalStatuses: $additionalStatuses, offset: $offset, limit: $limit, date: $date, schedulerId: $schedulerId, location: $location, searchTerm: $searchTerm) {
         id
         patientId
         patientIdentifier
@@ -116,7 +116,7 @@ export const searchByStatus = async (status, offset = 0, limit = 20, { date, sch
         }
       }
     }
-  `, { status, offset, limit, date: date || null, schedulerId: schedulerId || null, location: location || null, searchTerm: searchTerm || null });
+  `, { status, additionalStatuses, offset, limit, date: date || null, schedulerId: schedulerId || null, location: location || null, searchTerm: searchTerm || null });
   return data.searchAppointmentStatuses;
 };
 
@@ -237,6 +237,7 @@ export const getPatientRecords = async (userId, offset = 0, limit = 20, patientI
         id
         patientId
         patientIdentifier
+        location
         patientName
         slotEntityId
         scheduledDate
@@ -277,6 +278,7 @@ export const getPatientAppointmentSnapshot = async (userId = null, patientIdenti
         id
         patientId
         patientIdentifier
+        location
         patientName
         slotEntityId
         scheduledDate
@@ -702,6 +704,7 @@ export const listWhitelist = async (schedulerId, offset = 0, limit = 50) => {
         slotSchedulerId
         patientId
         patientIdentifier
+        location
         patientName
       }
     }
