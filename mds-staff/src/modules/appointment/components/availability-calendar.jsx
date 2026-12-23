@@ -388,9 +388,17 @@ const AvailabilityCalendar = ({
     if (!canEdit || busy || saving || date < todayStr) return;
     event.preventDefault();
     closeInlineEditor();
-    if (info.isRecurringDay && !info.isExcluded) {
+    if (info.isExcluded) {
+      await onRemoveCustomDate(date, true);
+    } else if (!info.isRecurringDay && !info.isUnscheduled && !info.isExcluded) {
+      await onRemoveCustomDate(date);
+    } else if (info.isRecurringDay && !info.isSlotCustomDate
+      && info.morningAllowed === 0 && info.afternoonAllowed === 0
+      && (slotDefaults.morning > 0 || slotDefaults.afternoon > 0)) {
+      await onSaveDateSlots(date, slotDefaults.morning, slotDefaults.afternoon);
+    } else if (info.isRecurringDay) {
       await onAddCustomDate(date, info.morningAllowed, info.afternoonAllowed, 'Exclude');
-    } else if (!info.isRecurringDay && (info.isUnscheduled || info.isExcluded)) {
+    } else {
       await onAddCustomDate(date, slotDefaults.morning, slotDefaults.afternoon, 'Include');
     }
   };
@@ -694,7 +702,7 @@ const AvailabilityCalendar = ({
               onClick={(event) => handleDateClick(event, cell.dateStr)}
               onDoubleClick={(event) => handleDateDoubleClick(event, cell.dateStr, slotInfo)}
               title={status.label || undefined}
-              className={`group relative min-h-[72px] overflow-hidden border-b border-r border-neutral-100 px-1.5 pb-2 pt-1.5 transition-colors dark:border-neutral-700/60 md:h-24 ${
+              className={`group relative min-h-[72px] select-none overflow-hidden border-b border-r border-neutral-100 px-1.5 pb-2 pt-1.5 transition-colors dark:border-neutral-700/60 md:h-24 ${
                 canOpen ? `cursor-pointer ${status.hover}` : 'cursor-not-allowed'
               } ${status.cell} ${isSelected ? 'ring-2 ring-inset ring-primary-500' : ''} ${isPastDate ? 'opacity-50' : ''}`}
             >

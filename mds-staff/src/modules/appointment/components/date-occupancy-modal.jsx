@@ -83,7 +83,7 @@ const DateOccupancyModal = ({ isOpen, onClose, date, count, actionLabel, onKeep,
           <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
             <Users className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
             <p className="text-sm text-amber-800 dark:text-amber-300">
-              This date has <span className="font-semibold">{count}</span> active appointment{count !== 1 ? 's' : ''}.
+              {date ? 'This date has' : 'The selected dates have'} <span className="font-semibold">{count}</span> active appointment{count !== 1 ? 's' : ''}.
             </p>
           </div>
 
