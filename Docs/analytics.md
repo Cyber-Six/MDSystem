@@ -22,9 +22,9 @@ Open the calendar to choose an inclusive range in either order across months, en
 
 Open **Filters** to preview branch-specific options, then select **Apply filters** to update the report. Remove individual chips or use **Clear all** to restore permitted defaults.
 
-The timeline has quick ranges with preset scales. **1 day** shows four six-hour periods, **7 days** shows days, **30 days** shows four periods, **3 months** shows two-week periods, **6 months** shows months, and **12 months** shows quarters. **Max** loads the full recorded date range for the selected branch. Other report filters still apply to the metrics. Select a timeline period to filter the report. Double-click a period or use **Select span** to select two endpoints in either order.
+The **Max** shortcut in the calendar loads the full recorded date range for the selected branch. Choose **Apply range** to use those dates and automatic grouping. Changing branches while Max is active refreshes the bounds. Other report filters still apply to the metrics.
 
-Hourly mode opens the final day of the selected range. Use the timeline arrows to browse days or open the calendar to apply a day and inclusive hour bounds such as `2026-12-21T08:00:00` through `2026-12-21T11:59:59.999`. Appointments, vaccinations and dental procedures use the full calendar day. The dashboard and exports receive the same dates and grouping.
+Hourly mode opens the final day of the selected range. Open the calendar to apply a day and inclusive hour bounds such as `2026-12-21T08:00:00` through `2026-12-21T11:59:59.999`. Appointments, vaccinations and dental procedures use the full calendar day. The dashboard and exports receive the same dates and grouping.
 
 - **Registrations** and patient demographic breakdowns count accounts created during the selected period using `UserCredentials.created_at`. Status, age, branch and profile attributes reflect current records. Consultation and diagnosis charts use their own event dates.
 - **Consultations by weekday** (query key `consultations-by-weekday`) counts consultations by creation date with the same patient and branch filters as consultation trends. Weekdays in the range with no visits show zero. These are totals, so the number of occurrences of a weekday matters.
