@@ -602,6 +602,7 @@ router.post('/export', jwtProtect('medical'), (req, res, next) => requireAnalyti
 
       const { buffer, filename } = await analyticsExport.generatePDF(data, meta);
       await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_ANALYTICS', details: JSON.stringify({ format, branch, startDate, endDate, ...filters, dataTypes, preset: preset || null, outcome: 'generated' }), changedBy: 'Medical' });
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       return res.send(buffer);
@@ -681,6 +682,7 @@ router.post('/export/single', jwtProtect('medical'), (req, res, next) => require
     };
 
     const { buffer, filename } = await analyticsExport.generateSingleMetricPDF(normalizedDataType, result, meta);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     res.setHeader('Content-Type', 'application/pdf');
     await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_SINGLE_ANALYTICS', details: JSON.stringify({ dataType: normalizedDataType, branch, startDate, endDate, ...filters, outcome: 'completed' }), changedBy: 'Medical' });
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

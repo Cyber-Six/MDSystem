@@ -43,6 +43,16 @@ Headcounts use current patient identity and current branch, with catalog assignm
 
 The export endpoint accepts a format, branch, date range, and either a preset or metric keys. Optional filters include grouping, department, sex, and age group. It returns a downloadable file. The single-metric endpoint returns a focused PDF. Available presets and metrics are discoverable through the endpoints above rather than maintained as a duplicated static list here.
 
+### Analytics PDF reports
+
+Both PDF endpoints use the same landscape Letter template with a text-only clinic heading. Multi-metric reports include an index and PDF bookmarks. Each metric starts on a new page. Tables repeat their headings, wrap labels, and keep the final total with at least one data row. Wide matrices are split into groups of up to five series. Charts share a scale across pages of the same metric, except vital signs with different units. Missing values appear as dashes. Mixed-unit tables have no combined total.
+
+PDFs include all rows returned for a metric. The program and department consultation breakdowns and department lifestyle risks bypass the dashboard's 15-row limit. For both branches, the consultation breakdowns count each campus in the same SQL query. Metrics defined as top lists keep their ranking limits. If a requested query fails, the export returns HTTP 503 instead of publishing an incomplete report.
+
+The staff process runs at most two PDF metric queries and one PDF renderer at a time. Dashboard requests can reuse matching results through the five-minute analytics cache. Expanded breakdowns have distinct cache keys. PDFKit releases completed pages as it goes and the final compressed PDF is returned as a buffer. The staff web client allows up to three minutes for PDF requests.
+
+Download names include the metric or report, branch, date or time range, and the grouping for trends. An example is `MDSystem_consultation-trends_All-Branches_2026-07-01_to_2026-12-23_monthly.pdf`.
+
 ## Document endpoints
 
 The document routes are mounted at `/documents`:

@@ -20,7 +20,26 @@ test('selects supported metrics from presets, lists, and default-all requests', 
 test('fetches only successful batches with data', async () => {
   analytics.executeBatchQueries.mockResolvedValue({ good: { success: true, data: { values: [1] } }, failed: { success: false }, empty: { success: true, data: null } });
   await expect(exporter.fetchExportData(['good', 'failed', 'empty'], 'Manila', 'a', 'b', { groupBy: 'weekly' })).resolves.toEqual({ good: { values: [1] } });
-  expect(analytics.executeBatchQueries).toHaveBeenCalledWith(['good', 'failed', 'empty'], 'Manila', 'a', 'b', { groupBy: 'weekly' });
+  expect(analytics.executeBatchQueries).toHaveBeenNthCalledWith(1, ['good', 'failed'], 'Manila', 'a', 'b', { groupBy: 'weekly', pdfDetail: true });
+  expect(analytics.executeBatchQueries).toHaveBeenNthCalledWith(2, ['empty'], 'Manila', 'a', 'b', { groupBy: 'weekly', pdfDetail: true });
+});
+
+test('concurrent exports share the query limit, preserve order and recover after failures', async () => {
+  let active = 0;
+  let peak = 0;
+  analytics.executeBatchQueries.mockRejectedValueOnce(new Error('temporary failure')).mockImplementation(async keys => {
+    active += keys.length;
+    peak = Math.max(peak, active);
+    await new Promise(resolve => setImmediate(resolve));
+    active -= keys.length;
+    return Object.fromEntries(keys.slice().reverse().map(key => [key, { success: true, data: { labels: [] } }]));
+  });
+  const load = keys => exporter.fetchExportData(keys, 'Both', '2026-01-01', '2026-01-31');
+  await expect(load(['a'])).rejects.toThrow('temporary failure');
+  const [first, second] = await Promise.all([load(['b', 'a', 'b', 'c']), load(['d', 'e'])]);
+  expect(peak).toBe(2);
+  expect(Object.keys(first)).toEqual(['b', 'a', 'c']);
+  expect(Object.keys(second)).toEqual(['d', 'e']);
 });
 
 test('builds a CSV with escaped cells and useful filter metadata', () => {

@@ -68,12 +68,11 @@ describe('analytics-query chartContext and oral findings prevalence', () => {
 
   test('computes oral findings boolean prevalence and returns yes/no percentages', async () => {
     mockDbQuery
-      .mockResolvedValueOnce({ rows: [{ total_population: 20 }] })
       .mockResolvedValueOnce({
         rows: [
-          { finding_name: 'Calculus', yes_count: 7, no_count: 13, assessed_count: 20 },
-          { finding_name: 'Gingivitis', yes_count: 4, no_count: 16, assessed_count: 20 },
-          { finding_name: 'Dental Caries', yes_count: 3, no_count: 17, assessed_count: 20 },
+          { total_population: 20, finding_name: 'Calculus', yes_count: 7, no_count: 13, assessed_count: 20 },
+          { total_population: 20, finding_name: 'Gingivitis', yes_count: 4, no_count: 16, assessed_count: 20 },
+          { total_population: 20, finding_name: 'Dental Caries', yes_count: 3, no_count: 17, assessed_count: 20 },
         ],
       });
 

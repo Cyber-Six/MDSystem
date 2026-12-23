@@ -469,8 +469,12 @@ export async function exportAnalytics(format, opts) {
     body.filters = filters;
   }
 
-  const response = await axiosRequest.post('/analytics/export', body, { responseType: 'blob' });
-  triggerDownload(response);
+  const response = await axiosRequest.post('/analytics/export', body, {
+    responseType: 'blob',
+    // Large reports can wait behind other exports on the clinic server.
+    ...(format === 'pdf' && { timeout: 180000 }),
+  });
+  triggerDownload(response, format);
 }
 
 /**
@@ -505,22 +509,22 @@ export async function exportSingleMetric(dataType, opts) {
     body.filters = filters;
   }
 
-  const response = await axiosRequest.post('/analytics/export/single', body, { responseType: 'blob' });
-  triggerDownload(response);
+  const response = await axiosRequest.post('/analytics/export/single', body, { responseType: 'blob', timeout: 180000 });
+  triggerDownload(response, 'pdf');
 }
 
 /**
  * Trigger browser file download from an Axios blob response.
  * Extracts filename from Content-Disposition header or falls back.
  */
-function triggerDownload(response) {
+function triggerDownload(response, format) {
   const disposition = response.headers?.['content-disposition'] || '';
-  let filename = 'analytics_export';
+  let filename = format === 'pdf' ? 'MDSystem_Analytics.pdf' : 'analytics_export';
 
   const match = disposition.match(/filename="?([^";\n]+)"?/i);
   if (match) filename = match[1];
 
-  const url = window.URL.createObjectURL(new Blob([response.data]));
+  const url = window.URL.createObjectURL(response.data instanceof Blob ? response.data : new Blob([response.data]));
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;

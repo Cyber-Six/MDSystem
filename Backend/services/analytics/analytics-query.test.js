@@ -94,3 +94,33 @@ test('registration counts follow the selected hours across all branches', async 
   expect(db.query).toHaveBeenLastCalledWith(expect.stringContaining('uc.created_at BETWEEN $1 AND $2'), bounds);
   expect(result.total).toBe(0);
 });
+
+test('concurrent identical metrics share work and PDF detail stays isolated from dashboard and branch caches', async () => {
+  const redis = require('../../config/redis');
+  redis.getKey.mockClear();
+  db.query.mockReset().mockResolvedValue({ rows: [{ program: 'Example', count: '6', manila: '4', quezon: '2' }] });
+  const load = (branch, options) => analytics.executeQuery('consultations-by-program', branch, '2026-01-01', '2026-01-31', options);
+  const [detail, duplicate, dashboard, scoped] = await Promise.all([
+    load('Both', { pdfDetail: true }), load('Both', { pdfDetail: true }), load('Both'), load('Manila', { pdfDetail: true }),
+  ]);
+  expect(db.query).toHaveBeenCalledTimes(3);
+  expect(new Set(redis.getKey.mock.calls.map(([key]) => key)).size).toBe(3);
+  expect(detail).toEqual(duplicate);
+  expect(detail.series.map(s => s.values)).toEqual([[4], [2]]);
+  expect(dashboard.series).toBeUndefined();
+  expect(scoped.series).toBeUndefined();
+  expect(db.query.mock.calls.filter(([sql]) => sql.includes('LIMIT 15'))).toHaveLength(1);
+});
+
+test('lifestyle statistics retain the lower tied mode, exclude non-smokers and handle empty samples', async () => {
+  db.query.mockResolvedValueOnce({ rows: [
+    ...[9, 3, 9, 3].map(n => ({ smoker: true, numberOfCigarettesPerDay: String(n), yearsSmoked: null })),
+    { smoker: false, numberOfCigarettesPerDay: 50, vapeUser: true, yearsVaping: '1.5' },
+  ] });
+  const data = await analytics.executeQuery('lifestyle-statistics', 'Both', '2026-07-01', '2026-07-31');
+  expect(data.series).toEqual([
+    { name: 'Mean', values: [6, 0, 1.5] },
+    { name: 'Median', values: [6, 0, 1.5] },
+    { name: 'Mode', values: [3, 0, 1.5] },
+  ]);
+});
