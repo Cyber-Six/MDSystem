@@ -7,6 +7,7 @@ This guide describes the current staff analytics API and document routes. Analyt
 | Method and path | Purpose |
 | --- | --- |
 | `GET /analytics/filter-options?branch=Manila` | List programs, departments, and positions by ID for the authorized branch. |
+| `GET /analytics/date-bounds?branch=Manila` | Return the first and last dates covered by analytics records in the authorized branch, or a null range if there are no dated records. |
 | `GET /analytics/queries` | List registered analytics query keys. |
 | `GET /analytics/query/:dataType` | Fetch one metric. Requires `branch`, `startDate`, and `endDate`; supports additional filters such as `groupBy`, `sex`, `department`, and `ageGroup`. |
 | `POST /analytics/batch` | Fetch multiple metrics for the same filter set. |
@@ -21,7 +22,9 @@ Open the calendar to choose an inclusive range in either order across months, en
 
 Open **Filters** to preview branch-specific options, then select **Apply filters** to update the report. Remove individual chips or use **Clear all** to restore permitted defaults.
 
-Hourly mode opens the final day of the selected range. Choose another date with the day picker. Hour selections use same-day bounds such as `2026-12-21T08:00:00` through `2026-12-21T11:59:59.999`. Appointments, vaccinations and dental procedures use the full calendar day. The dashboard and exports receive the same dates and grouping.
+The timeline has quick ranges with preset scales. **1 day** shows four six-hour periods, **7 days** shows days, **30 days** shows four periods, **3 months** shows two-week periods, **6 months** shows months, and **12 months** shows quarters. **Max** loads the full recorded date range for the selected branch. Other report filters still apply to the metrics. Select a timeline period to filter the report. Double-click a period or use **Select span** to select two endpoints in either order.
+
+Hourly mode opens the final day of the selected range. Use the timeline arrows to browse days or open the calendar to apply a day and inclusive hour bounds such as `2026-12-21T08:00:00` through `2026-12-21T11:59:59.999`. Appointments, vaccinations and dental procedures use the full calendar day. The dashboard and exports receive the same dates and grouping.
 
 - **Registrations** and patient demographic breakdowns count accounts created during the selected period using `UserCredentials.created_at`. Status, age, branch and profile attributes reflect current records. Consultation and diagnosis charts use their own event dates.
 - **Consultations by weekday** (query key `consultations-by-weekday`) counts consultations by creation date with the same patient and branch filters as consultation trends. Weekdays in the range with no visits show zero. These are totals, so the number of occurrences of a weekday matters.

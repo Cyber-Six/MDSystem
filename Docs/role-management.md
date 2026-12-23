@@ -411,3 +411,13 @@ Common error responses:
 | `Invalid or expired verification token.` | OTP incorrect or expired |
 | `Target user is not an active medical personnel.` | Admin transfer target validation |
 | `Target user must have 2FA enabled.` | Admin transfer 2FA requirement |
+
+## Catalog review
+
+Apply `schemas/migrations/20261222_catalog_review.psql` after the employee catalog migration and before deploying the APIs. The setup and deployment scripts include both migrations. Back up existing data before rollout. No historical wording is inferred. New clinical rows snapshot the selected catalog name in `originalValue`. This captures the selection, not every character typed in the search field.
+
+In **Record Catalog**, start with **All catalogs** and **Not validated**. Oral appliances have activation status and appear under **All entries**. Choose **Manage** on the original term, select a validated formatting variant and submit it for approval. The existing `catalogs_allow_transfer` grant now permits proposing an alias only. The old transfer endpoint returns HTTP 410. A different staff member with `catalogs_allow_status` reviews the proposal under **Pending approval**. This permission also allows reversing a mapping under **Aliases**. Catalog administration requires access to both campuses.
+
+Only case, spaces and hyphens between letters can differ. Matching entries must share the same catalog and relevant allergen type or arch setting. Review clinical meaning independently. Distinct procedures, doses or uncertain matches should stay separate. A mapping never combines events or changes the stored selection. Staff record views show the original name with its standardized term. Name-based vaccination and dental procedure analytics use the approved term. Reversing the mapping restores separate grouping. Only unused entries can be archived. Historical references prevent renaming and deletion.
+
+Patients can search the program, department and position pickers and request a missing option. Request only the institutional name. Staff with the corresponding edit grant can create an entry, associate an existing one or reject the request. Patients can reopen the picker to see recent decisions and select the approved option. Required fields still require a selection. Review decisions never write to a profile automatically.

@@ -3,8 +3,9 @@
  * Handles text input, typing indicators, and send button
  */
 
-import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Image, StyleSheet } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Image, StyleSheet, ScrollView, Keyboard } from 'react-native';
+import { emojiGroups } from '@mdsystem/core/utils/chat-emoji';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, colors } from '../../context/ThemeContext';
 
@@ -40,6 +41,8 @@ const ChatInput: React.FC<ChatInputProps> = ({
 }) => {
   const { isDark } = useTheme();
   const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [showEmoji, setShowEmoji] = useState(false);
+  const selection = useRef({ start: inputValue.length, end: inputValue.length });
   const isFrozen = ['Closed', 'Expired'].includes(ticketStatus);
   const isPending = ticketStatus === 'Open';
   const isActive = ticketStatus === 'Ongoing';
@@ -51,8 +54,16 @@ const ChatInput: React.FC<ChatInputProps> = ({
   useEffect(() => {
     if (!canSend) {
       setShowAttachMenu(false);
+      setShowEmoji(false);
     }
   }, [canSend]);
+
+  function insertEmoji(symbol: string) {
+    const { start, end } = selection.current;
+    const caret = Math.min(start, inputValue.length) + symbol.length;
+    selection.current = { start: caret, end: caret };
+    onChangeText(inputValue.slice(0, start) + symbol + inputValue.slice(end));
+  }
 
   // Frozen state
   if (isFrozen) {
@@ -260,7 +271,10 @@ const ChatInput: React.FC<ChatInputProps> = ({
                   borderColor: isDark ? colors.neutral[600] : colors.neutral[200],
                 },
               ]}
-              onPress={() => setShowAttachMenu((prev) => !prev)}
+              onPress={() => {
+                setShowEmoji(false);
+                setShowAttachMenu((prev) => !prev);
+              }}
               disabled={!canSend}
               activeOpacity={0.7}
               accessibilityRole="button"
@@ -275,10 +289,32 @@ const ChatInput: React.FC<ChatInputProps> = ({
           </View>
         )}
 
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Insert emoji"
+          accessibilityState={{ expanded: showEmoji }}
+          disabled={!canSend}
+          style={styles.emojiButton}
+          onPress={() => {
+            Keyboard.dismiss();
+            setShowAttachMenu(false);
+            setShowEmoji(open => !open);
+          }}
+        >
+          <Ionicons name={showEmoji ? 'close' : 'happy-outline'} size={23}
+            color={isDark ? colors.neutral[300] : colors.neutral[600]} />
+        </TouchableOpacity>
         <TextInput
           value={inputValue}
           onChangeText={onChangeText}
-          onFocus={() => setShowAttachMenu(false)}
+          selection={showEmoji ? selection.current : undefined}
+          onSelectionChange={event => {
+            if (!showEmoji) selection.current = event.nativeEvent.selection;
+          }}
+          onFocus={() => {
+            setShowAttachMenu(false);
+            setShowEmoji(false);
+          }}
           placeholder={pendingAttachment ? 'Add a caption (optional)...' : 'Type a message...'}
           placeholderTextColor={isDark ? colors.neutral[500] : colors.neutral[400]}
           multiline
@@ -327,6 +363,24 @@ const ChatInput: React.FC<ChatInputProps> = ({
         </TouchableOpacity>
       </View>
 
+      {showEmoji && canSend && (
+        <ScrollView style={styles.emojiPanel} keyboardShouldPersistTaps="handled">
+          {emojiGroups.map(([label, symbols]) => (
+            <View key={label}>
+              <Text style={[styles.emojiLabel, { color: isDark ? colors.neutral[300] : colors.neutral[600] }]}>{label}</Text>
+              <View style={styles.emojiGrid}>
+                {symbols.split(' ').map(symbol => (
+                  <TouchableOpacity key={symbol} accessibilityRole="button" style={styles.emojiButton}
+                    onPress={() => insertEmoji(symbol)}>
+                    <Text style={styles.emoji}>{symbol}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+
       {/* Connection warning */}
       {isActive && !isSocketConnected && (
         <View style={styles.connectionWarning}>
@@ -341,6 +395,11 @@ const ChatInput: React.FC<ChatInputProps> = ({
 };
 
 const styles = StyleSheet.create({
+  emojiPanel: { maxHeight: 176, marginTop: 8 },
+  emojiLabel: { fontSize: 12, fontWeight: '600', marginVertical: 6 },
+  emojiGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  emojiButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  emoji: { fontSize: 23 },
   container: {
     paddingHorizontal: 12,
     paddingVertical: 8,

@@ -214,6 +214,13 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
               onClearFieldError('department');
             }}
           />
+          <ProgramSearch kind="position" label="Position" required={false}
+            program={data.position} programId={data.positionId} error={fieldErrors.position}
+            onChange={item => {
+              onChange({ ...data, position: item?.label || '', positionId: item?.id || '' });
+              onClearFieldError('position');
+            }}
+          />
           <Select
             label="Employment Category" data-record-field="employmentCategory"
             required
@@ -221,23 +228,6 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             onChange={(e) => handleChange('employmentCategory', e.target.value)}
             options={employmentCategoryOptions}
             error={fieldErrors.employmentCategory}
-          />
-          {data.employmentCategory === 'Other' && (
-            <Input
-              label="Specify Employment Category" data-record-field="employmentCategoryOther"
-              required
-              value={data.employmentCategoryOther || ''}
-              onChange={(e) => handleChange('employmentCategoryOther', e.target.value)}
-              placeholder="Enter your employment category"
-              error={fieldErrors.employmentCategoryOther}
-            />
-          )}
-          <ProgramSearch kind="position" label="Position" required={false}
-            program={data.position} programId={data.positionId} error={fieldErrors.position}
-            onChange={item => {
-              onChange({ ...data, position: item?.label || '', positionId: item?.id || '' });
-              onClearFieldError('position');
-            }}
           />
           <Select
             label="Campus Branch"
@@ -250,6 +240,16 @@ const EmployeePersonalInfoForm = ({ data, onChange, fieldErrors = {}, onClearFie
             ]}
             error={fieldErrors.branch}
           />
+          {data.employmentCategory === 'Other' && (
+            <Input
+              label="Specify Employment Category" data-record-field="employmentCategoryOther"
+              required
+              value={data.employmentCategoryOther || ''}
+              onChange={(e) => handleChange('employmentCategoryOther', e.target.value)}
+              placeholder="Enter your employment category"
+              error={fieldErrors.employmentCategoryOther}
+            />
+          )}
         </div>
       </div>
 

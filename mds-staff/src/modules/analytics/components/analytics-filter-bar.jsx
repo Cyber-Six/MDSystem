@@ -86,8 +86,7 @@ const AnalyticsFilterBar = memo(function AnalyticsFilterBar({
   return (
     <div {...tutorialStep('filters', 'Filter the reports', 'Open the calendar to select dates. Group by changes the chart interval. Open Filters to narrow the branch or patient population.')}
       className="text-secondary-800 dark:text-neutral-100">
-      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-        <AnalyticsTimeline range={range} onChange={onRangeChange} grouping={grouping} onGroupingChange={onGroupingChange} />
+      <AnalyticsTimeline branch={branch} range={range} onChange={onRangeChange} grouping={grouping} onGroupingChange={onGroupingChange}>
         <div className="ml-auto flex items-center gap-2">
           {branches.length === 1 && <span className="text-xs">{branches[0].label}</span>}
           <AnalyticsPopover title="Filters" trigger={<>
@@ -102,7 +101,7 @@ const AnalyticsFilterBar = memo(function AnalyticsFilterBar({
             <RefreshCw size={16} className={loading ? 'motion-safe:animate-spin' : ''} />
           </button>
         </div>
-      </div>
+      </AnalyticsTimeline>
       {chips.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-2">
         {chips.map(([key, label, choices]) => {
           const text = choices.find(item => item.value === current[key])?.label || current[key];

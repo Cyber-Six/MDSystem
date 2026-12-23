@@ -1,3 +1,5 @@
+import Engagement from './Engagement';
+import ClinicTicket from './ClinicTicket';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { formatMediaUploadLimit, useMediaUploadLimit } from '../../hooks/useMediaUploadLimit';
 import { axiosRequest } from '../../core';
@@ -779,6 +781,8 @@ export const AppointmentScreen: React.FC = () => {
           />
         }
       >
+        <ClinicTicket />
+        <Engagement />
         {/* Error */}
         {error && (
           <View style={[styles.alertBox, { backgroundColor: isDark ? 'rgba(239,68,68,0.15)' : colors.error[50], borderColor: colors.error[400] }]}>

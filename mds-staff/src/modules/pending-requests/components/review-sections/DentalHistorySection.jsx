@@ -1,3 +1,4 @@
+import { catalogDisplay } from '../../../catalog-display';
 import React, { useState, useEffect, useRef } from 'react';
 import SectionWrapper, { DataRow, EditableField, formatReviewDate, hasReviewValue, ReviewChip, ReviewNote } from './SectionWrapper';
 import { axiosRequest } from '../../../../packages-core-adapter';
@@ -165,7 +166,7 @@ const DentalHistorySection = ({
   const getCatalogName = (catalog, id) => {
     if (!catalog?.length || id === undefined || id === null) return null;
     const item = catalog.find((c) => String(c.id) === String(id));
-    return item?.name ?? null;
+    return catalogDisplay(item);
   };
 
   const procedures = dentalProcedureProfile?.procedures ?? [];

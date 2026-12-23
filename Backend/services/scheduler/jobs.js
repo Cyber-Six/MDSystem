@@ -53,6 +53,20 @@ module.exports = {
     return result.rows[0].removed + ' expired notifications removed';
   },
   async staging() { return require('../staging-cleanup').cleanupStagedFiles(); },
+  async 'expired-documents'(years) {
+    if (!Number.isInteger(years) || years < 1 || years > 100) throw new Error('Invalid retention period');
+    const result = await pool.query(`WITH eligible AS (
+      SELECT o.document_id FROM document_original o JOIN document_verification v USING(document_id)
+      WHERE o.removed_at IS NULL AND v.expires_at <= now() - make_interval(years => $1)
+      ORDER BY v.expires_at, o.document_id LIMIT 1000 FOR UPDATE OF o SKIP LOCKED
+    ), removed AS (
+      UPDATE document_original o SET sealed=NULL, removed_at=now()
+      FROM eligible e WHERE o.document_id=e.document_id AND o.removed_at IS NULL
+      RETURNING o.document_id
+    ) INSERT INTO document_status_event(document_id,action)
+      SELECT document_id,'remove_pdf' FROM removed`, [years]);
+    return result.rowCount + ' expired PDFs removed after ' + years + ' years';
+  },
   async documents() { return require('../document-storage').reconcileDocumentFiles(); },
   async chat() {
     const { autoExpireTickets } = require('../../routes/health-chat/resolvers/wrapper/helper');

@@ -14,7 +14,7 @@ jest.mock('../core', () => ({
 jest.mock('expo-file-system/legacy', () => ({}));
 
 import { sendGraphQLRequest } from '../services/graphql-client';
-import { buildBatchInputs, createEmptyFormData, createInitialMedicalRecord, fetchRevisionPrefill, type AllCatalogs } from '../services/emr-service';
+import { fetchAllCatalogs, buildBatchInputs, createEmptyFormData, createInitialMedicalRecord, fetchRevisionPrefill, type AllCatalogs } from '../services/emr-service';
 
 const EMPTY_CATALOGS: AllCatalogs = {
   medicalConditionCatalog: [],
@@ -261,4 +261,15 @@ describe('createEmptyFormData — employee fields initialization', () => {
     expect(fd.personalInfo.programId).toBe('');
     expect(fd.personalInfo.program).toBe('');
   });
+});
+
+it('loads the signed-in patient pending terms on later catalog pages', async () => {
+  const request = sendGraphQLRequest as jest.Mock;
+  request.mockReset();
+  request.mockResolvedValueOnce({ ...EMPTY_CATALOGS, operationCatalog: Array.from({ length: 200 }, (_, i) => ({ id: String(i) })) })
+    .mockResolvedValueOnce({ ...EMPTY_CATALOGS, operationCatalog: [{ id: '200', name: 'Xray' }] });
+  const rows = await fetchAllCatalogs(true);
+  expect(request).toHaveBeenLastCalledWith(expect.stringContaining('includeOwn: true'), { offset: 200 });
+  expect(rows.operationCatalog).toHaveLength(201);
+  expect(rows.operationCatalog[200].name).toBe('Xray');
 });

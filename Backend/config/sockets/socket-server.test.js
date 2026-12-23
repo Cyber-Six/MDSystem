@@ -32,6 +32,14 @@ test.each([false, true])('initializes socket lifecycle and offline delivery (pro
   expect(server.getIO()).toBeNull();
   await expect(server.initSocket('http-server')).resolves.toBe(io);
   expect(Server).toHaveBeenCalledWith('http-server', expect.objectContaining({ serveClient: !production, path: production ? '/ws' : '/socket.io', cors: expect.objectContaining({ origin: production ? 'https://test.invalid' : true }) }));
+  if (production) {
+    const { allowRequest } = Server.mock.calls[0][1];
+    for (const [origin,allowed] of [['https://test.invalid',true],['https://other.invalid',false],[undefined,true],['null',false]]) {
+      const done = jest.fn();
+      allowRequest({headers:{origin}},done);
+      expect(done).toHaveBeenCalledWith(null,allowed);
+    }
+  }
   expect(io.use).toHaveBeenCalledWith('auth');
   await expect(server.initSocket('another-server')).resolves.toBe(io);
   expect(Server).toHaveBeenCalledTimes(1);
@@ -91,4 +99,10 @@ test('anchor rotation disconnects the whole user room, including legacy sockets'
   redis.setSessionRevocationHandler.mock.calls[0][0]([], '12');
   expect(io.in).toHaveBeenCalledWith(['user:12']);
   expect(disconnectSockets).toHaveBeenCalledWith(true);
+});
+
+test.each(['', '*', 'https://example.invalid,*'])('requires explicit production socket origins (%s)', async origins => {
+  process.env.NODE_ENV='production';
+  process.env.SOCKET_CORS_ORIGIN=origins;
+  await expect(require('./socket-server').initSocket('server')).rejects.toThrow('SOCKET_CORS_ORIGIN');
 });

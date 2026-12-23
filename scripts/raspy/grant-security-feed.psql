@@ -1,0 +1,8 @@
+-- DBA creates the dedicated non-owner mds_feed login separately.
+BEGIN;
+GRANT USAGE ON SCHEMA public TO mds_feed;
+GRANT SELECT ON security_feed_projection,security_feed_control TO mds_feed;
+GRANT SELECT,DELETE ON security_feed TO mds_feed;
+GRANT UPDATE(heartbeat,delivered_at,failures,retry_at,delivered,filtered,expired,missing)
+  ON security_feed_control TO mds_feed;
+COMMIT;

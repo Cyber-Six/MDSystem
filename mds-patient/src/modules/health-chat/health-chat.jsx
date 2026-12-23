@@ -507,9 +507,9 @@ const HealthChat = () => {
   }
 
   // Handle input change with typing indicator
-  function handleInputChange(e) {
-    setInputValue(e.target.value);
-    if (e.target.value.trim()) emitTyping(true);
+  function handleInputChange(value) {
+    setInputValue(value);
+    if (value.trim()) emitTyping(true);
   }
 
   function handleKeyDown(e) {

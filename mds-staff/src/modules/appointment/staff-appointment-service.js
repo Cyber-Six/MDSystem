@@ -94,6 +94,7 @@ export const searchByStatus = async (status, offset = 0, limit = 20, { date, sch
         id
         patientId
         patientIdentifier
+        location
         patientProfileType
         patientName
         patientEmail
@@ -166,6 +167,7 @@ export const loadInitialQueueData = async (status, limit = 15, { date, scheduler
         id
         patientId
         patientIdentifier
+        location
         patientProfileType
         patientName
         patientEmail

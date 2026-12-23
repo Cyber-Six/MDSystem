@@ -11,6 +11,13 @@ Use these guides to find the relevant code and workflows, then verify behavior a
 
 ## Operations and testing
 
+- [Local container validation and performance baseline](LOCAL_VALIDATION.md)
+
+- [Milestone 4 security architecture and monitoring](security/SECURITY_ARCHITECTURE.md)
+- [Production handover and release acceptance](PRODUCTION_HANDOVER.md)
+
+- [Logging, scheduled backups and recovery drills](RECOVERY.md) covers the Pi host, event fields, retention and isolated recovery.
+
 - [System Status](system-status.md) - monitoring, diagnostics access and operational limits.
 - [Service schedules](scheduler.md) - worker deployment, triggers and execution history.
 
@@ -27,6 +34,8 @@ Use these guides to find the relevant code and workflows, then verify behavior a
 ## Current feature guides
 
 - [Analytics and documents](analytics.md) — analytics queries, report and data exports, document endpoints.
+- [Patient Engagement](PATIENT_ENGAGEMENT.md) covers follow-ups, recalls, missed visits, task ownership, contact requests and ratings.
+- [Clinic queue management](CLINIC_QUEUE.md) covers check-in, waiting room displays, ticket tracking, configuration and rollout.
 - [Appointments](appointment.md) — patient and staff GraphQL endpoints, scheduling, and appointment events.
 - [Consultation](consultation.md) — consultation API and workflow.
 - [Patient and staff EMR](emr.md) and [staff EMR details](staff-emr.md).

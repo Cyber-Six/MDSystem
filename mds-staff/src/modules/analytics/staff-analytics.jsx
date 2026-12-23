@@ -2,7 +2,7 @@ import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { usePermissions } from '../../context/permissions-context';
 import { useSettings } from '../../context/settings-context';
-import { automaticGrouping, quickRange } from './timeline';
+import { reportGrouping, quickRange } from './timeline';
 import AnalyticsFilterBar from './components/analytics-filter-bar';
 import { Download } from 'lucide-react';
 import ModuleHeader from '../../components/ui/ModuleHeader';
@@ -158,7 +158,7 @@ const StaffAnalytics = () => {
   const [range, setRange] = useState(() => quickRange('6m', toLocalDateString(new Date())));
   const { startDate, endDate } = range;
   const [grouping, setGrouping] = useState('auto');
-  const groupBy = grouping === 'auto' ? automaticGrouping(range) : grouping;
+  const groupBy = reportGrouping(range, grouping);
   const [activeCategory, setActiveCategory] = useState(() => (
     readPersistedViewState(ANALYTICS_CATEGORY_STORAGE_KEY, DEFAULT_CATEGORY, isAnalyticsCategory)
   ));

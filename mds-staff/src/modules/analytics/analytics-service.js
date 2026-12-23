@@ -111,6 +111,11 @@ export const CHART_TYPE_MAP = {
 
 // ── Period Preset Options ────────────────────────────────────────────────────
 
+export async function fetchAnalyticsDateBounds(branch, signal) {
+  const { data } = await axiosRequest.get('/analytics/date-bounds', { params: { branch }, signal });
+  return data.range;
+}
+
 export const PERIOD_PRESETS = [
   { value: 'hourly', label: 'Hourly' },
   { value: 'daily', label: 'Daily' },

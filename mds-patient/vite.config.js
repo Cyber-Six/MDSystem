@@ -101,6 +101,8 @@ export default defineConfig(({ mode }) => {
             });
           },
         },
+        '/engagement': { target: BACKEND_URL, changeOrigin: true, secure: BACKEND_URL.startsWith('https') },
+        '/clinic-queue': { target: BACKEND_URL, changeOrigin: true, secure: BACKEND_URL.startsWith('https') },
         '/appointment': {
           target: BACKEND_URL,
           changeOrigin: true,

@@ -27,7 +27,7 @@ const STATUS_COLORS = {
   Expired:            'bg-neutral-100 dark:bg-neutral-700     text-neutral-500 dark:text-neutral-400',
 };
 
-const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onMarkDone, onMarkComplete, hideHistory = false }) => {
+const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onMarkDone, onMarkComplete, onQueue, hideHistory = false }) => {
   const [showCancelForm, setShowCancelForm] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [history, setHistory] = useState([]);
@@ -452,6 +452,11 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
                 className="px-3 py-1.5 text-sm font-semibold text-white bg-primary-500 hover:bg-primary-600 rounded-md transition-colors"
               >
                 Record Attendance
+              </button>
+            )}
+            {status === 'InProgress' && onQueue && (
+              <button type="button" onClick={onQueue} className="rounded-md bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white">
+                Add to clinic queue
               </button>
             )}
             {canMarkComplete && (

@@ -651,6 +651,9 @@ export const getPatientConversations = async (statuses = null, offset = 0, limit
           totalTicketCount
           tickets {
             id
+            medicalId
+            medical { id firstName lastName email role }
+            expiresAt
             purpose
             status
             session_start

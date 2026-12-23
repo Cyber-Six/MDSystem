@@ -21,6 +21,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm ci --prefix mds-mobile
+      - run: node --test scripts/readiness.test.js scripts/check-production.test.js scripts/deploy-pi-qa.test.js
+      - run: mds-mobile/node_modules/.bin/tsc -p mds-mobile --noEmit
+      - name: Exercise security delivery and handover with disposable PostgreSQL
+        run: |
+          npm install --prefix "$RUNNER_TEMP/feed-test" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.4
+          NODE_PATH="$RUNNER_TEMP/feed-test/node_modules" node scripts/check-security-feed.cjs
       - run: npm run test:coverage
       - run: npm run build:assets
       - run: npx playwright install --with-deps chromium

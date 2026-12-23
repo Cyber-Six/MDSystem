@@ -1,0 +1,168 @@
+BEGIN;
+
+ALTER TABLE "AllergenCatalog" ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false;
+ALTER TABLE "DomainTypeCatalog" ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false;
+ALTER TABLE "oralApplianceCatalog" ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false;
+
+CREATE TABLE IF NOT EXISTS catalog_review (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  kind text NOT NULL,
+  catalog text NOT NULL,
+  source_id integer,
+  source_name text NOT NULL,
+  target_id integer,
+  target_name text,
+  reason text NOT NULL,
+  requested_by integer NOT NULL,
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','approved','rejected','reversed')),
+  reviewed_by integer,
+  reviewed_at timestamptz,
+  reversed_by integer,
+  reversed_at timestamptz,
+  CHECK (source_id IS NULL OR (target_id IS NOT NULL AND source_id <> target_id AND requested_by <> reviewed_by))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS catalog_one_mapping ON catalog_review(catalog,source_id)
+  WHERE source_id IS NOT NULL AND state IN ('pending','approved');
+CREATE UNIQUE INDEX IF NOT EXISTS catalog_one_request ON catalog_review(kind,requested_by,lower(source_name))
+  WHERE source_id IS NULL AND state = 'pending';
+CREATE INDEX IF NOT EXISTS catalog_target ON catalog_review(catalog,target_id);
+CREATE OR REPLACE VIEW catalog_alias AS
+  SELECT * FROM catalog_review WHERE source_id IS NOT NULL AND state = 'approved';
+
+-- Count references across all domains, including legacy records assigned to another domain.
+CREATE OR REPLACE VIEW catalog_usage AS
+  SELECT 'AllergenCatalog' AS catalog, "allergenCatalogId" AS entry_id, count(*) AS uses FROM "AllergyRecord" GROUP BY "allergenCatalogId"
+  UNION ALL
+  SELECT 'oralApplianceCatalog' AS catalog, "tagId" AS entry_id, count(*) AS uses FROM "OralApplianceRecord" GROUP BY "tagId"
+  UNION ALL
+  SELECT 'DomainTypeCatalog' AS catalog, "vaccineTypeId" AS entry_id, count(*) AS uses FROM "ImmunizationRecord" GROUP BY "vaccineTypeId"
+  UNION ALL
+  SELECT 'DomainTypeCatalog' AS catalog, "conditionId" AS entry_id, count(*) AS uses FROM "HospitalizationRecord" GROUP BY "conditionId"
+  UNION ALL
+  SELECT 'DomainTypeCatalog' AS catalog, "medicineId" AS entry_id, count(*) AS uses FROM "MedicationRecord" GROUP BY "medicineId"
+  UNION ALL
+  SELECT 'DomainTypeCatalog' AS catalog, "procedureId" AS entry_id, count(*) AS uses FROM "OperationRecord" GROUP BY "procedureId"
+  UNION ALL
+  SELECT 'DomainTypeCatalog' AS catalog, "conditionId" AS entry_id, count(*) AS uses FROM "MedicalCondition" GROUP BY "conditionId"
+  UNION ALL
+  SELECT 'DomainTypeCatalog' AS catalog, "procedureTypeId" AS entry_id, count(*) AS uses FROM "DentalProcedureRecord" GROUP BY "procedureTypeId"
+  UNION ALL
+  SELECT 'DomainTypeCatalog' AS catalog, "acuityId" AS entry_id, count(*) AS uses FROM "VisualAcuityRecord" GROUP BY "acuityId"
+  UNION ALL
+  SELECT 'employee_departments' AS catalog, "departmentId" AS entry_id, count(*) AS uses FROM "employee_profile" GROUP BY "departmentId"
+  UNION ALL
+  SELECT 'employee_positions' AS catalog, "positionId" AS entry_id, count(*) AS uses FROM "employee_profile" GROUP BY "positionId"
+  UNION ALL
+  SELECT 'student_programs' AS catalog, "programId" AS entry_id, count(*) AS uses FROM "student_profile" GROUP BY "programId";
+
+-- Protect names even when edited through older GraphQL mutations.
+CREATE OR REPLACE FUNCTION protect_catalog_entry() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  linked boolean;
+  in_review boolean;
+  changed boolean;
+BEGIN
+  SELECT EXISTS(SELECT FROM catalog_review WHERE catalog = TG_TABLE_NAME
+    AND (source_id = OLD.id OR target_id = OLD.id) AND state IN ('pending','approved')) INTO in_review;
+  IF TG_OP = 'DELETE' THEN
+    IF in_review THEN RAISE EXCEPTION 'Entry belongs to a review' USING ERRCODE = '23503'; END IF;
+    RETURN OLD;
+  END IF;
+  changed := (to_jsonb(OLD) - 'isValid' - 'isActive') IS DISTINCT FROM (to_jsonb(NEW) - 'isValid' - 'isActive');
+  IF in_review AND NEW IS DISTINCT FROM OLD THEN
+    RAISE EXCEPTION 'Resolve the catalog review first' USING ERRCODE = '23503';
+  END IF;
+  IF changed THEN
+    SELECT EXISTS(SELECT FROM catalog_usage WHERE catalog = TG_TABLE_NAME AND entry_id = OLD.id) INTO linked;
+    IF linked THEN RAISE EXCEPTION 'Linked catalog entry is immutable' USING ERRCODE = '23503'; END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['AllergenCatalog', 'oralApplianceCatalog', 'DomainTypeCatalog', 'employee_departments', 'employee_positions', 'student_programs'] LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS catalog_guard ON %I', t);
+    EXECUTE format('CREATE TRIGGER catalog_guard BEFORE UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION protect_catalog_entry()', t);
+  END LOOP;
+END $$;
+
+-- Capture the actual selection for new submissions. Historical wording before this migration is unknown.
+CREATE OR REPLACE FUNCTION snapshot_catalog_selection() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE selected integer;
+BEGIN
+  selected := (to_jsonb(NEW)->>TG_ARGV[0])::integer;
+  IF TG_OP = 'UPDATE' THEN
+    IF selected IS DISTINCT FROM (to_jsonb(OLD)->>TG_ARGV[0])::integer
+       OR OLD."originalValue" IS DISTINCT FROM NEW."originalValue" THEN
+      RAISE EXCEPTION 'Original selection is immutable' USING ERRCODE = '23503';
+    END IF;
+  ELSE
+    EXECUTE format('SELECT %I FROM %I WHERE id = $1 AND NOT archived FOR SHARE', TG_ARGV[2], TG_ARGV[1])
+      INTO NEW."originalValue" USING selected;
+    IF selected IS NOT NULL AND NEW."originalValue" IS NULL THEN
+      RAISE EXCEPTION 'Selection no longer available' USING ERRCODE = '23503';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+ALTER TABLE "AllergyRecord" ADD COLUMN IF NOT EXISTS "originalValue" text;
+DROP TRIGGER IF EXISTS snapshot_selection ON "AllergyRecord";
+CREATE TRIGGER snapshot_selection BEFORE INSERT OR UPDATE ON "AllergyRecord"
+  FOR EACH ROW EXECUTE FUNCTION snapshot_catalog_selection('allergenCatalogId', 'AllergenCatalog', 'allergen');
+ALTER TABLE "OralApplianceRecord" ADD COLUMN IF NOT EXISTS "originalValue" text;
+DROP TRIGGER IF EXISTS snapshot_selection ON "OralApplianceRecord";
+CREATE TRIGGER snapshot_selection BEFORE INSERT OR UPDATE ON "OralApplianceRecord"
+  FOR EACH ROW EXECUTE FUNCTION snapshot_catalog_selection('tagId', 'oralApplianceCatalog', 'name');
+ALTER TABLE "ImmunizationRecord" ADD COLUMN IF NOT EXISTS "originalValue" text;
+DROP TRIGGER IF EXISTS snapshot_selection ON "ImmunizationRecord";
+CREATE TRIGGER snapshot_selection BEFORE INSERT OR UPDATE ON "ImmunizationRecord"
+  FOR EACH ROW EXECUTE FUNCTION snapshot_catalog_selection('vaccineTypeId', 'DomainTypeCatalog', 'name');
+ALTER TABLE "HospitalizationRecord" ADD COLUMN IF NOT EXISTS "originalValue" text;
+DROP TRIGGER IF EXISTS snapshot_selection ON "HospitalizationRecord";
+CREATE TRIGGER snapshot_selection BEFORE INSERT OR UPDATE ON "HospitalizationRecord"
+  FOR EACH ROW EXECUTE FUNCTION snapshot_catalog_selection('conditionId', 'DomainTypeCatalog', 'name');
+ALTER TABLE "MedicationRecord" ADD COLUMN IF NOT EXISTS "originalValue" text;
+DROP TRIGGER IF EXISTS snapshot_selection ON "MedicationRecord";
+CREATE TRIGGER snapshot_selection BEFORE INSERT OR UPDATE ON "MedicationRecord"
+  FOR EACH ROW EXECUTE FUNCTION snapshot_catalog_selection('medicineId', 'DomainTypeCatalog', 'name');
+ALTER TABLE "OperationRecord" ADD COLUMN IF NOT EXISTS "originalValue" text;
+DROP TRIGGER IF EXISTS snapshot_selection ON "OperationRecord";
+CREATE TRIGGER snapshot_selection BEFORE INSERT OR UPDATE ON "OperationRecord"
+  FOR EACH ROW EXECUTE FUNCTION snapshot_catalog_selection('procedureId', 'DomainTypeCatalog', 'name');
+ALTER TABLE "MedicalCondition" ADD COLUMN IF NOT EXISTS "originalValue" text;
+DROP TRIGGER IF EXISTS snapshot_selection ON "MedicalCondition";
+CREATE TRIGGER snapshot_selection BEFORE INSERT OR UPDATE ON "MedicalCondition"
+  FOR EACH ROW EXECUTE FUNCTION snapshot_catalog_selection('conditionId', 'DomainTypeCatalog', 'name');
+ALTER TABLE "DentalProcedureRecord" ADD COLUMN IF NOT EXISTS "originalValue" text;
+DROP TRIGGER IF EXISTS snapshot_selection ON "DentalProcedureRecord";
+CREATE TRIGGER snapshot_selection BEFORE INSERT OR UPDATE ON "DentalProcedureRecord"
+  FOR EACH ROW EXECUTE FUNCTION snapshot_catalog_selection('procedureTypeId', 'DomainTypeCatalog', 'name');
+ALTER TABLE "VisualAcuityRecord" ADD COLUMN IF NOT EXISTS "originalValue" text;
+DROP TRIGGER IF EXISTS snapshot_selection ON "VisualAcuityRecord";
+CREATE TRIGGER snapshot_selection BEFORE INSERT OR UPDATE ON "VisualAcuityRecord"
+  FOR EACH ROW EXECUTE FUNCTION snapshot_catalog_selection('acuityId', 'DomainTypeCatalog', 'name');
+
+-- Older applications can resolve a known label, never create one through a profile write.
+CREATE OR REPLACE FUNCTION resolve_employee_catalog(
+  catalog regclass, selected_id integer, legacy_label text,
+  OUT catalog_id integer, OUT label text
+) RETURNS record LANGUAGE plpgsql AS $$
+BEGIN
+  IF selected_id IS NOT NULL THEN
+    EXECUTE format('SELECT id, label FROM %s WHERE id = $1', catalog)
+      INTO catalog_id, label USING selected_id;
+  ELSIF employee_catalog_label(legacy_label) IS NOT NULL THEN
+    EXECUTE format('SELECT id, label FROM %s WHERE label_key = lower(employee_catalog_label($1))', catalog)
+      INTO catalog_id, label USING legacy_label;
+  ELSE
+    RETURN;
+  END IF;
+  IF catalog_id IS NULL THEN
+    RAISE EXCEPTION 'Choose an existing employee catalog entry' USING ERRCODE = '23503';
+  END IF;
+END $$;
+COMMIT;

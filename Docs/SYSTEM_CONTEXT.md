@@ -2,6 +2,8 @@
 
 This is the starting point for coordinating changes across MDSystem. It maps the live code paths, identifies shared contracts, and gives the lead agent a workflow for assigning and verifying work. The [documentation index](README.md) links to detailed feature guides. Use the current code, tests, and deployment configuration to resolve discrepancies with older documentation. The root `context.txt` contains a coverage snapshot.
 
+Review [production handover](PRODUCTION_HANDOVER.md) before releases. Security feed changes must preserve the [privacy boundary](security/DATA_PRIVACY_BOUNDARIES.md) and [event contract](security/SECURITY_EVENT_SCHEMA.md).
+
 ## System and runtime
 
 - **Patient web** is a React and Vite portal for registration, record intake and updates, appointments, medicine requests, health chat, documents, and settings. Start at [App.jsx](../mds-patient/src/App.jsx), [Dashboard.jsx](../mds-patient/src/pages/Dashboard.jsx), and [feature modules](../mds-patient/src/modules).
@@ -12,6 +14,8 @@ This is the starting point for coordinating changes across MDSystem. It maps the
 - **State and background work** use PostgreSQL for application records and Redis for session and operational state, rate limiting, Socket.IO coordination, and BullMQ queues. The email worker is a separate process. Both portals share the Compose media volume. The e-consultation proxy forwards to the external chatbot configured by `CHATBOT_URL`. [Database adapter](../Backend/config/db.js) · [Redis adapter](../Backend/config/redis.js) · [Sockets](sockets.md) · [Email worker](../Backend/services/email/emailworker.js) · [Chatbot proxy](../Backend/config/middleware/chatbotProxy.js) · [Runtime Compose](../compose.yaml)
 
 ## Feature ownership and entry points
+
+- **Patient Engagement.** The [guide](PATIENT_ENGAGEMENT.md) covers staff follow-ups, recalls, visit feedback and patient responses. Trace both portal mounts through the [router](../Backend/routes/engagement.js), [scheduled reminders](../Backend/services/scheduler/automations.js) and [shared client](../packages/core/src/services/engagement.js).
 
 - **Identity, enrollment, and settings.** Authentication covers credential login, Google OAuth, reCAPTCHA, consent, TOTP or email verification flows, token refresh, logout, and password changes. Trace the portal adapter and client session handling through the mounted auth and settings routes to the backend session utilities. Access checks also depend on credential status, the account lifecycle, and the applicable session anchor. [Auth routes](../Backend/routes/auth) · [Settings routes](../Backend/routes/settings) · [Consent](../Backend/routes/info/compliance) · [JWT middleware](../Backend/config/middleware/jwtProtect.js) · [Auth session utility](../Backend/utils/authSession.js) · [Auth integrations](authentication-integrations.md)
 - **Permissions and staff access.** Check backend permissions, branch scope and patient or staff ownership in the operation being changed. The staff route guard controls navigation, and the backend enforces access. Start at the role management schema and permission service. The admin patient-management GraphQL module exists in the tree and its initialization is commented out in the staff entry point. [Role management](role-management.md) · [Permission service](../Backend/services/authorization/permit.js) · [Staff route guard](../mds-staff/src/components/guards/permission-route.jsx) · [Staff server](../Backend/staff.js)

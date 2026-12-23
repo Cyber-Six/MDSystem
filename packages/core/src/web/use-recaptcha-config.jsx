@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react';
 
-export function useRecaptchaRequired(request, siteKey) {
-  const [required, setRequired] = useState(Boolean(siteKey));
+export function useRecaptchaConfig(request, buildSiteKey) {
+  const [status, setStatus] = useState(null);
 
   useEffect(() => {
-    if (!siteKey) return;
     const controller = new AbortController();
     async function loadStatus() {
       try {
         const { data } = await request.get('/auth/captcha/status', { signal: controller.signal });
         if (!controller.signal.aborted && typeof data?.required === 'boolean') {
-          setRequired(data.required);
+          setStatus(data);
         }
       } catch {
         // Keep the configured challenge if the status request fails.
@@ -18,7 +17,10 @@ export function useRecaptchaRequired(request, siteKey) {
     }
     void loadStatus();
     return () => controller.abort();
-  }, [request, siteKey]);
+  }, [request]);
 
-  return required;
+  return {
+    required: status?.required ?? Boolean(buildSiteKey),
+    siteKey: status?.siteKey || buildSiteKey,
+  };
 }

@@ -76,16 +76,15 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
       >
         {/* Sender label — only on first bubble of a staff group */}
         {!isPatient && isFirstInGroup && (
-          <span className="text-[10px] font-semibold mb-1 px-1 text-neutral-500 dark:text-neutral-400">
+          <span className="text-[11px] font-semibold mb-1 px-1 text-[#526278] dark:text-[#bac3d0]">
             {getStaffDisplayName(message.sender)}
           </span>
         )}
 
         {/* Bubble — corner radius adapts to position in group */}
         {isPatient ? (
-          // Patient bubble - solid brand yellow (works in both modes)
           <div
-            className="px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words bg-primary-500 text-neutral-800"
+            className="px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words shadow-sm bg-[#d6f5ec] text-[#104c43] border border-[#a7e3d3] dark:bg-[#194941] dark:text-[#dcfff4] dark:border-[#30675e]"
             style={{
               borderRadius: isFirstInGroup && isLastInGroup ? '18px 18px 4px 18px'
                           : isFirstInGroup                  ? '18px 18px 18px 18px'
@@ -96,9 +95,8 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
             {message.text}
           </div>
         ) : (
-          // Staff bubble - needs dark mode
           <div
-            className="px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words bg-white dark:bg-neutral-700 text-neutral-800 dark:text-neutral-100 border border-solid border-neutral-200 dark:border-neutral-600 shadow-sm"
+            className="px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words shadow-sm bg-[#4356b8] text-white dark:bg-[#404f99] dark:text-[#f6f7ff]"
             style={{
               borderRadius: isFirstInGroup && isLastInGroup ? '18px 18px 18px 4px'
                           : isFirstInGroup                  ? '18px 18px 18px 18px'
@@ -112,7 +110,7 @@ const MessageBubble = ({ message, formatTime, isFirstInGroup = true, isLastInGro
 
         {/* Timestamp — only on last bubble */}
         {isLastInGroup && (
-          <span className="text-[10px] mt-1 px-1 text-neutral-400 dark:text-neutral-500">
+          <span className="text-[11px] mt-1 px-1 text-[#526278] dark:text-[#bac3d0]">
             {formatTime(message.stamp)}
           </span>
         )}
@@ -160,7 +158,7 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
           className={`flex flex-col min-w-0 max-w-[90%] sm:max-w-[82%] lg:max-w-[76%] ${isPatient ? 'items-end' : 'items-start'}`}
         >
           {!isPatient && isFirstInGroup && (
-            <span className="text-[10px] font-semibold mb-1 px-1 text-neutral-500 dark:text-neutral-400">
+            <span className="text-[11px] font-semibold mb-1 px-1 text-[#526278] dark:text-[#bac3d0]">
               {senderName || 'Medical Staff'}
             </span>
           )}
@@ -227,7 +225,7 @@ const FileMessage = ({ fileId, isPatient, timestamp, formatTime, isFirstInGroup 
           )}
 
           {isLastInGroup && (
-            <span className="text-[10px] mt-1 px-1 text-neutral-400 dark:text-neutral-500">
+            <span className="text-[11px] mt-1 px-1 text-[#526278] dark:text-[#bac3d0]">
               {formatTime(timestamp)}
             </span>
           )}
@@ -262,7 +260,7 @@ function GeneratedDocumentMessage({ message, formatTime }) {
         {blobUrl ? <button type="button" onClick={() => setPreview(true)} className="flex min-h-11 w-full items-center justify-center border-t border-neutral-200 px-4 py-2.5 text-sm font-semibold text-primary-700 transition-colors hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 dark:border-neutral-700 dark:text-primary-400 dark:hover:bg-neutral-700">View document</button>
           : <p role="status" className="flex min-h-11 items-center gap-2 border-t border-neutral-200 px-4 py-2.5 text-sm text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">{loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{loading ? 'Loading document…' : error ? 'Document unavailable. Please try again later.' : 'Document unavailable.'}</p>}
       </div>
-      <span className="text-[10px] mt-1 px-1 text-neutral-400">{formatTime(message.stamp)}</span>
+      <span className="text-[11px] mt-1 px-1 text-[#526278] dark:text-[#bac3d0]">{formatTime(message.stamp)}</span>
       {preview && blobUrl && <MediaLightbox url={blobUrl} filename={label + '.pdf'} contentType="application/pdf" onClose={() => setPreview(false)} />}
     </div>
   );

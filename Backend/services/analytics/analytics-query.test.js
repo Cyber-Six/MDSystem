@@ -53,6 +53,15 @@ test('weekday workload follows branch and patient filters and only fills dates i
   expect(params).toContain('female');
 });
 
+test('Max date bounds use branch restrictions and return null when there are no dated records', async () => {
+  db.query.mockResolvedValueOnce({ rows: [{ supply_log: null }] })
+    .mockResolvedValueOnce({ rows: [{ startDate: null, endDate: null }] });
+
+  await expect(analytics.getDateBounds('Manila')).resolves.toBeNull();
+  expect(db.query).toHaveBeenLastCalledWith(expect.stringContaining('up.branch::text = $1'), ['Manila', ['Arlegui', 'Casal']]);
+  expect(db.query.mock.lastCall[0]).not.toContain('SupplyTransactionLog');
+});
+
 test('hourly queries preserve clock bounds and keep calendar-only metrics on the selected day', async () => {
   db.query.mockResolvedValue({ rows: [] });
   const args = ['Both', '2026-12-21T08:00:00', '2026-12-21T09:59:59.999', { groupBy: 'hourly' }];

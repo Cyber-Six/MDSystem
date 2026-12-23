@@ -100,16 +100,17 @@ router.route('/issuer/profile').all(jwtProtect('medical'), async (req, res, next
   }
 });
 
+const reviews = require('./catalog-review');
 const managedCatalogs = {
-  departments: { table: 'employee_departments', name: 'label', max: 50 },
-  positions: { table: 'employee_positions', name: 'label', max: 50 },
-  programs: { table: 'student_programs', name: 'label', max: 100 },
-  allergens: { table: 'AllergenCatalog', name: 'allergen', max: 100, extra: 'allergen', reference: ['AllergyRecord', 'allergenCatalogId'] },
-  vaccines: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Immunization', reference: ['ImmunizationRecord', 'vaccineTypeId'] },
-  hospitalizations: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Hospitalization', reference: ['HospitalizationRecord', 'conditionId'] },
-  operations: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Operation', reference: ['OperationRecord', 'procedureId'] },
-  medications: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Medication', reference: ['MedicationRecord', 'medicineId'] },
-  appliances: { table: 'oralApplianceCatalog', name: 'name', max: 50, extra: 'appliance', reference: ['OralApplianceRecord', 'tagId'] },
+  ...reviews.institutions,
+  conditions: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'MedicalCondition' },
+  dental: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'DentalProcedure' },
+  allergens: { table: 'AllergenCatalog', name: 'allergen', max: 100, extra: 'allergen' },
+  vaccines: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Immunization' },
+  hospitalizations: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Hospitalization' },
+  operations: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Operation' },
+  medications: { table: 'DomainTypeCatalog', name: 'name', max: 100, domain: 'Medication' },
+  appliances: { table: 'oralApplianceCatalog', name: 'name', max: 50, extra: 'appliance' },
 };
 
 async function canMaintain(userId, key) {
@@ -130,9 +131,7 @@ router.get('/service-catalogs/:kind', jwtProtect('medical'), async (req, res) =>
     if (!(await canMaintain(req.user.id, req.params.kind === 'programs' ? 'programs_allow_view' : 'catalogs_allow_view'))) return res.status(403).json({ message: 'Service permission required.' });
     const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
     if (!c) return res.status(404).json({ message: 'Catalog not found.' });
-    const extra = c.extra === 'allergen' ? ', type::text AS type, "isValid" AS active' : c.extra === 'appliance' ? ', archable, description, "isActive" AS active' : c.domain ? ', description, "isValid" AS active' : '';
-    const result = await db.query(`SELECT id, "${c.name}" AS name${extra} FROM "${c.table}" ${c.domain ? 'WHERE domain = $1' : ''} ORDER BY lower("${c.name}"), id`, c.domain ? [c.domain] : []);
-    return res.json({ success: true, items: result.rows });
+    return res.json({ success: true, items: await reviews.catalogItems(c, req.params.kind, req.user.id) });
   } catch (err) { logger.error('Failed to list service catalog', { error: err.message }); return res.status(500).json({ message: 'Unable to load the catalog.' }); }
 });
 
@@ -172,7 +171,7 @@ router.put('/service-catalogs/:kind/:id', jwtProtect('medical'), async (req, res
     await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'UPDATE_SERVICE_CATALOG_ENTRY', details: JSON.stringify({ kind: req.params.kind, before: before.rows[0], after: result.rows[0] }), changedBy: 'Medical' });
     await client.query('COMMIT');
     return res.json({ success: true });
-  } catch (err) { if (client) await client.query('ROLLBACK'); if (err.code === '23505') return res.status(409).json({ message: 'This entry already exists.' }); logger.error('Failed to update service catalog entry', { error: err.message }); return res.status(500).json({ message: 'Unable to update the entry.' }); }
+  } catch (err) { if (client) await client.query('ROLLBACK'); if (err.code === '23503') return res.status(409).json({ message: 'Linked entries cannot be renamed.' }); if (err.code === '23505') return res.status(409).json({ message: 'This entry already exists.' }); logger.error('Failed to update service catalog entry', { error: err.message }); return res.status(500).json({ message: 'Unable to update the entry.' }); }
   finally { if (client) client.release(); }
 });
 
@@ -199,45 +198,24 @@ router.patch('/service-catalogs/:kind/:id/status', jwtProtect('medical'), async 
     if (!(await canMaintain(req.user.id, req.params.kind === 'programs' ? 'programs_allow_status' : 'catalogs_allow_status'))) return res.status(403).json({ message: 'Service permission required.' });
     const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
     if (!c || (!c.domain && !c.extra)) return res.status(404).json({ message: 'Catalog not found.' });
-    if (typeof req.body?.active !== 'boolean') return res.status(400).json({ message: 'A status is required.' });
-    const column = c.extra === 'appliance' ? 'isActive' : 'isValid';
+    const archive = typeof req.body?.archived === 'boolean';
+    if (!archive && typeof req.body?.active !== 'boolean') return res.status(400).json({ message: 'A status is required.' });
+    const column = archive ? 'archived' : c.extra === 'appliance' ? 'isActive' : 'isValid';
     client = await connect();
     await client.query('BEGIN');
     const before = await client.query(`SELECT * FROM "${c.table}" WHERE id = $1 ${c.domain ? 'AND domain = $2' : ''} FOR UPDATE`, c.domain ? [req.params.id, c.domain] : [req.params.id]);
     if (!before.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Entry not found.' }); }
-    const result = await client.query(`UPDATE "${c.table}" SET "${column}" = $1 WHERE id = $2 ${c.domain ? 'AND domain = $3' : ''} RETURNING *`, c.domain ? [req.body.active, req.params.id, c.domain] : [req.body.active, req.params.id]);
+    const result = await client.query(`UPDATE "${c.table}" SET "${column}" = $1 WHERE id = $2 ${c.domain ? 'AND domain = $3' : ''} RETURNING *`, c.domain ? [archive ? req.body.archived : req.body.active, req.params.id, c.domain] : [req.body.active, req.params.id]);
     await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'UPDATE_SERVICE_CATALOG_STATUS', details: JSON.stringify({ kind: req.params.kind, before: before.rows[0], after: result.rows[0] }), changedBy: 'Medical' });
     await client.query('COMMIT');
     return res.json({ success: true });
-  } catch (err) { if (client) await client.query('ROLLBACK'); logger.error('Failed to change catalog status', { error: err.message }); return res.status(500).json({ message: 'Unable to change the status.' }); }
+  } catch (err) { if (client) await client.query('ROLLBACK'); if (err.code === '23503') return res.status(409).json({ message: 'Check linked records and pending reviews before making this change.' }); logger.error('Failed to change catalog status', { error: err.message }); return res.status(500).json({ message: 'Unable to change the status.' }); }
   finally { if (client) client.release(); }
 });
 
-router.post('/service-catalogs/:kind/:id/transfer', jwtProtect('medical'), async (req, res) => {
-  let client;
-  try {
-    if (!(await canMaintain(req.user.id, req.params.kind === 'programs' ? 'programs_allow_transfer' : 'catalogs_allow_transfer'))) return res.status(403).json({ message: 'Service permission required.' });
-    const c = Object.hasOwn(managedCatalogs, req.params.kind) ? managedCatalogs[req.params.kind] : null;
-    if (!c?.reference) return res.status(404).json({ message: 'Catalog not found.' });
-    const source = String(req.params.id), target = String(req.body?.targetId || '');
-    if (!/^[1-9]\d*$/.test(source) || !/^[1-9]\d*$/.test(target) || source === target) return res.status(400).json({ message: 'Choose two different catalog entries.' });
-    client = await connect();
-    await client.query('BEGIN');
-    const extra = c.extra === 'allergen' ? ', type::text AS compatibility' : c.extra === 'appliance' ? ', archable AS compatibility' : '';
-    const rows = await client.query(`SELECT id, "${c.name}" AS name${extra} FROM "${c.table}" WHERE id = ANY($1::int[]) ${c.domain ? 'AND domain = $2' : ''} ORDER BY id FOR UPDATE`, c.domain ? [[source, target], c.domain] : [[source, target]]);
-    if (rows.rows.length !== 2) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Both entries must exist in the same catalog.' }); }
-    if (c.extra && rows.rows[0].compatibility !== rows.rows[1].compatibility) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'Choose an entry with the same type or arch setting.' }); }
-    const [table, column] = c.reference;
-    const result = await client.query(`UPDATE "${table}" SET "${column}" = $1 WHERE "${column}" = $2`, [target, source]);
-    await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'TRANSFER_CATALOG_REFERENCES', details: JSON.stringify({ kind: req.params.kind, sourceId: source, targetId: target, sourceName: rows.rows.find(row => String(row.id) === source)?.name, targetName: rows.rows.find(row => String(row.id) === target)?.name, count: result.rowCount }), changedBy: 'Medical' });
-    await client.query('COMMIT');
-    return res.json({ success: true, transferred: result.rowCount });
-  } catch (err) {
-    if (client) await client.query('ROLLBACK');
-    logger.error('Failed to transfer catalog references', { error: err.message });
-    return res.status(err.code === '23505' ? 409 : 500).json({ message: err.code === '23505' ? 'These entries have conflicting records; no records were transferred.' : 'Unable to transfer records.' });
-  } finally { if (client) client.release(); }
-});
+reviews.staffRoutes(router, managedCatalogs, canMaintain);
+router.post('/service-catalogs/:kind/:id/transfer', jwtProtect('medical'), (_req, res) =>
+  res.status(410).json({ message: 'Transfers are disabled. Propose an alias instead.' }));
 
 router.get('/service-labels', jwtProtect('medical'), async (req, res) => {
   try {
@@ -246,13 +224,13 @@ router.get('/service-labels', jwtProtect('medical'), async (req, res) => {
       FROM "rawDocumentTag" t LEFT JOIN "patientRawDocument" p ON p."documentTagId" = t.id
       WHERE t."isActive" = true GROUP BY t.id, t.label ORDER BY lower(t.label), t.id`);
     return res.json({ success: true, labels: result.rows, labelDetailsVersion: 1 });
-  } catch (err) { logger.error('Failed to list document labels', { error: err.message }); return res.status(500).json({ error: 'FETCH_FAILED' }); }
+  } catch (err) { logger.error('Failed to list document titles', { error: err.message }); return res.status(500).json({ error: 'FETCH_FAILED' }); }
 });
 
 router.post('/service-labels', jwtProtect('medical'), async (req, res) => {
   const label = typeof req.body?.label === 'string' ? req.body.label.trim().replace(/\s+/g, ' ') : '';
   const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
-  if (!label || Array.from(label).length > 250 || /[\u0000-\u001f\u007f]/.test(label)) return res.status(400).json({ message: 'Enter a label of 1 to 250 characters.' });
+  if (!label || Array.from(label).length > 250 || /[\u0000-\u001f\u007f]/.test(label)) return res.status(400).json({ message: 'Enter a title of 1 to 250 characters.' });
   if (!description || Array.from(description).length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(description)) return res.status(400).json({ message: 'Enter a description of 1 to 2,000 characters.' });
   let client;
   try {
@@ -261,18 +239,18 @@ router.post('/service-labels', jwtProtect('medical'), async (req, res) => {
     await client.query('BEGIN');
     await client.query("SELECT pg_advisory_xact_lock(hashtext('rawDocumentTag'), hashtext(lower($1)))", [label]);
     const duplicate = await client.query("SELECT id FROM \"rawDocumentTag\" WHERE lower(regexp_replace(trim(label), '\\s+', ' ', 'g')) = lower($1) LIMIT 1", [label]);
-    if (duplicate.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'This label already exists.' }); }
+    if (duplicate.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'This title already exists.' }); }
     const result = await client.query('INSERT INTO "rawDocumentTag" (label, description, "isActive") VALUES ($1, $2, true) RETURNING id, label, description', [label, description || null]);
     await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'CREATE_DOCUMENT_LABEL', details: JSON.stringify(result.rows[0]), changedBy: 'Medical' });
     await client.query('COMMIT');
     return res.status(201).json({ success: true, label: result.rows[0] });
   } catch (err) {
     if (client) await client.query('ROLLBACK');
-    logger.error('Failed to create document label', { error: err.message });
+    logger.error('Failed to create document title', { error: err.message });
     if (err.code === '42703' && err.message?.includes('description')) {
       return res.status(503).json({
         error: 'DOCUMENT_LABEL_SCHEMA_REQUIRED',
-        message: 'Document label schema is missing on this database. Existing databases skip fresh-install setup; apply schemas/migrations/20261129_document_label_description.psql to this database once, then restart the staff server and retry.',
+        message: 'Document title schema is missing on this database. Existing databases skip fresh-install setup; apply schemas/migrations/20261129_document_label_description.psql to this database once, then restart the staff server and retry.',
       });
     }
     return res.status(500).json({ error: 'CREATE_FAILED' });
@@ -283,7 +261,7 @@ router.post('/service-labels', jwtProtect('medical'), async (req, res) => {
 router.put('/service-labels/:id', jwtProtect('medical'), async (req, res) => {
   const label = typeof req.body?.label === 'string' ? req.body.label.trim().replace(/\s+/g, ' ') : '';
   const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
-  if (!label || Array.from(label).length > 250 || /[\u0000-\u001f\u007f]/.test(label)) return res.status(400).json({ message: 'Enter a label of 1 to 250 characters.' });
+  if (!label || Array.from(label).length > 250 || /[\u0000-\u001f\u007f]/.test(label)) return res.status(400).json({ message: 'Enter a title of 1 to 250 characters.' });
   if (Array.from(description).length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(description)) return res.status(400).json({ message: 'Description must be 2,000 characters or fewer.' });
   let client;
   try {
@@ -292,14 +270,14 @@ router.put('/service-labels/:id', jwtProtect('medical'), async (req, res) => {
     await client.query('BEGIN');
     await client.query("SELECT pg_advisory_xact_lock(hashtext('rawDocumentTag'), hashtext(lower($1)))", [label]);
     const tag = await client.query('SELECT id, label, description FROM "rawDocumentTag" WHERE id = $1 AND "isActive" = true FOR UPDATE', [req.params.id]);
-    if (!tag.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Label not found.' }); }
+    if (!tag.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Title not found.' }); }
     const duplicate = await client.query("SELECT id FROM \"rawDocumentTag\" WHERE id <> $2 AND lower(regexp_replace(trim(label), '\\s+', ' ', 'g')) = lower($1) LIMIT 1", [label, req.params.id]);
-    if (duplicate.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'This label already exists.' }); }
+    if (duplicate.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'This title already exists.' }); }
     const result = await client.query('UPDATE "rawDocumentTag" SET label = $1, description = $2 WHERE id = $3 RETURNING id, label, description', [label, description || null, req.params.id]);
     await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'UPDATE_DOCUMENT_LABEL', details: JSON.stringify({ before: tag.rows[0], after: result.rows[0] }), changedBy: 'Medical' });
     await client.query('COMMIT');
     return res.json({ success: true, label: result.rows[0] });
-  } catch (err) { if (client) await client.query('ROLLBACK'); logger.error('Failed to update document label', { error: err.message }); return res.status(500).json({ error: 'UPDATE_FAILED' }); }
+  } catch (err) { if (client) await client.query('ROLLBACK'); logger.error('Failed to update document title', { error: err.message }); return res.status(500).json({ error: 'UPDATE_FAILED' }); }
   finally { if (client) client.release(); }
 });
 
@@ -310,14 +288,14 @@ router.delete('/service-labels/:id', jwtProtect('medical'), async (req, res) => 
     client = await connect();
     await client.query('BEGIN');
     const tag = await client.query('SELECT id, label, description FROM "rawDocumentTag" WHERE id = $1 AND "isActive" = true FOR UPDATE', [req.params.id]);
-    if (!tag.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Label not found.' }); }
+    if (!tag.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Title not found.' }); }
     const used = await client.query('SELECT 1 FROM "patientRawDocument" WHERE "documentTagId" = $1 LIMIT 1', [req.params.id]);
-    if (used.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'This label is used by patient documents and cannot be deleted.' }); }
+    if (used.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'This title is used by patient documents and cannot be deleted.' }); }
     await client.query('DELETE FROM "rawDocumentTag" WHERE id = $1', [req.params.id]);
     await setSystemAuditLog({ client, eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff', action: 'DELETE_DOCUMENT_LABEL', details: JSON.stringify(tag.rows[0]), changedBy: 'Medical' });
     await client.query('COMMIT');
     return res.json({ success: true });
-  } catch (err) { if (client) await client.query('ROLLBACK'); logger.error('Failed to delete document label', { error: err.message }); return res.status(500).json({ error: 'DELETE_FAILED' }); }
+  } catch (err) { if (client) await client.query('ROLLBACK'); logger.error('Failed to delete document title', { error: err.message }); return res.status(500).json({ error: 'DELETE_FAILED' }); }
   finally { if (client) client.release(); }
 });
 
@@ -976,6 +954,8 @@ async function attachGeneratedDocumentToHealthChat({
        FROM "HealthChat" hc
        JOIN "PatientDocuments" pd ON pd.id = $2
        WHERE hc.id = $1
+         AND NOT EXISTS (SELECT 1 FROM document_verification v
+           WHERE v.document_id=pd.id AND v.status <> 'Active')
        FOR UPDATE OF hc, pd`,
       [chatId, documentId]
     );
@@ -1176,7 +1156,7 @@ router.post('/required/custom', jwtProtect('medical'), async (req, res) => {
   const { patientId, label, notes, description } = req.body || {};
   const cleanLabel = typeof label === 'string' ? label.trim().replace(/\s+/g, ' ') : '';
   if (!patientId || !cleanLabel || Array.from(cleanLabel).length > 250 || /[\u0000-\u001f\u007f]/.test(cleanLabel)) {
-    return res.status(400).json({ error: 'INVALID_REQUEST', message: 'Enter a document label of 1 to 250 characters and select a patient.' });
+    return res.status(400).json({ error: 'INVALID_REQUEST', message: 'Enter a document title of 1 to 250 characters and select a patient.' });
   }
   if (notes != null && (typeof notes !== 'string' || notes.length > 2000)) {
     return res.status(400).json({ error: 'INVALID_NOTES', message: 'Instructions must be 2,000 characters or fewer.' });
@@ -1186,7 +1166,7 @@ router.post('/required/custom', jwtProtect('medical'), async (req, res) => {
   }
   let client;
   try {
-    if (!(await canMaintain(req.user.id, 'labels_allow_edit'))) return res.status(403).json({ error: 'FORBIDDEN', message: 'Label editing permission required to create document labels.' });
+    if (!(await canMaintain(req.user.id, 'labels_allow_edit'))) return res.status(403).json({ error: 'FORBIDDEN', message: 'Title editing permission required to create document titles.' });
     const permitted = await isMedicalPermittedPatientBased(req.user.id, permissions.document_allow_custom, patientId);
     if (!permitted) return res.status(403).json({ error: 'FORBIDDEN', message: 'Insufficient permissions to manage this patient\'s documents.' });
     client = await connect();
@@ -1195,7 +1175,7 @@ router.post('/required/custom', jwtProtect('medical'), async (req, res) => {
     const duplicate = await client.query("SELECT id, \"isActive\" FROM \"rawDocumentTag\" WHERE lower(regexp_replace(trim(label), '\\s+', ' ', 'g')) = lower($1) LIMIT 1", [cleanLabel]);
     if (duplicate.rows.length) {
       await client.query('ROLLBACK');
-      return res.status(409).json({ error: 'LABEL_EXISTS', message: duplicate.rows[0].isActive ? 'This document label already exists. Request it from the existing list.' : 'This document label already exists but is inactive.' });
+      return res.status(409).json({ error: 'LABEL_EXISTS', message: duplicate.rows[0].isActive ? 'This document title already exists. Request it from the existing list.' : 'This document title already exists but is inactive.' });
     }
     const tag = await client.query('INSERT INTO "rawDocumentTag" (label, description, "isActive") VALUES ($1, $2, true) RETURNING id, label', [cleanLabel, description.trim()]);
     const documentId = tag.rows[0].id;
@@ -2581,10 +2561,53 @@ router.post('/:docType/generate', jwtProtect('medical'), async (req, res) => {
 // GENERATED DOCUMENTS - DOCUMENT ACCESS
 // ============================================================
 
-/**
- * GET /documents/generated/patient/:patientId
- * List all generated documents for a patient (all templates)
- */
+// Only the original issuer may revoke or restore a signed document.
+router.put('/generated/:documentId/revocation', jwtProtect('medical'), async (req, res) => {
+  const { documentId } = req.params;
+  const revoked = req.body?.revoked;
+  if (!/^[1-9]\d{0,9}$/.test(documentId) || Number(documentId) > 2147483647 || typeof revoked !== 'boolean')
+    return res.status(400).json({ message: 'Choose a document and a revocation state.' });
+  try {
+    const meta = await resolveGeneratedDocumentMetaForStaff(documentId, req.user.id);
+    if (Number(meta.issuedBy) !== Number(req.user.id))
+      return res.status(403).json({ message: 'Only the original issuer can change this document.' });
+    const result = await db.query(`WITH changed AS (
+      UPDATE document_original o SET revoked_at=CASE WHEN $3 THEN now() ELSE NULL END
+      FROM "PatientDocuments" pd, document_verification v
+      WHERE pd.id=$1 AND pd."issuedBy"=$2 AND pd."patientId"=$4
+        AND o.document_id=pd.id AND v.document_id=pd.id AND o.removed_at IS NULL
+        AND (o.revoked_at IS NULL)=$3 AND v.expires_at>now()
+      RETURNING o.document_id
+    ) INSERT INTO document_status_event(document_id,actor_id,action)
+      SELECT document_id,$2,CASE WHEN $3 THEN 'revoke' ELSE 'restore' END FROM changed
+      RETURNING document_id`, [documentId, req.user.id, revoked, meta.patientId]);
+    if (!result.rows.length)
+      return res.status(409).json({ message: 'Document changed, expired or unavailable. Refresh the list.' });
+    // The document event is already committed atomically with the status change.
+    try {
+      await setSystemAuditLog({
+        eventType: 'DOCUMENT_MANAGEMENT', actorId: req.user.id, actorType: 'Staff',
+        targetId: Number(meta.patientId), changedBy: 'Medical',
+        action: revoked ? 'REVOKE_PATIENT_DOCUMENT' : 'RESTORE_PATIENT_DOCUMENT',
+        details: JSON.stringify({ documentId: meta.id }),
+      });
+    } catch {
+      logger.warn('Document event could not be mirrored to system audit', { documentId: meta.id });
+    }
+    try {
+      await notifyUser(String(meta.patientId), 'document:status', {
+        documentId: meta.id,
+        message: revoked ? 'The issuer revoked a document. Check My Documents.' : 'The issuer restored a document. Check My Documents.',
+      });
+    } catch {
+      logger.warn('Document status notification failed', { documentId: meta.id });
+    }
+    return res.json({ success: true, revoked });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ message: err.statusCode ? err.message : 'Could not update document status.' });
+  }
+});
+
 router.get('/generated/patient/:patientId', jwtProtect('medical'), async (req, res) => {
   try {
     const { patientId } = req.params;
@@ -2596,10 +2619,12 @@ router.get('/generated/patient/:patientId', jwtProtect('medical'), async (req, r
 
     const result = await db.query(
       `SELECT pd.id, pd."patientId", pd."templateId", pd."issuedBy", pd."expired_at", pd."created_at",
+              v.status AS "qrStatus", v.expires_at AS "qrExpiresAt",
               LOWER(dt.template) as "templateType", dt.description,
               up_patient.first_name as "patientFirstName", up_patient.last_name as "patientLastName",
               up_issuer.first_name as "issuedByFirstName", up_issuer.last_name as "issuedByLastName"
        FROM "PatientDocuments" pd
+       LEFT JOIN document_verification v ON v.document_id=pd.id
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up_patient ON pd."patientId" = up_patient.id
        LEFT JOIN "UsersPersonal" up_issuer ON pd."issuedBy" = up_issuer.id
@@ -2610,6 +2635,10 @@ router.get('/generated/patient/:patientId', jwtProtect('medical'), async (req, r
 
     const documents = result.rows.map((row) => ({
       id: row.id,
+      qrStatus: row.qrStatus,
+      qrExpiresAt: row.qrExpiresAt,
+      canRevoke: Number(row.issuedBy) === Number(req.user.id) && ['Active', 'Revoked'].includes(row.qrStatus)
+        && Date.parse(row.qrExpiresAt) > Date.now(),
       patient: {
         id: row.patientId,
         name: `${row.patientFirstName || ''} ${row.patientLastName || ''}`.trim() || 'Unknown',
@@ -2664,6 +2693,7 @@ router.get('/generated/prescription/patient/:patientId', jwtProtect('medical'), 
        LEFT JOIN "documentRequirements" dr ON dr.id = dd."requirementId"
        LEFT JOIN "documentRequirementsTag" drt ON drt.id = dr."requirementtagId"
        WHERE pd."patientId" = $1 AND LOWER(dt.template) = LOWER($2)
+         AND NOT EXISTS (SELECT 1 FROM document_verification v WHERE v.document_id=pd.id AND v.status IN ('Removed','Revoked'))
        GROUP BY pd.id, pd."patientId", pd."issuedBy", pd."expired_at", pd."created_at",
                 up_issuer.first_name, up_issuer.last_name
        ORDER BY pd."created_at" DESC`,
@@ -2711,6 +2741,7 @@ router.get('/generated/prescription/view/:documentId', jwtProtect('medical'), as
        JOIN "documentTemplate" dt ON dt.id = pd."templateId"
        LEFT JOIN "UsersPersonal" up_issuer ON up_issuer.id = pd."issuedBy"
        WHERE pd.id = $1
+         AND NOT EXISTS (SELECT 1 FROM document_verification v WHERE v.document_id=pd.id AND v.status IN ('Removed','Revoked'))
        LIMIT 1`,
       [documentId]
     );
@@ -2790,6 +2821,7 @@ router.get('/generated/medical-certificate/patient/:patientId', jwtProtect('medi
        LEFT JOIN "documentRequirements" dr ON dr.id = dd."requirementId"
        LEFT JOIN "documentRequirementsTag" drt ON drt.id = dr."requirementtagId"
        WHERE pd."patientId" = $1 AND REPLACE(LOWER(dt.template), ' ', '-') = LOWER($2)
+         AND NOT EXISTS (SELECT 1 FROM document_verification v WHERE v.document_id=pd.id AND v.status IN ('Removed','Revoked'))
        GROUP BY pd.id, pd."patientId", pd."issuedBy", pd."expired_at", pd."created_at",
                 up_issuer.first_name, up_issuer.last_name
        ORDER BY pd."created_at" DESC`,
@@ -2837,6 +2869,7 @@ router.get('/generated/medical-certificate/view/:documentId', jwtProtect('medica
        JOIN "documentTemplate" dt ON dt.id = pd."templateId"
        LEFT JOIN "UsersPersonal" up_issuer ON up_issuer.id = pd."issuedBy"
        WHERE pd.id = $1
+         AND NOT EXISTS (SELECT 1 FROM document_verification v WHERE v.document_id=pd.id AND v.status IN ('Removed','Revoked'))
        LIMIT 1`,
       [documentId]
     );
@@ -2959,9 +2992,11 @@ router.get('/:docType/patient/:patientId', jwtProtect('medical'), async (req, re
 
     const result = await db.query(
       `SELECT pd.id, pd."templateId", pd."issuedBy", pd."expired_at", pd."created_at",
+              v.status AS "qrStatus", v.expires_at AS "qrExpiresAt",
               LOWER(dt.template) as "templateType", dt.description,
               up.first_name as "issuedByFirstName", up.last_name as "issuedByLastName"
        FROM "PatientDocuments" pd
+       LEFT JOIN document_verification v ON v.document_id=pd.id
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up ON pd."issuedBy" = up.id
        WHERE pd."patientId" = $1 AND REPLACE(LOWER(dt.template), ' ', '-') = LOWER($2)
@@ -2971,6 +3006,10 @@ router.get('/:docType/patient/:patientId', jwtProtect('medical'), async (req, re
 
     const documents = result.rows.map((row) => ({
       id: row.id,
+      qrStatus: row.qrStatus,
+      qrExpiresAt: row.qrExpiresAt,
+      canRevoke: Number(row.issuedBy) === Number(req.user.id) && ['Active', 'Revoked'].includes(row.qrStatus)
+        && Date.parse(row.qrExpiresAt) > Date.now(),
       templateType: row.templateType,
       description: row.description,
       issuedBy: {
@@ -3050,10 +3089,12 @@ router.get('/:docType', jwtProtect('medical'), async (req, res) => {
     const result = await db.query(
       `SELECT pd.id, pd."patientId", pd."templateId", pd."issuedBy",
               pd."expired_at", pd."created_at",
+              v.status AS "qrStatus", v.expires_at AS "qrExpiresAt",
               LOWER(dt.template) as "templateType", dt.description,
               up_patient.first_name as "patientFirstName", up_patient.last_name as "patientLastName",
               up_issuer.first_name as "issuedByFirstName", up_issuer.last_name as "issuedByLastName"
        FROM "PatientDocuments" pd
+       LEFT JOIN document_verification v ON v.document_id=pd.id
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up_patient ON pd."patientId" = up_patient.id
        LEFT JOIN "UsersPersonal" up_issuer ON pd."issuedBy" = up_issuer.id
@@ -3069,6 +3110,10 @@ router.get('/:docType', jwtProtect('medical'), async (req, res) => {
     )));
     const documents = permittedRows.filter(Boolean).map((row) => ({
       id: row.id,
+      qrStatus: row.qrStatus,
+      qrExpiresAt: row.qrExpiresAt,
+      canRevoke: Number(row.issuedBy) === Number(req.user.id) && ['Active', 'Revoked'].includes(row.qrStatus)
+        && Date.parse(row.qrExpiresAt) > Date.now(),
       patient: {
         id: row.patientId,
         name: `${row.patientFirstName || ''} ${row.patientLastName || ''}`.trim() || 'Unknown',

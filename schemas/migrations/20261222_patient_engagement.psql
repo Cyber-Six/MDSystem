@@ -1,0 +1,46 @@
+BEGIN;
+CREATE TABLE IF NOT EXISTS engagement_task (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  patient integer NOT NULL REFERENCES "Patients"(id) ON DELETE CASCADE,
+  clinic text NOT NULL CHECK (clinic IN ('Arlegui','Casal','QuezonCity')),
+  kind text NOT NULL CHECK (kind IN ('Follow-up','Medical recall','Dental recall','Missed visit')),
+  due date NOT NULL,
+  slot integer REFERENCES "patientSlot"(id) ON DELETE CASCADE,
+  consultation integer REFERENCES "Consultation"(id) ON DELETE CASCADE,
+  owner integer REFERENCES "MedicalPersonnel"(id) ON DELETE SET NULL,
+  state text NOT NULL DEFAULT 'Open' CHECK (state IN ('Open','Completed','Cancelled','Declined')),
+  response text CHECK (response IN ('Acknowledged','Contact requested','Declined')),
+  created timestamptz NOT NULL DEFAULT now(),
+  updated timestamptz NOT NULL DEFAULT now(),
+  version integer NOT NULL DEFAULT 1,
+  CHECK ((kind='Missed visit')=(slot IS NOT NULL)),
+  CHECK (consultation IS NULL OR kind='Follow-up')
+);
+ALTER TABLE engagement_task ADD COLUMN IF NOT EXISTS contacted_at timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS engagement_open ON engagement_task(patient,clinic,kind,due) WHERE state='Open' AND slot IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS engagement_slot ON engagement_task(slot) WHERE slot IS NOT NULL;
+CREATE INDEX IF NOT EXISTS engagement_board ON engagement_task(clinic,state,due,id);
+CREATE INDEX IF NOT EXISTS engagement_patient ON engagement_task(patient,due);
+CREATE INDEX IF NOT EXISTS engagement_due ON engagement_task(due) WHERE state='Open' AND response IS NULL;
+CREATE TABLE IF NOT EXISTS engagement_event (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  task integer NOT NULL REFERENCES engagement_task(id) ON DELETE CASCADE,
+  action text NOT NULL,
+  due date NOT NULL,
+  created timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS engagement_timeline ON engagement_event(task,id);
+CREATE TABLE IF NOT EXISTS engagement_feedback (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  patient integer NOT NULL REFERENCES "Patients"(id) ON DELETE CASCADE,
+  clinic text NOT NULL CHECK (clinic IN ('Arlegui','Casal','QuezonCity')),
+  slot integer UNIQUE REFERENCES "patientSlot"(id) ON DELETE CASCADE,
+  ticket integer UNIQUE REFERENCES clinic_queue(id) ON DELETE CASCADE,
+  rating smallint NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  topic text NOT NULL CHECK (topic IN ('Overall','Waiting time','Communication','Facilities')),
+  created timestamptz NOT NULL DEFAULT now(),
+  CHECK (num_nonnulls(slot,ticket)=1)
+);
+CREATE INDEX IF NOT EXISTS engagement_feedback_summary ON engagement_feedback(clinic,created);
+INSERT INTO service_schedule(job,enabled,threshold) VALUES ('followups',false,1) ON CONFLICT DO NOTHING;
+COMMIT;
