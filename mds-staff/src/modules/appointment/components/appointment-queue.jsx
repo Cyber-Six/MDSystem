@@ -33,12 +33,13 @@ const SESSION_STYLES = {
 };
 
 const PHASES = [
-  { key: 'Pending', label: 'Requests', statuses: ['Pending'] },
-  { key: 'Visits', label: 'Visits', statuses: ['Scheduled', 'InProgress'] },
-  { key: 'History', label: 'History', statuses: ['Completed', 'NoShow', 'CancelledByPatient', 'CancelledByMedical', 'Rejected', 'Expired'] },
+  { key: 'Pending', label: 'Pending Approval', statuses: ['Pending'] },
+  { key: 'Scheduled', label: 'Scheduled', statuses: ['Scheduled'] },
+  { key: 'InProgress', label: 'Checked In', statuses: ['InProgress'] },
+  { key: 'History', label: 'Closed', statuses: ['Completed', 'NoShow', 'CancelledByPatient', 'CancelledByMedical', 'Rejected', 'Expired'] },
 ];
 const statusLabel = status => ({
-  InProgress: 'In progress', NoShow: 'No-show', CancelledByPatient: 'Patient cancelled',
+  InProgress: 'Checked in', NoShow: 'No-show', CancelledByPatient: 'Patient cancelled',
   CancelledByMedical: 'Staff cancelled',
 })[status] || status;
 
@@ -70,6 +71,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails, canViewSchedules = false }
   const [loadingCounts, setLoadingCounts] = useState(true);
 
   // Filter state
+  const [loadError, setLoadError] = useState(false);
   const [filterDate,        setFilterDate]        = useState('');
   const [selectedSchedule, setFilterSchedulerId] = useState('');
   const filterSchedulerId = canViewSchedules ? selectedSchedule : '';
@@ -119,6 +121,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails, canViewSchedules = false }
     // Bump generation — any in-flight fetch from a previous call will see a
     // mismatch and discard its result, preventing stale overwrites.
     const gen = ++fetchGenRef.current;
+    setLoadError(false);
     setLoading(true);
     setHasMore(false);
     setOffset(0);
@@ -135,6 +138,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails, canViewSchedules = false }
     } catch (err) {
       if (gen !== fetchGenRef.current) return;
       console.error('Failed to fetch appointments:', err);
+      setLoadError(true);
       setAppointments([]);
       setHasMore(false);
     } finally {
@@ -188,6 +192,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails, canViewSchedules = false }
     isInitialTabRender.current = true;
     const run = async () => {
       const gen = ++fetchGenRef.current;
+      setLoadError(false);
       setLoading(true);
       setLoadingCounts(true);
       setHasMore(false);
@@ -211,6 +216,7 @@ const AppointmentQueue = forwardRef(({ onViewDetails, canViewSchedules = false }
       } catch (err) {
         if (cancelled || gen !== fetchGenRef.current) return;
         console.error('Failed to load initial queue data:', err);
+        setLoadError(true);
         setAppointments([]);
         setHasMore(false);
       } finally {
@@ -312,17 +318,17 @@ const AppointmentQueue = forwardRef(({ onViewDetails, canViewSchedules = false }
           const count = tab.statuses.reduce((sum, status) => sum + (tabCounts[status] || 0), 0);
           const active = phase.key === tab.key;
           return (
-            <button key={tab.key} aria-pressed={active} onClick={() => handleTabChange(tab.key)}
+            <button key={tab.key} aria-pressed={active} title="Counts use date, schedule and clinic filters" onClick={() => handleTabChange(tab.key)}
               className={'flex items-center gap-1.5 px-3 py-3 text-xs font-semibold ' + (active
                 ? 'staff-subtab-active' : 'text-secondary-500 hover:text-secondary-800 dark:text-neutral-400 dark:hover:text-white')}>
               {tab.label}
-              {!loadingCounts && count > 0 && <span className={'rounded-full px-1.5 text-xs ' + (active
+              {!loadingCounts && !debouncedSearch && count > 0 && <span className={'rounded-full px-1.5 text-xs ' + (active
                 ? 'bg-navigation-soft text-navigation-strong dark:bg-primary-900/30 dark:text-primary-200'
                 : 'bg-neutral-100 dark:bg-neutral-700')}>{formatCount(count)}</span>}
             </button>
           );
         })}
-        {phase.key === 'Visits' && (
+        {(phase.key === 'Scheduled' || phase.key === 'InProgress') && (
           <button type="button" aria-pressed={filterDate === today}
             onClick={() => setFilterDate(filterDate === today ? '' : today)}
             className="mx-2 rounded-md px-2 py-1 text-xs font-semibold text-navigation-ink aria-pressed:bg-navigation-soft dark:text-primary-300 dark:aria-pressed:bg-primary-900/30">
@@ -332,8 +338,8 @@ const AppointmentQueue = forwardRef(({ onViewDetails, canViewSchedules = false }
         {phase.statuses.length > 1 && (
           <select aria-label="Filter by status" className="my-1 ml-auto mr-3 rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100"
             value={activeTab} onChange={e => handleTabChange(e.target.value)}>
-            <option value={phase.key}>All {phase.label === 'Visits' ? 'visits' : 'outcomes'}</option>
-            {phase.statuses.map(status => <option key={status} value={status}>{statusLabel(status)} ({tabCounts[status] || 0})</option>)}
+            <option value={phase.key}>All outcomes</option>
+            {phase.statuses.map(status => <option key={status} value={status}>{statusLabel(status)}{!debouncedSearch && !loadingCounts ? ` (${tabCounts[status] || 0})` : ''}</option>)}
           </select>
         )}
       </div>
@@ -439,7 +445,11 @@ const AppointmentQueue = forwardRef(({ onViewDetails, canViewSchedules = false }
 
       {/* ─── Table ─── */}
       <div className="overflow-x-auto">
-        {loading ? (
+        {loadError && !loading ? (
+          <QueueEmpty title="Unable to load appointments">
+            Use Refresh to try again.
+          </QueueEmpty>
+        ) : loading ? (
           <div className="px-4 py-12 text-center">
             <div className="animate-spin mx-auto w-6 h-6 rounded-full border-2 border-current/20 border-t-current text-primary-500 mb-2" />
             <p className="text-xs text-secondary-400 dark:text-neutral-500">Loading appointments...</p>
@@ -502,9 +512,9 @@ const AppointmentQueue = forwardRef(({ onViewDetails, canViewSchedules = false }
                         <p style={{ margin: 0, lineHeight: 1.2 }} className="text-xs font-semibold text-secondary-900 dark:text-neutral-100">
                           {new Date(apt.scheduledDate).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric', timeZone: 'Asia/Manila' })}
                         </p>
-                        {phase.key === 'Visits' && apt.scheduledDate.slice(0, 10) !== today && (
+                        {(phase.key === 'Scheduled' || phase.key === 'InProgress') && apt.scheduledDate.slice(0, 10) !== today && (
                           <span className="text-xs text-secondary-500 dark:text-neutral-400">
-                            {apt.scheduledDate.slice(0, 10) > today ? 'Upcoming' : 'Visit day ended'}
+                            {apt.scheduledDate.slice(0, 10) > today ? 'Upcoming' : apt.status === 'InProgress' ? 'Needs completion' : 'Visit day ended'}
                           </span>
                         )}
                         {apt.schedulerLabel && (
@@ -539,10 +549,10 @@ const AppointmentQueue = forwardRef(({ onViewDetails, canViewSchedules = false }
                 </div>
               );
             }) : (
-              <QueueEmpty title="No appointments found">
+              <QueueEmpty title={filterDate || filterSchedulerId || filterLocation || debouncedSearch ? 'No matching appointments' : 'No appointments found'}>
                 {filterDate || filterSchedulerId || filterLocation || debouncedSearch
                   ? 'Try adjusting or clearing the active filters'
-                  : `No matching appointments in ${phase.label}`}
+                  : phase.key === 'Pending' ? 'No bookings are waiting for approval.' : `No appointments in ${phase.label}`}
               </QueueEmpty>
             )}
           </div>

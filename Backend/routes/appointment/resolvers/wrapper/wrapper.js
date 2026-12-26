@@ -880,7 +880,9 @@ const Mutation = {
       }
 
       // Verify the appointment is in a cancellable state
-      const cancellableStatuses = ACTIVE_STATUSES;
+      const cancellableStatuses = Number(cancelledBy) === Number(patientId)
+        ? ["Pending", "Scheduled"]
+        : ACTIVE_STATUSES;
       if (!cancellableStatuses.includes(appointment.status)) {
         await client.query('ROLLBACK');
         throwGraphQLError(res)
@@ -963,8 +965,11 @@ const Mutation = {
       if (status === 'Scheduled' && rows[0].past) {
         throwGraphQLError(res).message("The appointment date has passed.").status(409).throw();
       }
-      if (status === 'Completed' && (!rows[0].today || !rows[0].arrived_at)) {
-        throwGraphQLError(res).message("Completion requires attendance on the appointment day (Manila time).").status(409).throw();
+      if (status === 'Completed' && (!rows[0].arrived_at || (!rows[0].today && !rows[0].past))) {
+        throwGraphQLError(res).message("Completion requires recorded attendance and a visit date of today or earlier.").status(409).throw();
+      }
+      if (status === "Completed" && rows[0].past && !notes?.trim()) {
+        throwGraphQLError(res).message("Enter a reason for completing a past visit.").status(400).throw();
       }
       const allowed = validTransitions[currentStatus];
 
@@ -978,7 +983,7 @@ const Mutation = {
 
       // Perform update within transaction
       const updateResult = await client.query(
-        `UPDATE "patientSlot" SET status = $1, notes = $2, "approvedBy" = $3 WHERE id = $4 RETURNING *;`,
+        `UPDATE "patientSlot" SET status = $1, notes = CASE WHEN $1 = 'Completed' THEN notes ELSE $2 END, "approvedBy" = $3 WHERE id = $4 RETURNING *;`,
         [status, notes || null, user.id, slotId]
       );
 

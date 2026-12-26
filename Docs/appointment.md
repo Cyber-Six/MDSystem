@@ -120,8 +120,8 @@ Handles appointment scheduling between patients and medical staff. Exposes **two
 
 | Mutation | Permission | Parameters | Description |
 |----------|------------|------------|-------------|
-| `respondAppointment` | `appointment_allow_approval` | `userId!, status!, notes?` | Approve/reject a patient's appointment. Validates state machine transitions. Emits socket notification |
-| `recordAppointmentAttendance` | `appointment_allow_approval` | `slotId!, arrived_at!` | Records patient arrival. Status must be `Scheduled`. Sets status to `InProgress`. Emits socket notification |
+| `respondAppointment` | `appointment_allow_approval` or `appointment_allow_attendance` for completion | `slotId` or patient identifier, `status!`, `notes?` | Updates the booking and notifies the patient. For past completion, supply a staff audit reason in `notes`. |
+| `recordAppointmentAttendance` | `appointment_allow_attendance` | `slotId!, arrived_at!` | Records patient arrival. Status must be `Scheduled`. Sets status to `InProgress`. Emits socket notification |
 
 ### Scheduler Configuration
 
@@ -145,17 +145,34 @@ Apply [the scheduler deletion migration](../schemas/migrations/20261207_appointm
 
 ## State Machine
 
-Staff open **Appointments > Appointment Management** for Appointment Queue, Clinic Queue, Patient Engagement and Patient Lookup. Appointment Queue and Patient Lookup require booking access. Clinic Queue and Patient Engagement also require attendance permission at the same campus. Schedule Management uses schedule viewing permission, with separate controls for editing, eligibility and bulk cancellation.
+Staff open **Appointments** to access **Bookings**, [**Clinic Queue**](CLINIC_QUEUE.md), [**Follow-ups & Recalls**](PATIENT_ENGAGEMENT.md), **Patient Lookup** and **Schedule Management**. Bookings and Patient Lookup require booking access. Clinic Queue and Follow-ups & Recalls also require attendance permission at the same campus. Schedule Management uses schedule viewing permission, with separate controls for editing, eligibility and bulk cancellation.
 
-- **Requests** contains pending bookings. Staff can approve, reject or cancel. Approval is available through the scheduled Manila date.
-- **Visits** combines Scheduled and InProgress. Attendance uses the server clock on the appointment day, regardless of session. The same dialog then offers clinic queue entry or completion. Both visit actions require that day. Patients and authorized staff can cancel active bookings even before the visit date.
-- **History** contains completed, rejected, cancelled, expired and no-show records. Once the Manila day ends, the appointments worker expires unattended pending requests and marks unattended scheduled visits as NoShow. It never marks checked-in visits absent.
+- **Pending Approval** shows requests awaiting a staff decision. Staff can approve through the scheduled Manila date, reject or cancel.
+- **Scheduled** shows approved bookings. Use **Today** to find the day's arrivals. Check-in uses the server clock on the appointment day, regardless of session.
+- **Checked In** shows bookings with recorded attendance. Add arrivals to Clinic Queue or complete the visit directly. Use **Complete Visit** with a reason when closing a past check-in. The reason goes in the staff audit log. Past visits awaiting closure display **Needs completion**.
+- **Closed** shows completed, rejected, cancelled, expired and no-show bookings. The appointment worker expires unattended pending requests and marks unattended scheduled bookings as no-shows after their Manila date. Checked-in visits stay open until staff close them.
+
+Booked patients can move from check-in to a Medical or Dental queue ticket. Completing the linked visit in Clinic Queue closes both records together. Staff can also issue a ticket for a walk-in. Use Follow-ups & Recalls to manage patient outreach, missed visits, recalls, contact requests and feedback. A follow-up task does not reserve a slot.
+
+```mermaid
+flowchart LR
+  Request[Pending Approval] -->|Approve| Scheduled
+  Request -->|Reject, cancel or expire| Closed
+  Scheduled -->|Check in| Arrival[Checked In]
+  Scheduled -->|Cancel or no-show| Closed
+  Arrival -->|Issue ticket| Queue[Clinic Queue]
+  WalkIn[Walk-in] --> Queue
+  Arrival -->|Complete or cancel booking| Closed
+  Queue -->|Complete linked visit| Closed
+  Closed -->|Outreach when needed| Followup[Follow-ups and Recalls]
+  Followup -->|Patient books again| Request
+```
 
 ## Notifications
 
 Appointment changes also notify the relevant user through the shared notification service. Patient submissions emit `appointment:submitted` to the authorized staff branch room. Staff responses and attendance updates use `appointment:responded` and `appointment:attendance-recorded`; these user-targeted events respect notification preferences and may be queued for offline delivery. See [Notifications](notifications.md) for delivery channels and acknowledgement behavior.
 
-**Patient can cancel**: `Pending`, `Scheduled`, `InProgress` --> `CancelledByPatient`
+**Patient can cancel**: `Pending`, `Scheduled` --> `CancelledByPatient`
 
 **Medical transitions**:
 | From | To |
@@ -259,7 +276,8 @@ Appointment changes also notify the relevant user through the shared notificatio
 
 | Permission Key | Maps To | Used By |
 |----------------|---------|---------|
-| `appointment_allow_approval` | `ALLOW_TO_APPROVE_APPOINTMENT` | `respondAppointment`, `recordAppointmentAttendance` |
+| `appointment_allow_approval` | `ALLOW_TO_APPROVE_APPOINTMENT` | Booking decisions via `respondAppointment` |
+| `appointment_allow_attendance` | `APPOINTMENT_ALLOW_ATTENDANCE` | Check-in, visit completion, Clinic Queue and Follow-ups & Recalls |
 | `appointment_allow_view_records` | `ALLOW_TO_VIEW_APPOINTMENT` | All record-viewing queries |
 | `appointment_allow_view_configuration` | `ALLOW_TO_VIEW_APPOINTMENT_CONFIGURATION` | All scheduler-viewing queries |
 | `appointment_allow_edit_configuration` | `ALLOW_TO_EDIT_APPOINTMENT_CONFIGURATION` | All scheduler CRUD mutations |
@@ -272,7 +290,7 @@ Two events emitted from the medical resolver via `notifyUser()`:
 
 | Event | Trigger | Payload | Offline Handling |
 |-------|---------|---------|-----------------|
-| `appointment:responded` | `respondAppointment` | `{ status, notes, slotId }` | Queued in Redis + optional email |
+| `appointment:responded` | `respondAppointment`, linked Clinic Queue completion | `{ status, notes, slotId }` | Queued in Redis + optional email |
 | `appointment:attendance-recorded` | `recordAppointmentAttendance` | `{ slotId, arrived_at }` | Queued in Redis + optional email |
 
 `notifyUser()` checks if the patient is online (Redis-backed, cross-node). If online, emits via Socket.IO to `user:{userId}`. If offline, pushes to `notif:pending:{userId}` (TTL 7 days, max 100 items) and optionally enqueues an email via BullMQ.

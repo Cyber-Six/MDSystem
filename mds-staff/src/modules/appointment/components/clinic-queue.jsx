@@ -7,7 +7,7 @@ import { axiosRequest } from '../../../packages-core-adapter';
 import { workspace, listHeading, toolbar, formRow, field, button, board as boardStyle } from './appointment-styles';
 
 const labels = { Called: 'Call', Skipped: 'Skip', Triage: 'Start triage', Consultation: 'Start consultation',
-  Dispensing: 'Send to dispensing', Completed: 'Finish queue visit', Cancelled: 'Cancel ticket' };
+  Dispensing: 'Send to dispensing', Completed: 'Complete Visit', Cancelled: 'Cancel ticket' };
 const clinicName = value => value === 'QuezonCity' ? 'Quezon City' : value;
 const time = value => new Date(value).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
 

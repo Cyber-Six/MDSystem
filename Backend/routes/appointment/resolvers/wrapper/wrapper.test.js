@@ -287,6 +287,28 @@ test.each([false, true])('booking uses transactional requirement rows and keeps 
   expect(input.requirements[0].filename).toBe('staged');
 });
 
+test('a past check-in requires an audited completion reason', async () => {
+  const visit = { rows: [{ status: 'InProgress', arrived_at: '2026-01-02 08:00:00', today: false, past: true }] };
+  const makeClient = () => ({ query: jest.fn().mockResolvedValue({}).mockResolvedValueOnce({})
+    .mockResolvedValueOnce(visit), release: jest.fn() });
+  const args = { slotId: 9, status: 'Completed' };
+  const context = { user: { id: 4 }, res: {} };
+  const rejected = makeClient();
+  db.connect.mockResolvedValueOnce(rejected);
+  await expect(Mutation._respondAppointment(null, { ...args, notes: '  ' }, context)).rejects.toThrow('Enter a reason');
+  expect(rejected.query).toHaveBeenLastCalledWith('ROLLBACK');
+  const accepted = makeClient();
+  accepted.query.mockResolvedValueOnce({ rows: [{ id: 9, patientId: 2, status: 'Completed' }] })
+    .mockResolvedValueOnce({ rows: [{ name: 'Staff Fixture' }] });
+  db.connect.mockResolvedValueOnce(accepted);
+  await expect(Mutation._respondAppointment(null, { ...args, notes: 'Checkout missed' }, context))
+    .resolves.toMatchObject({ status: 'Completed' });
+  expect(db.setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+    details: expect.stringContaining('Checkout missed'),
+  }));
+  expect(accepted.query).toHaveBeenLastCalledWith('COMMIT');
+});
+
 test('staff approval rolls back if the approver lookup fails', async () => {
   const client = {
     query: jest.fn()

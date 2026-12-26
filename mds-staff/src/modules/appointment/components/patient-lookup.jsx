@@ -175,8 +175,8 @@ const PatientLookup = ({ onQueue }) => {
     await refreshRecords();
   };
 
-  const handleModalMarkComplete = async (patientId, slotId) => {
-    await respondToAppointment(patientId, STATUS.COMPLETED, undefined, slotId);
+  const handleModalMarkComplete = async (patientId, slotId, reason) => {
+    await respondToAppointment(patientId, STATUS.COMPLETED, reason, slotId);
     setSelectedRecord(null);
     await refreshRecords();
   };

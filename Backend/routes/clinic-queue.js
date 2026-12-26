@@ -62,7 +62,8 @@ async function transaction(actorId, operation, change) {
       client, eventType: 'APPOINTMENT_MANAGEMENT', actorId, actorType: 'Staff',
       targetId: row.patient, action: 'CLINIC_QUEUE_' + operation, changedBy: 'Medical',
       details: JSON.stringify({ ticketId: row.id, clinic: row.clinic, lane: row.lane,
-        slot: row.slot, state: row.state, version: row.version, priority: row.priority }),
+        slot: row.slot, state: row.state, version: row.version, priority: row.priority,
+        ...(row.appointmentCompleted ? { previousAppointmentStatus: 'InProgress', appointmentStatus: 'Completed' } : {}) }),
     });
     await client.query('COMMIT');
   } catch (err) {
@@ -74,6 +75,13 @@ async function transaction(actorId, operation, change) {
     const io = require('../config/sockets').getIO();
     io.to('user:' + row.patient).to('branch:' + row.clinic + ':appointments').emit('clinic-queue:changed', {});
   } catch { logger.warn('clinic_queue.refresh_delayed'); }
+  if (row.appointmentCompleted) {
+    try {
+      const { notifyUser } = require('../config/sockets/socket-emitter');
+      await notifyUser(row.patient, 'appointment:responded', { slotId: row.slot, status: 'Completed' },
+        { title: 'Visit completed', message: 'Your clinic visit was completed.' });
+    } catch { logger.warn('clinic_queue.appointment_notification_failed'); }
+  }
   return { ticket: ticket(row), state: row.state };
 }
 
@@ -152,17 +160,29 @@ async function issue(actor, { identifier, clinic, lane, priority = false, slot =
 
 async function transition(actor, { id, version, clinic, lane, state }) {
   requireThat(integer(id) && integer(version) && typeof state === 'string');
-  const { rows: [row] } = await pool.query(`SELECT patient,state FROM clinic_queue
+  const { rows: [row] } = await pool.query(`SELECT patient,state,slot FROM clinic_queue
     WHERE id=$1 AND version=$2 AND clinic=$3 AND lane=$4 AND day=${today}`, [id, version, clinic, lane]);
   const conflict = 'Ticket changed. Refresh the board before trying again.';
   requireThat(row && actions[row.state]?.includes(state), 409, conflict);
   await authorizePatient(actor, row.patient);
   return transaction(actor, 'UPDATE', async client => {
+    const completesAppointment = state === 'Completed' && row.slot != null;
+    if (completesAppointment) {
+      // Appointment changes also lock the booking before the ticket via the closure trigger.
+      const booking = await client.query(`SELECT id FROM "patientSlot"
+        WHERE id=$1 AND "patientId"=$2 AND status='InProgress' AND arrived_at IS NOT NULL
+        FOR UPDATE`, [row.slot, row.patient]);
+      requireThat(booking.rows.length, 409, 'The linked appointment is no longer checked in. Refresh the board.');
+    }
     const result = await client.query(`UPDATE clinic_queue SET state=$3, version=version+1, updated=now(),
         called=CASE WHEN $3='Called' THEN COALESCE(called,now()) ELSE called END
         WHERE id=$1 AND version=$2 AND day=${today} RETURNING *`, [id, version, state]);
     requireThat(result.rows.length, 409, conflict);
-    return result.rows[0];
+    if (completesAppointment) {
+      await client.query(`UPDATE "patientSlot" SET status='Completed', "approvedBy"=$2, updated_at=now()
+        WHERE id=$1`, [row.slot, actor]);
+    }
+    return { ...result.rows[0], appointmentCompleted: completesAppointment };
   });
 }
 

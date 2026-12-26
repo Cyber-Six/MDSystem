@@ -267,16 +267,16 @@
       "Health Chat > Assigned chat > Share issued document"
     ],
     "appointment_allow_view_records": [
-      "Appointments > Appointment Management > Appointment Queue",
-      "Appointments > Appointment Management > Patient Lookup"
+      "Appointments > Bookings",
+      "Appointments > Patient Lookup"
     ],
     "appointment_allow_approval": [
-      "Appointments > Appointment Management > Appointment Queue > Booking decision"
+      "Appointments > Bookings > Booking decision"
     ],
     "appointment_allow_attendance": [
-      "Appointments > Appointment Management > Appointment Queue > Attendance",
-      "Appointments > Appointment Management > Clinic Queue",
-      "Appointments > Appointment Management > Patient Engagement"
+      "Appointments > Bookings > Attendance",
+      "Appointments > Clinic Queue",
+      "Appointments > Follow-ups & Recalls"
     ],
     "appointment_allow_cancel_bulk": [
       "Appointments > Schedule Management > Bulk cancellation"

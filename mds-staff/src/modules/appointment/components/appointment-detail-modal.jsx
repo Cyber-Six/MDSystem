@@ -34,6 +34,7 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
   const [recording, setRecording] = useState(false);
   const today = useManilaDay();
   const [cancelReason, setCancelReason] = useState('');
+  const [completionReason, setCompletionReason] = useState('');
   const [history, setHistory] = useState([]);
   const [historyStatus, setHistoryStatus] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -111,6 +112,7 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
 
   const visitDay = scheduledDate?.slice(0, 10);
   const isToday = visitDay === today;
+  const isPast = Boolean(visitDay && visitDay < today);
   const isVisit = status === 'Scheduled' || status === 'InProgress';
   const canConfirm = status === 'Pending' && visitDay >= today && Boolean(onConfirm);
   const canReject = status === 'Pending' && Boolean(onCancel);
@@ -161,10 +163,14 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
 
   const handleMarkComplete = async () => {
     try {
-      await onMarkComplete?.(patientId, id);
+      setRecording(true);
+      setActionError('');
+      await onMarkComplete?.(patientId, id, isPast ? completionReason.trim() : undefined);
       onClose();
     } catch (error) {
       setActionError(error?.message || 'Could not update this appointment. Please try again.');
+    } finally {
+      setRecording(false);
     }
   };
 
@@ -249,7 +255,7 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
           </div>
           <div className="flex items-center gap-2">
             <span className={`px-2 py-0.5 text-xs font-semibold rounded-md ${statusColors[status] || 'bg-neutral-100 text-neutral-600'}`}>
-              {status}
+              {status === 'InProgress' ? 'Checked in' : status}
             </span>
             <button
               onClick={onClose}
@@ -434,7 +440,14 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
 
         {/* Footer Actions */}
         <div className="sticky bottom-0 bg-white dark:bg-neutral-800 px-4 py-2.5 border-t border-neutral-200 dark:border-neutral-700 flex flex-wrap items-center justify-end gap-2 [&_button:disabled]:cursor-not-allowed [&_button:disabled]:opacity-50">
-          {isVisit && !isToday && (
+          {canMarkComplete && isPast && arrived_at && (
+            <label className="block text-sm">
+              Reason for completing this past visit
+              <input className="mt-1 block w-full rounded-md border bg-transparent p-2" value={completionReason}
+                onChange={event => setCompletionReason(event.target.value)} maxLength={500} />
+            </label>
+          )}
+          {isVisit && !isToday && !(canMarkComplete && isPast && arrived_at) && (
             <p role="status" className="mr-auto text-xs text-secondary-600 dark:text-neutral-300">
               Visit actions are available only on {visitDay} (Manila time). {canCancelByMedical && 'Cancellation remains available.'}
             </p>
@@ -465,7 +478,7 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
                 onClick={handleRecordAttendance}
                 className={actionColors + ' px-3 py-1.5 text-sm font-semibold rounded-md transition-colors'}
               >
-                {recording ? 'Recording...' : 'Record Attendance'}
+                {recording ? 'Checking in...' : 'Check In'}
               </button>
             )}
             {status === 'InProgress' && onQueue && (
@@ -475,11 +488,11 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
             )}
             {canMarkComplete && (
               <button
-                disabled={!isToday || !arrived_at}
+                disabled={recording || !arrived_at || (!isToday && !isPast) || (isPast && !completionReason.trim())}
                 onClick={handleMarkComplete}
                 className="px-3 py-1.5 text-sm font-semibold text-white bg-success-500 hover:bg-success-600 rounded-md transition-colors"
               >
-                Mark Complete
+                Complete Visit
               </button>
             )}
           </div>}

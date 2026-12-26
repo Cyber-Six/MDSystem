@@ -253,11 +253,11 @@ const Mutation = {
     await notifyAppointment(
       notifyUserId,
       'appointment:responded',
-      { status, notes, slotId: targetSlotId },
+      { status, notes: status === 'Completed' ? null : notes, slotId: targetSlotId },
       {
-        title: 'Appointment Response',
-        message: `Your appointment request has been ${status}.`,
-        notes: notes || null,
+        title: status === 'Completed' ? 'Visit completed' : 'Appointment Response',
+        message: status === 'Completed' ? 'Your clinic visit was completed.' : `Your appointment request has been ${status}.`,
+        notes: status === 'Completed' ? null : notes || null,
       }
     );
 

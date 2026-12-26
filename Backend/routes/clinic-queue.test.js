@@ -18,6 +18,8 @@ jest.mock('../services/authorization/permit', () => ({
 }));
 jest.mock('../utils/logger', () => ({ error: jest.fn(), warn: jest.fn() }));
 jest.mock('../config/sockets', () => ({ getIO: jest.fn() }));
+jest.mock('../config/sockets/socket-emitter', () => ({ notifyUser: jest.fn() }));
+const { notifyUser } = require('../config/sockets/socket-emitter');
 const pool = require('../config/db');
 const permit = require('../services/authorization/permit');
 const { setSystemAuditLog } = require('../config/query');
@@ -62,6 +64,28 @@ test('protected patients cannot be added or moved', async () => {
   await post(input).expect(403);
   await post({ ...input, version: 1, id: 1, state: 'Called' }, 'transition').expect(403);
   expect(pool.connect).not.toHaveBeenCalled();
+});
+
+test('completing a linked ticket locks the appointment first and notifies after commit', async () => {
+  const row = { ...input, id: 5, slot: 9, number: 1, patient: 4, state: 'Completed', version: 2 };
+  pool.query.mockResolvedValue({ rows: [{ patient: 4, slot: 9, state: 'Consultation' }] });
+  client.query.mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 9 }] })
+    .mockResolvedValueOnce({ rows: [row] });
+  await post({ ...input, id: 5, version: 1, state: 'Completed' }, 'transition').expect(200);
+  expect(client.query).toHaveBeenNthCalledWith(2, expect.stringMatching(/patientSlot[\s\S]*FOR UPDATE/), [9, 4]);
+  expect(client.query).toHaveBeenNthCalledWith(3, expect.stringContaining('UPDATE clinic_queue'), [5, 1, 'Completed']);
+  expect(client.query).toHaveBeenNthCalledWith(4, expect.stringContaining('UPDATE "patientSlot"'), [9, 101]);
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+  expect(notifyUser).toHaveBeenCalledWith(4, 'appointment:responded', { slotId: 9, status: 'Completed' }, expect.any(Object));
+});
+
+test('a stale linked ticket rolls back before updating the appointment', async () => {
+  pool.query.mockResolvedValue({ rows: [{ patient: 4, slot: 9, state: 'Consultation' }] });
+  client.query.mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 9 }] });
+  await post({ ...input, id: 5, version: 1, state: 'Completed' }, 'transition').expect(409);
+  expect(client.query).toHaveBeenCalledTimes(4);
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(notifyUser).not.toHaveBeenCalled();
 });
 
 test('stale or illegal transitions return conflict without writing', async () => {

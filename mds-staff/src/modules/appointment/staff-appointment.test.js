@@ -35,18 +35,18 @@ test('navigation respects grants, saved clinic view, role changes and notificati
   const all = { [records]: 'Both', [attendance]: 'Manila', [schedule]: 'Both' };
   try {
     await render(all);
-    expect(button('Appointment Management').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Clinic Queue').getAttribute('aria-pressed')).toBe('true');
     expect(container.textContent).toContain('Clinic content');
-    expect(button('Patient Lookup').closest('nav').getAttribute('aria-label')).toBe('Appointment Management');
+    expect(button('Patient Lookup').closest('[aria-label]').getAttribute('aria-label')).toBe('Appointment sections');
     await act(async () => button('Patient Lookup').click());
-    expect(button('Appointment Management').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Patient Lookup').getAttribute('aria-pressed')).toBe('true');
     expect(container.textContent).toContain('Lookup content');
     expect(container.textContent).toContain('appointment history');
-    await act(async () => button('Patient Engagement').click());
+    await act(async () => button('Follow-ups & Recalls').click());
     expect(container.textContent).toContain('Engagement content');
     await act(async () => button('Schedule Management').click());
-    expect(button('Clinic Queue')).toBeUndefined();
-    expect(button('Patient Lookup')).toBeUndefined();
+    expect(button('Clinic Queue')).toBeDefined();
+    expect(button('Patient Lookup')).toBeDefined();
     expect(container.textContent).toContain('Schedule content');
     mockLocation.key = 'notification';
     mockLocation.state = { section: 'queue' };
@@ -56,7 +56,7 @@ test('navigation respects grants, saved clinic view, role changes and notificati
     mockLocation.state = { section: 'clinic' };
     await render({ [records]: 'Manila', [attendance]: 'QuezonCity' });
     expect(button('Clinic Queue')).toBeUndefined();
-    expect(button('Patient Engagement')).toBeUndefined();
+    expect(button('Follow-ups & Recalls')).toBeUndefined();
     expect(button('Schedule Management')).toBeUndefined();
     expect(button('Patient Lookup')).toBeDefined();
     expect(container.textContent).toContain('Queue content');

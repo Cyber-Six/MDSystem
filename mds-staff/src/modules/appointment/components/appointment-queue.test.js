@@ -40,15 +40,16 @@ test('discard an old page that resolves after switching to a different queue tab
     expect(listAllSchedulers).not.toHaveBeenCalled();
     await act(async () => onIntersect([{ isIntersecting: true }]));
     expect(searchByStatus).toHaveBeenCalledWith('Pending', 15, 15, expect.any(Object));
-    const tab = [...container.querySelectorAll('button')].find(button => button.textContent.startsWith('Visits'));
+    const tab = [...container.querySelectorAll('button')].find(button => button.textContent.startsWith('Scheduled'));
     await act(async () => tab.click());
-    expect(searchByStatus).toHaveBeenLastCalledWith('Scheduled', 0, 15, expect.objectContaining({ additionalStatuses: ['InProgress'] }));
+    expect(searchByStatus).toHaveBeenLastCalledWith('Scheduled', 0, 15, expect.objectContaining({ additionalStatuses: [] }));
     await act(async () => finishOldPage([{ id: 31, patientName: 'Stale fixture' }]));
     expect(container.textContent).toContain('Scheduled fixture');
     expect(container.textContent).not.toContain('Stale fixture');
     await act(async () => tab.click());
-    expect(tab.textContent).toContain('5');
-    await act(async () => [...container.querySelectorAll('button')].find(b => b.textContent.startsWith('History')).click());
+    await act(async () => [...container.querySelectorAll('button')].find(b => b.textContent.startsWith('Checked In')).click());
+    expect(searchByStatus).toHaveBeenLastCalledWith('InProgress', 0, 15, expect.objectContaining({ additionalStatuses: [] }));
+    await act(async () => [...container.querySelectorAll('button')].find(b => b.textContent.startsWith('Closed')).click());
     expect(searchByStatus).toHaveBeenLastCalledWith('Completed', 0, 15, expect.objectContaining({
       additionalStatuses: ['NoShow', 'CancelledByPatient', 'CancelledByMedical', 'Rejected', 'Expired'],
     }));
