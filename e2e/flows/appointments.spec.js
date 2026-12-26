@@ -32,7 +32,7 @@ test('patient books, staff approves and records attendance, patient sees the sta
       await appointment.click();
       await patient.getByText('Open', { exact: true }).first().click();
       await patient.getByText('Morning', { exact: true }).click();
-      await patient.getByRole('button', { name: /^Next/ }).click();
+      await patient.getByRole('button', { name: 'Next', exact: true }).click();
       await patient.getByPlaceholder(/Briefly describe the reason/).fill(purpose);
       await patient.getByRole('button', { name: 'Submit Appointment' }).click();
       await expect(appointmentCard.getByText('Pending', { exact: true })).toBeVisible();
