@@ -1,0 +1,100 @@
+.patient-dashboard {
+  --dashboard-panel: #fff;
+  --dashboard-border: #d5e3eb;
+  --dashboard-divider: #dce8ee;
+  --dashboard-title: #162f44;
+  --dashboard-muted: #546e82;
+  --dashboard-accent: #17648d;
+}
+
+/* Account for the sidebar and the patient's text size when fitting four cards. */
+.dashboard-summary {
+  container-type: inline-size;
+}
+
+@container (min-width: 51rem) {
+  .dashboard-summary > .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 20rem) {
+  .dashboard-summary .dashboard-stat-label {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .dashboard-summary .dashboard-card > span:first-child {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+}
+
+.dark .patient-dashboard {
+  --dashboard-panel: var(--color-bg-primary);
+  --dashboard-border: var(--color-border-light);
+  --dashboard-divider: var(--color-border-light);
+  --dashboard-title: var(--color-text-primary);
+  --dashboard-muted: var(--color-text-tertiary);
+  --dashboard-accent: var(--color-primary-400);
+}
+
+.patient-dashboard .dashboard-card {
+  background-color: var(--dashboard-panel);
+  border: 1px solid var(--dashboard-border);
+  border-radius: 14px;
+  box-shadow: 0 2px 4px #24445d06;
+}
+
+.dashboard-summary .dashboard-card:hover {
+  border-color: var(--dashboard-accent);
+}
+
+.patient-dashboard .dashboard-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 9px 13px;
+  border-bottom: 1px solid var(--dashboard-divider);
+}
+
+.dashboard-card-heading h2 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--dashboard-title);
+}
+
+.dashboard-card-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+html:not(.dark) .dashboard-card-heading .dashboard-card-icon {
+  background-color: #e6f3fa;
+  color: var(--dashboard-accent);
+}
+
+@media (min-width: 768px) {
+  .patient-dashboard .dashboard-card-heading {
+    min-height: 56px;
+    padding: 11px 18px;
+  }
+
+  .dashboard-card-heading h2 {
+    font-size: 1rem;
+  }
+
+  .dashboard-card-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+}

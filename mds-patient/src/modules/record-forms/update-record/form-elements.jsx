@@ -185,11 +185,11 @@ export const AccordionSection = ({
                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500
                  ${isOpen
                    ? 'bg-primary-50 dark:bg-primary-500/10'
-                   : 'bg-white hover:bg-neutral-50 dark:bg-neutral-900 dark:hover:bg-neutral-800'}`}
+                   : 'bg-white hover:bg-neutral-50 dark:bg-neutral-800 dark:hover:bg-neutral-700'}`}
     >
       {/* Icons take the chip colour so every section looks the same */}
       <span aria-hidden="true" className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-colors [&>svg]:h-4 [&>svg]:w-4 [&>svg]:text-current
-                  ${isOpen ? 'bg-primary-500 text-white' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-300'}`}>
+                  ${isOpen ? 'bg-primary-500 text-white' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-700 dark:text-neutral-300'}`}>
         {icon}
       </span>
       <span className="min-w-0 flex-1 text-sm font-semibold text-neutral-800 dark:text-neutral-100 sm:text-base">{title}</span>
@@ -204,7 +204,7 @@ export const AccordionSection = ({
       </svg>
     </button>
     <RecordDisclosure open={isOpen}>
-      <div className="border-t border-solid border-neutral-100 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900 sm:p-5">
+      <div className="border-t border-solid border-neutral-100 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-5">
         {children}
       </div>
     </RecordDisclosure>

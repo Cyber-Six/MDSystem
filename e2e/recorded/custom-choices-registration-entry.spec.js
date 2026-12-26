@@ -7,8 +7,7 @@ test('Codegen: open patient registration form for custom-choice testing', async 
 
   // Keep this short, stable Codegen-style recording as a deployment smoke test.
   // It verifies entry to registration and deliberately does not create an account.
-  await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
-  await page.getByRole('button', { name: 'Register' }).click();
+  await page.getByRole('button', { name: 'Create Account', exact: true }).click();
 
   const registrationForm = page.locator('form').filter({
     has: page.getByRole('button', { name: 'Create Account', exact: true }),

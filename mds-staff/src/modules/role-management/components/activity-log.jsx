@@ -159,7 +159,7 @@ function detailsRebuilder(record) {
   };
 }
 
-const ActivityLog = ({ staffId }) => {
+const ActivityLog = ({ staffId, view = 'activity' }) => {
   const latestRequestRef = useRef(0);
 
   const [logs, setLogs] = useState([]);
@@ -213,7 +213,7 @@ const ActivityLog = ({ staffId }) => {
         page,
         pageSize,
         sortDirection,
-        eventType: eventTypeFilter === 'all' ? null : eventTypeFilter,
+        eventType: view === 'login' ? 'LOGIN' : eventTypeFilter === 'all' ? '__NON_LOGIN__' : eventTypeFilter,
         actionKeyword,
         dateFrom,
         dateTo,
@@ -238,7 +238,7 @@ const ActivityLog = ({ staffId }) => {
         setIsLoading(false);
       }
     }
-  }, [staffId, page, pageSize, sortDirection, eventTypeFilter, actionKeyword, dateFrom, dateTo]);
+  }, [staffId, page, pageSize, sortDirection, eventTypeFilter, actionKeyword, dateFrom, dateTo, view]);
 
   useEffect(() => {
     loadLogs();
@@ -365,7 +365,7 @@ const ActivityLog = ({ staffId }) => {
         </div>
       ) : (
         <>
-          <p className="text-sm text-secondary-500 dark:text-neutral-400">Select an activity to see its details.</p>
+          <p className="text-sm text-secondary-500 dark:text-neutral-400">Review recorded activity by timestamp.</p>
           <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-x-auto">
             <table className="w-full min-w-[680px] table-fixed text-sm">
               <thead>

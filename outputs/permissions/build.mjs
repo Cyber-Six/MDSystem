@@ -1,0 +1,13 @@
+import fs from 'node:fs/promises';
+import { Workbook, SpreadsheetFile } from '@oai/artifact-tool';
+const catalog = JSON.parse(await fs.readFile('mds-staff/src/modules/role-management/actions.json','utf8'));
+const group = {patientSearch:'Search Patient',personalRecords:'Search Patient',medicalRecords:'Search Patient',dentalRecords:'Search Patient',consultation:'Search Patient; Health Chat',documents:'Search Patient',appointments:'Appointments',inventory:'Inventory',medicineRequests:'Inventory',healthChat:'Health Chat',announcements:'Announcements',sendNotification:'Notifications',analytics:'Analytics',users:'Management',personnel:'Management',labels:'Management',programs:'Management',catalogs:'Management',schedules:'Management',superiorAccess:'Search Patient; Record Requests; Appointments; Inventory; Health Chat'};
+const specific = {profile_allow_approval:'Record Requests',emr_allow_approval:'Record Requests',document_allow_share:'Search Patient; Health Chat',document_allow_certificate:'Search Patient; Health Chat',inventory_allow_prescribe:'Inventory; Health Chat',prescription_allow_view:'Inventory; Health Chat',document_allow_forms:'API only',notification_allow_history:'API only'};
+const rows = catalog.flatMap(m => Object.entries(m.actions).map(([k,a]) => [m.label,a.name,specific[k] || group[m.id]]));
+const wb=Workbook.create(); const s=wb.worksheets.add('Permissions'); s.showGridLines=false;
+s.getRange('B2').values=[['Module permissions']]; s.getRange('B3').values=[['Permissions']];
+s.getRange('B5:D5').values=[['Permission group','Permission','Staff navigation area']]; s.getRange(`B6:D${rows.length+5}`).values=rows;
+s.getRange('A:A').format.columnWidth=2.832; s.getRange('B:B').format.columnWidth=36; s.getRange('C:C').format.columnWidth=52; s.getRange('D:D').format.columnWidth=67;
+s.getRange(`B5:D${rows.length+5}`).format.font={name:'Helvetica Neue',size:10}; s.getRange('B2').format.font={name:'Helvetica Neue',size:14,bold:true};
+s.getRange('B2:D2').format.borders={bottom:{style:'thin',color:'#CBDDE6'}}; s.getRange('B5:D5').format={fill:'#F2F2F2',font:{name:'Helvetica Neue',size:10,bold:true},horizontalAlignment:'center'};
+s.freezePanes.freezeRows(5); wb.recalculate(); await (await SpreadsheetFile.exportXlsx(wb)).save('outputs/permissions/permissions.xlsx'); console.log(`${catalog.length} groups, ${rows.length} permissions`);

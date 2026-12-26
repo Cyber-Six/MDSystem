@@ -31,6 +31,11 @@ def artifact(manifest):
 
 
 class SelectionTests(unittest.TestCase):
+    def test_notification_schema_is_part_of_release_inputs(self):
+        with patch.object(pull, "git", return_value=b"tree") as git:
+            pull.install_inputs(Path("."), NEW)
+        self.assertIn("schemas/MDSystem_additionals.sql", git.call_args.args)
+
     def setUp(self):
         self.github = object.__new__(pull.GitHub)
         self.github.actors = {"maintainer"}
@@ -102,7 +107,7 @@ class DeploymentTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.project = Path(self.directory.name)
-        (self.project / "compose.yaml").write_text("name: mdsystem\n")
+        (self.project / "compose.yaml").write_bytes(b"name: mdsystem\n")
         self.state_path = self.project / "state.json"
         self.state = {"image": "old-image", "revision": OLD, "inputs_sha256": INPUTS,
                       "compose_sha256": pull.checksum(b"name: mdsystem\n")}

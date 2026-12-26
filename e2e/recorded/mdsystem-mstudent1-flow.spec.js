@@ -2,8 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('test', async ({ page }) => {
   await page.goto('https://www.mdsystemtip.space/auth/login');
-  await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
-  await page.getByRole('button', { name: 'Register' }).click();
+  await page.getByRole('button', { name: 'Create Account', exact: true }).click();
   await page.getByRole('textbox', { name: 'your.email@tip.edu.ph' }).click();
   await page.getByRole('textbox', { name: 'your.email@tip.edu.ph' }).fill('mstudent@tip.edu.ph');
   await page.getByRole('textbox', { name: 'At least 8 characters' }).click();
@@ -140,9 +139,8 @@ test('test', async ({ page }) => {
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByText('BackStep 6 of 5Submit').click();
   await page.getByRole('button', { name: 'Submit' }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Initial Record Submitted Successfully', exact: true })).toBeVisible();
   await page1.goto('https://staff.mdsystemtip.space/auth/login');
-  await page1.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
   await page1.getByRole('textbox', { name: 'Email address' }).click();
   await page1.getByRole('textbox', { name: 'Email address' }).fill('mdsystem@tip.edu.ph');
   await page1.getByRole('textbox', { name: 'Password' }).click();

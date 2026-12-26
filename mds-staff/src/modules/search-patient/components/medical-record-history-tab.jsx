@@ -1,3 +1,4 @@
+import { catalogDisplay } from '../../catalog-display';
 import { readVisionGrades } from '../visual-acuity';
 import React, { useState, useEffect, useMemo } from 'react';
 import { axiosRequest } from '../../../packages-core-adapter';
@@ -109,12 +110,12 @@ const GQL_MEDICAL_RECORD_HISTORY = `
       id notes created_at
       acuity { id acuityId left_eye right_eye notes recorded_at }
     }
-    allergenCatalogs: getAllergenCatalogs { id allergen type }
-    conditionCatalogs: getDomainCatalogs(domain: MedicalCondition) { id name }
-    immunizationCatalogs: getDomainCatalogs(domain: Immunization) { id name }
-    operationCatalogs: getDomainCatalogs(domain: Operation) { id name }
-    hospitalizationCatalogs: getDomainCatalogs(domain: Hospitalization) { id name }
-    medicationCatalogs: getDomainCatalogs(domain: Medication) { id name }
+    allergenCatalogs: getAllergenCatalogs(limit: 1000) { id canonicalName allergen type }
+    conditionCatalogs: getDomainCatalogs(domain: MedicalCondition, limit: 1000) { id canonicalName name }
+    immunizationCatalogs: getDomainCatalogs(domain: Immunization, limit: 1000) { id canonicalName name }
+    operationCatalogs: getDomainCatalogs(domain: Operation, limit: 1000) { id canonicalName name }
+    hospitalizationCatalogs: getDomainCatalogs(domain: Hospitalization, limit: 1000) { id canonicalName name }
+    medicationCatalogs: getDomainCatalogs(domain: Medication, limit: 1000) { id canonicalName name }
   }
 `;
 
@@ -259,17 +260,17 @@ export default function PatientMedicalRecordHistoryTab({ patient }) {
   const catalogs = useMemo(() => {
     if (!activeHistoryData) return {};
     const allergenMap = {};
-    (activeHistoryData.allergenCatalogs || []).forEach((c) => { allergenMap[c.id] = c; });
+    (activeHistoryData.allergenCatalogs || []).forEach((c) => { allergenMap[c.id] = { ...c, allergen: catalogDisplay(c, 'allergen') }; });
     const conditionMap = {};
-    (activeHistoryData.conditionCatalogs || []).forEach((c) => { conditionMap[c.id] = c.name; });
+    (activeHistoryData.conditionCatalogs || []).forEach((c) => { conditionMap[c.id] = catalogDisplay(c); });
     const immunizationMap = {};
-    (activeHistoryData.immunizationCatalogs || []).forEach((c) => { immunizationMap[c.id] = c.name; });
+    (activeHistoryData.immunizationCatalogs || []).forEach((c) => { immunizationMap[c.id] = catalogDisplay(c); });
     const operationMap = {};
-    (activeHistoryData.operationCatalogs || []).forEach((c) => { operationMap[c.id] = c.name; });
+    (activeHistoryData.operationCatalogs || []).forEach((c) => { operationMap[c.id] = catalogDisplay(c); });
     const hospitalizationMap = {};
-    (activeHistoryData.hospitalizationCatalogs || []).forEach((c) => { hospitalizationMap[c.id] = c.name; });
+    (activeHistoryData.hospitalizationCatalogs || []).forEach((c) => { hospitalizationMap[c.id] = catalogDisplay(c); });
     const medicationMap = {};
-    (activeHistoryData.medicationCatalogs || []).forEach((c) => { medicationMap[c.id] = c.name; });
+    (activeHistoryData.medicationCatalogs || []).forEach((c) => { medicationMap[c.id] = catalogDisplay(c); });
     return { allergenMap, conditionMap, immunizationMap, operationMap, hospitalizationMap, medicationMap };
   }, [activeHistoryData]);
 

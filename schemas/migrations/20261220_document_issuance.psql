@@ -1,0 +1,14 @@
+BEGIN;
+CREATE TABLE IF NOT EXISTS document_issuer_profile (
+  staff_id bigint PRIMARY KEY REFERENCES "MedicalPersonnel"(id) ON DELETE CASCADE,
+  sealed bytea NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS document_original (
+  document_id bigint PRIMARY KEY REFERENCES "PatientDocuments"(id) ON DELETE CASCADE,
+  token_hash text UNIQUE NOT NULL,
+  digest text NOT NULL,
+  sealed bytea NOT NULL,
+  issued_at timestamptz NOT NULL DEFAULT now()
+);
+COMMIT;

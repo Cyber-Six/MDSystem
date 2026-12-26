@@ -1,14 +1,14 @@
+import { ProfileAvatar } from '../../../../packages/core/src/web/profile-avatar';
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User, Settings, Moon, Sun, Monitor, HelpCircle, Info, LogOut, ChevronRight, ChevronLeft, Lock, ShieldCheck, Activity, MessageSquare, Send, Sliders } from 'lucide-react';
 import ProfileModal from '@core/components/profile/profile-modal';
 import { getPatientProfile } from '@core/services/emr-service';
 import ChangePasswordModal from '@core/components/settings/change-password-modal';
-import TwoFactorAuthModal from '@core/components/settings/two-factor-auth-modal';
 import LoginActivityModal from '@core/components/settings/login-activity-modal';
 import FAQsModal from '@core/components/help-support/faqs-modal';
 
-const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
+const UserMenu = ({ themeMode, toggleTheme, onLogout, settings = {} }) => {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [currentPanel, setCurrentPanel] = useState('main'); // 'main', 'settings', 'help'
@@ -149,7 +149,11 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
       id: '2fa',
       icon: ShieldCheck,
       label: 'Two-Factor Auth',
-      onClick: () => handleOpenModal('2fa')
+      onClick: () => {
+        setIsOpen(false);
+        setCurrentPanel('main');
+        navigate('/settings?tab=security');
+      }
     },
     {
       id: 'login-activity',
@@ -182,7 +186,7 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
     }
   ];
 
-  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(userData.name)}&bold=true`;
+  const displayName = userData.name || userData.email;
 
   return (
     <>
@@ -192,25 +196,20 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
           onClick={() => setIsOpen(!isOpen)}
           className="
             flex items-center gap-2 p-0.5 rounded-full
-            hover:bg-gray-100 dark:hover:bg-neutral-800
+            hover:bg-gray-100 dark:hover:bg-neutral-600
             transition-all duration-200
           "
           aria-label="User menu"
           aria-expanded={isOpen}
         >
-          {/* Yellow with white initials; white ring on phones, where the top bar is also yellow */}
-          <img
-            src={`${avatarUrl}&background=F1C526&color=fff`}
-            alt="User Avatar"
-            className="block w-8 h-8 rounded-full ring-2 ring-white md:ring-0"
-          />
+          <ProfileAvatar avatar={settings.avatar} />
         </button>
 
         {/* Dropdown Menu with Sliding Panels */}
         {isOpen && (
           <div className="
             absolute right-0 mt-1 w-64
-            bg-white dark:bg-neutral-900
+            bg-white dark:bg-neutral-800
             rounded-lg shadow-xl
             border border-gray-200 dark:border-neutral-700
             overflow-hidden
@@ -218,25 +217,23 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
           ">
             {/* Main Panel */}
             <div className={`
-              transition-transform duration-300 ease-in-out bg-white dark:bg-neutral-900
+              transition-transform duration-300 ease-in-out bg-white dark:bg-neutral-800
               ${currentPanel === 'main' ? 'translate-x-0 relative' : '-translate-x-full absolute top-0 left-0 w-full opacity-0 pointer-events-none'}
             `}>
               {/* User Info Header */}
               <div className="px-3 py-2 border-b border-gray-200 dark:border-neutral-700">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-full bg-primary-500 text-white flex items-center justify-center font-bold text-sm flex-shrink-0">
-                    {(userData.name?.charAt(0) || userData.email?.charAt(0) || 'U').toUpperCase()}
-                  </div>
+                  <ProfileAvatar avatar={settings.avatar} size={36} />
                   <div className="flex-1 min-w-0 flex flex-col" style={{ gap: '3px' }}>
                     <p
                       className="text-[13px] font-semibold text-gray-900 dark:text-white truncate m-0"
                       style={{ lineHeight: 1.2, margin: 0 }}
-                      title={userData.name}
+                      title={displayName}
                     >
-                      {userData.name}
+                      {displayName}
                     </p>
                     <p
-                      className="text-[11px] text-gray-500 dark:text-gray-400 truncate m-0"
+                      className="text-[11px] text-gray-500 dark:text-neutral-400 truncate m-0"
                       style={{ lineHeight: 1.2, margin: 0 }}
                       title={userData.email}
                     >
@@ -254,8 +251,8 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
                     onClick={item.onClick}
                     className="
                       w-full text-left px-2 py-2
-                      text-sm text-gray-700 dark:text-gray-300
-                      hover:bg-gray-100 dark:hover:bg-neutral-800
+                      text-sm text-gray-700 dark:text-neutral-300
+                      hover:bg-gray-100 dark:hover:bg-neutral-600
                       rounded-md
                       flex items-center gap-2
                       transition-colors duration-150
@@ -264,7 +261,7 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
                     <item.icon className="w-[18px] h-[18px] flex-shrink-0" />
                     <span className="flex-1">{item.label}</span>
                     {item.subLabel && (
-                      <span className="text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded">
+                      <span className="text-xs text-gray-500 dark:text-neutral-400 bg-gray-100 dark:bg-neutral-700 px-1.5 py-0.5 rounded">
                         {item.subLabel}
                       </span>
                     )}
@@ -296,14 +293,14 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
 
             {/* Settings Panel */}
             <div className={`
-              transition-transform duration-300 ease-in-out bg-white dark:bg-neutral-900
+              transition-transform duration-300 ease-in-out bg-white dark:bg-neutral-800
               ${currentPanel === 'settings' ? 'translate-x-0 relative' : 'translate-x-full absolute top-0 left-0 w-full opacity-0 pointer-events-none'}
             `}>
               {/* Back Button Header */}
               <div className="px-3 py-2.5 border-b border-gray-200 dark:border-neutral-700">
                 <button
                   onClick={handleBackToMain}
-                  className="flex items-center gap-1.5 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
+                  className="flex items-center gap-1.5 text-gray-700 dark:text-neutral-300 hover:text-gray-900 dark:hover:text-white transition-colors"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span className="text-sm font-medium">Settings</span>
@@ -318,8 +315,8 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
                     onClick={item.onClick}
                     className="
                       w-full text-left px-2 py-2
-                      text-sm text-gray-700 dark:text-gray-300
-                      hover:bg-gray-100 dark:hover:bg-neutral-800
+                      text-sm text-gray-700 dark:text-neutral-300
+                      hover:bg-gray-100 dark:hover:bg-neutral-600
                       rounded-md
                       flex items-center gap-2
                       transition-colors duration-150
@@ -334,14 +331,14 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
 
             {/* Help & Support Panel */}
             <div className={`
-              transition-transform duration-300 ease-in-out bg-white dark:bg-neutral-900
+              transition-transform duration-300 ease-in-out bg-white dark:bg-neutral-800
               ${currentPanel === 'help' ? 'translate-x-0 relative' : 'translate-x-full absolute top-0 left-0 w-full opacity-0 pointer-events-none'}
             `}>
               {/* Back Button Header */}
               <div className="px-3 py-2.5 border-b border-gray-200 dark:border-neutral-700">
                 <button
                   onClick={handleBackToMain}
-                  className="flex items-center gap-1.5 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
+                  className="flex items-center gap-1.5 text-gray-700 dark:text-neutral-300 hover:text-gray-900 dark:hover:text-white transition-colors"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span className="text-sm font-medium">Help & Support</span>
@@ -358,7 +355,7 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
                     rel={item.newTab ? 'noopener noreferrer' : undefined}
                     aria-label={item.newTab ? `${item.label} (opens in a new tab)` : item.label}
                     onClick={() => { setIsOpen(false); setCurrentPanel('main'); }}
-                    className="w-full text-left px-2 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-neutral-800 rounded-md flex items-center gap-2 transition-colors duration-150"
+                    className="w-full text-left px-2 py-2 text-sm text-gray-700 dark:text-neutral-300 hover:bg-gray-100 dark:hover:bg-neutral-600 rounded-md flex items-center gap-2 transition-colors duration-150"
                   >
                     <item.icon className="w-[18px] h-[18px]" />
                     <span>{item.label}</span>
@@ -369,8 +366,8 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
                     onClick={item.onClick}
                     className="
                       w-full text-left px-2 py-2
-                      text-sm text-gray-700 dark:text-gray-300
-                      hover:bg-gray-100 dark:hover:bg-neutral-800
+                      text-sm text-gray-700 dark:text-neutral-300
+                      hover:bg-gray-100 dark:hover:bg-neutral-600
                       rounded-md
                       flex items-center gap-2
                       transition-colors duration-150
@@ -393,10 +390,6 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
       />
       <ChangePasswordModal 
         isOpen={activeModal === 'change-password'} 
-        onClose={handleCloseModal} 
-      />
-      <TwoFactorAuthModal 
-        isOpen={activeModal === '2fa'} 
         onClose={handleCloseModal} 
       />
       <LoginActivityModal 

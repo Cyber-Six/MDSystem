@@ -141,7 +141,7 @@ const DispenseMedicineModal = ({ patientId, patientName, allowedLocations = [], 
                   onClick={() => setFilterLocation(l)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                     filterLocation === l
-                      ? 'bg-primary-500 text-white shadow-md'
+                      ? 'staff-tab-active shadow-md'
                       : 'bg-neutral-100 dark:bg-neutral-700 text-secondary-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-600'
                   }`}
                 >

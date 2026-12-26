@@ -1,6 +1,7 @@
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
-import { DEFAULT_ROLE_TEMPLATES, ROLE_COLORS, allModules, clonePermissions, normalizePermissions } from '../role-permissions';
+import { DEFAULT_ROLE_TEMPLATES, MAJOR_PERMISSION_SWITCHES, ROLE_COLORS, allModules, clonePermissions, normalizePermissions } from '../role-permissions';
+import ConfirmationModal from '../../../components/modals/ConfirmationModal.jsx';
 import { fetchTemplates, createTemplate, updateTemplate, deleteTemplate } from '../staff-service';
 import PermissionMatrix from './permission-matrix';
 
@@ -20,6 +21,7 @@ const RoleTemplates = () => {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [confirmProtectedSave, setConfirmProtectedSave] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState(null); // { type: 'success'|'error', message }
   const [editingName, setEditingName] = useState(false);
   const [workingName, setWorkingName] = useState('');
@@ -42,6 +44,7 @@ const RoleTemplates = () => {
           color: defaultMatch?.color || ROLE_COLORS[merged.length % ROLE_COLORS.length],
           locked: false,
           permissions: normalizePermissions(t.permissions || {}),
+          permissionBranches: t.permissionBranches || {},
           _backendId: t.id,
         });
       }
@@ -61,6 +64,9 @@ const RoleTemplates = () => {
   }, [loadTemplates]);
 
   const selectedRole = roles.find((r) => r.id === selectedRoleId);
+  const newProtectedGrants = MAJOR_PERMISSION_SWITCHES.filter(
+    ({ key }) => workingPermissions[key] && !selectedRole?.permissions[key],
+  );
 
   const colorMap = {
     error: 'bg-error-100 dark:bg-error-900/30 text-error-700 dark:text-error-400 border-error-200 dark:border-error-800',
@@ -97,23 +103,30 @@ const RoleTemplates = () => {
     setHasChanges(true);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (confirmed = false) => {
     const role = roles.find((r) => r.id === selectedRoleId);
-    if (!role || role.locked) return;
+    if (!role || role.locked || isSaving) return;
+    if (!confirmed && newProtectedGrants.length) {
+      setConfirmProtectedSave(true);
+      return;
+    }
     setIsSaving(true);
     setSaveFeedback(null);
     try {
       const normalizedWorkingPermissions = normalizePermissions(clonePermissions(workingPermissions));
       const nameChanged = workingName && workingName !== role.name;
+      let permissionBranches = role.permissionBranches;
       if (role._backendId) {
         const result = await updateTemplate(
           role._backendId,
           nameChanged ? workingName : undefined,
           normalizedWorkingPermissions,
+          role.permissionBranches,
         );
         if (result.message) {
           setSaveFeedback({ type: 'success', message: result.message });
         }
+        permissionBranches = result.template.permissionBranches;
       } else {
         const effectiveName = nameChanged ? workingName : role.name;
         const result = await createTemplate(effectiveName, normalizedWorkingPermissions);
@@ -127,7 +140,7 @@ const RoleTemplates = () => {
       setRoles((prev) =>
         prev.map((r) =>
           r.id === selectedRoleId
-            ? { ...r, name: nameChanged ? workingName : r.name, permissions: normalizePermissions(clonePermissions(normalizedWorkingPermissions)) }
+            ? { ...r, name: nameChanged ? workingName : r.name, permissions: normalizePermissions(clonePermissions(normalizedWorkingPermissions)), permissionBranches }
             : r
         )
       );
@@ -218,9 +231,9 @@ const RoleTemplates = () => {
   };
 
   return (
-    <div className="flex gap-4 h-full">
+    <div className="flex flex-col gap-4 h-full md:flex-row">
       {/* Left — Role List */}
-      <div {...tutorialStep("role-list", "Role templates", "Choose a role to review or add a role for a new set of responsibilities.")} className="w-48 flex-shrink-0">
+      <div {...tutorialStep("role-list", "Role templates", "Choose a role to review or add a role for a new set of responsibilities.")} className="w-full flex-shrink-0 md:w-48">
         <div className="space-y-1">
           {roles.map((role) => (
             <div key={role.id} className="group relative">
@@ -397,6 +410,7 @@ const RoleTemplates = () => {
           {/* Permission Matrix */}
           <div>
             <PermissionMatrix
+              key={selectedRoleId}
               permissions={workingPermissions}
               onChange={handlePermissionChange}
               readOnly={selectedRole.locked}
@@ -436,7 +450,7 @@ const RoleTemplates = () => {
                 Discard
               </button>
               <button
-                onClick={handleSave}
+                onClick={() => handleSave()}
                 disabled={isSaving}
                 className="px-4 py-1.5 text-xs font-medium bg-primary-500 text-white rounded-lg hover:bg-primary-600 disabled:opacity-50 transition-colors"
               >
@@ -446,6 +460,29 @@ const RoleTemplates = () => {
           )}
         </div>
       )}
+      <ConfirmationModal
+        isOpen={confirmProtectedSave}
+        onClose={() => setConfirmProtectedSave(false)}
+        onConfirm={() => {
+          setConfirmProtectedSave(false);
+          return handleSave(true);
+        }}
+        title="Confirm protected patient permissions"
+        message="Saving this template will grant the following protected patient permissions."
+        description={
+          <span className="block space-y-3 text-left">
+            {newProtectedGrants.map(({ key, label, description }) => (
+              <span key={key} className="block">
+                <strong className="block">{label}</strong>
+                <span>{description}</span>
+              </span>
+            ))}
+          </span>
+        }
+        confirmText="Confirm and save"
+        cancelText="Keep editing"
+        variant="danger"
+      />
     </div>
   );
 };

@@ -70,7 +70,7 @@ async function generateDocument(templateType, data = {}, options = {}) {
 
   logger.debug(`Generating document: ${templateType}`);
 
-  const template = new Template(options);
+  const template = new Template({ ...options, useSampleDefaults: false });
   template.setData(data);
   await template.build();
 

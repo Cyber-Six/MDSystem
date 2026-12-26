@@ -8,10 +8,10 @@
 .request-description { @apply mb-0 mt-1 text-xs text-secondary-500 dark:text-neutral-400; }
 .request-type-switch { @apply flex w-fit max-w-full gap-1 rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-700/50; }
 .request-type-switch button { @apply flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-secondary-500 transition-colors hover:text-secondary-700 dark:text-neutral-400 dark:hover:text-neutral-300; }
-.request-type-switch button[aria-pressed='true'] { @apply bg-primary-500 text-white shadow-sm hover:text-white dark:text-white dark:hover:text-white; }
+.request-type-switch button[aria-pressed='true'] { @apply bg-navigation text-[#fff] shadow-sm hover:text-[#fff] dark:bg-primary-500 dark:text-[#fff] dark:hover:text-[#fff]; }
 
 /* Single card that holds filters + table */
-.request-card { @apply min-w-0 rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800; }
+.request-card { @apply min-w-0 rounded-lg border border-neutral-200 bg-[var(--staff-panel)] shadow-sm dark:border-neutral-700 dark:bg-neutral-800 dark:shadow-none; }
 .request-card > .request-panel { @apply rounded-none border-0 bg-transparent shadow-none dark:bg-transparent; }
 
 /* Global filter row (search / status / clear) */
@@ -54,7 +54,7 @@
 
 /* Local filter row (branch / scope / refresh / count) */
 .request-panel { @apply min-w-0; }
-.request-local-filters { @apply flex flex-col items-stretch gap-1.5 border-b border-neutral-100 px-3 py-2 dark:border-neutral-700/60 sm:flex-row sm:items-center sm:justify-between; }
+.request-local-filters { @apply flex flex-col items-stretch gap-1.5 border-b border-neutral-100 bg-neutral-50 px-3 py-2 dark:border-neutral-700/60 dark:bg-transparent sm:flex-row sm:items-center sm:justify-between; }
 .request-filter-group { @apply flex flex-wrap items-center gap-1.5; }
 .request-filter-meta { @apply flex flex-wrap items-center gap-x-3 gap-y-1.5; }
 .request-local-filters .request-field { @apply flex-row items-center gap-1.5 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-700; }
@@ -110,9 +110,9 @@
 
 /* Empty / loading / error states */
 .request-feedback { @apply flex flex-col items-center justify-center gap-1 px-4 py-12 text-center text-secondary-400 dark:text-neutral-500; }
-.request-feedback h3 { @apply m-0 text-sm font-medium text-secondary-500 dark:text-neutral-400; }
+.request-feedback h3 { @apply m-0 text-sm font-semibold text-secondary-800 dark:font-medium dark:text-neutral-400; }
 .request-feedback p { @apply m-0 max-w-md text-xs leading-5 text-secondary-400 dark:text-neutral-500; overflow-wrap: anywhere; }
-.request-empty-icon { @apply mb-1 text-secondary-300 dark:text-neutral-600; }
+.request-empty-icon { @apply mb-1 h-14 w-14 rounded-2xl bg-neutral-100 p-3 text-[#225b7e] dark:h-8 dark:w-8 dark:bg-transparent dark:p-0 dark:text-neutral-600; }
 .request-error > svg { @apply text-error-700 dark:text-error-300; }
 .request-error .request-refresh { @apply mt-2; }
 .request-workspace button:focus-visible, .request-panel button:focus-visible { @apply outline-none ring-1 ring-primary-500; }

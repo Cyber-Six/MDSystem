@@ -6,7 +6,7 @@ const path = require("path");
 const dotenv = require("dotenv");
 const { notifyDentalGradingCompletion } = require("../../../services/notifications/dental-grading.js");
 
-dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../.env") });
 
 // Configurable update lock duration in hours (default: 24 hours = 1 day)
 const UPDATE_LOCK_HOURS = parseInt(process.env.EMR_UPDATE_LOCK_HOURS, 10) || 24;
@@ -507,7 +507,7 @@ const Mutation = {
   deleteOralFindingCatalog: async (_, { id }, { user, res }) => {
     const { permitted } = await permit.isMedicalPermitted(
       user.id,
-      permit.permissions.emr_allow_edit_catalogs
+      permit.permissions.catalogs_allow_delete
     );
 
     if (!permitted) {

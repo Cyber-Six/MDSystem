@@ -1,5 +1,5 @@
 import { axiosRequest } from '../../../../packages-core-adapter';
-import { createDentalProcedureProfile, createImmunizationProfile, createLifestyle, createMedicationProfile, createOperationProfile, createOralApplianceProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
+import { createDentalProcedureProfile, createHospitalizationProfile, createImmunizationProfile, createLifestyle, createMedicationProfile, createOperationProfile, createOralApplianceProfile, createVisualAcuityProfile, fetchUpdateRecordPrefill, getUpdateTicketStatus, mapRevisionDataToFormData, submitDentalUpdate, submitUpdateRecord } from '../update-record-service';
 import { changeUpdateVisionField, getUpdateVisionFields, updateVisionGradesValid } from '../update-vision';
 
 test.each(['StudentProfile', 'EmployeeProfile'])('preserves both sets of visual acuity grades for %s', async (__typename) => {
@@ -359,5 +359,22 @@ it('preserves an unknown immunization date without substituting today', async ()
   await createImmunizationProfile({ immunizations: ['8'] }, request);
   expect(request.mock.calls[0][1].input.immunizations).toEqual([
     { vaccineTypeId: 8, immunizationDate: null, doseNumber: 1 },
+  ]);
+});
+
+it('preserves selected hospitalizations with blank, partial, or complete dates', async () => {
+  const request = jest.fn().mockResolvedValue({ createHospitalizationProfile: {} });
+  await createHospitalizationProfile({
+    hasHospitalizations: 'yes',
+    hospitalizationConditions: { 1: true, 2: true, 3: true },
+    hospitalizationDates: {
+      2: { admissionDate: '', dischargeDate: '2025-02-08' },
+      3: { admissionDate: '2025-03-02', dischargeDate: '2025-03-06' },
+    },
+  }, request);
+  expect(request.mock.calls[0][1].input.hospitalizations).toEqual([
+    { conditionId: 1, admissionDate: null, dischargeDate: null },
+    { conditionId: 2, admissionDate: null, dischargeDate: '2025-02-08' },
+    { conditionId: 3, admissionDate: '2025-03-02', dischargeDate: '2025-03-06' },
   ]);
 });

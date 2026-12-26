@@ -1,0 +1,6 @@
+BEGIN;
+ALTER TABLE "UserCredentials" ADD COLUMN IF NOT EXISTS "staffDeactivated" boolean NOT NULL DEFAULT false;
+INSERT INTO "rolesTable" (label, data) VALUES
+  ('USERS_ALLOW_ACCOUNT_STATUS', 'Activate or deactivate patient accounts')
+ON CONFLICT (label) DO NOTHING;
+COMMIT;

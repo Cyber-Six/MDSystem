@@ -1,9 +1,9 @@
 import { recordValidationTarget, revealRecordValidationError } from './record-validation-focus';
 
-test('opens the hospital section before focusing a missing admission date', () => {
+test('opens the hospital section before focusing an unanswered hospitalization question', () => {
   const root = document.body.appendChild(document.createElement('div'));
   root.innerHTML = '<button data-record-accordion="hospitalizations" aria-expanded="false">Hospitalizations</button>'
-    + '<section inert><input type="date" data-missing-record-detail="hospitalization"></section>';
+    + '<section data-record-field="hasHospitalization" inert><input type="radio" name="hasHospitalization"></section>';
   const toggle = root.querySelector('button');
   const input = root.querySelector('input');
   toggle.addEventListener('click', () => {
@@ -14,7 +14,7 @@ test('opens the hospital section before focusing a missing admission date', () =
   const frames = [];
   const scheduler = jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
   try {
-    revealRecordValidationError({ current: root }, { message: 'Admission date is required.' });
+    revealRecordValidationError({ current: root }, { message: 'Hospitalization question is required.' });
     while (frames.length) frames.shift()();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(input);

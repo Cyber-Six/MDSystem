@@ -24,6 +24,7 @@ function mockReqRes(path = "/foo", method = "GET", body = null, headers = {}) {
     on: jest.fn()
   };
   const res = {
+    once: jest.fn(),
     status: jest.fn().mockReturnThis(),
     json: jest.fn(),
     setHeader: jest.fn(),
@@ -178,7 +179,7 @@ describe("chatbotProxy", () => {
     req.url = '/staff/chat?session=abc';
     req.user = { id: 27 };
     let onClose;
-    req.on.mockImplementation((event, callback) => { if (event === 'close') onClose = callback; });
+    res.once.mockImplementation((event, callback) => { if (event === 'close') onClose = callback; });
     const listeners = {};
     const fakeRequest = {
       on: jest.fn((event, callback) => { listeners[event] = callback; }),
@@ -203,7 +204,7 @@ describe("chatbotProxy", () => {
     expect(res.setHeader).toHaveBeenCalledWith('content-type', 'application/json');
     expect(res.setHeader).not.toHaveBeenCalledWith('transfer-encoding', expect.anything());
     expect(res.setHeader).not.toHaveBeenCalledWith('connection', expect.anything());
-    expect(req.on).toHaveBeenCalledWith('close', expect.any(Function));
+    expect(res.once).toHaveBeenCalledWith('close', expect.any(Function));
     onClose?.();
     expect(fakeRequest.destroy).toHaveBeenCalledTimes(1);
     res.headersSent = true;

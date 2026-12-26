@@ -4,7 +4,7 @@ jest.mock('./helper.js', () => ({ assertActiveUpdateTicket: jest.fn() }));
 jest.mock('../../wrapper/mutation.js', () => ({ _StaffUpdateTicket: jest.fn() }));
 jest.mock('../../../../utils/graphql-helper.js', () => ({ throwGraphQLError: jest.fn(() => { const c = { message: jest.fn(), status: jest.fn(), throw: jest.fn() }; c.message.mockReturnValue(c); c.status.mockReturnValue(c); c.throw.mockImplementation(() => { throw new Error(`${c.status.mock.lastCall[0]}:${c.message.mock.lastCall[0]}`); }); return c; }) }));
 jest.mock('../../../../utils/logger.js', () => ({ warn: jest.fn(), info: jest.fn(), error: jest.fn() }));
-jest.mock('../../../../services/authorization/permit.js', () => ({ permissions: { emr_allow_approval: 'approval', emr_allow_edit: 'edit', emr_allow_edit_catalogs: 'catalogs' }, isMedicalPermittedPatientBased: jest.fn(), isMedicalPermitted: jest.fn() }));
+jest.mock('../../../../services/authorization/permit.js', () => ({ permissions: { emr_allow_approval: 'approval', emr_allow_edit: 'edit', dental_allow_edit: 'dental', profile_allow_edit: 'profile', emr_allow_edit_catalogs: 'catalogs' }, isMedicalPermittedPatientBased: jest.fn(), isMedicalPermitted: jest.fn() }));
 jest.mock('../record-validator.js', () => ({ validateUpdateTicket: jest.fn() }));
 
 const permit = require('../../../../services/authorization/permit.js');
@@ -54,7 +54,7 @@ test.each([
   assertActiveUpdateTicket.mockReturnValue(true);
   Wrapper[wrapperMethod] = jest.fn().mockResolvedValue(result);
   await expect(Mutation[resolver](null, args, context)).resolves.toBe(result);
-  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(3, 'edit', 8);
+  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(3, /Dental|Oral/.test(resolver) ? 'dental' : resolver === 'updateEmergencyContact' ? 'profile' : 'edit', 8);
   expect(assertActiveUpdateTicket).toHaveBeenCalledWith(record, context.res, scope);
   expect(Wrapper[wrapperMethod]).toHaveBeenCalledWith(null, { args, recordId: 19 }, context);
 });
@@ -108,16 +108,26 @@ test.each([
 ])('updates ticket to %s and sends the matching patient notification', async (status, notes, title) => {
   const args = { userId: 8, status, notes };
   const context = { user: { id: 3 }, res: {} };
-  const record = { id: 19, scope: 'Dental' };
+  const record = { id: 19, scope: 'Dental', status: 'Pending' };
   permit.isMedicalPermittedPatientBased.mockResolvedValue(true);
   jest.spyOn(Query, 'getUserUpdateTicket').mockResolvedValue(record);
   assertActiveUpdateTicket.mockReturnValue(true);
   Wrapper._StaffUpdateTicket.mockResolvedValue(status);
   notifyUser.mockResolvedValue('queued');
   await expect(Mutation.staffUpdateTicket(null, args, context)).resolves.toBe(status);
-  expect(Wrapper._StaffUpdateTicket).toHaveBeenCalledWith(null, { args, recordId: 19, scope: 'Dental' }, context);
+  expect(Wrapper._StaffUpdateTicket).toHaveBeenCalledWith(null, { args, recordId: 19, scope: 'Dental', expectedStatus: 'Pending' }, context);
   expect(notifyUser).toHaveBeenCalledWith(8, 'updateTicket:statusChanged', expect.objectContaining({ recordId: 19, newStatus: status, notes: notes || null, scope: 'Dental' }), expect.objectContaining({ title, notes: notes || null }), { forceEmail: true });
   expect(emitToUser).toHaveBeenCalledWith(8, 'record:statusInvalidated', {});
+});
+
+test('a losing review does not emit a patient refresh or notice', async () => {
+  permit.isMedicalPermittedPatientBased.mockResolvedValue(true);
+  jest.spyOn(Query, 'getUserUpdateTicket').mockResolvedValue({ id: 19, scope: 'Dental', status: 'Pending' });
+  Wrapper._StaffUpdateTicket.mockResolvedValueOnce(null);
+  await expect(Mutation.staffUpdateTicket(null, { userId: 8, status: 'Revision' }, { user: { id: 3 }, res: {} }))
+    .rejects.toThrow('409:This request changed.');
+  expect(emitToUser).not.toHaveBeenCalled();
+  expect(notifyUser).not.toHaveBeenCalled();
 });
 
 test('notification failure does not undo an approved ticket update', async () => {

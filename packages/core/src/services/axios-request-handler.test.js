@@ -85,6 +85,14 @@ describe('authenticated HTTP requests', () => {
       .resolves.toMatchObject({ status: 200 });
   });
 
+  test('preserves a 401 without a request URL instead of retrying it', async () => {
+    const { client, tokenService } = setup();
+    const error = new AxiosError('Unauthorized', 'ERR_BAD_REQUEST', {}, {}, { status: 401, data: {} });
+    await expect(client.get('/records', { adapter: () => Promise.reject(error) })).rejects.toBe(error);
+    expect(tokenService.refreshAccessToken).not.toHaveBeenCalled();
+    expect(tokenService.logout).not.toHaveBeenCalled();
+  });
+
   test.each([400, 403, 404, 429, 500, 503])('does not refresh or log out on HTTP %s', async (status) => {
     const { client, tokenService } = setup();
     const error = new AxiosError('Request failed', 'ERR_BAD_RESPONSE', {}, {}, { status, data: {} });

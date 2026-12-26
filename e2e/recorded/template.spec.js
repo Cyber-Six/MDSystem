@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 
 // Choose the portal this recording targets, then paste Codegen actions inside
-// the test. Targets are loaded from the repository-root .env.e2e file.
+// the test. Targets are loaded from the repository-root .env file.
 const portalName = 'patient'; // Change to 'staff' for the staff portal.
 const portals = {
   patient: process.env.E2E_PATIENT_URL || 'http://127.0.0.1:4173',

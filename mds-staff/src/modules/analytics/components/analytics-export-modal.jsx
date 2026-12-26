@@ -52,12 +52,13 @@ const SCOPE_OPTIONS = [
 const METRIC_LABELS = {
   'consultations-by-type': 'Consultations by Service Type (Medical vs Dental)',
   'consultations-by-mode': 'Consultations by Mode of Delivery (Onsite vs Virtual)',
+  'consultations-by-weekday': 'Consultations by Weekday',
   'consultation-trends': 'Consultation Trends Over Time',
   'top-diagnoses': 'Most Frequent Diagnoses Recorded',
   'diagnoses-by-type': 'Diagnoses by Type',
   'bmi-trends': 'BMI Trends',
   'blood-pressure-trends': 'Blood Pressure Trends',
-  'immunization-coverage': 'Immunization Coverage',
+  'immunization-coverage': 'Patients by Vaccine (Top 10)',
   'dental-procedures': 'Top Dental Procedures',
   'lifestyle-risks': 'Lifestyle Risk Factors',
   'allergy-by-type': 'Allergies by Type',
@@ -75,7 +76,7 @@ const METRIC_LABELS = {
   'most-consumed-medicine': 'Most Consumed Medicine',
   'most-consumed-supply': 'Most Consumed Supply',
   'inventory-consumption-trends': 'Inventory Consumption Trends',
-  'inventory-report-summary': 'Inventory Report Summary (Medicine vs MedicalSupply)',
+  'inventory-report-summary': 'Stock and Units Issued',
   'patients-by-sex': 'Patients by Sex',
   'students-by-type': 'Total Students by Student Type',
   'consultations-by-sex': 'Consultations by Sex',
@@ -122,7 +123,7 @@ async function getExportErrorMessage(err) {
  * Analytics Export Modal
  * Allows the user to pick format, scope (preset), and trigger download.
  */
-const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, groupBy, department, sex }) => {
+const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, groupBy, department, sex, filters }) => {
   const [format, setFormat] = useState('pdf');
   const [scope, setScope] = useState('full-report');
   const [selectedMetrics, setSelectedMetrics] = useState([]);
@@ -199,6 +200,7 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
         endDate,
         groupBy,
       };
+      Object.assign(opts, filters);
       if (department) opts.department = department;
       if (sex) opts.sex = sex;
 
@@ -221,7 +223,7 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
     } finally {
       setLoading(false);
     }
-  }, [format, scope, selectedMetrics, branch, startDate, endDate, groupBy, department, sex, onClose]);
+  }, [format, scope, selectedMetrics, branch, startDate, endDate, groupBy, department, sex, filters, onClose]);
 
   if (!open) return null;
 
@@ -231,7 +233,8 @@ const AnalyticsExportModal = memo(({ open, onClose, branch, startDate, endDate, 
     ['Branch', branchLabel],
     ['Period', `${startDate} to ${endDate}`],
     ['Grouping', groupByLabel],
-    ['Department', departmentLabel],
+    ['Population', filters?.population === 'Student' ? 'Students' : filters?.population === 'Employee' ? 'Employees' : 'Students and employees'],
+    ...(department ? [['Department', departmentLabel]] : []),
     ['Sex', sexLabel],
   ];
 

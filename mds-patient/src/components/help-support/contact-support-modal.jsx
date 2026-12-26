@@ -85,13 +85,13 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
             Need immediate assistance?
           </p>
           <div className="space-y-2">
-            <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+            <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-neutral-300">
               <Mail className="w-4 h-4 text-primary-500" />
               <a href="mailto:support@tip.edu.ph" className="hover:text-primary-500 transition-colors">
                 support@tip.edu.ph
               </a>
             </div>
-            <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+            <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-neutral-300">
               <Phone className="w-4 h-4 text-primary-500" />
               <a href="tel:+6329111611" className="hover:text-primary-500 transition-colors">
                 +63 2 9111 6111
@@ -105,7 +105,7 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Name */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-gray-700 dark:text-neutral-300 mb-2">
                 Name <span className="text-error-500">*</span>
               </label>
               <input
@@ -132,7 +132,7 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
 
             {/* Email */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-gray-700 dark:text-neutral-300 mb-2">
                 Email <span className="text-error-500">*</span>
               </label>
               <input
@@ -160,7 +160,7 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
 
           {/* Subject */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-neutral-300 mb-2">
               Subject <span className="text-error-500">*</span>
             </label>
             <input
@@ -187,7 +187,7 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
 
           {/* Description */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-neutral-300 mb-2">
               Issue Description <span className="text-error-500">*</span>
             </label>
             <textarea
@@ -215,7 +215,7 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
 
           {/* File Attachment */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-neutral-300 mb-2">
               Attachment (Optional)
             </label>
             {!attachedFile ? (
@@ -225,11 +225,11 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
                 border-2 border-dashed border-gray-300 dark:border-neutral-700
                 rounded-lg cursor-pointer
                 hover:border-primary-400 dark:hover:border-primary-600
-                hover:bg-gray-50 dark:hover:bg-neutral-800
+                hover:bg-gray-50 dark:hover:bg-neutral-700
                 transition-colors duration-200
               ">
-                <Paperclip className="w-5 h-5 text-gray-500 dark:text-gray-400" />
-                <span className="text-sm text-gray-700 dark:text-gray-300">
+                <Paperclip className="w-5 h-5 text-gray-500 dark:text-neutral-400" />
+                <span className="text-sm text-gray-700 dark:text-neutral-300">
                   Click to attach a file{uploadLimit}
                 </span>
                 <input
@@ -252,7 +252,7 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
                   <span className="text-sm text-gray-800 dark:text-white">
                     {attachedFile.name}
                   </span>
-                  <span className="text-xs text-gray-500 dark:text-gray-400">
+                  <span className="text-xs text-gray-500 dark:text-neutral-400">
                     ({(attachedFile.size / 1024).toFixed(2)} KB)
                   </span>
                 </div>
@@ -279,9 +279,9 @@ const ContactSupportModal = ({ isOpen, onClose }) => {
               className="
                 flex-1 px-4 py-2.5 
                 border border-gray-300 dark:border-neutral-700
-                text-gray-700 dark:text-gray-300
+                text-gray-700 dark:text-neutral-300
                 rounded-lg font-medium
-                hover:bg-gray-50 dark:hover:bg-neutral-800
+                hover:bg-gray-50 dark:hover:bg-neutral-700
                 transition-colors duration-200
               "
             >

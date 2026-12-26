@@ -20,7 +20,7 @@ import { HealthChatNotificationProvider } from './src/context/HealthChatNotifica
 import { AuthScreen } from './src/screens/auth';
 import { AppDrawerNavigator } from './src/navigation/AppDrawerNavigator';
 import { Banner as BannerComponent } from './src/components/Banner';
-import { bannerService, setNavigationRef } from './src/core';
+import { bannerService, getApiBaseUrl, setNavigationRef } from './src/core';
 
 interface BannerData {
   id: string | number;
@@ -133,6 +133,26 @@ const AppContent: React.FC = () => {
 
 // Root app component with providers
 export default function App() {
+  const [until, setUntil] = useState<string | null>(null);
+  useEffect(() => {
+    let closed = false;
+    const check = async () => {
+      try {
+        const response = await fetch(getApiBaseUrl() + '/info/maintenance');
+        if (response.ok) {
+          const status = await response.json();
+          if (!closed) setUntil(status.until || null);
+        }
+      } catch { /* Keep the last known status while offline. */ }
+    };
+    check();
+    const timer = setInterval(check, 5000);
+    return () => { closed = true; clearInterval(timer); };
+  }, []);
+  if (until) return <View style={appStyles.loadingContainer}>
+    <Text style={{ fontWeight: 'bold', fontSize: 22 }}>Downtime Maintenance</Text>
+    <Text style={{ padding: 24, textAlign: 'center' }}>Patient access is paused until {new Date(until).toLocaleString()} (local time). Access will resume automatically.</Text>
+  </View>;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>

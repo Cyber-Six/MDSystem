@@ -8,7 +8,7 @@ jest.mock('../../../config/middleware/jwtProtect.js', () => ({
     next();
   },
 }));
-jest.mock('../../../config/redis.js', () => ({}));
+jest.mock('../../../config/redis.js', () => ({ rateLimitIP: jest.fn(async () => false) }));
 jest.mock('../../../services/email/emailservice.js', () => ({}));
 jest.mock('../../../config/sockets', () => ({ emitToUser: jest.fn() }));
 jest.mock('../../../utils/logger.js', () => ({
@@ -95,6 +95,16 @@ test('creates a role with document access and audits the template ID in details'
   expect(client.release).toHaveBeenCalledTimes(1);
 });
 
+test('an explicitly empty permission list removes template grants and refreshes affected staff', async () => {
+  const client = mockTransaction();
+  const response = await post(updateMutation, { templateId: '81', input: { permissions: [] } }).expect(200);
+  expect(response.body.data.updatePermissionTemplate).toMatchObject({ ok: true });
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM "rolesTemplateMap"'), ['81']);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM "rolesMap"'), ['27']);
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+  expect(emitToUser).toHaveBeenCalledWith('27', 'accountUpdated', expect.any(Object));
+});
+
 test('rolls back role creation if its audit write fails', async () => {
   const client = mockTransaction({ failOn: 'INSERT INTO "SystemAuditLog"' });
   await post(createMutation, { input: { label: template.label, permissions } }).expect(500);
@@ -102,7 +112,7 @@ test('rolls back role creation if its audit write fails', async () => {
   expect(client.release).toHaveBeenCalledTimes(1);
 });
 
-test('renames the role and reapplies permissions to its staff before committing', async () => {
+test('renames the role and excludes grants outside staff designation before committing', async () => {
   const client = mockTransaction({ previous: { ...template, label: 'Nurse' } });
   emitToUser.mockImplementation(() => expect(client.query).toHaveBeenLastCalledWith('COMMIT'));
   const response = await post(updateMutation, {
@@ -120,7 +130,7 @@ test('renames the role and reapplies permissions to its staff before committing'
   expect(staffLookup).toBeGreaterThan(rename);
   expect(calls[staffLookup][1]).toEqual(['Clinician']);
   expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "rolesMap"'), [
-    '27', '7', 'ALLOW_TO_VIEW_DOCUMENTS', 'QuezonCity', 'IS_STAFF', 'QuezonCity',
+    '27', '7', 'IS_STAFF', 'QuezonCity',
   ]);
   expect(auditWrites(client)).toEqual(expect.arrayContaining([
     expect.objectContaining({ eventType: 'DOCUMENT_PERMISSION_TEMPLATE_UPDATED', target: null }),

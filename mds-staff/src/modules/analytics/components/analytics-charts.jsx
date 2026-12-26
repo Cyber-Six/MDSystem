@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend,
   LineChart, Line, AreaChart, Area,
 } from 'recharts';
@@ -8,8 +8,8 @@ import {
 // ── Theme Colors ─────────────────────────────────────────────────────────────
 
 const CHART_COLORS = [
-  '#F1C526', '#2563eb', '#10b981', '#ef4444', '#8b5cf6',
-  '#06b6d4', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6',
+  '#4387E5', '#14B8A6', '#E99B25', '#A078E8', '#EF647D',
+  '#16ABCB', '#84B543', '#ED783A', '#818CF8', '#D659A4',
 ];
 
 // Recharts measures the container after mount; starting from -1x-1 logs a size warning
@@ -18,20 +18,6 @@ const CHART_INITIAL_SIZE = { width: 320, height: 280 };
 
 const DARK_GRID = '#404040';
 const LIGHT_GRID = '#e5e7eb';
-
-// ── Truncate text to max words with ellipsis ─────────────────────────────────
-
-const truncateText = (text, maxWords = 2, maxChars = 20) => {
-  const str = String(text);
-  const words = str.split(' ');
-  let result = words.length > maxWords ? words.slice(0, maxWords).join(' ') : str;
-  if (result.length > maxChars) {
-    result = result.substring(0, maxChars);
-  }
-  return result.length < str.length ? result.trim() + '...' : result;
-};
-
-// ── Shared tooltip style ─────────────────────────────────────────────────────
 
 // The --tooltip-bg/--tooltip-border CSS variables were never defined anywhere, so
 // tooltips stayed white with light text in dark mode. Resolve colours explicitly.
@@ -46,102 +32,63 @@ const getTooltipStyle = (dark = false) => ({
 
 const getTooltipLabelStyle = (dark = false) => ({ color: dark ? '#e5e5e5' : '#1f2937' });
 
-// Pie slices below this share get no outside label (labels overlapped badly);
-// their values remain available in the tooltip and legend.
-const PIE_LABEL_MIN_PERCENT = 0.05;
+// Keep the category and exact value visible even for zero or very small bars.
+const AnalyticsBarChart = memo(({ data, scaleData = data, tooltipFormatter, isPercentage = false }) => {
+  if (!data?.length) return <EmptyState />;
+  const max = isPercentage ? 100 : scaleData.reduce((peak, row) => Math.max(peak, row.value), 1);
+  return (
+    <ul className="mx-auto flex w-full min-h-32 max-w-2xl flex-col justify-center gap-3 py-2 text-xs text-secondary-700 dark:text-neutral-200">
+      {data.map((row, i) => {
+        const value = row.value.toLocaleString(undefined, { maximumFractionDigits: 2 }) + (isPercentage ? '%' : '');
+        const detail = tooltipFormatter?.(row.value, null, { payload: row });
+        return (
+          <li key={i} className="grid grid-cols-[minmax(0,2fr)_3fr_4rem] items-center gap-2"
+            title={detail ? detail[1] + ' - ' + detail[0] : row.name + ' - ' + value}>
+            <span className="break-words">{row.name}
+              {row.countLabel && <span className="block text-[11px] text-secondary-500 dark:text-neutral-400">{row.countLabel}</span>}
+            </span>
+            <div aria-hidden="true" className="h-2.5 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-700">
+              <div className="h-full rounded-full" style={{
+                width: Math.min(100, row.value / max * 100) + '%',
+                backgroundColor: CHART_COLORS[i % CHART_COLORS.length],
+              }} />
+            </div>
+            <span className="text-right font-semibold tabular-nums">{value}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+});
 
-// ── Bar Chart ────────────────────────────────────────────────────────────────
-
-const AnalyticsBarChart = memo(({
-  data,
-  dark = false,
-  tooltipFormatter,
-  tooltipLabelFormatter,
-  allowDecimals = false,
-  isPercentage = false,
-}) => {
+const AnalyticsLineChart = memo(({ data, dark = false, allowDecimals = false }) => {
   if (!data?.length) return <EmptyState />;
 
-  const defaultTooltipFormatter = (value, seriesName) => {
-    if (!isPercentage) return [value, seriesName];
-    const numericValue = Number(value);
-    const percentage = Number.isFinite(numericValue) ? numericValue.toFixed(2) : '0.00';
-    return [`${percentage}%`, seriesName || 'Percentage'];
-  };
-
-  const percentageTickFormatter = (value) => {
-    if (!isPercentage) return value;
-    const numericValue = Number(value);
-    if (!Number.isFinite(numericValue)) return '0%';
-    return `${numericValue}%`;
-  };
-
   return (
-    <ResponsiveContainer width="100%" height={280} initialDimension={CHART_INITIAL_SIZE}>
-      <BarChart data={data} margin={{ top: 4, right: 16, left: -8, bottom: 6 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={dark ? DARK_GRID : LIGHT_GRID} />
-        <XAxis
+    <ResponsiveContainer width="100%" height={220} initialDimension={CHART_INITIAL_SIZE}>
+      <LineChart data={data} margin={{ top: 10, right: 26, left: -8, bottom: 0 }}>
+        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={dark ? DARK_GRID : LIGHT_GRID} />
+        <XAxis padding={{ left: 16, right: 16 }}
           dataKey="name"
           tick={{ fontSize: 11, fill: dark ? '#a3a3a3' : '#6b7280' }}
-          tickFormatter={(value) => truncateText(value, 2, 18)}
           axisLine={false}
           tickLine={false}
-          interval={0}
-          angle={-35}
-          textAnchor="end"
-          height={64}
         />
         <YAxis
           tick={{ fontSize: 11, fill: dark ? '#a3a3a3' : '#6b7280' }}
           axisLine={false}
           tickLine={false}
           allowDecimals={allowDecimals}
-          tickFormatter={percentageTickFormatter}
-          domain={isPercentage ? [0, 100] : undefined}
-        />
-        <Tooltip
-          contentStyle={getTooltipStyle(dark)}
-          labelStyle={getTooltipLabelStyle(dark)}
-          cursor={{ fill: dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)' }}
-          formatter={tooltipFormatter || defaultTooltipFormatter}
-          labelFormatter={tooltipLabelFormatter}
-        />
-        {/* Single series → one color. A different color per bar implied meaning that wasn't there. */}
-        <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={48} fill={CHART_COLORS[0]} />
-      </BarChart>
-    </ResponsiveContainer>
-  );
-});
-
-// ── Line Chart ───────────────────────────────────────────────────────────────
-
-const AnalyticsLineChart = memo(({ data, dark = false }) => {
-  if (!data?.length) return <EmptyState />;
-
-  return (
-    <ResponsiveContainer width="100%" height={280} initialDimension={CHART_INITIAL_SIZE}>
-      <LineChart data={data} margin={{ top: 4, right: 16, left: -8, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={dark ? DARK_GRID : LIGHT_GRID} />
-        <XAxis
-          dataKey="name"
-          tick={{ fontSize: 11, fill: dark ? '#a3a3a3' : '#6b7280' }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis
-          tick={{ fontSize: 11, fill: dark ? '#a3a3a3' : '#6b7280' }}
-          axisLine={false}
-          tickLine={false}
-          allowDecimals
         />
         <Tooltip contentStyle={getTooltipStyle(dark)} labelStyle={getTooltipLabelStyle(dark)} />
         <Line
+          isAnimationActive={false}
           type="linear"
           dataKey="value"
           connectNulls={false}
-          stroke="#F1C526"
+          stroke={CHART_COLORS[0]}
           strokeWidth={2}
-          dot={{ fill: '#F1C526', r: 3 }}
+          dot={{ fill: CHART_COLORS[0], r: 3 }}
           activeDot={{ r: 5 }}
         />
       </LineChart>
@@ -152,14 +99,14 @@ const AnalyticsLineChart = memo(({ data, dark = false }) => {
 const AnalyticsMultiLineChart = memo(({ data, series, dark = false }) => {
   if (!data?.length || !series?.length) return <EmptyState />;
   return (
-    <ResponsiveContainer width="100%" height={280}>
-      <LineChart data={data} margin={{ top: 4, right: 16, left: -8, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={dark ? DARK_GRID : LIGHT_GRID} />
-        <XAxis dataKey="name" tick={{ fontSize: 11, fill: dark ? '#a3a3a3' : '#6b7280' }} axisLine={false} tickLine={false} />
-        <YAxis tick={{ fontSize: 11, fill: dark ? '#a3a3a3' : '#6b7280' }} axisLine={false} tickLine={false} />
+    <ResponsiveContainer width="100%" height={220} initialDimension={CHART_INITIAL_SIZE}>
+      <LineChart data={data} margin={{ top: 10, right: 26, left: -8, bottom: 0 }}>
+        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={dark ? DARK_GRID : LIGHT_GRID} />
+        <XAxis padding={{ left: 16, right: 16 }} dataKey="name" tick={{ fontSize: 11, fill: dark ? '#a3a3a3' : '#6b7280' }} axisLine={false} tickLine={false} />
+        <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: dark ? '#a3a3a3' : '#6b7280' }} axisLine={false} tickLine={false} />
         <Tooltip contentStyle={getTooltipStyle(dark)} labelStyle={getTooltipLabelStyle(dark)} />
         <Legend iconSize={10} wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-        {series.map((entry, index) => <Line key={entry.key || entry.name} type="linear" dataKey={entry.key || entry.name} name={entry.name} stroke={CHART_COLORS[index % CHART_COLORS.length]} dot={false} connectNulls={false} />)}
+        {series.map((entry, index) => <Line isAnimationActive={false} key={entry.key || entry.name} type="linear" dataKey={entry.key || entry.name} name={entry.name} stroke={CHART_COLORS[index % CHART_COLORS.length]} strokeWidth={2.5} dot={{ r: data.length > 48 ? 1.5 : 3 }} connectNulls={false} />)}
       </LineChart>
     </ResponsiveContainer>
   );
@@ -172,9 +119,9 @@ const AnalyticsStackedAreaChart = memo(({ data, series = [], dark = false }) => 
 
   return (
     <ResponsiveContainer width="100%" height={280} initialDimension={CHART_INITIAL_SIZE}>
-      <AreaChart data={data} margin={{ top: 4, right: 16, left: -8, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={dark ? DARK_GRID : LIGHT_GRID} />
-        <XAxis
+      <AreaChart data={data} margin={{ top: 10, right: 26, left: -8, bottom: 0 }}>
+        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={dark ? DARK_GRID : LIGHT_GRID} />
+        <XAxis padding={{ left: 16, right: 16 }}
           dataKey="name"
           tick={{ fontSize: 11, fill: dark ? '#a3a3a3' : '#6b7280' }}
           axisLine={false}
@@ -190,9 +137,11 @@ const AnalyticsStackedAreaChart = memo(({ data, series = [], dark = false }) => 
         <Legend iconSize={10} wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
         {series.map((entry, index) => (
           <Area
+            isAnimationActive={false}
             key={entry.name}
             type="monotone"
             dataKey={entry.name}
+            dot={{ r: 3 }}
             stackId="stack"
             stroke={CHART_COLORS[index % CHART_COLORS.length]}
             fill={CHART_COLORS[index % CHART_COLORS.length]}
@@ -311,45 +260,31 @@ const AnalyticsPieChart = memo(({ data, isDoughnut = false, dark = false, isPerc
   // Number() guards against string counts concatenating ("0" + "12" + …).
   const total = data.reduce((s, d) => s + (Number(d.value) || 0), 0);
   if (total <= 0) return <EmptyState />;
+  if (data.length > 6) return <AnalyticsBarChart data={data} isPercentage={isPercentage} />;
 
   return (
-    <ResponsiveContainer width="100%" height={280} initialDimension={CHART_INITIAL_SIZE}>
-      <PieChart>
-        <Pie
-          data={data}
-          cx="50%"
-          cy="50%"
-          innerRadius={isDoughnut ? 55 : 0}
-          outerRadius={95}
-          paddingAngle={isDoughnut ? 3 : 1}
-          dataKey="value"
-          nameKey="name"
-          label={({ name, percent }) => (percent >= PIE_LABEL_MIN_PERCENT ? `${name} (${(percent * 100).toFixed(0)}%)` : '')}
-          labelLine={false}
-          style={{ fontSize: 11 }}
-        >
-          {data.map((_, i) => (
-            <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
-          ))}
+    <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 py-2">
+      <PieChart width={166} height={166}>
+        <Pie isAnimationActive={false} data={data} innerRadius={isDoughnut ? 48 : 0} outerRadius={76}
+          dataKey="value" nameKey="name" stroke={dark ? '#262626' : '#fff'} strokeWidth={2}>
+          {data.map((_, i) => <Cell key={i} fill={CHART_COLORS[i]} />)}
         </Pie>
-        <Tooltip
-          contentStyle={getTooltipStyle(dark)}
-          itemStyle={getTooltipLabelStyle(dark)}
-          formatter={(value, name) => (isPercentage
-            // Values are already percentages (e.g. population split) – don't call them counts.
-            ? [`${Number(value).toFixed(2)}%`, name]
-            : [`${Number(value).toLocaleString()} (${((Number(value) / total) * 100).toFixed(1)}%)`, name])}
-        />
-        <Legend
-          iconSize={10}
-          wrapperStyle={{ fontSize: 11, paddingTop: 8 }}
-        />
+        <Tooltip contentStyle={getTooltipStyle(dark)} itemStyle={getTooltipLabelStyle(dark)}
+          formatter={(value, name) => [Number(value).toLocaleString() + (isPercentage ? '%' : ''), name]} />
       </PieChart>
-    </ResponsiveContainer>
+      <ul className="w-full max-w-xs flex-[1_1_190px] space-y-3 text-xs text-secondary-700 dark:text-neutral-200">
+        {data.map(({ name, value }, i) => (
+          <li key={i} className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: CHART_COLORS[i] }} />
+            <span className="min-w-0 flex-1 break-words">{name}</span>
+            {!isPercentage && <strong className="tabular-nums">{value.toLocaleString()}</strong>}
+            <span className="w-14 text-right tabular-nums">{(isPercentage ? value : value / total * 100).toFixed(1)}%</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 });
-
-// ── Empty State ──────────────────────────────────────────────────────────────
 
 function EmptyState() {
   return (

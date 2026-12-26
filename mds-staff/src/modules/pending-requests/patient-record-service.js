@@ -19,6 +19,12 @@ const sendGraphQL = async (query, variables = {}) => {
   return response.data.data;
 };
 
+export async function searchEmployeeCatalog(kind, label) {
+  const field = kind === 'department' ? 'searchEmployeeDepartment' : 'searchEmployeePosition';
+  const data = await sendGraphQL(`query EmployeeCatalog($label: String) { ${field}(label: $label) { id label } }`, { label });
+  return data[field] || [];
+}
+
 const catalogDefinitions = {
   medicalConditionCatalog: 'getDomainCatalogs(domain: MedicalCondition,',
   hospitalizationCatalog: 'getDomainCatalogs(domain: Hospitalization,',
@@ -38,7 +44,7 @@ const completeReviewCatalogs = async data => {
     const rows = [...page];
     while (page.length === 200) {
       const result = await sendGraphQL(`query ReviewCatalogPage($offset: Int!) {
-        rows: ${field} offset: $offset, limit: 200) { id ${key === 'allergenCatalog' ? 'allergen type' : 'name'} }
+        rows: ${field} offset: $offset, limit: 200) { id canonicalName ${key === 'allergenCatalog' ? 'allergen type' : 'name'} }
       }`, { offset: rows.length });
       page = result.rows || [];
       if (page.length && page.every(row => rows.some(existing => String(existing.id) === String(row.id)))) {
@@ -497,37 +503,29 @@ export const fetchCatalogsForReview = async () => {
   try {
     const data = await sendGraphQL(`
       query FetchReviewCatalogs {
-        medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, limit: 200) {
-          id
+        medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, limit: 200) { id canonicalName
           name
         }
-        hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, limit: 200) {
-          id
+        hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, limit: 200) { id canonicalName
           name
         }
-        operationCatalog: getDomainCatalogs(domain: Operation, limit: 200) {
-          id
+        operationCatalog: getDomainCatalogs(domain: Operation, limit: 200) { id canonicalName
           name
         }
-        medicationCatalog: getDomainCatalogs(domain: Medication, limit: 200) {
-          id
+        medicationCatalog: getDomainCatalogs(domain: Medication, limit: 200) { id canonicalName
           name
         }
-        immunizationCatalog: getDomainCatalogs(domain: Immunization, limit: 200) {
-          id
+        immunizationCatalog: getDomainCatalogs(domain: Immunization, limit: 200) { id canonicalName
           name
         }
-        allergenCatalog: getAllergenCatalogs(limit: 200) {
-          id
+        allergenCatalog: getAllergenCatalogs(limit: 200) { id canonicalName
           allergen
           type
         }
-        oralApplianceCatalog: getOralApplianceCatalogs(limit: 200) {
-          id
+        oralApplianceCatalog: getOralApplianceCatalogs(limit: 200) { id canonicalName
           name
         }
-        dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, limit: 200) {
-          id
+        dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, limit: 200) { id canonicalName
           name
         }
       }
@@ -644,7 +642,7 @@ export const fetchPatientRecordForReview = async (userId, scope = 'Both', _sex =
       profile: getUserProfile(${sectionArgs}) {
         __typename
         ... on StudentProfile { id program year status created_at }
-        ... on EmployeeProfile { id department role position employmentCategoryOther status created_at }
+        ... on EmployeeProfile { id departmentId department role positionId position employmentCategoryOther status created_at }
       }
       emergencyContact: getUserEmergencyContact(${sectionArgs}) {
         id
@@ -654,15 +652,15 @@ export const fetchPatientRecordForReview = async (userId, scope = 'Both', _sex =
       }
       ${medicalFields}
       ${dentalFields}
-      medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, limit: 200) { id name }
-      hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, limit: 200) { id name }
-      operationCatalog: getDomainCatalogs(domain: Operation, limit: 200) { id name }
-      medicationCatalog: getDomainCatalogs(domain: Medication, limit: 200) { id name }
-      immunizationCatalog: getDomainCatalogs(domain: Immunization, limit: 200) { id name }
-      ${includeMedical ? 'visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, limit: 200) { id name }' : ''}
-      allergenCatalog: getAllergenCatalogs(limit: 200) { id allergen type }
-      oralApplianceCatalog: getOralApplianceCatalogs(limit: 200) { id name }
-      dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, limit: 200) { id name }
+      medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, limit: 200) { id canonicalName name }
+      hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, limit: 200) { id canonicalName name }
+      operationCatalog: getDomainCatalogs(domain: Operation, limit: 200) { id canonicalName name }
+      medicationCatalog: getDomainCatalogs(domain: Medication, limit: 200) { id canonicalName name }
+      immunizationCatalog: getDomainCatalogs(domain: Immunization, limit: 200) { id canonicalName name }
+      ${includeMedical ? 'visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, limit: 200) { id canonicalName name }' : ''}
+      allergenCatalog: getAllergenCatalogs(limit: 200) { id canonicalName allergen type }
+      oralApplianceCatalog: getOralApplianceCatalogs(limit: 200) { id canonicalName name }
+      dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, limit: 200) { id canonicalName name }
     }`;
 
   // Initial submissions also have a personal profile in a separate endpoint.
@@ -879,7 +877,7 @@ export const staffUpdateVitalSigns = async (userId, input) => {
   const data = await sendStaffEMRGraphQL(
     `mutation CreateVitalSigns($patientId: ID!, $input: VitalSignsInput!) {
        createVitalSigns(patientId: $patientId, input: $input) {
-         id height_cm weight_kg blood_pressure heart_rate temperature
+         id height_cm weight_kg blood_pressure heart_rate temperature notes
        }
      }`,
     { patientId: userId, input },
@@ -1029,12 +1027,15 @@ export const submitStaffEdits = async (userId, editedFields, recordData, ticketI
 
     // Employee profile → /emr/medical
     const employeeFields = {};
-    if (pi.department !== undefined) employeeFields.department = pi.department;
+    for (const field of ['department', 'position']) {
+      if (pi[field] === undefined) continue;
+      if (typeof pi[field] === 'object') employeeFields[`${field}Id`] = pi[field]?.id ?? null;
+      else employeeFields[field] = pi[field];
+    }
     if (pi.role !== undefined) employeeFields.role = pi.role;
-    if (pi.position !== undefined) employeeFields.position = pi.position;
 
     if (Object.keys(employeeFields).length > 0 &&
-        (recordData?.basicInfo?.profile_type === 'Employee' || recordData?.profile?.department)) {
+        (recordData?.basicInfo?.profile_type === 'Employee' || recordData?.profile?.__typename === 'EmployeeProfile' || recordData?.profile?.department)) {
       mutations.push(
         staffUpdateEmployeeProfile(userId, employeeFields, ticketId)
           .catch((e) => { errors.push(`Employee profile: ${e.message}`); }),

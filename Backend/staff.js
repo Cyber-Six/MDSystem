@@ -30,7 +30,6 @@ const staffRoutes = require('./routes/staff/profile.js');
 const dashboardRestRoutes = require('./routes/dashboard/rest-endpoint.js');
 const mediaRoutes = require('./routes/media/media.js');
 const documentStaffRoutes = require('./routes/documents/document/document-staff.js');
-const { startDocumentReconciliation } = require('./services/document-storage.js');
 const emailAuthRoutes = require('./routes/auth/email/emailauth.js');
 const settingsRoutes = require('./routes/settings/settings.js');
 const totpRoutes = require('./routes/settings/totp.js');
@@ -40,8 +39,7 @@ const logoutAuthRoutes = require('./routes/auth/jwt/logout.js');
 const googleOAuthRoutes = require('./routes/auth/oauth/google.js');
 
 
-const { chatbotProxy } = require('./config/middleware/chatbotProxy');
-const { jwtProtect } = require('./config/middleware/jwtProtect');
+const { protectedChatbotProxy } = require('./config/middleware/chatbotProxy');
 const { initSocket, getIO } = require('./config/sockets');
 require('./config/sockets/health-chat-events'); // Register health chat socket handlers
 require('./config/sockets/notification-events'); // Register notification socket handlers
@@ -50,6 +48,7 @@ require('./config/sockets/notification-events'); // Register notification socket
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 
 const app = express();
+app.use(require('./utils/log-context').requestContext('staff'));
 app.locals.authPortal = 'Medical';
 
 // Middleware
@@ -69,7 +68,7 @@ app.use(helmet({
       scriptSrc:      ["'self'", "'unsafe-inline'", "https://www.google.com", "https://accounts.google.com", "https://www.gstatic.com"],
       styleSrc:       ["'self'", "'unsafe-inline'"],
       imgSrc:         ["'self'", "data:", "https:", "blob:"],
-      connectSrc:     ["'self'", "wss:", "ws:"],
+      connectSrc:     ["'self'", "wss:", "ws:", "https://www.google.com"],
       frameSrc:       ["'self'", "https://www.google.com", "blob:"],
       fontSrc:        ["'self'", "data:"],
       objectSrc:      ["'none'"],
@@ -84,8 +83,11 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false, // Required for Google Sign-In button
 }));
 app.use(compression());
+const monitor = require('./services/status-monitor');
+app.use(monitor.observe);
 app.use(express.json({ limit: '1mb' }));
-app.set("trust proxy", true);
+const trustedProxyCidrs = (process.env.TRUSTED_PROXY_CIDRS || "").split(",").map(value => value.trim()).filter(Boolean);
+app.set("trust proxy", trustedProxyCidrs.length ? trustedProxyCidrs : false);
 
 // ✅ Ensure req.body is always an object (prevents destructuring crashes)
 app.use((req, res, next) => {
@@ -122,12 +124,15 @@ initDashboardGraphQL(app);
 
 app.use('/auth/login', loginRoutes);
 app.use('/auth/password', passwordResetRoutes);
+app.use('/auth/captcha', require('./routes/auth/user/captcha.js'));
 app.use('/auth/email', emailAuthRoutes);
 app.use('/auth/refresh', refreshAuthRoutes);
 app.use('/auth/logout', logoutAuthRoutes);
 app.use('/auth/oauth', googleOAuthRoutes);
 
 app.use('/info/consent', consentRoutes);
+app.use('/system-status', require('./routes/staff/system-status'));
+app.use('/schedules', require('./routes/staff/schedules'));
 app.use('/staff', staffRoutes);
 app.use('/dashboard/rest', dashboardRestRoutes);
 app.use('/media', mediaRoutes);
@@ -136,6 +141,7 @@ app.use('/analytics', analyticsRoutes);
 app.use('/documents', documentStaffRoutes);
 app.use('/settings/totp', totpRoutes);
 app.use('/settings/password', settingsPasswordRoutes);
+app.use('/automation-inbox', require('./routes/automation-inbox')('staff'));
 app.use('/settings', settingsRoutes);
 
 // ======================================
@@ -143,17 +149,15 @@ app.use('/settings', settingsRoutes);
 // Staff routes: JWT validated first, then forwarded with staff identity
 // Patient routes on staff portal are also proxied (for staff-side patient chat views)
 // IMPORTANT: Single mount point so Express doesn't strip the /staff prefix
-app.use('/econsultation/chat', (req, res, next) => {
-  if (req.path.startsWith('/staff')) {
-    return jwtProtect('medical')(req, res, next);
-  }
-  next();
-}, chatbotProxy);
+app.use('/econsultation/chat', protectedChatbotProxy('medical'));
 logger.info(`✅ Chatbot proxy registered at /econsultation/chat → ${process.env.CHATBOT_URL || '(not configured)'}`);
 
 // ======================================
 
 // Serve static assets for the React app (AFTER API routes)
+app.use('/engagement', require('./routes/engagement')('medical'));
+app.use('/clinic-queue', require('./routes/clinic-queue')('medical'));
+app.use(monitor.observeError);
 app.use(express.static(path.join(__dirname, '../mds-staff/dist')));
 
 // Handle all other routes for the React app by serving the index.html
@@ -177,13 +181,10 @@ async function start() {
   });
 
   await initSocket(server);
-  const stopDocumentReconciliation = startDocumentReconciliation();
-  const stopStagingCleanup = require('./services/staging-cleanup.js').startStagingCleanup();
+  monitor.start('Staff API', getIO);
 
   // Graceful shutdown
   function shutdown(signal) {
-    stopDocumentReconciliation();
-    stopStagingCleanup();
     logger.info(`${signal} received, shutting down staff server gracefully...`);
     const io = getIO();
     if (io) io.close();

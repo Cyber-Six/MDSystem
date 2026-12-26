@@ -61,7 +61,7 @@ function useRecipientSearch(isStaff, query, branch, browseStaff) {
     let active = true;
     const timer = setTimeout(async () => {
       try {
-        const users = await searchPatients(query, 20, branch, null, false);
+        const users = await searchPatients(query, 20, branch, null, false, 'Notifications');
         if (active) setPatientSearch({ query, branch, users });
       } catch {
         if (active) setPatientSearch({ query, branch, error: true });
@@ -142,13 +142,15 @@ function SendResult({ result }) {
 }
 
 export default function SendNotificationView() {
-  const { isAdmin } = usePermissions();
+  const { can } = usePermissions();
+  const isAdmin = can('notification_allow_staff');
+  const modes = recipientModes.filter(([value]) => value === 'group' ? can('notification_allow_groups') : can('notification_allow_send_to_patients'));
   const { profile } = useStaffProfile();
   const [selectedAudience, setSelectedAudience] = useState(isAdmin ? 'staff' : 'patients');
   const [selected, setSelected] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [browseStaff, setBrowseStaff] = useState(false);
-  const [recipientMode, setRecipientMode] = useState('individual');
+  const [recipientMode, setRecipientMode] = useState(modes[0]?.[0] || 'individual');
   const [groupOptions, setGroupOptions] = useState(null);
   const [groupAttempt, setGroupAttempt] = useState(0);
   const [groupProfile, setGroupProfile] = useState('');
@@ -313,7 +315,7 @@ export default function SendNotificationView() {
       <ModuleHeader
         title="Notifications"
         description="Send targeted notifications to staff or patients"
-        tabs={isAdmin ? audienceTabs : []}
+        tabs={isAdmin && modes.length ? audienceTabs : []}
         activeKey={selectedAudience}
         onChange={handleAudienceTab}
         tabsTutorial={tutorialStep("audience", "Notification audience", "Choose staff or patients before selecting recipients.")}
@@ -330,7 +332,7 @@ export default function SendNotificationView() {
               <fieldset {...tutorialStep("patient-mode", "Patient recipients", "Choose individual patients or a patient group. For a group, check the campus and the recipient count.")} className="min-w-0 shrink-0">
                 <legend className="sr-only">Send to</legend>
                 <div className="flex h-7 w-fit items-center gap-0.5 rounded-md bg-neutral-100 p-0.5 dark:bg-neutral-700/50">
-                  {recipientModes.map(([value, label]) => (
+                  {modes.map(([value, label]) => (
                     <label key={value} className="cursor-pointer">
                       <input
                         type="radio"

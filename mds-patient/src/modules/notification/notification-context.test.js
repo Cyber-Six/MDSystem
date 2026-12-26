@@ -30,8 +30,10 @@ test('renders allowed notices and refreshes subscribers without sharing history 
     receivePendingNotifications: jest.fn(),
   }));
 
+  let history;
   function Consumer() {
-    const { notifications, subscribe } = usePatientNotifications();
+    history = usePatientNotifications();
+    const { notifications, subscribe } = history;
     React.useEffect(() => subscribe('document:archived', noticeConsumer), [subscribe]);
     React.useEffect(() => subscribe('record:statusInvalidated', noticeConsumer), [subscribe]);
     React.useEffect(() => subscribe('medicine:request:dispensed', dispenseConsumer), [subscribe]);
@@ -70,6 +72,8 @@ test('renders allowed notices and refreshes subscribers without sharing history 
     act(() => listeners.get('medicine:prescription:issued')({ transactionId: 13, isNewPrescription: true }));
     expect(rootElement.textContent).toBe('Prescription Ready, Medicine Request Cancelled');
 
+    act(() => history.markAsRead('queued-5'));
+    expect(history.unreadCount).toBe(1);
     await act(async () => {
       localStorage.removeItem('patient_refreshToken');
       window.dispatchEvent(new Event('mds:auth-changed'));
@@ -80,6 +84,14 @@ test('renders allowed notices and refreshes subscribers without sharing history 
     sessionStorage.clear();
     await act(async () => signIn('synthetic-first'));
     expect(rootElement.textContent).toBe('Prescription Ready, Medicine Request Cancelled');
+    expect(history.unreadCount).toBe(1);
+    act(() => history.markAsUnread('queued-5'));
+    expect(history.unreadCount).toBe(2);
+    act(() => history.deleteNotification('queued-5'));
+    await act(async () => signIn('synthetic-second'));
+    await act(async () => signIn('synthetic-first'));
+    expect(rootElement.textContent).toBe('Prescription Ready');
+    expect(history.unreadCount).toBe(1);
   } finally {
     act(() => root.unmount());
     sessionStorage.clear();

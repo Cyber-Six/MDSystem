@@ -19,7 +19,7 @@ test('lists registered templates, metadata, lookups, samples, and persistence po
 test('builds a document and rejects an unsupported template', async () => {
   const result = await api.generateDocument('medical-certificate', { patient: { id: 2 } }, { size: 'A5' });
   expect(result.doc).toEqual({ pdf: true });
-  expect(result.template.options).toEqual({ size: 'A5' });
+  expect(result.template.options).toEqual({ size: 'A5', useSampleDefaults: false });
   await expect(api.generateDocument('bogus')).rejects.toThrow('Unknown template type: bogus');
 });
 

@@ -50,6 +50,16 @@ describe('initial record service', () => {
     await expect(getUserUpdateTicket('p1')).resolves.toBeNull();
   });
 
+  it('queries the selected ticket even when the patient has multiple updates', async () => {
+    const ticket = { id: 't1', status: 'Cancelled' };
+    axiosRequest.post.mockResolvedValueOnce({ data: { data: { getUserUpdateTicket: ticket } } });
+    await expect(getUserUpdateTicket('p1', 't1')).resolves.toEqual(ticket);
+    expect(axiosRequest.post).toHaveBeenCalledWith('/emr/medical', expect.objectContaining({
+      query: expect.stringContaining('getUserUpdateTicket(userId: $userId, ticketId: $ticketId)'),
+      variables: { userId: 'p1', ticketId: 't1' },
+    }));
+  });
+
   it('updates tickets and personal logs at their corresponding endpoints', async () => {
     axiosRequest.post
       .mockResolvedValueOnce({ data: { data: { staffUpdateTicket: 'Revision' } } })
@@ -59,6 +69,14 @@ describe('initial record service', () => {
     expect(axiosRequest.post.mock.calls[0][0]).toBe('/emr/medical');
     expect(axiosRequest.post.mock.calls[0][1].variables).toEqual({ userId: 'p1', status: 'Revision', notes: null });
     expect(axiosRequest.post.mock.calls[1][0]).toBe('/profile/medical');
+  });
+
+  it('shows the server conflict message when another reviewer changes the ticket', async () => {
+    axiosRequest.post.mockRejectedValueOnce({
+      response: { status: 409, data: { errors: [{ message: 'This request changed. Reopen it.' }] } },
+    });
+    await expect(staffUpdateTicket('p1', 'Rejected', 'Reason', 't1'))
+      .rejects.toThrow('This request changed. Reopen it.');
   });
 
   it('approves the personal log before the ticket and stops on the first failure', async () => {

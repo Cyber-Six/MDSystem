@@ -103,7 +103,7 @@ const FAQsModal = ({ isOpen, onClose }) => {
           {isOpen ? (
             <ChevronUp className="w-5 h-5 text-primary-500 flex-shrink-0" />
           ) : (
-            <ChevronDown className="w-5 h-5 text-gray-400 dark:text-gray-400 flex-shrink-0" />
+            <ChevronDown className="w-5 h-5 text-gray-400 dark:text-neutral-400 flex-shrink-0" />
           )}
         </button>
         <div
@@ -120,7 +120,7 @@ const FAQsModal = ({ isOpen, onClose }) => {
                 ? 'border-gray-200 dark:border-neutral-700 px-4 py-3'
                 : 'border-transparent px-4 py-0'
             }`}>
-              <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+              <p className="text-sm text-gray-700 dark:text-neutral-300 leading-relaxed">
                 {faq.answer}
               </p>
             </div>
@@ -142,7 +142,7 @@ const FAQsModal = ({ isOpen, onClose }) => {
       <div className="space-y-4">
         {/* Info Banner */}
         <div className="p-4 bg-gray-50 dark:bg-neutral-800 rounded-lg border border-gray-200 dark:border-neutral-700">
-          <p className="text-sm text-gray-700 dark:text-gray-300">
+          <p className="text-sm text-gray-700 dark:text-neutral-300">
             Find answers to common questions about using the system. If you can't find what you're looking for, please contact support.
           </p>
         </div>
@@ -159,10 +159,10 @@ const FAQsModal = ({ isOpen, onClose }) => {
           onClick={onClose}
           className="
             w-full px-4 py-2.5 
-            bg-gray-100 dark:bg-neutral-800
-            text-gray-700 dark:text-gray-300
+            bg-gray-100 dark:bg-neutral-700
+            text-gray-700 dark:text-neutral-300
             rounded-lg font-medium
-            hover:bg-neutral-200 dark:hover:bg-neutral-700
+            hover:bg-neutral-200 dark:hover:bg-neutral-600
             transition-colors duration-200
           "
         >

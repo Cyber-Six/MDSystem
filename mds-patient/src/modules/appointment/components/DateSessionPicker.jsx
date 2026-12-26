@@ -194,7 +194,7 @@ const DateSessionPicker = ({
         title="Select Date & Session"
         subtitle={`${scheduler.label} — ${scheduler.location}`}
       />
-      <p className="m-0 mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-neutral-100 px-3 py-2 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+      <p className="m-0 mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-neutral-100 px-3 py-2 text-xs text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300">
         <span><span className="font-semibold text-neutral-800 dark:text-neutral-100">Available days:</span> {scheduler.schedulePerWeek?.join(', ')}</span>
         <span aria-hidden="true" className="hidden sm:inline">·</span>
         <span>Bookings up to {schedulingDays} day{schedulingDays !== 1 ? 's' : ''} ahead</span>
@@ -204,7 +204,7 @@ const DateSessionPicker = ({
       <div className="mb-5 overflow-hidden rounded-xl border border-solid border-neutral-200 dark:border-neutral-700">
         <div className="flex items-center justify-between bg-neutral-50 px-3 py-2.5 dark:bg-neutral-800/60">
           {spansNextMonth ? (
-            <button type="button" aria-label="Previous month" onClick={handlePrevMonth} disabled={!canGoPrev} className="grid h-9 w-9 cursor-pointer place-items-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-700">
+            <button type="button" aria-label="Previous month" onClick={handlePrevMonth} disabled={!canGoPrev} className="grid h-9 w-9 cursor-pointer place-items-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-600">
               <ChevronLeft className="h-5 w-5" />
             </button>
           ) : <span className="h-9 w-9" />}
@@ -212,7 +212,7 @@ const DateSessionPicker = ({
             {MONTH_NAMES[viewMonth]} {viewYear}
           </h3>
           {spansNextMonth ? (
-            <button type="button" aria-label="Next month" onClick={handleNextMonth} disabled={!canGoNext} className="grid h-9 w-9 cursor-pointer place-items-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-700">
+            <button type="button" aria-label="Next month" onClick={handleNextMonth} disabled={!canGoNext} className="grid h-9 w-9 cursor-pointer place-items-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-600">
               <ChevronRight className="h-5 w-5" />
             </button>
           ) : <span className="h-9 w-9" />}
@@ -312,7 +312,7 @@ const DateSessionPicker = ({
                   className={`flex cursor-pointer items-center gap-3 rounded-xl border border-solid p-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50
                     ${selected
                       ? 'border-primary-400 bg-primary-50 dark:border-primary-500/60 dark:bg-primary-500/10'
-                      : 'border-neutral-200 bg-white hover:border-primary-300 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-primary-500/50'}`}
+                      : 'border-neutral-200 bg-white hover:border-primary-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary-500/50'}`}
                 >
                   <span aria-hidden="true" className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white shadow-sm ${iconBox}`}>
                     <Icon className="h-5 w-5" />

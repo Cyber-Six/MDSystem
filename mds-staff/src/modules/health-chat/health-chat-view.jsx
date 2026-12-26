@@ -7,6 +7,7 @@ import { useHealthChat } from './context/health-chat-store';
 import { useHealthChatSocket } from './hooks/use-health-chat-socket';
 import FilterTabs from './components/filter-tabs';
 import PatientList from './components/patient-list';
+import './request-history.css';
 import ChatPanel from './components/chat-panel';
 import { SidebarContext } from '../../components/layout/StaffLayout';
 
@@ -18,9 +19,10 @@ const LIST_WIDTH_STORAGE_KEY = 'mds-staff-health-chat-list-width';
 
 const HealthChatContent = () => {
   const { isConnected, emitTyping } = useHealthChatSocket();
-  const { socketError, refreshMessages, selectChat, conversations, selectedPatientId } = useHealthChat();
+  const { socketError, refreshMessages, selectChat, conversations, selectedPatientId, activeTicketId } = useHealthChat();
   const { state, key: navigationKey } = useLocation();
   const openedNotificationRef = useRef(null);
+  const requestGesture = useRef({});
   const layoutRef = useRef(null);
   const [isResizing, setIsResizing] = useState(false);
   const [listWidth, setListWidth] = useState(DEFAULT_LIST_WIDTH);
@@ -115,7 +117,7 @@ const HealthChatContent = () => {
     );
     if (!conversation) return;
     openedNotificationRef.current = navigationKey;
-    if (conversation.canOpenChat !== false) selectChat(conversation.patientId);
+    if (conversation.canOpenChat !== false) selectChat(conversation.patientId, state.chatId);
   }, [state, navigationKey, conversations, selectChat]);
 
   const connStatus = socketError
@@ -229,7 +231,7 @@ const HealthChatContent = () => {
 
         {/* Right panel */}
         <div className="health-chat-conversation" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: `${MIN_CHAT_WIDTH}px` }}>
-          <ChatPanel emitTyping={emitTyping} connectionStatus={connStatus.label} />
+          <ChatPanel key={activeTicketId} requestGesture={requestGesture} emitTyping={emitTyping} connectionStatus={connStatus.label} />
         </div>
 
       </div>

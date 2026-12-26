@@ -178,7 +178,7 @@ const MedicalHistoryForm = ({
                 onChange={(e) => conditionOthers.handleInputChange(e.target.value)}
               />
               {conditionOthers.focused && conditionOthers.input.trim().length >= 3 && (
-                <div className="mt-1 border border-neutral-200 rounded-lg bg-white shadow-sm max-h-60 overflow-y-auto">
+                <div className="form-picker-panel mt-1 max-h-60 overflow-y-auto">
                   {conditionOthers.searching && (
                     <div className="px-4 py-2 text-xs text-secondary-400 italic">Searching...</div>
                   )}
@@ -190,7 +190,7 @@ const MedicalHistoryForm = ({
                         <button
                           key={result.id}
                           type="button"
-                          className="w-full text-left px-4 py-2 text-sm text-secondary-800 hover:bg-primary-50 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 last:border-0"
+                          className="form-picker-option text-sm"
                           onClick={(e) => { e.preventDefault(); const item = conditionOthers.selectItem(result); handleSelfConditionChange(item.id, true); }}
                         >
                           {result.name}
@@ -310,7 +310,7 @@ const MedicalHistoryForm = ({
                 onChange={(e) => conditionOthers.handleInputChange(e.target.value)}
               />
               {conditionOthers.focused && conditionOthers.input.trim().length >= 3 && (
-                <div className="mt-1 border border-neutral-200 rounded-lg bg-white shadow-sm max-h-60 overflow-y-auto">
+                <div className="form-picker-panel mt-1 max-h-60 overflow-y-auto">
                   {conditionOthers.searching && (
                     <div className="px-4 py-2 text-xs text-secondary-400 italic">Searching...</div>
                   )}
@@ -322,7 +322,7 @@ const MedicalHistoryForm = ({
                         <button
                           key={result.id}
                           type="button"
-                          className="w-full text-left px-4 py-2 text-sm text-secondary-800 hover:bg-primary-50 focus:bg-primary-50 focus:outline-none first:rounded-t-lg last:rounded-b-lg border-b border-neutral-100 last:border-0"
+                          className="form-picker-option text-sm"
                           onClick={(e) => { e.preventDefault(); const item = conditionOthers.selectItem(result); handleFamilyConditionChange(item.id, true); }}
                         >
                           {result.name}

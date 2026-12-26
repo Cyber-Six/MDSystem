@@ -63,16 +63,20 @@ function totpGetToken(secret, timestamp = Date.now()) {
   return code.toString().padStart(6, "0");
 }
 
-function totpVerify(token, secret, window = 1) {
+function totpMatchStep(token, secret, window = 1) {
   token = String(token);
-  if (token.length !== 6) return false;
-  const now = Date.now();
+  if (!/^\d{6}$/.test(token)) return null;
+  const step = Math.floor(Date.now() / 30000);
   const tokenBuf = Buffer.from(token);
   for (let i = -window; i <= window; i++) {
-    const expected = Buffer.from(totpGetToken(secret, now + i * 30000));
-    if (crypto.timingSafeEqual(expected, tokenBuf)) return true;
+    const expected = Buffer.from(totpGetToken(secret, (step + i) * 30000));
+    if (crypto.timingSafeEqual(expected, tokenBuf)) return step + i;
   }
-  return false;
+  return null;
+}
+
+function totpVerify(token, secret, window = 1) {
+  return totpMatchStep(token, secret, window) !== null;
 }
 
 function totpKeyUri(account, secret, issuer = "MDSystem") {
@@ -83,11 +87,15 @@ function totpKeyUri(account, secret, issuer = "MDSystem") {
 // ========================================
 // TOTP Secret Encryption (AES-256-GCM)
 // Requires TOTP_ENCRYPTION_KEY env var: 64 hex chars (32 bytes)
-// Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+// Generate with: npm --prefix Backend run setup:totp-key
 // ========================================
+function isTotpAvailable() {
+  return /^[a-f0-9]{64}$/i.test(process.env.TOTP_ENCRYPTION_KEY || "");
+}
+
 function _getEncryptionKey() {
   const keyHex = process.env.TOTP_ENCRYPTION_KEY;
-  if (!keyHex || keyHex.length !== 64) {
+  if (!isTotpAvailable()) {
     throw new Error("TOTP_ENCRYPTION_KEY must be set to a 64-character hex string (32 bytes).");
   }
   return Buffer.from(keyHex, "hex");
@@ -104,18 +112,18 @@ function encryptTotpSecret(plaintext) {
 
 function decryptTotpSecret(stored) {
   const key = _getEncryptionKey();
-  const parts = stored.split(":");
-  if (parts.length !== 3) {
+  const parts = typeof stored === "string" && /^([a-f0-9]{24}):([a-f0-9]{32}):((?:[a-f0-9]{2})+)$/i.exec(stored);
+  if (!parts) {
     throw new Error("Invalid encrypted TOTP secret format. Re-run TOTP setup to re-encrypt.");
   }
-  const [ivHex, authTagHex, encryptedHex] = parts;
+  const [, ivHex, authTagHex, encryptedHex] = parts;
   const iv = Buffer.from(ivHex, "hex");
   const authTag = Buffer.from(authTagHex, "hex");
   const encrypted = Buffer.from(encryptedHex, "hex");
-  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
   decipher.setAuthTag(authTag);
   return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
 }
 
-module.exports = { totpGenerateSecret, totpGetToken, totpVerify, totpKeyUri,
-                   encryptTotpSecret, decryptTotpSecret };
+module.exports = { totpGenerateSecret, totpGetToken, totpVerify, totpMatchStep, totpKeyUri,
+                   encryptTotpSecret, decryptTotpSecret, isTotpAvailable };

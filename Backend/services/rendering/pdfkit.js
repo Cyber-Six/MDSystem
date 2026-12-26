@@ -17,7 +17,7 @@ const DEFAULT_MARGINS = {
 
 // Colors
 const COLORS = {
-  primary: '#2F4F4F',
+  primary: '#292524',
   secondary: '#666666',
   text: '#333333',
   lightGray: '#CCCCCC',
@@ -49,6 +49,30 @@ function createDocument(options = {}) {
 
   // Set default font
   doc.font('Helvetica');
+
+  if (options.branded) {
+    const drawStationery = () => {
+      const { width, height } = doc.page;
+      const inset = width < 500 ? 15 : 24;
+      const span = width - 2 * inset;
+      doc.save();
+      doc.rect(inset, inset, span, height - 2 * inset).lineWidth(0.6).stroke('#d6d3d1');
+      for (const y of [inset, height - inset - 6]) {
+        doc.rect(inset, y, span, 6).fill('#292524');
+        doc.rect(inset, y, span * 0.22, 6).fill('#f4c430');
+      }
+      // A pale, vector medical cross stays behind the text on every page.
+      const unit = width / 12;
+      doc.translate(width / 2, height / 2);
+      doc.rect(-unit / 2, -1.5 * unit, unit, 3 * unit).fill('#f7f6f4');
+      doc.rect(-1.5 * unit, -unit / 2, 3 * unit, unit).fill('#f7f6f4');
+      doc.restore();
+      // PDFKit reapplies the last fill color when text flows onto another page.
+      doc.fillColor(COLORS.text);
+    };
+    drawStationery();
+    doc.on('pageAdded', drawStationery);
+  }
 
   return doc;
 }
@@ -124,6 +148,34 @@ function embedImage(doc, buffer, options = {}) {
   doc.x = doc.page.margins.left;
 }
 
+// Keep the institutional identity and the portal mark together on Letter and A5.
+function addSchoolHeader(doc) {
+  const { width, margins } = doc.page;
+  const compact = width < 500;
+  const x = margins.left;
+  const y = doc.y;
+  const w = width - x - margins.right;
+  const size = compact ? 34 : 42;
+  const gap = compact ? 8 : 14;
+  const mark = size * 1.4;
+  const left = x + mark + gap;
+  const column = w - 2 * (mark + gap);
+  doc.image(require.resolve('./tip-logo.jpg'), x, y, { fit: [size, size], align: 'center', valign: 'center' });
+  doc.image(require.resolve('./mdsystem-logo.png'), x + w - mark, y - size * 0.21, { width: mark });
+  const center = { width: column, align: 'center' };
+  doc.font('Helvetica-Bold').fontSize(compact ? 8.5 : 12).fillColor(COLORS.primary)
+    .text('TECHNOLOGICAL INSTITUTE OF THE PHILIPPINES', left, y + 1, center);
+  doc.font('Helvetica').fontSize(compact ? 7 : 9).fillColor('#57534e')
+    .text('363 P. Casal St., Quiapo, Manila', left, doc.y + 2, center);
+  doc.font('Helvetica-Bold').fontSize(compact ? 7 : 8.5).fillColor('#155e78')
+    .text('MEDICAL AND DENTAL SERVICES', left, doc.y + 4, center);
+  const rule = Math.max(doc.y, y + size) + 8;
+  doc.rect(x, rule, w, 0.7).fill('#d6d3d1');
+  doc.rect(x + w / 2 - 19, rule - 0.5, 38, 1.7).fill('#e4b21b');
+  doc.x = x;
+  doc.y = rule + (compact ? 8 : 14);
+}
+
 /**
  * Add a standard header to the document
  * @param {PDFDocument} doc - The PDF document
@@ -140,6 +192,18 @@ function addHeader(doc, title, subtitle = '', options = {}) {
   } = options;
 
   const startY = doc.y;
+
+  if (doc.options?.branded && !logo) {
+    const x = doc.page.margins.left;
+    const w = doc.page.width - x - doc.page.margins.right;
+    addSchoolHeader(doc);
+    doc.font('Helvetica-Bold').fontSize(19).fillColor(COLORS.primary)
+      .text(title, x, doc.y, { width: w, align: 'center' });
+    if (subtitle) doc.font('Helvetica').fontSize(10).fillColor('#57534e').text(subtitle, { align: 'center' });
+    doc.y += 15;
+    doc.x = x;
+    return;
+  }
 
   // Logo (if provided)
   if (logo) {
@@ -276,6 +340,21 @@ function addFooter(doc, options = {}) {
  * @param {string} title - Section title
  */
 function addSectionHeading(doc, title) {
+  if (doc.options?.branded) {
+    if (doc.y + 104 > doc.page.height - doc.page.margins.bottom) doc.addPage();
+    const x = doc.page.margins.left;
+    const w = doc.page.width - x - doc.page.margins.right;
+    const y = doc.y;
+    doc.font('Helvetica-Bold').fontSize(11);
+    const h = doc.heightOfString(title, { width: w - 22 }) + 12;
+    doc.rect(x, y, w, h).fill('#f3f2ef');
+    doc.rect(x, y, 3, h).fill('#e4b21b');
+    doc.fillColor(COLORS.primary).text(title, x + 11, y + 6, { width: w - 22 });
+    doc.x = x;
+    doc.y = y + h + 9;
+    doc.font('Helvetica').fontSize(FONT_SIZES.body).fillColor(COLORS.text);
+    return;
+  }
   doc
     .fontSize(FONT_SIZES.heading)
     .fillColor(COLORS.primary)
@@ -296,6 +375,7 @@ function addField(doc, label, value, options = {}) {
   const { inline = true, labelWidth = 120 } = options;
 
   if (inline) {
+    if (doc.options?.branded && doc.y + 18 > doc.page.height - doc.page.margins.bottom) doc.addPage();
     const startX = doc.page.margins.left;
     const startY = doc.y;
     const availableWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right - labelWidth;
@@ -313,6 +393,7 @@ function addField(doc, label, value, options = {}) {
 
     // Reset x to left margin so the next field starts correctly
     doc.x = doc.page.margins.left;
+    if (doc.options?.branded) doc.y += 3;
   } else {
     doc
       .fontSize(FONT_SIZES.body)
@@ -445,6 +526,7 @@ function addSignatureLine(doc, name, title = '', options = {}) {
   const { x, width = 200, date = true } = options;
   const startX = x || (doc.page.width - width) / 2;
 
+  if (doc.options?.branded && doc.y + 80 > doc.page.height - doc.page.margins.bottom) doc.addPage();
   doc.moveDown(2);
   const lineY = doc.y;
 
@@ -483,6 +565,7 @@ function addSignatureLine(doc, name, title = '', options = {}) {
 }
 
 module.exports = {
+  addSchoolHeader,
   createDocument,
   streamToResponse,
   downloadToResponse,

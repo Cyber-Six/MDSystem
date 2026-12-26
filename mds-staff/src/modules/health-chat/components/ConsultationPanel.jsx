@@ -1,3 +1,4 @@
+import ActionGate from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { X, Plus, Loader2, CheckCircle, AlertCircle, ClipboardList, FileText, ChevronRight } from 'lucide-react';
@@ -480,7 +481,7 @@ const ConsultationPanel = ({
           >
             Cancel
           </button>
-          <button
+          <ActionGate action={'consultation_allow_finalize'}><button
             onClick={handleSave}
             disabled={submitting}
             className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -492,7 +493,7 @@ const ConsultationPanel = ({
           >
             {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
             Save Consultation
-          </button>
+          </button></ActionGate>
         </div>
       </div>
     </div>

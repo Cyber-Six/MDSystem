@@ -16,7 +16,7 @@ const Query = {
 
   getPatientPrescriptions: async (_, { patientId, offset, limit }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.inventory_allow_prescribe, patientId, false);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.prescription_allow_view, patientId, false);
     if (!isPermitted) {
       logger.warn("Unauthorized prescription view attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();

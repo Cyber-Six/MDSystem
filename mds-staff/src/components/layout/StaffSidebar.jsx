@@ -1,5 +1,6 @@
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useMemo } from 'react';
+import AccountMenu from './AccountMenu';
 import { Link, useLocation } from 'react-router-dom';
 import logo from '@core/assets/MDSystem.png';
 import { useHealthChatBadge } from '../../modules/health-chat/hooks/use-health-chat-badge';
@@ -17,7 +18,7 @@ const ALL_NAV_ITEMS = [
   { path: '/health-chat', icon: 'healthchat', label: 'Health Chat', moduleId: 'healthChat' },
   { path: '/notifications', icon: 'notifications', label: 'Notifications', moduleId: 'sendNotification' },
   { path: '/analytics', icon: 'analytics', label: 'Analytics', moduleId: 'analytics' },
-  { path: '/settings/roles', icon: 'roles', label: 'Management', adminOnly: true },
+  { path: '/settings/roles', icon: 'roles', label: 'Management', moduleId: 'management' },
 ];
 
 /**
@@ -28,7 +29,8 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
   const location = useLocation();
   const shouldFetchHealthChatBadge = location.pathname.startsWith('/health-chat');
   const pendingChatCount = useHealthChatBadge({ enabled: shouldFetchHealthChatBadge });
-  const { hasPermission, hasSearchPatientAccess, isAdmin, isLoading } = usePermissions();
+  const { hasPermission, hasSearchPatientAccess, isAdmin, isLoading, can, accountId } = usePermissions();
+  const canIssue = can('document_allow_certificate') || can('inventory_allow_prescribe');
   const { settings } = useSettings();
   const showBadges = settings.showBadges;
   const { profile } = useStaffProfile();
@@ -123,7 +125,7 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
 
       {/* Sidebar */}
       <aside data-tutorial-shell="" data-tutorial-view="staff-sidebar"
-        className={`fixed inset-y-0 left-0 z-50 bg-white dark:bg-neutral-800 border-r border-neutral-200 dark:border-neutral-700 transform transition-all duration-300 ease-in-out flex flex-col ${
+        className={`fixed inset-y-0 left-0 z-50 bg-gradient-to-b from-[#ffffff] to-[#f6fbfd] dark:bg-none dark:bg-neutral-800 border-r border-neutral-200 dark:border-neutral-700 transform transition-all duration-300 ease-in-out flex flex-col ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         } ${isExpanded ? 'w-56' : 'w-16'} md:translate-x-0`}
       >
@@ -170,8 +172,8 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
                   title={item.label}
                   className={`flex items-center gap-2 px-2 py-1.5 rounded-md text-sm font-medium transition-colors no-underline hover:no-underline ${
                     isActive(item)
-                      ? 'bg-primary-100 dark:bg-primary-900/30 text-secondary-700 dark:text-primary-400 hover:text-secondary-700 dark:hover:text-primary-400'
-                      : 'text-secondary-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 hover:text-secondary-600 dark:hover:text-neutral-300'
+                      ? 'bg-navigation-soft dark:bg-primary-900/30 text-navigation-strong dark:text-primary-400 hover:text-navigation-strong dark:hover:text-primary-400'
+                      : 'text-secondary-600 dark:text-neutral-300 hover:bg-[#e8f2f6] dark:hover:bg-neutral-700 hover:text-secondary-600 dark:hover:text-neutral-300'
                   }`}
                 >
                   <span className="flex-shrink-0 relative">
@@ -196,30 +198,7 @@ const StaffSidebar = ({ isOpen, isExpanded, onClose, onToggleExpand }) => {
           </ul>
         </nav>
 
-        {/* Footer - User Info */}
-        <div className="border-t border-neutral-200 dark:border-neutral-700 p-2">
-          <div className={`flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700 cursor-pointer justify-start`}>
-            <div className="w-8 h-8 bg-primary-500 rounded-full flex items-center justify-center text-white text-xs font-medium flex-shrink-0">
-              {profile?.firstName?.[0] ?? profile?.email?.[0]?.toUpperCase() ?? 'S'}
-            </div>
-            {isExpanded && (
-              <div className="min-w-0 flex-1">
-                <p
-                  className="text-xs font-medium text-secondary-800 dark:text-white leading-none m-0 truncate"
-                  title={profile?.email ?? ''}
-                >
-                  {profile?.email ?? '—'}
-                </p>
-                <p
-                  className="text-xs text-secondary-500 dark:text-neutral-400 leading-none m-0 mt-0.5 truncate"
-                  title={isAdmin ? 'Admin' : (profile?.role ?? '')}
-                >
-                  {isAdmin ? 'Admin' : (profile?.role ?? '—')}
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
+        <AccountMenu key={accountId} profile={profile} expanded={isExpanded} canIssue={canIssue} isAdmin={isAdmin} />
       </aside>
     </>
   );

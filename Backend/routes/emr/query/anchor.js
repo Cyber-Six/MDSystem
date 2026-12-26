@@ -5,7 +5,7 @@ const { encodeOralApplianceNotes } = require("../custom-choice-storage.js");
 
 // ✅ Generic query wrapper
 // Generic helper
-async function queryAnchor(tableName, id, notes) {
+async function queryAnchor(tableName, id, notes, client) {
   let queryText, values;
 
   if (notes !== undefined) {
@@ -27,7 +27,7 @@ async function queryAnchor(tableName, id, notes) {
     values = [id];
   }
 
-  const result = await query(queryText, values);
+  const result = await (client ? client.query(queryText, values) : query(queryText, values));
   return result.rows[0];
 }
 
@@ -35,32 +35,32 @@ async function VisualAcuity(id, notes) {
   return queryAnchor("VisualAcuity", id);
 }
 
-async function MaintenanceMedication(id, notes) {
-  return queryAnchor("MaintenanceMedication", id, notes);
+async function MaintenanceMedication(id, notes, client) {
+  return queryAnchor("MaintenanceMedication", id, notes, client);
 }
 
-async function MedicalHistory(id) {
-  return queryAnchor("MedicalHistory", id);
+async function MedicalHistory(id, _notes, client) {
+  return queryAnchor("MedicalHistory", id, undefined, client);
 }
 
-async function Hospitalization(id, notes) {
-  return queryAnchor("Hospitalization", id);
+async function Hospitalization(id, _notes, client) {
+  return queryAnchor("Hospitalization", id, undefined, client);
 }
 
-async function Operation(id, notes) {
-  return queryAnchor("Operation", id);
+async function Operation(id, _notes, client) {
+  return queryAnchor("Operation", id, undefined, client);
 }
 
-async function Immunization(id) {
-  return queryAnchor("Immunization", id);
+async function Immunization(id, _notes, client) {
+  return queryAnchor("Immunization", id, undefined, client);
 }
 
-async function DentalProcedure(id, notes) {
-  return queryAnchor("DentalProcedure", id);
+async function DentalProcedure(id, _notes, client) {
+  return queryAnchor("DentalProcedure", id, undefined, client);
 }
 
-async function Allergy(id, notes) {
-  return queryAnchor("Allergy", id);
+async function Allergy(id, _notes, client) {
+  return queryAnchor("Allergy", id, undefined, client);
 }
 
 async function OralAppliance(id, notes, customFields = {}) {

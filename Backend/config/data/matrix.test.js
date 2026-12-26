@@ -1,9 +1,11 @@
+jest.mock('dotenv', () => ({ config: jest.fn() }));
+
 const { mapRoleToProfile, rateLimitMatrix } = require("./matrix.js");
 
 describe("rateLimitMatrix", () => {
   test("PatientAuthentication defaults are set correctly", () => {
     expect(rateLimitMatrix.PatientAuthentication.ipWindow).toBe(60);
-    expect(rateLimitMatrix.PatientAuthentication.ipMax).toBe(8);
+    expect(rateLimitMatrix.PatientAuthentication.ipMax).toBe(40);
     expect(rateLimitMatrix.PatientAuthentication.emailCooldown_2fa).toBe(30);
     expect(rateLimitMatrix.PatientAuthentication.emailAttemptMax_2fa).toBe(2);
     expect(rateLimitMatrix.PatientAuthentication.emailCooldown_resetpw).toBe(30);
@@ -12,7 +14,7 @@ describe("rateLimitMatrix", () => {
 
   test("staffAuthentication defaults are set correctly", () => {
     expect(rateLimitMatrix.staffAuthentication.ipWindow).toBe(60);
-    expect(rateLimitMatrix.staffAuthentication.ipMax).toBe(3);
+    expect(rateLimitMatrix.staffAuthentication.ipMax).toBe(30);
     expect(rateLimitMatrix.staffAuthentication.emailCooldown_2fa).toBe(30);
     expect(rateLimitMatrix.staffAuthentication.emailAttemptMax_2fa).toBe(2);
     expect(rateLimitMatrix.staffAuthentication.emailCooldown_resetpw).toBe(30);

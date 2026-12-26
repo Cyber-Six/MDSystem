@@ -1,7 +1,7 @@
 'use strict';
 const { expect, test } = require('@playwright/test');
 const { redact } = require('../custom-choices/evidence');
-const { prepareOtp } = require('../core/auth');
+const { openLogin, prepareOtp } = require('../core/auth');
 const fields = {
   profile: ['Profile', '... on StudentProfile { id program year status } ... on EmployeeProfile { id department role position employmentCategoryOther status }'],
   emergencyContact: ['EmergencyContact', 'id firstContact { id contactName relationship contactNumber address } secondContact { id contactName relationship contactNumber address }'],
@@ -48,8 +48,7 @@ async function graphql(session, endpoint, query, variables = {}) {
 }
 
 async function login(page, url, email, password, evidence) {
-  await page.goto(`${url}/auth/login`);
-  await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
+  await openLogin(page, url);
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   const readOtp = await prepareOtp(email, process.env.E2E_TEST_OTP || '111111');

@@ -1,3 +1,4 @@
+import ActionGate from '../../../context/action-gate';
 import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
 import { axiosRequest } from '../../../packages-core-adapter';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
@@ -6,6 +7,7 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Send, Paperclip, X, Loader2, File, Image, Film, CheckCircle, XCircle, Pill, Plus, Stethoscope, AlertCircle, FileBadge } from 'lucide-react';
 import { useHealthChat } from '../context/health-chat-store';
 import { createMessageRequestId, uploadFile, unstageFile } from '../health-chat-service';
+import EmojiPicker from '../../../../../packages/core/src/web/chat-emoji-picker';
 
 
 const ACCEPTED_TYPES = 'image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/quicktime';
@@ -47,7 +49,7 @@ const resolveClipboardImageFile = (item) => {
   });
 };
 
-const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate, onOpenConsultation }) => {
+const MessageInput = ({ emitTyping, onBusyChange, onOpenPrescription, onOpenMedicalCertificate, onOpenConsultation }) => {
   const fileSizeMB = useMediaUploadLimit(axiosRequest);
   const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const { activeTicketId, selectedTicket, sendMessage, approveTicket, rejectTicket } = useHealthChat();
@@ -82,6 +84,9 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
     setShowRejectModal(false);
     setRejectReason('');
   }, [activeTicketId]);
+
+  const busy = Boolean(inputValue || attachedFile || isUploading || isSending || actionLoading || showRejectModal);
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
 
   const isPending = selectedTicket?.status === 'Open';
   const isActive  = selectedTicket?.status === 'Ongoing';
@@ -179,9 +184,9 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
     setAttachedFile(null);
   };
 
-  const handleInputChange = (e) => {
-    setInputValue(e.target.value);
-    if (e.target.value.trim() && activeTicketId) emitTyping(activeTicketId, true);
+  const updateDraft = value => {
+    setInputValue(value);
+    if (value.trim() && activeTicketId) emitTyping(activeTicketId, true);
   };
 
   const handleKeyDown = (e) => {
@@ -287,7 +292,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
             Patient is waiting — accept to start the conversation
           </p>
           <div className="flex gap-3">
-            <button
+            <ActionGate action={'health_chat_allow_triage'}><button
               onClick={openRejectModal}
               disabled={!!actionLoading}
               className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-semibold
@@ -300,8 +305,8 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
                 : <XCircle className="w-4 h-4" />
               }
               Reject
-            </button>
-            <button
+            </button></ActionGate>
+            <ActionGate action={'health_chat_allow_triage'}><button
               onClick={handleApprove}
               disabled={!!actionLoading}
               className="flex-[2] flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-semibold
@@ -314,7 +319,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
                 : <CheckCircle className="w-4 h-4" />
               }
               Accept Conversation
-            </button>
+            </button></ActionGate>
           </div>
         </div>
 
@@ -384,14 +389,14 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
                 >
                   Cancel
                 </button>
-                <button
+                <ActionGate action={'health_chat_allow_triage'}><button
                   onClick={handleReject}
                   disabled={actionLoading === 'reject'}
                   className="px-4 py-2 text-sm font-semibold rounded-lg transition-colors disabled:opacity-60
                              bg-red-600 hover:bg-red-700 dark:bg-red-700 dark:hover:bg-red-600 text-white"
                 >
                   {actionLoading === 'reject' ? 'Rejecting...' : 'Reject Ticket'}
-                </button>
+                </button></ActionGate>
               </div>
             </div>
           </div>
@@ -445,7 +450,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
       )}
 
       {/* Input row */}
-      <div className="flex items-center gap-2 px-4 py-2.5">
+      <div className="relative flex items-center gap-2 px-4 py-2.5">
         {/* Hidden file input */}
         <input ref={fileInputRef} type="file" accept={ACCEPTED_TYPES} onChange={handleFileSelect} className="hidden" />
 
@@ -510,7 +515,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
               <div className="mx-4 border-b border-neutral-200 dark:border-white/[0.07]" />
 
               {/* Prescription */}
-              <button
+              <ActionGate action={'inventory_allow_prescribe'}><button
                 type="button"
                 onClick={() => { onOpenPrescription?.(); setShowPlusMenu(false); }}
                 disabled={isSending}
@@ -524,12 +529,12 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
                 <span className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-emerald-100 dark:bg-[rgba(16,185,129,0.25)]">
                   <Pill className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                 </span>
-              </button>
+              </button></ActionGate>
 
                 <div className="mx-4 border-b border-neutral-200 dark:border-white/[0.07]" />
 
                 {/* Medical Certificate */}
-                <button
+                <ActionGate action={'document_allow_certificate'}><button
                   type="button"
                   onClick={() => { onOpenMedicalCertificate?.(); setShowPlusMenu(false); }}
                   disabled={isSending}
@@ -543,7 +548,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
                   <span className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-sky-100 dark:bg-[rgba(14,165,233,0.25)]">
                     <FileBadge className="w-5 h-5 text-sky-600 dark:text-sky-400" />
                   </span>
-                </button>
+                </button></ActionGate>
             </div>
           )}
           {/* Plus trigger button */}
@@ -564,18 +569,20 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
           </button>
         </div>
 
+        <EmojiPicker disabled={isSending} inputRef={textareaRef} onChange={updateDraft} />
+
         {/* Textarea */}
         <textarea
           {...tutorialStep("message", "Reply to the patient", "Write your reply here. Use the plus menu to find available attachments and clinical tools.")}
           ref={textareaRef}
           value={inputValue}
-          onChange={handleInputChange}
+          onChange={event => updateDraft(event.target.value)}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           placeholder="Type a message… (Enter to send, Shift+Enter for newline)"
           disabled={isSending}
           rows={1}
-          className="flex-1 px-3.5 py-2 text-sm resize-none rounded-xl transition-all duration-150
+          className="min-w-0 flex-1 px-3.5 py-2 text-sm resize-none rounded-xl transition-all duration-150
                      bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700
                      text-secondary-900 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500
                      focus:outline-none focus:border-primary-500 dark:focus:border-primary-400 focus:ring-2 focus:ring-primary-500/20
@@ -584,7 +591,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
         />
 
         {/* Send */}
-        <button
+        <ActionGate action={'health_chat_allow_reply'}><button
           onClick={handleSend}
           disabled={!canSend}
           className="flex-shrink-0 w-8 h-8 rounded-xl flex items-center justify-center
@@ -600,7 +607,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
             ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
             : <Send className="w-3.5 h-3.5" />
           }
-        </button>
+        </button></ActionGate>
       </div>
 
     </div>

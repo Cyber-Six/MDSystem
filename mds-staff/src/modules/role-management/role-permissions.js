@@ -1,121 +1,27 @@
-/**
- * Role Permission Constants & Helpers
- * Granular permission keys grouped by modules, with default templates.
- * Backend has its own module map; this frontend map is a UI projection for
- * template editing sections and can be more granular than backend modules.
- */
+import actions from './actions.json';
 
-// ─── Module → Granular Key Mapping ───────────────────────────────────────
-export const MODULE_PERMISSION_MAP = {
-  patientSearch: [
-    'profile_allow_view',
-    'emr_allow_view',
-    'consultation_allow_view',
-    'appointment_allow_view_records',
-    'inventory_allow_manage_requests',
-    'document_allow_view',
-  ],
-  pendingRequests: [
-    'emr_allow_approval',
-    'appointment_allow_approval',
-    'medicine_request_allow_approve',
-  ],
-  personalRecords: [
-    'profile_allow_approval',
-    'profile_allow_view',
-    'profile_allow_edit',
-    'profile_allow_update_email_identifier',
-  ],
-  medicalRecords: ['emr_allow_view', 'emr_allow_edit', 'emr_allow_edit_catalogs', 'emr_allow_set_vital_sign'],
-  dentalRecords: ['emr_allow_view', 'emr_allow_edit', 'emr_allow_set_dental_record'],
-  consultation: ['consultation_allow_view', 'consultation_allow_edit'],
-  appointments: ['appointment_allow_approval', 'appointment_allow_view_records', 'appointment_allow_view_configuration', 'appointment_allow_edit_configuration'],
-  inventory: ['inventory_allow_view', 'inventory_allow_edit', 'inventory_allow_dispense', 'inventory_allow_manage_requests', 'inventory_allow_prescribe', 'inventory_allow_configure'],
-  announcements: ['announcement_allow_crud'],
-  healthChat: ['health_chat_allow_access'],
-  sendNotification: ['notification_allow_send_to_patients'],
-  analytics: ['analytics_allow_view', 'analytics_allow_export'],
-  // Documents reuses the same parent toggle + child dropdown tiering behavior.
-  documents: ['document_allow_view', 'document_allow_manage', 'document_allow_generate'],
-  // superiorAccess tracked here so the key is included in template CRUD operations
-  // Rendered as a Major Permission Switch in the UI (not a regular expandable module)
-  superiorAccess: ['privileged_to_perform_on_superior'],
-  // roleManagement excluded — admin-only via is_admin, not assignable via templates
-};
+export const MODULE_PERMISSION_MAP = Object.fromEntries(
+  actions.map(group => [group.id, Object.keys(group.actions)])
+);
+export const PERMISSION_KEY_LABELS = Object.fromEntries(
+  actions.flatMap(group => Object.entries(group.actions).map(([key, action]) => [key, action.name]))
+);
+export const MODULE_PERMISSION_LABEL_OVERRIDES = {};
+export const PERMISSION_MODULES = actions.filter(group => group.id !== 'superiorAccess');
 
-// ─── Human-readable Labels for Permission Keys ──────────────────────────
-export const PERMISSION_KEY_LABELS = {
-  profile_allow_view: 'View Profiles',
-  profile_allow_edit: 'Edit Profiles',
-  profile_allow_approval: 'Approve Profile Changes',
-  emr_allow_view: 'View Medical Records',
-  emr_allow_edit: 'Edit Medical Records',
-  emr_allow_approval: 'Approve Record Changes',
-  emr_allow_edit_catalogs: 'Edit Catalogs',
-  emr_allow_set_dental_record: 'Set Dental Record',
-  consultation_allow_view: 'View Consultations',
-  consultation_allow_edit: 'Edit Consultations',
-  appointment_allow_approval: 'Approve Appointments',
-  appointment_allow_view_records: 'View Appointment Records',
-  appointment_allow_view_configuration: 'View Appointment Config',
-  appointment_allow_edit_configuration: 'Edit Appointment Config',
-  inventory_allow_view: 'View Inventory',
-  inventory_allow_edit: 'Edit Inventory',
-  inventory_allow_dispense: 'Dispense Medicine',
-  inventory_allow_manage_requests: 'Manage Medicine Requests',
-  inventory_allow_prescribe: 'Prescribe Medicine',
-  medicine_request_allow_approve: 'Approve Medicine Requests',
-  health_chat_allow_access: 'Access Health Chat',
-  analytics_allow_view: 'View Analytics',
-  analytics_allow_export: 'Export Analytics',
-  document_allow_view: 'View Documents',
-  document_allow_manage: 'Manage Documents',
-  document_allow_generate: 'Generate Documents',
-  // Keys now in their respective modules
-  emr_allow_set_vital_sign: 'Set Vital Signs',
-  notification_allow_send_to_patients: 'Send Notification to Patients',
-  announcement_allow_crud: 'Manage Announcements',
-  inventory_allow_configure: 'Configure Inventory',
-  profile_allow_update_email_identifier: 'Update Email Identifier',
-  privileged_to_perform_on_superior: 'Access Superior Accounts',
-  // role_management keys excluded — admin-only
-};
-
-// Per-module label overrides for clearer UX in specific sections.
-export const MODULE_PERMISSION_LABEL_OVERRIDES = {
-  patientSearch: {
-    emr_allow_view: 'View Medical & Dental Records',
-  },
-};
-
-// ─── Module Definitions (for UI layout) ──────────────────────────────────
-export const PERMISSION_MODULES = [
-  { id: 'patientSearch', label: 'Search Patient', description: 'Search and view patient profiles and medical identifiers', icon: 'search' },
-  { id: 'pendingRequests', label: 'Record Requests', description: 'Review initial record submissions and record update requests', icon: 'pending' },
-  { id: 'personalRecords', label: 'Personal Records', description: 'Profile approvals and profile record access controls', icon: 'profile' },
-  { id: 'medicalRecords', label: 'Medical Records', description: 'View, edit, add consultation notes and set vital signs', icon: 'medical' },
-  { id: 'dentalRecords', label: 'Dental Records', description: 'View, edit, and add notes to dental records', icon: 'dental' },
-  { id: 'consultation', label: 'Consultation', description: 'View and edit consultation notes and outcomes', icon: 'consultation' },
-  { id: 'appointments', label: 'Appointments', description: 'Queue, confirm, cancel, no-show, and complete appointments', icon: 'calendar' },
-  { id: 'inventory', label: 'Inventory', description: 'View stock, add/restock items, dispense and configure medicine', icon: 'inventory' },
-  { id: 'announcements', label: 'Announcements', description: 'Create, edit, and delete announcements visible to all users', icon: 'bell' },
-  { id: 'healthChat', label: 'Health Chat', description: 'Access health chat consultation and messaging features', icon: 'chat' },
-  { id: 'sendNotification', label: 'Notifications', description: 'Send push notifications and alerts directly to patients', icon: 'notification' },
-  { id: 'analytics', label: 'Analytics', description: 'View reports, dashboards, and system analytics', icon: 'chart' },
-  { id: 'documents', label: 'Documents', description: 'View, manage, and generate patient documents and templates', icon: 'document' },
-  // superiorAccess excluded here — rendered as a Major Permission Switch instead
-  // roleManagement excluded — admin-only access
-];
-
-// ─── Major Permission Switches ────────────────────────────────────────────
-// Cross-cutting permissions rendered as prominent standalone toggles in the
-// PermissionMatrix, separate from the regular module list.
 export const MAJOR_PERMISSION_SWITCHES = [
+  {
+    id: 'protectedPatientStatus',
+    key: 'users_allow_superior',
+    label: PERMISSION_KEY_LABELS.users_allow_superior,
+    description: 'Allow adding or removing Protected status. Removing it can allow more staff to act on that patient.',
+    icon: 'shield',
+  },
   {
     id: 'superiorAccess',
     key: 'privileged_to_perform_on_superior',
-    label: 'Superior Account Access',
-    description: 'Allow performing medical actions on patients with Superior identity (e.g. administrators, executives). Grant with caution.',
+    label: 'Include protected patients in permitted actions',
+    description: 'Allow performing medical actions on Protected patients (e.g. administrators, executives). Grant with caution.',
     icon: 'shield',
   },
 ];
@@ -190,7 +96,7 @@ export const DEFAULT_ROLE_TEMPLATES = [
     color: 'accent',
     locked: false,
     permissions: expandModulePermissions({
-      patientSearch: true, pendingRequests: true, personalRecords: true, medicalRecords: true,
+      pendingRequests: true, personalRecords: true, medicalRecords: true,
       dentalRecords: false, consultation: true, appointments: true, inventory: false,
       announcements: false, healthChat: false, sendNotification: false, analytics: false, documents: false,
       superiorAccess: false,
@@ -203,7 +109,7 @@ export const DEFAULT_ROLE_TEMPLATES = [
     color: 'primary',
     locked: false,
     permissions: expandModulePermissions({
-      patientSearch: true, pendingRequests: true, personalRecords: true, medicalRecords: false,
+      pendingRequests: true, personalRecords: true, medicalRecords: false,
       dentalRecords: true, consultation: true, appointments: true, inventory: false,
       announcements: false, healthChat: false, sendNotification: false, analytics: false, documents: false,
       superiorAccess: false,
@@ -216,7 +122,7 @@ export const DEFAULT_ROLE_TEMPLATES = [
     color: 'success',
     locked: false,
     permissions: expandModulePermissions({
-      patientSearch: true, pendingRequests: true, personalRecords: true, medicalRecords: true,
+      pendingRequests: true, personalRecords: true, medicalRecords: true,
       dentalRecords: false, consultation: true, appointments: true, inventory: true,
       announcements: false, healthChat: false, sendNotification: false, analytics: false, documents: false,
       superiorAccess: false,

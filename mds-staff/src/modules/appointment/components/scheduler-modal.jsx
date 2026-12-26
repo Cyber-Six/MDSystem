@@ -17,6 +17,18 @@ const SchedulerModal = ({ isOpen, onClose, onSave, onDelete, editingScheduler })
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   // Reset form when modal opens / scheduler changes
+  const loadRequirements = useCallback(async (schedulerId) => {
+    setLoadingReqs(true);
+    try {
+      const reqs = await listAllRequirements(schedulerId);
+      setRequirements((reqs || []).filter((requirement) => requirement.isActive));
+    } catch {
+      setRequirements([]);
+    } finally {
+      setLoadingReqs(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (isOpen) {
       setFormData(getDefaults(editingScheduler));
@@ -29,19 +41,8 @@ const SchedulerModal = ({ isOpen, onClose, onSave, onDelete, editingScheduler })
         setRequirements([]);
       }
     }
-  }, [isOpen, editingScheduler]);
+  }, [isOpen, editingScheduler, loadRequirements]);
 
-  const loadRequirements = useCallback(async (schedulerId) => {
-    setLoadingReqs(true);
-    try {
-      const reqs = await listAllRequirements(schedulerId);
-      setRequirements((reqs || []).filter((requirement) => requirement.isActive));
-    } catch {
-      setRequirements([]);
-    } finally {
-      setLoadingReqs(false);
-    }
-  }, []);
 
   if (!isOpen) return null;
 

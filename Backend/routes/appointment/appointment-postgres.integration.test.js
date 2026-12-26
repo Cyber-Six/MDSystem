@@ -55,6 +55,9 @@ integration('appointment booking concurrency in PostgreSQL', () => {
       await pool.query(`INSERT INTO "UsersPersonal" (id, branch) VALUES ($1, 'Manila')`, [patient.id]);
       await pool.query(`INSERT INTO "Patients" (id, profile) VALUES ($1, 'Student')`, [patient.id]);
 
+    }
+    for (let index = 0; index < 4; index += 1) {
+      const fixtureKey = randomUUID();
       const { rows: [scheduler] } = await pool.query(`
         INSERT INTO "slotScheduler" (label, location, "scheduleFlags", "morningAllowed", "afternoonAllowed")
         VALUES ($1, 'Arlegui', 127, 1, 1) RETURNING id
@@ -151,10 +154,20 @@ integration('appointment booking concurrency in PostgreSQL', () => {
     expect(rows).toHaveLength(1);
   }, 15_000);
 
-  test('the same patient cannot hold two active bookings across schedulers', async () => {
+  test('the same patient cannot book the same scheduler twice', async () => {
     const [patientId] = patientIds;
     const lock = 'SELECT id FROM "Patients" WHERE id = $1 FOR NO KEY UPDATE';
-    const results = await race(lock, [patientId], `${lock}%`, schedulerIds.map(id => [patientId, id]));
-    await expectOneBooking(results, 'User already has an active appointment');
+    const results = await race(lock, [patientId], `${lock}%`, [[patientId, schedulerIds[0]], [patientId, schedulerIds[0]]]);
+    await expectOneBooking(results, 'You already have an active appointment for this appointment type.');
+  }, 15_000);
+  test('distinct schedulers can be booked up to the limit under concurrent requests', async () => {
+    const [patientId] = patientIds;
+    await book(patientId, schedulerIds[0]);
+    await book(patientId, schedulerIds[1]);
+    const lock = 'SELECT id FROM "Patients" WHERE id = $1 FOR NO KEY UPDATE';
+    const results = await race(lock, [patientId], `${lock}%`, schedulerIds.slice(2).map(id => [patientId, id]));
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter(result => result.status === 'rejected').map(result => result.reason.message))
+      .toEqual(['You can have up to 3 active appointments.']);
   }, 15_000);
 });

@@ -15,20 +15,7 @@ import { axiosRequest } from '../../packages-core-adapter';
 
 // ── GraphQL: Staff listing (admin-only) ──────────────────────────────────────
 
-const LIST_STAFF_QUERY = `
-  query ListStaffAccounts {
-    listStaffAccounts {
-      staff {
-        id
-        name
-        email
-        role
-        branch
-      }
-      count
-    }
-  }
-`;
+
 
 /**
  * Fetch all staff accounts for recipient selection (admin only).
@@ -37,13 +24,8 @@ const LIST_STAFF_QUERY = `
  * @returns {Promise<Array<{ id: string, name: string, email: string, role: string, branch: string }>>}
  */
 export const fetchAllStaff = async () => {
-  const response = await axiosRequest.post('/rolemanagement/admin', {
-    query: LIST_STAFF_QUERY,
-  });
-  if (response.data.errors) {
-    throw new Error(response.data.errors[0]?.message || 'Failed to load staff list');
-  }
-  return response.data.data.listStaffAccounts.staff || [];
+  const response = await axiosRequest.get('/staff/notify-staff-recipients');
+  return response.data.staff || [];
 };
 
 // ── Notification send functions ───────────────────────────────────────────────

@@ -58,13 +58,13 @@ const PrescriptionModal = ({ isOpen, onClose }) => {
       patientName,
       age: '',
       sex: '',
-      address: patient?.branch || '',
+      address: '',
       rxItems: [EMPTY_RX()],
       subscription: '',
       signature: '',
       renewal: '',
     });
-  }, [isOpen, patientName, patient?.branch]);
+  }, [isOpen, patientName]);
 
   const setField = (key, val) => setForm(prev => ({ ...prev, [key]: val }));
 

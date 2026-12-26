@@ -64,7 +64,7 @@ const Query = {
     }
 
     const isPermitted = await isMedicalPermittedPatientBasedMulti(user.id, 
-      [permissions.emr_allow_set_dental_record, permissions.emr_allow_view], 
+      [permissions.emr_allow_set_dental_record, permissions.dental_allow_view],
       patientId);
     if (!isPermitted) {
       throwGraphQLError(res).status(403).message("Forbidden: insufficient permissions to view this patient's details.").throw();
@@ -140,7 +140,7 @@ const Query = {
 
     const patientId = await getPatientIdFromDentalRecordId(id);
     const isPermitted = await isMedicalPermittedPatientBasedMulti(user.id, 
-      [permissions.emr_allow_set_dental_record, permissions.emr_allow_view], 
+      [permissions.emr_allow_set_dental_record, permissions.dental_allow_view],
       patientId
     );
     if (!isPermitted) {

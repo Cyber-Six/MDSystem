@@ -1,0 +1,105 @@
+-- No backfill. Collection remains off until the operator explicitly enables it.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE "SystemAuditLog" ADD COLUMN IF NOT EXISTS request_ref uuid;
+ALTER TABLE "SystemAuditLog" ADD COLUMN IF NOT EXISTS login_ref varchar(32);
+ALTER TABLE "UserLoginAttempt" ADD COLUMN IF NOT EXISTS request_ref uuid;
+
+CREATE TABLE IF NOT EXISTS security_feed_control (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+  enabled boolean NOT NULL DEFAULT false,
+  capacity integer NOT NULL DEFAULT 10000 CHECK(capacity BETWEEN 100 AND 1000000),
+  heartbeat timestamptz, delivered_at timestamptz, retry_at timestamptz,
+  failures integer NOT NULL DEFAULT 0,
+  delivered bigint NOT NULL DEFAULT 0, filtered bigint NOT NULL DEFAULT 0,
+  expired bigint NOT NULL DEFAULT 0, overwritten bigint NOT NULL DEFAULT 0,
+  missing bigint NOT NULL DEFAULT 0
+);
+INSERT INTO security_feed_control(singleton) VALUES(true) ON CONFLICT DO NOTHING;
+CREATE SEQUENCE IF NOT EXISTS security_feed_number;
+CREATE TABLE IF NOT EXISTS security_feed (
+  slot integer PRIMARY KEY,
+  event_id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+  queued timestamptz NOT NULL DEFAULT clock_timestamp(),
+  source text NOT NULL CHECK(source IN ('audit','login','schedule','service','metric')),
+  record_id bigint,
+  component varchar(32),
+  state varchar(32)
+);
+CREATE INDEX IF NOT EXISTS security_feed_oldest ON security_feed(queued,event_id);
+CREATE OR REPLACE VIEW security_feed_projection AS
+SELECT q.event_id,q.queued,q.source,q.component,q.state,
+  CASE WHEN q.source='metric' THEN q.record_id END AS occurrences,
+  coalesce(a."actorId",l.user_id,r.actor) AS actor, a.event_type, a.action,
+  coalesce(a.request_ref,l.request_ref) AS request_ref, a.login_ref,
+  coalesce(a."createdAt",l.attempted_at,r.finished,q.queued) AS occurred,
+  l.was_successful,r.status,
+  CASE q.source WHEN 'audit' THEN a.id IS NULL WHEN 'login' THEN l.id IS NULL
+    WHEN 'schedule' THEN r.id IS NULL ELSE false END AS missing
+FROM security_feed q
+LEFT JOIN "SystemAuditLog" a ON q.source='audit' AND q.record_id=a.id
+LEFT JOIN "UserLoginAttempt" l ON q.source='login' AND q.record_id=l.id
+LEFT JOIN schedule_run r ON q.source='schedule' AND q.record_id=r.id;
+
+-- Only references and fixed operational labels are queued. No raw log payloads.
+CREATE OR REPLACE FUNCTION enqueue_security_signal() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+DECLARE
+  slots integer;
+  reference bigint;
+  component_name text;
+  transition_state text;
+  position_id integer;
+  new_id uuid;
+BEGIN
+  SELECT capacity INTO slots FROM public.security_feed_control WHERE enabled;
+  IF slots IS NULL THEN RETURN NEW; END IF;
+  new_id := gen_random_uuid();
+  IF TG_ARGV[0]='service' THEN
+    component_name := NEW.service;
+    transition_state := NEW.state;
+  ELSIF TG_ARGV[0]='metric' THEN
+    component_name := NEW.module;
+    transition_state := NEW.code;
+    reference := NEW.count;
+    IF TG_OP='UPDATE' THEN reference := reference-OLD.count; END IF;
+    IF reference <= 0 THEN RETURN NEW; END IF;
+  ELSE
+    reference := NEW.id;
+  END IF;
+  position_id := nextval('public.security_feed_number') % slots;
+  INSERT INTO public.security_feed(slot,event_id,source,record_id,component,state)
+    VALUES(position_id,new_id,TG_ARGV[0],reference,component_name,transition_state)
+    ON CONFLICT(slot) DO NOTHING;
+  IF NOT FOUND THEN
+    UPDATE public.security_feed SET event_id=new_id,queued=clock_timestamp(),source=TG_ARGV[0],
+      record_id=reference,component=component_name,state=transition_state WHERE slot=position_id;
+    IF FOUND THEN
+      UPDATE public.security_feed_control SET overwritten=overwritten+1;
+    ELSE
+      INSERT INTO public.security_feed(slot,event_id,source,record_id,component,state)
+        VALUES(position_id,new_id,TG_ARGV[0],reference,component_name,transition_state);
+    END IF;
+  END IF;
+  RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'Security feed enqueue failed [%]',SQLSTATE;
+  RETURN NEW;
+END;
+$$;
+CREATE OR REPLACE TRIGGER security_audit_insert AFTER INSERT ON "SystemAuditLog"
+  FOR EACH ROW EXECUTE FUNCTION enqueue_security_signal('audit');
+CREATE OR REPLACE TRIGGER security_login_insert AFTER INSERT ON "UserLoginAttempt"
+  FOR EACH ROW EXECUTE FUNCTION enqueue_security_signal('login');
+CREATE OR REPLACE TRIGGER security_run_insert AFTER INSERT ON schedule_run
+  FOR EACH ROW WHEN (NEW.status IN ('Succeeded','Failed')) EXECUTE FUNCTION enqueue_security_signal('schedule');
+CREATE OR REPLACE TRIGGER security_run_finish AFTER UPDATE OF status ON schedule_run
+  FOR EACH ROW WHEN (NEW.status IN ('Succeeded','Failed') AND OLD.status IS DISTINCT FROM NEW.status)
+  EXECUTE FUNCTION enqueue_security_signal('schedule');
+CREATE OR REPLACE TRIGGER security_service_insert AFTER INSERT ON status_transition
+  FOR EACH ROW EXECUTE FUNCTION enqueue_security_signal('service');
+CREATE OR REPLACE TRIGGER security_metric_change AFTER INSERT OR UPDATE ON status_metric
+  FOR EACH ROW WHEN (NEW.code IN ('DENIED','THROTTLED','STACK_EXPOSED','MISSING_NOSNIFF',
+    'DELIVERY_FAILURE','HTTP_FAILURE','GRAPHQL_FAILURE','CONNECTION_FAILURE'))
+  EXECUTE FUNCTION enqueue_security_signal('metric');
+COMMIT;

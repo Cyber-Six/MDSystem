@@ -3,11 +3,14 @@ const Wrapper = require("../../wrapper/query.js");
 const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
 const logger = require("../../../../utils/logger.js");
 const permit = require("../../../../services/authorization/permit.js");
+const {
+  PATIENT_RECORD_ENTRY_KEYS, patientLookupCampuses, resolvePatientLookupBranch,
+} = require("../../../../services/authorization/patient-search.js");
 const { setSystemAuditLog } = require("../../../../config/query.js");
 
 const path = require("path");
 const dotenv = require("dotenv");
-dotenv.config({ path: path.resolve(__dirname, "../../env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
 
 const reviewable_statuses = ["InProgress", "Pending", "RevisionSubmitted", "Revision", "Approved", "Rejected"];
 const ticketReviewStatuses = [...reviewable_statuses, "Cancelled", "Expired"];
@@ -27,6 +30,7 @@ function maskRestrictedSuperiorBasicInfo(row) {
     latest_status: null,
     latest_scope: null,
     latest_updated_at: null,
+    activity: null,
     medical_status: null,
     appointment_status: null,
     medicine_status: null,
@@ -86,7 +90,7 @@ const Query = {
 
 
   getUserDentalPhotoRecord: async (_, args, { user, res }) => {
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_view, args.userId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.dental_allow_view, args.userId);
     if (!isPermitted) {
       logger.warn(`Unauthorized access attempt by user ID ${user.id} to getUserDentalPhotoRecord`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -122,7 +126,7 @@ const Query = {
   },
 
   getUserDentalHistory: async (_, args, { user, res }) => {
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_view, args.userId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.dental_allow_view, args.userId);
     if (!isPermitted) {
       logger.warn(`Unauthorized access attempt by user ID ${user.id} to getUserDentalHistory`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -134,7 +138,7 @@ const Query = {
   },
   
   getUserOralApplianceProfile: async (_, args, { user, res }) => {
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_view, args.userId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.dental_allow_view, args.userId);
     if (!isPermitted) {
       logger.warn(`Unauthorized access attempt by user ID ${user.id} to getUserOralApplianceProfile`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -182,7 +186,7 @@ const Query = {
   },
 
   getUserDentalProcedureProfile: async (_, args, { user, res }) => {
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_view, args.userId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.dental_allow_view, args.userId);
     if (!isPermitted) {
       logger.warn(`Unauthorized access attempt by user ID ${user.id} to getUserDentalProcedureProfile`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -270,7 +274,7 @@ const Query = {
   getTicketDentalRecordId: async (_, args, { user, res }) => {
     const record = await Wrapper._getTicketDentalRecordId(_, args, { user, res });
     if (!record) return null;
-    const permitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_view, record.patientId);
+    const permitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.dental_allow_view, record.patientId);
     if (!permitted) {
       logger.warn(`Unauthorized access attempt by user ID ${user.id} to getTicketDentalRecordId for patient ${record.patientId}`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -326,6 +330,9 @@ const Query = {
     return result;
   },
 
+  searchEmployeeDepartment: (_, args) => Wrapper._searchEmployeeCatalog("department", args),
+  searchEmployeePosition: (_, args) => Wrapper._searchEmployeeCatalog("position", args),
+
   searchStudentProgram: async (_, args, { user, res }) => {
     const result = await Wrapper._searchStudentProgram(_, args, { user, res });
     return result;
@@ -353,9 +360,7 @@ const Query = {
     // Step 1: check baseline view permission/branch without Superior strictness.
     const isBasePermitted = await permit.isMedicalPermittedPatientBasedMulti(
       user.id,
-      [permit.permissions.emr_allow_view, permit.permissions.appointment_allow_view_records, 
-       permit.permissions.profile_allow_view, permit.permissions.inventory_allow_manage_requests,
-       permit.permissions.consultation_allow_view, permit.permissions.document_allow_view],
+      PATIENT_RECORD_ENTRY_KEYS.map(key => permit.permissions[key]),
       args.userId,
       false
     );
@@ -402,41 +407,32 @@ const Query = {
   },
 
   searchPatients: async (_, args, { user, res }) => {
-    const searchPermissionLabels = [
-      permit.permissions.profile_allow_view,
-      permit.permissions.emr_allow_view,
-      permit.permissions.consultation_allow_view,
-      permit.permissions.appointment_allow_view_records,
-      permit.permissions.inventory_allow_manage_requests,
-      permit.permissions.document_allow_view,
-      permit.permissions.notification_allow_send_to_patients,
-    ];
-    const staffBranch = await permit.getStaffBranch(user.id);
-    const requestedBranch = args.branch || staffBranch;
-    if (staffBranch !== 'Both' && requestedBranch !== staffBranch) {
+    const [staffBranch, { permissions }, isAdmin] = await Promise.all([
+      permit.getStaffBranch(user.id),
+      permit.getStaffPermissions(user.id),
+      permit.isMedicalAdmin(user.id),
+    ]);
+    const { purpose = 'Records', branch: requestedBranch = staffBranch } = args;
+    const branch = requestedBranch ?? staffBranch;
+    if (staffBranch !== 'Both' && branch !== 'Both' && branch !== staffBranch) {
       throwGraphQLError(res).message("Unauthorized branch access").status(401).throw();
     }
-    if (requestedBranch === 'Both' && !(await permit.isMedicalAdmin(user.id))) {
-      const grants = await permit.getMedicalpermits(user.id);
-      const hasGlobalSearchGrant = grants.some((grant) =>
-        searchPermissionLabels.includes(grant.label) && grant.branch === 'Both'
-      );
-      if (!hasGlobalSearchGrant) {
-        throwGraphQLError(res).message("Unauthorized branch access").status(401).throw();
-      }
-    }
-    const isPermitted = await permit.isMedicalPermittedLocationBasedMulti(user.id, 
-      searchPermissionLabels,
-      requestedBranch);
-    if (!isPermitted) {
+    const effectiveBranch = resolvePatientLookupBranch(
+      patientLookupCampuses(permissions, staffBranch, isAdmin, purpose), branch
+    );
+    if (!effectiveBranch) {
       logger.warn(`Unauthorized search attempt by user ID ${user.id}`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
 
     if (!args.searchTerm || args.searchTerm.trim().length < 2) return [];
 
-    const rows = await Wrapper._searchPatients(_, { ...args, branch: requestedBranch }, { user, res });
-    await setSystemAuditLog({ eventType: 'PATIENT_SEARCH', actorId: user.id, actorType: 'Staff', targetId: null, action: 'SEARCH_PATIENTS', details: JSON.stringify({ branch: requestedBranch, resultCount: rows.length }), changedBy: 'Medical' });
+    const rows = await Wrapper._searchPatients(_, {
+      ...args,
+      branch: effectiveBranch,
+      includeLatestTicket: purpose === 'Records' && args.includeLatestTicket === true,
+    }, { user, res });
+    await setSystemAuditLog({ eventType: 'PATIENT_SEARCH', actorId: user.id, actorType: 'Staff', targetId: null, action: 'SEARCH_PATIENTS', details: JSON.stringify({ branch: effectiveBranch, resultCount: rows.length }), changedBy: 'Medical' });
     const { permitted: canViewSuperiorDetails } = await permit.isMedicalPermitted(
       user.id,
       permit.permissions.privileged_to_perform_on_superior

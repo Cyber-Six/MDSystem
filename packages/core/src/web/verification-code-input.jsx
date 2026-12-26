@@ -65,6 +65,7 @@ export default function VerificationCodeInput({ value, onChange, disabled, autoF
           autoComplete={index === 0 ? 'one-time-code' : 'off'}
           aria-label={`Verification code digit ${index + 1} of ${length}`}
           value={value[index] || ''}
+          data-next-digit={index === value.length ? '' : undefined}
           onChange={(event) => {
             const entry = event.target.value;
             if (!entry) return remove(index);

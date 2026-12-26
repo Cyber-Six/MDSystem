@@ -80,7 +80,7 @@ const Sidebar = ({
       )}
 
       <aside
-        className={`absolute inset-y-0 left-0 z-40 flex flex-col w-64 bg-white dark:bg-neutral-900 border-r border-solid border-gray-200 dark:border-neutral-700 shadow-2xl md:shadow-none transform transition-[transform,width] duration-300 ease-in-out ${
+        className={`absolute inset-y-0 left-0 z-40 flex flex-col w-64 bg-white dark:bg-neutral-800 border-r border-solid border-gray-200 dark:border-neutral-700 shadow-2xl md:shadow-none transform transition-[transform,width] duration-300 ease-in-out ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         } md:transform-none ${isCollapsed ? 'md:w-16' : 'md:w-56'}`}
       >
@@ -104,7 +104,7 @@ const Sidebar = ({
             onClick={onToggleCollapse}
             aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="hidden md:flex absolute -right-3 top-[68px] z-10 w-6 h-6 items-center justify-center rounded-full border border-solid border-gray-200 dark:border-neutral-600 bg-white dark:bg-neutral-800 shadow-sm hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+            className="hidden md:flex absolute -right-3 top-[68px] z-10 w-6 h-6 items-center justify-center rounded-full border border-solid border-gray-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 shadow-sm hover:bg-neutral-50 dark:hover:bg-neutral-600 transition-colors"
           >
             <svg
               className={`w-3 h-3 text-neutral-600 dark:text-neutral-300 transition-transform ${isCollapsed ? '' : 'rotate-180'}`}
@@ -129,7 +129,7 @@ const Sidebar = ({
                   ? 'opacity-40 cursor-not-allowed text-neutral-500 dark:text-neutral-400'
                   : isActive
                     ? 'bg-primary-100 dark:bg-primary-900/30 text-neutral-800 dark:text-primary-400'
-                    : 'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-white'
+                    : 'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-600 hover:text-neutral-900 dark:hover:text-white'
               }`;
 
               const itemContent = (

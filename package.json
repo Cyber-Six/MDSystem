@@ -24,9 +24,11 @@
     "test:e2e:registration": "playwright test --project=registration",
     "test:e2e:custom-choices": "playwright test --project=custom-choices --reporter=list,./e2e/custom-choices/error-reporter.js",
     "test:e2e:review": "playwright test --project=review",
+    "test:performance": "node scripts/e2e.js readiness",
     "test:e2e:core": "node scripts/e2e.js core",
     "test:e2e:full": "node scripts/e2e.js full",
     "test:custom-choice-diagnostics": "node --test e2e/custom-choices/account-registry.test.js e2e/custom-choices/schema-preflight.test.js e2e/registration/submission-result.test.js e2e/custom-choices/workflow-readback.test.js e2e/custom-choices/update-profile-workflow.test.js e2e/custom-choices/update-readiness.test.js scripts/apply-employee-category-migration.test.js scripts/verify-image-revision.test.js",
+    "check:production": "node scripts/check-production.js",
     "check:env": "node scripts/check-env.js",
     "prebuild": "npm run check:env",
     "build": "npm run build:assets",
@@ -52,7 +54,6 @@
   },
   "dependencies": {
     "dompurify": "^3.3.3",
-    "package-name": "^0.1.0",
     "recharts": "^3.8.1",
     "tailwindcss": "^4.2.2"
   },
@@ -62,9 +63,16 @@
     "@babel/preset-react": "^7.28.5",
     "@babel/preset-typescript": "^7.28.5",
     "@playwright/test": "^1.63.0",
-    "babel-jest": "^29.7.0",
+    "babel-jest": "^30.5.2",
     "babel-plugin-transform-vite-meta-env": "^1.0.3",
-    "jest": "^29.7.0",
-    "jest-environment-jsdom": "^29.7.0"
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.4.1"
+  },
+  "overrides": {
+    "parse5@7": "^8.1.1",
+    "glob": "^15.0.5",
+    "test-exclude": {
+      "minimatch": "^11.0.13"
+    }
   }
 }

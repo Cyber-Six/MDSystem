@@ -1,5 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
+  // ThemeContext switches schemes explicitly, including on Expo web.
+  darkMode: 'class',
   presets: [require('nativewind/preset')],
   content: {
     relative: true,

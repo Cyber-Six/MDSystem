@@ -18,6 +18,19 @@ const form = () => ({
   dentalHistory: {},
 });
 
+it.each([createInitialMedicalRecord, createInitialEmployeeRecord])('submits and restores an entered vaccine dose number', async submit => {
+  sendGraphQLRequest.mockImplementation(async document => {
+    if (document.includes('GetCurrentUpdateTicket')) return { getUpdateTicket: { id: '12', status: 'InProgress' } };
+    if (document.includes('FetchAllCatalogs')) return { immunizationCatalog: [{ id: '8' }] };
+    return {};
+  });
+
+  await expect(submit(form())).resolves.toMatchObject({ success: true });
+  const [, { immuInput }] = sendGraphQLRequest.mock.calls.find(([document]) => document.includes('BatchCreateInitialRecords'));
+  expect(immuInput.immunizations).toEqual([{ vaccineTypeId: '8', immunizationDate: '2025-01-02', doseNumber: 2 }]);
+  expect(mapRevisionDataToFormData({}, { immunizationProfile: immuInput }).medicalBackground.immunizationDoses).toEqual({ 8: 2 });
+});
+
 it.each([createInitialMedicalRecord, createInitialEmployeeRecord])('submits and restores hospitalization reasons with optional dates', async submit => {
   sendGraphQLRequest.mockImplementation(async document => {
     if (document.includes('GetCurrentUpdateTicket')) return { getUpdateTicket: { id: '12', status: 'InProgress' } };

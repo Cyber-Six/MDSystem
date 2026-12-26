@@ -1,3 +1,4 @@
+jest.mock('../../../../../services/patient-audit', () => ({ recordPatientAction: jest.fn() }));
 jest.mock('../wrapper/wrapper.js', () => ({ Query: { _getAvailableMedicine: jest.fn(), _getMedicineStatus: jest.fn(), _getMedicineRequestById: jest.fn(), _getMedicineRequests: jest.fn() }, Mutation: { _createMedicineRequest: jest.fn(), _setStatusMedicineRequest: jest.fn() } }));
 jest.mock('../wrapper/helper.js', () => ({ validateBatchesWithQuantity: jest.fn() }));
 jest.mock('../../../../../config/sockets', () => ({ emitToRoom: jest.fn() }));

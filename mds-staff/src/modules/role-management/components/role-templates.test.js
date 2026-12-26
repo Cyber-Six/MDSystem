@@ -62,10 +62,10 @@ test('shows a create rejection, keeps the role name, and applies only the succes
   expect(axiosRequest.post).toHaveBeenCalledTimes(3);
 });
 
-test('keeps permission edits available for retry after a rejected save', async () => {
+test('preserves campus scope while keeping permission edits available for retry', async () => {
   axiosRequest.post.mockReset();
   axiosRequest.post.mockResolvedValueOnce({
-    data: { data: { listPermissionTemplates: { templates: [template] } } },
+    data: { data: { listPermissionTemplates: { templates: [{ ...template, permissions: [{ key: 'document_allow_view', enabled: true, branch: 'Manila' }] }] } } },
   });
   axiosRequest.post.mockResolvedValueOnce({
     data: { data: { updatePermissionTemplate: { ok: false, message: 'Permission save failed.' } } },
@@ -74,16 +74,61 @@ test('keeps permission edits available for retry after a rejected save', async (
   try {
     await act(async () => root.render(<RoleTemplates />));
     await act(async () => button(template.label).click());
-    const toggle = container.querySelector('button[title="Expand permissions"] + button');
-    await act(async () => toggle.click());
+    await act(async () => container.querySelector('button[aria-label="Patient Records"]').click());
+    expect(container.querySelector('[aria-label="Patient Search"]')).toBeNull();
+    await act(async () => container.querySelector('button[aria-label="Personal Records"]').click());
+    await act(async () => container.querySelector('[role="switch"][aria-label="View profiles and history"]').click());
     await act(async () => button('Save Template').click());
 
     expect(container.querySelector('[role="alert"]').textContent).toContain('Permission save failed.');
     expect(button('Save Template').disabled).toBe(false);
     expect(axiosRequest.post.mock.lastCall[1].variables.input.permissions).toEqual(
-      expect.arrayContaining([expect.objectContaining({ enabled: true })]),
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'profile_allow_view', enabled: true }),
+        expect.objectContaining({ key: 'document_allow_view', enabled: true, branch: 'Manila' }),
+      ]),
     );
   } finally {
     log.mockRestore();
   }
+});
+
+test('bulk editing updates linked permissions across groups and leaves protected access alone', async () => {
+  axiosRequest.post.mockReset();
+  axiosRequest.post.mockResolvedValueOnce({
+    data: { data: { listPermissionTemplates: { templates: [template] } } },
+  });
+  await act(async () => root.render(<RoleTemplates />));
+  const bulk = label => container.querySelector(`[aria-label="All permissions in ${label}"]`);
+  expect(bulk('Documents').disabled).toBe(true);
+  await act(async () => button(template.label).click());
+  await act(async () => bulk('Documents').click());
+  expect(bulk('Documents').getAttribute('aria-checked')).toBe('true');
+  expect(bulk('Health Chat').dataset.state).toBe('partial');
+  expect(container.querySelector('[role="status"]').textContent).toContain('Reply, extend and close assigned chats');
+  expect(container.querySelector('[title="Grant elevated permission"]')).not.toBeNull();
+  await act(async () => bulk('Health Chat').click());
+  expect(bulk('Health Chat').getAttribute('aria-checked')).toBe('true');
+  await act(async () => bulk('Health Chat').click());
+  expect(bulk('Documents').dataset.state).toBe('partial');
+  expect(container.querySelector('[role="status"]').textContent).toContain('Share issued documents in chat');
+});
+
+test('opening an Inventory submodule closes the other without changing grants', async () => {
+  await act(async () => root.render(<RoleTemplates />));
+  const inventory = container.querySelector('button[aria-label="Inventory"][aria-expanded]');
+  await act(async () => inventory.click());
+  const groupPanel = document.getElementById(inventory.getAttribute('aria-controls'));
+  const stock = groupPanel.querySelector('button[aria-label="Inventory"][aria-expanded]');
+  const requests = groupPanel.querySelector('button[aria-label="Medicine Requests and Prescriptions"]');
+  const panelFor = trigger => document.getElementById(trigger.getAttribute('aria-controls'));
+  await act(async () => stock.click());
+  expect(stock.getAttribute('aria-expanded')).toBe('true');
+  expect(panelFor(stock).hasAttribute('inert')).toBe(false);
+  await act(async () => requests.click());
+  expect(stock.getAttribute('aria-expanded')).toBe('false');
+  expect(panelFor(stock).hasAttribute('inert')).toBe(true);
+  expect(requests.getAttribute('aria-expanded')).toBe('true');
+  expect(panelFor(requests).querySelector('[aria-label="View requests"]').getAttribute('aria-checked')).toBe('true');
+  expect(axiosRequest.post).toHaveBeenCalledTimes(1);
 });

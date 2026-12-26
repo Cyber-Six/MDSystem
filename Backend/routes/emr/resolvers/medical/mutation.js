@@ -64,9 +64,12 @@ const Mutation = {
     // Update the ticket
     const updateResult = await Wrapper._StaffUpdateTicket(
       _,
-      { args, recordId: record.id, scope: record.scope },
+      { args, recordId: record.id, scope: record.scope, expectedStatus: record.status },
       { user, res }
     );
+    if (updateResult === null) {
+      throwGraphQLError(res).message("This request changed. Close it and reopen the latest version.").status(409).throw();
+    }
 
     const newStatus = updateResult;
     const { title, message } = buildStatusNotificationCopy(newStatus, args.notes);
@@ -99,7 +102,7 @@ const Mutation = {
         { forceEmail: true }
       );
 
-      logger.info(`Notification sent to user ${args.userId}: ${notification} (${newStatus})`);
+      logger.info(`Record update notification outcome: ${notification} (${newStatus})`);
     } catch (error) {
       logger.error(`Failed to send notification for update ticket status change: ${error.message}`);
     }
@@ -140,7 +143,7 @@ const Mutation = {
   },
 
   updateDentalHistory: async (_, args, { user, res }) => {
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_edit, args.userId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.dental_allow_edit, args.userId);
     if (!isPermitted) {
       logger.warn(`Unauthorized access attempt by staff ${user.id} to update DentalHistory`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -184,7 +187,7 @@ const Mutation = {
   },
 
   updateDentalPhotoRecord: async (_, args, { user, res }) => {
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_edit, args.userId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.dental_allow_edit, args.userId);
     if (!isPermitted) {
       logger.warn(`Unauthorized access attempt by staff ${user.id} to update DentalPhotoRecord`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -199,7 +202,7 @@ const Mutation = {
   },
 
   updateOralApplianceProfile: async (_, args, { user, res }) => {
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_edit, args.userId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.dental_allow_edit, args.userId);
     if (!isPermitted) {
       logger.warn(`Unauthorized access attempt by staff ${user.id} to update OralApplianceProfile`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -214,7 +217,7 @@ const Mutation = {
   },
 
   updateEmergencyContact: async (_, args, { user, res }) => {
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_edit, args.userId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.profile_allow_edit, args.userId);
     if (!isPermitted) {
       logger.warn(`Unauthorized access attempt by staff ${user.id} to update EmergencyContact`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -305,7 +308,7 @@ const Mutation = {
   },
 
   updateDentalProcedureProfile: async (_, args, { user, res }) => {
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_edit, args.userId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.dental_allow_edit, args.userId);
     if (!isPermitted) {
       logger.warn(`Unauthorized access attempt by staff ${user.id} to update DentalProcedureProfile`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -444,7 +447,7 @@ const Mutation = {
 
   // Link existing VitalSigns to update ticket
   linkVitalSignsToTicket: async (_, { userId, vitalSignsId }, { user, res }) => {
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_edit, userId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_set_vital_sign, userId);
     if (!isPermitted) {
       logger.warn(`Unauthorized access attempt by staff ${user.id} to link VitalSigns to ticket`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -491,7 +494,7 @@ const Mutation = {
 
   // Link existing DentalRecord to update ticket
   linkDentalRecordToTicket: async (_, { userId, dentalRecordId }, { user, res }) => {
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_edit, userId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.emr_allow_set_dental_record, userId);
     if (!isPermitted) {
       logger.warn(`Unauthorized access attempt by staff ${user.id} to link DentalRecord to ticket`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();

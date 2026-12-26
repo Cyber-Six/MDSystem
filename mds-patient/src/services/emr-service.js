@@ -510,6 +510,14 @@ export const fetchAllCatalogs = async () => {
  * @param {string} query - The text the patient typed
  * @returns {Promise<Array<{id, label}>>}
  */
+export async function searchEmployeeCatalog(kind, label) {
+  const field = kind === 'department' ? 'searchEmployeeDepartment' : 'searchEmployeePosition';
+  const data = await sendGraphQLRequest(`
+    query SearchEmployeeCatalog($label: String) { ${field}(label: $label) { id label } }
+  `, { label });
+  return data[field] || [];
+}
+
 export const searchStudentProgram = async (query) => {
   const gql = `
     query SearchStudentProgram($label: String) {
@@ -888,9 +896,9 @@ const buildBatchInputs = (formData, photoIds = {}, allCatalogs = {}) => {
     };
     const mappedRole = ROLE_MAP[formData.personalInfo.employmentCategory] || 'Other';
     inputs.employeeProfile = {
-      department: formData.personalInfo.department,
+      ...(formData.personalInfo.departmentId ? { departmentId: formData.personalInfo.departmentId } : { department: formData.personalInfo.department }),
       role: mappedRole,
-      position: formData.personalInfo.position || '',
+      ...(formData.personalInfo.positionId ? { positionId: formData.personalInfo.positionId } : { position: formData.personalInfo.position || '' }),
       employmentCategoryOther: formData.personalInfo.employmentCategory === 'Other'
         ? formData.personalInfo.employmentCategoryOther?.trim() || null
         : null,
@@ -1538,6 +1546,8 @@ export const mapRevisionDataToFormData = (profileData, emrData) => {
     programId:          '',   // resolved asynchronously in fetchRevisionPrefill
     studentCategory:    reverseMapYearLevel(rawYear),
     employeeId:         identifier,
+    departmentId:       emrProfile?.departmentId || '',
+    positionId:         emrProfile?.positionId || '',
     department:         rawDepartment,
     employmentCategory,
     employmentCategoryOther,
@@ -1725,7 +1735,7 @@ const buildRevisionPrefillEMRQuery = (scope = 'Both') => {
   let query = `query GetRevisionEMRData {
     emrProfile: getProfile {
       ... on StudentProfile { program year }
-      ... on EmployeeProfile { department role position employmentCategoryOther }
+      ... on EmployeeProfile { departmentId department role positionId position employmentCategoryOther }
     }
     patientBasicInfo: getPatientBasicInfo(userId: "self") {
       identifier

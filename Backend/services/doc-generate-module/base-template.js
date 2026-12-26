@@ -78,7 +78,7 @@ class BaseTemplate {
    * @returns {BaseTemplate}
    */
   init() {
-    this.doc = pdf.createDocument(this.options);
+    this.doc = pdf.createDocument({ ...this.options, branded: true });
     return this;
   }
 
@@ -88,6 +88,10 @@ class BaseTemplate {
    * @returns {BaseTemplate}
    */
   setData(data) {
+    if (this.options.verificationQR || this.options.useSampleDefaults === false) {
+      this.data = { ...data };
+      return this;
+    }
     // Merge with sample data for missing fields (if testing)
     const sample = this.constructor.getSampleData();
     this.data = {
@@ -140,8 +144,8 @@ class BaseTemplate {
     pdf.addField(this.doc, 'Date of Birth', this._formatDate(patient.dateOfBirth));
     pdf.addField(this.doc, 'Age', `${age} years old`);
     pdf.addField(this.doc, 'Sex', patient.sex);
-    pdf.addField(this.doc, 'Contact', patient.contactNumber);
-    pdf.addField(this.doc, 'Address', patient.address);
+    if (patient.contactNumber) pdf.addField(this.doc, 'Contact', patient.contactNumber);
+    if (patient.address) pdf.addField(this.doc, 'Address', patient.address);
 
     this.doc.moveDown();
     return this;
@@ -155,7 +159,8 @@ class BaseTemplate {
     const { physician } = this.data;
     if (!physician) return this;
 
-    const name = `${physician.firstName} ${physician.lastName}, ${physician.title}`;
+    const name = [[physician.firstName, physician.lastName].filter(Boolean).join(' '), physician.title]
+      .filter(Boolean).join(', ');
     const title = [
       physician.specialization,
       physician.licenseNo ? `License No: ${physician.licenseNo}` : null,
@@ -163,6 +168,53 @@ class BaseTemplate {
 
     pdf.addSignatureLine(this.doc, name, title);
     return this;
+  }
+
+  // Signed PDFs reserve one indivisible area for the issuer and the verification mark.
+  addVerifiedSignature() {
+    const { doc, data: { physician, patient } } = this;
+    const { width, height, margins } = doc.page;
+    const compact = width < 500;
+    const qrSize = compact ? 72 : 84;
+    const column = width - margins.left - margins.right - qrSize - (compact ? 20 : 54);
+    const x = width - margins.right - column;
+    const name = [[physician.firstName, physician.lastName].filter(Boolean).join(' '), physician.title]
+      .filter(Boolean).join(', ');
+    const credentials = [physician.licenseNo && 'License No. ' + physician.licenseNo,
+      physician.ptrNo && 'PTR No. ' + physician.ptrNo].filter(Boolean).join('   |   ');
+    const center = { width: column, align: 'center' };
+    const nameSize = compact ? 9 : 11;
+    const nameHeight = doc.font('Helvetica-Bold').fontSize(nameSize).heightOfString(name, center);
+    const detailsHeight = doc.font('Helvetica').fontSize(8).heightOfString(credentials, center);
+    const signHeight = compact ? 36 : 48;
+    const block = Math.max(qrSize + 16, signHeight + nameHeight + detailsHeight + 14);
+    let top = height - margins.bottom - block - 3;
+    if (doc.y > top - 14) {
+      doc.addPage();
+      if (this.constructor.type === 'prescription') {
+        this._drawHeader();
+        this._drawPatientInfo();
+      } else {
+        this.addHeader(this.constructor.displayName.toUpperCase(), 'Continued');
+        pdf.addField(doc, 'Patient', [patient.firstName, patient.lastName].filter(Boolean).join(' '));
+        pdf.addField(doc, 'Patient ID', String(patient.id));
+      }
+      top = doc.y + 24;
+    }
+    doc.rect(margins.left, top - 8, width - margins.left - margins.right, 0.8).fill('#d6d3d1');
+    doc.image(this.options.verificationQR, margins.left, top, { width: qrSize });
+    doc.font('Helvetica-Bold').fontSize(8).fillColor('#44403c')
+      .text('Scan to verify', margins.left, top + qrSize + 2, { width: qrSize, align: 'center' });
+    const line = top + (block - signHeight - nameHeight - detailsHeight - 10) / 2 + signHeight;
+    const ink = physician.signature?.base64;
+    if (!ink) throw new Error('The issuing clinician needs a saved signature.');
+    const image = Buffer.from(ink.split(',').pop(), 'base64');
+    doc.image(image, x, line - signHeight - 2, { fit: [column, signHeight], align: 'center', valign: 'bottom' });
+    doc.rect(x + 8, line, column - 16, 0.8).fill('#44403c');
+    doc.font('Helvetica-Bold').fontSize(nameSize).fillColor('#211f1d').text(name, x, line + 5, center);
+    doc.font('Helvetica').fontSize(8).fillColor('#57534e').text(credentials, x, doc.y + 3, center);
+    doc.x = margins.left;
+    doc.y = top + block;
   }
 
   /**

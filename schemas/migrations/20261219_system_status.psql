@@ -1,0 +1,45 @@
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+-- Check the existing scheduler schema before installing the dashboard.
+SELECT seen FROM scheduler_health LIMIT 0;
+SELECT job, source_job, enabled, deleted, next_run, run_at, ends_at FROM service_schedule LIMIT 0;
+SELECT started, status FROM schedule_run LIMIT 0;
+
+INSERT INTO "rolesTable" (label,data) VALUES
+  ('SYSTEM_STATUS_ALLOW_VIEW', 'View system status'),
+  ('SYSTEM_STATUS_ALLOW_ERRORS', 'View error encounters'),
+  ('SYSTEM_STATUS_ALLOW_SECURITY', 'View security findings'),
+  ('SYSTEM_STATUS_ALLOW_ENVIRONMENT', 'View runtime configuration')
+ON CONFLICT (label) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS status_snapshot (
+  source text PRIMARY KEY, seen timestamptz NOT NULL, payload jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS status_metric (
+  bucket timestamptz NOT NULL, source text NOT NULL, module text NOT NULL, code text NOT NULL,
+  count bigint NOT NULL, duration_ms bigint NOT NULL, first_seen timestamptz NOT NULL,
+  last_seen timestamptz NOT NULL, reference uuid NOT NULL,
+  PRIMARY KEY(bucket,source,module,code)
+);
+CREATE TABLE IF NOT EXISTS status_transition (
+  service text NOT NULL, state text NOT NULL, seen timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS status_transition_seen ON status_transition(seen DESC);
+
+-- Fail the transaction if an existing table is incompatible or a grant is missing.
+SELECT source, seen, payload FROM status_snapshot LIMIT 0;
+SELECT bucket, source, module, code, count, duration_ms, first_seen, last_seen, reference
+FROM status_metric LIMIT 0;
+SELECT service, state, seen FROM status_transition LIMIT 0;
+DO $verify$
+BEGIN
+  IF (SELECT count(DISTINCT label) FROM "rolesTable" WHERE label IN (
+      'SYSTEM_STATUS_ALLOW_VIEW', 'SYSTEM_STATUS_ALLOW_ERRORS',
+      'SYSTEM_STATUS_ALLOW_SECURITY', 'SYSTEM_STATUS_ALLOW_ENVIRONMENT'
+  )) <> 4 THEN
+    RAISE EXCEPTION 'System Status permission definitions are incomplete';
+  END IF;
+END
+$verify$;
+COMMIT;

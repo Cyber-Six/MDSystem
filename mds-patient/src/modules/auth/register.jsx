@@ -1,5 +1,7 @@
+import { useRecaptchaConfig } from '@mdsystem/core/web/use-recaptcha-config';
+import { useRecaptcha } from '@mdsystem/core/web/use-recaptcha';
 import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { axiosRequest, TokenStorage } from '../../packages-core-adapter';
 import { validatePassword, passwordsMatch } from '@mdsystem/core/validation/password-validation';
@@ -28,15 +30,16 @@ const Register = ({ onBackToLogin, onStepChange }) => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const [showResendCaptcha, setShowResendCaptcha] = useState(false);
   const [resendAvailableAt, setResendAvailableAt] = useState(0);
   const [secondsRemaining, setSecondsRemaining] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
+  const { required: captchaEnabled, siteKey } = useRecaptchaConfig(axiosRequest, RECAPTCHA_SITE_KEY);
   // reCAPTCHA state
-  const [recaptchaToken, setRecaptchaToken] = useState('');
-  const [recaptchaWidgetId, setRecaptchaWidgetId] = useState(null);
-  const recaptchaRef = useRef(null);
+  const { container: recaptchaRef, token: recaptchaToken, reset: resetRecaptcha, unavailable: captchaUnavailable } =
+    useRecaptcha(siteKey, captchaEnabled && (currentStep === 1 || (currentStep === 2 && showResendCaptcha)) ? currentStep : false);
 
   useEffect(() => {
     onStepChange?.(currentStep);
@@ -61,44 +64,6 @@ const Register = ({ onBackToLogin, onStepChange }) => {
     }
   };
 
-  // ── reCAPTCHA v2 setup ────────────────────────────────────────────────
-  const renderRecaptcha = useCallback(() => {
-    if (!RECAPTCHA_SITE_KEY || !window.grecaptcha || !recaptchaRef.current) return;
-    if (recaptchaWidgetId !== null) return;
-
-    window.grecaptcha.ready(() => {
-      const id = window.grecaptcha.render(recaptchaRef.current, {
-        sitekey: RECAPTCHA_SITE_KEY,
-        callback: (token) => setRecaptchaToken(token),
-        'expired-callback': () => setRecaptchaToken(''),
-        'error-callback': () => setRecaptchaToken(''),
-      });
-      setRecaptchaWidgetId(id);
-    });
-  }, [recaptchaWidgetId]);
-
-  const resetRecaptcha = useCallback(() => {
-    setRecaptchaToken('');
-    if (recaptchaWidgetId !== null && window.grecaptcha) {
-      try { window.grecaptcha.reset(recaptchaWidgetId); } catch { /* noop */ }
-    }
-  }, [recaptchaWidgetId]);
-
-  useEffect(() => {
-    if (!RECAPTCHA_SITE_KEY) return;
-    // Re-render reCAPTCHA widget when switching steps that need it
-    if (currentStep !== 1 && currentStep !== 2) return;
-    // Reset widget ID so it can be re-rendered on the new DOM element
-    setRecaptchaWidgetId(null);
-    setRecaptchaToken('');
-    const timer = setInterval(() => {
-      if (window.grecaptcha && recaptchaRef.current && recaptchaWidgetId === null) {
-        renderRecaptcha();
-        clearInterval(timer);
-      }
-    }, 200);
-    return () => clearInterval(timer);
-  }, [currentStep, renderRecaptcha, recaptchaWidgetId]);
 
   // Handle input changes
   const handleInputChange = (e) => {
@@ -129,7 +94,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
       return;
     }
 
-    if (RECAPTCHA_SITE_KEY && !recaptchaToken) {
+    if (captchaEnabled && !recaptchaToken) {
       setError('Please complete the reCAPTCHA check.');
       setLoading(false);
       return;
@@ -154,14 +119,6 @@ const Register = ({ onBackToLogin, onStepChange }) => {
       });
 
       if (response.data.ok) {
-        // Account already exists — redirect to login
-        if (response.data.userExists) {
-          setError('Account already exists. Redirecting to login...');
-          setTimeout(() => {
-            onBackToLogin();
-          }, 2000);
-          return;
-        }
         // Auto-send OTP immediately after successful registration
         try {
           const sent = await axiosRequest.post('/auth/email/verification', {
@@ -237,13 +194,18 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
   // Resend OTP
   const handleResendOTP = async () => {
-    if (secondsRemaining > 0) return;
+    if (secondsRemaining > 0 || loading) return;
+    if (captchaEnabled && !showResendCaptcha) {
+      setError('');
+      setShowResendCaptcha(true);
+      return;
+    }
     setError('');
     setSuccessMessage('');
     setLoading(true);
 
     try {
-      if (RECAPTCHA_SITE_KEY && !recaptchaToken) {
+      if (captchaEnabled && !recaptchaToken) {
         setError('Please complete the reCAPTCHA check to resend.');
         setLoading(false);
         return;
@@ -256,6 +218,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
       if (response.data.ok) {
         startResendCooldown(Math.max(30, response.data.retryAfterSeconds || 0));
+        setShowResendCaptcha(false);
         setSuccessMessage('A new verification code has been sent!');
         setOtp('');
       }
@@ -337,20 +300,20 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
   // Step 1: Account Creation Form
   const renderAccountStep = () => (
-    <div className="w-full max-w-md mx-auto">
+    <div className="w-full">
       {error && (
         <div className="mb-2 p-2 bg-error-50 border border-error-300 rounded-lg">
           <p className="text-error-600 text-xs text-center mb-0">{error}</p>
         </div>
       )}
 
-      <form onSubmit={handleInitialRegistration} className="space-y-2.5 sm:space-y-3">
+      <form onSubmit={handleInitialRegistration} className="space-y-4">
         <div>
-          <label htmlFor="email" className="block text-xs font-medium text-secondary-700 mb-1.5">
+          <label htmlFor="register-email" className="block text-sm font-medium text-secondary-700 mb-1.5">
             Email Address
           </label>
           <input
-            id="email"
+            id="register-email"
             type="email"
             name="email"
             placeholder="your.email@tip.edu.ph"
@@ -358,22 +321,22 @@ const Register = ({ onBackToLogin, onStepChange }) => {
             onChange={handleInputChange}
             required
             disabled={loading}
-            className="w-full px-3 py-2 text-sm bg-neutral-50
+            className="min-h-[50px] w-full px-4 py-3 text-[16px] bg-white
                      text-secondary-900
                      border border-neutral-300
-                     rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
+                     rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                      placeholder:text-neutral-400
                      transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </div>
 
         <div>
-          <label htmlFor="password" className="block text-xs font-medium text-secondary-700 mb-1.5">
+          <label htmlFor="register-password" className="block text-sm font-medium text-secondary-700 mb-1.5">
             Password
           </label>
           <div className="relative">
             <input
-              id="password"
+              id="register-password"
               type={showPassword ? "text" : "password"}
               name="password"
               placeholder="At least 8 characters"
@@ -381,18 +344,18 @@ const Register = ({ onBackToLogin, onStepChange }) => {
               onChange={handleInputChange}
               required
               disabled={loading}
-              className="w-full px-3 py-2 text-sm bg-neutral-50
+              className="min-h-[50px] w-full px-4 py-3 text-[16px] bg-white
                        text-secondary-900
                        border border-neutral-300
-                       rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
+                       rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                        placeholder:text-neutral-400
                        transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed
-                       pr-8"
+                       pr-12"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-secondary-500 hover:text-secondary-700 transition-colors disabled:opacity-50"
+              className="absolute inset-y-0 right-0 flex w-[48px] items-center justify-center rounded-xl text-secondary-500 hover:text-secondary-700 transition-colors disabled:opacity-50"
               disabled={loading}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
@@ -412,7 +375,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
         </div>
 
         <div>
-          <label htmlFor="confirmPassword" className="block text-xs font-medium text-secondary-700 mb-1.5">
+          <label htmlFor="confirmPassword" className="block text-sm font-medium text-secondary-700 mb-1.5">
             Confirm Password
           </label>
           <div className="relative">
@@ -425,18 +388,18 @@ const Register = ({ onBackToLogin, onStepChange }) => {
               onChange={handleInputChange}
               required
               disabled={loading}
-              className="w-full px-3 py-2 text-sm bg-neutral-50
+              className="min-h-[50px] w-full px-4 py-3 text-[16px] bg-white
                        text-secondary-900
                        border border-neutral-300
-                       rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
+                       rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                        placeholder:text-neutral-400
                        transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed
-                       pr-8"
+                       pr-12"
             />
             <button
               type="button"
               onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-secondary-500 hover:text-secondary-700 transition-colors disabled:opacity-50"
+              className="absolute inset-y-0 right-0 flex w-[48px] items-center justify-center rounded-xl text-secondary-500 hover:text-secondary-700 transition-colors disabled:opacity-50"
               disabled={loading}
               aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
             >
@@ -456,18 +419,17 @@ const Register = ({ onBackToLogin, onStepChange }) => {
         </div>
 
         {/* reCAPTCHA widget */}
-        {RECAPTCHA_SITE_KEY && (
-          <div className="flex justify-center mt-2">
-            <div ref={recaptchaRef} />
+        {captchaEnabled && (
+          <div className="mt-2 text-center">
+            <div ref={recaptchaRef} className="w-full [&>div]:mx-auto [&>div]:w-fit" />
+            {captchaUnavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
           </div>
         )}
 
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-primary-500 hover:bg-primary-600 active:bg-primary-700
-                  
-                   text-white font-semibold py-2.5 rounded-md text-sm
+          className="min-h-[48px] w-full rounded-full bg-primary-500 py-3 text-base font-semibold text-secondary-950 hover:bg-primary-600 active:bg-primary-700
                    transition-all duration-200 
                    disabled:opacity-50 disabled:cursor-not-allowed
                    flex items-center justify-center shadow-md hover:shadow-lg mt-3 sm:mt-4"
@@ -478,10 +440,10 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
       {onBackToLogin && (
         <div className="text-center mt-4 sm:mt-6">
-          <span className="text-xs text-secondary-500">Already have an account? </span>
+          <span className="text-sm text-secondary-500">Already have an account? </span>
           <button
             onClick={onBackToLogin}
-            className="text-xs font-medium text-accent-600
+            className="min-h-[44px] px-1 text-sm font-medium text-accent-600
                      hover:text-accent-700
                      transition-colors hover:underline"
           >
@@ -544,10 +506,12 @@ const Register = ({ onBackToLogin, onStepChange }) => {
           {loading ? 'Verifying...' : 'Verify code'}
         </button>
 
-        {/* reCAPTCHA widget for resend */}
-        {RECAPTCHA_SITE_KEY && (
-          <div className="flex justify-center">
-            <div ref={recaptchaRef} />
+        {/* Delivering another email requires a fresh challenge. */}
+        {captchaEnabled && showResendCaptcha && (
+          <div className="flex flex-col items-center">
+            <p className="mb-2 text-sm text-neutral-600">Complete the security check to resend your code.</p>
+            <div ref={recaptchaRef} className="w-full [&>div]:mx-auto [&>div]:w-fit" />
+            {captchaUnavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
           </div>
         )}
 
@@ -555,7 +519,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
           <button
             type="button"
             onClick={handleResendOTP}
-            disabled={loading || secondsRemaining > 0}
+            disabled={loading || secondsRemaining > 0 || (showResendCaptcha && !recaptchaToken)}
             className="w-full bg-neutral-100 hover:bg-neutral-200
                    text-secondary-700 font-medium py-3 sm:py-2.5 rounded-md
                    border border-neutral-300
@@ -565,7 +529,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
           </button>
           <button
             type="button"
-            onClick={() => { setCurrentStep(1); setOtp(''); setError(''); setSuccessMessage(''); }}
+            onClick={() => { setShowResendCaptcha(false); setCurrentStep(1); setOtp(''); setError(''); setSuccessMessage(''); }}
             disabled={loading}
             className="w-full bg-white hover:bg-neutral-50
                    text-secondary-700 font-medium py-3 sm:py-2.5 rounded-md

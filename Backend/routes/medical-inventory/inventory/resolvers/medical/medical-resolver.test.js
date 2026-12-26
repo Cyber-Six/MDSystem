@@ -2,7 +2,7 @@ const mockQueryDelegates = {};
 const mockMutationDelegates = {};
 const proxy = delegates => new Proxy({}, { get(_target, name) { return delegates[name] ||= jest.fn(); } });
 jest.mock('../wrapper/wrapper.js', () => ({ Query: proxy(mockQueryDelegates), Mutation: proxy(mockMutationDelegates) }));
-jest.mock('../../../../../services/authorization/permit.js', () => ({ permissions: { inventory_allow_view: 'VIEW', inventory_allow_configure: 'CONFIGURE', inventory_allow_edit: 'EDIT' }, isMedicalPermitted: jest.fn(), isMedicalPermittedBranchBased: jest.fn(), getStaffBranch: jest.fn(), getAuthorizedInventoryLocations: jest.fn() }));
+jest.mock('../../../../../services/authorization/permit.js', () => ({ permissions: { inventory_allow_receive: 'RECEIVE', inventory_allow_delete: 'DELETE', inventory_allow_view: 'VIEW', inventory_allow_configure: 'CONFIGURE', inventory_allow_edit: 'EDIT' }, isMedicalPermitted: jest.fn(), isMedicalPermittedBranchBased: jest.fn(), getStaffBranch: jest.fn(), getAuthorizedInventoryLocations: jest.fn() }));
 jest.mock('../../../../../utils/logger.js', () => ({ warn: jest.fn(), error: jest.fn() }));
 jest.mock('../wrapper/helper.js', () => ({ batchIdToBranch: jest.fn() }));
 
@@ -57,7 +57,7 @@ test('supply reads enforce branch location and view permission', async () => {
   expect(await Query.getSupplyBatches(null, {}, context)).toEqual([]);
 });
 
-test('supply additions use the input branch, edit permission and staff recipient ID', async () => {
+test('supply additions use the input branch, receive permission and staff recipient ID', async () => {
   const context = ctx();
   for (const name of ['addMedicalSupply', 'addSupplyBatch']) {
     const args = { input: { location: 'Arlegui', quantity: 2 } };
@@ -66,7 +66,7 @@ test('supply additions use the input branch, edit permission and staff recipient
     const result = { id: name }; Wrapper.Mutation[`_${name}`].mockResolvedValueOnce(result);
     expect(await Mutation[name](null, args, context)).toBe(result);
     expect(Wrapper.Mutation[`_${name}`].mock.calls[0][1]).toEqual({ input: args.input, receivedBy: 5 });
-    expect(permit.isMedicalPermittedBranchBased).toHaveBeenCalledWith(5, 'EDIT', 'Arlegui');
+    expect(permit.isMedicalPermittedBranchBased).toHaveBeenCalledWith(5, 'RECEIVE', 'Arlegui');
   }
 });
 

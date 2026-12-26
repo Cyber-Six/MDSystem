@@ -1,0 +1,25 @@
+.staff-dashboard > header {
+  --banner-base: #deedf3;
+  --banner-shade: transparent;
+  background-color: var(--banner-base);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-xl);
+  padding: 1rem;
+}
+
+.dark .staff-dashboard > header {
+  --banner-base: var(--color-bg-primary);
+  --banner-shade: rgb(28 25 23 / 55%);
+}
+
+@media (min-width: 640px) {
+  .staff-dashboard > header {
+    padding: 1.5rem;
+    background-image:
+      linear-gradient(90deg, var(--banner-base), var(--banner-shade) 42%, var(--banner-shade) 65%, var(--banner-base) 94%),
+      url('../../assets/clinic-desk.webp');
+    background-size: min(65%, 38rem) auto;
+    background-position: right 34%;
+    background-repeat: no-repeat;
+  }
+}

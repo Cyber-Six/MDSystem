@@ -1,5 +1,7 @@
+import { uploadFile, unstageFile } from '../../health-chat/health-chat-service';
+import { axiosRequest } from '../../../packages-core-adapter';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
-import { Archive, Check, Eye, FileText, Plus, X } from 'lucide-react';
+import { Archive, Check, Eye, FileText, Plus, X, ShieldOff, RotateCcw } from 'lucide-react';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import PatientSectionCard from './section-card';
 import UnderlineTabs from '../../../components/ui/UnderlineTabs';
@@ -76,6 +78,37 @@ function formatTemplateType(templateType) {
 
 // Document Preview Modal Component
 function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) {
+  const [zoom, setZoom] = useState(100);
+  const viewport = useRef(null);
+  const focus = useRef(null);
+  const [pickPoint, setPickPoint] = useState(false);
+  useEffect(() => { setZoom(100); setPickPoint(false); }, [fileUrl, isOpen]);
+  function magnify(event) {
+    const target = event.currentTarget;
+    const rect = target.getBoundingClientRect();
+    focus.current = {
+      target,
+      x: event.detail ? (event.clientX - rect.left) / rect.width : 0.5,
+      y: event.detail ? (event.clientY - rect.top) / rect.height : 0.5,
+    };
+    setZoom(zoom >= 250 ? 100 : Math.min(250, zoom + 75));
+    setPickPoint(false);
+  }
+  React.useLayoutEffect(() => {
+    const point = focus.current;
+    const box = viewport.current;
+    focus.current = null;
+    if (!box) return;
+    if (zoom === 100) {
+      box.scrollTo(0, 0);
+      return;
+    }
+    if (!point) return;
+    const rect = point.target.getBoundingClientRect();
+    const bounds = box.getBoundingClientRect();
+    box.scrollBy(rect.left - bounds.left + rect.width * point.x - box.clientWidth / 2,
+      rect.top - bounds.top + rect.height * point.y - box.clientHeight / 2);
+  }, [zoom]);
   if (!isOpen) return null;
 
   // Detect file type from MIME or filename
@@ -85,7 +118,7 @@ function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) 
   return (
     <div data-tutorial-dialog="" data-tutorial-view="record-document-preview" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <div 
-        className="relative w-full max-w-4xl max-h-[90vh] bg-white dark:bg-neutral-800 rounded-xl shadow-2xl overflow-hidden"
+        className="relative flex max-h-[92dvh] w-full max-w-7xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl dark:bg-neutral-800"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -114,14 +147,29 @@ function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) 
         </div>
 
         {/* Content */}
-        <div className="overflow-auto max-h-[calc(90vh-60px)] bg-neutral-100 dark:bg-neutral-900">
+        <div className="flex flex-wrap items-center justify-center gap-2 border-b border-neutral-500/30 px-3 py-2 text-sm">
+          <button type="button" className="rounded border px-3 py-1 disabled:opacity-50" disabled={zoom <= 75} onClick={() => setZoom(zoom - 25)}>Zoom out</button>
+          <button type="button" className="rounded border px-3 py-1 tabular-nums" onClick={() => setZoom(100)} aria-label={`Reset zoom, currently ${zoom}%`}>{zoom}%</button>
+          <button type="button" className="rounded border px-3 py-1 disabled:opacity-50" disabled={zoom >= 250} onClick={() => setZoom(zoom + 25)}>Zoom in</button>
+        </div>
+        {!isImage && <button type="button" aria-pressed={pickPoint} className="py-2 text-sm" onClick={() => setPickPoint(!pickPoint)}>
+          {pickPoint ? 'Click a point to zoom or press here to cancel' : 'Zoom to a point'}
+        </button>}
+        <div ref={viewport} className="min-h-0 overflow-auto bg-neutral-100 dark:bg-neutral-900">
+          <div className="relative" style={{ zoom: zoom / 100, width: `${Math.max(100, zoom)}%` }}>
+          {!isImage && <button type="button" aria-label="Magnify selected point" tabIndex={pickPoint ? 0 : -1}
+            aria-hidden={!pickPoint} onClick={magnify}
+            className={`absolute inset-0 z-10 cursor-zoom-in ${pickPoint ? '' : 'invisible pointer-events-none'}`} />}
           {isImage ? (
             <div className="flex items-center justify-center p-4 min-h-[400px]">
+              <button type="button" onClick={magnify} aria-label={zoom >= 250 ? 'Reset zoom' : 'Zoom here'}
+                className={zoom >= 250 ? 'cursor-zoom-out' : 'cursor-zoom-in'}>
               <img
                 src={fileUrl}
                 alt="Document Preview"
                 className="max-w-full max-h-[80vh] object-contain rounded shadow-lg"
               />
+              </button>
             </div>
           ) : isPdf ? (
             <iframe
@@ -142,7 +190,6 @@ function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) 
               }}
             />
           )}
-          
           {/* Fallback download UI (hidden by default) */}
           {!isImage && !isPdf && (
             <div className="hidden flex-col items-center justify-center p-8 text-center h-[80vh]">
@@ -161,13 +208,48 @@ function DocumentPreviewModal({ isOpen, onClose, fileUrl, fileType, fileName }) 
               </a>
             </div>
           )}
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-export default function PatientDocumentsTab({ patient, canManageDocuments = true }) {
+export default function PatientDocumentsTab({ patient, actions = {} }) {
+  const [uploading, setUploading] = useState(null);
+  async function submitFile(documentId, file) {
+    if (!file || !actions.document_allow_upload || uploading) return;
+    setUploading(documentId);
+    setError('');
+    let fileId;
+    try {
+      fileId = await uploadFile(file);
+      await axiosRequest.post('/documents/required/' + documentId, { patientId, file: fileId });
+      fileId = null;
+      await loadDocuments();
+    } catch (err) {
+      if (fileId) await unstageFile(fileId).catch(() => {});
+      setError(err.response?.data?.message || err.message || 'Upload failed');
+    } finally {
+      setUploading(null);
+    }
+  }
+  async function addCustomRequirement(event) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    try {
+      await axiosRequest.post('/documents/required/custom', {
+        patientId, label: fields.get('label'), description: fields.get('description')
+      });
+      event.target.reset();
+      await loadDocuments();
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    }
+  }
+  const canRequest = actions.document_allow_request;
+  const canReview = actions.document_allow_review && actions.document_allow_submitted;
+  const canArchive = actions.document_allow_archive;
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -185,6 +267,8 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   const [notes, setNotes] = useState({});
   const [generatedDocuments, setGeneratedDocuments] = useState([]);
   const [generatedLoading, setGeneratedLoading] = useState(false);
+  const [changingStatus, setChangingStatus] = useState(null);
+  const [revocationDocument, setRevocationDocument] = useState(null);
   const [generatedError, setGeneratedError] = useState('');
   const [downloadingGeneratedId, setDownloadingGeneratedId] = useState(null);
   const [viewingGeneratedId, setViewingGeneratedId] = useState(null);
@@ -248,12 +332,6 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
     loadGenerated();
   }, [activeSubTab, loadGenerated]);
 
-  useEffect(() => {
-    if (!canManageDocuments && ['Missing', 'Requested', 'Pending'].includes(filter)) {
-      setFilter('Recorded');
-    }
-  }, [canManageDocuments, filter]);
-
   // Subscribe to document:submitted notifications to auto-refresh this patient's documents
   useEffect(() => {
     if (!patientId) return;
@@ -274,7 +352,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   }, [subscribe, patientId, loadDocuments]);
 
   const handleRequest = async (documentId) => {
-    if (!canManageDocuments) return;
+    if (!canRequest) return;
     setRequesting(documentId);
     setError('');
     try {
@@ -290,7 +368,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const handleApprove = async (documentId) => {
-    if (!canManageDocuments) return;
+    if (!canReview) return;
     setApproving(documentId);
     setError('');
     try {
@@ -306,7 +384,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const handleReject = async (documentId, documentLabel) => {
-    if (!canManageDocuments) return;
+    if (!canReview) return;
     setConfirmModal({
       isOpen: true,
       type: 'reject',
@@ -316,7 +394,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const confirmReject = async (reason) => {
-    if (!canManageDocuments) return;
+    if (!canReview) return;
     const documentId = confirmModal.documentId;
     setConfirmModal({ isOpen: false, type: null, documentId: null, documentLabel: null });
     setRejecting(documentId);
@@ -333,7 +411,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const handleArchive = async (documentId, documentLabel) => {
-    if (!canManageDocuments) return;
+    if (!canArchive) return;
     setConfirmModal({
       isOpen: true,
       type: 'archive',
@@ -343,7 +421,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const confirmArchive = async (archiveNotes) => {
-    if (!canManageDocuments) return;
+    if (!canArchive) return;
     const documentId = confirmModal.documentId;
     setConfirmModal({ isOpen: false, type: null, documentId: null, documentLabel: null });
     setArchiving(documentId);
@@ -383,6 +461,22 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
       URL.revokeObjectURL(previewModal.fileUrl);
     }
     setPreviewModal({ isOpen: false, fileUrl: null, fileType: null, fileName: null });
+  };
+
+  const changeRevocation = async doc => {
+    const revoked = doc.qrStatus === 'Active';
+    setChangingStatus(doc.id);
+    setGeneratedError('');
+    try {
+      await axiosRequest.put(`/documents/generated/${doc.id}/revocation`, { revoked });
+      setRevocationDocument(null);
+      await loadGenerated();
+    } catch (err) {
+      setRevocationDocument(null);
+      setGeneratedError(err.response?.data?.message || 'Could not update document status. Refresh and try again.');
+    } finally {
+      setChangingStatus(null);
+    }
   };
 
   const handleDownloadGenerated = async (documentId, templateType) => {
@@ -432,7 +526,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const handleCancel = async (documentId, documentLabel) => {
-    if (!canManageDocuments) return;
+    if (!canRequest) return;
     setConfirmModal({
       isOpen: true,
       type: 'cancel',
@@ -442,7 +536,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
   };
 
   const confirmCancel = async () => {
-    if (!canManageDocuments) return;
+    if (!canRequest) return;
     const documentId = confirmModal.documentId;
     setConfirmModal({ isOpen: false, type: null, documentId: null, documentLabel: null });
     setCancelling(documentId);
@@ -533,10 +627,8 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
     }
 
     if (filter === 'All') {
-      return documents.filter((doc) => {
-        if (canManageDocuments) return true;
-        return getDocStatus(doc) === 'Recorded' || (doc.archivedSubmissions?.length ?? 0) > 0;
-      }).filter(matchesLabel);
+      return documents.filter(matchesLabel);
+
     }
     
     if (filter === 'Missing') {
@@ -548,10 +640,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
     return documents.filter(d => getDocStatus(d) === filter && matchesLabel(d));
   };
 
-  // Status filter: manage-enabled users see workflow states, others are read-only.
-  const statuses = canManageDocuments
-    ? ['All', 'Missing', 'Requested', 'Pending', 'Rejected', 'Recorded', 'Archived']
-    : ['All', 'Recorded', 'Archived'];
+  const statuses = ['All', 'Missing', 'Requested', 'Pending', 'Rejected', 'Recorded', 'Archived'];
   const filtered = getFilteredDocs();
 
   const statusCounts = {
@@ -648,8 +737,8 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
     >
       <div className="mb-3 flex flex-wrap gap-2">
         <label className="min-w-[220px] flex-1 text-xs font-medium text-secondary-700 dark:text-neutral-200">
-          <span className="sr-only">Search documents by label</span>
-          <input type="search" value={searchLabel} onChange={(event) => setSearchLabel(event.target.value)} placeholder="Search document label" className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-secondary-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-white dark:placeholder:text-neutral-400" />
+          <span className="sr-only">Search documents by title</span>
+          <input type="search" value={searchLabel} onChange={(event) => setSearchLabel(event.target.value)} placeholder="Search document title" className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-secondary-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-white dark:placeholder:text-neutral-400" />
         </label>
         {activeSubTab !== 'generated' && (
           <label className="text-xs font-medium text-secondary-700 dark:text-neutral-200">
@@ -661,6 +750,13 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
         )}
       </div>
 
+      {activeSubTab !== 'generated' && actions.document_allow_custom && actions.labels_allow_edit && (
+        <form onSubmit={addCustomRequirement} className="flex flex-wrap items-center gap-2 px-3 py-2">
+          <input name="label" required placeholder="Document title" aria-label="Document title" className={NOTE_INPUT} />
+          <input name="description" required placeholder="Description" aria-label="Requirement description" className={NOTE_INPUT} />
+          <button className={BUTTON_PRIMARY}>Add custom requirement</button>
+        </form>
+      )}
       {activeSubTab === 'generated' ? (
         <>
           {/* Generated Summary */}
@@ -694,7 +790,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
               <svg className="w-10 h-10 mx-auto text-secondary-300 dark:text-neutral-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
-              <p className="text-sm text-secondary-500 dark:text-neutral-400">{searchLabel ? 'No generated documents match that label.' : 'No generated documents yet'}</p>
+              <p className="text-sm text-secondary-500 dark:text-neutral-400">{searchLabel ? 'No generated documents match that title.' : 'No generated documents yet'}</p>
             </div>
           )}
 
@@ -702,11 +798,12 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
           {!generatedLoading && filteredGeneratedDocuments.length > 0 && (
             <div className="divide-y divide-neutral-100 dark:divide-neutral-700/60 -mx-3 -mb-3">
               {visibleGeneratedDocuments.map((doc) => {
+                const unavailable = ['Removed', 'Revoked'].includes(doc.qrStatus);
                 const isDownloading = downloadingGeneratedId === doc.id;
                 const isViewingGenerated = viewingGeneratedId === doc.id;
                 return (
           <div key={doc.id} className="px-3 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-700/30 transition-colors">
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-sm font-medium leading-5 text-secondary-800 dark:text-white truncate">
                           {formatTemplateType(doc.templateType)}
@@ -716,10 +813,22 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                         </p>
                         <div className="mt-1 text-[10px] leading-4 text-secondary-600 dark:text-neutral-300 flex flex-wrap items-center gap-x-3 gap-y-0.5">
                           <span>Issued: {formatDate(doc.createdAt)}</span>
+                          <span>Issuer: {doc.issuedBy?.name || 'Unknown'}</span>
                           <span>Patient: {doc.patient?.name || patient?.name || 'Unknown'}</span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {doc.qrStatus && <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-200">
+                          QR {doc.qrStatus} | Expiry {new Date(doc.qrExpiresAt).toLocaleString('en-PH')}
+                        </span>}
+                        {actions.document_allow_issued && doc.canRevoke && (
+                          <button type="button" disabled={changingStatus !== null} onClick={() => setRevocationDocument(doc)}
+                            className={doc.qrStatus === 'Revoked' ? BUTTON_SUCCESS : BUTTON_DANGER_SOFT}>
+                            {doc.qrStatus === 'Revoked' ? <RotateCcw size={14} /> : <ShieldOff size={14} />}
+                            {changingStatus === doc.id ? 'Updating...' : doc.qrStatus === 'Revoked' ? 'Restore' : 'Revoke'}
+                          </button>
+                        )}
+                        {actions.document_allow_issued && !unavailable && <>
                         <button
                           onClick={() => handleViewGenerated(doc.id, doc.templateType)}
                           disabled={isViewingGenerated}
@@ -755,6 +864,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                           )}
                           Download
                         </button>
+                        </>}
                       </div>
                     </div>
                   </div>
@@ -828,8 +938,8 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                       </p>
                       {archived.notes && <p className={META_TEXT}><span className="font-medium">Note:</span> {archived.notes}</p>}
                     </div>
-                    {archived.file && (
-                      <button
+                    {archived.file && actions.document_allow_submitted && (
+                        <button
                         type="button"
                         onClick={() => handleViewFile(archived.file, `${doc.label} - Archived v${idx + 1}`)}
                         disabled={viewing === archived.file}
@@ -837,7 +947,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                       >
                         {viewing === archived.file ? <Spinner /> : <Eye aria-hidden="true" className="h-3 w-3" />}
                         View file
-                      </button>
+                        </button>
                     )}
                   </li>
                 );
@@ -879,7 +989,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                     )}
 
                     {/* Missing / Rejected: note + Request on one line */}
-                    {(status === 'Missing' || status === 'Rejected') && (
+                    {canRequest && (status === 'Missing' || status === 'Rejected') && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <input
                           type="text"
@@ -897,7 +1007,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                     )}
 
                     {/* Pending: review note + decision buttons */}
-                    {status === 'Pending' && (
+                    {canReview && status === 'Pending' && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <input
                           type="text"
@@ -915,17 +1025,29 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                           {isRejecting ? <Spinner /> : <X aria-hidden="true" className="h-3 w-3" />}
                           Reject
                         </button>
-                        <button type="button" onClick={() => handleCancel(doc.id, doc.label)} disabled={cancelling === doc.id || isApproving || isRejecting} className={BUTTON_NEUTRAL}>
+                        {canRequest && <button type="button" onClick={() => handleCancel(doc.id, doc.label)} disabled={cancelling === doc.id || isApproving || isRejecting} className={BUTTON_NEUTRAL}>
                           {cancelling === doc.id ? <Spinner /> : <X aria-hidden="true" className="h-3 w-3" />}
                           Cancel request
-                        </button>
+                        </button>}
                       </div>
                     )}
 
                   </div>
 
                   {/* Row actions on the right */}
-                  {status === 'Requested' && (
+                  {actions.document_allow_upload && ['Missing', 'Requested', 'Rejected'].includes(status) && (
+                    <label className={BUTTON_NEUTRAL}>
+                      {uploading === doc.id ? 'Uploading?' : 'Upload for review'}
+                      <input className="sr-only" type="file" aria-label={'Upload for review: ' + doc.label}
+                        accept="application/pdf,image/*" disabled={uploading != null}
+                        onChange={event => {
+                          const file = event.target.files?.[0];
+                          event.target.value = '';
+                          void submitFile(doc.id, file);
+                        }} />
+                    </label>
+                  )}
+                  {canRequest && status === 'Requested' && (
                     <button type="button" onClick={() => handleCancel(doc.id, doc.label)} disabled={cancelling === doc.id} className={BUTTON_DANGER_SOFT}>
                       {cancelling === doc.id ? <Spinner /> : <X aria-hidden="true" className="h-3 w-3" />}
                       Cancel request
@@ -943,7 +1065,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
                       View file
                     </button>
                   )}
-                  {status === 'Recorded' && doc.submission?.file && canManageDocuments && (
+                  {status === 'Recorded' && canArchive && (
                     <button type="button" onClick={() => handleArchive(doc.id, doc.label)} disabled={isArchiving} className={BUTTON_NEUTRAL}>
                       {isArchiving ? <Spinner /> : <Archive aria-hidden="true" className="h-3 w-3" />}
                       Archive
@@ -970,7 +1092,7 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
         <div className="py-6 text-center">
           <p className="text-xs text-secondary-600 dark:text-neutral-300">
             {searchLabel
-              ? `${filter === 'All' ? 'No documents' : `No documents with status "${filter}"`} match that label.`
+              ? `${filter === 'All' ? 'No documents' : `No documents with status "${filter}"`} match that title.`
               : filter === 'All' ? 'No documents found.' : `No documents with status "${filter}"`}
           </p>
         </div>
@@ -988,6 +1110,19 @@ export default function PatientDocumentsTab({ patient, canManageDocuments = true
       />
 
       {/* Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={Boolean(revocationDocument)}
+        onClose={() => { if (!changingStatus) setRevocationDocument(null); }}
+        onConfirm={() => changeRevocation(revocationDocument)}
+        isLoading={changingStatus !== null}
+        title={revocationDocument?.qrStatus === 'Revoked' ? 'Restore document?' : 'Revoke document?'}
+        message={revocationDocument ? `${formatTemplateType(revocationDocument.templateType)} #${revocationDocument.id}` : ''}
+        description={revocationDocument?.qrStatus === 'Revoked'
+          ? 'QR verification and PDF access will be restored until the existing expiration date.'
+          : 'QR verification and PDF access will be disabled. The patient will be notified.'}
+        confirmText={revocationDocument?.qrStatus === 'Revoked' ? 'Restore document' : 'Revoke document'}
+        variant={revocationDocument?.qrStatus === 'Revoked' ? 'primary' : 'danger'}
+      />
       <ConfirmationModal
         isOpen={confirmModal.isOpen}
         onClose={closeConfirmModal}

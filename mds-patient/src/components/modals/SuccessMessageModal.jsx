@@ -62,7 +62,7 @@ const SuccessMessageModal = ({
 
         {/* Details (optional) */}
         {details && (
-          <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+          <p className="text-sm text-gray-600 dark:text-neutral-400 mb-6">
             {details}
           </p>
         )}

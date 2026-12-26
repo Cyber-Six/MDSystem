@@ -6,40 +6,56 @@ const portals = [
   { name: 'staff', url: withLoginPath(process.env.E2E_STAFF_URL, 'http://127.0.0.1:4174'), title: 'Staff Portal' },
 ];
 
-for (const width of [320, 393, 1366]) {
-  test(`patient account actions are visible and tappable at ${width}px`, async ({ page }) => {
+for (const width of [320, 393, 768, 1366]) {
+  test(`patient sign-in form and registration are available on load at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 768 });
     await page.route('https://www.google.com/**', route => route.abort());
     await page.route('https://accounts.google.com/**', route => route.abort());
-    const account = page.getByRole('navigation', { name: 'Patient account' });
-
     await page.goto(portals[0].url);
-    for (const name of ['Sign In', 'Create Account']) {
+
+    const account = page.getByRole('region', { name: 'Patient account' });
+    await expect(account.getByLabel('Email address')).toBeInViewport();
+    await expect(account.getByLabel('Password', { exact: true })).toBeInViewport();
+    for (const name of ['Sign in', 'Create Account']) {
       const action = account.getByRole('button', { name, exact: true });
-      await expect(action).toBeInViewport();
+      await expect(action).toBeInViewport({ ratio: 1 });
       expect((await action.boundingBox()).height).toBeGreaterThanOrEqual(44);
     }
+
+    const welcome = page.getByRole('complementary', { name: 'Welcome to MDSystem' });
+    if (width >= 768) {
+      await expect(welcome).toBeVisible();
+      const hero = await welcome.boundingBox();
+      expect(hero.x + hero.width).toBeLessThanOrEqual((await account.boundingBox()).x);
+      await expect(welcome.getByRole('button')).toHaveCount(0);
+    } else {
+      await expect(welcome).toBeHidden();
+    }
+
+    await account.getByRole('button', { name: 'Create Account' }).click();
+    await expect(account.getByRole('heading', { name: 'Create Account' })).toBeVisible();
+    await expect(account.getByLabel('Confirm Password')).toBeVisible();
+    await expect(account.getByRole('group', { name: 'Registration', exact: true })).toBeFocused();
     await account.getByRole('button', { name: 'Sign In', exact: true }).click();
-    await expect(page.getByLabel('Email address')).toBeVisible();
-    await page.goto(portals[0].url);
-    await account.getByRole('button', { name: 'Create Account', exact: true }).click();
-    await expect(page.getByLabel('Confirm Password')).toBeVisible();
+    await expect(account.getByRole('textbox', { name: 'Email address' })).toBeVisible();
   });
 }
 
-test('patient landing keeps carousel controls clear of the bottom edge on short phones', async ({ page }) => {
+test('patient account actions remain reachable on short phones', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 320, height: 320 });
   await page.route('https://www.google.com/**', route => route.abort());
   await page.route('https://accounts.google.com/**', route => route.abort());
   await page.goto(portals[0].url);
-
-  const counter = page.getByText(/^[1-4] \/ 4$/);
-  const swipeHint = page.getByText('Swipe to navigate', { exact: true });
-  await swipeHint.scrollIntoViewIfNeeded();
-  await expect(swipeHint).toBeInViewport({ ratio: 1 });
-  const counterBounds = await counter.boundingBox();
-  const hintBounds = await swipeHint.boundingBox();
-  expect(counterBounds.y + counterBounds.height).toBeLessThan(hintBounds.y);
+  await page.getByRole('button', { name: 'Create Account', exact: true }).click();
+  await expect(page.locator('.auth-enter-register:visible').first()).toHaveCSS('animation-name', 'none');
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+  const signIn = page.getByRole('group', { name: 'Sign in', exact: true });
+  await expect(signIn).toBeVisible();
+  const email = signIn.getByRole('textbox', { name: 'Email address', exact: true });
+  await expect(email).toBeVisible();
+  await email.scrollIntoViewIfNeeded();
+  await expect(email).toBeInViewport({ ratio: 1 });
 });
 
 test('patient auto-submits a complete code pasted after a partial entry', async ({ page }) => {
@@ -54,7 +70,6 @@ test('patient auto-submits a complete code pasted after a partial entry', async 
     json: { error: 'INVALID_OTP' },
   }));
   await page.goto(portals[0].url);
-  await page.getByRole('navigation', { name: 'Patient account' }).getByRole('button', { name: 'Sign In' }).click();
   await page.getByLabel('Email address').fill('fixture@tip.edu.ph');
   await page.getByLabel('Password', { exact: true }).fill('synthetic-test-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -94,8 +109,6 @@ for (const portal of portals) {
     });
 
     await page.goto(portal.url);
-    await expect(page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ })).toBeVisible();
-    await page.getByRole('button', { name: /^(?:Sign In|Open login panel)$/ }).click();
     await expect(page.getByRole('heading', { name: portal.title })).toBeVisible();
 
     await page.getByLabel('Email address').fill('gui-smoke@example.invalid');

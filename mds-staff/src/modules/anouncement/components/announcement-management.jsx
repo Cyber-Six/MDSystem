@@ -1,3 +1,4 @@
+import ActionGate from '../../../context/action-gate';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
 import { axiosRequest } from '../../../packages-core-adapter';
@@ -83,6 +84,12 @@ const secondaryButtonClass = `cursor-pointer rounded-md border border-neutral-20
 const primaryButtonClass = `inline-flex cursor-pointer items-center justify-center gap-1 rounded-md bg-primary-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50 ${focusClass} focus-visible:ring-offset-1`;
 const badgeClass = 'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold leading-none';
 
+const getAnnouncementStatus = (announcement, now) => {
+  if (announcement.isActive === false) return 'Hidden';
+  if (announcement.viewableUntil && Date.parse(announcement.viewableUntil) <= now) return 'Expired';
+  return 'Published';
+};
+
 const getLocationLabel = (location) => (
   location === 'Manila' ? 'Manila' : location === 'QuezonCity' ? 'Quezon City' : 'All branches'
 );
@@ -102,6 +109,24 @@ const AnnouncementManagement = () => {
   const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const { branch: staffBranch, isAdmin } = usePermissions();
   const [announcements, setAnnouncements] = useState([]);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const currentTime = Date.now();
+    if (now < currentTime && announcements.some(({ viewableUntil }) => {
+      const deadline = Date.parse(viewableUntil);
+      return deadline > now && deadline <= currentTime;
+    })) {
+      setNow(currentTime);
+      return;
+    }
+    const nextExpiry = Math.min(...announcements
+      .filter(({ isActive }) => isActive !== false)
+      .map(({ viewableUntil }) => Date.parse(viewableUntil))
+      .filter((deadline) => deadline > currentTime));
+    if (!Number.isFinite(nextExpiry)) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(nextExpiry - currentTime, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [announcements, now]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -275,11 +300,11 @@ const AnnouncementManagement = () => {
       const editedAnnouncementId = editingId;
       const normalizedViewableUntil = formData.viewableUntil ? toUTC(formData.viewableUntil, clientTimeZone) : null;
       if (formData.viewableUntil && !normalizedViewableUntil) {
-        setError(`Viewable Until must be a valid date and time in ${clientTimeZone}.`);
+        setError(`Enter a valid end date and time in ${clientTimeZone}.`);
         return;
       }
       if (formData.viewableUntil && isPastLocalDateTime(formData.viewableUntil, clientTimeZone)) {
-        setError('Viewable Until must be a future date and time.');
+        setError('Choose an end date and time in the future.');
         return;
       }
       const payload = { ...formData, pubmat: stagedFileId || existingPubmat || null, viewableUntil: normalizedViewableUntil };
@@ -369,7 +394,7 @@ const AnnouncementManagement = () => {
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <ActionGate action={'announcement_allow_publish'}><form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
               <div>
                 <label htmlFor="announcement-title" className={fieldLabelClass}>Title</label>
@@ -387,7 +412,7 @@ const AnnouncementManagement = () => {
               </div>
 
               <div>
-                <label htmlFor="announcement-description" className={fieldLabelClass}>Description</label>
+                <label htmlFor="announcement-description" className={fieldLabelClass}>Body</label>
                 <textarea
                   {...tutorialStep("description", "Announcement content", "Explain what readers need to know. Include the relevant dates and next action in the message.")} id="announcement-description"
                   name="description"
@@ -401,7 +426,7 @@ const AnnouncementManagement = () => {
 
               <div>
                 <p className={fieldLabelClass}>
-                  Image / Pubmat <span className="font-normal normal-case tracking-normal text-secondary-400 dark:text-neutral-500">(optional)</span>
+                  Announcement image <span className="font-normal normal-case tracking-normal text-secondary-400 dark:text-neutral-500">(optional)</span>
                 </p>
                 {!imagePreview && !existingPubmat ? (
                   <div
@@ -484,7 +509,7 @@ const AnnouncementManagement = () => {
 
                 <div>
                   <div className="flex items-baseline justify-between">
-                    <label htmlFor="announcement-until" className={fieldLabelClass}>Viewable until</label>
+                    <label htmlFor="announcement-until" className={fieldLabelClass}>Visible until</label>
                     {formData.viewableUntil && (
                       <button
                         type="button"
@@ -511,10 +536,10 @@ const AnnouncementManagement = () => {
               <div className="flex items-center justify-between gap-3 border-t border-neutral-100 pt-3 dark:border-neutral-700">
                 <label htmlFor={checkboxId} className="min-w-0 cursor-pointer">
                   <span className="block text-sm font-medium text-secondary-800 dark:text-white">
-                    {formData.isActive ? 'Active' : 'Inactive'}
+                    {formData.isActive ? 'Enabled' : 'Hidden'}
                   </span>
                   <span className={`block text-xs ${mutedClass}`}>
-                    {formData.isActive ? 'Visible to patients' : 'Hidden from patients'}
+                    {formData.isActive ? 'Visible to the selected audience until the end time' : 'Hidden from patients'}
                   </span>
                 </label>
                 <label className="relative inline-flex shrink-0 cursor-pointer items-center">
@@ -545,7 +570,7 @@ const AnnouncementManagement = () => {
                 {isSaving ? 'Saving…' : isEdit ? 'Save changes' : 'Create announcement'}
               </button>
             </div>
-          </form>
+          </form></ActionGate>
         </div>
       </div>
     );
@@ -597,8 +622,7 @@ const AnnouncementManagement = () => {
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredAnnouncements = visibleAnnouncements.filter((announcement) => {
-    const isActive = announcement.isActive !== false;
-    if (statusFilter !== 'all' && (statusFilter === 'active') !== isActive) return false;
+    if (statusFilter !== 'all' && statusFilter !== getAnnouncementStatus(announcement, now)) return false;
     if (visibilityFilter !== 'all' && (announcement.location || 'Both') !== visibilityFilter) return false;
     return !normalizedQuery || [announcement.label, announcement.description].some((value) => value?.toLowerCase().includes(normalizedQuery));
   });
@@ -636,8 +660,9 @@ const AnnouncementManagement = () => {
                 <span className={filterLabelClass}>Status</span>
                 <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={filterSelectClass}>
                   <option value="all">All</option>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
+                  <option value="Published">Published</option>
+                  <option value="Hidden">Hidden</option>
+                  <option value="Expired">Expired</option>
                 </select>
               </label>
               <label className={filterPillClass}>
@@ -649,10 +674,10 @@ const AnnouncementManagement = () => {
                   ))}
                 </select>
               </label>
-              <button type="button" {...tutorialStep("create", "Manage announcements", "Choose New Announcement to create a notice. Open an existing entry to review its details or edit it.")} onClick={openCreateForm} className={`${primaryButtonClass} h-7 py-0 font-medium sm:ml-1`}>
+              <ActionGate action={'announcement_allow_publish'}><button type="button" {...tutorialStep("create", "Manage announcements", "Choose New Announcement to create a notice. Open an existing entry to review its details or edit it.")} onClick={openCreateForm} className={`${primaryButtonClass} h-7 py-0 font-medium sm:ml-1`}>
                 <Plus aria-hidden="true" className="h-3.5 w-3.5" />
                 New announcement
-              </button>
+              </button></ActionGate>
             </div>
           </div>
 
@@ -671,7 +696,7 @@ const AnnouncementManagement = () => {
             <ul className="m-0 list-none divide-y divide-neutral-100 p-0 dark:divide-neutral-700/60">
               {filteredAnnouncements.map((announcement) => {
                 const isExpanded = expandedAnnouncementId === announcement.id;
-                const isActive = announcement.isActive !== false;
+                const status = getAnnouncementStatus(announcement, now);
                 const locationLabel = getLocationLabel(announcement.location);
                 const untilLabel = announcement.viewableUntil
                   ? formatAnnouncementDateTime(announcement.viewableUntil, clientTimeZone)
@@ -691,10 +716,10 @@ const AnnouncementManagement = () => {
                       >
                         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                           <span className="truncate text-sm font-semibold text-secondary-800 dark:text-white">{announcement.label}</span>
-                          <span className={`${badgeClass} ${isActive
+                          <span className={`${badgeClass} ${status === 'Published'
                             ? 'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400'
                             : 'bg-neutral-100 text-secondary-500 dark:bg-neutral-700 dark:text-neutral-400'}`}>
-                            {isActive ? 'Active' : 'Inactive'}
+                            {status}
                           </span>
                           <span className={`${badgeClass} bg-neutral-100 text-secondary-600 dark:bg-neutral-700 dark:text-neutral-300`}>
                             {locationLabel}
@@ -710,7 +735,7 @@ const AnnouncementManagement = () => {
                       </span>
 
                       <div className="flex shrink-0 items-center gap-0.5">
-                        <button
+                        <ActionGate action={'announcement_allow_publish'}><button
                           type="button"
                           onClick={() => handleEdit(announcement)}
                           disabled={isSaving}
@@ -719,8 +744,8 @@ const AnnouncementManagement = () => {
                           className={iconButtonClass}
                         >
                           <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
-                        </button>
-                        <button
+                        </button></ActionGate>
+                        <ActionGate action={'announcement_allow_delete'}><button
                           type="button"
                           onClick={() => handleDelete(announcement.id)}
                           disabled={isSaving}
@@ -729,7 +754,7 @@ const AnnouncementManagement = () => {
                           className={`${iconButtonClass} hover:bg-error-50 hover:text-error-600 dark:hover:bg-error-900/20 dark:hover:text-error-400`}
                         >
                           <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                        </button>
+                        </button></ActionGate>
                         <button
                           type="button"
                           tabIndex={-1}
@@ -749,17 +774,17 @@ const AnnouncementManagement = () => {
                           <div className="min-w-0 flex-1 space-y-3">
                             <dl className="m-0 grid grid-cols-2 gap-3 lg:grid-cols-4">
                               <MetaField label="Visibility" value={locationLabel} />
-                              <MetaField label="Status" value={isActive ? 'Active' : 'Inactive'} />
+                              <MetaField label="Status" value={status} />
                               <MetaField
                                 label="Posted"
                                 value={formatAnnouncementDate(announcement.created_at, clientTimeZone, {
                                   month: 'long', day: 'numeric', year: 'numeric',
                                 }) || 'Unknown'}
                               />
-                              <MetaField label="Viewable until" value={untilLabel} />
+                              <MetaField label="Visible until" value={untilLabel} />
                             </dl>
                             <div>
-                              <p className={`m-0 ${metaLabelClass}`}>Description</p>
+                              <p className={`m-0 ${metaLabelClass}`}>Body</p>
                               <p className="m-0 mt-0.5 whitespace-pre-wrap text-xs leading-relaxed text-secondary-700 dark:text-neutral-300">
                                 {announcement.description || (
                                   <span className={`italic ${mutedClass}`}>No description available.</span>
@@ -770,7 +795,7 @@ const AnnouncementManagement = () => {
 
                           {announcement.pubmat && (
                             <div className="w-full shrink-0 sm:w-48">
-                              <p className={`m-0 mb-1 ${metaLabelClass}`}>Pubmat</p>
+                              <p className={`m-0 mb-1 ${metaLabelClass}`}>Announcement image</p>
                               <AuthImage
                                 path={`/media/record/announcement/${announcement.pubmat}`}
                                 alt={announcement.label || 'Announcement image'}
@@ -831,13 +856,13 @@ const AnnouncementManagement = () => {
               <button type="button" autoFocus onClick={() => setDeleteConfirm(null)} className={secondaryButtonClass}>
                 Cancel
               </button>
-              <button
+              <ActionGate action={'announcement_allow_delete'}><button
                 type="button"
                 onClick={confirmDelete}
                 className={`cursor-pointer rounded-md bg-error-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-error-700 ${focusClass} focus-visible:ring-offset-1`}
               >
                 Delete
-              </button>
+              </button></ActionGate>
             </div>
           </div>
         </div>

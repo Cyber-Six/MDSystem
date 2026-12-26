@@ -3,9 +3,10 @@ const logger = require("../../../utils/logger.js");
 const { query } = require("../../../config/query.js");
 
 // Generic delete helper
-async function deleteRecord(tableName, field, id) {
+async function deleteRecord(tableName, field, id, client) {
   try {
-    const result = await query(
+    const execute = client ? client.query.bind(client) : query;
+    const result = await execute(
       `DELETE FROM "${tableName}"
        WHERE "${field}" = $1
        RETURNING *;`,
@@ -27,32 +28,32 @@ async function VisualAcuityRecord(id) {
 }
 
 
-async function MedicalCondition(id) { 
-  return deleteRecord("MedicalCondition", "medicalHistoryId", id);
+async function MedicalCondition(id, client) {
+  return deleteRecord("MedicalCondition", "medicalHistoryId", id, client);
 }
 
-async function MedicationRecord(id) {
-  return deleteRecord("MedicationRecord", "medicationId",id);
+async function MedicationRecord(id, client) {
+  return deleteRecord("MedicationRecord", "medicationId",id, client);
 }
 
-async function HospitalizationRecord(id) {
-  return deleteRecord("HospitalizationRecord", "hospitalizationId", id);
+async function HospitalizationRecord(id, client) {
+  return deleteRecord("HospitalizationRecord", "hospitalizationId", id, client);
 }
 
-async function OperationRecord(id) {
-  return deleteRecord("OperationRecord", "operationId", id);
+async function OperationRecord(id, client) {
+  return deleteRecord("OperationRecord", "operationId", id, client);
 }
 
-async function ImmunizationRecord(id) {
-  return deleteRecord("ImmunizationRecord", "immunizationId", id);
+async function ImmunizationRecord(id, client) {
+  return deleteRecord("ImmunizationRecord", "immunizationId", id, client);
 }
 
-async function DentalProcedureRecord(id) {
-  return deleteRecord("DentalProcedureRecord", "dentalProcedureId", id);
+async function DentalProcedureRecord(id, client) {
+  return deleteRecord("DentalProcedureRecord", "dentalProcedureId", id, client);
 }
 
-async function AllergyRecord(id) {
-  return deleteRecord("AllergyRecord", "allergyId", id);
+async function AllergyRecord(id, client) {
+  return deleteRecord("AllergyRecord", "allergyId", id, client);
 }
 
 async function OralApplianceRecord(id) {

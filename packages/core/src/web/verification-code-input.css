@@ -1,0 +1,46 @@
+@media (max-width: 767px) {
+  section[data-auth-verification="true"] {
+    justify-content: flex-start;
+    padding-top: max(clamp(20px, 6dvh, 52px), env(safe-area-inset-top));
+  }
+
+  [data-auth-verification="true"] div[role="group"]:has(> input[inputmode="numeric"]) {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: clamp(4px, 1.6vw, 8px);
+  }
+
+  [data-auth-verification="true"] input[inputmode="numeric"] {
+    width: 100%;
+    height: 48px;
+    padding: 0;
+    font-size: 20px;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid #a9b6c1;
+    border-radius: 10px;
+    background: white;
+    color: #172b3c;
+    caret-color: #145782;
+  }
+
+  [data-auth-verification="true"] [role="group"]:not(:focus-within) > [data-next-digit],
+  [data-auth-verification="true"] input[inputmode="numeric"]:focus {
+    border-color: #145782;
+    outline: 2px solid #145782;
+    outline-offset: 1px;
+    background: #f1f8fb;
+  }
+
+  [data-auth-verification="true"] form:has(input[inputmode="numeric"]) button {
+    min-height: 44px;
+  }
+
+  [data-auth-verification="true"] form:has(input[inputmode="numeric"]) button[type="submit"] {
+    border-radius: 12px;
+    color: #172b3c;
+  }
+
+  [data-auth-verification="true"] form:has(input[inputmode="numeric"][value=""]) button[type="submit"] {
+    background: #f5ecd2;
+  }
+}

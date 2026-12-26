@@ -29,6 +29,7 @@ test.beforeAll(async () => {
         `;
         else if (args.path.endsWith('graphql-client')) contents = 'export const sendGraphQLRequest=async()=>({});';
         else contents = `export const searchStudentProgram=async()=>[{id:'109',label:'QA Computer Science'}];
+          export const searchEmployeeCatalog=async()=>[];
           export const fetchAllMedicalCatalogs=async()=>window.patientFixture.medicalCatalogs;
           export const fetchAllDentalCatalogs=async()=>window.patientFixture.dentalCatalogs;
           export const searchDomainCatalog=async()=>[];export const createDomainCatalog=async()=>{throw Error('Unexpected persistent write')};
@@ -108,8 +109,16 @@ for (const role of ['Student', 'Employee']) for (const kind of ['initial', 'upda
     const admission = hospitalizations.locator('..').getByLabel(/Admission Date/i);
     await expect(admission).toHaveValue('2024-02-06');
     await admission.fill('');
+    await page.getByRole('button', { name: 'Immunization & Vaccines', exact: true }).click();
+    const dose = page.getByRole('spinbutton', { name: /Dose Number/i });
+    await expect(dose).toHaveValue('2');
+    await dose.fill('3');
   } else {
     if (await hospitalizations.getAttribute('aria-expanded') === 'false') await hospitalizations.click();
+    const admission = hospitalizations.locator('..').getByLabel(/Admission Date/i);
+    await expect(admission).toHaveValue('2024-02-06');
+    await expect(admission.locator('..').getByText('Optional', { exact: true })).toBeVisible();
+    await admission.fill('');
     const hospital = hospitalizations.locator('..').getByRole('textbox', { name: 'Hospitalization Notes', exact: true });
     await expect(hospital).toHaveValue('QA Hospital Notes');
     await hospital.fill('QA Hospital Notes Revised');
@@ -133,6 +142,9 @@ for (const role of ['Student', 'Employee']) for (const kind of ['initial', 'upda
     await expect(page.locator('#root')).toContainText('QA Hospitalization');
     await expect(page.locator('#root')).toContainText('Discharged:');
     await expect(page.locator('#root')).toContainText('Admitted: Not specified');
+    await expect(page.locator('#root')).toContainText(/QA Vaccine\s*\([^)]*; 3 dose\(s\)\)/);
+  } else {
+    await expect(page.locator('#root')).toContainText(/QA Hospitalization \(admitted: Not provided; discharged: [^)]+\)/);
   }
   await expect(page.locator('#root')).toContainText('QA Family Condition');
   await expect(page.locator('#root')).toContainText('QA Self Condition');
@@ -189,8 +201,16 @@ test.describe('patient form controls', () => {
         await page.locator('html').evaluate((html, dark) => html.classList.toggle('dark', dark), dark);
         await program.fill('comput');
         await option.hover();
-        await expect(option).toHaveCSS('background-color', dark ? 'rgb(68, 64, 60)' : 'rgb(254, 243, 199)');
-        await expect(option).toHaveCSS('color', dark ? 'rgb(255, 255, 255)' : 'rgb(41, 37, 36)');
+        const colors = await option.evaluate(el => {
+          const sample = document.createElement('span');
+          sample.style.cssText = 'background-color:var(--dropdown-active);color:var(--dropdown-text)';
+          el.append(sample);
+          const { backgroundColor, color } = getComputedStyle(sample);
+          sample.remove();
+          return { backgroundColor, color };
+        });
+        await expect(option).toHaveCSS('background-color', colors.backgroundColor);
+        await expect(option).toHaveCSS('color', colors.color);
         await program.press('ArrowDown');
         await expect(option).toHaveAttribute('aria-selected', 'true');
         await program.press('Escape');

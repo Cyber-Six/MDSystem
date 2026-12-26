@@ -12,6 +12,8 @@ export function hasMetricData(dataType, result) {
   const labels = Array.isArray(payload.labels) ? payload.labels : [];
   const series = Array.isArray(payload.series) ? payload.series : [];
 
+  if (dataType === 'consultations-by-weekday' && payload.total === 0) return false;
+  if (payload.unit === 'percentage' && payload.total === 0) return false;
   if (chartType === 'box-plot') return Array.isArray(payload.boxPlot) && payload.boxPlot.length > 0;
   if (chartType === 'heatmap' || chartType === 'grouped-bar' || chartType === 'stacked-area') {
     return labels.length > 0 && series.length > 0;

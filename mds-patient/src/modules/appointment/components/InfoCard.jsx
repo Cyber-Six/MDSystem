@@ -2,6 +2,7 @@ import React, { useId, useState } from 'react';
 import { Check, ChevronDown, Lightbulb } from 'lucide-react';
 
 const tips = [
+  'You can have up to 3 active appointments at a time, one per appointment type. Pending, scheduled, and in-progress appointments count toward the limit.',
   'Please arrive on time for your scheduled appointment. Patients who arrive on time will be prioritized, while those who arrive early or late may be accommodated afterward.',
   'We encourage booking your appointment at least 2 days before your preferred date.',
   'Please ensure all required documents are submitted correctly. Appointments are subject to staff review and may be approved or declined.',
@@ -14,7 +15,7 @@ const InfoCard = () => {
   const panelId = useId();
 
   return (
-    <section className="rounded-2xl border border-solid border-primary-200 bg-primary-50 dark:border-neutral-700 dark:bg-neutral-900">
+    <section className="patient-guide rounded-2xl border border-solid dark:border-neutral-700 dark:bg-neutral-800">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}

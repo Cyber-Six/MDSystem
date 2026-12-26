@@ -64,6 +64,11 @@ export function formatStudentYearLevel(year) {
   return YEAR_LEVEL_LABELS[canonical] || canonical;
 }
 
+export function formatPatientTypeLabel(type) {
+  const label = String(type || '').trim();
+  return label.toLowerCase() === 'superior' ? 'Protected' : label;
+}
+
 export function getPatientYearLevelLabel(patient) {
   const profileType = String(patient?.profile_type || '').trim();
   const normalizedProfile = profileType.toLowerCase();
@@ -73,7 +78,7 @@ export function getPatientYearLevelLabel(patient) {
     return formatStudentYearLevel(patient?.year) || 'Student';
   }
 
-  return profileType;
+  return formatPatientTypeLabel(profileType);
 }
 
 export function getPatientProfileLabel(patient) {
@@ -90,5 +95,5 @@ export function getPatientProfileLabel(patient) {
     return 'Employee';
   }
 
-  return String(patient?.profile_type || '').trim();
+  return formatPatientTypeLabel(patient?.profile_type);
 }

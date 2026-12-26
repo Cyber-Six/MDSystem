@@ -35,7 +35,7 @@ const SegmentedTabs = React.forwardRef(({
         ref={ref}
         role={role}
         aria-label={ariaLabel}
-        className={`flex w-fit min-w-max bg-neutral-100 dark:bg-neutral-700/50 ${s.track}`}
+        className={`flex w-fit min-w-max bg-neutral-50 ring-1 ring-inset ring-neutral-200 dark:ring-0 dark:bg-neutral-700/50 ${s.track}`}
       >
         {tabs.map((tab) => {
           const active = tab.key === activeKey;
@@ -50,7 +50,7 @@ const SegmentedTabs = React.forwardRef(({
               onClick={() => onChange(tab.key)}
               className={`flex cursor-pointer items-center whitespace-nowrap font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 ${s.button} ${
                 active
-                  ? (patientRecord ? 'bg-primary-500 text-neutral-950 shadow-sm' : 'bg-primary-500 text-white shadow-sm')
+                  ? 'staff-tab-active shadow-sm'
                   : (patientRecord ? 'text-secondary-600 hover:text-secondary-900 dark:text-neutral-300 dark:hover:bg-neutral-600 dark:hover:text-white' : 'text-secondary-500 hover:text-secondary-700 dark:text-neutral-400 dark:hover:text-neutral-300')
               }`}
             >

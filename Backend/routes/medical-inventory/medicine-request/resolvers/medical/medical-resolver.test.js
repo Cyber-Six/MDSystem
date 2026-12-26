@@ -1,5 +1,5 @@
 jest.mock('../wrapper/wrapper.js', () => ({ Query: { _getAvailableMedicine: jest.fn(), _getMedicineRequestById: jest.fn(), _getMedicineRequests: jest.fn(), _getAllMedicineRequests: jest.fn() }, Mutation: { _setStatusMedicineRequest: jest.fn() } }));
-jest.mock('../../../../../services/authorization/permit.js', () => ({ permissions: { inventory_allow_manage_requests: 'MANAGE_REQUESTS', medicine_request_allow_approve: 'APPROVE_REQUESTS' }, getAuthorizedInventoryLocations: jest.fn(), isMedicalPermittedPatientBased: jest.fn() }));
+jest.mock('../../../../../services/authorization/permit.js', () => ({ permissions: { medicine_request_allow_view: 'VIEW', medicine_request_allow_cancel: 'CANCEL', medicine_request_allow_revise: 'REVISE', medicine_request_allow_approve: 'APPROVE_REQUESTS' }, getAuthorizedInventoryLocations: jest.fn(), isMedicalPermittedPatientBased: jest.fn() }));
 jest.mock('../../../../../utils/logger.js', () => ({ warn: jest.fn(), error: jest.fn() }));
 jest.mock('../../../../../config/sockets', () => ({ isConnectedAnywhere: jest.fn(), emitToUserWithAck: jest.fn(), notifyUser: jest.fn() }));
 jest.mock('../../../../../services/email/emailservice.js', () => ({ enqueueNotificationEmail: jest.fn() }));
@@ -32,7 +32,7 @@ test('available medicine enforces staff branch and permission before delegating'
   expect(Wrapper.Query._getAvailableMedicine).not.toHaveBeenCalled();
   permit.getAuthorizedInventoryLocations.mockResolvedValueOnce([]);
   await expect(Query.getAvailableMedicine(null, {}, context)).rejects.toThrow('Unauthorized');
-  expect(permit.getAuthorizedInventoryLocations).toHaveBeenCalledWith(5, 'MANAGE_REQUESTS');
+  expect(permit.getAuthorizedInventoryLocations).toHaveBeenCalledWith(5, 'VIEW');
   Wrapper.Query._getAvailableMedicine.mockResolvedValueOnce([{ id: 1 }]);
   expect(await Query.getAvailableMedicine(null, { location: 'Casal' }, context)).toEqual([{ id: 1 }]);
   permit.getAuthorizedInventoryLocations.mockResolvedValueOnce(['QuezonCity']); Wrapper.Query._getAvailableMedicine.mockResolvedValueOnce([]);
@@ -48,7 +48,7 @@ test('request reads check patient scope and branch permissions', async () => {
   expect(helper.getPatientIdByRequestId).toHaveBeenCalledWith(4, ['Arlegui', 'Casal']);
   Wrapper.Query._getMedicineRequestById.mockResolvedValueOnce({ id: 4 });
   expect(await Query.getMedicineRequestById(null, { requestId: 4 }, context)).toEqual({ id: 4 });
-  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(5, 'MANAGE_REQUESTS', 8);
+  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(5, 'VIEW', 8);
   permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(false);
   await expect(Query.getMedicineRequests(null, { patientId: 9 }, context)).rejects.toThrow('Unauthorized');
   Wrapper.Query._getMedicineRequests.mockResolvedValueOnce([{ id: 6 }]);
@@ -58,7 +58,7 @@ test('request reads check patient scope and branch permissions', async () => {
   await expect(Query.getAllMedicineRequests(null, {}, context)).rejects.toThrow('Unauthorized');
   Wrapper.Query._getAllMedicineRequests.mockResolvedValueOnce([{ id: 7 }]);
   expect(await Query.getAllMedicineRequests(null, { location: 'Arlegui' }, context)).toEqual([{ id: 7 }]);
-  expect(permit.getAuthorizedInventoryLocations).toHaveBeenCalledWith(5, 'MANAGE_REQUESTS');
+  expect(permit.getAuthorizedInventoryLocations).toHaveBeenCalledWith(5, 'VIEW');
 });
 
 test('staff queue and stock reads pass the authorized clinics even without a location filter', async () => {
@@ -105,8 +105,8 @@ test.each([
   expect(await Mutation.setStatusMedicineRequest(null, { requestId: 11, status, notes: 'staff note' }, context)).toBe(result);
   expect(Wrapper.Mutation._setStatusMedicineRequest.mock.calls[0][1]).toEqual({ requestId: 11, patientId: 8, allowedLocations: ['Arlegui', 'Casal'], status, approvedBy: 5, notes: 'staff note' });
   expect(sockets.notifyUser).toHaveBeenCalledWith(8, `medicine:request:${status.toLowerCase()}`, { requestId: 11, status, notes: 'staff note' }, expect.objectContaining({ title, notes: 'staff note', message: expect.stringContaining(description) }));
-  expect(permit.getAuthorizedInventoryLocations).toHaveBeenCalledWith(5, status === 'Approved' ? 'APPROVE_REQUESTS' : 'MANAGE_REQUESTS');
-  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(5, status === 'Approved' ? 'APPROVE_REQUESTS' : 'MANAGE_REQUESTS', 8);
+  expect(permit.getAuthorizedInventoryLocations).toHaveBeenCalledWith(5, status === 'Cancelled' ? 'CANCEL' : 'APPROVE_REQUESTS');
+  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(5, status === 'Cancelled' ? 'CANCEL' : 'APPROVE_REQUESTS', 8);
 });
 
 test('notification failures do not roll back a completed status change', async () => {

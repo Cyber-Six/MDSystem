@@ -1,3 +1,4 @@
+jest.mock('../../../config/redis.js', () => ({ rateLimitIP: jest.fn(async () => false) }));
 const express = require('express');
 const request = require('supertest');
 

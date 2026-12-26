@@ -105,9 +105,9 @@ export const updateEmployeeProfile = async (employeeData, ticketId) => {
   const data = await sendGraphQLRequest(mutation, {
     ...(ticketId == null ? {} : { ticketId }),
     input: {
-      department: employeeData.employeeDepartment,
+      ...(employeeData.employeeDepartmentId ? { departmentId: employeeData.employeeDepartmentId } : { department: employeeData.employeeDepartment }),
       role: employeeData.employeeRole,
-      position: employeeData.employeePosition || '',
+      ...(employeeData.employeePositionId ? { positionId: employeeData.employeePositionId } : { position: employeeData.employeePosition || '' }),
       employmentCategoryOther: employeeData.employeeRole === 'Other' ? employeeData.employeeCategoryOther : null,
     },
   });

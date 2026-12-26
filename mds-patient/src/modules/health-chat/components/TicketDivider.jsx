@@ -31,7 +31,7 @@ const TicketDivider = ({ closedAt, closedBy, ticketStatus }) => {
   return (
     <div className="flex items-center gap-2 py-2 my-3 sm:gap-3">
       <div className="flex-1 h-px bg-neutral-200 dark:bg-neutral-700" />
-      <div className="flex min-w-0 items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-medium text-center bg-white dark:bg-neutral-900 border border-solid border-neutral-200 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400">
+      <div className="flex min-w-0 items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-medium text-center bg-white dark:bg-neutral-800 border border-solid border-neutral-200 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400">
         <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-neutral-400 dark:bg-neutral-500" />
         {getClosedByText()} · {formatDate(closedAt)}
       </div>

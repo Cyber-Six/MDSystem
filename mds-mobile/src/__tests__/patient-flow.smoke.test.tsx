@@ -11,7 +11,10 @@ import { LoginScreen } from '../screens/auth/LoginScreen';
 const mockReceivePendingNotifications = jest.fn();
 
 jest.mock('../core', () => ({
-  axiosRequest: { get: jest.fn(async () => ({ data: { fileSizeMB: 7 } })), post: jest.fn() },
+  axiosRequest: { get: jest.fn(async (url: string) => url === '/clinic-queue/mine'
+    ? { data: { visit: { ticket: 'M-025', clinic: 'Casal', lane: 'Medical', state: 'Waiting', ahead: 2, estimate: 20 } } }
+    : url === '/engagement/mine' ? { data: { tasks: [{ id: 4, version: 1, kind: 'Dental recall', clinic: 'Casal', due: '2026-06-20' }], visits: [], responses: ['Acknowledged'] } }
+    : { data: { fileSizeMB: 7 } }), post: jest.fn() },
   TokenStorage: {
     getAccessToken: jest.fn(),
     getRefreshToken: jest.fn(),
@@ -29,7 +32,7 @@ jest.mock('@mdsystem/core/services/socket-service', () => ({
     receivePendingNotifications: mockReceivePendingNotifications,
   }),
 }));
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({}) }));
+jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({}), useFocusEffect: (fn: () => void) => require('react').useEffect(fn, [fn]) }));
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('nativewind', () => ({
@@ -76,7 +79,7 @@ function PatientScreens() {
 
 afterEach(() => jest.useRealTimers());
 
-test('a patient signs in, books an appointment, and opens its push notification', async () => {
+test('a patient signs in with TOTP, books an appointment, and opens its push notification', async () => {
   jest.useFakeTimers({
     now: new Date(2026, 5, 15, 12),
     doNotFake: [
@@ -97,15 +100,18 @@ test('a patient signs in, books an appointment, and opens its push notification'
   post.mockImplementation(async (url, body) => {
     switch (url) {
       case '/auth/login':
-        return { data: { ok: true, LoginKey: 'login-key' } };
+        return { data: { ok: true, LoginKey: 'login-key', requiresTotp: true, requires2FA: true } };
+      case '/settings/totp/validate':
+        return { data: { ok: true, verificationKey: 'login-key' } };
       case '/auth/login/complete':
         return { data: { ok: true, accessToken: 'access-token', refreshToken: 'refresh-token' } };
       case '/auth/push-token':
         return { data: { ok: true } };
       case '/appointment/patient': {
-        const field = body.query.match(/\{\s*(\w+)/)?.[1];
+        const field = (body as { query: string }).query.match(/\{\s*(\w+)/)?.[1];
         const data = {
           getAppointmentStatus: booked ? appointment : null,
+          myActiveAppointments: booked ? [appointment] : [],
           listOpenAppointments: [{
             id: schedulerId, label: 'Clinic Consultation', location: 'Manila', schedulePerWeek: ['Tuesday'],
           }],
@@ -116,13 +122,16 @@ test('a patient signs in, books an appointment, and opens its push notification'
         };
         if (!field || !(field in data)) throw new Error(`Unexpected GraphQL operation: ${field}`);
         if (field === 'submitAppointment') booked = true;
+        if (field === 'myActiveAppointments') {
+          return { data: { data: { myActiveAppointments: data.myActiveAppointments, getAppointmentStatus: data.getAppointmentStatus } } };
+        }
         return { data: { data: { [field]: data[field as keyof typeof data] } } };
       }
       default:
         throw new Error(`Unexpected patient API request: ${url}`);
     }
   });
-  jest.mocked(TokenStorage.setTokens).mockImplementation(async access => {
+  jest.mocked(TokenStorage.setTokens).mockImplementation(async (access: string) => {
     jest.mocked(TokenStorage.getAccessToken).mockResolvedValue(access);
   });
   const pushToken = 'ExponentPushToken[patient-smoke]';
@@ -144,6 +153,11 @@ test('a patient signs in, books an appointment, and opens its push notification'
   fireEvent.changeText(await screen.findByPlaceholderText('your.email@tip.edu.ph'), 'patient@tip.edu.ph');
   fireEvent.changeText(screen.getByPlaceholderText('Enter your password'), 'patient-password');
   fireEvent.press(screen.getByText('Sign In'));
+  expect(await screen.findByText('Use your authenticator app')).toBeOnTheScreen();
+  fireEvent.changeText(screen.getByPlaceholderText('000000'), '123456');
+  // Allow the authenticated screen to mount and load its follow-ups on slower runners.
+  expect(await screen.findByText('Dental recall', {}, { timeout: 5000 })).toBeOnTheScreen();
+  expect(await screen.findByText(/M-025/)).toBeOnTheScreen();
   fireEvent.press(await screen.findByText('Clinic Consultation'));
   fireEvent.press(screen.getByText('16'));
   fireEvent.press(await screen.findByText('Morning'));
@@ -155,6 +169,10 @@ test('a patient signs in, books an appointment, and opens its push notification'
   expect(post).toHaveBeenCalledWith('/auth/login', expect.objectContaining({
     email: 'patient@tip.edu.ph', password: 'patient-password',
   }));
+  expect(post).toHaveBeenCalledWith('/settings/totp/validate', {
+    email: 'patient@tip.edu.ph', token: '123456', verificationKey: 'login-key',
+  });
+  expect(post).not.toHaveBeenCalledWith('/auth/email/2fa', expect.anything());
   expect(post).toHaveBeenCalledWith('/auth/login/complete', { LoginKey: 'login-key' });
   expect(TokenStorage.setTokens).toHaveBeenCalledWith('access-token', 'refresh-token');
   expect(post).toHaveBeenCalledWith('/appointment/patient', {
@@ -168,7 +186,8 @@ test('a patient signs in, books an appointment, and opens its push notification'
   const [onResponse] = listener.mock.calls[0];
   act(() => {
     onResponse({
-      notification: { request: { identifier: 'appointment-update', content: { data: { type: 'appointment' } } } },
+      actionIdentifier: 'default',
+      notification: { date: Date.now(), request: { trigger: null, identifier: 'appointment-update', content: { title: null, subtitle: null, body: null, sound: null, categoryIdentifier: null, data: { type: 'appointment' } } } },
     } as Notifications.NotificationResponse);
   });
   expect(navigate).toHaveBeenCalledWith('MainTabs', { screen: 'Appointments', params: undefined });

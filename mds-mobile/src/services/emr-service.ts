@@ -78,10 +78,12 @@ export interface PersonalInfo {
   // Employee-specific fields
   employeeId?: string;
   department?: string;
+  departmentId?: string;
   employmentCategory?: string;
   employmentCategoryOther?: string;
   employmentStatus?: string;
   position?: string;
+  positionId?: string;
   emergencyContacts: EmergencyContact[];
 }
 
@@ -242,32 +244,20 @@ export const ensureUpdateTicket = async (scope = 'Both'): Promise<string | null>
 
 const createUpdateTicket = async (scope = 'Both'): Promise<string> => {
   const mutation = `mutation CreateUpdateTicket($scope: UpdateScope!) { createUpdateTicket(scope: $scope) }`;
-  try {
-    const data = await sendGraphQLRequest(mutation, { scope });
-    return data.createUpdateTicket;
-  } catch (error: any) {
-    const isStale = error.message?.toLowerCase().includes('already in progress');
-    if (isStale) {
-      const existing = await fetchCurrentUpdateTicket();
-      if (existing?.status === 'Revision') return existing.id;
-      await cancelUpdateTicket();
-      const retryData = await sendGraphQLRequest(mutation, { scope });
-      return retryData.createUpdateTicket;
-    }
-    throw error;
-  }
+  const data = await sendGraphQLRequest(mutation, { scope });
+  return data.createUpdateTicket;
 };
 
-const submitUpdateTicket = async () => {
-  const mutation = `mutation SubmitUpdateTicket { submitUpdateTicket }`;
-  const data = await sendGraphQLRequest(mutation, {});
+const submitUpdateTicket = async (ticketId: string) => {
+  const mutation = `mutation SubmitUpdateTicket($ticketId: ID!) { submitUpdateTicket(ticketId: $ticketId) }`;
+  const data = await sendGraphQLRequest(mutation, { ticketId });
   return data.submitUpdateTicket;
 };
 
-const cancelUpdateTicket = async () => {
+const cancelUpdateTicket = async (ticketId: string) => {
   try {
     const data = await sendGraphQLRequest(
-      `mutation CancelUpdateTicket { cancelUpdateTicket }`, {}
+      `mutation CancelUpdateTicket($ticketId: ID!) { cancelUpdateTicket(ticketId: $ticketId) }`, { ticketId }
     );
     return data.cancelUpdateTicket;
   } catch { return null; }
@@ -521,12 +511,13 @@ const mapDentalCleaningRange = (frontendValue: string): string => {
 export const buildBatchInputs = (
   formData: FormData,
   photoIds: { upperTeethFileId: string | null; lowerTeethFileId: string | null },
-  allCatalogs: AllCatalogs
+  allCatalogs: AllCatalogs,
+  isEmployee = Boolean(formData.personalInfo.departmentId || formData.personalInfo.department),
 ) => {
   const inputs: Record<string, any> = {};
 
   // Student profile — only for students
-  if (formData.personalInfo.programId && !formData.personalInfo.department) {
+  if (formData.personalInfo.programId && !isEmployee) {
     inputs.studentProfile = {
       programId: formData.personalInfo.programId,
       year: mapYearLevel(formData.personalInfo.studentCategory),
@@ -534,22 +525,20 @@ export const buildBatchInputs = (
   }
 
   // Employee profile — only for employees
-  if (formData.personalInfo.department) {
-    const ROLE_MAP: Record<string, string> = {
-      'Teaching': 'Faculty',
-      'Teaching (Officer)': 'AcademicHead',
+  if (isEmployee && (formData.personalInfo.departmentId || formData.personalInfo.department)) {
+    const { employmentCategory, employmentCategoryOther } = formData.personalInfo;
+    const roles: Record<string, string> = {
+      'Teaching': 'NonStaff',
+      'Teaching (Officer)': 'NonStaffOfficer',
       'Non-Teaching': 'Staff',
-      'Non-Teaching (Officer)': 'AcademicHead',
+      'Non-Teaching (Officer)': 'StaffOfficer',
       'Other': 'Other',
     };
-    const rawCategory = formData.personalInfo.employmentCategory === 'Other'
-      ? (formData.personalInfo.employmentCategoryOther || 'Other')
-      : (formData.personalInfo.employmentCategory || '');
-    const mappedRole = ROLE_MAP[rawCategory] || 'Employee';
     inputs.employeeProfile = {
-      department: formData.personalInfo.department,
-      role: mappedRole,
-      position: formData.personalInfo.position || '',
+      ...(formData.personalInfo.departmentId ? { departmentId: formData.personalInfo.departmentId } : { department: formData.personalInfo.department }),
+      role: roles[employmentCategory || ''] || 'Staff',
+      ...(formData.personalInfo.positionId ? { positionId: formData.personalInfo.positionId } : { position: formData.personalInfo.position || '' }),
+      ...(employmentCategory === 'Other' ? { employmentCategoryOther } : {}),
     };
   }
 
@@ -691,14 +680,14 @@ export const buildBatchInputs = (
 
 // ─── Batch mutation sender ────────────────────────────────────────────────────
 
-const sendBatchedCreateMutations = async (inputs: Record<string, any>, formData: FormData) => {
+const sendBatchedCreateMutations = async (inputs: Record<string, any>, ticketId: string) => {
   const mutationParts: string[] = [];
-  const variableDefs: string[] = [];
-  const variables: Record<string, any> = {};
+  const variableDefs = ['$ticketId: ID!'];
+  const variables: Record<string, any> = { ticketId };
 
   const addMutation = (alias: string, mutationName: string, inputType: string, inputKey: string, varName: string) => {
     variableDefs.push(`$${varName}: ${inputType}!`);
-    mutationParts.push(`${alias}: ${mutationName}(input: $${varName}) { id }`);
+    mutationParts.push(`${alias}: ${mutationName}(input: $${varName}, ticketId: $ticketId) { id }`);
     variables[varName] = inputs[inputKey];
   };
 
@@ -721,16 +710,14 @@ const sendBatchedCreateMutations = async (inputs: Record<string, any>, formData:
 
   if (inputs.obgynHistory) addMutation('obgynHistory', 'createObgynHistory', 'ObgynHistoryInput', 'obgynHistory', 'obgynInput');
 
-  mutationParts.push('submitTicket: submitUpdateTicket');
-
   const mutation = `mutation BatchCreateInitialRecords(${variableDefs.join(', ')}) {\n  ${mutationParts.join('\n  ')}\n}`;
   return sendGraphQLRequest(mutation, variables);
 };
 
 // ─── Main submission functions ─────────────────────────────────────────────────
 
-export const createInitialMedicalRecord = async (formData: FormData, { isRevision = false, scope = 'Both' as string } = {}) => {
-  let ticketCreated = false;
+export const createInitialMedicalRecord = async (formData: FormData, { isRevision = false, scope = 'Both' as string, isEmployee = Boolean(formData.personalInfo.departmentId || formData.personalInfo.department) } = {}) => {
+  let createdTicketId: string | undefined;
   let profileLogCreated = false;
   let upperTeethFileId: string | null = null;
   let lowerTeethFileId: string | null = null;
@@ -739,7 +726,6 @@ export const createInitialMedicalRecord = async (formData: FormData, { isRevisio
     const results: Record<string, any> = {};
 
     // Phase 1: Profile setup — use employeeId as identifier for employees
-    const isEmployee = !!(formData.personalInfo?.department);
     const identifier = isEmployee
       ? formData.personalInfo?.employeeId
       : formData.personalInfo?.studentNumber;
@@ -747,19 +733,23 @@ export const createInitialMedicalRecord = async (formData: FormData, { isRevisio
     profileLogCreated = !isRevision;
 
     // Phase 2: Ticket + photos (parallel)
+    const createSubmissionTicket = async () => {
+      createdTicketId = await createUpdateTicket(scope);
+      return createdTicketId;
+    };
     let ticketPromise: Promise<string>;
     if (isRevision) {
       const existing = await fetchCurrentUpdateTicket();
       ticketPromise = existing?.status === 'Revision'
         ? Promise.resolve(existing.id)
-        : createUpdateTicket(scope);
+        : createSubmissionTicket();
     } else {
       // Check if a ticket was already created early (e.g. by ensureUpdateTicket on form mount)
       const existing = await fetchCurrentUpdateTicket();
       if (existing?.id && existing.status === 'InProgress') {
         ticketPromise = Promise.resolve(existing.id);
       } else {
-        ticketPromise = createUpdateTicket(scope);
+        ticketPromise = createSubmissionTicket();
       }
     }
 
@@ -770,7 +760,6 @@ export const createInitialMedicalRecord = async (formData: FormData, { isRevisio
     ]);
 
     if (ticketResult.status === 'fulfilled') {
-      if (!isRevision) ticketCreated = true;
       results.ticketId = ticketResult.value;
     }
     upperTeethFileId = upperResult.status === 'fulfilled' ? upperResult.value : null;
@@ -780,10 +769,11 @@ export const createInitialMedicalRecord = async (formData: FormData, { isRevisio
     if (parallelError && parallelError.status === 'rejected') throw parallelError.reason;
 
     // Phase 3: Batch mutations
-    const allCatalogs = await fetchAllCatalogs();
-    const inputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs);
-    const batchResult = await sendBatchedCreateMutations(inputs, formData);
+    const allCatalogs = await fetchAllCatalogs(true);
+    const inputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs, isEmployee);
+    const batchResult = await sendBatchedCreateMutations(inputs, results.ticketId);
     Object.assign(results, batchResult);
+    results.submitTicket = await submitUpdateTicket(results.ticketId);
     return { success: true, data: results };
 
   } catch (error) {
@@ -791,7 +781,7 @@ export const createInitialMedicalRecord = async (formData: FormData, { isRevisio
     if (upperTeethFileId || lowerTeethFileId) {
       await Promise.all([unstageMediaFile(upperTeethFileId), unstageMediaFile(lowerTeethFileId)]);
     }
-    if (ticketCreated) await cancelUpdateTicket();
+    if (createdTicketId) await cancelUpdateTicket(createdTicketId);
     if (profileLogCreated) await cancelPersonalRecordLog();
     throw error;
   }
@@ -808,34 +798,36 @@ export const createInitialMedicalRecord = async (formData: FormData, { isRevisio
 export const submitUpdateRecord = async (
   formData: FormData,
   recordType: 'medical' | 'dental' | 'both',
+  isEmployee?: boolean,
 ) => {
-  let ticketCreated = false;
+  let createdTicketId: string | undefined;
   let upperTeethFileId: string | null = null;
   let lowerTeethFileId: string | null = null;
 
   try {
-    // Step 1: Check for existing ticket
-    const existingTicket = await fetchCurrentUpdateTicket();
+    const scope = recordType === 'medical' ? 'Medical' : recordType === 'dental' ? 'Dental' : 'Both';
+    const { getActiveUpdateTickets: activeTickets } = await sendGraphQLRequest(
+      `query GetActiveUpdateTickets { getActiveUpdateTickets { id status scope } }`, {},
+    );
+    const matchingTickets = activeTickets.filter((ticket: { scope: string }) => ticket.scope === scope);
+    if (matchingTickets.length > 1) {
+      throw new Error('More than one request exists for this record type. Review your active requests before submitting.');
+    }
 
+    const existingTicket = matchingTickets[0];
     let ticketId: string;
-    if (existingTicket?.status === 'Revision') {
-      // Reuse existing Revision ticket (staff requested corrections)
+    if (existingTicket) {
+      if (existingTicket.status !== 'Revision' && existingTicket.status !== 'InProgress') {
+        throw new Error('This record update is already awaiting review.');
+      }
       ticketId = existingTicket.id;
     } else {
-      // Cancel any active ticket, then create new one with scope
-      if (existingTicket) {
-        const finalStatuses = ['Approved', 'Cancelled', 'Rejected', 'Expired'];
-        if (!finalStatuses.includes(existingTicket.status)) {
-          await cancelUpdateTicket();
-        }
-      }
-      const scope = recordType === 'medical' ? 'Medical' : recordType === 'dental' ? 'Dental' : 'Both';
       ticketId = await createUpdateTicket(scope);
-      ticketCreated = true;
+      createdTicketId = ticketId;
     }
 
     // Step 2: Build all inputs
-    const allCatalogs = await fetchAllCatalogs();
+    const allCatalogs = await fetchAllCatalogs(true);
 
     // Upload dental photos before building inputs (need photo IDs for dentalPhotoRecord)
     // Always re-upload when uri exists — the backend expects staged file UUIDs,
@@ -854,66 +846,66 @@ export const submitUpdateRecord = async (
       }
     }
 
-    const allInputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs);
+    const allInputs = buildBatchInputs(formData, { upperTeethFileId, lowerTeethFileId }, allCatalogs, isEmployee);
 
     // Step 3: Personal info — sequential like mds-patient
     if (allInputs.studentProfile) {
       await sendGraphQLRequest(
-        `mutation CreateStudentProfile($input: StudentProfileInput!) { createStudentProfile(input: $input) { id } }`,
-        { input: allInputs.studentProfile },
+        `mutation CreateStudentProfile($input: StudentProfileInput!, $ticketId: ID!) { createStudentProfile(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.studentProfile },
       );
     }
     if (allInputs.employeeProfile) {
       await sendGraphQLRequest(
-        `mutation CreateEmployeeProfile($input: EmployeeProfileInput!) { createEmployeeProfile(input: $input) { id } }`,
-        { input: allInputs.employeeProfile },
+        `mutation CreateEmployeeProfile($input: EmployeeProfileInput!, $ticketId: ID!) { createEmployeeProfile(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.employeeProfile },
       );
     }
     if (allInputs.emergencyContact) {
       await sendGraphQLRequest(
-        `mutation CreateEmergencyContact($input: EmergencyContactInput!) { createEmergencyContact(input: $input) { id } }`,
-        { input: allInputs.emergencyContact },
+        `mutation CreateEmergencyContact($input: EmergencyContactInput!, $ticketId: ID!) { createEmergencyContact(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.emergencyContact },
       );
     }
 
     // Step 4: Medical mutations — sequential, only when scope includes medical
     if (recordType === 'medical' || recordType === 'both') {
       await sendGraphQLRequest(
-        `mutation CreateMedicalHistory($input: MedicalHistoryInput!) { createMedicalHistory(input: $input) { id } }`,
-        { input: allInputs.medicalHistory },
+        `mutation CreateMedicalHistory($input: MedicalHistoryInput!, $ticketId: ID!) { createMedicalHistory(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.medicalHistory },
       );
       await sendGraphQLRequest(
-        `mutation CreateAllergyProfile($input: AllergyProfileInput!) { createAllergyProfile(input: $input) { id } }`,
-        { input: allInputs.allergyProfile },
+        `mutation CreateAllergyProfile($input: AllergyProfileInput!, $ticketId: ID!) { createAllergyProfile(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.allergyProfile },
       );
       await sendGraphQLRequest(
-        `mutation CreateHospitalizationProfile($input: HospitalizationProfileInput!) { createHospitalizationProfile(input: $input) { id } }`,
-        { input: allInputs.hospitalizationProfile },
+        `mutation CreateHospitalizationProfile($input: HospitalizationProfileInput!, $ticketId: ID!) { createHospitalizationProfile(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.hospitalizationProfile },
       );
       await sendGraphQLRequest(
-        `mutation CreateOperationProfile($input: OperationProfileInput!) { createOperationProfile(input: $input) { id } }`,
-        { input: allInputs.operationProfile },
+        `mutation CreateOperationProfile($input: OperationProfileInput!, $ticketId: ID!) { createOperationProfile(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.operationProfile },
       );
       await sendGraphQLRequest(
-        `mutation CreateMedicationProfile($input: MedicationProfileInput!) { createMedicationProfile(input: $input) { id } }`,
-        { input: allInputs.medicationProfile },
+        `mutation CreateMedicationProfile($input: MedicationProfileInput!, $ticketId: ID!) { createMedicationProfile(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.medicationProfile },
       );
       await sendGraphQLRequest(
-        `mutation CreateImmunizationProfile($input: ImmunizationProfileInput!) { createImmunizationProfile(input: $input) { id } }`,
-        { input: allInputs.immunizationProfile },
+        `mutation CreateImmunizationProfile($input: ImmunizationProfileInput!, $ticketId: ID!) { createImmunizationProfile(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.immunizationProfile },
       );
       await sendGraphQLRequest(
-        `mutation CreateLifestyle($input: LifestyleInput!) { createLifestyle(input: $input) { id } }`,
-        { input: allInputs.lifestyle },
+        `mutation CreateLifestyle($input: LifestyleInput!, $ticketId: ID!) { createLifestyle(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.lifestyle },
       );
       await sendGraphQLRequest(
-        `mutation CreateVisualAcuityProfile($input: VisualAcuityProfileInput!) { createVisualAcuityProfile(input: $input) { id } }`,
-        { input: allInputs.visualAcuityProfile },
+        `mutation CreateVisualAcuityProfile($input: VisualAcuityProfileInput!, $ticketId: ID!) { createVisualAcuityProfile(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.visualAcuityProfile },
       );
       if (allInputs.obgynHistory) {
         await sendGraphQLRequest(
-          `mutation CreateObgynHistory($input: ObgynHistoryInput!) { createObgynHistory(input: $input) { id } }`,
-          { input: allInputs.obgynHistory },
+          `mutation CreateObgynHistory($input: ObgynHistoryInput!, $ticketId: ID!) { createObgynHistory(input: $input, ticketId: $ticketId) { id } }`,
+          { ticketId, input: allInputs.obgynHistory },
         );
       }
     }
@@ -921,108 +913,69 @@ export const submitUpdateRecord = async (
     // Step 5: Dental mutations — sequential, only when scope includes dental
     if (showDental) {
       await sendGraphQLRequest(
-        `mutation CreateDentalHistory($input: DentalHistoryInput!) { createDentalHistory(input: $input) { id } }`,
-        { input: allInputs.dentalHistory },
+        `mutation CreateDentalHistory($input: DentalHistoryInput!, $ticketId: ID!) { createDentalHistory(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.dentalHistory },
       );
       await sendGraphQLRequest(
-        `mutation CreateDentalProcedureProfile($input: DentalProcedureProfileInput!) { createDentalProcedureProfile(input: $input) { id } }`,
-        { input: allInputs.dentalProcedureProfile },
+        `mutation CreateDentalProcedureProfile($input: DentalProcedureProfileInput!, $ticketId: ID!) { createDentalProcedureProfile(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.dentalProcedureProfile },
       );
       await sendGraphQLRequest(
-        `mutation CreateOralApplianceProfile($input: OralApplianceProfileInput!) { createOralApplianceProfile(input: $input) { id } }`,
-        { input: allInputs.oralApplianceProfile },
+        `mutation CreateOralApplianceProfile($input: OralApplianceProfileInput!, $ticketId: ID!) { createOralApplianceProfile(input: $input, ticketId: $ticketId) { id } }`,
+        { ticketId, input: allInputs.oralApplianceProfile },
       );
       if (allInputs.dentalPhotoRecord) {
         await sendGraphQLRequest(
-          `mutation CreateDentalPhotoRecord($input: DentalPhotoRecordInput!) { createDentalPhotoRecord(input: $input) { id } }`,
-          { input: allInputs.dentalPhotoRecord },
+          `mutation CreateDentalPhotoRecord($input: DentalPhotoRecordInput!, $ticketId: ID!) { createDentalPhotoRecord(input: $input, ticketId: $ticketId) { id } }`,
+          { ticketId, input: allInputs.dentalPhotoRecord },
         );
       }
     }
 
     // Step 6: Submit the ticket for review — separate call like mds-patient
-    await submitUpdateTicket();
+    await submitUpdateTicket(ticketId);
 
     return { success: true, data: { ticketId } };
   } catch (error) {
     if (upperTeethFileId || lowerTeethFileId) {
       await Promise.all([unstageMediaFile(upperTeethFileId), unstageMediaFile(lowerTeethFileId)]);
     }
-    if (ticketCreated) await cancelUpdateTicket();
+    if (createdTicketId) await cancelUpdateTicket(createdTicketId);
     throw error;
   }
 };
 
-/**
- * Send only the mutations relevant to the selected scope, then submit the ticket.
- */
-const sendScopedUpdateMutations = async (
-  inputs: Record<string, any>,
-  formData: FormData,
-  recordType: 'medical' | 'dental' | 'both',
-) => {
-  const mutationParts: string[] = [];
-  const variableDefs: string[] = [];
-  const variables: Record<string, any> = {};
-
-  const addMutation = (alias: string, mutationName: string, inputType: string, inputKey: string, varName: string) => {
-    if (!inputs[inputKey]) return;
-    variableDefs.push(`$${varName}: ${inputType}!`);
-    mutationParts.push(`${alias}: ${mutationName}(input: $${varName}) { id }`);
-    variables[varName] = inputs[inputKey];
-  };
-
-  // Personal info (profile + emergency contact) — always included
-  if (inputs.studentProfile) addMutation('studentProfile', 'createStudentProfile', 'StudentProfileInput', 'studentProfile', 'studentInput');
-  if (inputs.employeeProfile) addMutation('employeeProfile', 'createEmployeeProfile', 'EmployeeProfileInput', 'employeeProfile', 'empInput');
-  if (inputs.emergencyContact) addMutation('emergencyContact', 'createEmergencyContact', 'EmergencyContactInput', 'emergencyContact', 'emergencyInput');
-
-  // Medical mutations — only for medical or both
-  if (recordType === 'medical' || recordType === 'both') {
-    addMutation('medicalHistory', 'createMedicalHistory', 'MedicalHistoryInput', 'medicalHistory', 'medHistInput');
-    addMutation('allergyProfile', 'createAllergyProfile', 'AllergyProfileInput', 'allergyProfile', 'allergyInput');
-    addMutation('hospitalizationProfile', 'createHospitalizationProfile', 'HospitalizationProfileInput', 'hospitalizationProfile', 'hospInput');
-    addMutation('operationProfile', 'createOperationProfile', 'OperationProfileInput', 'operationProfile', 'opInput');
-    addMutation('medicationProfile', 'createMedicationProfile', 'MedicationProfileInput', 'medicationProfile', 'medInput');
-    addMutation('immunizationProfile', 'createImmunizationProfile', 'ImmunizationProfileInput', 'immunizationProfile', 'immuInput');
-    addMutation('lifestyle', 'createLifestyle', 'LifestyleInput', 'lifestyle', 'lifeInput');
-    addMutation('visualAcuityProfile', 'createVisualAcuityProfile', 'VisualAcuityProfileInput', 'visualAcuityProfile', 'vaInput');
-    if (inputs.obgynHistory) addMutation('obgynHistory', 'createObgynHistory', 'ObgynHistoryInput', 'obgynHistory', 'obgynInput');
-  }
-
-  // Dental mutations — only for dental or both
-  if (recordType === 'dental' || recordType === 'both') {
-    addMutation('dentalHistory', 'createDentalHistory', 'DentalHistoryInput', 'dentalHistory', 'dentalHistInput');
-    addMutation('dentalProcedureProfile', 'createDentalProcedureProfile', 'DentalProcedureProfileInput', 'dentalProcedureProfile', 'dentalProcInput');
-    addMutation('oralApplianceProfile', 'createOralApplianceProfile', 'OralApplianceProfileInput', 'oralApplianceProfile', 'oralAppInput');
-    addMutation('dentalPhotoRecord', 'createDentalPhotoRecord', 'DentalPhotoRecordInput', 'dentalPhotoRecord', 'dentalPhotoInput');
-  }
-
-  // Always submit the ticket at the end
-  mutationParts.push('submitTicket: submitUpdateTicket');
-
-  const mutation = `mutation BatchUpdateRecords(${variableDefs.join(', ')}) {\n  ${mutationParts.join('\n  ')}\n}`;
-  return sendGraphQLRequest(mutation, variables);
-};
-
 // ─── Catalog fetcher ──────────────────────────────────────────────────────────
 
-export const fetchAllCatalogs = async (): Promise<AllCatalogs> => {
+export const fetchAllCatalogs = async (requireComplete = false): Promise<AllCatalogs> => {
   const query = `
-    query FetchAllCatalogs {
-      medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, filterIsValid: true, limit: 200) { id code name }
-      hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, filterIsValid: true, limit: 200) { id code name }
-      operationCatalog: getDomainCatalogs(domain: Operation, filterIsValid: true, limit: 200) { id code name }
-      medicationCatalog: getDomainCatalogs(domain: Medication, filterIsValid: true, limit: 200) { id code name }
-      immunizationCatalog: getDomainCatalogs(domain: Immunization, filterIsValid: true, limit: 200) { id code name }
-      allergenCatalog: getAllergenCatalogs(filterIsValid: true, limit: 200) { id allergen type }
-      oralApplianceCatalog: getOralApplianceCatalogs(filterIsValid: true, limit: 200) { id name description }
-      visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, filterIsValid: true, limit: 200) { id code name }
-      dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, filterIsValid: true, limit: 200) { id code name }
+    query FetchAllCatalogs($offset: Int!) {
+      medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
+      hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
+      operationCatalog: getDomainCatalogs(domain: Operation, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
+      medicationCatalog: getDomainCatalogs(domain: Medication, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
+      immunizationCatalog: getDomainCatalogs(domain: Immunization, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
+      allergenCatalog: getAllergenCatalogs(filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id allergen type }
+      oralApplianceCatalog: getOralApplianceCatalogs(filterIsValid: true, offset: $offset, limit: 200) { id name description }
+      visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
+      dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, filterIsValid: true, includeOwn: true, offset: $offset, limit: 200) { id code name }
     }
   `;
   try {
-    const data = await sendGraphQLRequest(query, {});
+    const data: Record<string, any[]> = {};
+    for (let offset = 0; ; offset += 200) {
+      const page = await sendGraphQLRequest(query, { offset });
+      let more = false;
+      for (const [key, rows] of Object.entries(page)) {
+        if (!Array.isArray(rows)) throw new Error('Catalog unavailable');
+        const seen = new Set(data[key]?.map(item => item.id));
+        const fresh = rows.filter(row => !seen.has(row.id));
+        if (rows.length && !fresh.length) throw new Error('Catalog pagination stalled');
+        data[key] = [...(data[key] || []), ...fresh];
+        if (rows.length === 200) more = true;
+      }
+      if (!more) break;
+    }
     return {
       medicalConditionCatalog: data.medicalConditionCatalog || [],
       hospitalizationCatalog: data.hospitalizationCatalog || [],
@@ -1034,7 +987,8 @@ export const fetchAllCatalogs = async (): Promise<AllCatalogs> => {
       visualAcuityCatalog: data.visualAcuityCatalog || [],
       dentalProcedureCatalog: data.dentalProcedureCatalog || [],
     };
-  } catch {
+  } catch (error) {
+    if (requireComplete) throw error;
     return {
       medicalConditionCatalog: [], hospitalizationCatalog: [], operationCatalog: [],
       medicationCatalog: [], immunizationCatalog: [], allergenCatalog: [],
@@ -1063,6 +1017,14 @@ export interface AllergenCatalogSearchResult {
 /**
  * Search for student programs by label (used by the program search field in personal info).
  */
+export async function searchEmployeeCatalog(kind: 'department' | 'position', label: string): Promise<Array<{ id: string; label: string }>> {
+  const field = kind === 'department' ? 'searchEmployeeDepartment' : 'searchEmployeePosition';
+  const data = await sendGraphQLRequest(
+    `query SearchEmployeeCatalog($label: String) { ${field}(label: $label) { id label } }`, { label }
+  );
+  return data[field] || [];
+}
+
 export const searchStudentProgram = async (query: string): Promise<Array<{ id: string; label: string }>> => {
   const gql = `
     query SearchStudentProgram($label: String) {
@@ -1277,7 +1239,7 @@ export const fetchRevisionPrefill = async (scope: 'medical' | 'dental' | 'both' 
 
   // Build scope-aware EMR query — only request fields relevant to the revision scope
   const emrFields = [
-    `emrProfile: getProfile { ... on StudentProfile { program year } ... on EmployeeProfile { department role } }`,
+    `emrProfile: getProfile { ... on StudentProfile { programId program year } ... on EmployeeProfile { departmentId department role positionId position employmentCategoryOther } }`,
     `emergencyContact: getEmergencyContact {
       firstContact { contactName relationship contactNumber address }
       secondContact { contactName relationship contactNumber address }
@@ -1367,7 +1329,14 @@ export const fetchRevisionPrefill = async (scope: 'medical' | 'dental' | 'both' 
     nationality: pr.nationality || '', religion: pr.religion || '',
     address: pr.present_address || '', provinceAddress: pr.province_address || '',
     contactNumber: pr.contactNumber || '', studentNumber: bid?.identifier || '',
-    program: rawProgram || '', studentCategory: reverseMapYearLevel(emr?.emrProfile?.year || ''),
+    program: rawProgram || '', programId: emr?.emrProfile?.programId || '',
+    studentCategory: reverseMapYearLevel(emr?.emrProfile?.year || ''),
+    employeeId: emr?.emrProfile?.departmentId || emr?.emrProfile?.department ? bid?.identifier || '' : '',
+    departmentId: emr?.emrProfile?.departmentId || '', department: emr?.emrProfile?.department || '',
+    positionId: emr?.emrProfile?.positionId || '', position: emr?.emrProfile?.position || '',
+    employmentCategory: ({ Staff: 'Non-Teaching', NonStaff: 'Teaching', Faculty: 'Teaching',
+      StaffOfficer: 'Non-Teaching (Officer)', NonStaffOfficer: 'Teaching (Officer)', Other: 'Other' } as Record<string, string>)[emr?.emrProfile?.role] || '',
+    employmentCategoryOther: emr?.emrProfile?.employmentCategoryOther || '',
     emergencyContacts: [
       { name: ec.firstContact?.contactName || '', relationship: ec.firstContact?.relationship || '', contactNumber: ec.firstContact?.contactNumber || '', address: ec.firstContact?.address || '' },
       { name: ec.secondContact?.contactName || '', relationship: ec.secondContact?.relationship || '', contactNumber: ec.secondContact?.contactNumber || '', address: ec.secondContact?.address || '' },
@@ -1488,7 +1457,7 @@ export const fetchRevisionPrefill = async (scope: 'medical' | 'dental' | 'both' 
   }
 
   // Resolve programId from the program label returned by the backend
-  if (rawProgram) {
+  if (rawProgram && !base.personalInfo.programId) {
     try {
       const programs = await searchStudentProgram(rawProgram);
       const match = programs.find(p => p.label === rawProgram);

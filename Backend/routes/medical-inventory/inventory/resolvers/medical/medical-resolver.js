@@ -89,7 +89,7 @@ const Mutation = {
 
   deleteMedicalItems: async (_, { id }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const { permitted } = await permit.isMedicalPermitted(user.id, permit.permissions.inventory_allow_configure);
+    const { permitted } = await permit.isMedicalPermitted(user.id, permit.permissions.inventory_allow_delete);
     if (!permitted) {
       logger.warn("Unauthorized inventory configure attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -99,7 +99,7 @@ const Mutation = {
 
   addMedicalSupply: async (_, { input }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.inventory_allow_edit, input.location);
+    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.inventory_allow_receive, input.location);
     if (!isPermitted) {
       logger.warn("Unauthorized supply add attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -109,7 +109,7 @@ const Mutation = {
 
   addSupplyBatch: async (_, { input }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.inventory_allow_edit, input.location);
+    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.inventory_allow_receive, input.location);
     if (!isPermitted) {
       logger.warn("Unauthorized supply add attempt by staff " + user.id);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();

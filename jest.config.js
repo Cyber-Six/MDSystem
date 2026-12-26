@@ -1,10 +1,32 @@
+// Standalone backend coverage settings belong at the root in a multi-project run.
 const backendConfig = require('./Backend/jest.config.js');
+function project(rootDir, { coverageThreshold, ...config }) {
+  return { ...config, rootDir: require('path').join(__dirname, rootDir) };
+}
+
+const clientCoveragePatterns = [
+  'src/**/*.{js,jsx,ts,tsx}',
+  'App.tsx',
+  'index.ts',
+  '!src/scripts/**',
+  '!**/__tests__/**',
+  '!**/__mocks__/**',
+  '!**/*.d.ts',
+  '!**/*.{test,spec}.{js,jsx,ts,tsx}',
+  '!**/*.config.*',
+];
+
+function coverageFrom(project, patterns) {
+  return patterns.map(pattern => pattern.startsWith('!')
+    ? `!${project}/${pattern.slice(1)}`
+    : `${project}/${pattern}`);
+}
 
 /** @type {import('jest').Config} */
 module.exports = {
   projects: [
-    '<rootDir>/Backend/jest.config.js',
-    '<rootDir>/packages/core/jest.config.cjs',
+    project('Backend', backendConfig),
+    project('packages/core', require('./packages/core/jest.config.cjs')),
     '<rootDir>/mds-mobile/jest.config.js',
     '<rootDir>/mds-patient/jest.config.js',
     '<rootDir>/mds-staff/jest.config.js',
@@ -13,18 +35,11 @@ module.exports = {
   // Keep the normal test command fast; `npm run test:coverage` enables this
   // collection and enforces the thresholds below.
   collectCoverage: false,
-  // Jest matches these patterns relative to each project's root.
+  // Jest matches coverage patterns from the root config's directory.
   collectCoverageFrom: [
-    ...backendConfig.collectCoverageFrom,
-    'src/**/*.{js,jsx,ts,tsx}',
-    'App.tsx',
-    'index.ts',
-    '!src/scripts/**',
-    '!**/__tests__/**',
-    '!**/__mocks__/**',
-    '!**/*.d.ts',
-    '!**/*.{test,spec}.{js,jsx,ts,tsx}',
-    '!**/*.config.*',
+    ...coverageFrom('Backend', backendConfig.collectCoverageFrom),
+    ...['packages/core', 'mds-mobile', 'mds-patient', 'mds-staff']
+      .flatMap(project => coverageFrom(project, clientCoveragePatterns)),
   ],
   coverageDirectory: '<rootDir>/coverage',
   coverageReporters: ['text', 'lcov'],

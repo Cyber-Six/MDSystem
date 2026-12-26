@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import ActionGate from '../../../context/action-gate';
+import React, { useState, useEffect } from 'react';
 import { Sun, Moon, Plus, Minus, X, Check, Calendar, Trash2, Clock, Ban, RotateCcw } from 'lucide-react';
 
 /**
@@ -47,7 +48,6 @@ const DaySlotEditor = ({
   const [morningSlots, setMorningSlots] = useState(0);
   const [afternoonSlots, setAfternoonSlots] = useState(0);
   const [saving, setSaving] = useState(false);
-  const saveTimeoutRef = useRef(null);
 
   // Default values from scheduler
   const defaultMorning = scheduler?.morningAllowed ?? 25;
@@ -85,11 +85,6 @@ const DaySlotEditor = ({
     setMorningSlots(displayMorning);
     setAfternoonSlots(displayAfternoon);
   }, [selectedDate, displayMorning, displayAfternoon]);
-
-  // Cleanup timeout on unmount
-  useEffect(() => {
-    return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current); };
-  }, []);
 
   const handleSave = async () => {
     if (!hasSlotChanges) return;
@@ -225,7 +220,7 @@ const DaySlotEditor = ({
               </p>
             </div>
             {!isPastDate && (
-              <button
+              <ActionGate action={'appointment_allow_edit_configuration'}><button
                 onClick={handleAddAsCustomDate}
                 disabled={saving}
                 className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-violet-500 hover:bg-violet-600 rounded-lg transition-colors disabled:opacity-50 shadow-sm flex-shrink-0 ml-2"
@@ -236,7 +231,7 @@ const DaySlotEditor = ({
                   <Plus className="w-3 h-3" />
                 )}
                 Add Custom Date
-              </button>
+              </button></ActionGate>
             )}
           </div>
         </div>
@@ -279,14 +274,14 @@ const DaySlotEditor = ({
                 </button>
               )}
               {isCustomDate && (
-                <button
+                <ActionGate action={'appointment_allow_edit_configuration'}><button
                   onClick={handleRemoveAsCustomDate}
                   disabled={saving}
                   className="p-1 text-error-400 hover:text-error-600 hover:bg-error-50 dark:hover:bg-error-900/20 rounded transition-colors disabled:opacity-50"
                   title="Remove custom date"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                </button></ActionGate>
               )}
             </div>
           </div>
@@ -317,7 +312,7 @@ const DaySlotEditor = ({
             </div>
             <div className="flex items-center gap-1 flex-shrink-0">
               {hasSlotChanges && !isPastDate && (
-                <button
+                <ActionGate action={'appointment_allow_edit_configuration'}><button
                   onClick={handleSave}
                   disabled={saving}
                   className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-white bg-primary-500 hover:bg-primary-600 rounded transition-colors disabled:opacity-50"
@@ -328,7 +323,7 @@ const DaySlotEditor = ({
                     <Check className="w-3 h-3" />
                   )}
                   Save
-                </button>
+                </button></ActionGate>
               )}
               {!isPastDate && (
                 <button
@@ -341,14 +336,14 @@ const DaySlotEditor = ({
                 </button>
               )}
               {isCustomDate && (
-                <button
+                <ActionGate action={'appointment_allow_edit_configuration'}><button
                   onClick={handleRemoveAsCustomDate}
                   disabled={saving}
                   className="p-1 text-error-400 hover:text-error-600 hover:bg-error-50 dark:hover:bg-error-900/20 rounded transition-colors disabled:opacity-50"
                   title="Remove custom date"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                </button></ActionGate>
               )}
             </div>
           </div>

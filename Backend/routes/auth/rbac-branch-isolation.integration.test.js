@@ -32,7 +32,7 @@ integration('Batch U1 against the disposable Docker E2E stack', () => {
     const { status, body } = await api('/auth/login', { data: { email, password } });
     expect(status).toBe(200);
     const previous = await mail.latestMessageId(email);
-    expect((await api('/auth/email/2fa', { data: { email } })).status).toBe(200);
+    expect((await api('/auth/email/2fa', { data: { email, verificationKey: body.LoginKey } })).status).toBe(200);
     const otp = await mail.readLatestOtp(email, previous);
     const verified = await api('/auth/email/2fa/verify', {
       data: { email, otp, verificationKey: body.LoginKey },

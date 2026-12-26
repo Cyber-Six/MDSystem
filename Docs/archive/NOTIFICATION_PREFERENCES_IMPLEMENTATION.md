@@ -261,5 +261,5 @@ Extended notification preferences to the React Native mobile app:
 ## Related Documents
 
 - [NOTIFICATIONS_SYSTEM.md](./NOTIFICATIONS_SYSTEM.md) — core notification architecture
-- [USER_PREFERENCES_API.md](../USER_PREFERENCES_API.md) — settings API reference
-- [sockets.md](../sockets.md) — Socket.IO system overview
+- [USER_PREFERENCES_API.md](../features/user-preferences-api.md) — settings API reference
+- [sockets.md](../architecture/socket-io.md) — Socket.IO system overview

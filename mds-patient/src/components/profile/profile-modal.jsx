@@ -1,10 +1,13 @@
+import { ProfileEditor } from '../../../../packages/core/src/web/profile-avatar';
+import { useSettings } from '../../context/settings-context';
 import { useState, useEffect } from 'react';
-import { User, Mail, Phone, UserCircle, IdCard, GraduationCap, Briefcase } from 'lucide-react';
+import { Mail, Phone, UserCircle, IdCard, GraduationCap, Briefcase } from 'lucide-react';
 import Modal from '@core/components/modals/modal';
 import { getPatientProfile } from '@core/services/emr-service';
 import { formatYearLevel } from '../../utils/format-year-level';
 
 const ProfileModal = ({ isOpen, onClose }) => {
+  const { settings, saveProfile } = useSettings();
   const [userProfile, setUserProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -22,7 +25,7 @@ const ProfileModal = ({ isOpen, onClose }) => {
       <div className="flex items-start gap-2.5">
         <Icon className="w-4 h-4 text-primary-500 dark:text-primary-400 mt-0.5 flex-shrink-0" />
         <div className="flex-1 min-w-0">
-          <p style={{ margin: 0, lineHeight: 1.2 }} className="text-[11px] text-gray-500 dark:text-gray-400 mb-0.5">
+          <p style={{ margin: 0, lineHeight: 1.2 }} className="text-[11px] text-gray-500 dark:text-neutral-400 mb-0.5">
             {label}
           </p>
           <p style={{ margin: 0, lineHeight: 1.25 }} className="text-sm font-semibold text-gray-900 dark:text-white break-words">
@@ -65,9 +68,7 @@ const ProfileModal = ({ isOpen, onClose }) => {
       <div className="space-y-2.5">
         {/* Avatar and Name */}
         <div className="flex flex-col items-center pb-3 border-b border-gray-200 dark:border-neutral-700">
-          <div className="w-16 h-16 rounded-full bg-primary-500 flex items-center justify-center mb-2">
-            <User className="w-8 h-8 text-white" />
-          </div>
+          {!isLoading && <ProfileEditor settings={settings} saveProfile={saveProfile} />}
           {isLoading ? (
             <div className="space-y-1.5 flex flex-col items-center">
               <div className="h-5 w-44 rounded bg-gray-200 dark:bg-neutral-700 animate-pulse" />
@@ -79,7 +80,7 @@ const ProfileModal = ({ isOpen, onClose }) => {
                 {userProfile?.name || '—'}
               </h3>
               {identityLabel && (
-                <p style={{ margin: 0, lineHeight: 1.2 }} className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                <p style={{ margin: 0, lineHeight: 1.2 }} className="text-sm text-gray-500 dark:text-neutral-400 mt-1">
                   {identityLabel}
                 </p>
               )}

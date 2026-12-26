@@ -3,8 +3,7 @@ import { matchesRequestSearch, normalizeStatuses, STATUS_OPTIONS } from '../../r
 import { formatBranchLabel } from '../../../../../utils/branch-utils';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { usePermissions } from '../../../../../context/permissions-context';
-import { useStaffNotifications } from '../../../../notification/notification-context';
-import useRequestRefresh from '../../use-request-refresh';
+import useUpdateRequestRefresh from '../../use-update-request-refresh';
 import { BRANCH, ALL_BRANCHES, TICKET_STATUS, getStatusUpdateTickets } from '../../../initial-record-service';
 import { enrichWithInitialFlag } from '../../ticket-type-helper';
 import RecordReviewModal from '../../record-review-modal';
@@ -14,7 +13,6 @@ const isExpiredByAge = (ticket) => ticket.created_at
   && Date.now() - new Date(ticket.created_at).getTime() >= EXPIRY_DAYS * 86400000;
 
 const RecordUpdateList = ({ staffRole = 'both', externalStatusFilter = null, showStatusFilter = true, searchQuery = '' }) => {
-  const { subscribe } = useStaffNotifications();
   const { branch: permBranch, allowedBranches } = usePermissions();
   const [branch, setBranch] = useState(() => permBranch || BRANCH.BOTH);
   const [scopeFilter, setScopeFilter] = useState('All');
@@ -49,8 +47,8 @@ const RecordUpdateList = ({ staffRole = 'both', externalStatusFilter = null, sho
   }, [branch, queryStatuses, selectedStatuses]);
 
   useEffect(() => { fetchTickets(); }, [fetchTickets]);
-  useEffect(() => subscribe('updateTicket', () => fetchTickets({ force: true })), [subscribe, fetchTickets]);
-  useRequestRefresh(fetchTickets);
+  useUpdateRequestRefresh(fetchTickets, selectedTicket, setSelectedTicket);
+  const closeReview = () => setSelectedTicket((current) => current === selectedTicket ? null : current);
   const handleAction = (updatedTicket) => setTickets((current) => current.filter((ticket) => ticket.id !== updatedTicket.id));
   const visibleTickets = tickets.filter((ticket) =>
     (scopeFilter === 'All' || ticket.scope === scopeFilter) && matchesRequestSearch(ticket, searchQuery));
@@ -58,7 +56,7 @@ const RecordUpdateList = ({ staffRole = 'both', externalStatusFilter = null, sho
   return <>
     <RequestListPanel kind="update" tickets={visibleTickets} loading={loading} error={error}
       searchQuery={searchQuery} resetKey={JSON.stringify([branch, effectiveStatusFilter, scopeFilter, searchQuery])}
-      onRefresh={() => fetchTickets({ force: true })} onReview={setSelectedTicket}
+      onRefresh={() => fetchTickets({ force: true })} onReview={(ticket) => setSelectedTicket({ ...ticket })}
       filters={<>
         <label className="request-field"><span>Branch</span>
           <select aria-label="Branch" value={branch} onChange={(event) => setBranch(event.target.value)} disabled={allowedBranches().length === 1}>
@@ -79,8 +77,8 @@ const RecordUpdateList = ({ staffRole = 'both', externalStatusFilter = null, sho
         </label>}
       </>}
     />
-    {selectedTicket && <RecordReviewModal ticket={selectedTicket} onClose={() => setSelectedTicket(null)}
-      onAction={(updated) => { handleAction(updated); setSelectedTicket(null); }} staffRole={staffRole} />}
+    {selectedTicket && <RecordReviewModal ticket={selectedTicket} onClose={closeReview}
+      onAction={(updated) => { handleAction(updated); closeReview(); }} staffRole={staffRole} />}
   </>;
 };
 

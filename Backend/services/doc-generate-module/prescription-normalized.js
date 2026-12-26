@@ -188,6 +188,8 @@ function buildPrescriptionRequirementValues(documentPayload = {}) {
     peFindings: pickFirstNonEmpty(prescription.peFindings),
   };
 
+  // Keep the stored requirement fallback out of the printed chief complaints.
+  const enteredComplaints = complaintsPayload.chiefComplaints;
   if (!complaintsPayload.chiefComplaints && !complaintsPayload.peFindings) {
     complaintsPayload.chiefComplaints = diagnosis;
   }
@@ -243,7 +245,7 @@ function buildPrescriptionRequirementValues(documentPayload = {}) {
     normalizedPrescription: {
       ...prescription,
       diagnosis,
-      chiefComplaints: complaintsPayload.chiefComplaints || undefined,
+      chiefComplaints: enteredComplaints || undefined,
       peFindings: complaintsPayload.peFindings || undefined,
       medications,
       specialInstructions: instructionsPayload.specialInstructions || undefined,

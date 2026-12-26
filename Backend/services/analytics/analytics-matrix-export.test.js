@@ -80,3 +80,19 @@ test('handles failed or unknown metrics as an empty structured export', async ()
   expect(data.structured).toEqual({});
   expect(data.summaryRows).toBeDefined();
 });
+
+test('matrix scopes every query to the selected program and employee department', async () => {
+  const data = await matrix.buildMatrixData({
+    population: 'All', programId: '4', departmentId: '4', branch: 'Both',
+    startDate: '2026-01-01', endDate: '2026-01-31', ageGroup: '21-25', sex: 'Male',
+  }, ['patients-by-sex']);
+  expect(analytics.getRecordedDepartmentOptions).not.toHaveBeenCalled();
+  expect(analytics.executeBatchQueries).toHaveBeenCalledTimes(1);
+  expect(analytics.executeBatchQueries).toHaveBeenCalledWith(
+    ['patients-by-sex'], 'Both', '2026-01-01', '2026-01-31',
+    { population: 'All', programId: '4', departmentId: '4', ageGroup: '21-25', sex: 'Male' },
+  );
+  expect([...data.flatRecords.values()].flat()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ label: 'TOTAL', value: 4 }),
+  ]));
+});

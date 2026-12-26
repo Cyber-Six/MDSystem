@@ -1,0 +1,31 @@
+-- Run with psql -X -v ON_ERROR_STOP=1. No clinical rows or secrets returned.
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '10s';
+SELECT request_ref,login_ref FROM "SystemAuditLog" LIMIT 0;
+SELECT request_ref FROM "UserLoginAttempt" LIMIT 0;
+SELECT 1 FROM clinic_queue,engagement_task,engagement_event,engagement_feedback LIMIT 0;
+SELECT event_id FROM security_feed_projection LIMIT 0;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM scheduler_health WHERE seen BETWEEN now()-interval '3 minutes' AND now()) THEN
+    RAISE EXCEPTION 'Scheduler heartbeat missing or stale';
+  END IF;
+  IF EXISTS (
+    SELECT unnest(ARRAY['Patient API','Staff API','Scheduler','Email worker'])
+    EXCEPT SELECT source FROM status_snapshot WHERE seen BETWEEN now()-interval '3 minutes' AND now()
+  ) THEN RAISE EXCEPTION 'Missing or stale application snapshots'; END IF;
+  IF NOT EXISTS (SELECT FROM security_feed_control WHERE NOT enabled OR
+      (heartbeat BETWEEN now()-interval '3 minutes' AND now() AND failures=0)) THEN
+    RAISE EXCEPTION 'Feed control missing or enabled exporter stale or failing';
+  END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgenabled IN ('O','A') AND
+    tgfoid='enqueue_security_signal()'::regprocedure AND tgname IN
+    ('security_audit_insert','security_login_insert','security_run_insert',
+     'security_run_finish','security_service_insert','security_metric_change')) <> 6 THEN
+    RAISE EXCEPTION 'Missing or inactive security triggers';
+  END IF;
+END;
+$$;
+SELECT enabled, failures, missing, overwritten, expired, filtered, delivered,
+  (SELECT count(*) FROM security_feed) AS pending FROM security_feed_control;
+COMMIT;

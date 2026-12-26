@@ -1133,7 +1133,7 @@ const PatientRecord = ({ patientId: propPatientId, initialTab: propInitialTab, e
                   {patient.status}
                 </span>
                 <span className="inline-flex items-center px-3 py-1 bg-white dark:bg-neutral-700 text-secondary-700 dark:text-neutral-300 text-xs font-medium rounded-full border border-neutral-200 dark:border-neutral-600">
-                  {patient.type}
+                  {patient.type === "Superior" ? "Protected" : patient.type}
                 </span>
               </div>
             </div>
@@ -1165,7 +1165,7 @@ const PatientRecord = ({ patientId: propPatientId, initialTab: propInitialTab, e
               onClick={() => setActiveTab(tab.id)}
               className={`px-5 py-2.5 text-sm font-medium whitespace-nowrap transition-all rounded-lg ${
                 activeTab === tab.id
-                  ? 'bg-primary-500 text-white shadow-sm'
+                  ? 'staff-tab-active shadow-sm'
                   : 'text-secondary-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700'
               }`}
             >

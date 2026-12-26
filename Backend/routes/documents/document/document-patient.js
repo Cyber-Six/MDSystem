@@ -1,8 +1,9 @@
+const { recordPatientAction } = require('../../../services/patient-audit');
 const express = require('express');
 const logger = require('../../../utils/logger.js');
 const { jwtProtect } = require('../../../config/middleware/jwtProtect.js');
 const db = require('../../../config/db.js');
-const { connect } = require('../../../config/query.js');
+const { connect, setSystemAuditLog } = require('../../../config/query.js');
 const { promoteFile } = require('../../../config/multer.js');
 const { lockDocumentFile, deleteUnreferencedDocumentFile } = require('../../../services/document-storage.js');
 const docGen = require('../../../services/doc-generate-module/index.js');
@@ -23,6 +24,9 @@ const { notifyUser } = require('../../../config/sockets/socket-emitter.js');
 const { checkCredentialsStatus } = require("../../../config/middleware/activeCredential.js");
 
 const router = express.Router();
+require('./catalog-review').patientRoutes(router);
+const issuance = require('../../../services/doc-generate-module/issuance');
+router.get('/verify/:token', (req, res) => issuance.verify(db, req, res).catch(() => res.sendStatus(503)));
 const configuredCorsOrigins = process.env.CORS_ALLOWED_ORIGINS
   ? process.env.CORS_ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)
   : [];
@@ -316,6 +320,8 @@ async function getMedicalCertificateNormalizedRows(documentId) {
 
 async function buildPatientDocumentPdfBuffer(documentMeta, patientId) {
   const documentId = documentMeta.id;
+  const archived = await issuance.original(db, documentId);
+  if (archived) return archived;
 
   if (documentMeta.templateType === PRESCRIPTION_DOC_TYPE) {
     const normalizedDataResult = await db.query(
@@ -692,6 +698,11 @@ router.post('/requests/:documentId', jwtProtect("patient"), checkCredentialsStat
     );
     const submissionId = updateResult.rows[0].id;
 
+    await setSystemAuditLog({
+      client, eventType: 'PATIENT_DOCUMENT', actorId: patientId, actorType: 'Patient',
+      targetId: patientId, action: 'SUBMIT_REQUIRED_DOCUMENT', changedBy: 'Patient',
+      details: JSON.stringify({ documentId, submissionId: updateResult.rows[0].id }),
+    });
     commitStarted = true;
     await client.query('COMMIT');
 
@@ -803,9 +814,11 @@ router.get('/my', jwtProtect("patient"), checkCredentialsStatus, async (req, res
 
     const result = await db.query(
       `SELECT pd.id, pd."templateId", pd."issuedBy", pd."expired_at", pd."created_at",
+              v.status AS "qrStatus", v.expires_at AS "qrExpiresAt",
               LOWER(dt.template) as "templateType", dt.description,
               up.first_name as "issuedByFirstName", up.last_name as "issuedByLastName"
        FROM "PatientDocuments" pd
+       LEFT JOIN document_verification v ON v.document_id=pd.id
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up ON pd."issuedBy" = up.id
        WHERE pd."patientId" = $1
@@ -815,6 +828,8 @@ router.get('/my', jwtProtect("patient"), checkCredentialsStatus, async (req, res
 
     const documents = result.rows.map((row) => ({
       id: row.id,
+      qrStatus: row.qrStatus,
+      qrExpiresAt: row.qrExpiresAt,
       templateType: row.templateType,
       description: row.description,
       issuedBy: {
@@ -850,6 +865,7 @@ router.get('/my/prescription/view/:documentId', jwtProtect("patient"), checkCred
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up_issuer ON up_issuer.id = pd."issuedBy"
        WHERE pd.id = $1 AND pd."patientId" = $2
+         AND NOT EXISTS (SELECT 1 FROM document_verification v WHERE v.document_id=pd.id AND v.status IN ('Removed','Revoked'))
        LIMIT 1`,
       [documentId, patientId]
     );
@@ -874,6 +890,7 @@ router.get('/my/prescription/view/:documentId', jwtProtect("patient"), checkCred
       normalized
     );
 
+    await recordPatientAction(patientId, 'PATIENT_RECORD_ACCESS', 'VIEW_PRESCRIPTION', { documentId });
     res.json({ success: true, prescription: payload });
   } catch (err) {
     logger.error('Patient normalized prescription view failed', {
@@ -905,6 +922,7 @@ router.get('/my/medical-certificate/view/:documentId', jwtProtect("patient"), ch
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up_issuer ON up_issuer.id = pd."issuedBy"
        WHERE pd.id = $1 AND pd."patientId" = $2
+         AND NOT EXISTS (SELECT 1 FROM document_verification v WHERE v.document_id=pd.id AND v.status IN ('Removed','Revoked'))
        LIMIT 1`,
       [documentId, patientId]
     );
@@ -929,6 +947,7 @@ router.get('/my/medical-certificate/view/:documentId', jwtProtect("patient"), ch
       normalized
     );
 
+    await recordPatientAction(patientId, 'PATIENT_RECORD_ACCESS', 'VIEW_MEDICAL_CERTIFICATE', { documentId });
     res.json({ success: true, certificate: payload });
   } catch (err) {
     logger.error('Patient normalized medical certificate view failed', {
@@ -957,6 +976,7 @@ async function streamTemplatePdfForPatient(req, res, expectedTemplateType, dispo
     }
 
     const pdfResult = await buildPatientDocumentPdfBuffer(documentMeta, patientId);
+    await recordPatientAction(patientId, 'PATIENT_RECORD_ACCESS', disposition === 'attachment' ? 'DOWNLOAD_DOCUMENT' : 'VIEW_DOCUMENT', { documentId });
     sendPdfBuffer(req, res, pdfResult.buffer, pdfResult.filename || 'document.pdf', disposition, {
       templateType: expectedTemplateType,
       stage: 'patient-template-stream',
@@ -1054,6 +1074,7 @@ router.get('/my/download/:documentId', jwtProtect("patient"), checkCredentialsSt
     const documentMeta = await resolvePatientDocumentMeta(documentId, patientId);
     const pdfResult = await buildPatientDocumentPdfBuffer(documentMeta, patientId);
 
+    await recordPatientAction(patientId, 'PATIENT_RECORD_ACCESS', 'DOWNLOAD_DOCUMENT', { documentId });
     sendPdfBuffer(req, res, pdfResult.buffer, pdfResult.filename || 'document.pdf', 'attachment', {
       templateType: documentMeta.templateType,
       stage: 'patient-generic-download',
@@ -1096,9 +1117,11 @@ router.get('/my/:docType', jwtProtect("patient"), checkCredentialsStatus, async 
 
     const result = await db.query(
       `SELECT pd.id, pd."templateId", pd."issuedBy", pd."expired_at", pd."created_at",
+              v.status AS "qrStatus", v.expires_at AS "qrExpiresAt",
               LOWER(dt.template) as "templateType", dt.description,
               up.first_name as "issuedByFirstName", up.last_name as "issuedByLastName"
        FROM "PatientDocuments" pd
+       LEFT JOIN document_verification v ON v.document_id=pd.id
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up ON pd."issuedBy" = up.id
        WHERE pd."patientId" = $1 AND REPLACE(LOWER(dt.template), ' ', '-') = LOWER($2)
@@ -1108,6 +1131,8 @@ router.get('/my/:docType', jwtProtect("patient"), checkCredentialsStatus, async 
 
     const documents = result.rows.map((row) => ({
       id: row.id,
+      qrStatus: row.qrStatus,
+      qrExpiresAt: row.qrExpiresAt,
       templateType: row.templateType,
       description: row.description,
       issuedBy: {

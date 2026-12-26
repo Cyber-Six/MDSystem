@@ -1,3 +1,4 @@
+const { recordPatientAction, withPatientAudit } = require('../../../services/patient-audit');
 const db  = require("../../../config/query.js");
 const { promoteFile, deleteFile } = require("../../../config/multer.js");
 const { upsertEmergencyNumber } = require("../query/upsert.js");
@@ -42,7 +43,7 @@ const updateExistingFields = async (table, fields, recordId, input, res) => {
 };
 
 const Mutation = {
-  _StaffUpdateTicket: async (_, {args, recordId, scope}, { user, res }) => {
+  _StaffUpdateTicket: async (_, {args, recordId, scope, expectedStatus}, { user, res }) => {
     let newStatus = args.status;
     if (newStatus !== "Approved" && newStatus !== "Revision" && newStatus !== "Rejected") {
       throwGraphQLError(res)
@@ -63,9 +64,15 @@ const Mutation = {
     const client = await db.connect();
     try {
       await client.query('BEGIN');
-      await client.query(`UPDATE "patientUpdateLog" SET status = $1, notes = $2 WHERE id = $3;`,
-        [newStatus, args.notes, recordId]
+      const result = await client.query(
+        `UPDATE "patientUpdateLog" SET status = $1, notes = $2
+         WHERE id = $3 AND "patientId" = $4 AND status = $5;`,
+        [newStatus, args.notes, recordId, args.userId, expectedStatus]
       );
+      if (!result.rowCount) {
+        await client.query('ROLLBACK');
+        return null;
+      }
 
       if (newStatus === 'Approved') {
         await client.query(
@@ -175,7 +182,6 @@ const Mutation = {
         .throw();
       }
 
-    // Always record profile_type as 'Employee' so downstream queries expecting
     const client = await db.connect();
     try {
       await client.query('BEGIN');
@@ -185,31 +191,56 @@ const Mutation = {
         [recordId, "Employee"]
       );
 
-      let input = args.input;
+      const submitted = args.input;
+      let input = submitted;
       if (user.role === "medical") {
         const existing = await client.query(
-          `SELECT department, role, position, "employmentCategoryOther" FROM "employee_profile" WHERE "profileId" = $1 FOR UPDATE;`,
+          `SELECT department, role, position, "employmentCategoryOther", "departmentId", "positionId" FROM "employee_profile" WHERE "profileId" = $1 FOR UPDATE;`,
           [recordId]
         );
         input = { ...existing.rows[0], ...input };
       }
 
+      function catalogId(field) {
+        const key = `${field}Id`;
+        const id = Object.hasOwn(submitted, field) && !Object.hasOwn(submitted, key) ? null : input[key];
+        if (id != null && (!/^[1-9]\d*$/.test(String(id)) || Number(id) > 2147483647)) {
+          throwGraphQLError(res).status(400).message(`Invalid ${field} selection.`).throw();
+        }
+        return id ?? null;
+      }
+      const departmentId = catalogId("department");
+      const positionId = catalogId("position");
+      const department = Object.hasOwn(submitted, "departmentId") ? null : input.department?.trim().replace(/\s+/g, " ");
+      const position = Object.hasOwn(submitted, "positionId") ? null : input.position?.trim().replace(/\s+/g, " ");
+      if ((user.role !== "medical" || Object.hasOwn(submitted, "department") || Object.hasOwn(submitted, "departmentId"))
+          && !departmentId && !department) {
+        throwGraphQLError(res).status(400).message("Department is required.").throw();
+      }
+      if ([department, position].some(label => label?.length > 50)) {
+        throwGraphQLError(res).status(400).message("Department and position labels must be at most 50 characters.").throw();
+      }
+
       const result = await client.query(
         `INSERT INTO "employee_profile"
-         ("profileId", department, role, position, "employmentCategoryOther")
-         VALUES ($1, $2, $3, $4, $5)
+         ("profileId", department, role, position, "employmentCategoryOther", "departmentId", "positionId")
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT ("profileId") DO UPDATE
            SET department = EXCLUDED.department,
                role = EXCLUDED.role,
                position = EXCLUDED.position,
+               "departmentId" = EXCLUDED."departmentId",
+               "positionId" = EXCLUDED."positionId",
                "employmentCategoryOther" = EXCLUDED."employmentCategoryOther"
                RETURNING *;`,
         [
           recordId,
-          input.department,
+          department,
           roleForStorage(input.role),
-          input.position,
+          position,
           input.role === "Other" ? input.employmentCategoryOther?.trim() || null : null,
+          departmentId,
+          positionId,
         ]
       );
 
@@ -223,10 +254,12 @@ const Mutation = {
       });
 
       await client.query('COMMIT');
-      logger.debug("Upserted Employee Profile:", result.rows[0]);
-      return {...(args.input), id: recordId, archived_at: null};
+      return { ...input, ...result.rows[0], role: input.role, id: recordId, profile_type: "Employee", archived_at: null };
     } catch (error) {
       await client.query('ROLLBACK');
+      if (err.code === "23503" && err.message === "Selected employee catalog entry is unavailable") {
+        throwGraphQLError(res).status(400).message(err.message).throw();
+      }
       throw error;
     } finally {
       client.release();
@@ -733,13 +766,14 @@ const Mutation = {
     }
   },
 
-  _MedicalHistory: async (_, {args, recordId}, { user, res }) => {
+  _MedicalHistory: async (_, {args, recordId}, { user, res, client }) => {
+    const execute = client ? db.queryControlledClient.bind(null, client) : db.queryControlled;
     const { conditions, noSelfConditions, noFamilyConditions } = args.input;
     if (conditions.some(condition => condition.relationship ? noFamilyConditions : noSelfConditions)) {
       throwGraphQLError(res).status(400).message('N/A cannot be combined with conditions in the same history.').throw();
     }
-    await anchor.MedicalHistory(recordId);
-    const history = await db.queryControlled(
+    await anchor.MedicalHistory(recordId, undefined, client);
+    const history = await execute(
       `UPDATE "MedicalHistory"
        SET "noSelfConditions" = CASE WHEN $2 THEN NULL WHEN $3 THEN TRUE WHEN $4 THEN NULL ELSE "noSelfConditions" END,
            "noFamilyConditions" = CASE WHEN $5 THEN NULL WHEN $6 THEN TRUE WHEN $7 THEN NULL ELSE "noFamilyConditions" END
@@ -747,12 +781,12 @@ const Mutation = {
       [recordId, conditions.some(condition => !condition.relationship), noSelfConditions === true, noSelfConditions === false,
         conditions.some(condition => !!condition.relationship), noFamilyConditions === true, noFamilyConditions === false],
     );
-    await remove.MedicalCondition(recordId);
+    await remove.MedicalCondition(recordId, client);
 
     const inserted = [];
     for (const condition of args.input.conditions) {
       try {
-        const result = await db.queryControlled(
+        const result = await execute(
           `INSERT INTO "MedicalCondition"
             ("medicalHistoryId", "conditionId", "relationship", "description", "diagnosedDate")
            VALUES ($1, $2, $3, $4, $5)
@@ -780,10 +814,11 @@ const Mutation = {
     };
   },
 
-  _HospitalizationProfile: async (_, {args, recordId}, { user, res }) => {
+  _HospitalizationProfile: async (_, {args, recordId}, { user, res, client }) => {
+    const execute = client ? db.queryControlledClient.bind(null, client) : db.queryControlled;
 
-    await anchor.Hospitalization(recordId);
-    await remove.HospitalizationRecord(recordId);
+    await anchor.Hospitalization(recordId, undefined, client);
+    await remove.HospitalizationRecord(recordId, client);
 
     if (args.input.hospitalizations.length === 0) {
       return {
@@ -800,7 +835,7 @@ const Mutation = {
     }));
     for (const hospitalization of hospitalizationInputs) {
       try {
-        const result = await db.queryControlled(
+        const result = await execute(
           `INSERT INTO "HospitalizationRecord"
             ("hospitalizationId", "conditionId", "admissionDate", "dischargeDate", "notes")
            VALUES ($1, $2, $3, $4, $5)
@@ -827,14 +862,15 @@ const Mutation = {
     };
   },
 
-  _OperationProfile: async (_, {args, recordId}, { user, res }) => {
+  _OperationProfile: async (_, {args, recordId}, { user, res, client }) => {
+    const execute = client ? db.queryControlledClient.bind(null, client) : db.queryControlled;
 
     if (args.input.operations.some(({ operationDate }) => operationDate != null && !isValidRecordDate(operationDate))) {
       throwGraphQLError(res).status(400).message('Enter a valid operation date.').throw();
     }
 
-    await anchor.Operation(recordId);
-    await remove.OperationRecord(recordId);
+    await anchor.Operation(recordId, undefined, client);
+    await remove.OperationRecord(recordId, client);
 
     if (args.input.operations.length === 0) {
       return {
@@ -850,7 +886,7 @@ const Mutation = {
     }));
     for (const operation of operationInputs) {
       try {
-        const result = await db.queryControlled(
+        const result = await execute(
           `INSERT INTO "OperationRecord"
             ("operationId", "procedureId", "operationDate", "notes")
            VALUES ($1, $2, $3, $4)
@@ -875,14 +911,15 @@ const Mutation = {
     };
   },
 
-  _ImmunizationProfile: async (_, {args, recordId}, { user, res }) => {
-    await anchor.Immunization(recordId);
-    await remove.ImmunizationRecord(recordId);
+  _ImmunizationProfile: async (_, {args, recordId}, { user, res, client }) => {
+    const execute = client ? db.queryControlledClient.bind(null, client) : db.queryControlled;
+    await anchor.Immunization(recordId, undefined, client);
+    await remove.ImmunizationRecord(recordId, client);
 
     const inserted = [];
     for (const immunization of args.input.immunizations) {
       try {
-        const result = await db.queryControlled(
+        const result = await execute(
           `INSERT INTO "ImmunizationRecord"
             ("immunizationId", "vaccineTypeId", "immunizationDate", "doseNumber")
            VALUES ($1, $2, $3, $4)
@@ -907,7 +944,8 @@ const Mutation = {
     };
   },
 
-  _DentalProcedureProfile: async (_, {args, recordId}, { user, res }) => {
+  _DentalProcedureProfile: async (_, {args, recordId}, { user, res, client }) => {
+    const execute = client ? db.queryControlledClient.bind(null, client) : db.queryControlled;
 
     for (const procedure of args.input.procedures) {
       const { procedureDate, procedureMonth } = procedure;
@@ -918,8 +956,8 @@ const Mutation = {
         throwGraphQLError(res).status(400).message('Enter a valid date for each selected dental procedure.').throw();
       }
     }
-    await anchor.DentalProcedure(recordId);
-    await remove.DentalProcedureRecord(recordId);
+    await anchor.DentalProcedure(recordId, undefined, client);
+    await remove.DentalProcedureRecord(recordId, client);
 
     if (args.input.procedures.length === 0) {
       return {
@@ -932,7 +970,7 @@ const Mutation = {
     const inserted = [];
     for (const procedure of args.input.procedures) {
       try {
-        const result = await db.queryControlled(
+        const result = await execute(
           `INSERT INTO "DentalProcedureRecord"
             ("dentalProcedureId", "procedureTypeId", "procedureDate", "procedureMonth")
            VALUES ($1, $2, $3, $4)
@@ -963,14 +1001,15 @@ const Mutation = {
     };
   },
 
-  _AllergyProfile: async (_, {args, recordId}, { user, res }) => {
+  _AllergyProfile: async (_, {args, recordId}, { user, res, client }) => {
+    const execute = client ? db.queryControlledClient.bind(null, client) : db.queryControlled;
 
     if (args.input.allergies.some(item => typeof item.status !== 'string' || !item.status.trim() || !['Mild', 'Moderate', 'Severe'].includes(item.severity))) {
       throwGraphQLError(res).status(400).message('Select Mild, Moderate, or Severe severity and a status for each allergy.').throw();
     }
 
-    await anchor.Allergy(recordId);
-    await remove.AllergyRecord(recordId);
+    await anchor.Allergy(recordId, undefined, client);
+    await remove.AllergyRecord(recordId, client);
 
     if (args.input.allergies.length === 0) {
       return {
@@ -986,7 +1025,7 @@ const Mutation = {
     }));
     for (const allergy of allergyInputs) {
       try {
-        const result = await db.queryControlled(
+        const result = await execute(
           `INSERT INTO "AllergyRecord"
             ("allergyId", "allergenCatalogId", "status", "severity", "notes", "date_identified")
            VALUES ($1, $2, $3, $4, $5, $6)
@@ -1020,10 +1059,11 @@ const Mutation = {
     };
   },
 
-  _MedicationProfile: async (_, {args, recordId}, { user, res }) => {
+  _MedicationProfile: async (_, {args, recordId}, { user, res, client }) => {
+    const execute = client ? db.queryControlledClient.bind(null, client) : db.queryControlled;
 
-    await anchor.MaintenanceMedication(recordId, args.input.notes);
-    await remove.MedicationRecord(recordId);
+    await anchor.MaintenanceMedication(recordId, args.input.notes, client);
+    await remove.MedicationRecord(recordId, client);
 
     if (args.input.medications.length === 0) {
       return {
@@ -1036,7 +1076,7 @@ const Mutation = {
 
     for (const medication of args.input.medications) {
       try {
-        const result = await db.queryControlled(
+        const result = await execute(
           `INSERT INTO "MedicationRecord"
             ("medicationId", "medicineId", "description")
            VALUES ($1, $2, $3)
@@ -1066,14 +1106,14 @@ const Mutation = {
     };
   },
 
-  _DomainCatalog: async (_, { domain, names }, { user, res }) => {
+  _DomainCatalog: async (_, { domain, names }, { user, res, patientAudit }) => {
     if (!user) {
       throwGraphQLError(res).status(403).message("Forbidden").throw();
     }
 
-    // Normalize names to Title Case before storing so display is consistent
+    // Keep the submitted spelling for new patient terms.
     const normalizedNamesByKey = new Map();
-    (names || []).map(n => normalizeName(n)).filter(Boolean).forEach(name => {
+    (names || []).map(n => patientAudit ? n?.trim() : normalizeName(n)).filter(Boolean).forEach(name => {
       const key = String(name).trim().replace(/\s+/g, ' ').toLowerCase();
       if (!normalizedNamesByKey.has(key)) normalizedNamesByKey.set(key, name);
     });
@@ -1095,6 +1135,7 @@ const Mutation = {
       }
 
       const rows = [];
+      let changed = 0;
       for (let i = 0; i < normalizedNames.length; i += 1) {
         const name = normalizedNames[i];
         const key = String(name).trim().replace(/\s+/g, ' ').toLowerCase();
@@ -1105,18 +1146,25 @@ const Mutation = {
           ORDER BY id ASC LIMIT 1;
         `, [domain, key]);
         if (existing.rows[0]) {
+          if (existing.rows[0].archived) throwGraphQLError(res).status(409).message("This entry is archived.").throw();
+          if (patientAudit || existing.rows[0].isValid === true) { rows.push(existing.rows[0]); continue; }
           const reactivated = await client.query(`
             UPDATE "DomainTypeCatalog" SET "isValid" = true
             WHERE id = $1 RETURNING *;
           `, [existing.rows[0].id]);
+          if (existing.rows[0].isValid === false) changed += 1;
           rows.push(reactivated.rows[0] || existing.rows[0]);
           continue;
         }
         const inserted = await client.query(`
           INSERT INTO "DomainTypeCatalog" (domain, name, "isValid", created_by, code)
-          VALUES ($1, $2, true, $3, $4) RETURNING *;
-        `, [domain, name, user.id, codes[i] ?? null]);
+          VALUES ($1, $2, $5, $3, $4) RETURNING *;
+        `, [domain, name, user.id, codes[i] ?? null, !patientAudit]);
+        changed += 1;
         rows.push(inserted.rows[0]);
+      }
+      if (patientAudit && changed) {
+        await recordPatientAction(user.id, 'RECORD_REQUEST', 'UPDATE_CLINICAL_CATALOG', { count: changed }, client);
       }
       await client.query('COMMIT');
 
@@ -1129,7 +1177,7 @@ const Mutation = {
     }
   },
 
-  _AllergenCatalogs: async (_, { allergens }, { user, res }) => {
+  _AllergenCatalogs: async (_, { allergens }, { user, res, patientAudit }) => {
     if (!user) {
       throwGraphQLError(res).status(403).message("Forbidden").throw();
     }
@@ -1143,7 +1191,7 @@ const Mutation = {
     // lock also prevents case/spacing and cross-type duplicates without a DDL
     // change. Reuse an existing row where possible, preserving its type.
     const uniqueAllergens = [...new Map(allergens.map(entry => {
-      const allergen = normalizeName(entry?.allergen);
+      const allergen = patientAudit ? entry?.allergen?.trim() : normalizeName(entry?.allergen);
       const key = String(allergen || '').trim().replace(/\s+/g, ' ').toLowerCase();
       return [key, { allergen, type: entry?.type, key }];
     }).filter(([key, entry]) => key && entry.allergen)).values()];
@@ -1159,6 +1207,7 @@ const Mutation = {
       }
 
       const rows = [];
+      let changed = 0;
       for (const entry of uniqueAllergens) {
         const existing = await client.query(`
           SELECT * FROM "AllergenCatalog"
@@ -1167,10 +1216,13 @@ const Mutation = {
           LIMIT 1;
         `, [entry.key, entry.type]);
         if (existing.rows[0]) {
+          if (existing.rows[0].archived) throwGraphQLError(res).status(409).message("This entry is archived.").throw();
+          if (patientAudit || existing.rows[0].isValid === true) { rows.push(existing.rows[0]); continue; }
           const reactivated = await client.query(`
             UPDATE "AllergenCatalog" SET "isValid" = true
             WHERE id = $1 RETURNING *;
           `, [existing.rows[0].id]);
+          if (existing.rows[0].isValid === false) changed += 1;
           rows.push(reactivated.rows[0] || existing.rows[0]);
           continue;
         }
@@ -1179,7 +1231,11 @@ const Mutation = {
           INSERT INTO "AllergenCatalog" (allergen, type, created_by)
           VALUES ($1, $2, $3) RETURNING *;
         `, [entry.allergen, entry.type, user.id]);
+        changed += 1;
         rows.push(inserted.rows[0]);
+      }
+      if (patientAudit && changed) {
+        await recordPatientAction(user.id, 'RECORD_REQUEST', 'UPDATE_ALLERGEN_CATALOG', { count: changed }, client);
       }
       await client.query('COMMIT');
 
@@ -1192,7 +1248,7 @@ const Mutation = {
     }
   },
 
-  _OralApplianceCatalogs: async (_, { appliances }, { user, res }) => {
+  _OralApplianceCatalogs: async (_, { appliances }, { user, res, patientAudit }) => {
     if (!user) {
       throwGraphQLError(res).status(403).message("Forbidden").throw();
     }
@@ -1216,6 +1272,12 @@ const Mutation = {
       RETURNING *;
     `;
 
+    if (patientAudit) {
+      return withPatientAudit(user.id, 'RECORD_REQUEST', 'UPDATE_ORAL_APPLIANCE_CATALOG', async (client) => {
+        const result = await db.queryControlledClient(client, query, params);
+        return { result: result.rows, details: result.rows.length ? { count: result.rows.length } : null };
+      });
+    }
     const result = await db.queryControlled(query, params);
 
     return result.rows;

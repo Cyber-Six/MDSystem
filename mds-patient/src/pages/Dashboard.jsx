@@ -4,6 +4,7 @@ import Layout from '../components/layout/layout.jsx';
 import ErrorBoundary from '../components/error-boundary.jsx';
 import { checkInitialRecordStatus, fetchRevisionPrefill, getMyPatientType, getPatientProfile } from '../services/emr-service.js';
 import { logoutPatientSession } from '../services/auth-session-service.js';
+import { axiosRequest } from '../packages-core-adapter';
 import {
   getUnverifiedWaitingScreen,
   isInactiveRevisionNeeded,
@@ -237,8 +238,8 @@ const Dashboard = () => {
           }
         }
         // If another change arrived during the read, re-read before applying it.
-        if (epoch !== statusRefreshEpochRef.current) return;
         if (statusRefreshQueuedRef.current) continue;
+        if (epoch !== statusRefreshEpochRef.current) return;
         setRevisionNote(status === 'Revision' ? notes || null : null);
         if (status === 'Revision' && needsInitialRecord && prefill !== undefined) {
           setRevisionData(prefill);
@@ -259,6 +260,12 @@ const Dashboard = () => {
     statusRefreshInFlightRef.current = pending;
     try { return await pending; } finally { statusRefreshInFlightRef.current = null; }
   }, [loadPatientType]);
+
+  useEffect(() => axiosRequest.watchAccess('/auth/session', () => logoutPatientSession(true), (data) => {
+    if (data?.status && normalizeCredentialStatus(data.status) !== normalizedCredentialStatus) {
+      refreshAccessStateFromNotification().catch(() => {});
+    }
+  }), [normalizedCredentialStatus, refreshAccessStateFromNotification]);
 
   useEffect(() => {
     if (!isCheckingStatus) refreshAccessStateFromNotification().catch(() => {});
@@ -325,24 +332,19 @@ const Dashboard = () => {
   };
 
   // Handle successful completion of initial record
-  const handleInitialRecordComplete = async (result) => {
+  const handleInitialRecordComplete = (result) => {
     statusRefreshEpochRef.current += 1;
-    console.log('[Dashboard] Initial record completed:', result);
-    // Set pending status optimistically so the approval screen shows immediately
-    // without waiting for the API round-trip
-    setRecordStatus('Pending');
+    const submitStatus = result?.data?.submitStatus;
+    const waitingStatus = submitStatus === 'Pending' || submitStatus === 'RevisionSubmitted'
+      ? submitStatus
+      : (recordStatus === 'Revision' ? 'RevisionSubmitted' : 'Pending');
+    setRecordStatus(waitingStatus);
     setIsVerified(false);
     setShowInitialRecordModal(false);
     revisionLoadedKeyRef.current = null;
     setRevisionData(null);
-    
-    // Refresh the status in the background to confirm the actual value
-    try {
-      const { status } = await checkInitialRecordStatus();
-      setRecordStatus(status);
-    } catch (error) {
-      console.error('[Dashboard] Error refreshing status after completion:', error);
-    }
+    setRevisionNote(null);
+    if (location.pathname !== '/') navigate('/', { replace: true });
   };
 
   const handleForcedFlowLogout = async () => {
@@ -356,7 +358,7 @@ const Dashboard = () => {
         <div className="flex items-center justify-center min-h-[60vh]">
           <div className="text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto mb-4"></div>
-            <p className="text-secondary-600">Loading your dashboard...</p>
+            <p className="text-secondary-600 dark:text-neutral-300">Loading your dashboard...</p>
           </div>
         </div>
       </Layout>
@@ -389,14 +391,14 @@ const Dashboard = () => {
       <Layout isInactive={true} allowInactiveRecordUpdate={!hasSubmittedInactiveUpdate}>
         <div className="flex items-center justify-center min-h-[60vh]">
           <div className="max-w-2xl mx-auto px-4">
-            <div className="bg-yellow-50 border-2 border-yellow-200 rounded-lg p-8 text-center">
+            <div className="bg-yellow-50 border-2 border-yellow-200 dark:bg-neutral-800 dark:border-neutral-600 rounded-lg p-8 text-center">
               <div className="mx-auto w-16 h-16 bg-yellow-100 rounded-full flex items-center justify-center mb-4">
                 <svg className="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
               </div>
 
-              <h2 className="text-2xl font-bold text-secondary-900 mb-3">
+              <h2 className="text-2xl font-bold text-secondary-900 dark:text-white mb-3">
                 {needsInactiveRevision
                   ? 'Medical and Dental Revision Required'
                   : hasSubmittedInactiveUpdate
@@ -404,7 +406,7 @@ const Dashboard = () => {
                     : 'Account Inactive - Update Required'}
               </h2>
 
-              <p className="text-secondary-700 mb-6 text-lg">
+              <p className="text-secondary-700 dark:text-neutral-300 mb-6 text-lg">
                 {needsInactiveRevision
                   ? 'Your update needs revision before your account can be reactivated.'
                   : hasSubmittedInactiveUpdate
@@ -413,17 +415,17 @@ const Dashboard = () => {
               </p>
 
               {revisionNote && needsInactiveRevision && (
-                <div className="bg-white rounded-lg p-4 mb-6 border border-yellow-200 text-left">
-                  <p className="text-sm font-semibold text-secondary-900 mb-1">Staff Notes</p>
-                  <p className="text-sm text-secondary-700 whitespace-pre-wrap">{revisionNote}</p>
+                <div className="bg-white dark:bg-neutral-900 rounded-lg p-4 mb-6 border border-yellow-200 dark:border-neutral-700 text-left">
+                  <p className="text-sm font-semibold text-secondary-900 dark:text-white mb-1">Staff Notes</p>
+                  <p className="text-sm text-secondary-700 dark:text-neutral-300 whitespace-pre-wrap">{revisionNote}</p>
                 </div>
               )}
 
-              <div className="bg-white rounded-lg p-6 mb-6">
-                <p className="text-secondary-600 mb-4">
-                  <strong className="text-secondary-900">What happens next?</strong>
+              <div className="bg-white dark:bg-neutral-900 rounded-lg p-6 mb-6">
+                <p className="text-secondary-600 dark:text-neutral-300 mb-4">
+                  <strong className="text-secondary-900 dark:text-white">What happens next?</strong>
                 </p>
-                <ul className="text-left text-secondary-600 space-y-3">
+                <ul className="text-left text-secondary-600 dark:text-neutral-300 space-y-3">
                   <li className="flex items-start">
                     <svg className="w-5 h-5 text-yellow-600 mr-2 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
                       <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
@@ -456,7 +458,7 @@ const Dashboard = () => {
                     : 'Status: Inactive'}
               </div>
 
-              <p className="text-sm text-secondary-500 mt-4">
+              <p className="text-sm text-secondary-500 dark:text-neutral-400 mt-4">
                 {expiryLabel
                   ? `Ticket timing: In-progress updates expire after ${INACTIVE_TICKET_EXPIRY_DAYS} days (current window ends on ${expiryLabel}). Please visit the clinic for in-person checking after submission.`
                   : `Ticket timing: In-progress updates expire after ${INACTIVE_TICKET_EXPIRY_DAYS} days. Please visit the clinic for in-person checking after submission.`}
@@ -467,7 +469,7 @@ const Dashboard = () => {
                   <button
                     type="button"
                     onClick={() => navigate('/record-update')}
-                    className="px-5 py-2.5 rounded-lg font-semibold bg-primary-500 hover:bg-primary-600 text-white transition-colors"
+                    className="px-5 py-2.5 rounded-lg font-semibold bg-primary-500 hover:bg-primary-600 text-white dark:text-neutral-900 transition-colors"
                   >
                     {needsInactiveRevision ? 'Continue Required Record Revision' : 'Start Required Record Update'}
                   </button>
@@ -487,7 +489,7 @@ const Dashboard = () => {
       <Layout>
         <div className="flex items-center justify-center min-h-[60vh]">
           <div className="max-w-2xl mx-auto px-4">
-            <div className="bg-accent-50 border-2 border-accent-200 rounded-lg p-8 text-center">
+            <div className="bg-accent-50 border-2 border-accent-200 dark:bg-neutral-800 dark:border-neutral-600 rounded-lg p-8 text-center">
               {/* Icon */}
               <div className="mx-auto w-16 h-16 bg-accent-100 rounded-full flex items-center justify-center mb-4">
                 <svg className="w-8 h-8 text-accent-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -496,20 +498,20 @@ const Dashboard = () => {
               </div>
 
               {/* Title */}
-              <h2 className="text-2xl font-bold text-secondary-900 mb-3">
+              <h2 className="text-2xl font-bold text-secondary-900 dark:text-white mb-3">
                 Revision Submitted Successfully
               </h2>
 
               {/* Message */}
-              <p className="text-secondary-700 mb-6 text-lg">
+              <p className="text-secondary-700 dark:text-neutral-300 mb-6 text-lg">
                 Your revised medical record has been submitted and is now awaiting re-review by the medical staff.
               </p>
 
-              <div className="bg-white rounded-lg p-6 mb-6">
-                <p className="text-secondary-600 mb-4">
-                  <strong className="text-secondary-900">What happens next?</strong>
+              <div className="bg-white dark:bg-neutral-900 rounded-lg p-6 mb-6">
+                <p className="text-secondary-600 dark:text-neutral-300 mb-4">
+                  <strong className="text-secondary-900 dark:text-white">What happens next?</strong>
                 </p>
-                <ul className="text-left text-secondary-600 space-y-3">
+                <ul className="text-left text-secondary-600 dark:text-neutral-300 space-y-3">
                   <li className="flex items-start">
                     <svg className="w-5 h-5 text-accent-600 mr-2 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
                       <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
@@ -539,7 +541,7 @@ const Dashboard = () => {
                 Status: Revision Submitted — Awaiting Review
               </div>
 
-              <p className="text-sm text-secondary-500 mt-6">
+              <p className="text-sm text-secondary-500 dark:text-neutral-400 mt-6">
                 Thank you for updating your record. A staff member will review it shortly.
               </p>
             </div>
@@ -556,7 +558,7 @@ const Dashboard = () => {
       <Layout>
         <div className="flex items-center justify-center min-h-[60vh]">
           <div className="max-w-2xl mx-auto px-4">
-            <div className="bg-yellow-50 border-2 border-yellow-200 rounded-lg p-8 text-center">
+            <div className="bg-yellow-50 border-2 border-yellow-200 dark:bg-neutral-800 dark:border-neutral-600 rounded-lg p-8 text-center">
               {/* Icon */}
               <div className="mx-auto w-16 h-16 bg-yellow-100 rounded-full flex items-center justify-center mb-4">
                 <svg className="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -565,20 +567,20 @@ const Dashboard = () => {
               </div>
               
               {/* Title */}
-              <h2 className="text-2xl font-bold text-secondary-900 mb-3">
+              <h2 className="text-2xl font-bold text-secondary-900 dark:text-white mb-3">
                 Initial Record Submitted Successfully
               </h2>
               
               {/* Message */}
-              <p className="text-secondary-700 mb-6 text-lg">
+              <p className="text-secondary-700 dark:text-neutral-300 mb-6 text-lg">
                 Your initial medical record has been submitted, you need to go to the MDS for you to be verified by the medical staff.
               </p>
               
-              <div className="bg-white rounded-lg p-6 mb-6">
-                <p className="text-secondary-600 mb-4">
-                  <strong className="text-secondary-900">What happens next?</strong>
+              <div className="bg-white dark:bg-neutral-900 rounded-lg p-6 mb-6">
+                <p className="text-secondary-600 dark:text-neutral-300 mb-4">
+                  <strong className="text-secondary-900 dark:text-white">What happens next?</strong>
                 </p>
-                <ul className="text-left text-secondary-600 space-y-3">
+                <ul className="text-left text-secondary-600 dark:text-neutral-300 space-y-3">
                   <li className="flex items-start">
                     <svg className="w-5 h-5 text-yellow-600 mr-2 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
                       <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
@@ -608,7 +610,7 @@ const Dashboard = () => {
                 Status: Pending Approval
               </div>
               
-              <p className="text-sm text-secondary-500 mt-6">
+              <p className="text-sm text-secondary-500 dark:text-neutral-400 mt-6">
                 You'll need to be verified within a week or else you'll have to re-submit your record. Thank you for your patience!
               </p>
             </div>
@@ -623,7 +625,6 @@ const Dashboard = () => {
       {/* Initial Medical Record Modal */}
       <InitialRecordModal 
         isOpen={showInitialRecordModal}
-        onComplete={handleInitialRecordComplete}
         isRevision={recordStatus === 'Revision'}
         revisionNote={revisionNote}
         onLogout={handleForcedFlowLogout}

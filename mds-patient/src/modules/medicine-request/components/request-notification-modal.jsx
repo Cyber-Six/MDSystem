@@ -112,7 +112,7 @@ const RequestNotificationModal = ({ request, onDismiss, batches, groupedMedicine
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <div role="dialog" aria-modal="true" aria-labelledby="medicine-notification-title" className="w-full max-w-lg rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+      <div role="dialog" aria-modal="true" aria-labelledby="medicine-notification-title" className="w-full max-w-lg rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
         {/* Header */}
         <div className="mb-4 flex items-center gap-3">
           <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white ${isApproved ? 'bg-green-600' : 'bg-red-500'}`}>
@@ -133,7 +133,7 @@ const RequestNotificationModal = ({ request, onDismiss, batches, groupedMedicine
           </p>
 
           {/* Request Details */}
-          <div className="space-y-2 rounded-xl bg-neutral-100/70 p-3 dark:bg-neutral-800/60">
+          <div className="space-y-2 rounded-xl bg-neutral-100/70 p-3 dark:bg-neutral-700/60">
             <div className="flex justify-between gap-3">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Request ID</span>
               <span className="font-mono text-xs text-neutral-700 dark:text-neutral-300">#{request.id}</span>
@@ -142,7 +142,7 @@ const RequestNotificationModal = ({ request, onDismiss, batches, groupedMedicine
               <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Medicine{medicineNames.length > 1 ? 's' : ''}</span>
               <div className="flex flex-wrap gap-1.5">
                 {(medicineNames.length > 0 ? medicineNames : [itemName]).map((name, idx) => (
-                  <span key={idx} className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-neutral-800 dark:bg-neutral-900 dark:text-neutral-100">
+                  <span key={idx} className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100">
                     <Pill aria-hidden="true" className="h-3 w-3 text-green-600 dark:text-green-400" />
                     {name}
                   </span>

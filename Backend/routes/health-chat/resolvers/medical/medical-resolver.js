@@ -97,7 +97,7 @@ async function assertTargetDesignationScopeForPatient({ staffId, patientId, res 
 
 const Query = {
   getPendingTickets: async (_, { location='Both', offset, limit }, { user, res }) => {
-    const { permitted, branch } = await isMedicalPermitted(user.id, permissions.health_chat_allow_access);
+    const { permitted, branch } = await isMedicalPermitted(user.id, permissions.health_chat_allow_queue);
     if (!permitted) {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }
@@ -115,7 +115,7 @@ const Query = {
   },
 
   getActiveTickets: async (_, { location='Both', offset, limit }, { user, res }) => {
-    const { permitted, branch } = await isMedicalPermitted(user.id, permissions.health_chat_allow_access);
+    const { permitted, branch } = await isMedicalPermitted(user.id, permissions.health_chat_allow_queue);
     if (!permitted) {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }
@@ -133,7 +133,7 @@ const Query = {
   },
 
   getAllTickets: async (_, { location='Both', status, offset, limit }, { user, res }) => {
-    const { permitted, branch } = await isMedicalPermitted(user.id, permissions.health_chat_allow_access);
+    const { permitted, branch } = await isMedicalPermitted(user.id, permissions.health_chat_allow_queue);
     if (!permitted) {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }
@@ -152,7 +152,7 @@ const Query = {
 
   getTicket: async (_, { chatId }, { user, res }) => {
     const patientId = await getPatientIdFromChatId(chatId);
-    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_access, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_read, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }
@@ -164,7 +164,7 @@ const Query = {
 
   getMessages: async (_, { chatId, offset, limit, before }, { user, res }) => {
     const patientId = await getPatientIdFromChatId(chatId);
-    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_access, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_read, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }
@@ -175,7 +175,7 @@ const Query = {
   },
 
   getPatientConversations: async (_, { location='Both', statuses, searchTerm, offset, limit}, { user, res }) => {
-    const { permitted, branch } = await isMedicalPermitted(user.id, permissions.health_chat_allow_access);
+    const { permitted, branch } = await isMedicalPermitted(user.id, permissions.health_chat_allow_read);
     if (!permitted) {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }
@@ -195,7 +195,7 @@ const Query = {
   getPatientMessages: async (_, args, { user, res }) => {
     const isPermitted = await isMedicalPermittedPatientBased(
       user.id,
-      permissions.health_chat_allow_access,
+      permissions.health_chat_allow_read,
       args.patientId
     );
     if (!isPermitted) {
@@ -212,7 +212,7 @@ const Query = {
     if (patientId) {
       const isPermitted = await isMedicalPermittedPatientBased(
         user.id,
-        permissions.health_chat_allow_access,
+        permissions.health_chat_allow_transfer,
         patientId
       );
       if (!isPermitted) {
@@ -229,7 +229,7 @@ const Query = {
 const Mutation = {
   approveTicket: async (_, args, { user, res }) => {
     const patientId = await getPatientIdFromChatId(args.input.chatId);
-    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_access, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_triage, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }
@@ -241,7 +241,7 @@ const Mutation = {
 
   rejectTicket: async (_, args, { user, res }) => {
     const patientId = await getPatientIdFromChatId(args.chatId);
-    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_access, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_triage, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }
@@ -253,7 +253,7 @@ const Mutation = {
 
   sendMedicalMessage: async (_, args, { user, res }) => {
     const patientId = await getPatientIdFromChatId(args.input.chatId);
-    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_access, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_reply, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }
@@ -265,7 +265,7 @@ const Mutation = {
 
   closeTicket: async (_, args, { user, res }) => {
     const patientId = await getPatientIdFromChatId(args.input.chatId);
-    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_access, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_reply, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }
@@ -277,14 +277,14 @@ const Mutation = {
 
   transferTicket: async (_, { chatId, toMedicalId }, { user, res }) => {
     const patientId = await getPatientIdFromChatId(chatId);
-    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_access, patientId);
+    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_transfer, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }
 
     await assertDesignationScopeForPatient({ userId: user.id, patientId, res });
 
-    const isNewPermitted = await isMedicalPermittedPatientBased(toMedicalId, permissions.health_chat_allow_access, patientId);
+    const isNewPermitted = await isMedicalPermittedPatientBased(toMedicalId, permissions.health_chat_allow_reply, patientId);
     if (!isNewPermitted) {
       throwGraphQLError(res).message("New Medical Personnel does not have enough permission to transfer").status(403).throw();
     }
@@ -295,7 +295,8 @@ const Mutation = {
   },
 
   takeoverOngoingTicket: async (_, { chatId }, { user, res }) => {
-    const isPermitted = await isMedicalAdmin(user.id);
+    const patientId = await getPatientIdFromChatId(chatId);
+    const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_takeover, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }
@@ -312,7 +313,7 @@ const Mutation = {
     if (!patientId) {
       throwGraphQLError(res).message("Chat session not found").status(404).throw();
     }
-    const permitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_access, patientId);
+    const permitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_reply, patientId);
     if (!permitted) {
       throwGraphQLError(res).message("Access denied").status(403).throw();
     }

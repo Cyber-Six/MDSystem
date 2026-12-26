@@ -1,3 +1,4 @@
+import { useRecaptcha } from '@mdsystem/core/web/use-recaptcha';
 import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
 import useResendCooldown from '@mdsystem/core/web/resend-cooldown';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -7,7 +8,6 @@ import ForgetPassword from './forget-password.jsx';
 import DataConsent from './data-consent/data-consent.jsx';
 
 const RECAPTCHA_SITE_KEY = import.meta.env.VITE_RECAPTCHA_SITE_KEY || '';
-const RECAPTCHA_ENABLED = !!RECAPTCHA_SITE_KEY;
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 const GOOGLE_OAUTH_ENABLED = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED !== 'false' && !!GOOGLE_CLIENT_ID;
 
@@ -50,12 +50,12 @@ const PrimaryBtn = ({ loading, loadingLabel, label, disabled, type = 'submit', o
     type={type}
     disabled={disabled || loading}
     onClick={onClick}
-    className="w-full flex items-center justify-center gap-2
+    className={`w-full flex items-center justify-center gap-2
       bg-primary-500 hover:bg-primary-600 active:bg-primary-700
       text-white font-semibold text-sm py-3 rounded-lg
       transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed
       shadow-sm hover:shadow-tip
-      ${className}"
+      ${className}`}
   >
     {loading ? <><Spinner /> {loadingLabel}</>  : label}
   </button>
@@ -93,48 +93,14 @@ const Login = ({ onVerificationViewChange }) => {
   const [totpCode, setTotpCode] = useState('');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [captchaRequired, setCaptchaRequired] = useState(false);
-  const [recaptchaToken, setRecaptchaToken] = useState('');
-  const [recaptchaWidgetId, setRecaptchaWidgetId] = useState(null);
-  const recaptchaRef = useRef(null);
+  const { container: recaptchaRef, token: recaptchaToken, reset: resetRecaptcha, unavailable: captchaUnavailable } =
+    useRecaptcha(RECAPTCHA_SITE_KEY, captchaRequired && !showForgotPassword && !showTwoFactor && !showTotpVerify && !showConsent);
   const googleBtnRef = useRef(null);
   const navigate = useNavigate();
 
   useEffect(() => {
     onVerificationViewChange?.(showTwoFactor || showTotpVerify);
   }, [showTwoFactor, showTotpVerify, onVerificationViewChange]);
-
-  // ── reCAPTCHA v2 setup ────────────────────────────────────────────────
-  const renderRecaptcha = useCallback(() => {
-    if (!RECAPTCHA_SITE_KEY || !window.grecaptcha || !recaptchaRef.current) return;
-    if (recaptchaWidgetId !== null) return;
-    window.grecaptcha.ready(() => {
-      const id = window.grecaptcha.render(recaptchaRef.current, {
-        sitekey: RECAPTCHA_SITE_KEY,
-        callback: (token) => setRecaptchaToken(token),
-        'expired-callback': () => setRecaptchaToken(''),
-        'error-callback': () => setRecaptchaToken(''),
-      });
-      setRecaptchaWidgetId(id);
-    });
-  }, [recaptchaWidgetId]);
-
-  const resetRecaptcha = useCallback(() => {
-    setRecaptchaToken('');
-    if (recaptchaWidgetId !== null && window.grecaptcha) {
-      try { window.grecaptcha.reset(recaptchaWidgetId); } catch { /* noop */ }
-    }
-  }, [recaptchaWidgetId]);
-
-  useEffect(() => {
-    if (!captchaRequired || !RECAPTCHA_SITE_KEY) return;
-    const timer = setInterval(() => {
-      if (window.grecaptcha && recaptchaRef.current && recaptchaWidgetId === null) {
-        renderRecaptcha();
-        clearInterval(timer);
-      }
-    }, 200);
-    return () => clearInterval(timer);
-  }, [captchaRequired, renderRecaptcha, recaptchaWidgetId]);
 
   // ── Google Sign-In setup ──────────────────────────────────────────────
   const handleGoogleCredential = useCallback(async (response) => {
@@ -161,7 +127,7 @@ const Login = ({ onVerificationViewChange }) => {
         if (res.data.requiresTotp) {
           setShowTotpVerify(true);
         } else {
-          const sent = await handleSend2FA(loginEmail);
+          const sent = await handleSend2FA(loginEmail, loginKey);
           if (sent) setShowTwoFactor(true);
         }
       }
@@ -203,7 +169,7 @@ const Login = ({ onVerificationViewChange }) => {
     return () => clearInterval(timer);
   }, [handleGoogleCredential]);
 
-  const handleSend2FA = async (emailOverride) => {
+  const handleSend2FA = async (emailOverride, key = verificationKey) => {
     const targetEmail = String(emailOverride || email || '').trim();
 
     if (!targetEmail) {
@@ -212,7 +178,7 @@ const Login = ({ onVerificationViewChange }) => {
     }
 
     try {
-      const response = await axiosRequest.post('/auth/email/2fa', { email: targetEmail });
+      const response = await axiosRequest.post('/auth/email/2fa', { email: targetEmail, verificationKey: key });
       startCooldown(response.data?.retryAfterSeconds, 30);
       if (targetEmail !== email) {
         setEmail(targetEmail);
@@ -242,25 +208,29 @@ const Login = ({ onVerificationViewChange }) => {
   const handleInitialLogin = async (e) => {
     e.preventDefault();
     setError('');
-    if (captchaRequired && RECAPTCHA_ENABLED && !recaptchaToken) { setError('Please complete the reCAPTCHA check.'); return; }
+    if (captchaRequired && !recaptchaToken) { setError('Please complete the reCAPTCHA check.'); return; }
     setIsLoading(true);
     try {
       const payload = { email, password };
       if (recaptchaToken) payload.recaptchaToken = recaptchaToken;
       const response = await axiosRequest.post('/auth/login', payload);
       if (response.data.ok) {
+        setCaptchaRequired(false);
+        resetRecaptcha();
         setVerificationKey(response.data.LoginKey);
         if (response.data.requiresTotp) {
           setShowTotpVerify(true);
         } else {
-          const sent = await handleSend2FA(email);
+          const sent = await handleSend2FA(email, response.data.LoginKey);
           if (sent) setShowTwoFactor(true);
         }
       }
     } catch (err) {
       const errorMsg = err.response?.data?.message || 'Login failed. Please try again.';
       const errorCode = err.response?.data?.error;
-      if (err.response?.data?.requiresCaptcha) setCaptchaRequired(true);
+      if (typeof err.response?.data?.requiresCaptcha === 'boolean') {
+        setCaptchaRequired(err.response.data.requiresCaptcha);
+      }
       resetRecaptcha();
       switch (errorCode) {
         case 'RECAPTCHA_REQUIRED':       setError('Too many failed attempts. Please complete the reCAPTCHA check.'); break;
@@ -501,13 +471,13 @@ const Login = ({ onVerificationViewChange }) => {
   // ── Initial login form ────────────────────────────────────────────────────
   return (
     <>
-      <div className="w-full max-w-md mx-auto">
+      <div className="w-full">
         <ErrorBanner message={error} />
 
-        <form onSubmit={handleInitialLogin} className="auth-credentials mt-2.5 space-y-3">
+        <form onSubmit={handleInitialLogin} className="auth-credentials mt-4 space-y-4">
           {/* Email */}
           <div>
-            <label htmlFor="email" className="block text-xs font-medium text-secondary-700 mb-1">
+            <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-secondary-700">
               Email address
             </label>
             <input
@@ -515,8 +485,8 @@ const Login = ({ onVerificationViewChange }) => {
               placeholder="your.email@tip.edu.ph"
               value={email} onChange={(e) => { setEmail(e.target.value); setError(''); }}
               required disabled={isLoading}
-              className="w-full px-3.5 py-2.5 text-sm bg-neutral-50 text-secondary-900
-                border border-neutral-300 rounded-lg
+              className="min-h-[50px] w-full px-4 py-3 text-[16px] bg-white text-secondary-900
+                border border-neutral-300 rounded-xl
                 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                 placeholder:text-neutral-400 transition-all duration-200
                 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -526,7 +496,7 @@ const Login = ({ onVerificationViewChange }) => {
           {/* Password */}
           <div>
             <div className="mb-1">
-              <label htmlFor="password" className="block text-xs font-medium text-secondary-700">
+              <label htmlFor="password" className="block text-sm font-medium text-secondary-700">
                 Password
               </label>
             </div>
@@ -537,8 +507,8 @@ const Login = ({ onVerificationViewChange }) => {
                 placeholder="Enter your password"
                 value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }}
                 required disabled={isLoading}
-                className="w-full px-3.5 py-2.5 pr-10 text-sm bg-neutral-50 text-secondary-900
-                  border border-neutral-300 rounded-lg
+                className="min-h-[50px] w-full pl-4 pr-12 py-3 text-[16px] bg-white text-secondary-900
+                  border border-neutral-300 rounded-xl
                   focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
                   placeholder:text-neutral-400 transition-all duration-200
                   disabled:opacity-50 disabled:cursor-not-allowed"
@@ -559,30 +529,34 @@ const Login = ({ onVerificationViewChange }) => {
                 )}
               </button>
             </div>
-            <div className="flex justify-end mt-2">
-              <button
-                type="button"
-                onClick={() => setShowForgotPassword(true)}
-                className="text-xs text-accent-600 hover:text-accent-700 hover:underline transition-colors font-medium"
-              >
-                Forgot password?
-              </button>
-            </div>
-
           </div>
 
           {/* reCAPTCHA — only rendered when enabled and triggered by the backend */}
-          {captchaRequired && RECAPTCHA_ENABLED && (
-            <div ref={recaptchaRef} id="staff-recaptcha-container" className="flex justify-center" />
+          {captchaRequired && (
+            <div>
+              <div ref={recaptchaRef} id="staff-recaptcha-container" className="flex justify-center" />
+              {captchaUnavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
+            </div>
           )}
 
-          <div className="mt-10">
+          <div className="pt-1">
             <PrimaryBtn
               loading={isLoading} loadingLabel="Signing in…" label="Sign in"
-              disabled={captchaRequired && RECAPTCHA_ENABLED && !recaptchaToken}
+              className="min-h-[48px] !rounded-full !text-base !text-secondary-950"
+              disabled={captchaRequired && !recaptchaToken}
             />
           </div>
         </form>
+
+        <div className="mt-2 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setShowForgotPassword(true)}
+            className="min-h-[44px] px-3 text-sm font-medium text-slate-700 hover:underline"
+          >
+            Forgot password?
+          </button>
+        </div>
 
         {/* Google OAuth divider + button */}
         {GOOGLE_OAUTH_ENABLED && (

@@ -65,6 +65,7 @@ input SlotCustomDateInput {
   scheduledDate: Date!
   morningAllowed: Int
   afternoonAllowed: Int
+  type: SCHEDULER_CUSTOM_DATE_TYPE
 }
 
 
@@ -79,6 +80,7 @@ input SlotSchedulerInput {
   purposeRequired: Boolean
   slotIncludedDates: [Date!]!
   slotExcludedDates: [Date!]!
+  customDates: [SlotCustomDateInput!]
   whiteLists: [ID!]!
   whitelistOnly: Boolean!
 }
@@ -172,7 +174,17 @@ input patientScheduleRequirementInput {
   filename: UUID!
 }
 
+type AppointmentHistoryEntry {
+  id: ID!
+  scheduledDate: String
+  schedulerLabel: String
+  location: LOCATION_DESIGNATION
+  session: SCHEDULE_SESSION
+  status: SCHEDULING_STATUS!
+}
+
 type patientSlot {
+  location: LOCATION_DESIGNATION
   id: ID!
   patientId: ID!
   patientIdentifier: Int
@@ -213,6 +225,8 @@ type Query {
   listAppointmentRequirements(schedulerId: ID!, offset: Int, limit: Int): [ScheduleRequirement!]
 
   getAppointmentStatus: patientSlot
+  myActiveAppointments: [patientSlot!]!
+  myAppointmentHistory(offset: Int = 0): [AppointmentHistoryEntry!]
   #----------- --^ Patient and --v Medical
   getUserAppointmentStatus(userId: ID, patientIdentifier: String): SCHEDULING_STATUS
 
@@ -222,7 +236,7 @@ type Query {
   listAllAppointmentRequirements(schedulerId: ID!, offset: Int, limit: Int): [ScheduleRequirement!]
   listMonthAvailability(schedulerId: ID!, startDate: Date!, endDate: Date!): [ScheduleDateEntity!]
 
-  searchAppointmentStatuses(status: SCHEDULING_STATUS!, location: LOCATION_DESIGNATION, date: Date, schedulerId: ID, searchTerm: String, offset: Int, limit: Int): [patientSlot!]
+  searchAppointmentStatuses(status: SCHEDULING_STATUS!, additionalStatuses: [SCHEDULING_STATUS!], location: LOCATION_DESIGNATION, date: Date, schedulerId: ID, searchTerm: String, offset: Int, limit: Int): [patientSlot!]
   getAppointmentStatusCounts(location: LOCATION_DESIGNATION, schedulerId: ID, date: Date): [StatusCount!]
   listSchedulerWhitelist(schedulerId: ID!, offset: Int, limit: Int): [WhitelistEntry!]
   checkDateOccupancy(schedulerId: ID!, date: Date!): DateOccupancy!
@@ -232,7 +246,7 @@ type Query {
 # Mutations
 type Mutation {
   submitAppointment(schedulerId: ID!, date: Date!, session: SCHEDULE_SESSION!, requirements: [patientScheduleRequirementInput!]!, purpose: String): patientSlot
-  cancelAppointment: Boolean
+  cancelAppointment(slotId: ID): Boolean
 
   #----------- --^ Patient and --v Medical
   respondAppointment(userId: ID, patientIdentifier: String, slotId: ID, status: SCHEDULING_STATUS!, notes: String): patientSlot

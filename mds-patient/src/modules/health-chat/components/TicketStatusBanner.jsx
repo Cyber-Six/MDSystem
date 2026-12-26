@@ -36,7 +36,7 @@ const TicketStatusBanner = ({ status, onCancel, isLoading }) => {
           icon: XCircle,
           text: 'Chat Closed',
           description: 'This conversation has been closed.',
-          bgColor: 'bg-white dark:bg-neutral-900',
+          bgColor: 'bg-white dark:bg-neutral-800',
           borderColor: 'border-neutral-200 dark:border-neutral-700',
           chipColor: 'bg-neutral-500',
           textColor: 'text-neutral-800 dark:text-neutral-100',
@@ -48,7 +48,7 @@ const TicketStatusBanner = ({ status, onCancel, isLoading }) => {
           icon: AlertCircle,
           text: 'Chat Expired',
           description: 'This conversation has expired due to inactivity.',
-          bgColor: 'bg-white dark:bg-neutral-900',
+          bgColor: 'bg-white dark:bg-neutral-800',
           borderColor: 'border-neutral-200 dark:border-neutral-700',
           chipColor: 'bg-neutral-500',
           textColor: 'text-neutral-800 dark:text-neutral-100',
@@ -90,7 +90,7 @@ const TicketStatusBanner = ({ status, onCancel, isLoading }) => {
               <button
                 onClick={() => setShowConfirmModal(true)}
                 disabled={isLoading || isCancelling}
-                className="flex cursor-pointer items-center gap-1.5 rounded-full border border-solid border-red-200 bg-white px-3 py-1 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-800/60 dark:bg-neutral-900 dark:text-red-400 dark:hover:bg-red-950/40"
+                className="flex cursor-pointer items-center gap-1.5 rounded-full border border-solid border-red-200 bg-white px-3 py-1 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-800/60 dark:bg-neutral-800 dark:text-red-400 dark:hover:bg-red-950/40"
                 title="Cancel this request"
               >
                 <X className="h-3 w-3" />
@@ -110,7 +110,7 @@ const TicketStatusBanner = ({ status, onCancel, isLoading }) => {
           className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
           onClick={(e) => { if (e.target === e.currentTarget) setShowConfirmModal(false); }}
         >
-          <div className="w-full max-w-sm animate-[fadeInScale_180ms_ease-out] rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:p-6">
+          <div className="w-full max-w-sm animate-[fadeInScale_180ms_ease-out] rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
             <style>{`
               @keyframes fadeInScale {
                 from { opacity: 0; transform: scale(0.95); }
@@ -135,7 +135,7 @@ const TicketStatusBanner = ({ status, onCancel, isLoading }) => {
                 onClick={() => setShowConfirmModal(false)}
                 disabled={isCancelling}
                 aria-label="Close"
-                className="shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600 disabled:cursor-not-allowed disabled:opacity-40 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-300"
+                className="shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600 disabled:cursor-not-allowed disabled:opacity-40 dark:text-neutral-500 dark:hover:bg-neutral-600 dark:hover:text-neutral-300"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -146,7 +146,7 @@ const TicketStatusBanner = ({ status, onCancel, isLoading }) => {
               <button
                 onClick={() => setShowConfirmModal(false)}
                 disabled={isCancelling}
-                className="flex-1 cursor-pointer rounded-full border-0 bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+                className="flex-1 cursor-pointer rounded-full border-0 bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600"
               >
                 Keep Request
               </button>

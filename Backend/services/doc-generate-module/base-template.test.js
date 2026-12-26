@@ -25,7 +25,7 @@ test('merges sample fields with supplied data, initializes, and adds header and 
   expect(template.data.patient).toMatchObject({ firstName: 'Ada', lastName: 'Lovelace', sex: 'Male' });
   expect(template.data.clinic).toMatchObject({ name: 'Clinic', address: expect.any(String) });
   expect(template.init()).toBe(template);
-  expect(pdf.createDocument).toHaveBeenCalledWith(template.options);
+  expect(pdf.createDocument).toHaveBeenCalledWith({ ...template.options, branded: true });
   expect(template.addHeader('TITLE')).toBe(template);
   expect(pdf.addHeader).toHaveBeenCalledWith(template.doc, 'TITLE', '', expect.objectContaining({ clinicName: 'Clinic' }));
   expect(template.addPatientInfo()).toBe(template);
@@ -69,5 +69,5 @@ test('renders available physician signature details and computes age before birt
   expect(pdf.addField).toHaveBeenCalledWith(template.doc, 'Age', 'N/A years old');
   template.data.physician = { firstName: 'Lin', lastName: 'Chen' };
   template.addPhysicianSignature();
-  expect(pdf.addSignatureLine).toHaveBeenLastCalledWith(template.doc, 'Lin Chen, undefined', '');
+  expect(pdf.addSignatureLine).toHaveBeenLastCalledWith(template.doc, 'Lin Chen', '');
 });

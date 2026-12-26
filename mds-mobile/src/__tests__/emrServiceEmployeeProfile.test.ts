@@ -14,7 +14,7 @@ jest.mock('../core', () => ({
 jest.mock('expo-file-system/legacy', () => ({}));
 
 import { sendGraphQLRequest } from '../services/graphql-client';
-import { buildBatchInputs, createEmptyFormData, createInitialMedicalRecord, fetchRevisionPrefill, type AllCatalogs } from '../services/emr-service';
+import { fetchAllCatalogs, buildBatchInputs, createEmptyFormData, createInitialMedicalRecord, fetchRevisionPrefill, type AllCatalogs } from '../services/emr-service';
 
 const EMPTY_CATALOGS: AllCatalogs = {
   medicalConditionCatalog: [],
@@ -168,12 +168,12 @@ describe('buildBatchInputs — employee profile', () => {
 
   it('maps Teaching employment category to Faculty role', () => {
     const inputs = buildBatchInputs(makeEmployeeFormData({ employmentCategory: 'Teaching' }), NO_PHOTOS, EMPTY_CATALOGS);
-    expect(inputs.employeeProfile.role).toBe('Faculty');
+    expect(inputs.employeeProfile.role).toBe('NonStaff');
   });
 
-  it('maps Teaching (Officer) to AcademicHead role', () => {
+  it('maps Teaching (Officer) to NonStaffOfficer role', () => {
     const inputs = buildBatchInputs(makeEmployeeFormData({ employmentCategory: 'Teaching (Officer)' }), NO_PHOTOS, EMPTY_CATALOGS);
-    expect(inputs.employeeProfile.role).toBe('AcademicHead');
+    expect(inputs.employeeProfile.role).toBe('NonStaffOfficer');
   });
 
   it('maps Non-Teaching to Staff role', () => {
@@ -181,9 +181,9 @@ describe('buildBatchInputs — employee profile', () => {
     expect(inputs.employeeProfile.role).toBe('Staff');
   });
 
-  it('maps Non-Teaching (Officer) to AcademicHead role', () => {
+  it('maps Non-Teaching (Officer) to StaffOfficer role', () => {
     const inputs = buildBatchInputs(makeEmployeeFormData({ employmentCategory: 'Non-Teaching (Officer)' }), NO_PHOTOS, EMPTY_CATALOGS);
-    expect(inputs.employeeProfile.role).toBe('AcademicHead');
+    expect(inputs.employeeProfile.role).toBe('StaffOfficer');
   });
 
   it('maps Other category to Other role', () => {
@@ -192,19 +192,18 @@ describe('buildBatchInputs — employee profile', () => {
   });
 
   it('uses employmentCategoryOther as raw category when category is Other', () => {
-    // When category is 'Other', the ROLE_MAP uses employmentCategoryOther as the raw category key.
-    // 'Consultant' is not in the ROLE_MAP, so it falls back to 'Employee'.
     const inputs = buildBatchInputs(
       makeEmployeeFormData({ employmentCategory: 'Other', employmentCategoryOther: 'Consultant' }),
       NO_PHOTOS,
       EMPTY_CATALOGS,
     );
-    expect(inputs.employeeProfile.role).toBe('Employee');
+    expect(inputs.employeeProfile.role).toBe('Other');
+    expect(inputs.employeeProfile.employmentCategoryOther).toBe('Consultant');
   });
 
-  it('falls back to Employee role for unknown category', () => {
+  it('falls back to Staff role for unknown category', () => {
     const inputs = buildBatchInputs(makeEmployeeFormData({ employmentCategory: 'Unknown' }), NO_PHOTOS, EMPTY_CATALOGS);
-    expect(inputs.employeeProfile.role).toBe('Employee');
+    expect(inputs.employeeProfile.role).toBe('Staff');
   });
 
   it('position is empty string when not provided', () => {
@@ -262,4 +261,15 @@ describe('createEmptyFormData — employee fields initialization', () => {
     expect(fd.personalInfo.programId).toBe('');
     expect(fd.personalInfo.program).toBe('');
   });
+});
+
+it('loads the signed-in patient pending terms on later catalog pages', async () => {
+  const request = sendGraphQLRequest as jest.Mock;
+  request.mockReset();
+  request.mockResolvedValueOnce({ ...EMPTY_CATALOGS, operationCatalog: Array.from({ length: 200 }, (_, i) => ({ id: String(i) })) })
+    .mockResolvedValueOnce({ ...EMPTY_CATALOGS, operationCatalog: [{ id: '200', name: 'Xray' }] });
+  const rows = await fetchAllCatalogs(true);
+  expect(request).toHaveBeenLastCalledWith(expect.stringContaining('includeOwn: true'), { offset: 200 });
+  expect(rows.operationCatalog).toHaveLength(201);
+  expect(rows.operationCatalog[200].name).toBe('Xray');
 });

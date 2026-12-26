@@ -30,6 +30,10 @@ async function initSocket(server, options = {}) {
     : configuredCorsOrigins
     ? configuredCorsOrigins.split(',').map(origin => origin.trim()).filter(Boolean)
     : '*';
+  const production = process.env.NODE_ENV === 'production';
+  if (production && (!Array.isArray(corsOrigin) || !corsOrigin.length || corsOrigin.includes('*'))) {
+    throw new Error('Set explicit SOCKET_CORS_ORIGIN values in production.');
+  }
   const allowedSocketOrigins = Array.isArray(corsOrigin) && corsOrigin.length === 1
     ? corsOrigin[0]
     : corsOrigin;
@@ -56,6 +60,13 @@ async function initSocket(server, options = {}) {
     pingInterval: 25000,
     pingTimeout: 30000,
     ...options,
+    // CORS alone does not restrict WebSocket upgrades. Native clients may omit Origin.
+    ...(production && { allowRequest(req, done) {
+      const origin = req.headers.origin;
+      if (origin !== undefined && !corsOrigin.includes(origin)) return done(null, false);
+      if (options.allowRequest) return options.allowRequest(req, done);
+      return done(null, true);
+    } }),
   });
 
   // --- Redis adapter (cross-node fan-out) ---
@@ -77,14 +88,18 @@ async function initSocket(server, options = {}) {
 
   // Wire JWT authentication
   io.use(createAuthMiddleware());
+  require('../../services/scheduler/maintenance').protectSockets(io);
   setSessionRevocationHandler((tokenIds, userId) => {
     const rooms = tokenIds.map(id => `auth:jwt:${id}`);
     if (userId != null) rooms.push(`user:${userId}`);
     if (rooms.length) io.in(rooms).disconnectSockets(true);
   });
 
+  io.engine?.on?.('connection_error', () => require('../../services/status-monitor').record('Socket.IO','CONNECTION_FAILURE'));
+
   // Handle new connections
   io.on('connection', async (socket) => {
+    require('../../services/status-monitor').record('Socket.IO');
     const { userId, userRole } = socket;
     logger.info(`[SOCKET] Connected: ${socket.id} (user:${userId}, role:${userRole})`);
 

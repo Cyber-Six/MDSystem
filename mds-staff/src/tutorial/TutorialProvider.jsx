@@ -12,7 +12,7 @@ const welcome = {
   steps: [{
     id: 'welcome/start',
     title: 'Welcome to MDSystem',
-    description: 'Take a short walkthrough as you open each staff workspace. To revisit a guide, open your profile menu and choose Show Tuitorial.',
+    description: 'Take a short walkthrough as you open each staff workspace. To revisit a guide, open your profile menu and choose Show Tutorial.',
   }],
 };
 

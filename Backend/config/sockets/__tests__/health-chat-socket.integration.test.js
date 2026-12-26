@@ -16,6 +16,7 @@ jest.mock('../notification-store', () => ({ readPending: jest.fn(async () => [])
 jest.mock('../notification-preferences', () => ({ resolveChannelsForEvent: jest.fn() }));
 jest.mock('../../../services/email/emailservice', () => ({ enqueueNotificationEmail: jest.fn() }));
 jest.mock('../push-notification', () => ({}));
+jest.mock('../../db', () => ({ query: jest.fn(async () => ({ rows: [{ until: null }] })) }));
 jest.mock('../../query', () => ({}));
 jest.mock('../../../services/authorization/permit', () => ({
   isMedicalAdmin: jest.fn(async () => false),

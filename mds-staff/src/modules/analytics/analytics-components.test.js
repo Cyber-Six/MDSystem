@@ -12,6 +12,45 @@ import { toLocalDateString } from './analytics-service';
 jest.mock('../../packages-core-adapter', () => ({ axiosRequest: { get: jest.fn(), post: jest.fn() } }));
 
 describe('analytics regressions', () => {
+  it('shows distinct horizontal bars with exact values and an absolute percentage scale', () => {
+    const data = { labels: ['Smokers', 'Vape users'], values: [38, 62], unit: 'percentage' };
+    const html = renderToStaticMarkup(<AnalyticsChartCard dataType="lifestyle-risks" data={{ data }} />);
+    expect(html).toContain('width:38%');
+    expect(html).toContain('62%');
+    expect(new Set(html.match(/background-color:#[a-f0-9]+/gi)).size).toBe(2);
+  });
+
+  it('labels shares without relying on hover', () => {
+    const data = { labels: ['Medical', 'Dental'], values: [1, 1] };
+    const html = renderToStaticMarkup(<AnalyticsChartCard dataType="consultations-by-type" data={{ data }} />);
+    expect(html).toContain('Medical');
+    expect(html.match(/50.0%/g)).toHaveLength(2);
+  });
+
+  it('can switch to inventory before the batch response arrives', () => {
+    expect(() => renderToStaticMarkup(<AnalyticsChartCard dataType="inventory-report-summary" />)).not.toThrow();
+  });
+
+  it('displays current stock separately from zero issues without a chart', () => {
+    const data = {
+      labels: ['Current stock snapshot', 'Units issued in selected period'],
+      series: [{ name: 'Medicine', values: [50, 0] }, { name: 'MedicalSupply', values: [8, 0] }],
+    };
+    const html = renderToStaticMarkup(<AnalyticsChartCard dataType="inventory-report-summary" data={{ data }} />);
+    expect(html).toContain('Only issues use the selected dates');
+    expect(html).toContain('>50<');
+    expect(html.match(/>0</g)).toHaveLength(2);
+    expect(html).not.toContain('recharts');
+  });
+
+  it('shows exact readings when there is only one period', () => {
+    const data = { labels: ['2026-12'], values: [120], diastolicValues: [75] };
+    const html = renderToStaticMarkup(<AnalyticsChartCard dataType="blood-pressure-trends" data={{ data }} />);
+    expect(html).toContain('Avg systolic');
+    expect(html).toContain('>75<');
+    expect(html).not.toContain('recharts');
+  });
+
   it('formats dates in local time instead of UTC', () => {
     // 01:30 local on Nov 27 is still Nov 26 in UTC for any UTC+ timezone (e.g. Manila).
     expect(toLocalDateString(new Date(2026, 10, 27, 1, 30))).toBe('2026-11-27');

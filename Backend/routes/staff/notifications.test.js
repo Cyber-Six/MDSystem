@@ -9,7 +9,7 @@ jest.mock('../../services/notifications/notifyPatients', () => ({
   listPatientNotificationGroups: jest.fn(),
 }));
 jest.mock('../../services/authorization/permit', () => ({
-  permissions: { is_admin: 'is_admin', notification_allow_send_to_patients: 'notification_allow_send_to_patients' },
+  permissions: { notification_allow_staff: 'STAFF', notification_allow_groups: 'GROUP', is_admin: 'is_admin', notification_allow_send_to_patients: 'notification_allow_send_to_patients' },
   isMedicalPermitted: jest.fn(),
 }));
 jest.mock('../../config/query', () => ({ verifyUserIdentities: jest.fn(), getUserIdentitiesDetailed: jest.fn(), getPatientBranches: jest.fn(), setSystemAuditLog: jest.fn().mockResolvedValue(1) }));
@@ -52,6 +52,7 @@ test('staff broadcast checks identity, administrator permission, message and rec
   await run(request({ id: null, body: { message: 'hello' } }), res); expect(res.status).toHaveBeenLastCalledWith(401);
   permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: false });
   await run(request({ body: { message: 'hello' } }), res); expect(res.status).toHaveBeenLastCalledWith(403);
+  permit.isMedicalPermitted.mockResolvedValue({ permitted: true, branch: 'Both' });
   for (const message of [null, 4, '']) { await run(request({ body: { message } }), res); expect(res.status).toHaveBeenLastCalledWith(400); }
   await run(request({ body: { message: 'x'.repeat(2001) } }), res); expect(res.status).toHaveBeenLastCalledWith(400);
   await run(request({ body: { message: 'hello', recipientIds: '7' } }), res); expect(res.status).toHaveBeenLastCalledWith(400);
@@ -61,6 +62,7 @@ test('staff broadcast checks identity, administrator permission, message and rec
 });
 
 test('staff broadcast delivers to all or selected valid recipients and catches service errors', async () => {
+  permit.isMedicalPermitted.mockResolvedValue({ permitted: true, branch: 'Both' });
   const run = handler('post', '/notify-staffs'); const res = response();
   await run(request({ body: { message: 'hello' } }), res);
   expect(notifyStaffs).toHaveBeenCalledWith(12, 'hello', null);
@@ -124,7 +126,7 @@ test('group preview requires patient notification permission and uses its config
   const options = { branches: ['QuezonCity'], groups: [{ branch: 'QuezonCity', profile: 'Student', count: 3 }] };
   listPatientNotificationGroups.mockResolvedValueOnce(options);
   await run(request(), res);
-  expect(permit.isMedicalPermitted).toHaveBeenLastCalledWith(12, 'notification_allow_send_to_patients');
+  expect(permit.isMedicalPermitted).toHaveBeenLastCalledWith(12, 'GROUP');
   expect(listPatientNotificationGroups).toHaveBeenCalledWith('QuezonCity');
   expect(res.set).toHaveBeenCalledWith('Cache-Control', 'no-store');
   expect(res.json).toHaveBeenLastCalledWith(options);

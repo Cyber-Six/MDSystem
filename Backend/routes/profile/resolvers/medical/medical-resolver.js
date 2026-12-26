@@ -6,7 +6,7 @@ const permit = require("../../../../services/authorization/permit.js");
 const logger = require("../../../../utils/logger.js");
 const { setSystemAuditLog } = require("../../../../config/query.js");
 
-dotenv.config({ path: path.resolve(__dirname, "../../env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
 
 // creating of updateTicket
 // In-progress do expire after nth time
@@ -76,7 +76,7 @@ const Query = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
 
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.profile_allow_view, userId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.profile_allow_identifiers, userId);
     if (!isPermitted) {
       logger.warn(`Unauthorized access attempt by staff ${user.id} to view login credentials of user ${userId}`);
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
@@ -146,7 +146,7 @@ const Mutation = {
     if (!user) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.profile_allow_edit, userId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.profile_allow_branch, userId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }

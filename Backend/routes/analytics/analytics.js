@@ -39,11 +39,12 @@ async function requireAnalyticsAccess(req, res, next, requiredPermission = 'anal
       const viewGrant = permissions.find(({ key }) => key === 'analytics_allow_view');
       const requestedGrant = permissions.find(({ key }) => key === requiredPermission);
       const accessGrant = requiredPermission === 'analytics_allow_view' ? viewGrant : requestedGrant;
-      if (!accessGrant?.enabled) {
+      if (!viewGrant?.enabled || !accessGrant?.enabled) {
         await auditAnalyticsDenial(req, 'permission_denied', requiredPermission);
         return res.status(403).json({ error: requiredPermission === 'analytics_allow_view' ? 'ANALYTICS_ACCESS_DENIED' : 'ANALYTICS_EXPORT_ACCESS_DENIED' });
       }
-      req.analyticsBranch = intersectBranchScope(await getStaffBranch(staffId), accessGrant.branch);
+      const viewScope = intersectBranchScope(await getStaffBranch(staffId), viewGrant.branch);
+      req.analyticsBranch = viewScope && intersectBranchScope(viewScope, accessGrant.branch);
       if (!req.analyticsBranch) {
         await auditAnalyticsDenial(req, 'branch_scope_denied', requiredPermission);
         return res.status(403).json({ error: 'BRANCH_ACCESS_DENIED' });
@@ -92,10 +93,16 @@ function isStrictDate(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-function isWithinAnalyticsRange(startDate, endDate, maximumDays = 3660) {
-  if (!isStrictDate(startDate) || !isStrictDate(endDate) || endDate < startDate) return false;
-  const days = (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000;
-  return days <= maximumDays;
+function isWithinAnalyticsRange(startDate, endDate, groupBy) {
+  if (groupBy === 'hourly') {
+    if (isStrictDate(startDate)) return startDate === endDate;
+    return typeof startDate === 'string' && typeof endDate === 'string'
+      && /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):00:00$/.test(startDate)
+      && /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):59:59\.999$/.test(endDate)
+      && isStrictDate(startDate.slice(0, 10)) && startDate.slice(0, 10) === endDate.slice(0, 10)
+      && startDate <= endDate;
+  }
+  return isStrictDate(startDate) && isStrictDate(endDate) && startDate <= endDate;
 }
 
 // Backward-compatible aliases for analytics dataType keys.
@@ -166,7 +173,22 @@ function resolveAnalyticsFilters(primary, secondary = {}) {
   const nestedSecondary = secondary && typeof secondary.filters === 'object' ? secondary.filters : {};
   const sources = [primary, nestedPrimary, secondary, nestedSecondary];
 
+  const population = pickFilterValue(sources, ['population']);
+  const programId = pickFilterValue(sources, ['programId']);
+  const departmentId = pickFilterValue(sources, ['departmentId']);
+  const positionId = pickFilterValue(sources, ['positionId']);
+  if ((population && !['All', 'Student', 'Employee'].includes(population))
+    || [programId, departmentId, positionId].some(id => id && (!/^[1-9]\d*$/.test(id) || Number(id) > 2147483647))
+    || (population === 'Student' && (departmentId || positionId))
+    || (population === 'Employee' && programId)) {
+    throw Object.assign(new Error('Invalid population filters'), { code: 'INVALID_POPULATION_FILTERS' });
+  }
+
   return {
+    ...(population && { population }),
+    ...(programId && { programId }),
+    ...(departmentId && { departmentId }),
+    ...(positionId && { positionId }),
     groupBy: pickFilterValue(sources, ['groupBy', 'group_by', 'group']),
     department: pickFilterValue(sources, ['department', 'departmentFilter', 'dept', 'program']),
     sex: pickFilterValue(sources, ['sex', 'gender']),
@@ -194,7 +216,18 @@ router.get('/queries', jwtProtect('medical'), requireAnalyticsAccess, async (req
  */
 router.get('/filter-options', jwtProtect('medical'), requireAnalyticsAccess, async (req, res) => {
   try {
-    const data = await analytics.getFilterOptions(req.analyticsBranch || await getStaffBranch(req.user.id));
+    const staffBranch = req.analyticsBranch || await getStaffBranch(req.user.id);
+    const { branch } = req.query || {};
+    if (branch !== undefined) {
+      if (!['Both', 'Manila', 'QuezonCity'].includes(branch)) {
+        return res.status(400).json({ error: 'INVALID_BRANCH' });
+      }
+      if (!(await canAccessBranch(req.user.id, branch, staffBranch))) {
+        return res.status(403).json({ error: 'BRANCH_ACCESS_DENIED' });
+      }
+      return res.json(await analytics.getCohortFilterOptions(branch));
+    }
+    const data = await analytics.getFilterOptions(staffBranch);
     res.json({ success: true, ...data });
   } catch (err) {
     logger.error('Error fetching filter options', { error: err.message });
@@ -202,20 +235,33 @@ router.get('/filter-options', jwtProtect('medical'), requireAnalyticsAccess, asy
   }
 });
 
+// Return the recorded date span for the selected, authorized branch.
+router.get('/date-bounds', jwtProtect('medical'), requireAnalyticsAccess, async (req, res) => {
+  try {
+    const { branch } = req.query;
+    if (!['Both', 'Manila', 'QuezonCity'].includes(branch)) {
+      return res.status(400).json({ error: 'INVALID_BRANCH' });
+    }
+    if (!(await canAccessBranch(req.user.id, branch, req.analyticsBranch))) {
+      return res.status(403).json({ error: 'BRANCH_ACCESS_DENIED' });
+    }
+    return res.json({ range: await analytics.getDateBounds(branch) });
+  } catch (err) {
+    logger.error('Error fetching analytics date bounds', { error: err.message });
+    return res.status(500).json({ error: 'FETCH_FAILED' });
+  }
+});
+
 /**
  * GET /analytics/query/:dataType
- * Get analytics data for frontend rendering
- *
- * Query params:
- *   - branch: 'Manila' | 'QuezonCity' | 'Both'
- *   - startDate: ISO date (YYYY-MM-DD)
- *   - endDate: ISO date (YYYY-MM-DD)
+ * Query params: branch ('Manila' | 'QuezonCity' | 'Both'), startDate and endDate.
  */
 router.get('/query/:dataType', jwtProtect('medical'), requireAnalyticsAccess, async (req, res) => {
   try {
     const { dataType } = req.params;
     const { branch, startDate, endDate } = req.query;
-    const { groupBy, sex, department, ageGroup } = resolveAnalyticsFilters(req.query);
+    const filters = resolveAnalyticsFilters(req.query);
+    const { groupBy, sex, department, ageGroup } = filters;
     const requestedDataType = String(dataType || '').trim();
     const normalizedDataType = normalizeDataTypeKey(requestedDataType);
 
@@ -234,7 +280,7 @@ router.get('/query/:dataType', jwtProtect('medical'), requireAnalyticsAccess, as
     }
 
     // Validate dates
-    if (!isWithinAnalyticsRange(startDate, endDate)) {
+    if (!isWithinAnalyticsRange(startDate, endDate, groupBy)) {
       return res.status(400).json({ error: 'INVALID_DATE_RANGE' });
     }
 
@@ -263,8 +309,8 @@ router.get('/query/:dataType', jwtProtect('medical'), requireAnalyticsAccess, as
       userId: req.user.id,
     });
 
-    const data = await analytics.executeQuery(normalizedDataType, branch, startDate, endDate, { groupBy, sex, department, ageGroup });
-    await setSystemAuditLog({ eventType: 'ANALYTICS_ACCESS', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'QUERY_ANALYTICS', details: JSON.stringify({ dataType: normalizedDataType, branch, startDate, endDate, groupBy, department, sex, ageGroup }), changedBy: 'Medical' });
+    const data = await analytics.executeQuery(normalizedDataType, branch, startDate, endDate, filters);
+    await setSystemAuditLog({ eventType: 'ANALYTICS_ACCESS', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'QUERY_ANALYTICS', details: JSON.stringify({ dataType: normalizedDataType, branch, startDate, endDate, ...filters }), changedBy: 'Medical' });
 
     const response = {
       success: true,
@@ -279,6 +325,7 @@ router.get('/query/:dataType', jwtProtect('medical'), requireAnalyticsAccess, as
 
     res.json(response);
   } catch (err) {
+    if (err.code === 'INVALID_POPULATION_FILTERS') return res.status(400).json({ error: err.code });
     logger.error('Analytics query failed', { error: err.message });
     res.status(500).json({ error: 'QUERY_FAILED' });
   }
@@ -294,7 +341,8 @@ router.get('/query/:dataType', jwtProtect('medical'), requireAnalyticsAccess, as
 router.post('/batch', jwtProtect('medical'), requireAnalyticsAccess, async (req, res) => {
   try {
     const { dataTypes, branch, startDate, endDate } = req.body;
-    const { groupBy, department, sex, ageGroup } = resolveAnalyticsFilters(req.body, req.query);
+    const filters = resolveAnalyticsFilters(req.body, req.query);
+    const { groupBy, department, sex, ageGroup } = filters;
     const dataTypeMappings = buildDataTypeMappings(dataTypes);
 
     if (!Array.isArray(dataTypes) || dataTypes.length === 0 || dataTypeMappings.length === 0) {
@@ -312,7 +360,7 @@ router.post('/batch', jwtProtect('medical'), requireAnalyticsAccess, async (req,
       return res.status(400).json({ error: 'INVALID_BRANCH' });
     }
 
-    if (!isWithinAnalyticsRange(startDate, endDate)) {
+    if (!isWithinAnalyticsRange(startDate, endDate, groupBy)) {
       return res.status(400).json({ error: 'INVALID_DATE_RANGE' });
     }
 
@@ -348,9 +396,9 @@ router.post('/batch', jwtProtect('medical'), requireAnalyticsAccess, async (req,
       branch,
       startDate,
       endDate,
-      { groupBy, department, sex, ageGroup }
+      filters
     );
-    await setSystemAuditLog({ eventType: 'ANALYTICS_ACCESS', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'BATCH_QUERY_ANALYTICS', details: JSON.stringify({ dataTypes: normalizedDataTypes, branch, startDate, endDate, groupBy, department, sex, ageGroup, failedCount: Object.values(normalizedResults).filter((result) => !result.success).length }), changedBy: 'Medical' });
+    await setSystemAuditLog({ eventType: 'ANALYTICS_ACCESS', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'BATCH_QUERY_ANALYTICS', details: JSON.stringify({ dataTypes: normalizedDataTypes, branch, startDate, endDate, ...filters, failedCount: Object.values(normalizedResults).filter((result) => !result.success).length }), changedBy: 'Medical' });
 
     const results = {};
     for (const entry of dataTypeMappings) {
@@ -364,6 +412,7 @@ router.post('/batch', jwtProtect('medical'), requireAnalyticsAccess, async (req,
       results,
     });
   } catch (err) {
+    if (err.code === 'INVALID_POPULATION_FILTERS') return res.status(400).json({ error: err.code });
     logger.error('Analytics batch query failed', { error: err.message });
     res.status(500).json({ error: 'BATCH_QUERY_FAILED' });
   }
@@ -377,6 +426,7 @@ router.post('/batch', jwtProtect('medical'), requireAnalyticsAccess, async (req,
  * Shared validation middleware for export requests
  */
 function validateExportParams(req, res) {
+  const { groupBy } = resolveAnalyticsFilters(req.body, req.query);
   const { format, branch, startDate, endDate } = req.body;
 
   if (!format || !['csv', 'excel', 'pdf'].includes(format)) {
@@ -396,7 +446,7 @@ function validateExportParams(req, res) {
     res.status(400).json({ error: 'DATE_RANGE_REQUIRED' });
     return null;
   }
-  if (!isWithinAnalyticsRange(startDate, endDate)) {
+  if (!isWithinAnalyticsRange(startDate, endDate, groupBy)) {
     res.status(400).json({ error: 'INVALID_DATE_RANGE' });
     return null;
   }
@@ -439,7 +489,8 @@ router.post('/export', jwtProtect('medical'), (req, res, next) => requireAnalyti
 
     const { format, branch, startDate, endDate } = params;
     const { dataTypes: rawDataTypes, preset } = req.body;
-    const { groupBy, sex, department, ageGroup } = resolveAnalyticsFilters(req.body, req.query);
+    const filters = resolveAnalyticsFilters(req.body, req.query);
+    const { groupBy, sex, department, ageGroup } = filters;
     const normalizedRawDataTypes = Array.isArray(rawDataTypes)
       ? rawDataTypes
         .map((value) => normalizeDataTypeKey(String(value ?? '').trim()))
@@ -475,10 +526,7 @@ router.post('/export', jwtProtect('medical'), (req, res, next) => requireAnalyti
       branch,
       startDate,
       endDate,
-      groupBy,
-      department,
-      sex,
-      ageGroup,
+      ...filters,
       requestedDataTypes: dataTypes,
       generatedAt: new Date().toISOString(),
     };
@@ -487,7 +535,7 @@ router.post('/export', jwtProtect('medical'), (req, res, next) => requireAnalyti
     if (format === 'csv') {
       const csvFiles = await analyticsMatrixExport.generateMatrixCsvFiles(meta, dataTypes);
       if (csvFiles.analyticsFailures?.length) return res.status(503).json({ error: 'EXPORT_INCOMPLETE' });
-      await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_ANALYTICS', details: JSON.stringify({ format, branch, startDate, endDate, groupBy, department, sex, ageGroup, dataTypes, preset: preset || null, outcome: 'generated' }), changedBy: 'Medical' });
+      await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_ANALYTICS', details: JSON.stringify({ format, branch, startDate, endDate, ...filters, dataTypes, preset: preset || null, outcome: 'generated' }), changedBy: 'Medical' });
       const filename = analyticsExport.buildFilename(
         (preset || 'analytics_matrix').replace(/\s+/g, '_').toLowerCase(),
         branch,
@@ -519,7 +567,7 @@ router.post('/export', jwtProtect('medical'), (req, res, next) => requireAnalyti
     if (format === 'excel') {
       const workbook = await analyticsMatrixExport.generateMatrixExcelWorkbook(meta, dataTypes);
       if (workbook.analyticsFailures?.length) return res.status(503).json({ error: 'EXPORT_INCOMPLETE' });
-      await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_ANALYTICS', details: JSON.stringify({ format, branch, startDate, endDate, groupBy, department, sex, ageGroup, dataTypes, preset: preset || null, outcome: 'generated' }), changedBy: 'Medical' });
+      await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_ANALYTICS', details: JSON.stringify({ format, branch, startDate, endDate, ...filters, dataTypes, preset: preset || null, outcome: 'generated' }), changedBy: 'Medical' });
       const filename = analyticsExport.buildFilename(
         (preset || 'analytics_matrix').replace(/\s+/g, '_').toLowerCase(),
         branch,
@@ -537,7 +585,7 @@ router.post('/export', jwtProtect('medical'), (req, res, next) => requireAnalyti
     }
 
     // Fetch analytics data for PDF export.
-    const data = await analyticsExport.fetchExportData(dataTypes, branch, startDate, endDate, { groupBy, sex, department, ageGroup });
+    const data = await analyticsExport.fetchExportData(dataTypes, branch, startDate, endDate, filters);
     if (data.failedTypes?.length) return res.status(503).json({ error: 'EXPORT_INCOMPLETE' });
 
     if (Object.keys(data).length === 0) {
@@ -553,12 +601,14 @@ router.post('/export', jwtProtect('medical'), (req, res, next) => requireAnalyti
         : 'Analytics Report';
 
       const { buffer, filename } = await analyticsExport.generatePDF(data, meta);
-      await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_ANALYTICS', details: JSON.stringify({ format, branch, startDate, endDate, groupBy, department, sex, ageGroup, dataTypes, preset: preset || null, outcome: 'generated' }), changedBy: 'Medical' });
+      await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_ANALYTICS', details: JSON.stringify({ format, branch, startDate, endDate, ...filters, dataTypes, preset: preset || null, outcome: 'generated' }), changedBy: 'Medical' });
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       return res.send(buffer);
     }
   } catch (err) {
+    if (err.code === 'INVALID_POPULATION_FILTERS') return res.status(400).json({ error: err.code });
     logger.error('Analytics export failed', { error: err.message, stack: err.stack });
     if (!res.headersSent) {
       res.status(500).json({ error: 'EXPORT_FAILED' });
@@ -579,7 +629,8 @@ router.post('/export', jwtProtect('medical'), (req, res, next) => requireAnalyti
 router.post('/export/single', jwtProtect('medical'), (req, res, next) => requireAnalyticsAccess(req, res, next, 'analytics_allow_export'), async (req, res) => {
   try {
     const { dataType, branch, startDate, endDate } = req.body;
-    const { groupBy, sex, department, ageGroup } = resolveAnalyticsFilters(req.body, req.query);
+    const filters = resolveAnalyticsFilters(req.body, req.query);
+    const { groupBy, sex, department, ageGroup } = filters;
     const requestedDataType = String(dataType || '').trim();
     const normalizedDataType = normalizeDataTypeKey(requestedDataType);
 
@@ -592,7 +643,7 @@ router.post('/export/single', jwtProtect('medical'), (req, res, next) => require
     if (!startDate || !endDate) {
       return res.status(400).json({ error: 'DATE_RANGE_REQUIRED' });
     }
-    if (!isWithinAnalyticsRange(startDate, endDate)) {
+    if (!isWithinAnalyticsRange(startDate, endDate, groupBy)) {
       return res.status(400).json({ error: 'INVALID_DATE_RANGE' });
     }
 
@@ -614,7 +665,7 @@ router.post('/export/single', jwtProtect('medical'), (req, res, next) => require
     });
 
     // Fetch data for single metric
-    const fetchResult = await analyticsExport.fetchExportData([normalizedDataType], branch, startDate, endDate, { groupBy, sex, department, ageGroup });
+    const fetchResult = await analyticsExport.fetchExportData([normalizedDataType], branch, startDate, endDate, filters);
     if (fetchResult.failedTypes?.length) return res.status(503).json({ error: 'EXPORT_INCOMPLETE' });
     const result = fetchResult[normalizedDataType];
 
@@ -626,19 +677,18 @@ router.post('/export/single', jwtProtect('medical'), (req, res, next) => require
       branch,
       startDate,
       endDate,
-      groupBy,
-      department,
-      sex,
-      ageGroup,
+      ...filters,
       physician: await loadReportPhysician(req.user.id),
     };
 
     const { buffer, filename } = await analyticsExport.generateSingleMetricPDF(normalizedDataType, result, meta);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     res.setHeader('Content-Type', 'application/pdf');
-    await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_SINGLE_ANALYTICS', details: JSON.stringify({ dataType: normalizedDataType, branch, startDate, endDate, groupBy, department, sex, ageGroup, outcome: 'completed' }), changedBy: 'Medical' });
+    await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_SINGLE_ANALYTICS', details: JSON.stringify({ dataType: normalizedDataType, branch, startDate, endDate, ...filters, outcome: 'completed' }), changedBy: 'Medical' });
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     return res.send(buffer);
   } catch (err) {
+    if (err.code === 'INVALID_POPULATION_FILTERS') return res.status(400).json({ error: err.code });
     logger.error('Single metric export failed', { error: err.message, stack: err.stack });
     if (!res.headersSent) {
       res.status(500).json({ error: 'EXPORT_FAILED' });

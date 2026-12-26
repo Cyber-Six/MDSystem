@@ -1,7 +1,7 @@
 jest.mock('../../../utils/logger.js', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
 jest.mock('../../../config/middleware/jwtProtect.js', () => ({ jwtProtect: jest.fn(() => jest.fn()) }));
 jest.mock('../../../config/db.js', () => ({ query: jest.fn() }));
-jest.mock('../../../config/query.js', () => ({ connect: jest.fn() }));
+jest.mock('../../../config/query.js', () => ({ connect: jest.fn(), setSystemAuditLog: jest.fn() }));
 jest.mock('../../../config/multer.js', () => ({ promoteFile: jest.fn(), deleteFile: jest.fn() }));
 jest.mock('../../../services/doc-generate-module/index.js', () => ({}));
 jest.mock('../../../services/doc-generate-module/prescription-normalized.js', () => ({}));

@@ -351,6 +351,7 @@ export const HealthChatNotificationProvider: React.FC<{ children: React.ReactNod
         });
 
         const documentTitles = {
+          'document:status': 'Document status updated',
           'document:new': 'New Document Available',
           'document:requested': 'Document Requested',
           'document:approved': 'Document Approved',

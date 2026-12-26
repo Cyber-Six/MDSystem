@@ -25,16 +25,24 @@ test.beforeAll(async () => {
         const contents = name.includes('permissions-context')
           ? "export const usePermissions=()=>({branch:'Both',allowedBranches:()=>['Manila','QuezonCity','Both']});"
           : name.includes('notification-context')
-            ? "const subscribe=()=>()=>{}; export const useStaffNotifications=()=>({subscribe});"
+            ? `const subscribe = (event, callback) => {
+                window.addEventListener(event, callbackForEvent);
+                function callbackForEvent(message) { callback(message.detail); }
+                return () => window.removeEventListener(event, callbackForEvent);
+              };
+              export const useStaffNotifications = () => ({ subscribe });`
             : name.includes('ticket-type-helper')
               ? 'export const enrichWithInitialFlag=async rows=>rows;'
               : name.includes('initial-record-service')
                 ? `export const BRANCH={MANILA:'Manila',QUEZON_CITY:'QuezonCity',BOTH:'Both'};export const ALL_BRANCHES=Object.values(BRANCH);
                   export const TICKET_STATUS={PENDING:'Pending',REVISION_SUBMITTED:'RevisionSubmitted',REVISION:'Revision',APPROVED:'Approved',REJECTED:'Rejected',EXPIRED:'Expired',CANCELLED:'Cancelled'};
                   export async function getStatusUpdateTickets(statuses,branch){window.fetches++;return window.tickets.filter(t=>statuses.includes(t.status)&&(branch==='Both'||t.branch===branch));}
+                  export async function getUserUpdateTicket(patientId, ticketId) {
+                    return window.tickets.find(ticket => ticket.patientId === patientId && ticket.id === ticketId) ?? null;
+                  }
                   export const staffUpdateTicket=()=>{throw Error('Unexpected mutation')};export const approveReviewedRecord=staffUpdateTicket;`
                 : name.includes('patient-record-service')
-                  ? 'export const fetchPatientRecordForReview=async()=>({});export const submitStaffEdits=()=>{throw Error("Unexpected mutation")};'
+                  ? 'export const fetchPatientRecordForReview=async()=>({});export const submitStaffEdits=()=>{throw Error("Unexpected mutation")};export const staffUpdateVitalSigns=submitStaffEdits;export const searchEmployeeCatalog=async()=>[];'
                   : 'export const axiosRequest={post:async()=>({data:{data:{}}})};';
         return { contents, loader: 'js' };
       });
@@ -63,6 +71,30 @@ async function mount(page) {
   await expect(page.getByText('Alex Rivera 1', { exact: true })).toBeVisible();
 }
 
+for (const tab of ['All requests', 'Record updates']) {
+  test(`closes a cancelled update review from ${tab}`, async ({ page }) => {
+    await mount(page);
+    await page.getByRole('button', { name: tab, exact: true }).click();
+    const search = page.getByLabel('Search loaded requests');
+    await search.fill('#21');
+    const row = page.getByRole('row', { name: 'Review ticket #21 for Sam Cruz', exact: true });
+    await row.click();
+    const dialog = page.getByRole('dialog', { name: 'Record Review' });
+    await expect(dialog).toBeVisible();
+
+    await page.evaluate(() => {
+      const ticket = window.tickets.find(ticket => ticket.id === '21');
+      ticket.status = 'Cancelled';
+      window.dispatchEvent(new CustomEvent('updateTicket', {
+        detail: { ticketId: 21, patientId: ticket.patientId, status: ticket.status },
+      }));
+    });
+    await expect(dialog).toHaveCount(0);
+    await expect(row).toHaveCount(0);
+    await expect(search).toHaveValue('#21');
+  });
+}
+
 test('queue pagination, search, branch and scope filters preserve the review entry point', async ({ page }) => {
   await mount(page);
   await page.getByRole('button', { name: 'Next page', exact: true }).click();
@@ -76,10 +108,15 @@ test('queue pagination, search, branch and scope filters preserve the review ent
   const review = page.getByRole('row', { name: 'Review ticket #13 for Alex Rivera 13', exact: true });
   await review.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Review Full Record', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Record Review', exact: true })).toContainText('Ticket #13');
   // Remount instead of making any clinical decisions.
   await mount(page);
   await page.getByRole('button', { name: 'Record updates', exact: true }).click();
+  await expect(page.getByRole('table').getByText('Expired')).toHaveCount(0);
+  const statuses = page.locator('summary[aria-label^="Statuses:"]');
+  await statuses.click();
+  await page.getByRole('button', { name: 'Select all' }).click();
+  await statuses.click();
   await expect(page.getByRole('table').getByText('Expired', { exact: true })).toBeVisible();
   await page.getByLabel('Scope', { exact: true }).selectOption('Dental');
   await expect(page.getByText('Sam Cruz', { exact: true })).toBeVisible();
@@ -91,6 +128,7 @@ test('queue pagination, search, branch and scope filters preserve the review ent
 test('light and dark queues reflow without horizontal overflow at phone, tablet and desktop widths', async ({ page }, testInfo) => {
   await mount(page);
   await page.getByRole('button', { name: 'All requests', exact: true }).click();
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
   await expect(page.getByText('Sam Cruz', { exact: true })).toBeVisible();
   for (const dark of [false, true]) {
     await page.evaluate(value => document.documentElement.classList.toggle('dark', value), dark);
@@ -102,7 +140,7 @@ test('light and dark queues reflow without horizontal overflow at phone, tablet 
       if (width >= 768) {
         await page.locator('main').evaluate((main, availableWidth) => { main.style.width = `${availableWidth}px`; }, width - 224);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-        const bounds = await page.getByRole('table', { name: 'Record update requests' }).boundingBox();
+        const bounds = await page.getByRole('table', { name: 'All patient requests' }).boundingBox();
         expect(bounds.x + bounds.width).toBeLessThanOrEqual(width - 224);
         await page.locator('main').evaluate(main => { main.style.width = ''; });
       }

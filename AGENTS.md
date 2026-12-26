@@ -1,6 +1,6 @@
 # Working on MDSystem
 
-Start with the [system context and orchestration guide](Docs/SYSTEM_CONTEXT.md). Use the [documentation index](Docs/README.md) to find the detailed guide for the feature you are changing.
+Start with the [system context and orchestration guide](Docs/architecture/system-context.md). Use the [documentation index](Docs/README.md) to find the detailed guide for the feature you are changing.
 
 ## Coordination
 

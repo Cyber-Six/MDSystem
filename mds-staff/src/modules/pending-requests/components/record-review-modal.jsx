@@ -1,5 +1,7 @@
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useAction } from '../../../context/action-gate';
+import VitalSignsForm from '../../search-patient/components/vital-signs-form';
 import { TICKET_STATUS, staffUpdateTicket, approveReviewedRecord } from '../initial-record-service';
 import { fetchPatientRecordForReview, submitStaffEdits } from '../patient-record-service';
 import { formatBranchLabel } from '../../../utils/branch-utils';
@@ -40,6 +42,7 @@ const formatTicketDateTime = (value) => {
  *  staffRole     — 'medical' | 'dental' | 'both'  (defaults to 'both')
  */
 const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) => {
+  const can = useAction();
   // ── State ──────────────────────────────────────────────────────────────────
   const [recordData, setRecordData] = useState(null);
   const [catalogs, setCatalogs] = useState({});
@@ -47,7 +50,9 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
   const [fetchError, setFetchError] = useState('');
 
   const [actionLoading, setActionLoading] = useState(false);
+  const [savingVitals, setSavingVitals] = useState(false);
   const [actionError, setActionError] = useState('');
+  const reviewBusy = actionLoading || savingVitals;
 
   // Revision form
   const [showRevisionForm, setShowRevisionForm] = useState(false);
@@ -197,6 +202,8 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
   const isPending =
     ticket?.status === TICKET_STATUS.PENDING ||
     ticket?.status === TICKET_STATUS.REVISION_SUBMITTED;
+  const canRecordVitals = isPending && includeMedical && ticket?.patientId && ticket.branch &&
+    can('emr_allow_set_vital_sign', ticket.branch);
 
   // ── Status badge ───────────────────────────────────────────────────────────
 
@@ -219,7 +226,7 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
     : null;
 
   const handleDialogKeyDown = (event) => {
-    if (event.key === 'Escape' && !actionLoading) {
+    if (event.key === 'Escape' && !reviewBusy) {
       event.preventDefault();
       onClose();
     }
@@ -276,7 +283,7 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
             type="button"
             aria-label="Close record review"
             onClick={onClose}
-            disabled={actionLoading}
+            disabled={reviewBusy}
             className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-neutral-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600 dark:hover:bg-neutral-700 dark:focus-visible:outline-primary-300"
           >
             <svg className="w-5 h-5 text-secondary-600 dark:text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -310,6 +317,15 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
           {/* ── Sections ── */}
           {!loading && recordData && (
             <>
+              {canRecordVitals && (
+                <VitalSignsForm
+                  key={`${ticket.is_initial}:${ticket.id}:${ticket.patientId}`}
+                  patientId={ticket.patientId}
+                  disabled={actionLoading}
+                  showSavedReading
+                  onSavingChange={setSavingVitals}
+                />
+              )}
               {unresolvedChoices.length > 0 && <div role="alert" className="p-4 text-error-700">Some submitted choices could not be resolved. Request correction before approval.</div>}
               <div className="record-review-sections">
                 {recordData.ticketNotes?.trim() && (
@@ -459,7 +475,7 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
                         </button>
                         <button
                           onClick={handleApprove}
-                          disabled={actionLoading}
+                          disabled={reviewBusy}
                           className="px-3 py-1.5 text-xs font-medium text-white bg-success-500 hover:bg-success-600 rounded-lg transition-colors inline-flex items-center gap-1 disabled:opacity-50"
                         >
                           {actionLoading && (
@@ -520,14 +536,14 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
             <>
               <button
                 onClick={() => { setShowRevisionForm(false); setRevisionNote(''); setActionError(''); }}
-                disabled={actionLoading}
+                disabled={reviewBusy}
                 className="px-4 py-2 text-sm font-medium text-secondary-700 dark:text-neutral-300 bg-white dark:bg-neutral-700 border border-neutral-300 dark:border-neutral-600 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-600 transition-colors disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 onClick={handleRequestRevision}
-                disabled={actionLoading || !revisionNote.trim()}
+                disabled={reviewBusy || !revisionNote.trim()}
                 className="px-4 py-2 text-sm font-medium text-white bg-warning-500 hover:bg-warning-600 rounded-lg transition-colors inline-flex items-center gap-2 disabled:opacity-50"
               >
                 {actionLoading ? (
@@ -547,7 +563,7 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
             <>
               <button
                 onClick={onClose}
-                disabled={actionLoading}
+                disabled={reviewBusy}
                 className="px-4 py-2 text-sm font-medium text-secondary-700 dark:text-neutral-300 bg-white dark:bg-neutral-700 border border-neutral-300 dark:border-neutral-600 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-600 transition-colors disabled:opacity-50"
               >
                 Back
@@ -555,7 +571,7 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={openRevisionForm}
-                  disabled={actionLoading || loading || Boolean(fetchError)}
+                  disabled={reviewBusy || loading || Boolean(fetchError)}
                   className="px-4 py-2 text-sm font-medium text-white bg-warning-500 hover:bg-warning-600 rounded-lg transition-colors inline-flex items-center gap-2 disabled:opacity-50"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -565,7 +581,7 @@ const RecordReviewModal = ({ ticket, onClose, onAction, staffRole = 'both' }) =>
                 </button>
                 <button
                   onClick={handleApprove}
-                  disabled={actionLoading || loading || Boolean(fetchError) || unresolvedChoices.length > 0}
+                  disabled={reviewBusy || loading || Boolean(fetchError) || unresolvedChoices.length > 0}
                   className="px-4 py-2 text-sm font-medium text-white bg-success-500 hover:bg-success-600 rounded-lg transition-colors inline-flex items-center gap-2 disabled:opacity-50"
                 >
                   {actionLoading ? (

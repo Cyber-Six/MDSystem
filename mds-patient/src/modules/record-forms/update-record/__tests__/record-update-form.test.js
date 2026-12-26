@@ -23,7 +23,10 @@ jest.mock('../update-record-service', () => ({
 jest.mock('../medical-history-step', () => () => null);
 jest.mock('../dental-history-step', () => () => null);
 jest.mock('../medical-history-service', () => ({
-  fetchAllMedicalCatalogs: jest.fn().mockResolvedValue({ operations: [{ id: '8', name: 'Synthetic surgery' }] }),
+  fetchAllMedicalCatalogs: jest.fn().mockResolvedValue({
+    operations: [{ id: '8', name: 'Synthetic surgery' }],
+    hospitalizations: [{ id: '12', name: 'First synthetic condition' }, { id: '13', name: 'Second synthetic condition' }],
+  }),
 }));
 jest.mock('../dental-history-service', () => ({
   fetchAllDentalCatalogs: jest.fn().mockResolvedValue({
@@ -86,6 +89,8 @@ describe('approved patient opening an update', () => {
       seenByDentist: false, lastDentalCleaning: 'Never', hasOralAppliances: false,
       upperTeethPhoto: { id: '10' }, lowerTeethPhoto: { id: '11' },
       hasSurgeries: 'yes', operationConditions: { 8: true }, operationDates: {},
+      hasHospitalizations: 'yes', hospitalizationConditions: { 12: true, 13: true },
+      hospitalizationDates: { 13: { admissionDate: '', dischargeDate: '2025-02-08' } },
       dentalProcedures: [{ procedureTypeId: '9', dateInput: { month: '', day: '' } }],
     });
     submitUpdateRecord.mockResolvedValue({ ticketId: '42', finalStatus: 'Pending' });
@@ -102,6 +107,12 @@ describe('approved patient opening an update', () => {
       resolveStaleStatus([]);
       await refresh;
     });
+    if (scope !== 'dental') {
+      expect(submitUpdateRecord).toHaveBeenCalledWith(expect.objectContaining({
+        hospitalizationConditions: { 12: true, 13: true },
+        hospitalizationDates: { 13: { admissionDate: '', dischargeDate: '2025-02-08' } },
+      }), scope, expect.any(Object));
+    }
     expect(container.textContent).toContain('Record Updated Successfully!');
     expect(container.textContent).not.toContain('Submission Failed');
     expect(readRecordFormDraft('record-update')).toBeNull();
@@ -317,10 +328,10 @@ describe('approved patient opening an update', () => {
     expect(container.querySelector('[placeholder="Contact Name"]').value).toBe('Stored primary');
     expect(container.querySelector('[placeholder="Contact\'s home address"]').value).toBe('');
     if (profileType === 'Student') {
-      expect(container.querySelector('[placeholder="Type to search for your program..."]').value).toBe('Synthetic program');
+      expect(container.querySelector('[data-record-field="programId"]').value).toBe('Synthetic program');
       expect([...container.querySelectorAll('select')].some(select => select.value === 'Junior')).toBe(true);
     } else {
-      expect(container.querySelector('[placeholder="Enter position"]').value).toBe('Faculty');
+      expect(container.querySelector('[data-record-field="position"]').value).toBe('Faculty');
     }
   });
 
@@ -362,7 +373,7 @@ describe('approved patient opening an update', () => {
     await clickButton('Medical Update');
     expect(container.textContent).toContain(heading);
     if (profile.__typename === 'EmployeeProfile') {
-      expect(container.querySelector('[placeholder="Enter position"]').value).toBe('Consultant');
+      expect(container.querySelector('[data-record-field="position"]').value).toBe('Consultant');
       expect(container.querySelector('[placeholder="Enter your employment category"]').value).toBe('Research officer');
     } else {
       const label = [...container.querySelectorAll('label')].find(el => el.textContent.startsWith('Student Category'));

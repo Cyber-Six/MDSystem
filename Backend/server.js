@@ -32,7 +32,7 @@ const { initPatientEMRGraphQL, initMedicalEMRGraphQL } = require('./routes/emr/g
 const { initStaffEMRGraphQL } = require('./routes/staff/emr/graphql.js');
 const { initPatientProfileGraphQL } = require('./routes/profile/graphql.js');
 const { initPatientAppointmentGraphQL, initMedicalAppointmentGraphQL } = require('./routes/appointment/graphql.js');
-const { chatbotProxy } = require('./config/middleware/chatbotProxy');
+const { protectedChatbotProxy } = require('./config/middleware/chatbotProxy');
 const { initSocket, getIO } = require('./config/sockets');
 require('./config/sockets/health-chat-events'); // Register health chat socket handlers
 require('./config/sockets/notification-events'); // Register notification socket handlers
@@ -47,6 +47,7 @@ const { initPatientDashboardGraphQL } = require('./routes/dashboard/graphql.js')
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 
 const app = express();
+app.use(require('./utils/log-context').requestContext('patient'));
 app.locals.authPortal = 'Patient';
 
 // Middleware
@@ -66,7 +67,7 @@ app.use(helmet({
       scriptSrc:      ["'self'", "'unsafe-inline'", "https://www.google.com", "https://accounts.google.com", "https://www.gstatic.com"],
       styleSrc:       ["'self'", "'unsafe-inline'"],
       imgSrc:         ["'self'", "data:", "https:", "blob:"],
-      connectSrc:     ["'self'", "wss:", "ws:"],
+      connectSrc:     ["'self'", "wss:", "ws:", "https://www.google.com"],
       frameSrc:       ["'self'", "https://www.google.com", "blob:"],
       fontSrc:        ["'self'", "data:"],
       objectSrc:      ["'none'"],
@@ -81,8 +82,11 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false, // Required for Google Sign-In button
 }));
 app.use(compression());
+const monitor = require('./services/status-monitor');
+app.use(monitor.observe);
 app.use(express.json({ limit: '1mb' }));
-app.set("trust proxy", true);
+const trustedProxyCidrs = (process.env.TRUSTED_PROXY_CIDRS || "").split(",").map(value => value.trim()).filter(Boolean);
+app.set("trust proxy", trustedProxyCidrs.length ? trustedProxyCidrs : false);
 
 // ✅ Ensure req.body is always an object (prevents destructuring crashes)
 app.use((req, res, next) => {
@@ -103,6 +107,8 @@ app.use((err, req, res, next) => {
   next();
 });
 
+app.use(require('./services/scheduler/maintenance').patientGate);
+
 //registerGraphQLRoutes(app);
 initPatientEMRGraphQL(app);
 initMedicalEMRGraphQL(app);
@@ -118,7 +124,7 @@ initPatientDashboardGraphQL(app);
 
 // AI Medical Chatbot — proxied to MDS-Chatbot microservice
 // Requests to /econsultation/chat/* are forwarded to CHATBOT_URL (localhost or remote)
-app.use('/econsultation/chat', chatbotProxy);
+app.use('/econsultation/chat', protectedChatbotProxy('patient'));
 logger.info(`✅ Chatbot proxy registered at /econsultation/chat → ${process.env.CHATBOT_URL || '(not configured)'}`);
 
 app.use('/auth/register', registerRoutes);
@@ -126,8 +132,12 @@ app.use('/auth/login', loginRoutes);
 app.use('/auth/user', userPasswordRoutes);
 app.use('/auth/password', passwordResetRoutes);
 app.use('/auth/email', emailAuthRoutes);
+app.use('/auth/captcha', require('./routes/auth/user/captcha.js'));
 app.use('/auth/refresh', refreshAuthRoutes);
 app.use('/auth/logout', logoutAuthRoutes);
+app.get('/auth/session', require('./config/middleware/jwtProtect').jwtProtect('patient'), (_req, res) => {
+  res.set('Cache-Control', 'private, no-store').json({ status: res.locals.credentialStatus });
+});
 app.use('/auth/push-token', pushTokenRoutes);
 app.use('/auth/oauth', googleOAuthRoutes);
 
@@ -135,12 +145,16 @@ app.use('/info/consent', consentRoutes);
 app.use('/media', mediaRoutes);
 app.use('/announcement', AnnouncementRoutes);
 app.use('/documents', documentPatientRoutes);
+app.use('/automation-inbox', require('./routes/automation-inbox')('patient'));
 app.use('/settings', settingsRoutes);
 app.use('/settings/totp', totpRoutes);
 app.use('/settings/password', settingsPasswordRoutes);
 // ======================================
 
 // Serve static assets for the React app
+app.use('/engagement', require('./routes/engagement')('patient'));
+app.use('/clinic-queue', require('./routes/clinic-queue')('patient'));
+app.use(monitor.observeError);
 app.use(express.static(path.join(__dirname, '../mds-patient/dist')));
 
 // Redirect the root URL to '/app'
@@ -168,11 +182,10 @@ async function start() {
   });
 
   await initSocket(server);
-  const stopStagingCleanup = require('./services/staging-cleanup.js').startStagingCleanup();
+  monitor.start('Patient API', getIO);
 
   // Graceful shutdown
   function shutdown(signal) {
-    stopStagingCleanup();
     logger.info(`${signal} received, shutting down gracefully...`);
     const io = getIO();
     if (io) io.close();

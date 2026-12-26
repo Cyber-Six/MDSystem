@@ -146,21 +146,22 @@ export const getStatusUpdateTickets = async (statuses, branch, offset = 0, limit
 };
 
 /**
- * Get a specific patient's latest update ticket (staff view).
+ * Get an update ticket by ID, or the patient's latest ticket when no ID is provided.
  *
  * @param {string} userId
+ * @param {string} [ticketId]
  * @returns {Promise<{id, patientId, status} | null>}
  */
-export const getUserUpdateTicket = async (userId) => {
+export const getUserUpdateTicket = async (userId, ticketId = null) => {
   const data = await sendGraphQL(
-    `query GetUserUpdateTicket($userId: ID!) {
-       getUserUpdateTicket(userId: $userId) {
+    `query GetUserUpdateTicket($userId: ID!, $ticketId: ID) {
+       getUserUpdateTicket(userId: $userId, ticketId: $ticketId) {
          id
          patientId
          status
        }
      }`,
-    { userId },
+    { userId, ticketId },
   );
   return data.getUserUpdateTicket ?? null;
 };
@@ -184,7 +185,13 @@ export const staffUpdateTicket = async (userId, status, notes, ticketId) => {
        staffUpdateTicket(userId: $userId, status: $status, notes: $notes, ticketId: $ticketId)
      }`,
     { userId, status, notes: notes || null, ...(ticketId == null ? {} : { ticketId }) },
-  );
+  ).catch(error => {
+    if (error.response?.status === 409) {
+      invalidateRequestCaches();
+      throw new Error(error.response.data?.errors?.[0]?.message || 'This request changed. Close it and reopen the latest version.');
+    }
+    throw error;
+  });
   invalidateRequestCaches();
   return data.staffUpdateTicket;
 };

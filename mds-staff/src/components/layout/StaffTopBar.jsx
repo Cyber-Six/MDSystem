@@ -1,3 +1,5 @@
+import { ProfileAvatar } from '../../../../packages/core/src/web/profile-avatar';
+import { NotificationActions } from '@mdsystem/core/web/notification-history';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useRef, useEffect } from 'react';
 import { useTutorial } from '../../tutorial/TutorialProvider';
@@ -10,6 +12,9 @@ import { usePermissions } from '../../context/permissions-context';
 import { formatBranchLabel } from '../../utils/branch-utils';
 import { logoutStaffSession } from '../../services/auth-session-service';
 import { usePageCrumb } from './page-crumb-context';
+import FAQsModal from '../help-support/faqs-modal';
+import StaffAccountModal from '../profile/staff-account-modal';
+import { Sliders, Lock, ShieldCheck, Activity } from 'lucide-react';
 
 function formatRelativeTime(iso) {
   const date = new Date(iso);
@@ -48,9 +53,11 @@ const StaffTopBar = ({ onMenuClick }) => {
   const navigate = useNavigate();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [activeNotifTab, setActiveNotifTab] = useState('requests');
+  const [userMenuPanel, setUserMenuPanel] = useState('main');
+  const [staffActiveModal, setStaffActiveModal] = useState(null);
+  const [activeNotifTab, setActiveNotifTab] = useState('all');
 
-  const { notifications, unreadCount, markAsRead, markAllAsRead, inventoryAlerts, unseenInventoryCount, markInventoryAlertsAsSeen } = useStaffNotifications();
+  const { notifications, unreadCount, markAsRead, markAsUnread, deleteNotification, markAllAsRead, setInventoryAction, inventoryAlerts, unseenInventoryCount, markInventoryAlertsAsSeen } = useStaffNotifications();
   const { settings, updateSettings } = useSettings();
   const { profile } = useStaffProfile();
   const { isAdmin, hasPermission, isLoading: permissionsLoading, searchPatientPermissionFlags } = usePermissions();
@@ -110,10 +117,15 @@ const StaffTopBar = ({ onMenuClick }) => {
       }
       if (userMenuRef.current && !userMenuRef.current.contains(event.target)) {
         setShowUserMenu(false);
+        setUserMenuPanel('main');
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('focusin', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('focusin', handleClickOutside);
+    };
   }, []);
 
   const toggleTheme = () => {
@@ -147,6 +159,7 @@ const StaffTopBar = ({ onMenuClick }) => {
   };
 
   return (
+    <>
     <header data-tutorial-shell="" data-tutorial-view="staff-top-bar" className="h-14 bg-white dark:bg-neutral-800 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between px-4 sticky top-0 z-20">
       {/* Left: Menu + Title */}
       <div className="flex items-center gap-3">
@@ -187,7 +200,6 @@ const StaffTopBar = ({ onMenuClick }) => {
             onClick={() => {
               const opening = !showNotifications;
               setShowNotifications(opening);
-              if (opening && activeNotifTab === 'inventory' && !permissionsLoading && hasPermission('inventory')) markInventoryAlertsAsSeen();
             }}
             className="p-1.5 rounded-md text-secondary-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700 relative"
           >
@@ -208,22 +220,23 @@ const StaffTopBar = ({ onMenuClick }) => {
             const canSeeDocuments = !permissionsLoading && searchPatientPermissionFlags?.document_allow_view;
             const canSeeInventory = canSee('inventory');
             const tabs = [
+              { key: 'all', label: 'All', visible: true, matches: () => true },
               { key: 'requests', label: 'Requests', visible: canSeeRecords || canSeeDocuments,
                 matches: (n) => (canSeeRecords && n.type === 'record') || (canSeeDocuments && n.type === 'document') },
               { key: 'appointment', label: 'Appointments', visible: canSee('appointments'), matches: (n) => n.type === 'appointment' },
               { key: 'inventory', label: 'Inventory', visible: canSeeInventory, matches: (n) => n.type === 'medicine' },
               { key: 'chat', label: 'Chats', visible: canSee('healthChat'), matches: (n) => n.type === 'chat' },
-              { key: 'general', label: 'Others', visible: true, matches: (n) => n.type === 'general' },
+              { key: 'general', label: 'Others', visible: true, matches: (n) => n.type === 'general' || n.type === 'automation' },
             ].filter((tab) => tab.visible).map((tab) => {
               const items = notifications.filter(tab.matches);
-              const count = items.filter((n) => n.unread).length + (tab.key === 'inventory' ? unseenInventoryCount : 0);
+              const count = items.filter((n) => n.unread).length + (tab.key === 'inventory' || tab.key === 'all' ? unseenInventoryCount : 0);
               return { ...tab, items, count };
             });
             const activeTab = tabs.find((tab) => tab.key === activeNotifTab) ?? tabs[0];
             const resolvedTab = activeTab.key;
 
             return (
-              <div className="absolute right-0 mt-2 w-[400px] max-w-[calc(100vw-1rem)] bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 shadow-lg z-50 flex flex-col overflow-hidden">
+              <div className="absolute right-0 mt-2 w-[min(400px,calc(100vw-1rem))] max-h-[min(80vh,520px)] bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 shadow-lg z-50 flex flex-col overflow-hidden">
                 {/* Header */}
                 <div className="px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between bg-white dark:bg-neutral-800 shrink-0">
                   <p className="m-0 text-sm font-semibold text-neutral-900 dark:text-white">Notifications</p>
@@ -257,7 +270,7 @@ const StaffTopBar = ({ onMenuClick }) => {
                 )}
 
                 {/* Tabs — text labels with unread counts; scroll sideways if they don't fit */}
-                <div role="tablist" aria-label="Notification categories" className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-neutral-200 bg-white px-1.5 dark:border-neutral-700 dark:bg-neutral-800 [scrollbar-width:none]">
+                <div role="tablist" aria-label="Notification categories" className="flex min-w-0 shrink-0 gap-0.5 overflow-x-auto border-b border-neutral-200 bg-white px-1.5 dark:border-neutral-700 dark:bg-neutral-800 [scrollbar-width:none]">
                   {tabs.map((tab) => {
                     const isActiveTab = resolvedTab === tab.key;
                     return (
@@ -266,13 +279,13 @@ const StaffTopBar = ({ onMenuClick }) => {
                         type="button"
                         role="tab"
                         aria-selected={isActiveTab}
-                        onClick={() => {
+                        onClick={(event) => {
                           setActiveNotifTab(tab.key);
-                          if (tab.key === 'inventory') markInventoryAlertsAsSeen();
+                          event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                         }}
                         className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary-500 after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] ${
                           isActiveTab
-                            ? 'text-primary-900 dark:text-primary-300 after:bg-primary-500'
+                            ? 'text-navigation-ink dark:text-[#fff] after:bg-navigation dark:after:bg-primary-500'
                             : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 after:bg-transparent'
                         }`}
                       >
@@ -288,9 +301,9 @@ const StaffTopBar = ({ onMenuClick }) => {
                 </div>
 
                 {/* Tab Content */}
-                <div className="min-h-[156px] max-h-[320px] overflow-y-auto flex-1 bg-white dark:bg-neutral-800">
+                <div className="min-h-[min(156px,25vh)] max-h-[320px] overflow-y-auto flex-1 bg-white dark:bg-neutral-800">
 
-                  {resolvedTab === 'inventory' && (
+                  {(resolvedTab === 'inventory' || (resolvedTab === 'all' && inventoryAlerts.length > 0)) && (
                     inventoryAlerts.length === 0 ? (activeTab.items.length ? null : (
                       <div className="flex flex-col items-center justify-center py-6 text-center px-4">
                         <div className="p-1.5 rounded-full bg-emerald-100 dark:bg-emerald-900/30 mb-1.5">
@@ -321,12 +334,12 @@ const StaffTopBar = ({ onMenuClick }) => {
                             : 'soon';
 
                           return (
+                            <div key={alert.id}>
                             <button
-                              key={alert.id}
                               type="button"
                               onClick={() => {
                                 if (permissionsLoading || !hasPermission('inventory')) return;
-                                markInventoryAlertsAsSeen();
+                                setInventoryAction(alert.id, 'read');
                                 setShowNotifications(false);
                                 navigate('/inventory', { state: { section: 'items' } });
                               }}
@@ -350,6 +363,11 @@ const StaffTopBar = ({ onMenuClick }) => {
                                 </div>
                               </div>
                             </button>
+                            <NotificationActions notice={alert}
+                              markAsRead={id => setInventoryAction(id, 'read')}
+                              markAsUnread={id => setInventoryAction(id, 'unread')}
+                              deleteNotification={id => setInventoryAction(id, 'deleted')} />
+                            </div>
                           );
                         })}
                       </div>
@@ -359,7 +377,8 @@ const StaffTopBar = ({ onMenuClick }) => {
                   {activeTab.items.length > 0 ? (
                     <div className="divide-y divide-neutral-100 dark:divide-neutral-700">
                       {activeTab.items.map((notif) => (
-                        <button key={notif.id} type="button" onClick={() => handleNotifClick(notif)}
+                        <div key={notif.id}>
+                        <button type="button" onClick={() => handleNotifClick(notif)}
                           className="w-full px-4 py-2.5 text-left transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-700">
                           <span className="flex items-start gap-2.5">
                             <span aria-hidden="true" className={`mt-1.5 h-[7px] w-[7px] shrink-0 rounded-full ${notif.unread ? 'bg-blue-500' : 'bg-neutral-400'}`} />
@@ -372,9 +391,11 @@ const StaffTopBar = ({ onMenuClick }) => {
                             </span>
                           </span>
                         </button>
+                        <NotificationActions notice={notif} markAsRead={markAsRead} markAsUnread={markAsUnread} deleteNotification={deleteNotification} />
+                        </div>
                       ))}
                     </div>
-                  ) : resolvedTab !== 'inventory' && (
+                  ) : resolvedTab !== 'inventory' && !(resolvedTab === 'all' && inventoryAlerts.length) && (
                     <p className="px-4 py-8 text-center text-xs text-neutral-500 dark:text-neutral-400">No notifications in this category.</p>
                   )}
                 </div>
@@ -394,13 +415,11 @@ const StaffTopBar = ({ onMenuClick }) => {
             ref={avatarRef}
             aria-label="Profile menu"
             aria-expanded={showUserMenu}
-            {...tutorialStep("profile", "Profile menu", "Open your profile menu to change the theme, open Settings, or choose Show Tuitorial to revisit this workspace.")}
-            onClick={() => setShowUserMenu(!showUserMenu)}
+            {...tutorialStep("profile", "Profile menu", "Open your profile menu to view your profile, change the theme, open Settings, or choose Show Tutorial to revisit this workspace.")}
+            onClick={() => { setShowUserMenu(!showUserMenu); setUserMenuPanel('main'); }}
             className="flex items-center gap-2 p-1 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700"
           >
-            <div className="w-7 h-7 bg-primary-500 rounded-full flex items-center justify-center text-white text-xs font-medium">
-              {profile?.firstName?.[0] ?? profile?.email?.[0]?.toUpperCase() ?? 'S'}
-            </div>
+            <ProfileAvatar avatar={settings.avatar} size={28} />
             <svg className="w-4 h-4 text-secondary-500 dark:text-neutral-400 hidden sm:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
             </svg>
@@ -408,102 +427,190 @@ const StaffTopBar = ({ onMenuClick }) => {
 
           {/* User Dropdown */}
           {showUserMenu && (
-            <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-neutral-800 rounded-lg shadow-lg border border-neutral-200 dark:border-neutral-700 py-1 z-50">
-              {/* User profile header with avatar */}
-              <div className="flex items-center gap-2.5 px-3 py-2 border-b border-neutral-200 dark:border-neutral-700">
-                <div className="w-10 h-10 rounded-full bg-primary-500 flex items-center justify-center text-white text-sm font-semibold flex-shrink-0">
-                  {profile?.firstName?.[0] ?? profile?.email?.[0]?.toUpperCase() ?? 'S'}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-secondary-800 dark:text-white truncate leading-tight m-0" title={displayName}>
-                    {displayName}
-                  </p>
-                  {profile?.email && (
-                    <p className="text-xs text-secondary-500 dark:text-neutral-400 truncate leading-tight mt-0.5 mb-0" title={profile.email}>
-                      {profile.email}
+            <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-neutral-800 rounded-lg shadow-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden z-50">
+              {/* Main Panel */}
+              <div className={`
+                transition-transform duration-300 ease-in-out bg-white dark:bg-neutral-800
+                ${userMenuPanel === 'main' ? 'translate-x-0 relative' : '-translate-x-full absolute top-0 left-0 w-full opacity-0 pointer-events-none'}
+              `}>
+                {/* User profile header with avatar */}
+                <div className="flex items-center gap-2.5 px-3 py-2 border-b border-neutral-200 dark:border-neutral-700">
+                  <ProfileAvatar avatar={settings.avatar} size={40} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-secondary-800 dark:text-white truncate leading-tight m-0" title={displayName}>
+                      {displayName}
                     </p>
-                  )}
-                  {(isAdmin || profile?.role || profile?.branch) && (
-                    <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 truncate" title={isAdmin ? 'Admin' : (profile?.role ?? '')}>
-                        {isAdmin ? 'Admin' : (profile?.role ?? '—')}
-                      </span>
-                      {profile?.branch && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-700 text-secondary-600 dark:text-neutral-300">
-                          {formatBranchLabel(profile.branch)}
+                    {profile?.email && (
+                      <p className="text-xs text-secondary-500 dark:text-neutral-400 truncate leading-tight mt-0.5 mb-0" title={profile.email}>
+                        {profile.email}
+                      </p>
+                    )}
+                    {(isAdmin || profile?.role || profile?.branch) && (
+                      <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 truncate" title={isAdmin ? 'Admin' : (profile?.role ?? '')}>
+                          {isAdmin ? 'Admin' : (profile?.role ?? '—')}
                         </span>
-                      )}
-                    </div>
+                        {profile?.branch && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-700 text-secondary-600 dark:text-neutral-300">
+                            {formatBranchLabel(profile.branch)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="py-1">
+                  <button type="button" onClick={() => { setShowUserMenu(false); setStaffActiveModal('profile'); }} className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700">
+                    Profile
+                  </button>
+                  <button
+                    onClick={() => setUserMenuPanel('settings')}
+                    className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 flex items-center justify-between"
+                  >
+                    <span>Settings</span><span aria-hidden="true">&#8250;</span>
+                  </button>
+                  <button
+                    onClick={() => setUserMenuPanel('help')}
+                    className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 flex items-center justify-between"
+                  >
+                    <span>Help &amp; Support</span>
+                    <svg className="w-4 h-4 text-secondary-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setShowUserMenu(false); setUserMenuPanel('main'); navigate('/about-us'); }}
+                    className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                  >
+                    About Us
+                  </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); toggleTheme(); }}
+                    className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 flex items-center justify-between"
+                    title={`Theme: ${themeMode}`}
+                  >
+                    <span>Theme</span>
+                    <span className="flex items-center gap-1 text-xs">
+                      {getThemeIcon()}
+                      <span className="text-secondary-400 dark:text-neutral-500 capitalize">{themeMode}</span>
+                    </span>
+                  </button>
+                  {tutorial?.canReplay && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowUserMenu(false);
+                        setUserMenuPanel('main');
+                        avatarRef.current?.focus();
+                        tutorial.replayView();
+                      }}
+                      className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                    >
+                      Show Tutorial
+                    </button>
                   )}
+                </div>
+                <div className="border-t border-neutral-200 dark:border-neutral-700 py-1">
+                  <button
+                    onClick={async () => {
+                      await logoutStaffSession({
+                        redirectToAuth: true,
+                        clearTabs,
+                      });
+                    }}
+                    className="w-full px-3 py-2 text-left text-sm text-error-600 dark:text-error-400 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                  >
+                    Logout
+                  </button>
                 </div>
               </div>
-              <button className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700">
-                Profile
-              </button>
-              <button
-                onClick={() => { setShowUserMenu(false); navigate('/settings'); }}
-                className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
-              >
-                Settings
-              </button>
-              <a
-                href="https://mail.google.com/mail/?view=cm&fs=1&to=mcjyabut%40tip.edu.ph"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setShowUserMenu(false)}
-                className="block w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
-              >
-                Help &amp; Support
-              </a>
-              <button
-                type="button"
-                onClick={() => { setShowUserMenu(false); navigate('/about-us'); }}
-                className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
-              >
-                About Us
-              </button>
-              <button
-                onClick={(e) => { e.stopPropagation(); toggleTheme(); }}
-                className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 flex items-center justify-between"
-                title={`Theme: ${themeMode}`}
-              >
-                <span>Theme</span>
-                <span className="flex items-center gap-1 text-xs">
-                  {getThemeIcon()}
-                  <span className="text-secondary-400 dark:text-neutral-500 capitalize">{themeMode}</span>
-                </span>
-              </button>
-              {tutorial?.canReplay && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowUserMenu(false);
-                    avatarRef.current?.focus();
-                    tutorial.replayView();
-                  }}
-                  className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
-                >
-                  Show Tuitorial
-                </button>
+
+              {/* Settings Panel */}
+              {userMenuPanel === 'settings' && (
+                <div className="bg-white dark:bg-neutral-800">
+                  <div className="px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
+                    <button type="button" onClick={() => setUserMenuPanel('main')} className="text-sm font-medium text-secondary-600 dark:text-neutral-300">&#8249; &nbsp; Settings</button>
+                  </div>
+                  <div className="py-1">
+                    {[
+                      ['Portal Preferences', Sliders, 'preferences'],
+                      ['Change Password', Lock, 'password'],
+                      ['Two-Factor Auth', ShieldCheck, 'totp'],
+                      ['Login Activity', Activity, 'activity'],
+                    ].map(([label, Icon, action]) => (
+                      <button key={action} type="button" onClick={() => {
+                        setShowUserMenu(false); setUserMenuPanel('main');
+                        if (action === 'activity') setStaffActiveModal('activity');
+                        else navigate(action === 'preferences' ? '/settings' : '/settings?section=security&focus=' + action);
+                      }} className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm text-secondary-600 hover:bg-neutral-50 dark:text-neutral-300 dark:hover:bg-neutral-700">
+                        <Icon aria-hidden="true" className="h-4 w-4" />{label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
-              <div className="border-t border-neutral-200 dark:border-neutral-700 mt-1 pt-1">
-                <button 
-                  onClick={async () => {
-                    await logoutStaffSession({
-                      redirectToAuth: true,
-                      clearTabs,
-                    });
-                  }}
-                  className="w-full px-3 py-2 text-left text-sm text-error-600 dark:text-error-400 hover:bg-neutral-50 dark:hover:bg-neutral-700"
-                >
-                  Logout
-                </button>
+
+              {/* Help & Support Panel */}
+              <div className={`
+                transition-transform duration-300 ease-in-out bg-white dark:bg-neutral-800
+                ${userMenuPanel === 'help' ? 'translate-x-0 relative' : 'translate-x-full absolute top-0 left-0 w-full opacity-0 pointer-events-none'}
+              `}>
+                <div className="px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-700">
+                  <button
+                    onClick={() => setUserMenuPanel('main')}
+                    className="flex items-center gap-1.5 text-secondary-600 dark:text-neutral-300 hover:text-secondary-800 dark:hover:text-white transition-colors"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                    </svg>
+                    <span className="text-sm font-medium">Help &amp; Support</span>
+                  </button>
+                </div>
+                <div className="py-1">
+                  <button
+                    onClick={() => {
+                      setStaffActiveModal('faqs');
+                      setShowUserMenu(false);
+                      setUserMenuPanel('main');
+                    }}
+                    className="w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                  >
+                    FAQs / Knowledge Base
+                  </button>
+                  <a
+                    href="https://mail.google.com/mail/?view=cm&fs=1&to=mcjyabut%40tip.edu.ph"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Contact Support (opens in a new tab)"
+                    onClick={() => { setShowUserMenu(false); setUserMenuPanel('main'); }}
+                    className="block w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                  >
+                    Contact Support
+                  </a>
+                  <a
+                    href="https://forms.gle/V6Y2WCaxs8R5K73o8"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Feedback (opens in a new tab)"
+                    onClick={() => { setShowUserMenu(false); setUserMenuPanel('main'); }}
+                    className="block w-full px-3 py-2 text-left text-sm text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700"
+                  >
+                    Feedback
+                  </a>
+                </div>
               </div>
             </div>
           )}
         </div>
       </div>
     </header>
+    <StaffAccountModal kind={staffActiveModal === 'profile' || staffActiveModal === 'activity' ? staffActiveModal : null} onClose={() => { setStaffActiveModal(null); requestAnimationFrame(() => avatarRef.current?.focus()); }} />
+    <FAQsModal
+      isOpen={staffActiveModal === 'faqs'}
+      onClose={() => setStaffActiveModal(null)}
+    />
+    </>
   );
 };
 

@@ -277,6 +277,11 @@ const Mutation = {
 
       request.items = await getItemsWithNames(request.id, client);
       request.replacedRequests = pending;
+      await db.setSystemAuditLog({
+        client, eventType: 'MEDICINE_REQUESTS', actorId: user.id, actorType: 'Patient',
+        targetId: patientId, action: 'SUBMIT_MEDICINE_REQUEST', changedBy: 'Patient',
+        details: JSON.stringify({ requestId: request.id, replacedCount: pending.length }),
+      });
       await client.query('COMMIT');
       return request;
     } catch (err) {

@@ -1,3 +1,4 @@
+const initialRecordApproved = require('../../../../utils/patient-account-eligibility');
 const db  = require("../../../../config/query.js");
 const { validatePersonalInput } = require('../../personal-input');
 const { validateIdentifier } = require('../../identifier');
@@ -6,7 +7,7 @@ const { throwGraphQLError, GraphQLError } = require("../../../../utils/graphql-h
 const logger = require("../../../../utils/logger.js");
 const path = require("path");
 const dotenv = require("dotenv");
-dotenv.config({ path: path.resolve(__dirname, "../../env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
 
 const UPDATE_TICKET_EXPIRY_SEC = parseInt(process.env.UPDATE_TICKET_EXPIRY_SEC, 10) || 604800; // default 7 days
 const DEFAULT_DATE_STRING = '1970-01-01T00:00:00Z';
@@ -317,24 +318,13 @@ const Mutation = {
   },
 
   _reloadCredentialStatus: async (_, { userId, client=db, caller="profile" }, { user, res }) => {
-    const checkQuery = `
-      SELECT EXISTS (
-        SELECT 1
-        FROM "UsersPersonalLog" upl
-        JOIN "patientUpdateLog" pul
-          ON upl.user_id = pul."patientId"
-        WHERE upl.user_id = $1
-          AND upl.status = 'Approved'
-          AND pul.status = 'Approved'
-      );
-    `;
-
+    const checkQuery = `SELECT (${initialRecordApproved}) AS exists FROM "UserCredentials" uc WHERE uc.id = $1`;
     const result = await client.query(checkQuery, [userId]);
-    if (result.rows[0].exists) {
+    if (result.rows[0]?.exists) {
       const updateQuery = `
         UPDATE "UserCredentials"
         SET credentials_status = 'Active'
-        WHERE id = $1
+        WHERE id = $1 AND NOT "staffDeactivated" AND credentials_status != 'Locked'
         ${caller === "emr" ? "" : "AND credentials_status != 'Inactive'"}
         ;
       `;

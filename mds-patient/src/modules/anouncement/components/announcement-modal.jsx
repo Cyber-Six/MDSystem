@@ -30,7 +30,7 @@ const AnnouncementModal = ({ announcement, onClose }) => {
         role="dialog"
         aria-modal="true"
         aria-labelledby="announcement-modal-title"
-        className="flex max-h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl dark:bg-neutral-900"
+        className="flex max-h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl dark:bg-neutral-800"
       >
         {/* Header */}
         <div className="flex shrink-0 items-center gap-3 border-0 border-b border-solid border-neutral-200 px-4 py-3 dark:border-neutral-700 sm:px-5">
@@ -48,7 +48,7 @@ const AnnouncementModal = ({ announcement, onClose }) => {
           <button
             type="button"
             onClick={onClose}
-            className="grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-neutral-100 p-0 text-neutral-600 transition-colors hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+            className="grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-neutral-100 p-0 text-neutral-600 transition-colors hover:bg-neutral-200 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600"
             aria-label="Close modal"
           >
             <X aria-hidden="true" className="h-4 w-4" />
@@ -59,7 +59,7 @@ const AnnouncementModal = ({ announcement, onClose }) => {
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
           {/* Pubmat Image */}
           {announcement.pubmat && (
-            <div className="mb-4 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800">
+            <div className="mb-4 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-700">
               <AuthenticatedAnnouncementImage
                 path={`/media/record/announcement/${announcement.pubmat}`}
                 alt={announcement.label || 'Announcement image'}

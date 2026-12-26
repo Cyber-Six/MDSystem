@@ -3,7 +3,7 @@ const mockMutationDelegates = {};
 const proxy = delegates => new Proxy({}, { get(_target, name) { return delegates[name] ||= jest.fn(); } });
 jest.mock('../wrapper/wrapper.js', () => ({ Query: proxy(mockQueryDelegates), Mutation: proxy(mockMutationDelegates) }));
 jest.mock('../../../../config/query.js', () => ({ query: jest.fn() }));
-jest.mock('../../../../services/authorization/permit.js', () => ({ permissions: { health_chat_allow_access: 'CHAT' }, isMedicalPermitted: jest.fn(), isMedicalPermittedPatientBased: jest.fn(), isMedicalAdmin: jest.fn(), getStaffBranch: jest.fn() }));
+jest.mock('../../../../services/authorization/permit.js', () => ({ permissions: { health_chat_allow_read: 'CHAT', health_chat_allow_reply: 'REPLY', health_chat_allow_takeover: 'TAKEOVER', health_chat_allow_transfer: 'TRANSFER' }, isMedicalPermitted: jest.fn(), isMedicalPermittedPatientBased: jest.fn(), isMedicalAdmin: jest.fn(), getStaffBranch: jest.fn() }));
 jest.mock('../wrapper/helper.js', () => ({ getPatientIdFromChatId: jest.fn() }));
 
 const Wrapper = require('../wrapper/wrapper.js'); const db = require('../../../../config/query.js'); const permit = require('../../../../services/authorization/permit.js');
@@ -113,14 +113,15 @@ test('transfer verifies origin and target permissions and their branch scope', a
   expect(await Mutation.transferTicket(null, args, context)).toEqual({ id: 3 });
   Wrapper.Mutation._transferTicket.mockResolvedValueOnce({ id: 3 });
   expect(await Mutation.transferTicket(null, args, context)).toEqual({ id: 3 });
-  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(6, 'CHAT', 9);
+  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(6, 'REPLY', 9);
   expect(Wrapper.Mutation._transferTicket.mock.calls[0][1]).toEqual({ chatId: 3, toMedicalId: 6 });
 });
 
-test('admin takeover requires admin status and expiry delegates', async () => {
+test('takeover requires a scoped grant and expiry delegates', async () => {
   const context = ctx();
+  permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(false);
   await expect(Mutation.takeoverOngoingTicket(null, args, context)).rejects.toThrow('Access denied');
-  permit.isMedicalAdmin.mockResolvedValueOnce(true); Wrapper.Mutation._takeoverOngoingTicket.mockResolvedValueOnce({ id: 3 });
+  expect(permit.isMedicalPermittedPatientBased).toHaveBeenCalledWith(5, 'TAKEOVER', 9); Wrapper.Mutation._takeoverOngoingTicket.mockResolvedValueOnce({ id: 3 });
   expect(await Mutation.takeoverOngoingTicket(null, args, context)).toEqual({ id: 3 });
   Wrapper.Mutation._expireOldTickets.mockResolvedValueOnce(2);
   await expect(Mutation.expireOldTickets(null, args, context)).resolves.toBe(2);

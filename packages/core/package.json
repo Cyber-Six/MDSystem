@@ -10,6 +10,7 @@
     "./services/*": "./src/services/*.js",
     "./utils/*": "./src/utils/*.js",
     "./validation/*": "./src/validation/*.js",
+    "./web/select-enhancer": "./src/web/select-enhancer.js",
     "./web/*": "./src/web/*.jsx"
   },
   "scripts": {

@@ -99,3 +99,28 @@ test('ticket lists include the authoritative patient type without dropping legac
   expect(sql).toContain('LEFT JOIN "Patients" p ON p.id = pul."patientId"');
   expect(values).toEqual(['Both', ['Pending'], 20, 0]);
 });
+
+test('search matches all name parts and treats email wildcards literally', async () => {
+  db.query.mockResolvedValue({ rows: [] });
+  await Query._searchPatients(null, { searchTerm: 'Lee, Rose M.', branch: 'Manila' }, {});
+  const [sql, params] = db.query.mock.calls.at(-1);
+  expect(sql).toContain('unnest($4::text[])');
+  expect(params[3]).toEqual(['%Lee%', '%Rose%', '% M%']);
+  await Query._searchPatients(null, { searchTerm: 'a_b@example.test' }, {});
+  expect(db.query.mock.calls.at(-1)[1][2]).toBe('%a!_b@example.test%');
+});
+
+test('record events expire independently of pending requests and active chat', async () => {
+  const now = Date.now();
+  const ago = days => new Date(now - days * 86400000).toISOString();
+  db.query.mockResolvedValueOnce({ rows: [{
+    latest_scope: 'Dental', latest_status: 'Approved', review_time: ago(4),
+    consult_state: 'Referred', consult_time: ago(1),
+    doc_state: 'Pending', doc_time: ago(9),
+    chat_state: 'Ongoing', chat_activity: ago(4),
+    med_state: 'Completed', med_time: ago(1),
+  }] });
+  const record = await Query._getPatientBasicInfo(null, { userId: 5 }, {});
+  expect(record.activity.map(item => item.label)).toEqual(['Consultation referred', 'Medicine dispensed', 'Document submitted']);
+  expect(record.activity[2].expiresAt).toBeNull();
+});

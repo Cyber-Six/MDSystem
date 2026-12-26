@@ -1,3 +1,4 @@
+import ActionGate from '../../../context/action-gate';
 import React, { useState, useEffect } from 'react';
 import { Clock, RefreshCw, X } from 'lucide-react';
 
@@ -53,7 +54,7 @@ const ExpiryWarningBanner = ({ expiresAt, isExtending, onExtend }) => {
           <span className="font-semibold">Session expires in {timeLeft}.</span>{' '}
           Send a message or extend to keep this conversation active.
         </p>
-        <button
+        <ActionGate action={'health_chat_allow_reply'}><button
           onClick={() => setShowModal(true)}
           disabled={isExtending}
           className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold
@@ -65,7 +66,7 @@ const ExpiryWarningBanner = ({ expiresAt, isExtending, onExtend }) => {
             : <RefreshCw className="w-3 h-3" />
           }
           {isExtending ? 'Extending…' : 'Extend'}
-        </button>
+        </button></ActionGate>
         <button
           onClick={() => setDismissedExpiry(expiresAt)}
           className="p-0.5 rounded text-amber-500 dark:text-amber-400
@@ -121,13 +122,13 @@ const ExpiryWarningBanner = ({ expiresAt, isExtending, onExtend }) => {
               >
                 Not now
               </button>
-              <button
+              <ActionGate action={'health_chat_allow_reply'}><button
                 onClick={handleConfirm}
                 className="px-4 py-2 text-sm font-semibold rounded-lg transition-colors
                            bg-amber-500 hover:bg-amber-600 text-white"
               >
                 Extend session
-              </button>
+              </button></ActionGate>
             </div>
           </div>
         </div>

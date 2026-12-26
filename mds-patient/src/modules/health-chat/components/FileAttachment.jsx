@@ -88,7 +88,7 @@ export const FilePreview = ({ file, onRemove }) => {
   };
 
   return (
-    <div className="flex items-center gap-2 rounded-xl border border-solid border-neutral-200 bg-neutral-100 p-2.5 dark:border-neutral-700 dark:bg-neutral-800">
+    <div className="flex items-center gap-2 rounded-xl border border-solid border-neutral-200 bg-neutral-100 p-2.5 dark:border-neutral-700 dark:bg-neutral-700">
       {getFileIcon()}
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-neutral-700 dark:text-neutral-300 truncate">
@@ -101,7 +101,7 @@ export const FilePreview = ({ file, onRemove }) => {
       <button
         onClick={handleRemove}
         disabled={isRemoving}
-        className="grid h-7 w-7 cursor-pointer place-items-center rounded-full border-0 bg-white text-neutral-500 hover:text-red-500 disabled:opacity-50 transition-colors dark:bg-neutral-900 dark:text-neutral-400"
+        className="grid h-7 w-7 cursor-pointer place-items-center rounded-full border-0 bg-white text-neutral-500 hover:text-red-500 disabled:opacity-50 transition-colors dark:bg-neutral-800 dark:text-neutral-400"
       >
         {isRemoving ? (
           <Loader2 className="w-4 h-4 animate-spin" />
@@ -127,7 +127,7 @@ export const FileMessageBubble = ({ fileId, isPatient, timestamp, formatTime }) 
 
   const bubbleClass = isPatient
     ? 'bg-blue-600 text-white ml-auto'
-    : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-white mr-auto';
+    : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-900 dark:text-white mr-auto';
 
   return (
     <div className={`max-w-[85%] rounded-xl overflow-hidden shadow-sm ${bubbleClass}`}>
@@ -147,7 +147,7 @@ export const FileMessageBubble = ({ fileId, isPatient, timestamp, formatTime }) 
           href={fileUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className={`flex items-center gap-2 p-3 ${isPatient ? 'text-white hover:bg-blue-700' : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700'}`}
+          className={`flex items-center gap-2 p-3 ${isPatient ? 'text-white hover:bg-blue-700' : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-600'}`}
         >
           <File className="w-6 h-6 flex-shrink-0" />
           <span className="text-sm font-medium">View PDF Document</span>

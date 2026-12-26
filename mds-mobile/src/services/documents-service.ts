@@ -22,6 +22,8 @@ export interface PatientDocument {
   description?: string;
   createdAt: string;
   expiredAt?: string;
+  qrStatus?: 'Active' | 'Revoked' | 'Expired' | 'Removed' | null;
+  qrExpiresAt?: string | null;
   issuedBy?: DocumentIssuer;
 }
 

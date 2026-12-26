@@ -6,20 +6,17 @@ jest.mock('../../packages-core-adapter', () => ({ axiosRequest: { get: jest.fn()
 describe('staff notification service', () => {
   beforeEach(() => jest.resetAllMocks());
 
-  it('fetches staff recipients and returns an empty list when absent', async () => {
-    axiosRequest.post.mockResolvedValueOnce({ data: { data: { listStaffAccounts: { staff: [{ id: 's1' }] } } } });
+  it('fetches staff recipients without using role management', async () => {
+    axiosRequest.get.mockResolvedValueOnce({ data: { staff: [{ id: 's1' }] } });
     await expect(fetchAllStaff()).resolves.toEqual([{ id: 's1' }]);
-    expect(axiosRequest.post).toHaveBeenCalledWith('/rolemanagement/admin', {
-      query: expect.stringContaining('ListStaffAccounts'),
-    });
-
-    axiosRequest.post.mockResolvedValueOnce({ data: { data: { listStaffAccounts: {} } } });
+    expect(axiosRequest.get).toHaveBeenCalledWith('/staff/notify-staff-recipients');
+    axiosRequest.get.mockResolvedValueOnce({ data: {} });
     await expect(fetchAllStaff()).resolves.toEqual([]);
   });
 
-  it('surfaces GraphQL recipient-list errors', async () => {
-    axiosRequest.post.mockResolvedValue({ data: { errors: [{ message: 'Admin only' }] } });
-    await expect(fetchAllStaff()).rejects.toThrow('Admin only');
+  it('surfaces recipient-list errors', async () => {
+    axiosRequest.get.mockRejectedValueOnce(new Error('Staff notification permission required'));
+    await expect(fetchAllStaff()).rejects.toThrow('Staff notification permission required');
   });
 
   it.each([

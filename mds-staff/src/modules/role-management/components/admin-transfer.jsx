@@ -1,3 +1,4 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { fetchStaffAccounts, initiateAdminTransfer, confirmAdminTransfer } from '../staff-service';
@@ -6,12 +7,12 @@ import { formatBranchLabel } from '../../../utils/branch-utils';
 /**
  * Admin Transfer Component
  * Normal flow:    initiate (select target + password) → verify (email OTP) → success
- * Bootstrap flow: initiate (select target + password) → bootstrap (direct confirm) → success
  */
 const AdminTransfer = () => {
   const [step, setStep] = useState('initiate'); // 'initiate' | 'verify' | 'bootstrap' | 'success'
   const [staffList, setStaffList] = useState([]);
   const [isLoadingStaff, setIsLoadingStaff] = useState(true);
+  const [staffLoadError, setStaffLoadError] = useState(false);
 
   // Initiate form
   const [selectedUserId, setSelectedUserId] = useState('');
@@ -21,6 +22,8 @@ const AdminTransfer = () => {
 
   // Verify form
   const [verificationToken, setVerificationToken] = useState('');
+  const [transferKey, setTransferKey] = useState(null);
+  const codeLength = transferKey ? 6 : 8;
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState(null);
 
@@ -29,12 +32,13 @@ const AdminTransfer = () => {
 
   const loadStaff = useCallback(async () => {
     setIsLoadingStaff(true);
+    setStaffLoadError(false);
     try {
       const records = await fetchStaffAccounts();
       // Filter to active non-admin staff only (admin cannot transfer to themselves)
       setStaffList(records.filter((s) => s.status === 'Active' && !s.permissions?.is_admin));
     } catch {
-      // Silently fail — staff list is for selection convenience
+      setStaffLoadError(true);
     } finally {
       setIsLoadingStaff(false);
     }
@@ -55,9 +59,10 @@ const AdminTransfer = () => {
         setPassword('');
         setStep('bootstrap');
       } else if (result.ok && result.verificationRequired) {
+        setTransferKey(result.transferKey ?? null);
         setPassword('');
         setStep('verify');
-      } else if (result.ok) {
+      } else {
         // Unexpected response shape — surface the server message
         setInitiateError(result.message || 'Unexpected response from server.');
       }
@@ -86,11 +91,13 @@ const AdminTransfer = () => {
 
   const handleConfirm = async (e) => {
     e.preventDefault();
-    if (!verificationToken.trim()) return;
+    if (verificationToken.length !== codeLength) return;
     setConfirmError(null);
     setIsConfirming(true);
     try {
-      const result = await confirmAdminTransfer(verificationToken.trim());
+      const result = transferKey
+        ? await confirmAdminTransfer(transferKey, verificationToken)
+        : await confirmAdminTransfer(verificationToken);
       if (result.ok) {
         setTransferResult(result);
         setStep('success');
@@ -107,15 +114,22 @@ const AdminTransfer = () => {
     setSelectedUserId('');
     setPassword('');
     setVerificationToken('');
+    setTransferKey(null);
     setInitiateError(null);
     setConfirmError(null);
     setTransferResult(null);
+    setInitiateError('The pending request expires 10 minutes after it was started.');
   };
 
   const selectedStaff = staffList.find((s) => s.id === selectedUserId);
 
   return (
     <div className="max-w-lg">
+      {step === 'initiate' && staffLoadError && (
+        <div role="alert" className="mb-3 text-sm">
+          Could not load eligible staff. <button type="button" className="underline" onClick={loadStaff}>Retry</button>
+        </div>
+      )}
       {/* Warning Banner */}
       <div className="mb-4 px-3.5 py-3 bg-error-50 dark:bg-error-900/20 border border-error-200 dark:border-error-800 rounded-lg">
         <div className="flex items-start gap-2">
@@ -126,7 +140,7 @@ const AdminTransfer = () => {
             <p className="text-xs font-semibold text-error-700 dark:text-error-400">Irreversible Action</p>
             <p className="text-[11px] text-error-600 dark:text-error-300 mt-0.5">
               Transferring admin privileges cannot be undone. You will lose admin access permanently.
-              A verification code will be sent to your email unless the system is in bootstrap mode.
+              The incoming admin must enable an authenticator app in Settings before the transfer.
             </p>
           </div>
         </div>
@@ -164,7 +178,7 @@ const AdminTransfer = () => {
               {selectedStaff && (
                 <div className="mt-1.5 flex items-center gap-2 px-2.5 py-1.5 bg-neutral-50 dark:bg-neutral-800/50 rounded-md">
                   <div className="w-6 h-6 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-[8px] font-bold text-white flex-shrink-0">
-                    {selectedStaff.name.split(' ').map((n) => n[0]).join('').substring(0, 2)}
+                    <AccountAvatar userId={selectedStaff.id} />
                   </div>
                   <div>
                     <p className="text-xs font-medium text-secondary-800 dark:text-white">{selectedStaff.name}</p>
@@ -219,8 +233,8 @@ const AdminTransfer = () => {
               <div>
                 <p className="text-xs font-semibold text-warning-700 dark:text-warning-400">Bootstrap Mode Active</p>
                 <p className="text-[11px] text-warning-600 dark:text-warning-300 mt-0.5">
-                  The system is running in bootstrap mode. 2FA verification and email confirmation are bypassed.
-                  The transfer will complete immediately upon confirmation.
+                  Your password authorizes this bootstrap transfer. The incoming admin must have
+                  an authenticator app enabled when you confirm.
                 </p>
               </div>
             </div>
@@ -232,7 +246,7 @@ const AdminTransfer = () => {
               <p className="text-[10px] font-medium text-secondary-400 dark:text-neutral-500 uppercase tracking-wide mb-1.5">Transferring to</p>
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-[9px] font-bold text-white flex-shrink-0">
-                  {selectedStaff.name.split(' ').map((n) => n[0]).join('').substring(0, 2)}
+                  <AccountAvatar userId={selectedStaff.id} />
                 </div>
                 <div>
                   <p className="text-xs font-medium text-secondary-800 dark:text-white">{selectedStaff.name}</p>
@@ -255,7 +269,7 @@ const AdminTransfer = () => {
               disabled={isConfirming}
               className="px-4 py-2 text-sm font-medium text-secondary-600 dark:text-neutral-400 hover:text-secondary-800 dark:hover:text-white transition-colors disabled:opacity-50"
             >
-              Cancel
+              Leave verification
             </button>
             <button
               type="button"
@@ -270,7 +284,7 @@ const AdminTransfer = () => {
         </div>
       )}
 
-      {/* ── Step 3: Verify (normal flow) ── */}
+      {/* Step 3: Verify (normal flow) ── */}
       {step === 'verify' && (
         <form {...tutorialStep("confirm", "Confirm admin transfer", "Review the pending transfer and follow the verification instructions before confirming.")} onSubmit={handleConfirm} className="space-y-4">
           <div className="px-3.5 py-3 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-lg">
@@ -279,9 +293,11 @@ const AdminTransfer = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
               </svg>
               <div>
-                <p className="text-xs font-semibold text-primary-700 dark:text-primary-400">Check your email</p>
+                <p className="text-xs font-semibold text-primary-700 dark:text-primary-400">{transferKey ? 'Open your authenticator app' : 'Check your email'}</p>
                 <p className="text-[11px] text-primary-600 dark:text-primary-300 mt-0.5">
-                  A verification code has been sent to your admin email. Enter it below to complete the transfer.
+                  {transferKey
+                    ? 'Enter the current 6-digit code to complete the transfer.'
+                    : 'Enter the 8-digit code sent to your admin email.'}
                 </p>
               </div>
             </div>
@@ -294,9 +310,11 @@ const AdminTransfer = () => {
             <input
               type="text"
               value={verificationToken}
-              onChange={(e) => setVerificationToken(e.target.value)}
+              onChange={(e) => setVerificationToken(e.target.value.replace(/\D/g, "").slice(0, codeLength))}
+              inputMode="numeric"
+              autoComplete="one-time-code"
               required
-              placeholder="Enter the 8-character code from your email"
+              placeholder={transferKey ? '6-digit authenticator code' : '8-digit email code'}
               autoFocus
               className="w-full px-3 py-2 text-sm font-mono tracking-wider bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-600 rounded-lg text-secondary-800 dark:text-white placeholder-neutral-400 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none text-center"
             />
@@ -315,11 +333,11 @@ const AdminTransfer = () => {
               disabled={isConfirming}
               className="px-4 py-2 text-sm font-medium text-secondary-600 dark:text-neutral-400 hover:text-secondary-800 dark:hover:text-white transition-colors disabled:opacity-50"
             >
-              Cancel
+              Leave verification
             </button>
             <button
               type="submit"
-              disabled={isConfirming || !verificationToken.trim()}
+              disabled={isConfirming || verificationToken.length !== codeLength}
               className="flex-1 px-4 py-2 text-sm font-medium bg-error-500 text-white rounded-lg hover:bg-error-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
             >
               {isConfirming && <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}

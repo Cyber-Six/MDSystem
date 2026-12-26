@@ -7,7 +7,7 @@ description: Maintain MDSystem’s staff portal spotlight walkthroughs when a st
 
 ## Locate the feature
 
-Start from the mounted route in `mds-staff/src/pages/Dashboard.jsx`. Trace its rendered components, route guard, granular permissions, branch conditions, and empty states. Search the owning feature for `tutorialStep(`, `data-tutorial-page`, and `data-tutorial-view`. The [maintainer guide](../../../Docs/STAFF_TUTORIALS.md) includes a worked JSX example and coverage by workspace.
+Start from the mounted route in `mds-staff/src/pages/Dashboard.jsx`. Trace its rendered components, route guard, granular permissions, branch conditions, and empty states. Search the owning feature for `tutorialStep(`, `data-tutorial-page`, and `data-tutorial-view`. The [maintainer guide](../../../Docs/development/staff-tutorials.md) includes a worked JSX example and coverage by workspace.
 
 | Symptom or change | Inspect under `mds-staff/src` |
 | --- | --- |
@@ -19,7 +19,7 @@ Start from the mounted route in `mds-staff/src/pages/Dashboard.jsx`. Trace its r
 ## Preserve the user experience
 
 - Show the welcome after the signed-in account receives its own successful staff permission response. First visits teach the visible module and the tabs and dialogs staff actually open. Reuse the UI’s access gates for route, branch, and action eligibility.
-- Keep the exact menu label **Show Tuitorial** between Theme and Logout. Close the menu before replay and return focus to its trigger. Replay covers the current module and each nested view opened during that visit. Leaving the module ends it.
+- Keep the exact menu label **Show Tutorial** between Theme and Logout. Close the menu before replay and return focus to its trigger. Replay covers the current module and each nested view opened during that visit. Leaving the module ends it.
 - Keep progression in account-scoped browser storage. Reloading resumes unseen steps. Skip dismisses the current walkthrough. A newly granted capability gets its own step when it becomes available. Store stable guide IDs only. Tutorial behavior requires no database or backend preference writes.
 - Preserve drafts, filters, selections, and workflow dialogs. Opening or advancing a tour must never send a notice, make a clinical decision, release stock, or submit a form.
 

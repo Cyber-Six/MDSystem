@@ -110,7 +110,17 @@ async function assertFullRecord(page, manifest, comparisons = []) {
     const section = dialog.locator('[data-review-section]').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
     await expect(section, title).toHaveCount(1);
     const entry = typeof field.path[1] === 'number' ? section.locator('[data-review-entry="' + field.section + ':' + field.path[1] + '"]') : null;
-    const fieldContainer = entry && await entry.count() ? entry : section;
+    const groupedNote = entry && ['allergyProfile', 'operationProfile', 'hospitalizationProfile', 'medicationProfile'].includes(field.section) && ['notes', 'description'].includes(field.path.at(-1));
+    let fieldContainer = entry && await entry.count() ? entry : section;
+    if (groupedNote) {
+      const shared = manifest.record[field.section]?.notes;
+      const normalize = value => value?.trim().replace(/\s+/g, ' ').toLowerCase();
+      const label = await entry.evaluate(el => el.firstChild.textContent.trim());
+      const notes = section.locator('dl.record-review-note');
+      const rows = normalize(shared) === normalize(field.display) && field.section !== 'medicationProfile'
+        ? notes : notes.filter({ has: page.locator('dt').filter({ hasText: label }) });
+      fieldContainer = rows.filter({ has: page.getByText(field.display, { exact: true }) }).first();
+    }
     if (field.photo) {
       const image = section.getByRole('img', { name: field.path[0] === 'upperTeeth' ? 'Upper teeth photo' : 'Lower teeth photo', exact: true });
       await expect(image).toBeVisible();

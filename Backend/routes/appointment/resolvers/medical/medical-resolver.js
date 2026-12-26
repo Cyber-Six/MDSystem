@@ -8,6 +8,14 @@ const { getBranchFromShedulerId, getPatientIdFromSlotId, getUserIDViaIdentifier 
 const db = require("../../../../config/query.js");
 const logger = require("../../../../utils/logger.js");
 
+function validateCapacity(entry, res) {
+  for (const value of [entry?.morningAllowed, entry?.afternoonAllowed]) {
+    if (value != null && (!Number.isInteger(value) || value < 0)) {
+      throwGraphQLError(res).message('Session capacity must be a non-negative integer.').status(400).throw();
+    }
+  }
+}
+
 async function notifyAppointment(patientId, event, data, email) {
   try {
     await notifyUser(patientId, event, data, email);
@@ -28,6 +36,22 @@ function isLocationInBranch(staffBranch, location) {
   if (staffBranch === 'Manila') return ['Arlegui', 'Casal'].includes(location);
   if (staffBranch === 'QuezonCity') return location === 'QuezonCity';
   return false;
+}
+
+// A staff designation and a role grant can each narrow the available campuses.
+async function listBranch(userId, permission, location, res) {
+  const { permitted, branch } = await permit.isMedicalPermitted(userId, permission);
+  if (!permitted || !['Both', 'Manila', 'QuezonCity'].includes(branch)) {
+    throwGraphQLError(res).message("Unauthorized").status(401).throw();
+  }
+  const designation = await permit.getStaffBranch(userId, null);
+  const scope = branch === 'Both' ? designation : branch;
+  if (!['Both', 'Manila', 'QuezonCity'].includes(scope) ||
+      (designation !== 'Both' && designation !== scope) ||
+      (location && !isLocationInBranch(scope, location))) {
+    throwGraphQLError(res).message("Unauthorized").status(401).throw();
+  }
+  return scope;
 }
 
 function hasValue(value) {
@@ -66,7 +90,7 @@ async function resolvePatientId({ userId, patientIdentifier, getStaffBranch, res
   return String(users[0].userId);
 }
 
-dotenv.config({ path: path.resolve(__dirname, "../../env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../../../.env") });
 
 // creating of updateTicket
 // In-progress do expire after nth time
@@ -106,15 +130,7 @@ const Query = {
   },
 
   listAllOpenAppointments: async (_, { location, offset, limit }, { user, res }) => {
-    const { permitted } = await permit.isMedicalPermitted(user.id, permit.permissions.appointment_allow_view_configuration);
-    if (!permitted) {
-      throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    }
-    const staffBranch = await permit.getStaffBranch(user.id);
-    // Reject if an explicit location is requested that falls outside the staff's branch
-    if (location && !isLocationInBranch(staffBranch, location)) {
-      throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    }
+    const staffBranch = await listBranch(user.id, permit.permissions.appointment_allow_view_configuration, location, res);
     return await Wrapper.Query._listAllOpenAppointments(_, { location, staffBranch, offset, limit }, { user, res });
   },
 
@@ -136,29 +152,13 @@ const Query = {
     return await Wrapper.Query._listAllAppointmentRequirements(_, { schedulerId, offset, limit, isActive: null }, { user, res });
   },
 
-  searchAppointmentStatuses: async (_, { status, location, date, schedulerId, searchTerm, offset, limit }, { user, res }) => {
-    const { permitted } = await permit.isMedicalPermitted(user.id, permit.permissions.appointment_allow_view_records);
-    if (!permitted) {
-      throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    }
-    const staffBranch = await permit.getStaffBranch(user.id);
-    // Reject if an explicit cross-branch location is requested
-    if (location && !isLocationInBranch(staffBranch, location)) {
-      throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    }
-    return await Wrapper.Query._searchAppointmentStatuses(_, { status, location, staffBranch, date, schedulerId, searchTerm, offset, limit }, { user, res });
+  searchAppointmentStatuses: async (_, { status, additionalStatuses, location, date, schedulerId, searchTerm, offset, limit }, { user, res }) => {
+    const staffBranch = await listBranch(user.id, permit.permissions.appointment_allow_view_records, location, res);
+    return await Wrapper.Query._searchAppointmentStatuses(_, { status, additionalStatuses, location, staffBranch, date, schedulerId, searchTerm, offset, limit }, { user, res });
   },
 
   getAppointmentStatusCounts: async (_, { location, schedulerId, date }, { user, res }) => {
-    const { permitted } = await permit.isMedicalPermitted(user.id, permit.permissions.appointment_allow_view_records);
-    if (!permitted) {
-      throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    }
-    const staffBranch = await permit.getStaffBranch(user.id);
-    // Reject if an explicit cross-branch location is requested
-    if (location && !isLocationInBranch(staffBranch, location)) {
-      throwGraphQLError(res).message("Unauthorized").status(401).throw();
-    }
+    const staffBranch = await listBranch(user.id, permit.permissions.appointment_allow_view_records, location, res);
     return await Wrapper.Query._getAppointmentStatusCounts(_, { location, staffBranch, schedulerId, date }, { user, res });
   },
 
@@ -235,7 +235,10 @@ const Mutation = {
       throwGraphQLError(res).message("Either slotId or userId/patientIdentifier is required").status(400).throw();
     }
 
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_approval, patientId);
+    const permission = status === 'Completed'
+      ? permit.permissions.appointment_allow_attendance
+      : permit.permissions.appointment_allow_approval;
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permission, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -258,11 +261,11 @@ const Mutation = {
     await notifyAppointment(
       notifyUserId,
       'appointment:responded',
-      { status, notes, slotId: targetSlotId },
+      { status, notes: status === 'Completed' ? null : notes, slotId: targetSlotId },
       {
-        title: 'Appointment Response',
-        message: `Your appointment request has been ${status}.`,
-        notes: notes || null,
+        title: status === 'Completed' ? 'Visit completed' : 'Appointment Response',
+        message: status === 'Completed' ? 'Your clinic visit was completed.' : `Your appointment request has been ${status}.`,
+        notes: status === 'Completed' ? null : notes || null,
       }
     );
 
@@ -271,7 +274,7 @@ const Mutation = {
 
   recordAppointmentAttendance: async (_, { slotId, arrived_at }, { user, res }) => {
     const patientId = await getPatientIdFromSlotIdOrThrow(slotId, res);
-    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_approval, patientId);
+    const isPermitted = await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_attendance, patientId);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -282,7 +285,7 @@ const Mutation = {
     await notifyAppointment(
       result.patientId,
       'appointment:attendance-recorded',
-      { slotId, arrived_at },
+      { slotId, arrived_at: result.arrived_at },
       {
         title: 'Attendance Recorded',
         message: 'Your appointment attendance has been recorded.',
@@ -298,6 +301,8 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
 
+    validateCapacity(input, res);
+    for (const date of input.customDates ?? []) validateCapacity(date, res);
     return await Wrapper.Mutation._createScheduler(_, { input }, { user, res });
   },
 
@@ -308,6 +313,10 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
 
+    if (input.location && input.location !== scheduleBranch) {
+      await requireSchedulerEdit(user, input.location, res);
+    }
+    validateCapacity(input, res);
     return await Wrapper.Mutation._updateScheduler(_, { schedulerId, input }, { user, res });
   },
 
@@ -321,10 +330,10 @@ const Mutation = {
   cancelSchedulerAppointments: async (_, { schedulerId }, { user, res }) => {
     if (!user) throwGraphQLError(res).message("Unauthorized").status(401).throw();
     const location = await getBranchFromShedulerId(schedulerId);
-    await requireSchedulerEdit(user, location, res);
+    if (!await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_cancel_bulk, location)) throwGraphQLError(res).message("Unauthorized").status(403).throw();
     const patients = await Wrapper.Query._listSchedulerBookingPatients(_, { schedulerId }, { user, res });
     for (const patientId of patients) {
-      if (!await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_approval, patientId)) {
+      if (!await permit.isMedicalPermittedPatientBased(user.id, permit.permissions.appointment_allow_cancel_bulk, patientId)) {
         throwGraphQLError(res).message("You need permission to cancel every affected appointment.").status(403).throw();
       }
     }
@@ -367,6 +376,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
 
+    for (const date of dates) validateCapacity(date, res);
     return await Wrapper.Mutation._setCustomDates(_, { schedulerId, dates }, { user, res });
   },
 
@@ -382,7 +392,7 @@ const Mutation = {
 
   addEntryWhitelist: async (_, { schedulerId, patientIds }, { user, res }) => {
     const scheduleBranch = await getBranchFromShedulerId(schedulerId);
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_edit_configuration, scheduleBranch);
+    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_eligibility, scheduleBranch);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -392,7 +402,7 @@ const Mutation = {
 
   removeEntryWhitelist: async (_, { schedulerId, patientIds }, { user, res }) => {
     const scheduleBranch = await getBranchFromShedulerId(schedulerId);
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_edit_configuration, scheduleBranch);
+    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_eligibility, scheduleBranch);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -402,7 +412,7 @@ const Mutation = {
 
   updateDateIdentity: async (_, { schedulerId, date, input }, { user, res }) => {
     const scheduleBranch = await getBranchFromShedulerId(schedulerId);
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_edit_configuration, scheduleBranch);
+    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_eligibility, scheduleBranch);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
@@ -412,7 +422,7 @@ const Mutation = {
 
   cancelDateAppointments: async (_, { schedulerId, date, reason }, { user, res }) => {
     const scheduleBranch = await getBranchFromShedulerId(schedulerId);
-    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_edit_configuration, scheduleBranch);
+    const isPermitted = await permit.isMedicalPermittedBranchBased(user.id, permit.permissions.appointment_allow_cancel_bulk, scheduleBranch);
     if (!isPermitted) {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }

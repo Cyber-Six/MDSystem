@@ -69,6 +69,8 @@ type StudentProfile implements UserProfile {
 
 type EmployeeProfile implements UserProfile {
   id: ID!
+  departmentId: ID
+  positionId: ID
   department: String
   role: String
   position: String
@@ -84,9 +86,11 @@ input StudentProfileInput{
 }
 
 input EmployeeProfileInput {
-  department: String!
+  departmentId: ID
+  positionId: ID
+  department: String
   role: String!
-  position: String!
+  position: String
   employmentCategoryOther: String
 }
 
@@ -96,6 +100,8 @@ input StudentProfileUpdateInput{
 }
 
 input EmployeeProfileUpdateInput {
+  departmentId: ID
+  positionId: ID
   department: String
   role: String
   position: String
@@ -267,12 +273,18 @@ enum oralApplianceArch {
 }
 
 type OralApplianceTag{
+  canonicalName: String
   id: ID!
   name: String!
   description: String
   archable: Boolean!
   isActive: Boolean!
   created_at: Date
+}
+
+type EmployeeCatalogEntry {
+  id: ID!
+  label: String!
 }
 
 type StudentProgram {
@@ -383,6 +395,7 @@ enum ALLERGY_STATUS{
 }
 
 type AllergenCatalog{
+  canonicalName: String
   id: ID!
   allergen: String!
   type: ALLERGEN_TYPE!
@@ -456,10 +469,11 @@ input AllergyProfileUpdateInput{
 ## Catalog
 
 type DomainCatalog {
+  canonicalName: String
   id: ID!
   domain: String!
   name: String!
-  code: String!
+  code: String
   description: String
   isValid: Boolean!
   created_at: Date
@@ -766,7 +780,15 @@ type UserTicketIds {
 
 ## -------- Patient Search -------- ##
 
+type PatientActivityBadge {
+  module: String!
+  label: String!
+  tone: String!
+  expiresAt: String
+}
+
 type PatientSearchResult {
+  activity: [PatientActivityBadge!]
   id: ID!
   identifier: String
   branch: DesignationBranch
@@ -802,6 +824,13 @@ enum DesignationBranch{
   Both
 }
 
+enum PatientLookupPurpose {
+  Records
+  Appointments
+  AppointmentEligibility
+  Notifications
+}
+
 enum DomainType {
   VisualAcuity
   MedicalCondition
@@ -831,6 +860,7 @@ type Query {
     offset: Int
     limit: Int
     includeLatestTicket: Boolean = false
+    purpose: PatientLookupPurpose = Records
   ): [PatientSearchResult!]!
   getPatientBasicInfo(userId: ID!): PatientSearchResult
 
@@ -900,8 +930,8 @@ type Query {
   getProcedureDomain: [DomainType!]
   # get the list of procedure domain available
 
-  getDomainCatalogs(domain: DomainType, filterIsValid: Boolean, offset: Int, limit: Int): [DomainCatalog!]
-  getAllergenCatalogs(type: ALLERGEN_TYPE, filterIsValid: Boolean, offset: Int, limit: Int): [AllergenCatalog!]
+  getDomainCatalogs(domain: DomainType, filterIsValid: Boolean, includeOwn: Boolean, offset: Int, limit: Int): [DomainCatalog!]
+  getAllergenCatalogs(type: ALLERGEN_TYPE, filterIsValid: Boolean, includeOwn: Boolean, offset: Int, limit: Int): [AllergenCatalog!]
   getOralApplianceCatalogs(filterIsValid: Boolean, offset: Int, limit: Int): [OralApplianceTag!]
   # render the list of options per catalog
 
@@ -912,6 +942,8 @@ type Query {
   searchDomainCatalogs(domain: String, filterIsValid: Boolean, names: [String!]!): [DomainCatalog!]
   searchAllergenCatalogs(allergens: [String!]!, filterIsValid: Boolean): [AllergenCatalog!]
   searchOralApplianceCatalogs(names: [String!]!, filterIsValid: Boolean): [OralApplianceTag!]
+  searchEmployeeDepartment(label: String, offset: Int, limit: Int): [EmployeeCatalogEntry!]!
+  searchEmployeePosition(label: String, offset: Int, limit: Int): [EmployeeCatalogEntry!]!
   searchStudentProgram(label: String, offset: Int, limit: Int): [StudentProgram!]
 }
 

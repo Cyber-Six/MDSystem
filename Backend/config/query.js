@@ -1,3 +1,4 @@
+const { currentContext } = require('../utils/log-context');
 const pool = require("./db.js");
 const { hashPassword } = require("../utils/security.js");
 const { deduceRoleFromEmail } = require("../utils/validator.js");
@@ -145,7 +146,7 @@ async function createPatient({ id, email }) {
   }
 
 
-async function updateUserPasswordById(userId, newPassword) {
+async function updateUserPasswordById(userId, newPassword, client = pool) {
   try {
     // ✅ Hash new password using the same hashing logic as createUser()
     const password_hash = await hashPassword(newPassword);
@@ -159,7 +160,7 @@ async function updateUserPasswordById(userId, newPassword) {
 
     const params = [password_hash, userId];
 
-    const result = await query(sql, params);
+    const result = await client.query(sql, params);
 
     if (result.rowCount === 0) {
       throw new Error("USER_NOT_FOUND");
@@ -189,7 +190,7 @@ async function getUserConsentStateByEmail(email) { // i add allow_email_2fa beca
   return result.rows[0];
 }
 
-async function updateUserConsent(userId, { data_consent, data_consent_version, data_consent_agreed }) {
+async function updateUserConsent(userId, { data_consent, data_consent_version, data_consent_agreed }, client = pool) {
   const sql = `
     UPDATE "UserCredentials"
     SET
@@ -200,7 +201,7 @@ async function updateUserConsent(userId, { data_consent, data_consent_version, d
     RETURNING *;
   `;
 
-  const result = await query(sql, [
+  const result = await client.query(sql, [
     data_consent,
     data_consent_version,
     data_consent_agreed,
@@ -314,7 +315,7 @@ async function getCredentialLockStateByEmail(email) {
   const sql = `
     SELECT
       id,
-      credentials_status AS status
+      CASE WHEN "staffDeactivated" THEN 'Locked' ELSE credentials_status END AS status
     FROM "UserCredentials"
     WHERE email = $1
     LIMIT 1;
@@ -340,7 +341,7 @@ async function getCredentialLockStateByUserId(userId) {
     SELECT
       id,
       email,
-      credentials_status AS status
+      CASE WHEN "staffDeactivated" THEN 'Locked' ELSE credentials_status END AS status
     FROM "UserCredentials"
     WHERE id = $1
     LIMIT 1;
@@ -409,8 +410,9 @@ async function recordLoginAttempt(emailOrInput, wasSuccessfulLegacy, metadata = 
     loginType = 'Medical';
   }
 
+  const ref = process.env.SECURITY_CORRELATION_ENABLED === 'true' && currentContext().requestId;
   const sql = `
-    INSERT INTO "UserLoginAttempt" (user_id, was_successful, ip_address, user_agent, type)
+    INSERT INTO "UserLoginAttempt" (user_id, was_successful, ip_address, user_agent, type${ref ? ', request_ref' : ''})
     VALUES (
       COALESCE(
         $1::integer,
@@ -419,12 +421,12 @@ async function recordLoginAttempt(emailOrInput, wasSuccessfulLegacy, metadata = 
       $3,
       $4,
       $5,
-      $6::"userType"
+      $6::"userType"${ref ? ', $7' : ''}
     );
   `;
 
   try {
-    await query(sql, [explicitUserId, email, wasSuccessful, ipAddress, userAgent, loginType]);
+    await query(sql, [explicitUserId, email, wasSuccessful, ipAddress, userAgent, loginType, ...(ref ? [ref] : [])]);
   } catch (err) {
     logger.error('Error recording login attempt:', err);
     throw err;
@@ -502,12 +504,13 @@ async function getMedicalPersonnelStatus(userId) {
 }
 
 async function setSystemAuditLog({client=pool, eventType, actorId, actorType, targetId, action, details, changedBy}) {
+  const { requestId, loginRef } = process.env.SECURITY_CORRELATION_ENABLED === 'true' ? currentContext() : {};
   const result = await client.query(
     `INSERT INTO "SystemAuditLog"
-     ("event_type", "actorId", "actorType", "targetId", "action", "details", "changedBy")
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ("event_type", "actorId", "actorType", "targetId", "action", "details", "changedBy"${requestId ? ', request_ref, login_ref' : ''})
+     VALUES ($1, $2, $3, $4, $5, $6, $7${requestId ? ', $8, $9' : ''})
      RETURNING id;`,
-    [eventType, actorId, actorType, targetId, action, details, changedBy]
+    [eventType, actorId, actorType, targetId, action, details, changedBy, ...(requestId ? [requestId, loginRef || null] : [])]
   );
   return result.rows[0].id;
 }
@@ -712,7 +715,7 @@ async function getUserPreferences(userId) {
  * @param {{appearance?: object, notification?: object}} updates
  * @returns {Promise<{appearance: object, notification: object}>}
  */
-async function setUserPreferences(userId, updates) {
+async function setUserPreferences(userId, updates, client = pool) {
   const sql = `
     INSERT INTO "UsersPreferences" (id, appearance, notification)
     VALUES ($1, $2, $3)
@@ -724,11 +727,11 @@ async function setUserPreferences(userId, updates) {
   `;
 
   try {
-    await ensurePrefsTable();
+    if (client === pool) await ensurePrefsTable();
     const appearance   = updates.appearance   ? JSON.stringify(updates.appearance)   : null;
     const notification = updates.notification ? JSON.stringify(updates.notification) : null;
 
-    const result = await query(sql, [userId, appearance, notification]);
+    const result = await client.query(sql, [userId, appearance, notification]);
 
     if (result.rows.length === 0) {
       throw new Error('Failed to set preferences');
@@ -779,5 +782,6 @@ module.exports = {
     getPatientBranches,
     resolveUnionBranch,
     getUserPreferences,
-    setUserPreferences
+    setUserPreferences,
+    ensurePrefsTable
 };

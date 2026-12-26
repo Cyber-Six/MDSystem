@@ -32,7 +32,6 @@ const targets = [
   [/employment category/i, 'employmentCategory'],
   [/position/i, 'position'],
   [/severity|selected allergies/i, 'allergySeverity'],
-  [/admission date/i, 'admissionDate'],
   [/hospitalization question/i, 'hasHospitalization'],
   [/operation date|date of operation/i, 'operationDate'],
   [/surgery.*question|operation question/i, 'hasOperation'],
@@ -53,7 +52,6 @@ const targets = [
 
 const sections = {
   allergySeverity: ['allergies', '[data-invalid-allergy-severity="true"]'],
-  admissionDate: ['hospitalizations', '[data-missing-record-detail="hospitalization"]'],
   operationDate: ['operations,surgeries', '[data-record-field="operationDate"]'],
   hasHospitalization: ['hospitalizations'],
   hasOperation: ['operations,surgeries'],

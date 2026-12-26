@@ -13,7 +13,7 @@ const db = require('../../../../config/query.js'); const sockets = require('../.
 const { Query, Mutation } = require('./medical-resolver.js');
 const ctx = () => ({ user: { id: 5 }, res: { status: jest.fn().mockReturnThis() } });
 const args = { userId: '9', patientIdentifier: ' A ', location: 'Arlegui', offset: 1, limit: 2, schedulerId: 3, date: '2026-10-01', startDate: '2026-10-01', endDate: '2026-10-31', status: 'Pending', searchTerm: 'A', slotId: 4, notes: 'note', arrived_at: 'today', input: { location: 'Arlegui' }, label: 'L', dates: [], patientIds: [9], reason: 'closed' };
-beforeEach(() => { jest.clearAllMocks(); permit.isMedicalPermitted.mockResolvedValue({ permitted: true }); permit.isMedicalPermittedPatientBased.mockResolvedValue(true); permit.isMedicalPermittedBranchBased.mockResolvedValue(true); permit.getStaffBranch.mockResolvedValue('Manila'); helper.getBranchFromShedulerId.mockResolvedValue('Arlegui'); helper.getPatientIdFromSlotId.mockResolvedValue(9); helper.getUserIDViaIdentifier.mockResolvedValue([{ userId: 9 }]); db.findEmailByUserId.mockResolvedValue('p@example.com'); });
+beforeEach(() => { jest.clearAllMocks(); permit.isMedicalPermitted.mockResolvedValue({ permitted: true, branch: 'Both' }); permit.isMedicalPermittedPatientBased.mockResolvedValue(true); permit.isMedicalPermittedBranchBased.mockResolvedValue(true); permit.getStaffBranch.mockResolvedValue('Manila'); helper.getBranchFromShedulerId.mockResolvedValue('Arlegui'); helper.getPatientIdFromSlotId.mockResolvedValue(9); helper.getUserIDViaIdentifier.mockResolvedValue([{ userId: 9 }]); db.findEmailByUserId.mockResolvedValue('p@example.com'); });
 
 test('patient lookup accepts explicit ID or a single in-branch identifier, and rejects ambiguous input', async () => {
   Wrapper.Query._getUserAppointmentStatus.mockResolvedValue('Pending'); const context = ctx();
@@ -103,12 +103,12 @@ test('appointment response uses explicit or latest slot and sends patient notifi
   expect(await Mutation.respondAppointment(null, { patientIdentifier: ' A ', slotId: 4, status: 'Approved' }, context)).toEqual({ id: 6, patientId: 9 });
 });
 
-test('attendance resolves the patient, enforces approval permission and notifies them', async () => {
+test('attendance enforces attendance permission and notifies with the server timestamp', async () => {
   const context = ctx(); permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(false);
   await expect(Mutation.recordAppointmentAttendance(null, { slotId: 4 }, context)).rejects.toThrow('Unauthorized');
-  Wrapper.Mutation._recordAppointmentAttendance.mockResolvedValueOnce({ patientId: 9 });
-  expect(await Mutation.recordAppointmentAttendance(null, { slotId: 4, arrived_at: 'today' }, context)).toEqual({ patientId: 9 });
-  expect(sockets.notifyUser).toHaveBeenCalledWith(9, 'appointment:attendance-recorded', { slotId: 4, arrived_at: 'today' }, expect.objectContaining({ title: 'Attendance Recorded' }));
+  Wrapper.Mutation._recordAppointmentAttendance.mockResolvedValueOnce({ patientId: 9, arrived_at: 'server-time' });
+  expect(await Mutation.recordAppointmentAttendance(null, { slotId: 4, arrived_at: 'today' }, context)).toEqual({ patientId: 9, arrived_at: 'server-time' });
+  expect(sockets.notifyUser).toHaveBeenCalledWith(9, 'appointment:attendance-recorded', { slotId: 4, arrived_at: 'server-time' }, expect.objectContaining({ title: 'Attendance Recorded' }));
 });
 
 test('scheduler mutations use edit permission for input or resolved schedule branch', async () => {
@@ -140,4 +140,32 @@ test('bulk scheduler cancellation requires approval permission for every affecte
   await expect(Mutation.cancelSchedulerAppointments(null, args, ctx())).rejects.toThrow('permission to cancel every affected appointment');
   expect(Wrapper.Mutation._cancelSchedulerAppointments).not.toHaveBeenCalled();
   expect(sockets.notifyUser).not.toHaveBeenCalled();
+});
+
+test.each(['listAllOpenAppointments', 'searchAppointmentStatuses', 'getAppointmentStatusCounts'])(
+  '%s intersects the role branch and staff designation', async name => {
+    permit.getStaffBranch.mockResolvedValue('Both');
+    permit.isMedicalPermitted.mockResolvedValue({ permitted: true, branch: 'Manila' });
+    await Query[name](null, {}, ctx());
+    expect(Wrapper.Query['_' + name]).toHaveBeenCalledWith(null, expect.objectContaining({ staffBranch: 'Manila' }), expect.anything());
+    await expect(Query[name](null, { location: 'QuezonCity' }, ctx())).rejects.toThrow('Unauthorized');
+    permit.getStaffBranch.mockResolvedValue('QuezonCity');
+    await expect(Query[name](null, {}, ctx())).rejects.toThrow('Unauthorized');
+  }
+);
+
+test('moving a scheduler requires edit access at the destination', async () => {
+  permit.isMedicalPermittedBranchBased.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  await expect(Mutation.updateScheduler(null, { schedulerId: 1, input: { location: 'QuezonCity' } }, ctx())).rejects.toThrow('Unauthorized');
+  expect(Wrapper.Mutation._updateScheduler).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['createScheduler', { input: { ...args.input, morningAllowed: -1 } }],
+  ['createScheduler', { input: { ...args.input, customDates: [{ afternoonAllowed: -1 }] } }],
+  ['updateScheduler', { input: { afternoonAllowed: -1 } }],
+  ['setCustomDates', { dates: [{ morningAllowed: 0 }, { morningAllowed: -1 }] }],
+])('%s rejects negative capacity before writing', async (name, changes) => {
+  await expect(Mutation[name](null, { ...args, ...changes }, ctx())).rejects.toThrow('Session capacity');
+  expect(Wrapper.Mutation['_'+name]).not.toHaveBeenCalled();
 });
