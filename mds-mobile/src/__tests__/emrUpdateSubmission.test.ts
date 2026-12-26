@@ -30,5 +30,5 @@ test('dental revision saves and submits its own ticket when a medical ticket is 
     expect(operation).toContain('ticketId: $ticketId');
     expect(variables).toMatchObject({ ticketId: 'dental-ticket' });
   }
-  expect(writes.at(-1)?.[0]).toContain('SubmitUpdateTicket');
+  expect(writes[writes.length - 1]?.[0]).toContain('SubmitUpdateTicket');
 });
