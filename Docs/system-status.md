@@ -1,6 +1,6 @@
 # System Status
 
-Open **Management > Service Management > System Status** in the staff portal. The dashboard is read-only. Times use Asia/Manila. Errors and Security poll every 3 seconds, Overview every 10 seconds and other tabs every 30 seconds. Hidden tabs pause polling. Metric batches flush every 2 seconds when active. Heartbeats and scheduled snapshots keep their own cadence. Refresh rereads the last report without running jobs or contacting external providers.
+Open **Management > System > System Status** in the staff portal. The dashboard is read-only. Times use Asia/Manila. Errors and Security poll every 3 seconds, Overview every 10 seconds and other tabs every 30 seconds. Hidden tabs pause polling. Metric batches flush every 2 seconds when active. Heartbeats and scheduled snapshots keep their own cadence. Refresh rereads the last report without running jobs or contacting external providers.
 
 ## Access
 

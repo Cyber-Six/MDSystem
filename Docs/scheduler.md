@@ -6,14 +6,14 @@ After applying `20261223_document_lifecycle.psql`, an administrator can configur
 
 Retention starts at the earlier of QR expiry and document expiry. Revocation does not start the clock. Each run permanently clears up to 1,000 eligible encrypted PDFs, oldest expiry first. The issuance record, digest, verification status, clinical data and audit events remain. Patient uploads and backups are outside the job's scope.
 
-Open **Management > Service Management > System Schedules** with a medical administrator account.
+Open **Management > System > System Schedules** with a medical administrator account.
 **Recurring schedules** lists actions that can repeat. Filter by category or search by name or description. Select an action to see how it works and its latest result. Edit the interval in Manila time and use the switch to pause or enable it. Pausing allows a running task to finish. Existing custom intervals are preserved until changed.
 
 **One-time jobs** lets you choose an action and select **New job**. Set a future date and time or select **Immediately**. A one-time job can run while the recurring schedule is paused. Changes to its alert threshold apply only to that job. Pause, edit or delete pending jobs here. If a paused job missed its start, set a future time before resuming it. For an active maintenance window, edit the end time or pause the window to restore access early.
 
 **Run history** includes both recurring and one-time runs. Filter by action, trigger, outcome and inclusive Manila dates. Choose Recurring schedules or One-time jobs to separate the two. Manual runs only shows immediate requests. The event filter retains historical results. Legacy event and manual-only entries migrate to paused timers. Review their repeat settings before enabling them again.
 
-**Record module activity** saves the preceding 15 minutes of recorded operations for Management → Service Management → System Status → Module Activity. It runs every five minutes by default. Editing or pausing the schedule changes when the displayed summary is captured. The report shows the capture time.
+**Record module activity** saves the preceding 15 minutes of recorded operations for Management → System → System Status → Module Activity. It runs every five minutes by default. Editing or pausing the schedule changes when the displayed summary is captured. The report shows the capture time.
 
 ## Categories and timing
 
@@ -33,6 +33,8 @@ The staff server and scheduler worker use the same timing rules in Backend/servi
 Medical administrators can set a start and end in Manila time or run a copy immediately with an end time. Patient HTTP access is blocked from the start through the instant before the end, including login. Existing patient sockets disconnect within the polling interval. Patient web and mobile check the status every five seconds. The staff portal remains available. Overlapping windows keep patient access paused until the last active window ends. Disable an active window to end it early. The database determines access even when the scheduler worker is offline.
 
 ## Patient account schedules
+
+Review the eligible accounts or current match count, then select **Schedule permanent deletion** for a deletion schedule. The count can change before execution. The worker checks eligibility again at run time.
 
 Medical administrators can schedule **Deactivate accounts for semester** and **Delete selected accounts** as one-time jobs. Use **Delete inactive accounts** for recurring deletion. Review the impact and confirm before saving. Account Deletion checks both periods at execution. Only inactive patients who have exceeded the inactivity period and have no successful patient login in the second period qualify. Both periods default to 12 months. Never-signed-in accounts must be at least as old as the second period. Existing inactive accounts start their inactivity clock at migration. Reactivation resets it. An older recurring selection must be replaced with inactivity rules or scheduled as a new one-time job.
 

@@ -80,23 +80,26 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
         params.designation = value;
       }
       const result = await updateStaffAccount(staffId, params.status, params.role, params.templateId, params.designation);
-      if (result.staff) {
-        setStaffList(prev => prev.map(s => s.id === staffId ? result.staff : s));
+      if (!result?.staff) throw new Error("Missing updated account");
+      setStaffList(prev => prev.map(s => s.id === staffId ? result.staff : s));
 
-        showBanner({
-          type: 'success',
-          message: 'Staff account updated and staff notified.',
-          duration: 5000,
-        });
+      showBanner({
+        type: 'success',
+        message: 'Staff account updated.',
+        duration: 5000,
+      });
 
-        // Refresh all staff permissions after role change
-        if (onRoleUpdate && field === 'role') {
+      // Refresh all staff permissions after role change
+      if (onRoleUpdate && field === 'role') {
+        try {
           await onRoleUpdate();
+        } catch {
+          showBanner({ type: 'error', message: 'Account saved. Reload the page to refresh permissions.' });
         }
       }
       setOpenDropdown(null);
-    } catch (err) {
-      console.error(`Failed to update ${field}:`, err.message);
+    } catch {
+      showBanner({ type: 'error', message: 'Could not confirm the account update. Refresh the staff list before retrying.' });
     } finally {
       setCellLoading(null);
     }
@@ -111,15 +114,15 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
   const handleAddSearch = useCallback((value, mdsFilter = mdsOnly) => {
     const sequence = ++searchSequenceRef.current;
     setAddSearch(value);
+    setAddSearchResults([]);
     setAddSearchError(null);
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     if (value.trim().length < 2) {
-      setAddSearchResults([]);
       setAddSearching(false);
       return;
     }
+    setAddSearching(true);
     searchTimeoutRef.current = setTimeout(async () => {
-      setAddSearching(true);
       try {
         const results = await searchUsers(value.trim(), mdsFilter);
         if (sequence === searchSequenceRef.current) setAddSearchResults(results);
@@ -132,13 +135,6 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
   }, [mdsOnly]);
 
   useEffect(() => () => { clearTimeout(searchTimeoutRef.current); searchSequenceRef.current += 1; }, []);
-
-  // Re-trigger search when mdsOnly filter changes
-  useEffect(() => {
-    if (showAddModal && addSearch.trim().length >= 2 && !selectedUser) {
-      handleAddSearch(addSearch, mdsOnly);
-    }
-  }, [mdsOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadStaffAccounts = useCallback(async () => {
     setIsLoading(true);
@@ -155,8 +151,8 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
 
   const handleOpenAddModal = useCallback(async () => {
     setShowAddModal(true);
-    setAddSearch('');
-    setAddSearchResults([]);
+    handleAddSearch('', false);
+    setNonMdsWarningUser(null);
     setSelectedUser(null);
     setAddForm({ role: '', designation: 'Both', templateId: '' });
     setAddError(null);
@@ -165,7 +161,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
       try { setTemplates(await fetchTemplates()); }
       catch (err) { setAddError(err.message || 'Unable to load role templates.'); }
     }
-  }, [templates.length]);
+  }, [templates.length, handleAddSearch]);
 
   const handleAddStaff = useCallback(async () => {
     if (!selectedUser) return;
@@ -391,7 +387,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setOpenDropdown(null);
-                                    setPendingAccountUpdate({ staffId: s.id, field: 'role', role: t.label, templateId: t.id });
+                                    setPendingAccountUpdate({ staffId: s.id, name: s.name, email: s.email, field: 'role', role: t.label, templateId: t.id });
                                   }}
                                   className="w-full text-left px-3 py-1.5 text-xs text-secondary-700 dark:text-neutral-300 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-colors"
                                 >
@@ -440,7 +436,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setOpenDropdown(null);
-                                    setPendingAccountUpdate({ staffId: s.id, field: 'branch', designation: b });
+                                    setPendingAccountUpdate({ staffId: s.id, name: s.name, email: s.email, field: 'branch', designation: b });
                                   }}
                                 className="w-full text-left px-3 py-1.5 text-xs text-secondary-700 dark:text-neutral-300 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-colors"
                               >
@@ -488,7 +484,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       setOpenDropdown(null);
-                                      setPendingAccountUpdate({ staffId: s.id, field: 'status', status: st });
+                                      setPendingAccountUpdate({ staffId: s.id, name: s.name, email: s.email, field: 'status', status: st });
                                     }}
                                     className="w-full text-left px-3 py-1.5 text-xs text-secondary-700 dark:text-neutral-300 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-colors flex items-center gap-1.5"
                                   >
@@ -560,7 +556,10 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                     <input
                       type="checkbox"
                       checked={mdsOnly}
-                      onChange={(e) => setMdsOnly(e.target.checked)}
+                      onChange={(e) => {
+                        setMdsOnly(e.target.checked);
+                        handleAddSearch(addSearch, e.target.checked);
+                      }}
                       className="w-3.5 h-3.5 rounded border-neutral-300 dark:border-neutral-600 text-primary-600 focus:ring-primary-500"
                     />
                     <span className="text-[10px] text-secondary-600 dark:text-neutral-400">
@@ -786,8 +785,8 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
           }
         }}
         title="Confirm Account Update"
-        message="Updating this account will notify the staff and reload their page."
-        description="Proceed with account update?"
+        message={pendingAccountUpdate ? `Change ${pendingAccountUpdate.field} for ${pendingAccountUpdate.name} (${pendingAccountUpdate.email})?` : ''}
+        description={pendingAccountUpdate && `New ${pendingAccountUpdate.field}: ${pendingAccountUpdate.role || pendingAccountUpdate.status || formatBranchLabel(pendingAccountUpdate.designation)}. The staff portal will refresh.`}
         confirmText="Update Account"
         cancelText="Cancel"
         variant="primary"

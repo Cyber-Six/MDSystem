@@ -479,6 +479,14 @@ async function getPatientEmailMap(userIds) {
   );
 }
 
+async function auditSessionRevocationRequest(actorId, userId, count, scope) {
+  await db.setSystemAuditLog({
+    eventType: 'ROLE_MANAGEMENT', actorId, actorType: 'Staff', targetId: null,
+    action: 'REQUEST_SESSION_REVOCATION', changedBy: 'Medical',
+    details: JSON.stringify({ targetUserId: userId, sessionCount: count, scope }),
+  });
+}
+
 async function listPatientSessionRecords(userId) {
   const patientAccounts = await getPatientEmailMap([userId]);
   return patientAccounts.has(userId) ? listUserSessionsWithMeta(userId) : [];
@@ -2424,6 +2432,7 @@ const Mutation = {
       };
     }
 
+    await auditSessionRevocationRequest(user.id, normalizedUserId, 1, 'single');
     const blacklistEntries = await revokeRefreshSession(normalizedUserId, normalizedDeviceId);
 
     logger.info('User refresh session status toggled by admin', {
@@ -2471,9 +2480,23 @@ const Mutation = {
       };
     }
 
+    await auditSessionRevocationRequest(user.id, normalizedUserId, mutableRecords.length, 'all');
     const blacklistResults = [];
+    let failedCount = 0;
     for (const record of mutableRecords) {
-      blacklistResults.push(...await revokeRefreshSession(normalizedUserId, record.deviceId));
+      try {
+        blacklistResults.push(...await revokeRefreshSession(normalizedUserId, record.deviceId));
+      } catch {
+        failedCount += 1;
+      }
+    }
+    if (failedCount) {
+      logger.warn('Some session revocations could not be confirmed', { userId: normalizedUserId, failedCount });
+      return {
+        ok: false,
+        message: 'Some sessions could not be confirmed as revoked. Refresh the session list before retrying.',
+        results: blacklistResults,
+      };
     }
     const recordsToUpdate = mutableRecords.filter(record => record.status !== 'revoked');
 
@@ -2762,13 +2785,13 @@ const Mutation = {
   _updatePermissionTemplate: async (_, { templateId, input }, { user, res }) => {
     const {
       label,
-      permissions: permissionsList = [],
+      permissions: permissionsList,
       permissionGroups = [],
       defaultBranch = 'Both',
     } = input;
 
     const hasPermissionPayload =
-      (Array.isArray(permissionsList) && permissionsList.length > 0)
+      Array.isArray(permissionsList)
       || (Array.isArray(permissionGroups) && permissionGroups.length > 0);
 
     // Validate at least one field provided
@@ -2820,6 +2843,12 @@ const Mutation = {
         client,
       });
 
+      const previousPermissions = new Map(existingTemplate.permissions.map(permission => [permission.key, permission]));
+      const changedPermissions = template.permissions.flatMap(({ key, enabled, branch }) => {
+        const prior = previousPermissions.get(key);
+        if (prior?.enabled === enabled && prior.branch === branch) return [];
+        return [{ key, previousBranch: prior?.branch ?? null, branch }];
+      });
       const finalRoleLabel = template.label;
       const labelChanged = finalRoleLabel !== existingTemplate.label;
 
@@ -2869,7 +2898,8 @@ const Mutation = {
           templateId: Number(templateId),
           previousLabel: existingTemplate.label,
           label: finalRoleLabel,
-          changedPermissionKeys: normalizedPermissionsList?.map(({ key }) => key) || [],
+          changedPermissionKeys: changedPermissions.map(({ key }) => key),
+          changedPermissions,
           affectedStaffCount,
         }),
         changedBy: 'Medical',
@@ -3036,12 +3066,9 @@ const Mutation = {
 
     const oldAdminId = user.id;
 
-    // 🔍 DEBUG: Log argument types at entry
-    logger.warn(`[ADMIN_TRANSFER_DEBUG] Entry: oldAdminId=${oldAdminId} (${typeof oldAdminId}), newAdminUserId=${newAdminUserId} (${typeof newAdminUserId}), password type=${typeof password}`);
 
     try {
       // ✅ RATE LIMIT 1: Check if admin is locked out from password failures
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 1: isAdminTransferPasswordLocked');
       const { locked: pwLocked, ttl: pwLockTTL } = await isAdminTransferPasswordLocked(oldAdminId);
       if (pwLocked) {
         await db.setSystemAuditLog({
@@ -3067,7 +3094,6 @@ const Mutation = {
       }
 
       // ✅ RATE LIMIT 2: Check initiation cooldown (5-minute minimum between transfers)
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 2: recordAdminTransferAttempt');
       const { allowed: canInitiate, retryAfterSeconds } = await recordAdminTransferAttempt(oldAdminId);
       if (!canInitiate) {
         await db.setSystemAuditLog({
@@ -3093,7 +3119,6 @@ const Mutation = {
       }
 
       // ✅ RATE LIMIT 3: Check for active pending transfer
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 3: getAdminActivePendingTransfer');
       const { hasPending } = await getAdminActivePendingTransfer(oldAdminId);
       if (hasPending) {
         await db.setSystemAuditLog({
@@ -3112,13 +3137,12 @@ const Mutation = {
         logger.warn(`Admin ${oldAdminId} attempted to initiate a transfer while one was pending`);
 
         throwGraphQLError(res)
-          .message('You already have a pending admin transfer. Complete or cancel it first.')
+          .message('You already have a pending admin transfer. Complete it or wait for it to expire.')
           .status(409)
           .throw();
       }
 
       // Get current admin's user record for password verification
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 4: findEmailByUserId');
       const oldAdminEmail = await db.findEmailByUserId(oldAdminId);
       if (!oldAdminEmail) {
         await db.setSystemAuditLog({
@@ -3141,7 +3165,6 @@ const Mutation = {
       }
 
       // Fetch admin credentials to verify password
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 5: findUserByEmail');
       const adminCredentials = await db.findUserByEmail(oldAdminEmail);
 
       if (!adminCredentials || !adminCredentials.password_hash) {
@@ -3165,7 +3188,6 @@ const Mutation = {
       }
 
       // ✅ CRITICAL: Verify password
-      logger.warn(`[ADMIN_TRANSFER_DEBUG] Step 6: verifyPassword, passwordType=${typeof password}, hashType=${typeof adminCredentials.password_hash}, hashLength=${adminCredentials.password_hash?.length}`);
       const passwordValid = await verifyPassword(password, adminCredentials.password_hash);
       if (!passwordValid) {
         // Record the failed attempt and get updated failure count and lockout status
@@ -3207,7 +3229,6 @@ const Mutation = {
       }
 
       // ✅ Password valid - clear failure counter
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 7: clearAdminTransferPasswordFailures');
       await clearAdminTransferPasswordFailures(oldAdminId);
 
       // Validate that new admin user exists and is different from current admin
@@ -3234,7 +3255,6 @@ const Mutation = {
       }
 
       // Check if new admin is an active medical personnel
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 8: isActiveMedicalPersonnel');
       const isActive = await db.isActiveMedicalPersonnel(newAdminUserId);
       if (!isActive) {
         await db.setSystemAuditLog({
@@ -3257,7 +3277,6 @@ const Mutation = {
       }
 
       // Check if new admin is validated
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 9: isUserValidated');
       const isValidated = await db.isUserValidated(newAdminUserId);
       if (!isValidated) {
         await db.setSystemAuditLog({
@@ -3280,7 +3299,6 @@ const Mutation = {
       }
 
       // Check if new admin has 2FA enabled
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 10: findEmailByUserId(newAdminUserId)');
       const newAdminUser = await db.findEmailByUserId(newAdminUserId);
       if (!newAdminUser) {
         await db.setSystemAuditLog({
@@ -3326,7 +3344,6 @@ const Mutation = {
       }
 
       // Check if current admin has 2FA enabled (bypass in bootstrap mode)
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 12: getUserConsentStateByEmail(oldAdminEmail)');
       const oldAdminData = await db.getUserConsentStateByEmail(oldAdminEmail);
 
       if (!oldAdminData?.allow_email_2fa && !oldAdminData?.totp_enabled) {
@@ -3383,12 +3400,10 @@ const Mutation = {
       } else if (requiresTotp) {
         verificationToken = crypto.randomBytes(32).toString('hex');
       } else {
-        logger.warn('[ADMIN_TRANSFER_DEBUG] Step 13: generateOTP');
         verificationToken = generateOTP(8);
       }
 
       // Store transfer session in Redis
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 14: createAdminTransferSession');
       const createdTransferToken = await createAdminTransferSession(oldAdminId, newAdminUserId, verificationToken);
       if (!createdTransferToken) {
         throwGraphQLError(res)
@@ -3414,8 +3429,6 @@ const Mutation = {
         targetId: newAdminUserId,
         action: 'INITIATE_ADMIN_TRANSFER',
         details: JSON.stringify({
-            oldAdminEmail,
-            newAdminEmail: newAdminUser,
           bootstrapMode: isBootstrapMode,
           timestamp: new Date().toISOString(),
         }),
@@ -3436,9 +3449,6 @@ const Mutation = {
         bootstrapMode: isBootstrapMode,
       };
     } catch (error) {
-      // 🔍 DEBUG: Full error with stack trace
-      logger.error(`[ADMIN_TRANSFER_DEBUG] CAUGHT ERROR: ${error.message}`);
-      logger.error(`[ADMIN_TRANSFER_DEBUG] STACK: ${error.stack}`);
       // If error wasn't already logged (non-GraphQL errors)
       if (!error.extensions) {
         await db.setSystemAuditLog({
@@ -3604,8 +3614,6 @@ const Mutation = {
           .throw();
       }
 
-      const newAdminEmail = await db.findEmailByUserId(newAdminId);
-      const oldAdminEmail = await db.findEmailByUserId(oldAdminId);
 
       // Perform atomic transfer using database transaction with raw SQL
       await client.query('BEGIN');
@@ -3632,7 +3640,8 @@ const Mutation = {
         [oldAdminId, permissions.is_admin]
       );
 
-      if (!lockedOldAdmin || !lockedNewAdmin || !lockedNewAdmin.is_active ||
+      if (!lockedOldAdmin?.is_active || lockedOldAdmin.credentials_status !== 'Active' ||
+          !lockedNewAdmin?.is_active ||
           lockedNewAdmin.credentials_status !== 'Active' || currentAdminPermission.rowCount === 0) {
         throwGraphQLError(res)
           .message('Admin transfer eligibility changed. Start a new transfer after reviewing both accounts.')
@@ -3720,9 +3729,7 @@ const Mutation = {
         action: 'TRANSFER_ADMIN_PRIVILEGES',
         details: JSON.stringify({
           oldAdminId,
-          oldAdminEmail,
           newAdminId,
-          newAdminEmail,
           bootstrapMode: isBootstrapMode && isBootstrapToken,
           timestamp: new Date().toISOString(),
         }),

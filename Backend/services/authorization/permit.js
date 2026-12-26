@@ -812,7 +812,7 @@ async function updatePermissionTemplate({ templateId, label, previousLabel, perm
   }
 
   // Update permissions if provided
-  if (permissionsList && permissionsList.length > 0) {
+  if (Array.isArray(permissionsList)) {
     // Delete existing permissions for this template
     await client.query(
       `DELETE FROM "rolesTemplateMap"

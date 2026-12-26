@@ -2,17 +2,25 @@
 
 ## Overview
 
+An explicitly empty permission list clears a template?s grants. Saving permissions updates assigned staff within the same database transaction and records grant and branch changes. Revoking sessions records who requested the action, the account and the number of sessions, without saving tokens. For a partial bulk failure, refresh the session list and retry as needed.
+
+Before confirming an administrator transfer, verify the recipient. **Leave verification** removes the form from view. The pending transfer expires ten minutes after initiation.
+
+Open **Management** and choose a workspace. **Staff & Roles** covers staff accounts, templates and administrator transfer. **Patients** covers patient accounts and session monitoring. **System** covers catalogs, schedules and system health. Available tabs depend on permissions.
+
+For staff changes, select the account, choose a role, branch or status, then verify the name, email and new value before confirming. If the update cannot be confirmed, reload the list and verify the saved value before retrying.
+
 For read-only monitoring, grant **System Management > System Status** in a role template. See [System Status](system-status.md) for separate diagnostic grants and reporting limits.
 
 Role assignments, templates, direct grants and administrator transfer require administrator access. User and service operations have their own grants. The staff portal displays only sections and actions available to the signed-in account. The API verifies each action independently.
 
-**Patient Management → Current Sessions** loads a snapshot of ongoing patient sign-ins when you open the tab. Select **Refresh Sessions** to update it. The list groups sessions by patient account and shows the number of unexpired sessions and the latest recorded session update. A current sign-in can remain valid while the patient is away. Staff sessions are available under **Role Management → Staff Accounts**.
+**Patients > Current Sessions** loads a snapshot of ongoing patient sign-ins when you open the tab. Select **Refresh Sessions** to update it. The list groups sessions by patient account and shows the number of unexpired sessions and the latest recorded session update. A current sign-in can remain valid while the patient is away. Staff sessions are available under **Staff & Roles > Staff Accounts**.
 
 In **Patient Accounts**, **Mark as Protected** saves the protection status on the patient profile. The account list and permissions read that saved profile. **Remove protection** uses the account's underlying Student or Employee identity when restoring its profile type.
 
-Medical administrators schedule semester inactivation and patient account deletion under **Service Management → System Schedules → Time-based schedules**. See [Patient account schedules](scheduler.md#patient-account-schedules).
+Medical administrators open **System > System Schedules**. Use **One-time jobs** to schedule semester inactivation or delete selected patients. Use **Recurring schedules** to configure deletion based on inactivity and sign-in history. See [Patient account schedules](scheduler.md#patient-account-schedules).
 
-Staff operations are exclusive to administrators under **Role Management → Staff Accounts**. Open an account to edit its title, suspend or restore access, view the activity log, or expand Staff sessions. The session list shows staff portal sign-ins and recent activity signals. Active means a visible staff portal reported recent interaction. Away means it reported inactivity or a hidden tab. No recent signal means the portal has not reported lately. These signals describe portal use and can expire when the browser closes or loses connectivity. Older Staff Operations grants in the database are ignored.
+Staff operations are exclusive to administrators under **Staff & Roles > Staff Accounts**. Open an account to edit its title, suspend or restore access, view the activity log, or expand Staff sessions. The session list shows staff portal sign-ins and recent activity signals. Active means a visible staff portal reported recent interaction. Away means it reported inactivity or a hidden tab. No recent signal means the portal has not reported lately. These signals describe portal use and can expire when the browser closes or loses connectivity. Older Staff Operations grants in the database are ignored.
 
 Use the [staff privilege guide](staff-privilege-review.md) for the action groups and rollout considerations. The [action catalog](../Backend/services/authorization/actions.json) defines the supported keys and labels.
 

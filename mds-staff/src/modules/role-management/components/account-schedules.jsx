@@ -185,7 +185,7 @@ export default function AccountEditor({ row, timing, onSaved, onClose, busy, set
       <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-700">
         <button type="button" className={button} disabled={busy} onClick={onClose}>Cancel</button>
         {draft && <button type="button" className={primary} disabled={busy || selectedOnly && (!draft.patients.length || draft.patients.length > 500 || (review && review.eligible !== review.selected))} onClick={submit}>
-          {busy ? 'Working...' : review ? 'Confirm schedule' : 'Review schedule'}
+          {busy ? 'Working...' : review ? (inactivation ? 'Schedule inactivation' : 'Schedule permanent deletion') : 'Review schedule'}
         </button>}
       </footer>
   </div>;

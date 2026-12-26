@@ -95,6 +95,16 @@ test('creates a role with document access and audits the template ID in details'
   expect(client.release).toHaveBeenCalledTimes(1);
 });
 
+test('an explicitly empty permission list removes template grants and refreshes affected staff', async () => {
+  const client = mockTransaction();
+  const response = await post(updateMutation, { templateId: '81', input: { permissions: [] } }).expect(200);
+  expect(response.body.data.updatePermissionTemplate).toMatchObject({ ok: true });
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM "rolesTemplateMap"'), ['81']);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM "rolesMap"'), ['27']);
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+  expect(emitToUser).toHaveBeenCalledWith('27', 'accountUpdated', expect.any(Object));
+});
+
 test('rolls back role creation if its audit write fails', async () => {
   const client = mockTransaction({ failOn: 'INSERT INTO "SystemAuditLog"' });
   await post(createMutation, { input: { label: template.label, permissions } }).expect(500);

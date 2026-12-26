@@ -133,7 +133,11 @@ test.each([
   }
 });
 
-test.each([true, false])('blocks confirmation when the locked recipient account has no authenticator (bootstrap=%s)', async (bootstrap) => {
+test.each([
+  [true, true, 'The incoming admin must enable an authenticator app'],
+  [false, true, 'The incoming admin must enable an authenticator app'],
+  [false, false, 'Admin transfer eligibility changed'],
+])('checks locked transfer eligibility (bootstrap=%s, active outgoing admin=%s)', async (bootstrap, outgoingActive, message) => {
   const restore = withEnvironment({ ALLOW_BOOTSTRAP_ADMIN: String(bootstrap) });
   try {
     const client = { query: jest.fn(), release: jest.fn() };
@@ -144,13 +148,13 @@ test.each([true, false])('blocks confirmation when the locked recipient account 
     db.isUserValidated.mockResolvedValueOnce(true);
     client.query.mockResolvedValueOnce({})
       .mockResolvedValueOnce({ rows: [
-        { id: 1, is_active: true, credentials_status: 'Active', allow_email_2fa: true },
+        { id: 1, is_active: outgoingActive, credentials_status: 'Active', allow_email_2fa: true },
         { id: 2, is_active: true, credentials_status: 'Active', allow_email_2fa: true, totp_enabled: false },
       ] })
       .mockResolvedValueOnce({ rowCount: 1 });
     const verificationToken = bootstrap ? 'BOOTSTRAP_ADMIN_TRANSFER' : '12345678';
     await expect(Mutation._confirmAdminTransfer(null, { verificationToken }, { user: { id: '1' }, res: {} }))
-      .rejects.toThrow('The incoming admin must enable an authenticator app');
+      .rejects.toThrow(message);
     expect(client.query).toHaveBeenCalledWith(expect.stringContaining('FOR UPDATE OF mp, uc'), [[1, 2]]);
     expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "rolesMap"'), expect.anything());
     expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
