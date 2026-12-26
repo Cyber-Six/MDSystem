@@ -9,7 +9,7 @@
 
 Cyber-Six developed MDSystem for the Medical-Dental Services of the Technological Institute of the Philippines as a Computer Engineering project. Patients use the website or mobile app to submit their health history, choose an appointment, contact the clinic, and follow up on a request. Clinic staff use a separate portal to review submissions, document visits, dispense medicine, and report on activity across the Manila and Quezon City branches. Staff access depends on the person's assigned permissions and campus. [Project background](Docs/Documentation/0.%20Project%20Title.md)
 
-[Clinic workflows](#clinic-workflows) · [Tech stack](#tech-stack) · [Architecture](#architecture-and-repository-map) · [Local setup](#local-setup) · [Testing](#testing) · [Deployment](#deployment-and-operations) · [Documentation index](Docs/README.md)
+[Clinic workflows](#clinic-workflows) · [Tech stack](#tech-stack) · [Architecture](#architecture-and-repository-map) · [Local setup](#local-setup) · [Testing](#testing) · [Deployment](#deployment-and-operations) · [Documentation index](Docs/README.md) · [Manuals and turnover](Docs/turnover/README.md)
 
 ## Clinic workflows
 
@@ -23,7 +23,7 @@ Cyber-Six developed MDSystem for the Medical-Dental Services of the Technologica
 | Documents | Upload a file the clinic has requested, read review feedback, and download documents issued to the patient. | Request supporting files, approve or reject submissions with feedback, and generate documents such as prescriptions and medical certificates. |
 | Announcements and notifications | Read clinic announcements and choose how to receive supported updates. | Publish announcements and send notices to individuals or eligible student and employee groups by campus. |
 
-The staff dashboard and analytics pages help staff answer questions such as which diagnoses were recorded during a given period. Staff can filter by campus and date range, inspect charts, and export selected metrics as CSV, Excel, or PDF. Administrators manage staff roles and branch permissions, and built-in walkthroughs introduce staff to the modules they can access. [Analytics guide](Docs/analytics.md) · [Role management](Docs/role-management.md) · [Staff walkthroughs](Docs/STAFF_TUTORIALS.md)
+The staff dashboard and analytics pages help staff answer questions such as which diagnoses were recorded during a given period. Staff can filter by campus and date range, inspect charts, and export selected metrics as CSV, Excel, or PDF. Administrators manage staff roles and branch permissions, and built-in walkthroughs introduce staff to the modules they can access. [Analytics guide](Docs/features/analytics.md) · [Role management](Docs/features/role-management.md) · [Staff walkthroughs](Docs/development/staff-tutorials.md)
 
 ## Tech stack
 
@@ -57,7 +57,7 @@ The staff dashboard and analytics pages help staff answer questions such as whic
 
 ## Architecture and repository map
 
-Two Express processes share one backend source tree. Each serves its own compiled web portal, API routes, and Socket.IO connections. The mobile app connects to the patient API. For example, a document upload reaches the patient server, while the staff decision about that file reaches the staff server. Both use the same PostgreSQL record and media volume. [Patient server](Backend/server.js) · [Staff server](Backend/staff.js) · [Document workflow](Docs/patient-documents.md)
+Two Express processes share one backend source tree. Each serves its own compiled web portal, API routes, and Socket.IO connections. The mobile app connects to the patient API. For example, a document upload reaches the patient server, while the staff decision about that file reaches the staff server. Both use the same PostgreSQL record and media volume. [Patient server](Backend/server.js) · [Staff server](Backend/staff.js) · [Document workflow](Docs/features/patient-documents.md)
 
 | Location | What to look for |
 | --- | --- |
@@ -69,9 +69,10 @@ Two Express processes share one backend source tree. Each serves its own compile
 | [Schema migrations](schemas/migrations) | Incremental updates for existing databases. A fresh installation requires the initial schema and setup SQL described below. |
 | [Browser tests](e2e) and [scripts](scripts) | Playwright scenarios, disposable test environments, configuration checks, and deployment tooling. |
 | [Engineering guides](Docs/README.md) and [academic project materials](Docs/Documentation) | Feature and operations references, plus the project report and presentation materials. |
+| [School clinic turnover](Docs/README.md#school-clinic-turnover) | Role sheets, numbered screenshots, training and UAT, privacy, cutover and acceptance forms. |
 | [AutoGform](AutoGform) | A separate UiPath automation project with its own runtime. |
 
-Health chat connects patients with clinic staff through Socket.IO. The e-consultation chatbot is a separate integration reached through a backend proxy configured with `CHATBOT_URL`. Notifications can reach a connected client immediately or use supported offline, email, and Expo push delivery according to the event, account preferences, and available services. [Health chat](Docs/health-chat.md) · [Socket.IO](Docs/sockets.md) · [Notification delivery](Docs/notifications.md)
+Health chat connects patients with clinic staff through Socket.IO. The e-consultation chatbot is a separate integration reached through a backend proxy configured with `CHATBOT_URL`. Notifications can reach a connected client immediately or use supported offline, email, and Expo push delivery according to the event, account preferences, and available services. [Health chat](Docs/features/health-chat.md) · [Socket.IO](Docs/architecture/socket-io.md) · [Notification delivery](Docs/features/notifications.md)
 
 ## Local setup
 
@@ -81,7 +82,7 @@ Use Node.js 22 (the version used in CI), npm, and Docker with the Compose plugin
 
 1. Create a local `.env` from [the environment template](.env.example). Set the PostgreSQL and Redis credentials, JWT secret and token lifetimes, TOTP encryption key, SMTP credentials, and allowed web and socket origins for your environment.
 2. For a fresh database, obtain the complete plain-SQL schema with reference data, the supplemental setup SQL, and the startup SQL. Set `SCHEMA_SQL_PATH`, `POST_BUILD_SETUP_SQL_PATH`, and `STARTUP_SQL_PATH` to their host paths. Configure the initial administrator email and password hash. These files and values are prerequisites for the first-start procedure.
-3. Run `npm run check:env`, then follow the Docker guide's **First start** sequence to build the image, start PostgreSQL and Redis, and initialize the selected database. The environment check validates runtime settings. The Compose launcher checks the SQL paths during initialization. [Docker setup and prerequisites](Docs/DOCKER.md)
+3. Run `npm run check:env`, then follow the Docker guide's **First start** sequence to build the image, start PostgreSQL and Redis, and initialize the selected database. The environment check validates runtime settings. The Compose launcher checks the SQL paths during initialization. [Docker setup and prerequisites](Docs/operations/docker.md)
 4. Once the database is initialized, start the portals and worker and inspect the service status.
 
 ```sh
@@ -120,22 +121,22 @@ Run these commands from the root after installing the dependencies for the relev
 | `npm run test:gui` | Run Playwright smoke tests against configured portal URLs or local previews. Install Chromium with `npx playwright install chromium` and build both portals before testing local previews. |
 | `npm run test:e2e:core` or `npm run test:e2e:full` | Exercise workflows against a disposable Compose stack with synthetic accounts. These suites need Docker and the SQL fixtures documented in the E2E guide. |
 
-Check the selected portal URLs before running browser suites. Playwright can load `.env`, and registration or staff decision scenarios can create or change records on that target. [Jest configuration](jest.config.js) · [Testing guide](Docs/TESTING.md) · [Playwright setup](Docs/PLAYWRIGHT_E2E.md) · [Patient and staff lifecycle tests](Docs/PLAYWRIGHT_LIFECYCLE.md)
+Check the selected portal URLs before running browser suites. Playwright can load `.env`, and registration or staff decision scenarios can create or change records on that target. [Jest configuration](jest.config.js) · [Testing guide](Docs/testing/jest.md) · [Playwright setup](Docs/testing/playwright-e2e.md) · [Patient and staff lifecycle tests](Docs/testing/playwright-lifecycle.md)
 
 ## Deployment and operations
 
 - **Container layout.** One runtime image packages both web builds and the backend. Compose runs it as three services for patient requests, staff requests, and queued email. PostgreSQL, Redis, and uploaded media have persistent volumes. SMTP and the optional chatbot run outside this stack. [Dockerfile](Dockerfile) · [Compose services](compose.yaml)
-- **CI and release.** GitHub Actions builds both portals and runs browser smoke tests. The publish workflow verifies the selected source revision, builds staging images for ARM64 and AMD64, and uses a staging use-case approval gate before production promotion. [CI workflow](.github/workflows/ci-auto.yml) · [Publish workflow](.github/workflows/publish-and-deploy.yml) · [Release guide](Docs/CI_CD.md)
-- **Raspberry Pi.** Named QA workflows manage the selected Pi environment. A separate pull deployment checks the published ARM64 image digest and source revision, backs up PostgreSQL and media, and checks both portals after activation. If activation fails, it restores the previous application image. [Pi QA guide](Docs/PI_QA_RUNNERS.md) · [Raspy pull deployments](Docs/RASPY_PULL.md)
+- **CI and release.** GitHub Actions builds both portals and runs browser smoke tests. The publish workflow verifies the selected source revision, builds staging images for ARM64 and AMD64, and uses a staging use-case approval gate before production promotion. [CI workflow](.github/workflows/ci-auto.yml) · [Publish workflow](.github/workflows/publish-and-deploy.yml) · [Release guide](Docs/operations/ci-and-deployment.md)
+- **Raspberry Pi.** Named QA workflows manage the selected Pi environment. A separate pull deployment checks the published ARM64 image digest and source revision, backs up PostgreSQL and media, and checks both portals after activation. If activation fails, it restores the previous application image. [Pi QA guide](Docs/operations/pi-qa-runners.md) · [Raspy pull deployments](Docs/operations/raspy-pull.md)
 
 ## Feature guides
 
 | Area | References |
 | --- | --- |
-| Accounts and access | [Authentication integrations](Docs/authentication-integrations.md) · [Two-factor authentication](Docs/2FA_TOTP_IMPLEMENTATION.md) · [Security](Docs/SECURITY.md) · [Audit coverage](Docs/auditing.md) |
-| Clinical records and visits | [Electronic medical records](Docs/emr.md) · [Staff record review](Docs/staff-emr.md) · [Appointments](Docs/appointment.md) · [Consultations](Docs/consultation.md) |
-| Medicines and documents | [Inventory and prescriptions](Docs/medical-inventory.md) · [Patient document requests and downloads](Docs/patient-documents.md) |
-| System design | [System context and feature ownership](Docs/SYSTEM_CONTEXT.md) · [Repository structure](Docs/file_structure.md) · [Full documentation index](Docs/README.md) |
+| Accounts and access | [Authentication integrations](Docs/security/authentication-integrations.md) · [Two-factor authentication](Docs/security/two-factor-authentication.md) · [Security monitoring](Docs/security/security-monitoring.md) · [Audit coverage](Docs/security/auditing.md) |
+| Clinical records and visits | [Electronic medical records](Docs/features/patient-emr.md) · [Staff record review](Docs/features/staff-emr.md) · [Appointments](Docs/features/appointments.md) · [Consultations](Docs/features/consultations.md) |
+| Medicines and documents | [Inventory and prescriptions](Docs/features/medical-inventory.md) · [Patient document requests and downloads](Docs/features/patient-documents.md) |
+| System design | [System context and feature ownership](Docs/architecture/system-context.md) · [Repository structure](Docs/architecture/repository-map.md) · [Full documentation index](Docs/README.md) |
 
 ## License
 

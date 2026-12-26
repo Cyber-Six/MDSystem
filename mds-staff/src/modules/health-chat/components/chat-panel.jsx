@@ -1,29 +1,33 @@
+import { sameMessageGroup } from '../../../../../packages/core/src/web/chat-grouping';
 import { useAction } from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
-import React, { useEffect, useRef, useMemo, useState, useCallback } from 'react';
-import { Loader2, RefreshCw, Lock, ShieldAlert } from 'lucide-react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { Loader2, Lock, ShieldAlert } from 'lucide-react';
 import { useHealthChat } from '../context/health-chat-store';
-import { getPatientMessages } from '../health-chat-service';
-import { compareMessages, mergeMessages } from '../message-history';
+import { getMessages } from '../health-chat-service';
+import { mergeMessages } from '../message-history';
+import { requestScrollStep } from '../request-scroll';
 import { useStaffProfile } from '../../../hooks/use-staff-profile';
 import { ChatHeader } from './chat-header';
 import MessageBubble from './message-bubble';
 import MessageInput from './message-input';
 import TypingIndicator from './typing-indicator';
 import EmptyChatState from './empty-chat-state';
-import TicketDivider from './ticket-divider';
+import RequestBanner from './request-banner';
+import RequestHistory from './request-history';
 import PrescriptionPanel from './PrescriptionPanel';
 import MedicalCertificatePanel from './MedicalCertificatePanel';
 import ConsultationPanel from './ConsultationPanel';
 import ExpiryWarningBanner from './expiry-warning-banner';
 import ConfirmModal from './confirm-modal';
 
-const ChatPanel = ({ emitTyping, connectionStatus }) => {
+const ChatPanel = ({ emitTyping, connectionStatus, requestGesture }) => {
   const {
     selectedChatId,
     selectedPatientId,
     selectedTicket,
-    selectedConversation,
+    error,
+    refreshMessages,
     selectChat,
     messages,
     messagesLoading,
@@ -38,6 +42,8 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
 
   const { profile } = useStaffProfile();
 
+  const patientDialog = useRef(null);
+  const openPatientInfo = useCallback(() => patientDialog.current?.showModal(), []);
   const [showPrescription, setShowPrescription] = useState(false);
   const [showMedicalCertificate, setShowMedicalCertificate] = useState(false);
   const [showConsultation, setShowConsultation] = useState(false);
@@ -47,16 +53,18 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
 
   const messagesEndRef = useRef(null);
   const scrollContainerRef = useRef(null);
+  const touch = useRef(null);
+  const [composerBusy, setComposerBusy] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasMoreMessages, setHasMoreMessages] = useState(true);
   const prevScrollHeightRef = useRef(0);
   const isLoadingOlderRef = useRef(false);
-  const currentPatientRef = useRef(selectedPatientId);
-  const patientGenerationRef = useRef(0);
-  if (String(currentPatientRef.current) !== String(selectedPatientId)) {
-    currentPatientRef.current = selectedPatientId;
-    patientGenerationRef.current += 1;
-  }
+  // ChatPanel remounts per request. Ignore pages from a previous instance.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const scrollToBottom = useCallback((behavior = 'auto') => {
     const container = scrollContainerRef.current;
@@ -70,39 +78,36 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
     container.scrollTop = container.scrollHeight;
   }, []);
 
+  const canLoadOlder = hasMoreMessages && messages.length >= 50 && !!messages[0]?.cursor;
   // Load older messages when scrolling to top
   const handleScroll = useCallback(async () => {
     const container = scrollContainerRef.current;
-    if (!container || loadingOlder || !hasMoreMessages || !selectedPatientId) return;
+    if (!container || isLoadingOlderRef.current || loadingOlder || !canLoadOlder || !activeTicketId || messagesLoading) return;
 
     // Trigger load when scrolled near the top (within 80px)
     if (container.scrollTop < 80) {
-      const generation = patientGenerationRef.current;
       let shouldRestoreScrollPosition = false;
       try {
         setLoadingOlder(true);
         isLoadingOlderRef.current = true;
         prevScrollHeightRef.current = container.scrollHeight;
 
-        const olderMessages = await getPatientMessages(
-          Number(selectedPatientId),
-          { before: messages[0]?.cursor || undefined, limit: 50 }
-        );
+        const olderMessages = await getMessages(activeTicketId, 0, 50, messages[0].cursor);
 
-        if (patientGenerationRef.current !== generation) return;
+        if (!mounted.current) return;
 
         if (!olderMessages || olderMessages.length === 0) {
           setHasMoreMessages(false);
           isLoadingOlderRef.current = false;
         } else {
           shouldRestoreScrollPosition = true;
-          // Prepend older messages (they come in ASC order)
+          if (olderMessages.length < 50) setHasMoreMessages(false);
           setMessages(prev => mergeMessages(prev, olderMessages));
 
           // Maintain scroll position after prepending
           requestAnimationFrame(() => {
             requestAnimationFrame(() => {
-              if (patientGenerationRef.current !== generation) return;
+              if (!mounted.current) return;
               if (scrollContainerRef.current) {
                 const newScrollHeight = scrollContainerRef.current.scrollHeight;
                 scrollContainerRef.current.scrollTop = newScrollHeight - prevScrollHeightRef.current;
@@ -115,7 +120,7 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
         console.error('[ChatPanel] Failed to load older messages:', err);
         isLoadingOlderRef.current = false;
       } finally {
-        if (patientGenerationRef.current === generation) {
+        if (mounted.current) {
           // Keep the guard active only while we are preserving scroll after prepending.
           if (!shouldRestoreScrollPosition) {
             isLoadingOlderRef.current = false;
@@ -124,66 +129,51 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
         }
       }
     }
-  }, [loadingOlder, hasMoreMessages, selectedPatientId, messages, setMessages]);
+  }, [loadingOlder, canLoadOlder, activeTicketId, messagesLoading, messages, setMessages]);
 
-  // Reset pagination state when patient changes
-  useEffect(() => {
-    setHasMoreMessages(true);
-    setLoadingOlder(false);
-  }, [selectedPatientId]);
+  const requests = selectedTicket?.tickets || [];
+  const position = requests.findIndex(item => String(item.id) === String(activeTicketId));
+  const older = position >= 0 && requests[position + 1];
+  const newer = requests[position - 1];
+  const blocked = composerBusy || showPrescription || showMedicalCertificate || showConsultation
+    || showTakeoverConfirm || takeoverLoading || isExtendingSession || loadingOlder || messagesLoading;
 
-  // Get ticket details for dividers (from selectedTicket.tickets array)
-  const ticketDetailsMap = useMemo(() => {
-    const map = {};
-    if (selectedTicket?.tickets) {
-      selectedTicket.tickets.forEach(t => {
-        map[t.id] = t;
-      });
+  function atBoundary(direction) {
+    const pane = scrollContainerRef.current;
+    if (!pane || blocked || isLoadingOlderRef.current || (error && !messages.length)) return false;
+    return direction < 0 ? pane.scrollTop <= 1 : pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 1;
+  }
+
+  function moveRequest(direction) {
+    if (!direction || !atBoundary(direction)) return;
+    if (direction < 0 && canLoadOlder) {
+      handleScroll();
+      return;
     }
-    // Also add the latest ticket if available
-    if (selectedConversation?.latestTicket) {
-      map[selectedConversation.latestTicket.id] = selectedConversation.latestTicket;
-    }
-    return map;
-  }, [selectedTicket, selectedConversation]);
+    const target = direction < 0 ? older : newer;
+    if (target) selectChat(selectedPatientId, target.id);
+  }
 
-  // Build unified list with ticket dividers inserted where ticket changes
-  const itemsWithDividers = useMemo(() => {
-    if (!messages || messages.length === 0) return [];
+  function handleWheel(event) {
+    moveRequest(requestScrollStep(requestGesture.current, event, atBoundary(event.deltaY)));
+  }
 
-    const result = [];
-    let currentTicketId = null;
+  function startTouch(event) {
+    const point = event.touches[0];
+    touch.current = event.touches.length === 1
+      ? { y: point.clientY, x: point.clientX, top: atBoundary(-1), bottom: atBoundary(1) }
+      : null;
+  }
 
-    // Sort messages by stamp to ensure chronological order
-    const sortedMessages = [...messages].sort(compareMessages);
-
-    for (let i = 0; i < sortedMessages.length; i++) {
-      const message = sortedMessages[i];
-      const msgTicketId = message.consultationVirtualId;
-
-      // If ticket changed, insert a divider
-      if (currentTicketId !== null && msgTicketId !== currentTicketId) {
-        const prevTicket = ticketDetailsMap[currentTicketId];
-        const newTicket = ticketDetailsMap[msgTicketId];
-
-        // Only show divider if previous ticket was closed
-        if (prevTicket && ['Closed', 'Expired'].includes(prevTicket.status)) {
-          result.push({
-            _isDivider: true,
-            id: `divider-${currentTicketId}-${msgTicketId}`,
-            closedBy: prevTicket.closedBy || 'Staff',
-            closedAt: prevTicket.session_end || prevTicket.archived_at,
-            newTicketPurpose: newTicket?.purpose
-          });
-        }
-      }
-
-      result.push(message);
-      currentTicketId = msgTicketId;
-    }
-
-    return result;
-  }, [messages, ticketDetailsMap]);
+  function endTouch(event) {
+    const start = touch.current;
+    touch.current = null;
+    if (!start || event.touches.length) return;
+    const point = event.changedTouches[0];
+    const distance = start.y - point.clientY;
+    if (Math.abs(distance) < 60 || Math.abs(distance) < Math.abs(start.x - point.clientX)) return;
+    if (distance < 0 ? start.top : start.bottom) moveRequest(Math.sign(distance));
+  }
 
   // Mirror the same status checks as chat-header.jsx — selectedTicket.status is the reliable source
   // Also treat as expired if expiresAt has already passed (DB job may not have flipped status yet)
@@ -244,25 +234,6 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
 
   if (!selectedChatId && !selectedPatientId) return <EmptyChatState />;
 
-  // Build unified list: synthetic purpose entry + messages with dividers
-  // Use the OLDEST ticket's purpose as the initial context message so it aligns
-  // with the oldest messages rendered at the top of the chat.
-  const allSubTickets = selectedTicket?.tickets || [];
-  const firstTicket = allSubTickets.length > 0
-    ? allSubTickets[allSubTickets.length - 1]   // oldest (array is DESC)
-    : selectedConversation?.latestTicket;
-  const purposeSynth = firstTicket?.purpose ? [{
-    id: '__purpose__',
-    text: firstTicket.purpose,
-    userType: 'Patient',
-    promptType: 'text',
-    stamp: firstTicket.session_start,
-    sender: { firstName: selectedTicket?.patient?.firstName || 'Patient' },
-    _isPurpose: true,
-  }] : [];
-
-  const allItems = [...purposeSynth, ...itemsWithDividers];
-
   return (
     <div data-tutorial-view="health-chat-conversation" className="flex-1 flex h-full min-h-0 min-w-0 overflow-hidden">
     {/* Chat column */}
@@ -270,16 +241,24 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
       className="flex-1 flex flex-col h-full min-h-0 min-w-0 overflow-hidden bg-white dark:bg-neutral-900"
     >
       {/* Header */}
-      <ChatHeader onBack={() => selectChat(null)} connectionStatus={connectionStatus} />
+      <ChatHeader patientDialog={patientDialog} onPatientInfo={openPatientInfo} onBack={() => selectChat(null)} connectionStatus={connectionStatus} />
+      <RequestBanner ticketId={activeTicketId} purpose={selectedTicket?.purpose}
+        previous={position > 0} onLatest={() => selectChat(selectedPatientId, requests[0].id)} />
 
-      {/* Messages - only this div scrolls */}
+      <div className="relative flex flex-1 min-h-0 min-w-0 bg-neutral-100 dark:bg-neutral-800">
+        <RequestHistory tickets={selectedTicket?.tickets} current={activeTicketId}
+          onWheel={handleWheel}
+          onSelect={id => selectChat(selectedPatientId, id)} />
       <div
-        {...tutorialStep("messages", "Conversation history", "Read earlier messages here. Scroll up for older entries and use the controls near the thread to respond or manage the conversation.")}
+        {...tutorialStep("messages", "Conversation history", "Scroll up past the first message for the previous request, or down past the last for a newer one. Hover over the lines to preview each request.")}
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden bg-neutral-100 dark:bg-neutral-800"
+        onWheel={handleWheel}
+        onTouchStart={startTouch}
+        onTouchEnd={endTouch}
+        className="flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain overflow-x-hidden bg-neutral-100 dark:bg-neutral-800"
       >
-        <div className="px-5 py-4 w-full box-border">
+        <div className="pl-1 pr-5 py-4 w-full box-border">
 
           {/* Loading older messages spinner */}
           {loadingOlder && (
@@ -289,11 +268,11 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
             </div>
           )}
 
-          {/* No more messages indicator */}
-          {!hasMoreMessages && messages.length > 0 && (
-            <div className="flex items-center justify-center py-3">
-              <span className="text-[10px] text-neutral-400 dark:text-neutral-500">Beginning of conversation</span>
-            </div>
+          {older && !canLoadOlder && !blocked && (
+            <button type="button" onClick={() => selectChat(selectedPatientId, older.id)}
+              className="mx-auto mb-3 block rounded-full border border-neutral-300 px-3 py-1 text-xs text-neutral-600 hover:bg-neutral-200 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-700">
+              ↑ Previous request #{older.id}
+            </button>
           )}
 
           {/* Loading spinner */}
@@ -303,57 +282,35 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
             </div>
           )}
 
-          {/* Unified message list with ticket dividers */}
-          {allItems.map((item, i) => {
-            // Render ticket divider
-            if (item._isDivider) {
+          {error && !messagesLoading && !messages.length && (
+            <button className="block mx-auto p-3 text-xs underline" onClick={refreshMessages}>Could not load messages. Retry</button>
+          )}
+          {messages.length > 0 && <div className="chat-request-messages">
+            {messages.map((message, i) => {
+              const prev = messages[i - 1];
+              const next = messages[i + 1];
+
+              const isFirst = !sameMessageGroup(prev, message);
+              const isLast = !sameMessageGroup(message, next);
+
               return (
-                <TicketDivider
-                  key={item.id}
-                  closedBy={item.closedBy}
-                  closedAt={item.closedAt}
-                  newTicketPurpose={item.newTicketPurpose}
+                <MessageBubble
+                  onPatientInfo={openPatientInfo}
+                  key={message.id}
+                  message={message}
+                  formatTime={formatTime}
+                  isFirstInGroup={isFirst}
+                  isLastInGroup={isLast}
                 />
               );
-            }
+            })}
+          </div>}
 
-            // Render message
-            const message = item;
-            const prev = allItems[i - 1];
-            const next = allItems[i + 1];
-
-            // Skip dividers when calculating grouping
-            const prevMsg = prev && !prev._isDivider ? prev : null;
-            const nextMsg = next && !next._isDivider ? next : null;
-
-            const isFirst = !prevMsg
-              || prevMsg.userType !== message.userType
-              || prevMsg.promptType === 'system'
-              || message.promptType === 'system';
-            const isLast = !nextMsg
-              || nextMsg.userType !== message.userType
-              || nextMsg.promptType === 'system'
-              || message.promptType === 'system';
-
-            return (
-              <MessageBubble
-                key={message.id}
-                message={message}
-                formatTime={formatTime}
-                isFirstInGroup={isFirst}
-                isLastInGroup={isLast}
-              />
-            );
-          })}
-
-          {/* Pending badge after purpose bubble */}
-          {isPending && (
-            <div className="flex justify-center py-3">
-              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-medium bg-primary-500/10 dark:bg-primary-500/20 border border-primary-500/25 dark:border-primary-500/30 text-primary-700 dark:text-primary-400">
-                <span className="w-1.5 h-1.5 rounded-full animate-pulse bg-primary-500" />
-                Awaiting your response
-              </div>
-            </div>
+          {newer && !blocked && (
+            <button type="button" onClick={() => selectChat(selectedPatientId, newer.id)}
+              className="mx-auto mt-3 block rounded-full border border-neutral-300 px-3 py-1 text-xs text-neutral-600 hover:bg-neutral-200 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-700">
+              ↓ Newer request #{newer.id}
+            </button>
           )}
 
           {/* Typing indicator */}
@@ -361,6 +318,8 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
 
           <div ref={messagesEndRef} />
         </div>
+      </div>
+
       </div>
 
       {/* Expiry warning */}
@@ -400,6 +359,7 @@ const ChatPanel = ({ emitTyping, connectionStatus }) => {
         </div>
       ) : ((can('health_chat_allow_reply') || can('health_chat_allow_triage')) && (
         <MessageInput
+          onBusyChange={setComposerBusy}
           emitTyping={emitTyping}
           onOpenPrescription={() => {
             setShowConsultation(false);

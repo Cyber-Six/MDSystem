@@ -812,7 +812,7 @@ async function updatePermissionTemplate({ templateId, label, previousLabel, perm
   }
 
   // Update permissions if provided
-  if (permissionsList && permissionsList.length > 0) {
+  if (Array.isArray(permissionsList)) {
     // Delete existing permissions for this template
     await client.query(
       `DELETE FROM "rolesTemplateMap"
@@ -921,9 +921,34 @@ function inheritedScope(templatePermission, staffBranch) {
   return staffBranch === templatePermission.branch ? staffBranch : null;
 }
 
+// Re-scope only existing grants. A branch change must not enable a disabled
+// action, expand a direct grant, or narrow a global service permission.
+async function rescopeStaffGrants({ client, personnelId, designation, assignedBy }) {
+  const { rows } = await client.query(
+    `SELECT rt.label, rm.branch, tm.branch AS "templateBranch"
+       FROM "rolesMap" rm
+       JOIN "rolesTable" rt ON rt.id = rm."rolesId"
+       JOIN "MedicalPersonnel" mp ON mp.id = rm."personnelId"
+       LEFT JOIN "rolesTemplate" t ON t.label = mp.role
+       LEFT JOIN "rolesTemplateMap" tm ON tm."templateId" = t.id AND tm."rolesId" = rt.id
+      WHERE rm."personnelId" = $1 FOR UPDATE OF rm`,
+    [personnelId]
+  );
+  const keys = new Map(Object.entries(permissions).map(([key, label]) => [label, key]));
+  const permissionsList = [];
+  for (const row of rows) {
+    const key = keys.get(row.label);
+    if (!key || ADMIN_ONLY_KEYS.has(key) || isGlobalAction(key)) continue;
+    const branch = key === 'is_staff' ? designation
+      : inheritedScope({ key, branch: row.templateBranch || row.branch }, designation);
+    if (branch !== row.branch) permissionsList.push({ key, branch, enabled: Boolean(branch) });
+  }
+  return setStaffPermissionsExtended({ client, personnelId, assignedBy, permissionsList });
+}
+
 async function applyTemplateToStaff({ personnelId, templateId, assignedBy, staffBranch, client }) {
   // Get template permissions
-  const template = await getPermissionTemplate(templateId);
+  const template = await getPermissionTemplate(templateId, client || db);
 
   if (!template) {
     throw new Error(`Template with id ${templateId} not found`);
@@ -1143,6 +1168,7 @@ async function getStaffModulePermissions(personnelId) {
 module.exports = {
   isMedicalAdmin,
   isGlobalAction,
+  rescopeStaffGrants,
   setMedicalPermit,
   unsetMedicalPermit,
   isMedicalPermitted,
@@ -1156,6 +1182,7 @@ module.exports = {
   clearMedicalPermits,
   getMedicalpermits,
   getStaffBranch,
+  getAuthorizedClinicLocations: getAuthorizedInventoryLocations,
   getAuthorizedInventoryLocations,
   getInventoryViewersForLocations,
   permissions,

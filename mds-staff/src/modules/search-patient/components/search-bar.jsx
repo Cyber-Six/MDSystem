@@ -23,7 +23,7 @@ const SearchBar = ({ searchTerm, onSearchTermChange, isLoading, resultCount, onK
             value={searchTerm}
             onChange={(e) => onSearchTermChange(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Search patient by name or student/employee ID…"
+            placeholder="Search by name in any order, student or employee ID, or email…"
             name="patient-search-input"
             autoComplete="new-password"
             autoCorrect="off"

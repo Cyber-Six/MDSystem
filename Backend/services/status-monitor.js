@@ -10,6 +10,8 @@ const routes = {
   emr: 'EMR',
   profile: 'Patient records',
   appointment: 'Appointments',
+  'clinic-queue': 'Clinic queue',
+  engagement: 'Patient engagement',
   consultation: 'Consultations',
   'medical-inventory/prescription': 'Prescriptions',
   'medical-inventory/medicine-request': 'Medicine requests',

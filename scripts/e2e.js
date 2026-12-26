@@ -20,9 +20,10 @@ const suite = process.argv[2] || 'core';
 const documentDownloadAuth = process.argv.includes('--document-download-auth', 3);
 const authRbacSecurity = process.argv.includes('--auth-rbac-security', 3);
 const testFilters = process.argv.slice(3).filter(arg => !['--document-download-auth', '--auth-rbac-security'].includes(arg));
-if (!['core', 'full', 'lifecycle'].includes(suite)
+if (!['core', 'full', 'lifecycle', 'readiness'].includes(suite) ||
+    (suite === 'readiness' && process.argv.length > 3)
     || (suite === 'lifecycle' && (documentDownloadAuth || authRbacSecurity))) {
-  process.stderr.write('Usage: node scripts/e2e.js <core|full|lifecycle> [suite options] [test filters...]\n');
+  process.stderr.write('Usage: node scripts/e2e.js <core|full|lifecycle|readiness> [suite options] [test filters...]\n');
   process.exit(2);
 }
 
@@ -70,6 +71,7 @@ function redact(text, secrets) {
 }
 
 async function main() {
+  if (suite === 'readiness') require('../e2e/readiness.cjs').settings(process.env);
   const configPath = path.resolve(process.env.E2E_CONFIG_PATH || path.join(root, 'e2e.private.env'));
   if (!fs.existsSync(configPath)) throw new Error(`E2E config missing: ${configPath}. Copy e2e/config.example.env to this Pi-local file and set SQL paths.`);
   const config = readEnvFile(configPath);
@@ -157,7 +159,12 @@ async function main() {
         '--config={}', '--runInBand', '--runTestsByPath', testPath,
       ], { env: { ...process.env, ...environment } });
     };
-    if (documentDownloadAuth || authRbacSecurity) {
+    if (suite === 'readiness') {
+      const keys = ['STAGES','SECONDS','PAUSE_MS','P95_MS','ERROR_BPS'].map(k=>'READINESS_'+k);
+      const flags = keys.filter(k=>process.env[k]!==undefined).flatMap(k=>['-e',k]);
+      await require('./readiness-monitor').monitor(project, artifactDir, () =>
+        compose(['run','--rm','--no-deps',...flags,'test-runner','node','e2e/readiness.cjs']));
+    } else if (documentDownloadAuth || authRbacSecurity) {
       const browserResult = await runBrowserTests().catch(error => error);
       if (documentDownloadAuth) {
         await runJestTest(

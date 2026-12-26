@@ -1,3 +1,4 @@
+import IssuerProfile from '../../../components/layout/IssuerProfile';
 import { useAction } from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
@@ -184,6 +185,7 @@ const PrescriptionPanel = ({
   const hasMeds = medications.some(m => m.name.trim());
 
   return (
+    <IssuerProfile close={onClose}>
     <div data-tutorial-view="health-chat-prescription"
       className="flex flex-col h-full bg-white dark:bg-neutral-900 border-l border-neutral-200 dark:border-neutral-700"
       style={{ width: '380px', flexShrink: 0 }}
@@ -521,6 +523,7 @@ const PrescriptionPanel = ({
         </>
       )}
     </div>
+    </IssuerProfile>
   );
 };
 

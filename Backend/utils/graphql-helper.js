@@ -32,9 +32,8 @@ class GraphQLErrorBuilder {
   }
 
   throw() {
-    throw new GraphQLError(this._message, {
-      extensions: { code: this._code },
-    });
+    // graphql 15 takes extensions as the seventh positional argument.
+    throw new GraphQLError(this._message, undefined, undefined, undefined, undefined, undefined, { code: this._code });
   }
 }
 

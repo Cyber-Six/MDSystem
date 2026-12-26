@@ -1,93 +1,121 @@
-let mockDoc;
-const mockText = jest.fn(() => mockDoc);
-mockDoc = new Proxy({ y: 100, page: { width: 420, height: 595, margins: { top: 34, bottom: 40, left: 40, right: 40 } } }, {
-  get(target, key) { if (key in target) return target[key]; if (key === 'heightOfString') return jest.fn(() => 12); if (key === 'text') return mockText; return jest.fn(() => mockDoc); },
-});
-jest.mock('fs', () => ({ existsSync: jest.fn(), readFileSync: jest.fn(() => { throw new Error('file missing'); }) }));
-jest.mock('../../rendering/pdfkit', () => ({ DEFAULT_MARGINS: {}, addSchoolHeader: jest.fn(), createDocument: jest.fn(() => mockDoc), toBuffer: jest.fn().mockResolvedValue(Buffer.from('pdf')), streamToResponse: jest.fn(), downloadToResponse: jest.fn() }));
-
-const pdf = require('../../rendering/pdfkit');
+jest.mock('../../../utils/logger', () => ({ info: jest.fn() }));
 const fs = require('fs');
+const pdf = require('../../rendering/pdfkit');
 const Prescription = require('./prescription');
+const { buildPrescriptionRequirementValues } = require('../prescription-normalized');
 
-test('builds the prescription sections for clinical and medication data', async () => {
-  const template = new Prescription().setData({ patient: { firstName: 'Ana', middleName: '', lastName: 'Cruz', dateOfBirth: '1990-01-01', sex: 'Female' }, issuedDate: '2026-01-02', prescription: { chiefComplaints: 'Headache', peFindings: 'Normal', diagnosis: 'Migraine', medications: [{ name: 'Drug', dosage: '1 tab', frequency: 'daily', duration: '5 days', quantity: 5, instructions: 'After meals' }], advice: 'Rest', followUpDate: '2026-01-10', specialInstructions: 'Finish course' }, physician: { firstName: 'Doc', lastName: 'Test', licenseNo: 'L1' } });
-  await expect(template.build()).resolves.toBe(template);
-  expect([Prescription.type, Prescription.displayName, Prescription.persistToDatabase]).toEqual(['prescription', 'Prescription', true]);
-  expect(mockText).toHaveBeenCalledWith('Headache', expect.any(Number), expect.any(Number), expect.any(Object));
-  expect(mockText).toHaveBeenCalledWith('  • Migraine', expect.any(Number), expect.any(Number), expect.any(Object));
-  expect(mockText).toHaveBeenCalledWith('1. Drug', expect.any(Number), expect.any(Number), expect.any(Object));
+const image = fs.readFileSync(require.resolve('../../rendering/tip-logo.jpg'));
+const physician = {
+  firstName: 'Demo', lastName: 'Clinician', title: 'MD', licenseNo: 'L1', ptrNo: 'P2',
+  signature: { base64: image.toString('base64') },
+};
+const patient = { firstName: 'Test', lastName: 'Patient', age: '21', sex: 'Female' };
+const medicine = { name: 'Example', dosage: '1 tablet', frequency: 'Daily', duration: '5 days', quantity: 5, instructions: 'After meals' };
+
+afterEach(() => jest.restoreAllMocks());
+
+async function render(prescription, options = {}, overrides = {}) {
+  const template = new Prescription({ useSampleDefaults: false, ...options });
+  const init = template.init.bind(template);
+  const calls = [];
+  jest.spyOn(template, 'init').mockImplementation(() => {
+    init();
+    const doc = template.doc;
+    // Avoid re-encoding the full-resolution transparent watermark on every fixture.
+    const drawImage = doc.image.bind(doc);
+    jest.spyOn(doc, 'image').mockImplementation((source, ...args) =>
+      drawImage(source === require.resolve('../../rendering/mdsystem-logo.png') ? image : source, ...args));
+    const text = doc.text.bind(doc);
+    jest.spyOn(doc, 'text').mockImplementation((value, x, y, opts) => {
+      calls.push({ value, x, y, page: doc.bufferedPageRange().count });
+      return text(value, x, y, opts);
+    });
+    return template;
+  });
+  template.setData({ patient, physician, prescription, issuedDate: '2026-01-02', ...overrides });
+  await template.build();
+  const pages = template.doc.bufferedPageRange().count;
+  const buffer = await template.toBuffer();
+  expect(buffer.subarray(0, 4).toString()).toBe('%PDF');
+  return { calls, pages, texts: calls.map(c => c.value) };
+}
+
+test('prints aligned, compact label and value columns and keeps wrapped text indented on A5', async () => {
+  const { normalizedPrescription } = buildPrescriptionRequirementValues({ prescription: {
+    chiefComplaints: 'First line\nSecond line', peFindings: 'Finding', diagnosis: 'Diagnosis text',
+    medications: [medicine], specialInstructions: 'Bring copy', advice: 'Rest', followUpDate: '2026-01-10',
+  } });
+  const { calls, pages, texts } = await render(normalizedPrescription, { verificationQR: image });
+  expect(pages).toBe(1);
+  const at = text => calls.find(call => call.value === text);
+  const labels = ['Chief complaints', 'PE findings', 'Diagnosis', 'Special instructions', 'Advice', 'Follow-up'];
+  const values = ['First line', 'Finding', 'Diagnosis text', 'Bring copy', 'Rest', '10 Jan 2026'];
+  labels.forEach((label, i) => {
+    const row = at(label);
+    expect(row.x).toEqual(at(labels[0]).x);
+    expect(calls).toContainEqual(expect.objectContaining({ value: ':', y: row.y, x: row.x + 98 }));
+    expect(at(values[i])).toMatchObject({ x: at('First line').x, y: row.y });
+  });
+  expect(at('Second line').x).toEqual(at('First line').x);
+  expect(at('Diagnosis').y - at('PE findings').y).toBeLessThan(15);
+  expect(texts).toEqual(expect.arrayContaining(['1. Example', '1 tablet', 'Daily', '5 days', 'Qty 5', 'After meals', 'Scan to verify']));
 });
 
-test('supplies sample data and delegates buffer, stream, and download operations', async () => {
+test('omits placeholders and unused medication columns and does not duplicate diagnosis as a complaint', async () => {
+  const payload = { prescription: { diagnosis: 'Only diagnosis', medications: [{ name: 'Item', quantity: 2 }] } };
+  const { normalizedPrescription } = buildPrescriptionRequirementValues(payload);
+  const { texts } = await render(normalizedPrescription, {}, { patient: { ...patient, age: 'Unknown', sex: '' } });
+  expect(texts).toEqual(expect.arrayContaining(['Diagnosis', 'Only diagnosis', 'Medicine', 'Qty', '2']));
+  for (const value of ['Chief complaints', 'PE findings', 'Advice', 'Special instructions', 'Follow-up',
+    'Unknown', 'Dose', 'Frequency', 'Duration', 'Not specified']) expect(texts).not.toContain(value);
+  const empty = buildPrescriptionRequirementValues({ prescription: { medications: [{ name: 'Item' }] } });
+  const blank = await render(empty.normalizedPrescription);
+  expect(blank.texts).not.toContain('Diagnosis');
+  expect(blank.texts).not.toContain('Qty');
+  expect(blank.texts).not.toContain('Chief complaints');
+});
+
+test('preserves direct quantities and repeats patient and column headers on overflow', async () => {
+  const meds = Array.from({ length: 22 }, (_, i) => ({ ...medicine, name: 'Example ' + i }));
+  const { pages, calls, texts } = await render({ medications: meds }, { verificationQR: image });
+  expect(pages).toBeGreaterThan(1);
+  for (let page = 1; page <= pages; page++) {
+    const content = calls.filter(c => c.page === page).map(c => c.value);
+    expect(content).toEqual(expect.arrayContaining(['Test Patient', 'Medicine', 'Dose and frequency', 'Qty 5']));
+    expect(content.includes('Scan to verify')).toBe(page === pages);
+  }
+  expect(texts).toContain('22. Example 21');
+});
+
+test('keeps oversized findings and long medicine instructions readable across pages', async () => {
+  const { pages, calls } = await render({
+    peFindings: 'Finding '.repeat(400) + '\nLast finding',
+    medications: [{ name: 'Test medicine', instructions: 'Long instruction. '.repeat(140) + '\nLast note' }],
+  });
+  expect(pages).toBeGreaterThan(2);
+  expect(calls.map(c => c.value)).toEqual(expect.arrayContaining(['Last finding', 'Last note']));
+  expect(calls.filter(c => c.value === 'PE findings')).toHaveLength(2);
+});
+
+test('supports legacy signatures but fails closed on missing or broken signed images', async () => {
+  const example = { medications: [medicine] };
+  for (const signature of [undefined, { path: require.resolve('../../rendering/tip-logo.jpg') },
+    { path: 'missing-signature.png' }, { base64: 'broken' }, { base64: 'data:image/png;base64,' + image.toString('base64') }]) {
+    const { texts } = await render(example, {}, { physician: { ...physician, signature } });
+    expect(texts).toContain('Demo Clinician, MD');
+  }
+  await expect(render(example, { verificationQR: image }, { physician: {} })).rejects.toThrow('saved signature');
+  await expect(render(example, { verificationQR: image }, { physician: { signature: { base64: 'broken' } } })).rejects.toThrow();
+});
+
+test('supplies samples and delegates stream and download operations', () => {
+  expect([Prescription.type, Prescription.displayName, Prescription.persistToDatabase]).toEqual(['prescription', 'Prescription', true]);
   expect(Prescription.getSampleData().prescription.medications).toHaveLength(2);
   const template = new Prescription().init();
-  await expect(template.toBuffer()).resolves.toEqual(Buffer.from('pdf'));
-  template.streamToResponse({}, 'rx.pdf'); template.downloadToResponse({}, 'rx.pdf');
-  expect(pdf.streamToResponse).toHaveBeenCalled();
-  expect(pdf.downloadToResponse).toHaveBeenCalled();
-});
-
-test('uses the shared school header and renders a signature across data URL, base64, file, empty, and failing-image cases', () => {
-  mockDoc.image = jest.fn();
-  const template = new Prescription().setData({ physician: { firstName: 'Doc', lastName: 'Test', licenseNo: 'L1', ptrNo: 'P2' } }).init();
-  fs.readFileSync.mockReturnValueOnce(Buffer.from('signature'));
-  fs.existsSync.mockReturnValue(true);
-  template._drawHeader();
-  template.data.physician.signature = { path: '/signature.png' };
-  template._drawSignature();
-  template.data.physician.signature = { base64: 'data:image/png;base64,QUJD' };
-  template._drawSignature();
-  template.data.physician.signature = { base64: 'QUJD' };
-  template._drawSignature();
-  template.data.physician.signature = { base64: 'data:image/png;base64,' };
-  template._drawSignature();
-  template.data.physician.signature = { path: '/broken.png' };
-  fs.existsSync.mockReturnValueOnce(true);
-  fs.readFileSync.mockImplementationOnce(() => { throw new Error('unreadable'); });
-  template._drawSignature();
-  template.data.physician.signature = { base64: 'QUJD' };
-  mockDoc.image.mockImplementationOnce(() => { throw new Error('invalid signature image'); });
-  template._drawSignature();
-  expect(mockDoc.image).toHaveBeenCalled();
-  expect(pdf.addSchoolHeader.mock.calls.at(-1)[0]).toBe(mockDoc);
-  expect(mockDoc.image.mock.calls[0][0]).toEqual(Buffer.from('signature'));
-});
-
-test('handles absent clinical sections and sparse medicine/physician data', () => {
-  const template = new Prescription().setData({ prescription: { medications: [] } }).init();
-  template.data.patient = null;
-  template.data.physician = null;
-  template._drawPatientInfo();
-  template._drawClinicalTable();
-  template.data.prescription.diagnosis = ';\n ';
-  template._drawDiagnosis();
-  template._drawMedicationTable();
-  template._drawAdvice();
-  template._drawFollowUp();
-  template._drawSignature();
-
-  template.data.prescription = {
-    chiefComplaints: 'Pain', diagnosis: 'One; Two', specialInstructions: 'Return; if worse',
-    medications: [{ name: 'Plain tablet', dosage: '', frequency: '', duration: '', quantity: 0, instructions: '' }],
-  };
-  template.data.patient = { firstName: '', middleName: '', lastName: '', suffix: '', age: 0, sex: '' };
-  template.data.physician = { firstName: '', lastName: '', licenseNo: '', ptrNo: '', signature: {} };
-  template._drawPatientInfo();
-  template._drawClinicalTable();
-  template._drawDiagnosis();
-  template._drawMedicationTable();
-  template._drawAdvice();
-  template._drawSignature();
-
-  template.data.prescription = { peFindings: 'Normal exam' };
-  template._drawDiagnosis();
-  template._drawMedicationTable();
-  template.data.prescription.medications = [{ name: 'Named medicine', frequency: 'daily', quantity: 2 }];
-  template._drawClinicalTable();
-  template._drawMedicationTable();
-  template.data.prescription.advice = 'Hydrate';
-  template._drawAdvice();
-  template.data.prescription.followUpDate = '2026-01-10';
-  template._drawFollowUp();
+  for (const method of ['streamToResponse', 'downloadToResponse']) {
+    const delegate = jest.spyOn(pdf, method).mockImplementation(() => {});
+    const response = {};
+    template[method](response, 'rx.pdf');
+    expect(delegate).toHaveBeenCalledWith(template.doc, response, 'rx.pdf');
+  }
 });

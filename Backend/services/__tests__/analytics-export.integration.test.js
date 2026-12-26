@@ -81,7 +81,7 @@ describe('analytics-export metadata and oral findings integration', () => {
 
     const result = await analyticsExport.generatePDF(exportData, meta);
 
-    expect(result.filename).toContain('analytics_report_manila_2025-10-19_to_2026-04-19.pdf');
+    expect(result.filename).toContain('MDSystem_Clinical-Analytics-Report_Manila_2025-10-19_to_2026-04-19.pdf');
     expect(Buffer.isBuffer(result.buffer)).toBe(true);
 
     expect(mockGenerateDocument).toHaveBeenCalledTimes(1);

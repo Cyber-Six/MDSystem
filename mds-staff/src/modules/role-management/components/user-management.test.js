@@ -1,12 +1,16 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ActionContext } from '../../../context/action-gate';
-import { fetchActiveRefreshTokenCount, fetchAllSessions, fetchMaxActiveUsersInHours, fetchUsers, setUserSuperiorStatus } from '../staff-service';
+import { fetchUserSessions, setUserSessionRevoked, setAllUserSessionsRevoked, fetchActiveRefreshTokenCount, fetchAllSessions, fetchMaxActiveUsersInHours, fetchUsers, setUserSuperiorStatus } from '../staff-service';
 import UserManagement from './user-management';
 
 jest.mock('../../../context/permissions-context', () => ({ usePermissions: () => ({ isAdmin: false }) }));
+jest.mock('../../../components/profile/account-avatar', () => () => null);
 jest.mock('./patient-activity-timeline', () => () => null);
 jest.mock('../staff-service', () => ({
+  fetchUserSessions: jest.fn(),
+  setUserSessionRevoked: jest.fn(),
+  setAllUserSessionsRevoked: jest.fn(),
   fetchActiveRefreshTokenCount: jest.fn(),
   fetchAllSessions: jest.fn(),
   fetchMaxActiveUsersInHours: jest.fn(),
@@ -93,6 +97,55 @@ test('Superior control displays save failures and uses the patient type returned
     expect(button('Mark as Protected')).toBeDefined();
     expect(container.querySelector('tbody tr td:nth-child(4)').textContent).toBe('Student');
   } finally {
+    act(() => root.unmount());
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+});
+
+test('Device sessions require confirmation, report failures and refresh the snapshot after success', async () => {
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const deviceId = 'abcdef'.repeat(10);
+  fetchAllSessions.mockResolvedValue({
+    sessions: [{ userId: '12', email: 'patient@example.test', numberOfSessions: 1, status: 'active' }],
+    totalCount: 1,
+  });
+  fetchUserSessions.mockResolvedValue({ sessions: [{ deviceId, status: 'active' }] });
+  setUserSessionRevoked.mockResolvedValue({ ok: false, message: 'Session update failed' });
+  setAllUserSessionsRevoked.mockResolvedValue({ ok: true });
+  const click = label => act(async () => {
+    Array.from(container.querySelectorAll('dialog button')).find(button => button.textContent.trim() === label).click();
+  });
+  const original = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  try {
+    await act(async () => root.render(
+      <ActionContext.Provider value={() => true}>
+        <UserManagement tab="active-sessions" />
+      </ActionContext.Provider>
+    ));
+    const initialCalls = fetchAllSessions.mock.calls.length;
+    await act(async () => container.querySelector('tbody button').click());
+    expect(container.querySelector('dialog[open] details code:last-child')).toBeTruthy();
+    expect(container.querySelector('details > code').textContent).toBe(deviceId);
+    await click('Revoke');
+    await click('Cancel');
+    expect(setUserSessionRevoked).not.toHaveBeenCalled();
+    await click('Revoke');
+    await click('Confirm revoke');
+    expect(setUserSessionRevoked).toHaveBeenCalledWith('12', deviceId, true);
+    expect(container.querySelector('dialog [role="alert"]').textContent).toBe('Session update failed');
+    await click('Refresh');
+    await click('Revoke all');
+    expect(setAllUserSessionsRevoked).not.toHaveBeenCalled();
+    await click('Confirm revoke all');
+    expect(setAllUserSessionsRevoked).toHaveBeenCalledWith('12', true);
+    expect(fetchAllSessions).toHaveBeenCalledTimes(initialCalls + 1);
+    expect(container.querySelector('dialog li').textContent).toContain('Revoked');
+  } finally {
+    if (original) HTMLDialogElement.prototype.showModal = original;
+    else delete HTMLDialogElement.prototype.showModal;
     act(() => root.unmount());
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   }

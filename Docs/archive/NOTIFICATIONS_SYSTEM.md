@@ -666,7 +666,7 @@ tail -f logs/app.log | grep "ACK-EVENTS"
 
 ## References
 
-- **Socket System:** See [sockets.md](../sockets.md)
+- **Socket System:** See [sockets.md](../architecture/socket-io.md)
 - **Email Service:** Email notifications use `enqueueNotificationEmail()` from `services/emailservice.js`
 - **Expo Push:** See `config/sockets/push-notification.js`
 - **Validator:** `ValidateUserBranchbyUserBranch()` in `utils/validator.js`

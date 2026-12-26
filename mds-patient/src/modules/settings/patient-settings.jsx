@@ -600,7 +600,7 @@ const PatientSettings = () => {
       </div>
 
       {/* ── Save Bar ── */}
-      <div className={`sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 rounded-2xl border border-solid border-primary-300 bg-white/95 shadow-xl ring-1 ring-black/5 backdrop-blur-md transition-all duration-300 dark:border-primary-500/40 dark:bg-neutral-800/95 dark:ring-white/5 ${
+      <div className={`sticky bottom-3 z-30 rounded-2xl border border-solid border-primary-300 bg-white/95 shadow-xl ring-1 ring-black/5 backdrop-blur-md transition-all duration-300 dark:border-primary-500/40 dark:bg-neutral-800/95 dark:ring-white/5 ${
         showSaveBar
           ? 'translate-y-0 scale-y-100 opacity-100'
           : 'invisible pointer-events-none translate-y-full scale-y-95 opacity-0'

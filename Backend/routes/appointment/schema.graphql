@@ -65,6 +65,7 @@ input SlotCustomDateInput {
   scheduledDate: Date!
   morningAllowed: Int
   afternoonAllowed: Int
+  type: SCHEDULER_CUSTOM_DATE_TYPE
 }
 
 
@@ -79,6 +80,7 @@ input SlotSchedulerInput {
   purposeRequired: Boolean
   slotIncludedDates: [Date!]!
   slotExcludedDates: [Date!]!
+  customDates: [SlotCustomDateInput!]
   whiteLists: [ID!]!
   whitelistOnly: Boolean!
 }
@@ -182,6 +184,7 @@ type AppointmentHistoryEntry {
 }
 
 type patientSlot {
+  location: LOCATION_DESIGNATION
   id: ID!
   patientId: ID!
   patientIdentifier: Int
@@ -233,7 +236,7 @@ type Query {
   listAllAppointmentRequirements(schedulerId: ID!, offset: Int, limit: Int): [ScheduleRequirement!]
   listMonthAvailability(schedulerId: ID!, startDate: Date!, endDate: Date!): [ScheduleDateEntity!]
 
-  searchAppointmentStatuses(status: SCHEDULING_STATUS!, location: LOCATION_DESIGNATION, date: Date, schedulerId: ID, searchTerm: String, offset: Int, limit: Int): [patientSlot!]
+  searchAppointmentStatuses(status: SCHEDULING_STATUS!, additionalStatuses: [SCHEDULING_STATUS!], location: LOCATION_DESIGNATION, date: Date, schedulerId: ID, searchTerm: String, offset: Int, limit: Int): [patientSlot!]
   getAppointmentStatusCounts(location: LOCATION_DESIGNATION, schedulerId: ID, date: Date): [StatusCount!]
   listSchedulerWhitelist(schedulerId: ID!, offset: Int, limit: Int): [WhitelistEntry!]
   checkDateOccupancy(schedulerId: ID!, date: Date!): DateOccupancy!

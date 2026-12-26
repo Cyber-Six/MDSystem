@@ -4,9 +4,10 @@ const { rules } = require('./automations');
 const catalog = {
   ...Object.fromEntries(Object.entries(rules).map(([job, rule]) => [job, 'Notify: ' + rule.title])),
   staging: 'Remove staged uploads older than 24 hours',
+  'expired-documents': 'Remove expired staff PDFs after retention',
   documents: 'Reconcile and quarantine unreferenced documents',
   chat: 'Expire inactive health chats',
-  appointments: 'Expire past pending appointments and count potential no-shows',
+  appointments: 'Expire past pending appointments and mark unattended scheduled visits as no-shows',
   inventory: 'Report expired and expiring medicine stock',
   storage: 'Check media disk space',
   email: 'Check email backlog and failures',

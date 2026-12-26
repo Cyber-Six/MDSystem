@@ -1,0 +1,10 @@
+export const panel = 'rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800';
+export const workspace = 'overflow-hidden rounded-lg border border-neutral-200 bg-white text-secondary-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100';
+export const toolbar = 'flex flex-wrap items-end gap-2 border-b border-neutral-200 px-3 py-2.5 dark:border-neutral-700';
+export const formRow = 'flex flex-wrap items-center gap-2 border-b border-neutral-200 px-3 py-3 dark:border-neutral-700';
+export const field = 'min-w-0 max-w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-medium text-secondary-800 transition-colors hover:border-neutral-400 focus-visible:ring-2 focus-visible:ring-navigation disabled:opacity-60 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-100 dark:focus-visible:ring-primary-500';
+export const actionColors = 'bg-navigation text-white hover:bg-navigation-strong dark:bg-primary-500 dark:text-neutral-900 dark:hover:bg-primary-400';
+export const button = actionColors + ' rounded-md px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-navigation disabled:opacity-50 dark:focus-visible:ring-primary-500';
+export const board = 'divide-y divide-neutral-200 px-4 dark:divide-neutral-700';
+export const listHeading = 'flex flex-wrap items-center gap-x-2 bg-neutral-50/60 px-3 text-sm dark:bg-neutral-700/30';
+export const listTab = 'px-2 py-3 text-xs font-semibold text-secondary-500 hover:text-navigation-ink dark:text-neutral-400 dark:hover:text-white';

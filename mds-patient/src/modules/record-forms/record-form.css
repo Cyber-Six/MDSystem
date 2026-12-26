@@ -229,7 +229,8 @@
   from { opacity: 0; transform: translateY(0.25rem); }
   to { opacity: 1; transform: translateY(0); }
 }
-.record-form-ui .record-form-footer { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+.record-form-ui .record-form-footer { padding-bottom: 0.75rem; }
+.initial-record .record-form-footer { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) {
   .record-form-ui *, .record-form-ui *::before, .record-form-ui *::after {
     animation-duration: 0.01ms !important;
@@ -267,6 +268,12 @@
 }
 
 @media (max-height: 480px) {
+  .record-update-ui .record-form-header { position: static; }
+}
+
+/* A keyboard can shorten the scroll area without changing media queries. */
+main:has(.record-update-ui) { container: record-scroll / size; }
+@container record-scroll (max-height: 424px) {
   .record-update-ui .record-form-header { position: static; }
 }
 

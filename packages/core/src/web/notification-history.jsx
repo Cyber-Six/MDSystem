@@ -37,8 +37,8 @@ export function useNotificationHistory(storageKey, isCurrent, api) {
         const { data } = await api.get('/automation-inbox');
         if (disposed || request !== generation.current || !isCurrent() || !Array.isArray(data)) return;
         setAutomated(data.map(row => ({
-          ...row, type: row.event === 'automation:reminders' ? 'appointment' : 'automation',
-          route: row.event === 'automation:reminders' ? '/appointments' : null,
+          ...row, type: ['automation:reminders', 'automation:followups'].includes(row.event) ? 'appointment' : 'automation',
+          route: ['automation:reminders', 'automation:followups'].includes(row.event) ? '/appointments' : null,
         })));
       } catch {
         // Retry on focus or on the next poll.

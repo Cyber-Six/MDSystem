@@ -12,7 +12,7 @@ const SEARCH_PATIENTS_QUERY = `
     $branch: DesignationBranch
     $identities: [PATIENT_IDENTITY!]
     $limit: Int
-    $includeLatestTicket: Boolean = false
+    $includeLatestTicket: Boolean! = false
     $purpose: PatientLookupPurpose = Records
   ) {
     searchPatients(
@@ -41,6 +41,7 @@ const SEARCH_PATIENTS_QUERY = `
       latest_status
       latest_scope
       latest_updated_at
+      activity @include(if: $includeLatestTicket) { module label tone expiresAt }
       access_denied
     }
   }

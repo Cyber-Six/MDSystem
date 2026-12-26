@@ -84,7 +84,7 @@ test('rejects an account schedule when its authorizing administrator has lost ac
 });
 
 test('a recurring account operation advances without consuming the saved scope', async () => {
-  const client = accountClient('semester-inactivation', { branch: 'Both', identities: ['Student'] }, true, '0 6 * * 1');
+  const client = accountClient('account-deletion', { inactiveMonths: 12, noLoginMonths: 12 }, true, '0 6 * * 1');
   await tick(client);
   expect(client.query).toHaveBeenCalledWith(expect.stringContaining('next_run=CASE'), ['account:test', expect.any(Date)]);
   expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('enabled=false'), expect.anything());
@@ -97,4 +97,12 @@ test('a one-time copy executes the base handler and consumes only its own timer'
   await tick(client);
   expect(client.query).toHaveBeenCalledWith(expect.stringContaining('enabled=COALESCE'), ['email:copy']);
   expect(client.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE schedule_run'), [1, 'Succeeded', 'Mailbox checked']);
+});
+
+test('blocks old repeating semester jobs before touching accounts', async () => {
+  const client = accountClient('semester-inactivation', { branch: 'Both', identities: ['Student'] }, true, '0 6 * * 1');
+  await tick(client);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining('enabled=false'), ['account:test']);
+  expect(client.query).toHaveBeenCalledWith(expect.stringContaining("'Failed'"), expect.arrayContaining([expect.stringContaining('one-time')]));
+  expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('WITH scoped AS'), expect.anything());
 });

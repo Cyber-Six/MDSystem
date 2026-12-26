@@ -1,3 +1,5 @@
+import EmojiPicker from '../../../../../packages/core/src/web/chat-emoji-picker';
+import { sameMessageGroup } from '../../../../../packages/core/src/web/chat-grouping';
 import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
 import { axiosRequest } from '../../../packages-core-adapter';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
@@ -329,8 +331,8 @@ const ChatBox = ({
           {messages.map((message, i) => {
             const prev = messages[i - 1];
             const next = messages[i + 1];
-            const isFirstInGroup = !prev || prev.userType !== message.userType || String(prev.userId) !== String(message.userId) || prev.promptType === 'system';
-            const isLastInGroup  = !next || next.userType !== message.userType || String(next.userId) !== String(message.userId) || next.promptType === 'system';
+            const isFirstInGroup = !sameMessageGroup(prev, message);
+            const isLastInGroup = !sameMessageGroup(message, next);
             return (
               <div key={message.id} data-chat-message-id={String(message.id)}>
                 <MessageBubble
@@ -408,7 +410,7 @@ const ChatBox = ({
 
             {/* Active input */}
         {isActive && (
-          <div className="flex items-center gap-2">
+          <div className="relative flex items-center gap-2">
             {/* Hidden file input */}
             <input
               ref={localFileInputRef}
@@ -495,13 +497,15 @@ const ChatBox = ({
               </button>
             </div>
 
+            <EmojiPicker disabled={!canSendMessage || isLoading} inputRef={inputRef} onChange={onInputChange} />
+
             {/* Textarea */}
             <div className="min-w-0 flex-1 relative">
               <textarea
                 ref={inputRef}
                 aria-label="Message to medical staff"
                 value={inputValue}
-                onChange={onInputChange}
+                onChange={event => onInputChange(event.target.value)}
                 onKeyDown={onKeyDown}
                 onPaste={handlePaste}
                 placeholder={getPlaceholder()}

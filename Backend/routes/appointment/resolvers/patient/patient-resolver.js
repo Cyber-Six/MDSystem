@@ -103,7 +103,7 @@ const Mutation = {
     if (slotId == null) {
       const records = await Wrapper.Query._getUserAppointmentRecords(_, { userId: user.id, offset: 0, limit: 1 }, { user, res });
       const latest = records?.[0];
-      if (!latest || !["Pending", "Scheduled", "InProgress"].includes(latest.status)) {
+      if (!latest || !["Pending", "Scheduled"].includes(latest.status)) {
         throwGraphQLError(res).message("No active appointment found to cancel").status(404).throw();
       }
       slotId = latest.id;

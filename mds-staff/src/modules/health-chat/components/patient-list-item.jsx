@@ -1,7 +1,9 @@
+import PatientTypeBadge from '../../pending-requests/components/patient-type-badge';
+import AccountAvatar from '../../../components/profile/account-avatar';
 import React from 'react';
 import { Lock } from 'lucide-react';
 import TicketStatusBadge from './ticket-status-badge';
-import { formatPatientName, getPatientInitials, formatRelativeTime } from '../health-chat-service';
+import { formatPatientName, formatRelativeTime } from '../health-chat-service';
 
 /**
  * Patient List Item - Messenger Style
@@ -10,9 +12,7 @@ import { formatPatientName, getPatientInitials, formatRelativeTime } from '../he
  */
 const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, hideStatus = false, onClick }) => {
   const patient = ticket.patient;
-  const initials = getPatientInitials(patient);
   const hasUnread = ticket.unreadCount > 0;
-  const patientType = patient?.profileType === "Superior" ? "Protected" : patient?.profileType || null;
   const isLocked = ticket.canOpenChat === false;
   const handlerName = [ticket.medical?.firstName, ticket.medical?.lastName].filter(Boolean).join(' ');
   const handlerLabel = handlerName ? `Handled by ${handlerName}` : ticket.medicalId ? 'Handled by staff' : 'Unassigned';
@@ -82,7 +82,7 @@ const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, hideStatus 
             }
           `}
         >
-          {initials}
+          <AccountAvatar userId={ticket.patientId ?? patient?.id} />
         </div>
       </div>
 
@@ -98,11 +98,7 @@ const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, hideStatus 
             }`}>
               {formatPatientName(patient)}
             </span>
-            {patientType && (
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300">
-                {patientType}
-              </span>
-            )}
+            {patient?.profileType && <PatientTypeBadge profileType={patient.profileType} />}
           </div>
           <span className={`text-xs flex-shrink-0 ${
             isSelected

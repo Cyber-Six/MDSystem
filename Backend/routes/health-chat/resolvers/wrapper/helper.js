@@ -74,7 +74,7 @@ async function getParticipantInfo(userId, client = db) {
     email: row.email,
     identifier: row.identifier,
     profileType: row.profile || null,
-    branch: row.profile || row.branch || null,
+    branch: row.branch || null,
     dateOfBirth: formattedDOB,
     sex: row.sex || null
   };
@@ -289,7 +289,7 @@ async function getParticipantInfoBatch(userIds) {
       email: row.email,
       identifier: row.identifier,
       profileType: row.profile || null,
-      branch: row.profile || row.branch || null,
+      branch: row.branch || null,
       dateOfBirth: formattedDOB,
       sex: row.sex || null
     });

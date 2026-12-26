@@ -57,6 +57,18 @@ test('bulk revocation includes already-revoked sessions and ignores expired or f
   expect(redis.revokeRefreshSession.mock.calls).toEqual([['12', 'phone'], ['12', 'laptop']]);
 });
 
+test('bulk revocation audits the request and continues past a failed device', async () => {
+  redis.listUserSessionsWithMeta.mockResolvedValue([record(), record('laptop')]);
+  redis.revokeRefreshSession.mockRejectedValueOnce(new Error('Redis write failed'));
+  const result = await Mutation._setAllUserSessionsRevoked(null, { userId: '12', revoked: true }, context);
+  expect(result).toMatchObject({ ok: false, results: [{ tokenId: 'jwt-id', blacklisted: true }] });
+  expect(redis.revokeRefreshSession).toHaveBeenLastCalledWith('12', 'laptop');
+  const audit = db.setSystemAuditLog.mock.calls[0][0];
+  expect(audit.action).toBe('REQUEST_SESSION_REVOCATION');
+  expect(JSON.parse(audit.details)).toEqual({ targetUserId: '12', sessionCount: 2, scope: 'all' });
+  expect(db.setSystemAuditLog.mock.invocationCallOrder[0]).toBeLessThan(redis.revokeRefreshSession.mock.invocationCallOrder[0]);
+});
+
 test('missing, expired and already-revoked sessions are safe to revoke repeatedly', async () => {
   redis.listUserSessionsWithMeta.mockResolvedValueOnce([]).mockResolvedValueOnce([record('phone', { status: 'revoked' })]);
   const missing = await Mutation._setUserSessionRevoked(null, { userId: '12', deviceId: 'phone', revoked: true }, context);

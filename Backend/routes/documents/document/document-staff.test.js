@@ -23,10 +23,32 @@ const catalogHandler = (path, method) => router.stack.find(layer => layer.route?
 beforeEach(() => jest.clearAllMocks());
 
 test.each([
+  [false, 7, 403], [true, 8, 403], [true, 7, 200],
+])('revocation requires patient permission %s and original issuer %i', async (allowed, issuedBy, status) => {
+  permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(allowed);
+  db.query.mockResolvedValueOnce({ rows: [{ id: 4, patientId: 22, issuedBy }] });
+  if (status === 200) db.query.mockResolvedValueOnce({ rows: [{ document_id: 4 }] });
+  const res = response();
+  await catalogHandler('/generated/:documentId/revocation', 'put')({
+    user: { id: 7 }, params: { documentId: '4' }, body: { revoked: true },
+  }, res);
+  if (status === 200) {
+    expect(res.json).toHaveBeenCalledWith({ success: true, revoked: true });
+    expect(require('../../../config/query.js').setSystemAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: 7, targetId: 22, action: 'REVOKE_PATIENT_DOCUMENT' }));
+    expect(db.query).toHaveBeenLastCalledWith(expect.stringContaining('document_status_event'), ['4', 7, true, 22]);
+  } else {
+    expect(res.status).toHaveBeenCalledWith(status);
+    expect(db.query).toHaveBeenCalledTimes(1);
+  }
+});
+
+test.each([
   [[], 422, 'ISSUER_NAME_REQUIRED'],
   [[{ last_name: '   ' }], 422, 'ISSUER_NAME_REQUIRED'],
   [null, 503, 'ISSUER_LOOKUP_FAILED'],
-  [[{ last_name: 'Clinician' }], 503, 'DOCUMENT_VERIFY_URL_INVALID'],
+  [[{ last_name: 'Clinician' }], 409, 'PROFILE_REQUIRED'],
+  [[{ last_name: 'Clinician', title: 'MD' }], 503, 'DOCUMENT_VERIFY_URL_INVALID'],
 ])('checks issuer identity before issuing a certificate (%j)', async (rows, status, error) => {
   const generator = require('../../../services/doc-generate-module/index.js');
   const issuance = require('../../../services/doc-generate-module/issuance');
@@ -35,7 +57,7 @@ test.each([
     delete process.env.DOMAIN_BASE_URL;
     generator.getTemplate = () => ({});
     generator.shouldPersist = () => true;
-    jest.spyOn(issuance, 'profile').mockResolvedValueOnce({ licenseNo: 'TEST' });
+    jest.spyOn(issuance, 'profile').mockResolvedValueOnce({ licenseNo: 'TEST', ptrNo: 'TEST', signature: { base64: 'fixture' } });
     permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(true);
     db.query.mockResolvedValueOnce({ rows: [{ last_name: 'Patient' }] });
     if (rows) db.query.mockResolvedValueOnce({ rows });
@@ -105,42 +127,21 @@ test('rolls back catalog deletion blocked by a linked record', async () => {
   expect(res.status).toHaveBeenCalledWith(409);
 });
 
-test('transfers allergen references transactionally and records an audit', async () => {
-  const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 1, compatibility: 'Food' }, { id: 2, compatibility: 'Food' }] }).mockResolvedValueOnce({ rowCount: 3 }).mockResolvedValueOnce({}), release: jest.fn() };
-  permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: true, branch: 'Both' });
-  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
+test('retired transfer route never moves historical references', async () => {
   const res = response();
-  await catalogRoute('/service-catalogs/:kind/:id/transfer', 'post')({ user: { id: 7 }, params: { kind: 'allergens', id: '1' }, body: { targetId: '2' } }, res);
-  expect(client.query.mock.calls[2][0]).toContain('UPDATE "AllergyRecord"');
-  expect(client.query.mock.calls[2][1]).toEqual(['2', '1']);
-  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
-  expect(res.json).toHaveBeenCalledWith({ success: true, transferred: 3 });
+  await catalogRoute('/service-catalogs/:kind/:id/transfer')({ user: { id: 7 }, params: { kind: 'allergens', id: '1' }, body: { targetId: '2' } }, res);
+  expect(res.status).toHaveBeenCalledWith(410);
+  expect(require('../../../config/query.js').connect).not.toHaveBeenCalled();
 });
 
-test('rejects incompatible allergen transfer and rolls back', async () => {
-  const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 1, compatibility: 'Food' }, { id: 2, compatibility: 'Drug' }] }).mockResolvedValueOnce({}), release: jest.fn() };
-  permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: true, branch: 'Both' });
-  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
-  const res = response();
-  await catalogRoute('/service-catalogs/:kind/:id/transfer', 'post')({ user: { id: 7 }, params: { kind: 'allergens', id: '1' }, body: { targetId: '2' } }, res);
-  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
-  expect(res.status).toHaveBeenCalledWith(409);
-});
-
-test('rejects unauthorized transfers and rolls back a failed write', async () => {
-  const transfer = catalogRoute('/service-catalogs/:kind/:id/transfer');
-  const req = { user: { id: 7 }, params: { kind: 'vaccines', id: '1' }, body: { targetId: '2' } };
-  const denied = response();
-  permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: false, branch: 'Both' });
-  await transfer(req, denied);
-  expect(denied.status).toHaveBeenCalledWith(403);
-  const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 1 }, { id: 2 }] }).mockRejectedValueOnce(Object.assign(new Error('conflict'), { code: '23505' })).mockResolvedValueOnce({}), release: jest.fn() };
-  permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: true, branch: 'Both' });
-  require('../../../config/query.js').connect.mockResolvedValueOnce(client);
-  const res = response();
-  await transfer(req, res);
-  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
-  expect(res.status).toHaveBeenCalledWith(409);
+test('proposal requires a validated formatting variant with matching category', () => {
+  const { compatible } = require('./catalog-review');
+  const source = { id: 1, name: 'Xray', category: 'A' };
+  const target = { id: 2, name: 'X-ray', category: 'A', active: true };
+  expect(compatible(source,target)).toBe(true);
+  for (const difference of [{ category: 'B' }, { active: false }, { name: 'Chest X-ray' }, { name: 'Other' }]) {
+    expect(compatible(source, { ...target, ...difference })).toBeFalsy();
+  }
 });
 
 test('generated chat document linkage checks document ownership and attaches idempotently in one transaction', async () => {
@@ -359,4 +360,30 @@ test('upload-only staff submit a file for review and cannot approve it', async (
   const reviewRes = response();
   await catalogHandler('/required/:documentId/approve', 'post')(req, reviewRes);
   expect(reviewRes.status).toHaveBeenCalledWith(403);
+});
+
+test.each([[7,403],[8,200]])('alias review by staff %i respects independent approval', async (actor, status) => {
+  const client = {
+    query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{
+      source_id: 1, target_id: 2, target_name: 'X-ray', requested_by: 7, state: 'pending',
+    }] }).mockResolvedValue({}),
+    release: jest.fn(),
+  };
+  const { connect, setSystemAuditLog } = require('../../../config/query.js');
+  connect.mockResolvedValueOnce(client);
+  permit.isMedicalPermitted.mockResolvedValueOnce({ permitted: true, branch: 'Both' });
+  const res = response();
+  await catalogRoute('/service-catalogs/:kind/reviews')({
+    user: { id: actor }, params: { kind: 'operations' }, body: { action: 'approve', reviewId: 4 },
+  }, res);
+  expect(client.query.mock.calls.some(([sql]) => sql.includes('OperationRecord'))).toBe(false);
+  if (status === 403) {
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+    expect(setSystemAuditLog).not.toHaveBeenCalled();
+  } else {
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE catalog_review'), [4,'approved',8,2,'X-ray']);
+    expect(setSystemAuditLog).toHaveBeenCalledWith(expect.objectContaining({ actorId: actor, client, action: 'CATALOG_REVIEW' }));
+    expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+  }
 });

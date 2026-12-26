@@ -1,7 +1,9 @@
+import { useAction } from '../../../context/action-gate';
+import PatientTypeBadge from '../../pending-requests/components/patient-type-badge';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { getPatientAppointmentSnapshot, getPatientRecords, respondToAppointment, recordAttendance, STATUS } from '../staff-appointment-service';
-import { searchPatients, formatPatientName, getProfileLabel, getPatientInitials, getPatientYearLevelLabel } from '../../../services/patient-search-service';
+import { searchPatients, formatPatientName, getProfileLabel, getPatientYearLevelLabel } from '../../../services/patient-search-service';
 import { useStaffProfile } from '../../../hooks/use-staff-profile';
 import AppointmentDetailModal from './appointment-detail-modal';
 import PatientInitialBadge from '../../search-patient/components/patient-initial-badge';
@@ -23,13 +25,8 @@ const STATUS_COLORS = {
   Expired:            'bg-neutral-100 dark:bg-neutral-700     text-neutral-500 dark:text-neutral-400',
 };
 
-const PATIENT_TYPE_COLORS = {
-  Student: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
-  Employee: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
-  Superior: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
-};
-
-const PatientLookup = () => {
+const PatientLookup = ({ onQueue }) => {
+  const can = useAction();
   // ── Search state ─────────────────────────────────────────────
   const { profile } = useStaffProfile();
   const [searchInput, setSearchInput]       = useState('');
@@ -156,6 +153,10 @@ const PatientLookup = () => {
     setCurrentStatus(snapshot.status);
   }, [resolvedUserId, resolvedPatientIdentifier]);
 
+  const selectedBranch = selectedRecord?.location === 'QuezonCity' ? 'QuezonCity' : 'Manila';
+  const canAttend = can('appointment_allow_attendance', selectedBranch);
+  const canDecide = can('appointment_allow_approval', selectedBranch);
+
   const handleModalConfirm = async (patientId, slotId) => {
     await respondToAppointment(patientId, STATUS.SCHEDULED, undefined, slotId);
     setSelectedRecord(null);
@@ -169,13 +170,13 @@ const PatientLookup = () => {
   };
 
   const handleModalMarkDone = async (id) => {
-    await recordAttendance(id, new Date().toISOString());
-    setSelectedRecord(null);
+    const visit = await recordAttendance(id, new Date().toISOString());
+    setSelectedRecord(current => current?.id === id ? { ...current, ...visit } : current);
     await refreshRecords();
   };
 
-  const handleModalMarkComplete = async (patientId, slotId) => {
-    await respondToAppointment(patientId, STATUS.COMPLETED, undefined, slotId);
+  const handleModalMarkComplete = async (patientId, slotId, reason) => {
+    await respondToAppointment(patientId, STATUS.COMPLETED, reason, slotId);
     setSelectedRecord(null);
     await refreshRecords();
   };
@@ -200,8 +201,8 @@ const PatientLookup = () => {
       <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 p-2.5">
         {selectedPatient ? (
           /* Selected patient chip */
-          <div className="flex items-center gap-3 px-3 py-2 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-md">
-            <PatientInitialBadge initials={getPatientInitials(selectedPatient)} appearance="solidYellow" size="md" className="h-7 w-7 text-[10px]" />
+          <div className="flex items-center gap-3 px-3 py-2 bg-navigation-soft dark:bg-primary-900/20 border border-navigation/20 dark:border-primary-800 rounded-md">
+            <PatientInitialBadge userId={selectedPatient.id} size="md" className="h-7 w-7 text-[10px]" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-secondary-900 dark:text-white truncate m-0" style={{ lineHeight: 1.2, margin: 0 }}>
                 {formatPatientName(selectedPatient)}
@@ -306,7 +307,7 @@ const PatientLookup = () => {
                     onClick={() => handleSelectPatient(patient)}
                     className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-neutral-50 dark:hover:bg-neutral-700/50 transition-colors"
                   >
-                    <PatientInitialBadge initials={getPatientInitials(patient)} appearance="solidYellow" />
+                    <PatientInitialBadge userId={patient.id} />
 
                     <div className="min-w-0 flex-1 flex flex-col" style={{ gap: '2px' }}>
                       <p style={{ lineHeight: 1.2, margin: 0 }} className="text-sm font-semibold text-secondary-900 dark:text-white truncate">{formatPatientName(patient)}</p>
@@ -317,11 +318,7 @@ const PatientLookup = () => {
                       </p>
                     </div>
 
-                    {patient.profile_type && (
-                      <span className={`text-xs px-1.5 py-0.5 rounded font-medium flex-shrink-0 ${PATIENT_TYPE_COLORS[patient.profile_type] || PATIENT_TYPE_COLORS.Employee}`}>
-                        {getPatientYearLevelLabel(patient) || (patient.profile_type === "Superior" ? "Protected" : patient.profile_type)}
-                      </span>
-                    )}
+                    <PatientTypeBadge profileType={patient.profile_type} />
                   </button>
                 </li>
               ))}
@@ -385,7 +382,7 @@ const PatientLookup = () => {
               <button
                 onClick={handleLoadMore}
                 disabled={loadingMore}
-                className="px-4 py-1.5 text-sm font-medium text-primary-600 dark:text-primary-400 border border-primary-200 dark:border-primary-800 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded-md transition-colors disabled:opacity-50"
+                className="px-4 py-1.5 text-sm font-medium text-navigation-ink dark:text-primary-400 border border-navigation/30 dark:border-primary-800 hover:bg-navigation-soft dark:hover:bg-primary-900/20 rounded-md transition-colors disabled:opacity-50"
               >
                 {loadingMore ? 'Loading…' : 'Load more'}
               </button>
@@ -399,10 +396,11 @@ const PatientLookup = () => {
         <AppointmentDetailModal
           appointment={selectedRecord}
           onClose={() => setSelectedRecord(null)}
-          onConfirm={handleModalConfirm}
-          onCancel={handleModalCancel}
-          onMarkDone={handleModalMarkDone}
-          onMarkComplete={handleModalMarkComplete}
+          onQueue={onQueue && canAttend && can('appointment_allow_view_records', selectedBranch) ? () => onQueue(selectedRecord) : undefined}
+          onConfirm={canDecide ? handleModalConfirm : undefined}
+          onCancel={canDecide ? handleModalCancel : undefined}
+          onMarkDone={canAttend ? handleModalMarkDone : undefined}
+          onMarkComplete={canAttend ? handleModalMarkComplete : undefined}
           hideHistory
         />
       )}

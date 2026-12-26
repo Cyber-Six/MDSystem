@@ -87,13 +87,14 @@ const buildPatientLookupVariables = (userId = null, patientIdentifier = null, of
  * @param {{ date?: string, schedulerId?: string, location?: string, searchTerm?: string }} [filters]
  * @returns {Promise<Array>} patientSlot[]
  */
-export const searchByStatus = async (status, offset = 0, limit = 20, { date, schedulerId, location, searchTerm } = {}) => {
+export const searchByStatus = async (status, offset = 0, limit = 20, { additionalStatuses, date, schedulerId, location, searchTerm } = {}) => {
   const data = await sendGraphQL(`
-    query SearchAppointmentStatuses($status: SCHEDULING_STATUS!, $offset: Int, $limit: Int, $date: Date, $schedulerId: ID, $location: LOCATION_DESIGNATION, $searchTerm: String) {
-      searchAppointmentStatuses(status: $status, offset: $offset, limit: $limit, date: $date, schedulerId: $schedulerId, location: $location, searchTerm: $searchTerm) {
+    query SearchAppointmentStatuses($status: SCHEDULING_STATUS!, $additionalStatuses: [SCHEDULING_STATUS!], $offset: Int, $limit: Int, $date: Date, $schedulerId: ID, $location: LOCATION_DESIGNATION, $searchTerm: String) {
+      searchAppointmentStatuses(status: $status, additionalStatuses: $additionalStatuses, offset: $offset, limit: $limit, date: $date, schedulerId: $schedulerId, location: $location, searchTerm: $searchTerm) {
         id
         patientId
         patientIdentifier
+        location
         patientProfileType
         patientName
         patientEmail
@@ -115,7 +116,7 @@ export const searchByStatus = async (status, offset = 0, limit = 20, { date, sch
         }
       }
     }
-  `, { status, offset, limit, date: date || null, schedulerId: schedulerId || null, location: location || null, searchTerm: searchTerm || null });
+  `, { status, additionalStatuses, offset, limit, date: date || null, schedulerId: schedulerId || null, location: location || null, searchTerm: searchTerm || null });
   return data.searchAppointmentStatuses;
 };
 
@@ -166,6 +167,7 @@ export const loadInitialQueueData = async (status, limit = 15, { date, scheduler
         id
         patientId
         patientIdentifier
+        location
         patientProfileType
         patientName
         patientEmail
@@ -235,6 +237,7 @@ export const getPatientRecords = async (userId, offset = 0, limit = 20, patientI
         id
         patientId
         patientIdentifier
+        location
         patientName
         slotEntityId
         scheduledDate
@@ -275,6 +278,7 @@ export const getPatientAppointmentSnapshot = async (userId = null, patientIdenti
         id
         patientId
         patientIdentifier
+        location
         patientName
         slotEntityId
         scheduledDate
@@ -616,9 +620,9 @@ export const deleteRequirement = async (schedulerId, label) => {
 
 /**
  * Add custom dates to a scheduler with slot configuration.
- * Type is auto-derived: both morningAllowed and afternoonAllowed = 0 → Exclude, else → Include.
+ * When type is omitted, both capacities defaulting to zero produces an Exclude.
  * @param {string} schedulerId
- * @param {Array<{scheduledDate: string, morningAllowed?: number, afternoonAllowed?: number}>} dates
+ * @param {Array<{scheduledDate: string, morningAllowed?: number, afternoonAllowed?: number, type?: 'Include'|'Exclude'}>} dates
  * @returns {Promise<Array>} SlotCustomDateEntry[]
  */
 export const setCustomDates = async (schedulerId, dates) => {

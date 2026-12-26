@@ -153,3 +153,21 @@ test('retries preference setup after failure and reports unsuccessful writes', a
   pool.query.mockResolvedValueOnce({ rows: [] });
   await expect(queries.setUserPreferences(12, {})).rejects.toThrow('Failed to set preferences');
 });
+
+test('opt-in correlation joins attempts and audit without persisting session tokens', async () => {
+  const previous = process.env;
+  process.env = { ...previous, SECURITY_CORRELATION_ENABLED:'true', LOG_CORRELATION_KEY:'x'.repeat(32) };
+  try {
+    const { requestContext, authenticatedSession } = require('../utils/log-context');
+    const response = { setHeader: jest.fn(), once: jest.fn() };
+    pool.query.mockResolvedValue({ rows:[{id:1}] });
+    await requestContext('staff')({},response,async () => {
+      authenticatedSession({role:'staff',sid:'private'});
+      await queries.recordLoginAttempt('user',true);
+      await queries.setSystemAuditLog({eventType:'ACCOUNT_SECURITY'});
+    });
+    const id = response.setHeader.mock.calls[0][1];
+    expect(pool.query.mock.calls[0][1].at(-1)).toBe(id);
+    expect(pool.query.mock.calls[1][1].slice(-2)).toEqual([id,expect.stringMatching(/^[a-f0-9]{32}$/)]);
+  } finally { process.env = previous; }
+});

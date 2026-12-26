@@ -1,3 +1,5 @@
+import useManilaDay from './use-manila-day';
+import { actionColors } from './appointment-styles';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { getPatientAppointmentSnapshot, fetchRequirementFile } from '../staff-appointment-service';
@@ -9,7 +11,7 @@ import { getPatientAppointmentSnapshot, fetchRequirementFile } from '../staff-ap
  *   approvedBy, arrived_at, created_at, notes, requirements[] }
  *
  * Actions align to the appointment state machine:
- *   Pending     → Approve (Scheduled), Reject
+ *   Pending     → Approve (Scheduled), Reject, Cancel
  *   Scheduled   → Record Attendance (InProgress), Cancel (CancelledByMedical)
  *   InProgress  → Complete, Cancel (CancelledByMedical)
  *
@@ -27,9 +29,12 @@ const STATUS_COLORS = {
   Expired:            'bg-neutral-100 dark:bg-neutral-700     text-neutral-500 dark:text-neutral-400',
 };
 
-const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onMarkDone, onMarkComplete, hideHistory = false }) => {
-  const [showCancelForm, setShowCancelForm] = useState(false);
+const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onMarkDone, onMarkComplete, onQueue, hideHistory = false }) => {
+  const [cancelMode, setCancelMode] = useState(null);
+  const [recording, setRecording] = useState(false);
+  const today = useManilaDay();
   const [cancelReason, setCancelReason] = useState('');
+  const [completionReason, setCompletionReason] = useState('');
   const [history, setHistory] = useState([]);
   const [historyStatus, setHistoryStatus] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -93,7 +98,6 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
     patientId,
     patientIdentifier,
     patientName,
-    slotEntityId,
     scheduledDate,
     schedulerLabel,
     status,
@@ -106,10 +110,14 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
     requirements = [],
   } = appointment;
 
-  const canConfirm = status === 'Pending' && Boolean(onConfirm);
+  const visitDay = scheduledDate?.slice(0, 10);
+  const isToday = visitDay === today;
+  const isPast = Boolean(visitDay && visitDay < today);
+  const isVisit = status === 'Scheduled' || status === 'InProgress';
+  const canConfirm = status === 'Pending' && visitDay >= today && Boolean(onConfirm);
   const canReject = status === 'Pending' && Boolean(onCancel);
   const canRecordAttendance = status === 'Scheduled' && Boolean(onMarkDone);
-  const canCancelByMedical = (status === 'Scheduled' || status === 'InProgress') && Boolean(onCancel);
+  const canCancelByMedical = (status === 'Pending' || isVisit) && Boolean(onCancel);
   const canMarkComplete = status === 'InProgress' && Boolean(onMarkComplete);
 
   const handledByLabel = {
@@ -117,7 +125,7 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
     InProgress:         'Approved By',
     Completed:          'Approved By',
     Rejected:           'Rejected By',
-    NoShow:             'Marked By',
+    NoShow:             'Approved By',
     CancelledByPatient: 'Noted By',
     CancelledByMedical: 'Cancelled By',
   }[status] ?? 'Handled By';
@@ -125,11 +133,7 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
   const handleCancel = async () => {
     if (!cancelReason.trim()) return;
     try {
-      if (status === 'Pending') {
-        await onCancel?.(patientId, cancelReason, undefined, id);
-      } else if (status === 'Scheduled' || status === 'InProgress') {
-        await onCancel?.(patientId, cancelReason, 'CancelledByMedical', id);
-      }
+      await onCancel?.(patientId, cancelReason.trim(), cancelMode, id);
       onClose();
     } catch (error) {
       setActionError(error?.message || 'Could not update this appointment. Please try again.');
@@ -147,19 +151,26 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
 
   const handleRecordAttendance = async () => {
     try {
+      setRecording(true);
+      setActionError('');
       await onMarkDone?.(id);
-      onClose();
     } catch (error) {
       setActionError(error?.message || 'Could not update this appointment. Please try again.');
+    } finally {
+      setRecording(false);
     }
   };
 
   const handleMarkComplete = async () => {
     try {
-      await onMarkComplete?.(patientId, id);
+      setRecording(true);
+      setActionError('');
+      await onMarkComplete?.(patientId, id, isPast ? completionReason.trim() : undefined);
       onClose();
     } catch (error) {
       setActionError(error?.message || 'Could not update this appointment. Please try again.');
+    } finally {
+      setRecording(false);
     }
   };
 
@@ -244,7 +255,7 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
           </div>
           <div className="flex items-center gap-2">
             <span className={`px-2 py-0.5 text-xs font-semibold rounded-md ${statusColors[status] || 'bg-neutral-100 text-neutral-600'}`}>
-              {status}
+              {status === 'InProgress' ? 'Checked in' : status}
             </span>
             <button
               onClick={onClose}
@@ -396,10 +407,10 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
           )}
 
           {/* Cancel Form */}
-          {showCancelForm && (
+          {cancelMode && (
             <div className="border border-error-200 dark:border-error-800 rounded-lg p-3 bg-error-50 dark:bg-error-900/20">
               <label className="text-xs font-semibold text-error-700 dark:text-error-400 mb-1.5 block uppercase tracking-wide">
-                {canReject ? 'Reason for Rejection' : 'Reason for Cancellation'}
+                {cancelMode === 'Rejected' ? 'Reason for Rejection' : 'Reason for Cancellation'}
               </label>
               <textarea
                 value={cancelReason}
@@ -414,10 +425,10 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
                   disabled={!cancelReason.trim()}
                   className="px-3 py-1.5 text-xs font-semibold text-white bg-error-500 hover:bg-error-600 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {canReject ? 'Confirm Reject' : 'Confirm Cancel'}
+                  {cancelMode === 'Rejected' ? 'Confirm Reject' : 'Confirm Cancel'}
                 </button>
                 <button
-                  onClick={() => { setShowCancelForm(false); setCancelReason(''); }}
+                  onClick={() => { setCancelMode(null); setCancelReason(''); }}
                   className="px-3 py-1.5 text-xs font-semibold text-secondary-600 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700 hover:bg-neutral-200 dark:hover:bg-neutral-600 rounded-md transition-colors"
                 >
                   Cancel
@@ -428,14 +439,29 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
         </div>
 
         {/* Footer Actions */}
-        <div className="sticky bottom-0 bg-white dark:bg-neutral-800 px-4 py-2.5 border-t border-neutral-200 dark:border-neutral-700 flex items-center justify-end">
-          <div className="flex items-center gap-2">
-            {(canReject || canCancelByMedical) && !showCancelForm && (
-              <button
-                onClick={() => setShowCancelForm(true)}
-                className="px-3 py-1.5 text-sm font-semibold text-error-600 dark:text-error-400 border border-error-200 dark:border-error-700 hover:bg-error-50 dark:hover:bg-error-900/20 rounded-md transition-colors"
-              >
-                {canReject ? 'Reject' : 'Cancel'}
+        <div className="sticky bottom-0 bg-white dark:bg-neutral-800 px-4 py-2.5 border-t border-neutral-200 dark:border-neutral-700 flex flex-wrap items-center justify-end gap-2 [&_button:disabled]:cursor-not-allowed [&_button:disabled]:opacity-50">
+          {canMarkComplete && isPast && arrived_at && (
+            <label className="block text-sm">
+              Reason for completing this past visit
+              <input className="mt-1 block w-full rounded-md border bg-transparent p-2" value={completionReason}
+                onChange={event => setCompletionReason(event.target.value)} maxLength={500} />
+            </label>
+          )}
+          {isVisit && !isToday && !(canMarkComplete && isPast && arrived_at) && (
+            <p role="status" className="mr-auto text-xs text-secondary-600 dark:text-neutral-300">
+              Visit actions are available only on {visitDay} (Manila time). {canCancelByMedical && 'Cancellation remains available.'}
+            </p>
+          )}
+          {!cancelMode && <div className="flex flex-wrap items-center justify-end gap-2">
+            {canReject && (
+              <button onClick={() => setCancelMode('Rejected')} className="rounded-md px-3 py-1.5 text-sm font-semibold text-error-600 dark:text-error-400">
+                Reject
+              </button>
+            )}
+            {canCancelByMedical && (
+              <button disabled={recording} onClick={() => setCancelMode('CancelledByMedical')}
+                className="rounded-md border border-error-200 px-3 py-1.5 text-sm font-semibold text-error-600 dark:border-error-700 dark:text-error-400">
+                Cancel appointment
               </button>
             )}
             {canConfirm && (
@@ -448,21 +474,28 @@ const AppointmentDetailModal = ({ appointment, onClose, onConfirm, onCancel, onM
             )}
             {canRecordAttendance && (
               <button
+                disabled={!isToday || recording}
                 onClick={handleRecordAttendance}
-                className="px-3 py-1.5 text-sm font-semibold text-white bg-primary-500 hover:bg-primary-600 rounded-md transition-colors"
+                className={actionColors + ' px-3 py-1.5 text-sm font-semibold rounded-md transition-colors'}
               >
-                Record Attendance
+                {recording ? 'Checking in...' : 'Check In'}
+              </button>
+            )}
+            {status === 'InProgress' && onQueue && (
+              <button type="button" disabled={!isToday || !arrived_at} onClick={onQueue} className={actionColors + ' rounded-md px-3 py-1.5 text-sm font-semibold'}>
+                Add to clinic queue
               </button>
             )}
             {canMarkComplete && (
               <button
+                disabled={recording || !arrived_at || (!isToday && !isPast) || (isPast && !completionReason.trim())}
                 onClick={handleMarkComplete}
                 className="px-3 py-1.5 text-sm font-semibold text-white bg-success-500 hover:bg-success-600 rounded-md transition-colors"
               >
-                Mark Complete
+                Complete Visit
               </button>
             )}
-          </div>
+          </div>}
         </div>
       </div>
     </div>

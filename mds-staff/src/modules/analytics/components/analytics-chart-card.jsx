@@ -11,11 +11,6 @@ import AnalyticsHeatmap from './analytics-heatmap';
 import { CHART_TYPE_MAP, exportSingleMetric } from '../analytics-service';
 
 const BAR_PAGINATION_SIZE = 8;
-const BAR_PAGINATION_TYPES = new Set([
-  'consultations-by-department',
-  'consultations-by-program',
-]);
-
 // Box plots whose rows use different units (BP vs °C vs BMI) need a per-row scale;
 // on one shared axis the temperature and BMI boxes collapsed into slivers.
 const MIXED_UNIT_BOX_PLOTS = new Set(['vital-signs-box-plot']);
@@ -24,14 +19,45 @@ const MIXED_UNIT_BOX_PLOTS = new Set(['vital-signs-box-plot']);
  * Analytics Chart Card
  * Consistent card wrapper for each analytics chart with title, total, and loading states.
  */
-const SNAPSHOT_METRICS = new Set([
-  'patients-by-population', 'patient-population-by-branch', 'patients-by-sex',
+const REGISTRATION_METRICS = new Set([
+  'patient-credential-status', 'patients-by-population', 'patient-population-by-branch', 'patients-by-sex',
   'patients-by-age-group', 'patients-by-program', 'patients-by-department', 'patients-by-position',
   'patients-by-employment-category', 'students-by-type', 'sex-age-group-matrix',
 ]);
 
+const SCOPE_NOTES = {
+  'consultations-by-weekday': 'Total consultations created on each weekday in the selected period.',
+  'immunization-coverage': 'Distinct patients per vaccine. A patient can appear in more than one row.',
+  'inventory-consumption-trends': 'Medicine issues follow patient filters. Supplies include all issues at the selected branch.',
+  'most-consumed-supply': 'Supply issues are branch totals across all patients.',
+  'female-reproductive-health': 'Record counts can overlap. Recent periods are measured relative to today.',
+};
+
+function SinglePeriod({ dataType, result }) {
+  const measures = dataType === 'blood-pressure-trends'
+    ? [['Avg systolic (mmHg)', result.values?.[0]], ['Avg diastolic (mmHg)', result.diastolicValues?.[0]]]
+    : result.series?.length
+      ? result.series.map(entry => [entry.name, entry.values?.[0]])
+      : [[dataType === 'bmi-trends' ? 'Average BMI' : 'Consultations', result.values?.[0]]];
+  return (
+    <div className="space-y-3 py-2 text-xs">
+      <p className="text-secondary-500 dark:text-neutral-400">Only one period has records &middot; {result.labels[0]}</p>
+      <dl className="grid grid-cols-2 gap-2">
+        {measures.map(([name, value]) => (
+          <div key={name} className="rounded-md bg-neutral-50 p-3 dark:bg-neutral-700/50">
+            <dt>{name}</dt>
+            <dd className="mt-1 text-lg font-semibold tabular-nums">{value == null ? 'N/A' : Number(value).toLocaleString()}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, branch, startDate, endDate, groupBy, department, sex, filters, canExport, tutorial }) => {
   const chartType = CHART_TYPE_MAP[dataType] || data?.data?.chartVariant || 'bar';
+  const inventory = dataType === 'inventory-report-summary';
+  const singlePeriod = ['line', 'multi-line', 'stacked-area'].includes(chartType) && data?.data?.labels?.length === 1;
   const isOralFindingsPrevalence = dataType === 'oral-findings-percentages';
   const isPercentageMetric = String(data?.data?.unit || '').toLowerCase() === 'percentage';
   const [exporting, setExporting] = useState(false);
@@ -62,16 +88,21 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
   // Guarded: some payloads (e.g. failed/legacy shapes) have no labels array.
   const rawLabels = data?.data?.labels;
   const rawValues = data?.data?.values;
+  const rawCounts = data?.data?.rawCounts;
+  const denominator = data?.data?.total;
   const fullChartData = useMemo(() => {
     if (!Array.isArray(rawLabels)) return [];
     const values = Array.isArray(rawValues) ? rawValues : [];
     return rawLabels.map((label, i) => ({
       name: label,
-      value: Number(values[i]) || 0,
+      countLabel: rawCounts?.[i] != null && denominator > 0
+        ? Number(rawCounts[i]).toLocaleString() + ' of ' + Number(denominator).toLocaleString()
+        : undefined,
+      value: chartType === 'line' && values[i] == null ? null : Number(values[i]) || 0,
     }));
-  }, [rawLabels, rawValues]);
+  }, [rawLabels, rawValues, rawCounts, denominator, chartType]);
 
-  const shouldPaginateBars = chartType === 'bar' && BAR_PAGINATION_TYPES.has(dataType);
+  const shouldPaginateBars = chartType === 'bar' && fullChartData.length > BAR_PAGINATION_SIZE;
   const totalBarPages = shouldPaginateBars
     ? Math.max(1, Math.ceil(fullChartData.length / BAR_PAGINATION_SIZE))
     : 1;
@@ -113,12 +144,13 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
     : [];
 
   const stackedAreaSeries = Array.isArray(data?.data?.series) ? data.data.series : [];
-  const multiLineData = data?.data?.labels?.map((label, index) => ({
+  const isInventoryTrend = dataType === 'inventory-consumption-trends';
+  const multiLineData = isInventoryTrend ? stackedAreaData : data?.data?.labels?.map((label, index) => ({
     name: label,
     Systolic: data.data.values?.[index] ?? null,
     Diastolic: data.data.diastolicValues?.[index] ?? null,
   })) || [];
-  const multiLineSeries = [
+  const multiLineSeries = isInventoryTrend ? stackedAreaSeries : [
     { key: 'Systolic', name: 'Systolic (mmHg)' },
     { key: 'Diastolic', name: 'Diastolic (mmHg)' },
   ];
@@ -134,15 +166,15 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
 
   const hasTotal = data?.data?.total !== null && data?.data?.total !== undefined;
   const total = hasTotal ? Number(data.data.total) || 0 : null;
-  const showTotal = !loading && !error && total !== null && total > 0 && !isPercentageMetric && !isOralFindingsPrevalence;
+  const showTotal = !inventory && !singlePeriod && dataType !== 'immunization-coverage' && !loading && !error && total !== null && total > 0 && (!isPercentageMetric || dataType === 'patient-population-by-branch') && !isOralFindingsPrevalence;
 
   return (
-    <div className="min-w-0 overflow-hidden rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
       {/* Card Header — same uppercase label as the other module panels */}
       <div className="flex items-center justify-between gap-2 border-b border-neutral-200 px-3 py-2 dark:border-neutral-700">
         <div className="flex min-w-0 flex-1 items-baseline gap-2">
-          <h3 {...tutorial} className="m-0 truncate text-[11px] font-semibold uppercase leading-4 tracking-wide text-secondary-500 dark:text-neutral-400">{title}</h3>
-          {SNAPSHOT_METRICS.has(dataType) && <p className="m-0 text-[10px] text-neutral-500">Current population</p>}
+          <h3 {...tutorial} className="m-0 break-words text-[11px] font-semibold uppercase leading-4 tracking-wide text-secondary-500 dark:text-neutral-400">{inventory ? 'Stock and units issued' : dataType === 'immunization-coverage' ? 'Patients by vaccine (top 10)' : title}</h3>
+          {REGISTRATION_METRICS.has(dataType) && <p className="m-0 text-[10px] text-neutral-500">Registered in period</p>}
           {showTotal && (
             <span className="shrink-0 text-[11px] tabular-nums text-secondary-400 dark:text-neutral-500">
               {total.toLocaleString()} total
@@ -176,7 +208,7 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
       )}
 
       {/* Card Body */}
-      <div className="p-3">
+      <div className="flex flex-1 flex-col justify-center p-3 text-secondary-800 dark:text-neutral-100">
         {loading ? (
           <div className="flex items-center justify-center h-[280px]">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500"></div>
@@ -188,16 +220,17 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
             </svg>
             <p className="text-xs">Failed to load data</p>
           </div>
+        ) : singlePeriod ? (
+          <SinglePeriod dataType={dataType} result={data.data} />
         ) : chartType === 'bar' ? (
           <AnalyticsBarChart
             data={paginatedChartData}
-            dark={dark}
-            allowDecimals={isPercentageMetric || isOralFindingsPrevalence}
-            isPercentage={isPercentageMetric}
+            scaleData={fullChartData}
+            isPercentage={isPercentageMetric || isOralFindingsPrevalence}
             tooltipFormatter={isOralFindingsPrevalence ? oralFindingsTooltipFormatter : undefined}
           />
         ) : chartType === 'line' ? (
-          <AnalyticsLineChart data={fullChartData} dark={dark} />
+          <AnalyticsLineChart data={fullChartData} dark={dark} allowDecimals={dataType === 'bmi-trends'} />
         ) : chartType === 'multi-line' ? (
           <AnalyticsMultiLineChart data={multiLineData} series={multiLineSeries} dark={dark} />
         ) : chartType === 'stacked-area' ? (
@@ -205,16 +238,18 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
         ) : chartType === 'box-plot' ? (
           <AnalyticsBoxPlotChart data={boxPlotData} perRowScale={MIXED_UNIT_BOX_PLOTS.has(dataType)} />
         ) : chartType === 'data-table' ? (
-          <div className="max-h-[280px] overflow-auto">
+          <div className="mx-auto max-h-[280px] w-full max-w-4xl overflow-auto">
             <p className="mb-2 text-[11px] text-secondary-500 dark:text-neutral-400">
-              {data?.data?.unit || 'Tabular values'}; compare measures within each row.
+              {inventory
+                ? 'Branch totals across all patients. Stock is a current snapshot. Only issues use the selected dates.'
+                : 'Compare statistics within each row. Measures use different units.'}
             </p>
-            <table className="w-full border-collapse text-xs">
+            <table className="w-full border-collapse text-xs text-secondary-800 dark:text-neutral-100">
               <thead>
                 <tr>
                   <th scope="col" className="sticky top-0 bg-white dark:bg-neutral-800 px-2 py-2 text-left border-b border-neutral-200 dark:border-neutral-700">Measure</th>
                   {(data?.data?.series || []).map((entry) => (
-                    <th key={entry.name} scope="col" className="sticky top-0 bg-white dark:bg-neutral-800 px-2 py-2 text-right border-b border-neutral-200 dark:border-neutral-700">{entry.name}</th>
+                    <th key={entry.name} scope="col" className="sticky top-0 bg-white dark:bg-neutral-800 px-2 py-2 text-right border-b border-neutral-200 dark:border-neutral-700">{entry.name === 'MedicalSupply' ? 'Supplies' : entry.name}</th>
                   ))}
                 </tr>
               </thead>
@@ -223,14 +258,17 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
                   <tr key={label}>
                     <th scope="row" className="px-2 py-2 text-left font-medium border-b border-neutral-100 dark:border-neutral-700">{label}</th>
                     {(data?.data?.series || []).map((entry) => (
-                      <td key={entry.name} className="px-2 py-2 text-right tabular-nums border-b border-neutral-100 dark:border-neutral-700">
-                        {Number(entry.values?.[index] || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                      <td key={entry.name} className="px-2 py-2 text-right text-sm font-semibold tabular-nums border-b border-neutral-100 dark:border-neutral-700">
+                        {entry.values?.[index] == null ? 'N/A' : Number(entry.values[index]).toLocaleString(undefined, { maximumFractionDigits: 2 })}
                       </td>
                     ))}
                   </tr>
                 ))}
               </tbody>
             </table>
+            {inventory && stackedAreaSeries.length === 2 && stackedAreaSeries.every(item => item.values?.[1] === 0) && (
+              <p className="mt-3 text-xs text-secondary-600 dark:text-neutral-300">No medicine or supply issues recorded for these dates.</p>
+            )}
           </div>
         ) : chartType === 'heatmap' || chartType === 'grouped-bar' ? (
           <AnalyticsHeatmap data={data?.data} dark={dark} variant={chartType} />
@@ -241,6 +279,10 @@ const AnalyticsChartCard = memo(({ dataType, title, data, loading, error, dark, 
             dark={dark}
             isPercentage={isPercentageMetric}
           />
+        )}
+
+        {!loading && !error && SCOPE_NOTES[dataType] && (
+          <p className="mt-2 text-[11px] leading-4 text-secondary-500 dark:text-neutral-400">{SCOPE_NOTES[dataType]}</p>
         )}
 
         {showBarPaginationControls && (

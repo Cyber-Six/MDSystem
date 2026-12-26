@@ -1,3 +1,4 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { fetchStaffAccounts, initiateAdminTransfer, confirmAdminTransfer } from '../staff-service';
@@ -11,6 +12,7 @@ const AdminTransfer = () => {
   const [step, setStep] = useState('initiate'); // 'initiate' | 'verify' | 'bootstrap' | 'success'
   const [staffList, setStaffList] = useState([]);
   const [isLoadingStaff, setIsLoadingStaff] = useState(true);
+  const [staffLoadError, setStaffLoadError] = useState(false);
 
   // Initiate form
   const [selectedUserId, setSelectedUserId] = useState('');
@@ -30,12 +32,13 @@ const AdminTransfer = () => {
 
   const loadStaff = useCallback(async () => {
     setIsLoadingStaff(true);
+    setStaffLoadError(false);
     try {
       const records = await fetchStaffAccounts();
       // Filter to active non-admin staff only (admin cannot transfer to themselves)
       setStaffList(records.filter((s) => s.status === 'Active' && !s.permissions?.is_admin));
     } catch {
-      // Silently fail — staff list is for selection convenience
+      setStaffLoadError(true);
     } finally {
       setIsLoadingStaff(false);
     }
@@ -59,7 +62,7 @@ const AdminTransfer = () => {
         setTransferKey(result.transferKey ?? null);
         setPassword('');
         setStep('verify');
-      } else if (result.ok) {
+      } else {
         // Unexpected response shape — surface the server message
         setInitiateError(result.message || 'Unexpected response from server.');
       }
@@ -115,12 +118,18 @@ const AdminTransfer = () => {
     setInitiateError(null);
     setConfirmError(null);
     setTransferResult(null);
+    setInitiateError('The pending request expires 10 minutes after it was started.');
   };
 
   const selectedStaff = staffList.find((s) => s.id === selectedUserId);
 
   return (
     <div className="max-w-lg">
+      {step === 'initiate' && staffLoadError && (
+        <div role="alert" className="mb-3 text-sm">
+          Could not load eligible staff. <button type="button" className="underline" onClick={loadStaff}>Retry</button>
+        </div>
+      )}
       {/* Warning Banner */}
       <div className="mb-4 px-3.5 py-3 bg-error-50 dark:bg-error-900/20 border border-error-200 dark:border-error-800 rounded-lg">
         <div className="flex items-start gap-2">
@@ -169,7 +178,7 @@ const AdminTransfer = () => {
               {selectedStaff && (
                 <div className="mt-1.5 flex items-center gap-2 px-2.5 py-1.5 bg-neutral-50 dark:bg-neutral-800/50 rounded-md">
                   <div className="w-6 h-6 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-[8px] font-bold text-white flex-shrink-0">
-                    {selectedStaff.name.split(' ').map((n) => n[0]).join('').substring(0, 2)}
+                    <AccountAvatar userId={selectedStaff.id} />
                   </div>
                   <div>
                     <p className="text-xs font-medium text-secondary-800 dark:text-white">{selectedStaff.name}</p>
@@ -237,7 +246,7 @@ const AdminTransfer = () => {
               <p className="text-[10px] font-medium text-secondary-400 dark:text-neutral-500 uppercase tracking-wide mb-1.5">Transferring to</p>
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-[9px] font-bold text-white flex-shrink-0">
-                  {selectedStaff.name.split(' ').map((n) => n[0]).join('').substring(0, 2)}
+                  <AccountAvatar userId={selectedStaff.id} />
                 </div>
                 <div>
                   <p className="text-xs font-medium text-secondary-800 dark:text-white">{selectedStaff.name}</p>
@@ -260,7 +269,7 @@ const AdminTransfer = () => {
               disabled={isConfirming}
               className="px-4 py-2 text-sm font-medium text-secondary-600 dark:text-neutral-400 hover:text-secondary-800 dark:hover:text-white transition-colors disabled:opacity-50"
             >
-              Cancel
+              Leave verification
             </button>
             <button
               type="button"
@@ -324,7 +333,7 @@ const AdminTransfer = () => {
               disabled={isConfirming}
               className="px-4 py-2 text-sm font-medium text-secondary-600 dark:text-neutral-400 hover:text-secondary-800 dark:hover:text-white transition-colors disabled:opacity-50"
             >
-              Cancel
+              Leave verification
             </button>
             <button
               type="submit"

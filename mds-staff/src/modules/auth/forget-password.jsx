@@ -1,5 +1,5 @@
 import { useResendCountdown } from '@mdsystem/core/web/use-resend-countdown';
-import { useRecaptchaRequired } from '@mdsystem/core/web/use-recaptcha-required';
+import { useRecaptchaConfig } from '@mdsystem/core/web/use-recaptcha-config';
 import { useRecaptcha } from '@mdsystem/core/web/use-recaptcha';
 import { useState, useRef } from 'react';
 import { axiosRequest } from '../../packages-core-adapter.js';
@@ -11,8 +11,7 @@ const ForgetPassword = ({ onBackToLogin }) => {
   const [linkRequested, setLinkRequested] = useState(false);
   const requestPending = useRef(false);
   const [error, setError] = useState('');
-  const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
-  const captchaEnabled = useRecaptchaRequired(axiosRequest, siteKey);
+  const { required: captchaEnabled, siteKey } = useRecaptchaConfig(axiosRequest, import.meta.env.VITE_RECAPTCHA_SITE_KEY);
   const [captchaRequested, setCaptchaRequested] = useState(false);
   const [resendToken, setResendToken] = useState();
   const { secondsRemaining, startCountdown } = useResendCountdown();

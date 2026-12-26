@@ -30,6 +30,7 @@ function maskRestrictedSuperiorBasicInfo(row) {
     latest_status: null,
     latest_scope: null,
     latest_updated_at: null,
+    activity: null,
     medical_status: null,
     appointment_status: null,
     medicine_status: null,

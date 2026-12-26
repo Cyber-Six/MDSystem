@@ -93,10 +93,16 @@ function isStrictDate(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-function isWithinAnalyticsRange(startDate, endDate, maximumDays = 3660) {
-  if (!isStrictDate(startDate) || !isStrictDate(endDate) || endDate < startDate) return false;
-  const days = (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000;
-  return days <= maximumDays;
+function isWithinAnalyticsRange(startDate, endDate, groupBy) {
+  if (groupBy === 'hourly') {
+    if (isStrictDate(startDate)) return startDate === endDate;
+    return typeof startDate === 'string' && typeof endDate === 'string'
+      && /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):00:00$/.test(startDate)
+      && /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):59:59\.999$/.test(endDate)
+      && isStrictDate(startDate.slice(0, 10)) && startDate.slice(0, 10) === endDate.slice(0, 10)
+      && startDate <= endDate;
+  }
+  return isStrictDate(startDate) && isStrictDate(endDate) && startDate <= endDate;
 }
 
 // Backward-compatible aliases for analytics dataType keys.
@@ -229,14 +235,26 @@ router.get('/filter-options', jwtProtect('medical'), requireAnalyticsAccess, asy
   }
 });
 
+// Return the recorded date span for the selected, authorized branch.
+router.get('/date-bounds', jwtProtect('medical'), requireAnalyticsAccess, async (req, res) => {
+  try {
+    const { branch } = req.query;
+    if (!['Both', 'Manila', 'QuezonCity'].includes(branch)) {
+      return res.status(400).json({ error: 'INVALID_BRANCH' });
+    }
+    if (!(await canAccessBranch(req.user.id, branch, req.analyticsBranch))) {
+      return res.status(403).json({ error: 'BRANCH_ACCESS_DENIED' });
+    }
+    return res.json({ range: await analytics.getDateBounds(branch) });
+  } catch (err) {
+    logger.error('Error fetching analytics date bounds', { error: err.message });
+    return res.status(500).json({ error: 'FETCH_FAILED' });
+  }
+});
+
 /**
  * GET /analytics/query/:dataType
- * Get analytics data for frontend rendering
- *
- * Query params:
- *   - branch: 'Manila' | 'QuezonCity' | 'Both'
- *   - startDate: ISO date (YYYY-MM-DD)
- *   - endDate: ISO date (YYYY-MM-DD)
+ * Query params: branch ('Manila' | 'QuezonCity' | 'Both'), startDate and endDate.
  */
 router.get('/query/:dataType', jwtProtect('medical'), requireAnalyticsAccess, async (req, res) => {
   try {
@@ -262,7 +280,7 @@ router.get('/query/:dataType', jwtProtect('medical'), requireAnalyticsAccess, as
     }
 
     // Validate dates
-    if (!isWithinAnalyticsRange(startDate, endDate)) {
+    if (!isWithinAnalyticsRange(startDate, endDate, groupBy)) {
       return res.status(400).json({ error: 'INVALID_DATE_RANGE' });
     }
 
@@ -342,7 +360,7 @@ router.post('/batch', jwtProtect('medical'), requireAnalyticsAccess, async (req,
       return res.status(400).json({ error: 'INVALID_BRANCH' });
     }
 
-    if (!isWithinAnalyticsRange(startDate, endDate)) {
+    if (!isWithinAnalyticsRange(startDate, endDate, groupBy)) {
       return res.status(400).json({ error: 'INVALID_DATE_RANGE' });
     }
 
@@ -408,6 +426,7 @@ router.post('/batch', jwtProtect('medical'), requireAnalyticsAccess, async (req,
  * Shared validation middleware for export requests
  */
 function validateExportParams(req, res) {
+  const { groupBy } = resolveAnalyticsFilters(req.body, req.query);
   const { format, branch, startDate, endDate } = req.body;
 
   if (!format || !['csv', 'excel', 'pdf'].includes(format)) {
@@ -427,7 +446,7 @@ function validateExportParams(req, res) {
     res.status(400).json({ error: 'DATE_RANGE_REQUIRED' });
     return null;
   }
-  if (!isWithinAnalyticsRange(startDate, endDate)) {
+  if (!isWithinAnalyticsRange(startDate, endDate, groupBy)) {
     res.status(400).json({ error: 'INVALID_DATE_RANGE' });
     return null;
   }
@@ -583,6 +602,7 @@ router.post('/export', jwtProtect('medical'), (req, res, next) => requireAnalyti
 
       const { buffer, filename } = await analyticsExport.generatePDF(data, meta);
       await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_ANALYTICS', details: JSON.stringify({ format, branch, startDate, endDate, ...filters, dataTypes, preset: preset || null, outcome: 'generated' }), changedBy: 'Medical' });
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       return res.send(buffer);
@@ -623,7 +643,7 @@ router.post('/export/single', jwtProtect('medical'), (req, res, next) => require
     if (!startDate || !endDate) {
       return res.status(400).json({ error: 'DATE_RANGE_REQUIRED' });
     }
-    if (!isWithinAnalyticsRange(startDate, endDate)) {
+    if (!isWithinAnalyticsRange(startDate, endDate, groupBy)) {
       return res.status(400).json({ error: 'INVALID_DATE_RANGE' });
     }
 
@@ -662,6 +682,7 @@ router.post('/export/single', jwtProtect('medical'), (req, res, next) => require
     };
 
     const { buffer, filename } = await analyticsExport.generateSingleMetricPDF(normalizedDataType, result, meta);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     res.setHeader('Content-Type', 'application/pdf');
     await setSystemAuditLog({ eventType: 'ANALYTICS_EXPORT', actorId: req.user.id, actorType: 'Staff', targetId: null, action: 'EXPORT_SINGLE_ANALYTICS', details: JSON.stringify({ dataType: normalizedDataType, branch, startDate, endDate, ...filters, outcome: 'completed' }), changedBy: 'Medical' });
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
