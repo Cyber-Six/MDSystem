@@ -32,7 +32,7 @@
     "expo-device": "~8.0.10",
     "expo-document-picker": "~14.0.8",
     "expo-file-system": "~19.0.21",
-    "expo-image-picker": "~17.0.10",
+    "expo-image-picker": "~17.0.11",
     "expo-notifications": "~0.32.16",
     "expo-sharing": "~14.0.8",
     "expo-status-bar": "~3.0.9",
@@ -59,6 +59,7 @@
     "typescript": "~5.9.2"
   },
   "overrides": {
+    "parse5@7": "^8.1.1",
     "@expo/metro-config": {
       "postcss": "^8.5.23"
     },

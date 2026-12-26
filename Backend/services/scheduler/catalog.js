@@ -1,4 +1,4 @@
-const cron = require('cron-parser');
+const { CronExpressionParser } = require('cron-parser');
 
 const { rules } = require('./automations');
 const catalog = {
@@ -19,6 +19,6 @@ function nextRun(pattern, currentDate = new Date()) {
   if (pattern === null) return null;
   if (typeof pattern !== 'string' || pattern.length > 80 ||
       !/^[-0-9*/,]+( [-0-9*/,]+){4}$/.test(pattern)) throw new Error('Invalid schedule');
-  return cron.parseExpression(pattern, { currentDate, tz: 'Asia/Manila' }).next().toDate();
+  return CronExpressionParser.parse(pattern, { currentDate, tz: 'Asia/Manila' }).next().toDate();
 }
 module.exports = { catalog, nextRun };

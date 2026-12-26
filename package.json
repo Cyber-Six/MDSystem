@@ -69,6 +69,7 @@
     "jest-environment-jsdom": "^30.4.1"
   },
   "overrides": {
+    "parse5@7": "^8.1.1",
     "glob": "^15.0.5",
     "test-exclude": {
       "minimatch": "^11.0.13"
