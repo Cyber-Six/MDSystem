@@ -18,9 +18,13 @@ This guide describes the current staff analytics API and document routes. Analyt
 
 ### Staff timeline and metric scope
 
-Quick ranges open the complete range in **Auto**. **1 day** shows four six-hour periods, **7 days** shows days, **30 days** shows four periods of seven or eight days, **3 months** shows two-week periods, **6 months** shows months, and **12 months** shows quarters. **Max** loads the full recorded date range for the selected branch and displays it as one period. Other report filters still apply to the metrics. **Custom** chooses a scale based on the range length. Use the **Timeline** menu to pick a calendar scale, including **Hourly**. Selecting a period filters the report. Double-click a period and choose another, or use **Select span**, to select endpoints in either order.
+Open the calendar to choose an inclusive range in either order across months, enter dates manually, or use a shortcut. Select one day and click **Apply range** for a single day. Day presets count today. Month presets start on the first day of the earliest month and end today. **Group by** sets the chart interval. Auto chooses it from the applied dates.
 
-The hourly and six-hour scales display one day at a time. Use the timeline arrows to browse to a different day. Hourly selections use same-day bounds such as `2026-12-21T08:00:00` through `2026-12-21T08:59:59.999`. Appointments, vaccinations and dental procedures use the full calendar day. The dashboard and exports receive the same dates and chart grouping.
+Open **Filters** to preview branch-specific options, then select **Apply filters** to update the report. Remove individual chips or use **Clear all** to restore permitted defaults.
+
+The **Max** shortcut in the calendar loads the full recorded date range for the selected branch. Choose **Apply range** to use those dates and automatic grouping. Changing branches while Max is active refreshes the bounds. Other report filters still apply to the metrics.
+
+Hourly mode opens the final day of the selected range. Open the calendar to apply a day and inclusive hour bounds such as `2026-12-21T08:00:00` through `2026-12-21T11:59:59.999`. Appointments, vaccinations and dental procedures use the full calendar day. The dashboard and exports receive the same dates and grouping.
 
 - **Registrations** and patient demographic breakdowns count accounts created during the selected period using `UserCredentials.created_at`. Status, age, branch and profile attributes reflect current records. Consultation and diagnosis charts use their own event dates.
 - **Consultations by weekday** (query key `consultations-by-weekday`) counts consultations by creation date with the same patient and branch filters as consultation trends. Weekdays in the range with no visits show zero. These are totals, so the number of occurrences of a weekday matters.
@@ -38,6 +42,16 @@ Headcounts use current patient identity and current branch, with catalog assignm
 ## Export behavior
 
 The export endpoint accepts a format, branch, date range, and either a preset or metric keys. Optional filters include grouping, department, sex, and age group. It returns a downloadable file. The single-metric endpoint returns a focused PDF. Available presets and metrics are discoverable through the endpoints above rather than maintained as a duplicated static list here.
+
+### Analytics PDF reports
+
+Both PDF endpoints use the same landscape Letter template with a text-only clinic heading. Multi-metric reports include an index and PDF bookmarks. Each metric starts on a new page. Tables repeat their headings, wrap labels, and keep the final total with at least one data row. Wide matrices are split into groups of up to five series. Charts share a scale across pages of the same metric, except vital signs with different units. Missing values appear as dashes. Mixed-unit tables have no combined total.
+
+PDFs include all rows returned for a metric. The program and department consultation breakdowns and department lifestyle risks bypass the dashboard's 15-row limit. For both branches, the consultation breakdowns count each campus in the same SQL query. Metrics defined as top lists keep their ranking limits. If a requested query fails, the export returns HTTP 503 instead of publishing an incomplete report.
+
+The staff process runs at most two PDF metric queries and one PDF renderer at a time. Dashboard requests can reuse matching results through the five-minute analytics cache. Expanded breakdowns have distinct cache keys. PDFKit releases completed pages as it goes and the final compressed PDF is returned as a buffer. The staff web client allows up to three minutes for PDF requests.
+
+Download names include the metric or report, branch, date or time range, and the grouping for trends. An example is `MDSystem_consultation-trends_All-Branches_2026-07-01_to_2026-12-23_monthly.pdf`.
 
 ## Document endpoints
 

@@ -261,6 +261,8 @@ test('validates export requests and exercises CSV, Excel, PDF, and failure paths
   const pdfResponse = response();
   await run(req({ body: { ...valid, format: 'pdf', preset: 'monthly' } }), pdfResponse);
   expect(pdfResponse.send).toHaveBeenCalledWith(Buffer.from('pdf'));
+  expect(pdfResponse.setHeader).toHaveBeenCalledWith('Access-Control-Expose-Headers', 'Content-Disposition');
+  expect(pdfResponse.setHeader).toHaveBeenCalledWith('Content-Disposition', 'attachment; filename="report.pdf"');
   exportService.resolveDataTypes.mockReturnValue(['patients']);
   exportService.fetchExportData.mockResolvedValueOnce({ patients: [{ count: 2 }] });
   db.query.mockResolvedValueOnce({ rows: [] });
@@ -314,6 +316,8 @@ test('validates and exports a single metric with empty, authorized, and successf
   await run(req({ body: base }), success);
   expect(exportService.generateSingleMetricPDF).toHaveBeenCalledWith('patients', { count: 1 }, expect.objectContaining({ physician: expect.objectContaining({ title: '' }) }));
   expect(success.send).toHaveBeenCalledWith(Buffer.from('single'));
+  expect(success.setHeader).toHaveBeenCalledWith('Access-Control-Expose-Headers', 'Content-Disposition');
+  expect(success.setHeader).toHaveBeenCalledWith('Content-Disposition', 'attachment; filename="single.pdf"');
   exportService.fetchExportData.mockResolvedValueOnce({ patients: { count: 2 } });
   db.query.mockResolvedValueOnce({ rows: [] });
   exportService.generateSingleMetricPDF.mockRejectedValueOnce(new Error('single PDF failed'));

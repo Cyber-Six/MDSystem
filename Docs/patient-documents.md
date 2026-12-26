@@ -18,6 +18,12 @@ Staff with certificate or prescription issuance access select their sidebar prof
 
 Scan the QR and confirm the clinic domain. Select the digital PDF on that page to compare its exact bytes locally. Printed copies need comparison with the verified original. Legacy documents retain their previous download behavior.
 
+## Prescription PDFs
+
+The staff preview and **Health Chat → Issue Prescription** use the same [A5 template](../Backend/services/doc-generate-module/templates/prescription.js). The preview omits the saved signature and verification QR. Issuance adds them to the final page. Test with a new prescription for a synthetic patient in a disposable environment. Issuing can save the PDF, notify the patient and attach it to the active chat. Downloads of existing signed originals keep their original layout.
+
+For Cambria in the letterhead and title, the generator looks for `cambria.ttc` and `cambriab.ttf` under `PRESCRIPTION_FONT_DIR`, defaulting to the Windows Fonts directory on Windows. For containers, mount an authorized copy of the fonts read-only and set the variable to the directory inside the container. The header falls back to Times when the files are absent. The body uses Helvetica.
+
 ## Non-generated document workflow
 
 An active `rawDocumentTag` describes the type of document. `patientRawDocument` stores each patient's request, status, file reference, staff member, notes, and timestamps. Patients can submit only when staff have requested that type for them.

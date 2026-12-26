@@ -1,83 +1,52 @@
 const helpers = require('./analytics-pdf-helpers');
+const { metricTables, WIDTH } = require('./analytics-pdf-tables');
 
-test('trend rows keep the latest periods in chronological order', () => {
-  const labels = Array.from({ length: 30 }, (_, i) => `P${i + 1}`);
-  const indices = helpers.selectRowIndices({ labels, values: labels.map(() => 1) }, { isTrend: true });
-  expect(indices).toHaveLength(helpers.TREND_MAX_ROWS);
-  expect(labels[indices[0]]).toBe('P7');
-  expect(labels[indices[indices.length - 1]]).toBe('P30');
+test('all trend periods stay in order and categories rank by value', () => {
+  const labels = Array.from({ length: 1500 }, (_, i) => i);
+  expect(helpers.selectRowIndices({ labels }, { isTrend: true })).toEqual(labels);
+  expect(helpers.selectRowIndices({ labels: ['a', 'b', 'c'], values: [1, 5, 3] })).toEqual([1, 2, 0]);
 });
 
-test('distribution rows are ranked by value and capped', () => {
-  const indices = helpers.selectRowIndices({ labels: ['a', 'b', 'c'], values: [1, 5, 3] }, { maxRows: 2 });
-  expect(indices).toEqual([1, 2]);
+test('wide series split into panels that repeat the label and preserve totals and missing values', () => {
+  const labels = Array.from({ length: 9 }, (_, i) => 'Age group ' + i);
+  const series = Array.from({ length: 8 }, (_, i) => ({ name: 'Group ' + i, values: labels.map(() => i) }));
+  series[2].values[0] = null;
+  const matrix = helpers.buildSeriesMatrix('diagnoses-sex-age', { labels, series });
+  const tables = metricTables({ matrix, labels });
+  expect(tables.map(t => t.series.length)).toEqual([5, 3]);
+  expect(tables.every(t => t.widths.reduce((a, b) => a + b) === WIDTH)).toBe(true);
+  expect(tables[0].rows[0].cells.slice(0, 4)).toEqual(['Age group 0', '0', '1', '\u2014']);
+  expect(tables[1].rows[0].cells.at(-1)).toBe('\u2014');
+  expect(tables[1].rows[1].cells.at(-1)).toBe('28');
+  expect(tables[0].scale).toEqual(tables[1].scale);
 });
 
-test('series matrix exports every series and a total column', () => {
-  const matrix = helpers.buildSeriesMatrix('top-diagnoses-by-sex', {
-    labels: ['Flu', 'Cold', 'Cough'],
-    series: [{ name: 'Female', values: [3, 2, 1] }, { name: 'Male', values: [1, 4, 0] }],
-  });
-  expect(matrix.columnNames).toEqual(['Female', 'Male']);
-  const table = helpers.seriesMatrixTable(matrix, { rowHeader: 'Diagnosis', tableWidth: 468 });
-  expect(table.headers).toEqual(['#', 'Diagnosis', 'Female', 'Male', 'Total']);
-  expect(table.rows[1]).toEqual(['2', 'Cold', '2', '4', '6']);
-  expect(table.columnWidths.reduce((sum, width) => sum + width, 0)).toBeCloseTo(468);
+test('transpose narrow matrices, keep campus series together and avoid sums of unrelated units', () => {
+  const labels = ['A'];
+  const series = [{ name: 'Manila', values: [3] }, { name: 'Quezon City', values: [4] }];
+  const matrix = helpers.buildSeriesMatrix('diagnoses-by-age-group', { labels, series });
+  expect(matrix.transposed).toBe(true);
+  expect(matrix.rows[1].values).toEqual([4]);
+  const campus = helpers.buildSeriesMatrix('consultations-by-program', { labels, series });
+  const [table] = metricTables({ dataType: 'consultations-by-program', matrix: campus, labels, total: 7 });
+  expect(table.chart).toBe('stack');
+  expect(table.rows[0].cells).toEqual(['A', '3', '4', '7', '100.0%']);
+  for (const key of helpers.SERIES_WITHOUT_TOTAL) {
+    const mixed = helpers.buildSeriesMatrix(key, { labels, series });
+    expect(metricTables({ matrix: mixed, labels })[0].columns).not.toContain('Total');
+  }
 });
 
-test('series matrix transposes when there are more series than labels and skips totals for statistics', () => {
-  const transposed = helpers.buildSeriesMatrix('diagnoses-by-age-group', {
-    labels: ['17–20', '21–25'],
-    series: [{ name: 'Flu', values: [1, 2] }, { name: 'Cold', values: [3, 4] }, { name: 'Cough', values: [5, 6] }],
-  });
-  expect(transposed.transposed).toBe(true);
-  expect(transposed.rowNames).toEqual(['Flu', 'Cold', 'Cough']);
-  expect(transposed.rows[2].values).toEqual([5, 6]);
-
-  const stats = helpers.buildSeriesMatrix('lifestyle-statistics', {
-    labels: ['Cigarettes/Day', 'Years Smoked', 'Years Vaping'],
-    series: [{ name: 'Mean', values: [1.5, 2, 3] }, { name: 'Median', values: [1, 2, 3] }],
-  });
-  const table = helpers.seriesMatrixTable(stats);
-  expect(table.headers).not.toContain('Total');
-  expect(table.rows[0]).toEqual(['1', 'Cigarettes/Day', '1.50', '1']);
-  expect(helpers.buildSeriesMatrix('x', { labels: ['a'], series: [{ name: 'only', values: [1] }] })).toBeNull();
+test('percentage measures use the full scale and preserve counts, zero and missing values', () => {
+  const [table] = metricTables({ labels: ['A','B','C'], values: [25.5, 0, null], isPercentage: true, rawCounts: [51, 0, null], total: 200 });
+  expect(table.scale).toBe(100);
+  expect(table.rows.map(r => r.cells)).toEqual([['A','51','25.5%'], ['B','0','0%'], ['C','\u2014','\u2014']]);
 });
 
-test('renders labeled distributions, compact bars and isolated trend points directly in PDFKit', () => {
-  const PDFDocument = require('pdfkit');
-  const doc = new PDFDocument();
-  const arc = jest.spyOn(doc, 'arc');
-  const text = jest.spyOn(doc, 'text');
-  const bar = jest.spyOn(doc, 'roundedRect');
-  const point = jest.spyOn(doc, 'circle');
-  const data = { title: 'Consultations', labels: ['Medical', 'Dental'], values: [1, 1] };
-  helpers.drawAnalyticsChart(doc, { ...data, chartType: 'pie' });
-  expect(arc).toHaveBeenCalledTimes(2);
-  expect(text.mock.calls.map(call => call[0])).toEqual(expect.arrayContaining(['Medical', 'Dental', '1   /   50.0%']));
-  helpers.drawAnalyticsChart(doc, { ...data, chartType: 'bar', isPercentage: true });
-  expect(bar.mock.calls.every(call => call[3] === 8)).toBe(true);
-  expect(bar.mock.calls[1][2]).toBeCloseTo(bar.mock.calls[0][2] / 100);
-  point.mockClear();
-  helpers.drawAnalyticsChart(doc, { title: 'BP', labels: ['Jan', 'Feb'], values: [120, null], diastolicValues: [80, null] });
-  expect(point.mock.calls.filter(call => call[2] === 2.5)).toHaveLength(2);
-  doc.end();
-});
-
-test('renders all matrix series in heatmaps and chronological trends', () => {
-  const PDFDocument = require('pdfkit');
-  const doc = new PDFDocument();
-  const cells = jest.spyOn(doc, 'rect');
-  const points = jest.spyOn(doc, 'circle');
-  const matrix = helpers.buildSeriesMatrix('x', {
-    labels: ['a', 'b'],
-    series: [{ name: 'S1', values: [1, 2] }, { name: 'S2', values: [3, 4] }],
-  });
-  helpers.drawAnalyticsChart(doc, { title: 'Groups', matrix });
-  expect(cells).toHaveBeenCalledTimes(4);
-  helpers.drawAnalyticsChart(doc, { title: 'Trend', matrix, isTrend: true });
-  expect(points.mock.calls.filter(call => call[2] === 2.5)).toHaveLength(4);
-  doc.end();
+test('file names identify the metric, branch, and hourly range without path punctuation', () => {
+  const report = { branch: 'Quezon City', dateRange: { startDate: '2026-07-12T08:00:00', endDate: '2026-07-12T11:59:59.999' } };
+  expect(helpers.reportFilename(report, [{ dataType: 'consultations-by-type' }]))
+    .toBe('MDSystem_consultations-by-type_Quezon-City_2026-07-12_0800-to-1159.pdf');
 });
 
 test('report metadata helpers handle missing names, all-branch reports and timezone', () => {
