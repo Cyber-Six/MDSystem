@@ -9,6 +9,18 @@ const { Query, Mutation } = require('./wrapper.js');
 
 beforeEach(() => jest.clearAllMocks());
 
+test.each([
+  ['_addMedicalSupply', { quantity: 0 }],
+  ['_addMedicalSupply', { quantity: -1 }],
+  ['_addSupplyBatch', { initialQuantity: 0 }],
+  ['_addSupplyBatch', { initialQuantity: -1 }],
+])('%s rejects invalid stock before creating a batch (%j)', async (operation, input) => {
+  await expect(Mutation[operation](null, { input, receivedBy: 3 }, { user: { id: 3 }, res: {} }))
+    .rejects.toThrow('positive integer');
+  expect(db.connect).not.toHaveBeenCalled();
+  expect(db.setSystemAuditLog).not.toHaveBeenCalled();
+});
+
 test('lists and fetches medical items using filters and returns null when an item is absent', async () => {
   db.query.mockResolvedValueOnce({ rows: [{ id: 1, item_name: 'Gauze' }] });
   await expect(Query._getMedicalItems(null, { category: 'Supply', active: true, offset: 4, limit: 6 }, { res: {} })).resolves.toEqual([{ id: 1, item_name: 'Gauze' }]);

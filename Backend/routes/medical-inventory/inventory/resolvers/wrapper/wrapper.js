@@ -247,6 +247,10 @@ const Mutation = {
       RETURNING *
     `;
 
+    const quantity = input.quantity;
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      throwGraphQLError(res).message("Quantity must be a positive integer.").status(400).throw();
+    }
     let batch;
     const client = await db.connect();
     try {
@@ -258,8 +262,6 @@ const Mutation = {
       ]);
 
       batch = result.rows[0];
-      const quantity = input.quantity || 1;
-
       // Bulk insert individual MedicineEntity records for each unit
       if (quantity > 0) {
         const placeholders = Array(quantity).fill('($1)').join(', ');
@@ -307,6 +309,10 @@ const Mutation = {
       RETURNING *
     `;
 
+    const quantity = input.initialQuantity;
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      throwGraphQLError(res).message("Initial quantity must be a positive integer.").status(400).throw();
+    }
     let batch;
     const client = await db.connect();
     try {
@@ -318,8 +324,6 @@ const Mutation = {
       ]);
 
       batch = result.rows[0];
-      const quantity = input.initialQuantity || 1;
-
       // Bulk insert individual SupplyEntity records for each unit
       if (quantity > 0) {
         const placeholders = Array(quantity).fill('($1)').join(', ');

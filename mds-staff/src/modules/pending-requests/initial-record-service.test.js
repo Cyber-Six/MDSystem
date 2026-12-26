@@ -71,6 +71,14 @@ describe('initial record service', () => {
     expect(axiosRequest.post.mock.calls[1][0]).toBe('/profile/medical');
   });
 
+  it('shows the server conflict message when another reviewer changes the ticket', async () => {
+    axiosRequest.post.mockRejectedValueOnce({
+      response: { status: 409, data: { errors: [{ message: 'This request changed. Reopen it.' }] } },
+    });
+    await expect(staffUpdateTicket('p1', 'Rejected', 'Reason', 't1'))
+      .rejects.toThrow('This request changed. Reopen it.');
+  });
+
   it('approves the personal log before the ticket and stops on the first failure', async () => {
     axiosRequest.post
       .mockResolvedValueOnce({ data: { data: { setPersonalRecordLog: 'Approved' } } })

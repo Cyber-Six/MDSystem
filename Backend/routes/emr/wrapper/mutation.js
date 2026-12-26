@@ -43,7 +43,7 @@ const updateExistingFields = async (table, fields, recordId, input, res) => {
 };
 
 const Mutation = {
-  _StaffUpdateTicket: async (_, {args, recordId, scope}, { user, res }) => {
+  _StaffUpdateTicket: async (_, {args, recordId, scope, expectedStatus}, { user, res }) => {
     let newStatus = args.status;
     if (newStatus !== "Approved" && newStatus !== "Revision" && newStatus !== "Rejected") {
       throwGraphQLError(res)
@@ -64,9 +64,15 @@ const Mutation = {
     const client = await db.connect();
     try {
       await client.query('BEGIN');
-      await client.query(`UPDATE "patientUpdateLog" SET status = $1, notes = $2 WHERE id = $3;`,
-        [newStatus, args.notes, recordId]
+      const result = await client.query(
+        `UPDATE "patientUpdateLog" SET status = $1, notes = $2
+         WHERE id = $3 AND "patientId" = $4 AND status = $5;`,
+        [newStatus, args.notes, recordId, args.userId, expectedStatus]
       );
+      if (!result.rowCount) {
+        await client.query('ROLLBACK');
+        return null;
+      }
 
       if (newStatus === 'Approved') {
         await client.query(
