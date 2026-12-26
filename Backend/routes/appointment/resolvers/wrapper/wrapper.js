@@ -983,7 +983,12 @@ const Mutation = {
 
       // Perform update within transaction
       const updateResult = await client.query(
-        `UPDATE "patientSlot" SET status = $1, notes = CASE WHEN $1 = 'Completed' THEN notes ELSE $2 END, "approvedBy" = $3 WHERE id = $4 RETURNING *;`,
+        `UPDATE "patientSlot"
+         SET status = $1::"schedulingStatus",
+             notes = CASE WHEN $1::"schedulingStatus" = 'Completed' THEN notes ELSE $2 END,
+             "approvedBy" = $3
+         WHERE id = $4
+         RETURNING *;`,
         [status, notes || null, user.id, slotId]
       );
 

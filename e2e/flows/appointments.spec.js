@@ -54,8 +54,20 @@ test('patient books, staff approves and records attendance, patient sees the sta
       await expect(details.getByText('Pending', { exact: true }).first()).toBeVisible();
       const approve = details.getByRole('button', { name: 'Approve', exact: true });
       await expect(approve).toBeEnabled();
-      await approve.click();
-      await expect(staff.getByText('Appointment confirmed.', { exact: true })).toBeVisible();
+      const [approvalResponse] = await Promise.all([
+        staff.waitForResponse(response => {
+          const request = response.request();
+          return request.method() === 'POST'
+            && new URL(response.url()).pathname === '/appointment/medical'
+            && /\bmutation RespondAppointment\b/.test(request.postDataJSON()?.query ?? '')
+            && request.postDataJSON()?.variables?.status === 'Scheduled';
+        }, { timeout: 15_000 }),
+        approve.click(),
+      ]);
+      expect(approvalResponse.status(), 'Appointment approval HTTP status').toBe(200);
+      const approval = await approvalResponse.json();
+      expect(approval.data?.respondAppointment?.status, 'Appointment approval result').toBe('Scheduled');
+      await expect(details).toBeHidden();
       await patient.reload();
       await expect(appointmentCard.getByText('Scheduled', { exact: true })).toBeVisible();
     });
