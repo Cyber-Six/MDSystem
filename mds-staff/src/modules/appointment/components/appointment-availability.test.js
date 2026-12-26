@@ -107,6 +107,14 @@ test('a draft previews both date changes and submits them together with schedule
   expect(service.setCustomDates).not.toHaveBeenCalled();
   expect(service.checkDateOccupancy).not.toHaveBeenCalled();
 
+  const capacity = container.querySelector('#scheduler-morningAllowed');
+  for (const invalid of ['12abc', '1.5', '-1', '2147483648']) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(capacity, invalid);
+      capacity.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(capacity.value).toBe('25');
+  }
   const name = container.querySelector('input[placeholder="e.g., General Consultation"]');
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(name, 'New Clinic');
@@ -115,7 +123,7 @@ test('a draft previews both date changes and submits them together with schedule
   service.createScheduler.mockResolvedValue({ id: '2' });
   await act(async () => button('Create').click());
   expect(service.createScheduler).toHaveBeenCalledWith(expect.objectContaining({
-    label: 'New Clinic',
+    label: 'New Clinic', morningAllowed: 25,
     customDates: [
       { scheduledDate: '2099-01-05', type: 'Exclude', morningAllowed: 25, afternoonAllowed: 25 },
       { scheduledDate: '2099-01-04', type: 'Include', morningAllowed: 25, afternoonAllowed: 25 },

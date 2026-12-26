@@ -159,3 +159,13 @@ test('moving a scheduler requires edit access at the destination', async () => {
   await expect(Mutation.updateScheduler(null, { schedulerId: 1, input: { location: 'QuezonCity' } }, ctx())).rejects.toThrow('Unauthorized');
   expect(Wrapper.Mutation._updateScheduler).not.toHaveBeenCalled();
 });
+
+test.each([
+  ['createScheduler', { input: { ...args.input, morningAllowed: -1 } }],
+  ['createScheduler', { input: { ...args.input, customDates: [{ afternoonAllowed: -1 }] } }],
+  ['updateScheduler', { input: { afternoonAllowed: -1 } }],
+  ['setCustomDates', { dates: [{ morningAllowed: 0 }, { morningAllowed: -1 }] }],
+])('%s rejects negative capacity before writing', async (name, changes) => {
+  await expect(Mutation[name](null, { ...args, ...changes }, ctx())).rejects.toThrow('Session capacity');
+  expect(Wrapper.Mutation['_'+name]).not.toHaveBeenCalled();
+});

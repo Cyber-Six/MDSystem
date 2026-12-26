@@ -1,13 +1,15 @@
 jest.mock('../../../../../config/query.js', () => ({ db: jest.fn(), connect: jest.fn(), query: jest.fn(), setSystemAuditLog: jest.fn(), findEmailByUserId: jest.fn(), findUserByEmail: jest.fn(), isActiveMedicalPersonnel: jest.fn(), isUserValidated: jest.fn(), getUserConsentStateByEmail: jest.fn() }));
 jest.mock('../../../../../services/authorization/permit.js', () => ({
+  rescopeStaffGrants: jest.fn(), applyTemplateToStaff: jest.fn(), setStaffPermissionsExtended: jest.fn(), clearMedicalPermits: jest.fn(),
   permissions: { is_admin: 'ADMIN' }, isMedicalPermitted: jest.fn(), MODULE_PERMISSION_MAP: {}, MODULE_LABELS: {}, PERMISSION_GROUP_DEFINITIONS: {},
 }));
 jest.mock('../../../../../config/redis.js', () => ({ rateLimitIP: jest.fn(), getAdminTransferSession: jest.fn(), isAdminTransferPasswordLocked: jest.fn(), recordAdminTransferAttempt: jest.fn(), getAdminActivePendingTransfer: jest.fn(), clearAdminTransferPasswordFailures: jest.fn(), createAdminTransferSession: jest.fn(), scanAllRefreshSessionsWithMeta: jest.fn().mockResolvedValue([]) }));
 jest.mock('../../../../../services/email/emailservice.js', () => ({ enqueueAdminTransferEmail: jest.fn() }));
-jest.mock('../../../../../config/sockets', () => ({}));
+jest.mock('../../../../../config/sockets', () => ({ emitToUser: jest.fn() }));
 jest.mock('../../../../../utils/security.js', () => ({ verifyPassword: jest.fn(), generateOTP: jest.fn() }));
 jest.mock('../../../../../utils/logger.js', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }));
 jest.mock('../../../../../utils/graphql-helper.js', () => ({
+  GraphQLError: jest.requireActual('../../../../../utils/graphql-helper.js').GraphQLError,
   throwGraphQLError: jest.fn(() => { const c = { message: jest.fn(), status: jest.fn(), throw: jest.fn() }; c.message.mockReturnValue(c); c.status.mockReturnValue(c); c.throw.mockImplementation(() => { throw new Error(`GraphQL ${c.status.mock.lastCall[0]}: ${c.message.mock.lastCall[0]}`); }); return c; }),
 }));
 jest.mock('dotenv', () => ({ config: jest.fn() }));
@@ -263,4 +265,94 @@ test('does not return patient timeline events when auditing the read fails', asy
   db.query.mockResolvedValueOnce({ rows: [{ timestamp: '2026-01-01T10:00:00Z', kind: 'login', label: 'Successful login' }] });
   db.setSystemAuditLog.mockRejectedValueOnce(new Error('audit unavailable'));
   await expect(Query._patientActivityTimeline(null, { userId: '5', offset: 0, limit: 21 }, { user: { id: 1 }, res: {} })).rejects.toThrow('audit unavailable');
+});
+
+describe('staff assignment', () => {
+  const permit = require('../../../../../services/authorization/permit.js');
+  const helper = require('../../../../../utils/graphql-helper.js');
+  const context = { user: { id: '1' }, res: { status: jest.fn() } };
+  const input = { userId: '72', title: 'Staff', role: 'Nurse', designation: 'Manila', templateId: '7' };
+  const create = overrides => Mutation._createMedicalPersonnel(null, { input: { ...input, ...overrides } }, context);
+  let client, employee;
+  beforeEach(() => {
+    helper.throwGraphQLError.mockImplementation(jest.requireActual('../../../../../utils/graphql-helper.js').throwGraphQLError);
+    employee = { identity: 'Employee' };
+    client = {
+      query: jest.fn(async sql => {
+        if (sql.includes('FROM "rolesTemplate"')) return { rows: [{ id: 7 }] };
+        if (sql.includes('FROM "UserCredentials"')) return { rows: [employee] };
+        if (sql.includes('INSERT INTO "MedicalPersonnel"')) return { rows: [{ id: 72, ...input, is_active: true }] };
+        return { rows: [] };
+      }),
+      release: jest.fn(),
+    };
+    db.db.mockReturnValue({ connect: async () => client });
+  });
+
+  test('commits membership and scoped grants on one connection', async () => {
+    await expect(create()).resolves.toMatchObject({ ok: true, personnel: { role: 'Nurse', isActive: true } });
+    expect(permit.setStaffPermissionsExtended).toHaveBeenCalledWith(expect.objectContaining({ client, defaultBranch: 'Manila' }));
+    expect(permit.applyTemplateToStaff).toHaveBeenCalledWith(expect.objectContaining({ client, templateId: 7, staffBranch: 'Manila' }));
+    expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+    expect(client.release).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([{ identity: 'Student' }, { medicalId: 72 }])('rejects ineligible or duplicate staff %j', async fields => {
+    Object.assign(employee, fields);
+    await expect(create()).rejects.toMatchObject({ extensions: { code: 'CONFLICT' } });
+    expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+    expect(permit.applyTemplateToStaff).not.toHaveBeenCalled();
+  });
+
+  test('rejects mismatched grants on creation and reassignment', async () => {
+    await expect(create({ templateId: '8' })).rejects.toMatchObject({ extensions: { code: 'BAD_REQUEST' } });
+    db.query.mockResolvedValueOnce({ rows: [{ id: 72, role: 'Assistant' }] });
+    isMedicalPermitted.mockResolvedValueOnce({ permitted: false });
+    await expect(Mutation._updateStaffAccount(null, { ...input, templateId: '8' }, context))
+      .rejects.toMatchObject({ extensions: { code: 'BAD_REQUEST' } });
+    expect(permit.clearMedicalPermits).not.toHaveBeenCalled();
+    expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  });
+
+  test.each([true, false])('commits a branch change and notifies the user, with role change %s', async changeRole => {
+    db.query.mockResolvedValueOnce({ rows: [{ id: 72, designation: 'Both', role: 'Assistant', is_active: true }] });
+    if (changeRole) isMedicalPermitted.mockResolvedValueOnce({ permitted: false });
+    const readback = jest.spyOn(Query, '_getStaffAccount').mockResolvedValue({
+      id: '72', role: changeRole ? 'Nurse' : 'Assistant', branch: 'Manila', status: 'Active',
+    });
+    try {
+      const args = changeRole ? input : { userId: '72', designation: 'Manila' };
+      await expect(Mutation._updateStaffAccount(null, args, context)).resolves.toMatchObject({ ok: true });
+      expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+      if (changeRole) {
+        expect(permit.applyTemplateToStaff).toHaveBeenCalledWith(expect.objectContaining({ client, staffBranch: 'Manila' }));
+        expect(permit.rescopeStaffGrants).not.toHaveBeenCalled();
+      } else {
+        expect(permit.rescopeStaffGrants).toHaveBeenCalledWith(expect.objectContaining({ client, designation: 'Manila' }));
+      }
+      expect(require('../../../../../config/sockets').emitToUser).toHaveBeenCalledWith(
+        '72', 'accountUpdated', expect.objectContaining({ newBranch: 'Manila' }));
+    } finally {
+      readback.mockRestore();
+    }
+  });
+
+  test('inactive employees need a role for first activation, assigned staff remain suspended', async () => {
+    const pending = { id: 72, identity: 'Employee', is_active: false, label_branch_map: {} };
+    const suspended = { ...pending, id: 73, label_branch_map: { IS_STAFF: 'Manila' } };
+    db.query.mockResolvedValueOnce({ rows: [pending, suspended] }).mockResolvedValue({ rows: [pending] });
+    const list = await Query._listStaffAccounts(null, {}, context);
+    expect(list.staff.map(row => row.status)).toEqual(['Pending', 'Suspended']);
+    await expect(Query._getStaffAccount(null, { userId: '72' }, context)).resolves.toMatchObject({ status: 'Pending' });
+    await expect(Mutation._updateStaffAccount(null, { userId: '72', status: 'Active' }, context))
+      .rejects.toMatchObject({ extensions: { code: 'BAD_REQUEST' } });
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+  test('rolls back the new account if grants fail', async () => {
+    permit.applyTemplateToStaff.mockRejectedValueOnce(new Error('fixture failure'));
+    await expect(create()).rejects.toThrow('Failed to create MedicalPersonnel record.');
+    expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+    expect(client.release).toHaveBeenCalledTimes(1);
+  });
 });

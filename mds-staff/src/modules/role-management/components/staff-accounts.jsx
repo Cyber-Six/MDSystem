@@ -12,7 +12,7 @@ import { formatPatientTypeLabel } from '../../../utils/patient-year-level';
 /**
  * Staff Accounts Component
  * Loads staff accounts from the API.
- * Pending = no IS_STAFF role, Active = identity Medical, Suspended = identity Employee + has IS_STAFF.
+ * Pending employees need a first role assignment before activation.
  */
 
 const StaffAccounts = ({ onRoleUpdate = null }) => {
@@ -164,18 +164,19 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
   }, [templates.length, handleAddSearch]);
 
   const handleAddStaff = useCallback(async () => {
-    if (!selectedUser) return;
+    if (!selectedUser || addSubmitting || !addForm.templateId || !addForm.role.trim()) return;
     setAddSubmitting(true);
     setAddError(null);
     try {
       const input = {
         userId: selectedUser.id,
         title: 'Staff',
-        role: addForm.role || 'Staff',
+        role: addForm.role,
+        templateId: addForm.templateId,
         designation: addForm.designation,
       };
-      if (addForm.templateId) input.templateId = addForm.templateId;
-      await createMedicalPersonnel(input);
+      const result = await createMedicalPersonnel(input);
+      if (!result?.ok) throw new Error(result?.message || 'Failed to add staff.');
       setShowAddModal(false);
       loadStaffAccounts();
     } catch (err) {
@@ -183,7 +184,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
     } finally {
       setAddSubmitting(false);
     }
-  }, [selectedUser, addForm, loadStaffAccounts]);
+  }, [selectedUser, addSubmitting, addForm, loadStaffAccounts]);
 
   useEffect(() => {
     loadStaffAccounts();
@@ -713,7 +714,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                 </button>
                 <button
                   onClick={handleAddStaff}
-                  disabled={addSubmitting || !addForm.title.trim() || !addForm.role.trim()}
+                  disabled={addSubmitting || !addForm.templateId || !addForm.role.trim()}
                   className="px-3 py-1.5 text-xs font-medium rounded-lg bg-primary-600 hover:bg-primary-700 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {addSubmitting ? 'Adding...' : 'Add Staff'}

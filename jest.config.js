@@ -1,4 +1,8 @@
+// Standalone backend coverage settings belong at the root in a multi-project run.
 const backendConfig = require('./Backend/jest.config.js');
+function project(rootDir, { coverageThreshold, ...config }) {
+  return { ...config, rootDir: require('path').join(__dirname, rootDir) };
+}
 
 const clientCoveragePatterns = [
   'src/**/*.{js,jsx,ts,tsx}',
@@ -21,8 +25,8 @@ function coverageFrom(project, patterns) {
 /** @type {import('jest').Config} */
 module.exports = {
   projects: [
-    '<rootDir>/Backend/jest.config.js',
-    '<rootDir>/packages/core/jest.config.cjs',
+    project('Backend', backendConfig),
+    project('packages/core', require('./packages/core/jest.config.cjs')),
     '<rootDir>/mds-mobile/jest.config.js',
     '<rootDir>/mds-patient/jest.config.js',
     '<rootDir>/mds-staff/jest.config.js',

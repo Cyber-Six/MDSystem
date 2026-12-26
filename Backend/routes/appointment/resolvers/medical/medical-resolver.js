@@ -8,6 +8,14 @@ const { getBranchFromShedulerId, getPatientIdFromSlotId, getUserIDViaIdentifier 
 const db = require("../../../../config/query.js");
 const logger = require("../../../../utils/logger.js");
 
+function validateCapacity(entry, res) {
+  for (const value of [entry?.morningAllowed, entry?.afternoonAllowed]) {
+    if (value != null && (!Number.isInteger(value) || value < 0)) {
+      throwGraphQLError(res).message('Session capacity must be a non-negative integer.').status(400).throw();
+    }
+  }
+}
+
 async function notifyAppointment(patientId, event, data, email) {
   try {
     await notifyUser(patientId, event, data, email);
@@ -293,6 +301,8 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
 
+    validateCapacity(input, res);
+    for (const date of input.customDates ?? []) validateCapacity(date, res);
     return await Wrapper.Mutation._createScheduler(_, { input }, { user, res });
   },
 
@@ -306,6 +316,7 @@ const Mutation = {
     if (input.location && input.location !== scheduleBranch) {
       await requireSchedulerEdit(user, input.location, res);
     }
+    validateCapacity(input, res);
     return await Wrapper.Mutation._updateScheduler(_, { schedulerId, input }, { user, res });
   },
 
@@ -365,6 +376,7 @@ const Mutation = {
       throwGraphQLError(res).message("Unauthorized").status(401).throw();
     }
 
+    for (const date of dates) validateCapacity(date, res);
     return await Wrapper.Mutation._setCustomDates(_, { schedulerId, dates }, { user, res });
   },
 

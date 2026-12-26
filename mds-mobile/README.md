@@ -66,7 +66,7 @@ Notes:
 - Mobile uses absolute backend URLs (no Vite proxy layer).
 - `src/core.ts` reads `EXPO_PUBLIC_API_URL` and defaults to `https://www.mdsystemtip.space`.
 - When `EXPO_PUBLIC_ENABLE_GOOGLE_OAUTH=false`, the Google sign-in button stays unmounted with no disabled-state notice.
-- The patient backend supplies the reCAPTCHA challenge page. See [authentication integrations](../Docs/authentication-integrations.md) for deployment settings.
+- The patient backend supplies the reCAPTCHA challenge page. See [authentication integrations](../Docs/security/authentication-integrations.md) for deployment settings.
 
 ## Available Scripts
 

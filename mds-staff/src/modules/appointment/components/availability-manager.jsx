@@ -74,6 +74,10 @@ const SESSION_TINTS = {
 };
 const toolbarControlClass = 'flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-2.5 text-sm transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-500 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700';
 
+// GraphQL Int is a signed 32-bit integer. Reject partial numbers on paste.
+const MAX_SLOTS = 2147483647;
+const validSlots = value => /^\d+$/.test(value) && Number(value) <= MAX_SLOTS;
+
 const AvailabilityManager = () => {
   const { profile } = useStaffProfile();
   const can = useAction();
@@ -406,7 +410,7 @@ const AvailabilityManager = () => {
       const parsed = raw === '' || raw == null ? fallback : parseInt(raw, 10) || 0;
       return {
         ...prev,
-        [field]: Math.max(0, parsed + delta),
+        [field]: Math.min(MAX_SLOTS, Math.max(0, parsed + delta)),
       };
     });
   };
@@ -1060,8 +1064,8 @@ const AvailabilityManager = () => {
                                 onChange={(e) => {
                                   const val = e.target.value;
                                   if (val === '') { setCustomDateInput({ ...customDateInput, [key]: '' }); return; }
-                                  const num = parseInt(val, 10);
-                                  if (!isNaN(num) && num >= 0) setCustomDateInput({ ...customDateInput, [key]: num });
+                                  const num = Number(val);
+                                  if (validSlots(val)) setCustomDateInput({ ...customDateInput, [key]: num });
                                 }}
                                 onBlur={() => {
                                   if (customDateInput[key] === '' || customDateInput[key] == null) {
@@ -1205,8 +1209,8 @@ const AvailabilityManager = () => {
                               onChange={(e) => {
                                 const val = e.target.value;
                                 if (val === '') { setEditForm({ ...editForm, [key]: '' }); return; }
-                                const num = parseInt(val, 10);
-                                if (!isNaN(num) && num >= 0) setEditForm({ ...editForm, [key]: num });
+                                const num = Number(val);
+                                if (validSlots(val)) setEditForm({ ...editForm, [key]: num });
                               }}
                               onBlur={() => {
                                 if (editForm[key] === '' || editForm[key] == null) {

@@ -173,7 +173,7 @@ const DentalHistorySection = ({
   const appliances = oralApplianceProfile?.appliances ?? [];
   const hasVisit = [dentalHistory?.seenByDentist, dentalHistory?.lastDentalCleaning,
     dentalHistory?.lastVisitDate, dentalHistory?.purpose].some(hasReviewValue);
-  const hasApplianceNotes = hasReviewValue(oralApplianceProfile?.notes);
+  const hasApplianceNotes = [oralApplianceProfile?.notes, oralApplianceProfile?.otherDescription, oralApplianceProfile?.otherArch].some(hasReviewValue);
   const hasPhotos = Boolean(dentalPhotoRecord?.upperTeeth || dentalPhotoRecord?.lowerTeeth);
   const seenByDentist = dentalHistory?.seenByDentist == null ? '' : dentalHistory.seenByDentist ? 'Yes' : 'No';
   const originalCleaning = getOriginal('lastDentalCleaning', dentalHistory?.lastDentalCleaning ?? '');
@@ -241,12 +241,14 @@ const DentalHistorySection = ({
             <div className="flex flex-wrap gap-2">
               {appliances.map((item, index) => (
                 <ReviewChip key={item.id ?? index} tone="appliance" data-review-entry={`oralApplianceProfile:${index}`}
-                  detail={[item.arch && `Location: ${item.arch}`, item.status].filter(Boolean).join(' · ')}>
+                  detail={[item.arch && `Location: ${item.arch}`, item.status, item.dateIssued && `Issued ${formatReviewDate(item.dateIssued)}`].filter(Boolean).join(' · ')}>
                   {getCatalogName(catalogs.oralApplianceCatalog, item.tagId) || 'Unresolved choice'}
                 </ReviewChip>
               ))}
             </div>
           )}
+          <ReviewNote label="Other Appliance Description" value={oralApplianceProfile?.otherDescription} />
+          <ReviewNote label="Other Appliance Location" value={oralApplianceProfile?.otherArch} />
           <ReviewNote label="Appliance Notes" value={oralApplianceProfile?.notes} />
         </div>
       )}

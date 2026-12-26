@@ -61,10 +61,6 @@ const MedicalBackgroundSection = ({
 
   const showVapingDetails = !isEditing || getVal('vaper', lifestyle?.vapeUser ? 'Yes' : 'No') === 'Yes';
   const yesNo = (value) => value == null ? '' : value ? 'Yes' : 'No';
-  const smokerDisplay = `${yesNo(lifestyle?.smoker)}${lifestyle?.smoker && [lifestyle.numberOfCigarettesPerDay && `${lifestyle.numberOfCigarettesPerDay} sticks/day`, lifestyle.yearsSmoked && `${lifestyle.yearsSmoked} years`].filter(Boolean).length ? ` (${[lifestyle.numberOfCigarettesPerDay && `${lifestyle.numberOfCigarettesPerDay} sticks/day`, lifestyle.yearsSmoked && `${lifestyle.yearsSmoked} years`].filter(Boolean).join(', ')})` : ''}`;
-  const alcoholDisplay = `${yesNo(lifestyle?.alcoholConsumer)}${lifestyle?.alcoholConsumer && lifestyle.frequencyOfAlcoholConsumption ? ` (${lifestyle.frequencyOfAlcoholConsumption})` : ''}`;
-  const vaperDisplay = `${yesNo(lifestyle?.vapeUser)}${lifestyle?.vapeUser && [lifestyle.vapeType, lifestyle.vapeFrequency].filter(Boolean).length ? ` (${[lifestyle.vapeType, lifestyle.vapeFrequency].filter(Boolean).join(', ')})` : ''}`;
-
   const getCatalogName = (catalog, id, nameField = 'name') => {
     if (!catalog?.length || id === undefined || id === null) return null;
     const item = catalog.find((c) => String(c.id) === String(id));
@@ -83,7 +79,7 @@ const MedicalBackgroundSection = ({
 
   const showLifestyle = [lifestyle?.smoker, lifestyle?.alcoholConsumer, lifestyle?.vapeUser, lifestyle?.notes,
     lifestyle?.numberOfCigarettesPerDay, lifestyle?.yearsSmoked, lifestyle?.frequencyOfAlcoholConsumption,
-    lifestyle?.vapeType, lifestyle?.vapeFrequency].some(hasReviewValue);
+    lifestyle?.vapeType, lifestyle?.vapeFrequency, lifestyle?.yearsVaping].some(hasReviewValue);
   const acuity = visualAcuityProfile?.acuity;
   const { details: visualDetails, rows: visionGrades } = readVisionGrades(acuity, visualAcuityProfile?.notes);
   const acuityType = getCatalogName(catalogs.visualAcuityCatalog, acuity?.acuityId);
@@ -190,36 +186,41 @@ const MedicalBackgroundSection = ({
           <dl className="space-y-0">
             <EditableField
               label="Smoker"
-              value={isEditing ? getVal('smoker', yesNo(lifestyle?.smoker)) : smokerDisplay}
+              value={isEditing ? getVal('smoker', yesNo(lifestyle?.smoker)) : yesNo(lifestyle?.smoker)}
               originalValue={getOriginal('smoker', lifestyle?.smoker == null ? '' : lifestyle.smoker ? 'Yes' : 'No')}
               isEditing={isEditing}
               onChange={(v) => onFieldChange?.('smoker', v)}
               type="select"
               options={['Yes', 'No']}
             />
+            {!isEditing && hasReviewValue(lifestyle?.numberOfCigarettesPerDay) && <DataRow label="Cigarettes/Day" value={lifestyle.numberOfCigarettesPerDay} />}
+            {!isEditing && hasReviewValue(lifestyle?.yearsSmoked) && <DataRow label="Years Smoked" value={lifestyle.yearsSmoked} />}
             {isEditing && getVal('smoker', yesNo(lifestyle?.smoker)) === 'Yes' && <>
               <EditableField label="Cigarettes per day" value={getVal('cigarettesPerDay', String(lifestyle?.numberOfCigarettesPerDay ?? ''))} originalValue={getOriginal('cigarettesPerDay', String(lifestyle?.numberOfCigarettesPerDay ?? ''))} isEditing onChange={v => onFieldChange?.('cigarettesPerDay', v)} type="number" />
               <EditableField label="Years smoked" value={getVal('yearsSmoked', String(lifestyle?.yearsSmoked ?? ''))} originalValue={getOriginal('yearsSmoked', String(lifestyle?.yearsSmoked ?? ''))} isEditing onChange={v => onFieldChange?.('yearsSmoked', v)} type="number" />
             </>}
             <EditableField
               label="Alcohol Drinker"
-              value={isEditing ? getVal('alcoholConsumer', yesNo(lifestyle?.alcoholConsumer)) : alcoholDisplay}
+              value={isEditing ? getVal('alcoholConsumer', yesNo(lifestyle?.alcoholConsumer)) : yesNo(lifestyle?.alcoholConsumer)}
               originalValue={getOriginal('alcoholConsumer', lifestyle?.alcoholConsumer == null ? '' : lifestyle.alcoholConsumer ? 'Yes' : 'No')}
               isEditing={isEditing}
               onChange={(v) => onFieldChange?.('alcoholConsumer', v)}
               type="select"
               options={['Yes', 'No']}
             />
+            {!isEditing && hasReviewValue(lifestyle?.frequencyOfAlcoholConsumption) && <DataRow label="Alcohol Frequency" value={lifestyle.frequencyOfAlcoholConsumption} />}
             {isEditing && getVal('alcoholConsumer', yesNo(lifestyle?.alcoholConsumer)) === 'Yes' && <EditableField label="Alcohol frequency" value={getVal('alcoholFrequency', lifestyle?.frequencyOfAlcoholConsumption ?? '')} originalValue={getOriginal('alcoholFrequency', lifestyle?.frequencyOfAlcoholConsumption ?? '')} isEditing onChange={v => onFieldChange?.('alcoholFrequency', v)} />}
             <EditableField
               label="Vaper"
-              value={isEditing ? getVal('vaper', yesNo(lifestyle?.vapeUser)) : vaperDisplay}
+              value={isEditing ? getVal('vaper', yesNo(lifestyle?.vapeUser)) : yesNo(lifestyle?.vapeUser)}
               originalValue={getOriginal('vaper', lifestyle?.vapeUser == null ? '' : lifestyle.vapeUser ? 'Yes' : 'No')}
               isEditing={isEditing}
               onChange={(v) => onFieldChange?.('vaper', v)}
               type="select"
               options={['Yes', 'No']}
             />
+            {!isEditing && hasReviewValue(lifestyle?.vapeType) && <DataRow label="Vape Type" value={lifestyle.vapeType} />}
+            {!isEditing && hasReviewValue(lifestyle?.vapeFrequency) && <DataRow label="Vape Frequency" value={lifestyle.vapeFrequency} />}
             {isEditing && getVal('vaper', yesNo(lifestyle?.vapeUser)) === 'Yes' && <>
               <EditableField label="Vape type" value={getVal('vapeType', lifestyle?.vapeType ?? '')} originalValue={getOriginal('vapeType', lifestyle?.vapeType ?? '')} isEditing onChange={v => onFieldChange?.('vapeType', v)} />
               <EditableField label="Vape frequency" value={getVal('vapeFrequency', lifestyle?.vapeFrequency ?? '')} originalValue={getOriginal('vapeFrequency', lifestyle?.vapeFrequency ?? '')} isEditing onChange={v => onFieldChange?.('vapeFrequency', v)} />
@@ -238,6 +239,7 @@ const MedicalBackgroundSection = ({
 
         {(showAcuity || isEditing || hasAcuityEdits) && (
           <dl className="space-y-0">
+            {acuity?.recorded_at && <DataRow label="Recorded" value={formatReviewDate(acuity.recorded_at)} />}
             {visualDetails && (
               <>
                 <DataRow label="Eyeglasses" value={visualDetails.eyeglasses} />

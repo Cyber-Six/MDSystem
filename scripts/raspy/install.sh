@@ -15,4 +15,4 @@ for unit in mdsystem-pull.service mdsystem-pull.timer; do
   install -m 644 "$repo/scripts/raspy/$unit.in" "$HOME/.config/systemd/user/$unit"
 done
 systemctl --user daemon-reload
-printf 'Installed the MDSystem puller and timer. See Docs/RASPY_PULL.md for setup and verification.\n'
+printf 'Installed the MDSystem puller and timer. See Docs/operations/raspy-pull.md for setup and verification.\n'

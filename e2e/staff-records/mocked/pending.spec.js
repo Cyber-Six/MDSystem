@@ -108,10 +108,15 @@ test('queue pagination, search, branch and scope filters preserve the review ent
   const review = page.getByRole('row', { name: 'Review ticket #13 for Alex Rivera 13', exact: true });
   await review.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Review Full Record', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Record Review', exact: true })).toContainText('Ticket #13');
   // Remount instead of making any clinical decisions.
   await mount(page);
   await page.getByRole('button', { name: 'Record updates', exact: true }).click();
+  await expect(page.getByRole('table').getByText('Expired')).toHaveCount(0);
+  const statuses = page.locator('summary[aria-label^="Statuses:"]');
+  await statuses.click();
+  await page.getByRole('button', { name: 'Select all' }).click();
+  await statuses.click();
   await expect(page.getByRole('table').getByText('Expired', { exact: true })).toBeVisible();
   await page.getByLabel('Scope', { exact: true }).selectOption('Dental');
   await expect(page.getByText('Sam Cruz', { exact: true })).toBeVisible();
@@ -123,6 +128,7 @@ test('queue pagination, search, branch and scope filters preserve the review ent
 test('light and dark queues reflow without horizontal overflow at phone, tablet and desktop widths', async ({ page }, testInfo) => {
   await mount(page);
   await page.getByRole('button', { name: 'All requests', exact: true }).click();
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
   await expect(page.getByText('Sam Cruz', { exact: true })).toBeVisible();
   for (const dark of [false, true]) {
     await page.evaluate(value => document.documentElement.classList.toggle('dark', value), dark);
@@ -134,7 +140,7 @@ test('light and dark queues reflow without horizontal overflow at phone, tablet 
       if (width >= 768) {
         await page.locator('main').evaluate((main, availableWidth) => { main.style.width = `${availableWidth}px`; }, width - 224);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-        const bounds = await page.getByRole('table', { name: 'Record update requests' }).boundingBox();
+        const bounds = await page.getByRole('table', { name: 'All patient requests' }).boundingBox();
         expect(bounds.x + bounds.width).toBeLessThanOrEqual(width - 224);
         await page.locator('main').evaluate(main => { main.style.width = ''; });
       }

@@ -129,7 +129,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
   const [deleteError, setDeleteError] = useState(null);
   // Load templates from backend
   useEffect(() => {
-    fetchTemplates().then(setTemplates).catch(() => setTemplates([]));
+    fetchTemplates().then(setTemplates).catch(() => setSaveError('Could not load role templates. Reopen this account to retry.'));
   }, []);
 
   const currentTemplate = templates.find(t => t.label === role);
@@ -177,7 +177,11 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
   const handleSave = async (confirmedAccountUpdate = false) => {
     setSaveError(null);
     try {
-      const roleChanged = role !== originalRole;
+      const roleChanged = isPending || role !== originalRole;
+      if (roleChanged && !currentTemplate) {
+        setSaveError('Choose an available role template before saving.');
+        return;
+      }
       const branchChanged = branch !== originalBranch;
 
       if (!confirmedAccountUpdate) {
@@ -194,6 +198,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
         roleChanged && currentTemplate ? currentTemplate.id : undefined,
         branchChanged ? branch : undefined,
       );
+      if (!result?.ok) throw new Error(result?.message || 'Staff account update failed.');
       const updatedStaff = result.staff
         ? result.staff
         : { ...staff, role, status, branch };
@@ -485,8 +490,8 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
                 </button>
               )}
               <button
-                onClick={handleSave}
-                disabled={isSaving}
+                onClick={() => handleSave()}
+                disabled={isSaving || ((isPending || role !== originalRole) && !currentTemplate)}
                 className="px-4 py-1.5 text-xs font-medium bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition-colors disabled:opacity-60 flex items-center gap-1.5"
               >
                 {isSaving && <span className="w-3 h-3 border border-white border-t-transparent rounded-full animate-spin" />}

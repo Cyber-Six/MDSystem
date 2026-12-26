@@ -45,3 +45,23 @@ test('staff action catalog matches the portal and RPi migration', () => {
     expect(actions.map(([action]) => action)).not.toContain(key);
   }
 });
+
+test('branch changes respect restricted templates, direct grants and global actions', async () => {
+  const { permissions: p } = permit;
+  const client = { query: jest.fn(async (sql, args) => {
+    if (sql.includes('FOR UPDATE OF rm')) return { rows: [
+      { label: p.is_staff, branch: 'Manila' },
+      { label: p.inventory_allow_view, branch: 'Manila', templateBranch: 'Manila' },
+      { label: p.document_allow_view, branch: 'Manila' },
+      { label: p.system_status_allow_view, branch: 'Both', templateBranch: 'Both' },
+    ] };
+    if (sql.includes('SELECT label')) return { rows: args[0].map(label => ({ label })) };
+    return { rows: [] };
+  }) };
+  const change = designation => permit.rescopeStaffGrants({ client, personnelId: '72', assignedBy: '1', designation });
+  await expect(change('Both')).resolves.toEqual({ inserted: [{ label: p.is_staff, branch: 'Both' }], deleted: [] });
+  await expect(change('QuezonCity')).resolves.toEqual({
+    inserted: [{ label: p.is_staff, branch: 'QuezonCity' }],
+    deleted: [p.inventory_allow_view, p.document_allow_view],
+  });
+});

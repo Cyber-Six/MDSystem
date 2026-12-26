@@ -321,7 +321,7 @@ type PatientTimelineEntry {
 input CreateMedicalPersonnelInput {
   userId: ID!
   title: String!
-  role: String!                # Free-form role string (can match template label)
+  role: String!                # Must match the selected permission template label
   designation: Designation!
   templateId: ID               # Optional: Apply permissions from this template
 }

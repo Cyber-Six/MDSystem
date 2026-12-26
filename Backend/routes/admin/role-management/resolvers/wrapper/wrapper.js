@@ -12,6 +12,7 @@ const {
   deletePermissionTemplate,
   applyTemplateToStaff,
   propagateTemplatePermissions,
+  rescopeStaffGrants,
   isMedicalPermitted,
   MODULE_PERMISSION_MAP,
   MODULE_LABELS,
@@ -49,7 +50,7 @@ const { isTotpAvailable, decryptTotpSecret, totpMatchStep } = require('../../../
 const crypto = require('crypto');
 const { isAccessTokenExpired, getLiveAccessTokens, staffPresenceKey, isValidUserId } = require('../../../../../utils/access-token-session');
 const logger = require('../../../../../utils/logger.js');
-const { throwGraphQLError } = require('../../../../../utils/graphql-helper.js');
+const { throwGraphQLError, GraphQLError } = require('../../../../../utils/graphql-helper.js');
 
 const path = require("path");
 const dotenv = require("dotenv");
@@ -590,6 +591,14 @@ async function getActivePatientRefreshSessions() {
 
 // ─── QUERIES ──────────────────────────────────────────────────────────────────
 
+function staffAccountStatus(row, grants) {
+  if (row.is_active) return 'Active';
+  if (row.identity === 'Employee' && !Object.hasOwn(grants, 'IS_STAFF') && !Object.hasOwn(grants, 'IS_ADMIN')) {
+    return 'Pending';
+  }
+  return 'Suspended';
+}
+
 const Query = {
   _listStaffAccounts: async (_, { status, location }, { user, res }) => {
     const result = await db.query(
@@ -630,12 +639,7 @@ const Query = {
       
       const branchPermissions = labelsAndBranchesToBranchPermissions(labelBranchMap);
 
-      let staffStatus;
-      if (row.is_active) {
-        staffStatus = 'Active';
-      } else {
-        staffStatus = 'Suspended';
-      }
+      const staffStatus = staffAccountStatus(row, labelBranchMap);
 
       const nameParts = [
         row.first_name,
@@ -709,12 +713,7 @@ const Query = {
     
     const branchPermissions = labelsAndBranchesToBranchPermissions(labelBranchMap);
 
-    let staffStatus;
-    if (row.is_active) {
-      staffStatus = 'Active';
-    } else {
-      staffStatus = 'Suspended';
-    }
+    const staffStatus = staffAccountStatus(row, labelBranchMap);
 
     const nameParts = [
       row.first_name,
@@ -1617,12 +1616,23 @@ const Query = {
 
 // ─── MUTATIONS ────────────────────────────────────────────────────────────────
 
+// Keep the label and grants stable until the assignment commits.
+async function assignmentTemplate(client, role, templateId, res) {
+  const { rows } = await client.query(
+    'SELECT id FROM "rolesTemplate" WHERE label = $1 FOR SHARE', [role]
+  );
+  if (rows.length !== 1 || (templateId != null && String(rows[0].id) !== String(templateId))) {
+    throwGraphQLError(res).message('Choose a matching role and permission template.').status(400).throw();
+  }
+  return rows[0].id;
+}
+
 const Mutation = {
   _createMedicalPersonnel: async (_, { input }, { user, res }) => {
     const { userId, title, role, designation, templateId } = input;
 
     // Validate required fields
-    if (!userId || !title || !role || !designation) {
+    if (!userId || !title?.trim() || !role?.trim() || !designation) {
       throwGraphQLError(res).message('userId, title, role, and designation are required.').status(400).throw();
     }
 
@@ -1632,9 +1642,6 @@ const Mutation = {
       throwGraphQLError(res).message('designation must be Manila, QuezonCity, or Both.').status(400).throw();
     }
 
-    // Role is now a free-form string - no validation needed
-    // It can match a template label or be any custom role name
-
     // ⚠️ SECURITY: Block direct Admin role assignment - only transfers allowed
     if (role === 'Admin') {
       throwGraphQLError(res)
@@ -1643,41 +1650,28 @@ const Mutation = {
         .throw();
     }
 
-    // Validate that role matches an existing template label
-    const templatesResult = await listPermissionTemplates();
-    const matchingTemplate = templatesResult.templates.find(t => t.label === role);
-    if (!matchingTemplate && !templateId) {
-      throwGraphQLError(res)
-        .message(`Role "${role}" does not match any existing Role Template. Only roles from Role Templates can be assigned.`)
-        .status(400)
-        .throw();
-    }
-
-    // If no templateId provided, auto-select the matching template
-    const effectiveTemplateId = templateId || matchingTemplate?.id;
-
     // Use client for transaction
     const client = await db.db().connect();
     try {
       await client.query('BEGIN');
+
+      const effectiveTemplateId = await assignmentTemplate(client, role, templateId, res);
 
       // Verify user exists and has Employee identity
       const userResult = await client.query(
         `SELECT uc.id, md.id AS "medicalId", uc.identity FROM "UserCredentials" uc
         LEFT JOIN "MedicalPersonnel" md ON md.id = uc.id
         WHERE uc.id = $1
-        LIMIT 1`,
+        LIMIT 1 FOR UPDATE OF uc`,
         [userId]
       );
 
       if (userResult.rows.length === 0) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res).message('User not found.').status(404).throw();
       }
 
       const targetUser = userResult.rows[0];
       if (targetUser.identity !== 'Employee') {
-        await client.query('ROLLBACK');
         throwGraphQLError(res)
           .message('Only Employee accounts can be elevated to Staff. Students and other identities are not eligible.')
           .status(409)
@@ -1685,7 +1679,6 @@ const Mutation = {
       }
 
       if (targetUser.medicalId) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res).message('MedicalPersonnel record already exists for this user.').status(409).throw();
       }
 
@@ -1738,8 +1731,12 @@ const Mutation = {
       };
     } catch (error) {
       await client.query('ROLLBACK');
-      logger.error(`Error creating MedicalPersonnel: ${error.message}`);
-      throwGraphQLError(res).message(error.message || 'Failed to create MedicalPersonnel record.').status(500).throw();
+      if (error instanceof GraphQLError) throw error;
+      if (error.code === '23505') {
+        throwGraphQLError(res).message('Staff assignment already exists.').status(409).throw();
+      }
+      logger.error('Failed to create MedicalPersonnel record.');
+      throwGraphQLError(res).message('Failed to create MedicalPersonnel record.').status(500).throw();
     } finally {
       client.release();
     }
@@ -2134,7 +2131,9 @@ const Mutation = {
 
     // Verify target user exists and is medical staff
     const userResult = await db.query(
-      `SELECT uc.id, mp.designation, mp.is_active, mp.role
+      `SELECT uc.id, uc.identity, mp.designation, mp.is_active, mp.role,
+              EXISTS (SELECT 1 FROM "rolesMap" rm JOIN "rolesTable" rt ON rt.id = rm."rolesId"
+                      WHERE rm."personnelId" = uc.id AND rt.label IN ('IS_STAFF', 'IS_ADMIN')) AS assigned
        FROM "UserCredentials" uc
        JOIN "MedicalPersonnel" mp ON mp.id = uc.id
        WHERE uc.id = $1`,
@@ -2149,6 +2148,10 @@ const Mutation = {
     const branch = targetUser.designation || 'Both';
     const previousRole = targetUser.role || null;
     const previousBranch = branch;
+    if (status === 'Active' && !targetUser.is_active && targetUser.identity === 'Employee' &&
+        !targetUser.assigned && !role) {
+      throwGraphQLError(res).message('Choose a role before activating a pending account.').status(400).throw();
+    }
 
     // Perform all validations BEFORE starting transaction
 
@@ -2168,16 +2171,6 @@ const Mutation = {
         throwGraphQLError(res)
           .message('Cannot directly assign Admin role. Admin privileges can only be granted through Admin Transfer.')
           .status(403)
-          .throw();
-      }
-
-      // Validate that the role matches an existing template label
-      const templatesResult = await listPermissionTemplates();
-      const matchingTemplate = templatesResult.templates.find(t => t.label === role);
-      if (!matchingTemplate && !templateId) {
-        throwGraphQLError(res)
-          .message(`Role "${role}" does not match any existing Role Template. Only roles from Role Templates can be assigned.`)
-          .status(400)
           .throw();
       }
     }
@@ -2220,6 +2213,7 @@ const Mutation = {
 
       // Handle role change
       if (role) {
+        const effectiveTemplateId = await assignmentTemplate(client, role, templateId, res);
         // Update MedicalPersonnel.role
         await client.query(
           `UPDATE "MedicalPersonnel" SET role = $1 WHERE id = $2`,
@@ -2230,13 +2224,12 @@ const Mutation = {
         await clearMedicalPermits(String(userId), client);
 
         // Apply template permissions
-        const effectiveTemplateId = templateId || (await listPermissionTemplates()).templates.find(t => t.label === role)?.id;
         if (effectiveTemplateId) {
           await applyTemplateToStaff({
             personnelId: userId,
             templateId: effectiveTemplateId,
             assignedBy: user.id,
-            staffBranch: branch,  // Use staff's current branch - all permissions inherit this
+            staffBranch: designation || branch,
             client  // Pass client for transaction participation
           });
         }
@@ -2246,7 +2239,7 @@ const Mutation = {
           personnelId: String(userId),
           permissionsList: [{ key: 'is_staff', enabled: true }],
           assignedBy: String(user.id),
-          defaultBranch: branch,
+          defaultBranch: designation || branch,
           client  // Pass client for transaction participation
         });
 
@@ -2280,13 +2273,10 @@ const Mutation = {
           [designation, userId]
         );
 
-        // Update branch in location-specific permissions only (preserve 'Both')
-        await client.query(
-          `UPDATE "rolesMap"
-           SET branch = $1::"UserDesignation"
-           WHERE "personnelId" = $2`,
-          [designation, userId]
-        );
+        // A new role already applied the template scope for this designation.
+        if (!role && designation !== previousBranch) {
+          await rescopeStaffGrants({ client, personnelId: userId, designation, assignedBy: user.id });
+        }
 
         logger.info(`Staff branch changed to "${designation}" for userId=${userId} by adminId=${user.id}`);
       }
@@ -2344,6 +2334,7 @@ const Mutation = {
       };
     } catch (error) {
       await client.query('ROLLBACK');
+      if (error instanceof GraphQLError) throw error;
       logger.error(`Error updating staff account: ${error.message}`);
       throwGraphQLError(res).message(error.message || 'Failed to update staff account.').status(500).throw();
     } finally {
