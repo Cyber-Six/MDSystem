@@ -88,6 +88,7 @@ describe('health-chat transfer candidates', () => {
             id: 33,
             branch: 'Manila',
             role: 'doctor',
+            availability: 'Busy',
             first_name: 'Anne',
             last_name: 'Cruz',
             email: 'anne.cruz@example.com',
@@ -109,6 +110,7 @@ describe('health-chat transfer candidates', () => {
         email: 'anne.cruz@example.com',
         branch: 'Manila',
         role: 'doctor',
+        availability: 'Busy',
       },
     ]);
 

@@ -1,7 +1,7 @@
 import * as WebBrowser from 'expo-web-browser';
 import { requestRecaptchaToken } from '../config/recaptcha';
 
-jest.mock('expo-web-browser', () => ({ openAuthSessionAsync: jest.fn() }));
+jest.mock('expo-web-browser', () => ({ openAuthSessionAsync: jest.fn(), WebBrowserResultType: { CANCEL: 'cancel' } }));
 jest.mock('../core', () => ({ getApiBaseUrl: () => 'https://patient.example.test' }));
 
 const openAuthSession = jest.mocked(WebBrowser.openAuthSessionAsync);
@@ -18,7 +18,7 @@ test('opens the patient challenge and returns the token from the app callback', 
 });
 
 test('handles dismissal and ignores unexpected callback URLs', async () => {
-  openAuthSession.mockResolvedValueOnce({ type: 'cancel' }).mockResolvedValueOnce({
+  openAuthSession.mockResolvedValueOnce({ type: WebBrowser.WebBrowserResultType.CANCEL }).mockResolvedValueOnce({
     type: 'success',
     url: 'mdsystem://unexpected#token=synthetic-token',
   });

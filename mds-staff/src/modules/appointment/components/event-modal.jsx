@@ -1,5 +1,5 @@
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 
 /**
  * Event Modal Component
@@ -8,19 +8,14 @@ import React, { useState, useEffect } from 'react';
  * 
  * Event Types: Holiday/No Service, Reduced Capacity, Extended Slots, Type-Specific Override, Recurring Block
  */
-const EventModal = ({ isOpen, onClose, onSave, initialDate, editingEvent }) => {
+const EventModal = ({ isOpen, ...props }) => isOpen
+  ? <EventForm key={`${props.editingEvent?.id ?? 'new'}-${props.initialDate}`} {...props} />
+  : null;
+
+const EventForm = ({ onClose, onSave, initialDate, editingEvent }) => {
   const isEditing = !!editingEvent;
 
   const [formData, setFormData] = useState(() => getInitialFormData(editingEvent, initialDate));
-
-  // Sync form state when props change (e.g., opening modal with different event/date)
-  useEffect(() => {
-    if (isOpen) {
-      setFormData(getInitialFormData(editingEvent, initialDate));
-    }
-  }, [isOpen, editingEvent, initialDate]);
-
-  if (!isOpen) return null;
 
   const numericFields = new Set(['morningSlots', 'afternoonSlots']);
   const handleChange = (field) => (e) => {

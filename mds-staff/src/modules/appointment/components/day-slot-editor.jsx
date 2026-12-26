@@ -1,5 +1,5 @@
 import ActionGate from '../../../context/action-gate';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Sun, Moon, Plus, Minus, X, Check, Calendar, Trash2, Clock, Ban, RotateCcw } from 'lucide-react';
 
 /**
@@ -48,7 +48,6 @@ const DaySlotEditor = ({
   const [morningSlots, setMorningSlots] = useState(0);
   const [afternoonSlots, setAfternoonSlots] = useState(0);
   const [saving, setSaving] = useState(false);
-  const saveTimeoutRef = useRef(null);
 
   // Default values from scheduler
   const defaultMorning = scheduler?.morningAllowed ?? 25;
@@ -86,11 +85,6 @@ const DaySlotEditor = ({
     setMorningSlots(displayMorning);
     setAfternoonSlots(displayAfternoon);
   }, [selectedDate, displayMorning, displayAfternoon]);
-
-  // Cleanup timeout on unmount
-  useEffect(() => {
-    return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current); };
-  }, []);
 
   const handleSave = async () => {
     if (!hasSlotChanges) return;

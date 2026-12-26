@@ -2,6 +2,7 @@ const pool = require('../../config/db');
 const { statfs } = require('node:fs/promises');
 
 const rules = {
+  followups: { title: 'Clinic follow-up', label: 'Days before due date', initial: 1, max: 30, module: 'appointments' },
   reminders: { title: 'Appointment reminder', label: 'Days before appointment', initial: 1, max: 14, module: 'appointments' },
   overdue: { title: 'Pending appointment requests', label: 'Hours waiting', initial: 24, max: 720, module: 'appointments' },
   lowStock: { title: 'Low stock', label: 'Units remaining or fewer', initial: 10, max: 10000, module: 'inventory' },
@@ -51,7 +52,13 @@ async function evaluate(job, value, preview = false) {
     args.push(Math.floor(100 * (1 - disk.bavail / disk.blocks)));
   }
   // One patient reminder per slot/date. Staff receive a daily summary per rule.
-  const targets = job === 'reminders' ? `
+  if (job === 'followups' && process.env.ENGAGEMENT_ENABLED === 'false') return { matches: 0, sent: 0 };
+  const targets = job === 'followups' ? `
+    SELECT t.patient AS uid, 'patient' AS portal, NULL::"UserDesignation" AS branch,
+      t.id::text || ':' || t.due AS ref,
+      'You have a clinic follow-up. Open Appointments to review it.' AS body
+    FROM engagement_task t WHERE t.state='Open' AND t.response IS NULL
+      AND t.due BETWEEN ${today} AND ${today}+$1::int` : job === 'reminders' ? `
     SELECT p."patientId" AS uid, 'patient' AS portal, NULL::"UserDesignation" AS branch,
       p.id::text || ':' || d."scheduledDate" AS ref,
       'Your appointment is scheduled for ' || to_char(d."scheduledDate",'Mon DD, YYYY') || '. Open Appointments for details.' AS body

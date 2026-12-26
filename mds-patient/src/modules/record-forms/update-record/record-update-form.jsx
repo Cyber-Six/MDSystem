@@ -74,6 +74,25 @@ const RecordUpdateForm = ({
     scrollTarget.scrollTo?.({ top: 0, behavior: 'instant' });
   };
 
+  // The browser may finish scrolling to a field before the keyboard resizes
+  // the form. Recheck it against the sticky actions only when space shrinks.
+  useEffect(() => {
+    const form = formRef.current;
+    const scroller = getRecordScrollContainer(form);
+    if (!scroller || typeof ResizeObserver !== 'function') return;
+    let height = scroller.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const shrank = scroller.clientHeight < height;
+      height = scroller.clientHeight;
+      const field = document.activeElement;
+      if (shrank && form.contains(field) && field.matches('input, textarea, select')) {
+        field.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      }
+    });
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, []);
+
   // Revision tracking
   const [revisionStatus, setRevisionStatus] = useState(null); // { id, status, notes }
   const [activeTickets, setActiveTickets] = useState(() => cachedActiveTickets || []);

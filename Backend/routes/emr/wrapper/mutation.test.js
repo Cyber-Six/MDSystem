@@ -9,6 +9,7 @@ jest.mock('../../../utils/validator.js', () => ({ generateDomainCodes: jest.fn()
 jest.mock('../../profile/resolvers/wrapper/wrapper.js', () => ({ Mutation: { _reloadCredentialStatus: jest.fn() } }));
 jest.mock('../resolvers/record-validator.js', () => ({ validateUpdateTicket: jest.fn() }));
 
+
 const Mutation = require('./mutation.js');
 const db = require('../../../config/query.js');
 const anchor = require('../query/anchor.js');
@@ -17,6 +18,22 @@ const { promoteFile, deleteFile } = require('../../../config/multer.js');
 const { normalizeName } = require('../../../utils/validator.js');
 
 beforeEach(() => jest.clearAllMocks());
+
+test('a competing staff decision cannot overwrite the winner or write another audit entry', async () => {
+  const client = { query: jest.fn(), release: jest.fn() };
+  client.query.mockResolvedValueOnce({}).mockResolvedValueOnce({ rowCount: 0 });
+  db.connect.mockResolvedValueOnce(client);
+  await expect(Mutation._StaffUpdateTicket(null, {
+    args: { userId: 8, status: 'Rejected', notes: 'Review completed' },
+    recordId: 19, scope: 'Dental', expectedStatus: 'Pending',
+  }, { user: { id: 3 }, res: {} })).resolves.toBeNull();
+  expect(client.query).toHaveBeenNthCalledWith(2,
+    expect.stringContaining('WHERE id = $3 AND "patientId" = $4 AND status = $5'),
+    ['Rejected', 'Review completed', 19, 8, 'Pending']);
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(db.setSystemAuditLog).not.toHaveBeenCalled();
+  expect(client.release).toHaveBeenCalledTimes(1);
+});
 
 test.each([
   ['_AllergyProfile', 'Allergy', 'AllergyRecord', { allergies: [{ status: 'Active', severity: ' ' }] }, 'Select Mild, Moderate, or Severe'],

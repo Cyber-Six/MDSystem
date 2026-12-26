@@ -199,7 +199,7 @@ const DataConsent = ({
     if (!version) return sanitizedHtml;
     if (/·\s*v[\w.-]+/i.test(sanitizedHtml)) return sanitizedHtml;
 
-    const versionMarkup = ` <span class="text-neutral-400 font-normal">· ${version}</span>`;
+    const versionMarkup = ` <span class="font-normal">· ${version}</span>`;
     const strongLastUpdatedPattern = /(<strong[^>]*>\s*Last\s*updated\s*:?\s*<\/strong>\s*[^<]+)/i;
     if (strongLastUpdatedPattern.test(sanitizedHtml)) {
       return sanitizedHtml.replace(strongLastUpdatedPattern, `$1${versionMarkup}`);
@@ -306,7 +306,9 @@ const DataConsent = ({
                 {/* Consent Text from Backend */}
                 {consentData?.consent_text ? (
                   <div
-                    className="text-sm text-secondary-700 leading-relaxed
+                    className="text-sm text-stone-800 leading-relaxed
+                             [&_h1]:text-stone-900 [&_h2]:text-stone-900 [&_h3]:text-stone-900
+                             [&_p]:text-stone-800 [&_a]:text-blue-700 [&_a]:underline
                              [&_h1]:m-0 [&_h1]:text-[15px] [&_h1]:font-medium [&_h1]:leading-6 [&_h1]:mt-4 [&_h1]:mb-2
                              [&_h2]:m-0 [&_h2]:text-[15px] [&_h2]:font-medium [&_h2]:leading-6 [&_h2]:mt-4 [&_h2]:mb-2
                              [&_h3]:m-0 [&_h3]:text-[15px] [&_h3]:font-medium [&_h3]:leading-6 [&_h3]:mt-4 [&_h3]:mb-2
@@ -376,7 +378,7 @@ const DataConsent = ({
                   <button
                     type="submit"
                     disabled={!agreed || submitting}
-                    className="flex-1 px-4 py-2 text-sm font-semibold text-white
+                    className="flex-1 px-4 py-2 text-sm font-semibold text-stone-950
                              bg-primary-500 hover:bg-primary-600 active:bg-primary-700
                              rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed
                              flex items-center justify-center gap-2"

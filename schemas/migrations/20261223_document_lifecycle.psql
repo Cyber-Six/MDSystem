@@ -1,0 +1,41 @@
+BEGIN;
+ALTER TABLE document_original
+  ADD COLUMN IF NOT EXISTS qr_expires_at timestamptz,
+  ADD COLUMN IF NOT EXISTS revoked_at timestamptz,
+  ADD COLUMN IF NOT EXISTS removed_at timestamptz,
+  ALTER COLUMN sealed DROP NOT NULL;
+
+-- Existing signed copies get a transition period. Re-running never extends it.
+UPDATE document_original SET qr_expires_at = now() + interval '90 days'
+WHERE qr_expires_at IS NULL;
+-- Keep older issuing processes compatible during a rolling deployment.
+ALTER TABLE document_original
+  ALTER COLUMN qr_expires_at SET DEFAULT (now() + interval '90 days'),
+  ALTER COLUMN qr_expires_at SET NOT NULL;
+CREATE INDEX IF NOT EXISTS document_original_expiry ON document_original(qr_expires_at)
+  WHERE removed_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS document_status_event (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  document_id bigint NOT NULL,
+  actor_id bigint,
+  action text NOT NULL CHECK (action IN ('revoke','restore','remove_pdf')),
+  occurred_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE OR REPLACE VIEW document_verification AS
+SELECT document_id, expires_at, revoked_at, removed_at,
+  CASE WHEN removed_at IS NOT NULL THEN 'Removed'
+       WHEN revoked_at IS NOT NULL THEN 'Revoked'
+       WHEN expires_at <= now() THEN 'Expired'
+       ELSE 'Active' END AS status
+FROM (
+  SELECT o.document_id, o.revoked_at, o.removed_at,
+    LEAST(o.qr_expires_at, pd.expired_at AT TIME ZONE 'Asia/Manila') AS expires_at
+  FROM document_original o JOIN "PatientDocuments" pd ON pd.id=o.document_id
+) validity;
+
+INSERT INTO service_schedule (job,pattern,enabled,next_run)
+VALUES ('expired-documents','0 3 1 * *',false,NULL)
+ON CONFLICT (job) DO NOTHING;
+COMMIT;

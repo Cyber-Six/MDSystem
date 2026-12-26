@@ -58,10 +58,19 @@ const EMAIL_RESETPW_EXP_MINUTES = Math.floor(EMAIL_RESETPW_EXP_SECONDS / 60);
 const emailQueue = new Queue('emailQueue', { connection: redisConfig });
 logger.info('✅ Email queue initialized');
 
+const { currentContext } = require('../../utils/log-context');
+
+async function enqueueTracked(name, payload, options) {
+  const { requestId } = currentContext();
+  const job = await emailQueue.add(name, requestId ? { ...payload, requestId } : payload, options);
+  logger.info('email.queued', { jobId: job.id });
+  return job;
+}
+
 // -------------------- Enqueue Helpers --------------------
 
 async function enqueueEmail(to, subject, htmlContent) {
-  const job = await emailQueue.add('sendEmail', { to, subject, htmlContent }, {
+  const job = await enqueueTracked('sendEmail', { to, subject, htmlContent }, {
     attempts: 5,
     backoff: { type: 'exponential', delay: 1000 },
     removeOnComplete: true,
@@ -73,7 +82,7 @@ async function enqueueEmail(to, subject, htmlContent) {
 
 async function enqueueEmail2FA(userEmail, portal = "patient") {
   const otp = generateOTP();
-  const job = await emailQueue.add('sendEmail2FA', { userEmail, data: { otp }, portal }, {
+  const job = await enqueueTracked('sendEmail2FA', { userEmail, data: { otp }, portal }, {
     attempts: 5,
     backoff: { type: 'exponential', delay: 1000 },
     removeOnComplete: true,
@@ -89,7 +98,7 @@ async function enqueueEmail2FA(userEmail, portal = "patient") {
 
 async function enqueueEmailVerification(userEmail, portal = "patient") {
   const otp = generateOTP();
-  const job = await emailQueue.add('sendEmailVerification', { userEmail, data: { otp }, portal }, {
+  const job = await enqueueTracked('sendEmailVerification', { userEmail, data: { otp }, portal }, {
     attempts: 5,
     backoff: { type: 'exponential', delay: 1000 },
     removeOnComplete: true,
@@ -105,7 +114,7 @@ async function enqueueEmailVerification(userEmail, portal = "patient") {
 
 async function enqueueSettingsOTP(userEmail, portal = "patient") {
   const otp = generateOTP();
-  const job = await emailQueue.add('sendSettingsOTP', { userEmail, data: { otp }, portal }, {
+  const job = await enqueueTracked('sendSettingsOTP', { userEmail, data: { otp }, portal }, {
     attempts: 5,
     backoff: { type: 'exponential', delay: 1000 },
     removeOnComplete: true,
@@ -121,13 +130,12 @@ async function enqueueSettingsOTP(userEmail, portal = "patient") {
 
 async function enqueueResetPassword(userEmail, portal = "patient") {
   // Verification token is created by the worker just before sending
-  const job = await emailQueue.add('sendPasswordResetLink', { userEmail, data: {}, portal }, {
+  const job = await enqueueTracked('sendPasswordResetLink', { userEmail, data: {}, portal }, {
     attempts: 5,
     backoff: { type: 'exponential', delay: 1000 },
     removeOnComplete: true,
   });
   const waitingCount = await emailQueue.getWaitingCount();
-  logger.debug(`Enqueued password reset email for ${userEmail} in portal ${portal}, job ID: ${job.id}`);
   return {
     jobId: job.id,
     position: waitingCount,
@@ -137,7 +145,7 @@ async function enqueueResetPassword(userEmail, portal = "patient") {
 }
 
 async function enqueueAdminTransferEmail(userEmail, verificationToken, newAdminEmail) {
-  const job = await emailQueue.add('sendAdminTransferEmail', {
+  const job = await enqueueTracked('sendAdminTransferEmail', {
     userEmail,
     data: { verificationToken, newAdminEmail },
   }, {
@@ -146,7 +154,6 @@ async function enqueueAdminTransferEmail(userEmail, verificationToken, newAdminE
     removeOnComplete: true,
   });
   const waitingCount = await emailQueue.getWaitingCount();
-  logger.debug(`Enqueued admin transfer email for ${userEmail}, job ID: ${job.id}`);
   return {
     jobId: job.id,
     position: waitingCount,
@@ -169,7 +176,7 @@ async function enqueueAdminTransferEmail(userEmail, verificationToken, newAdminE
  * @param {string}  [ctaLink]
  */
 async function enqueueNotificationEmail(userEmail, title, message, notes = null, ctaText = null, ctaLink = null) {
-  const job = await emailQueue.add('sendNotificationEmail', {
+  const job = await enqueueTracked('sendNotificationEmail', {
     userEmail,
     data: { title, message, notes, ctaText, ctaLink },
   }, {

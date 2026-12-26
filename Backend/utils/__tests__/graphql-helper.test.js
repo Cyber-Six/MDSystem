@@ -10,6 +10,7 @@ describe('GraphQL error builder', () => {
       builder.throw();
     } catch (error) {
       expect(error.message).toBe('Bad Request');
+      expect(error.extensions.code).toBe('BAD_REQUEST');
       expect(error).toBeInstanceOf(GraphQLError);
     }
   });
@@ -17,7 +18,7 @@ describe('GraphQL error builder', () => {
   test.each([
     [401, 'UNAUTHORIZED'], [403, 'FORBIDDEN'], [404, 'NOT_FOUND'],
     [409, 'CONFLICT'], [500, 'INTERNAL_SERVER_ERROR'], [418, 'INTERNAL_SERVER_ERROR'],
-  ])('maps status %i through the response builder', (status) => {
+  ])('maps status %i through the response builder', (status, code) => {
     const res = { status: jest.fn() };
     const builder = throwGraphQLError(res).status(status).message('Request failed');
     expect(res.status).toHaveBeenLastCalledWith(status);
@@ -25,6 +26,7 @@ describe('GraphQL error builder', () => {
       builder.throw();
     } catch (error) {
       expect(error.message).toBe('Request failed');
+      expect(error.extensions.code).toBe(code);
       expect(error).toBeInstanceOf(GraphQLError);
     }
   });

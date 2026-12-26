@@ -3,6 +3,7 @@ import { calculateAgeFromDateOfBirth, getDateOfBirthBounds, getDateOfBirthError,
  * Personal Info Step — Step 0 of the initial record form
  */
 
+import { axiosRequest } from '../../../core';
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, Modal, FlatList,
@@ -76,6 +77,9 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
   const [catalogField, setCatalogField] = useState<CatalogField>('program');
   const [catalogError, setCatalogError] = useState(false);
   const catalogRequest = useRef(0);
+  const [sending, setSending] = useState(false);
+  const [requestNotice, setRequestNotice] = useState('');
+  const [requests, setRequests] = useState<Array<{kind: string; source_name: string; state: string; target_name?: string}>>([]);
   const [programOpen, setProgramOpen] = useState(false);
   const [programSearch, setProgramSearch] = useState('');
   const [programSuggestions, setProgramSuggestions] = useState<Array<{ id: string; label: string }>>([]);
@@ -97,9 +101,31 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
     }).start();
   }, [programOpen, programSearchFocused, expandedPanelHeight, collapsedPanelHeight, programPanelHeight]);
 
+  useEffect(() => {
+    if (!programOpen) return;
+    let current = true;
+    axiosRequest.get('/documents/catalog-requests').then(({ data }) => {
+      if (current) setRequests(data.requests || []);
+    }).catch(() => { if (current) setRequestNotice('Request history unavailable.'); });
+    return () => { current = false; };
+  }, [programOpen]);
+
+  async function requestMissing() {
+    const current = catalogRequest.current;
+    setSending(true);
+    try {
+      await axiosRequest.post('/documents/catalog-requests', { kind: catalogField + 's', name: programSearch.trim() });
+      if (current === catalogRequest.current) setRequestNotice('Request submitted. Select the approved entry after review.');
+    } catch {
+      if (current === catalogRequest.current) setRequestNotice('Could not send request. Check pending requests and try again.');
+    } finally { setSending(false); }
+  }
+
   const handleProgramSearch = useCallback((value: string, field = catalogField) => {
     const request = ++catalogRequest.current;
     setProgramSearch(value);
+    setRequestNotice('');
+    setProgramSearching(true);
     setCatalogError(false);
     setProgramSuggestions([]);
     if (programTimerRef.current) clearTimeout(programTimerRef.current);
@@ -413,7 +439,7 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
                   onChangeText={handleProgramSearch}
                   onFocus={() => setProgramSearchFocused(true)}
                   onBlur={() => setProgramSearchFocused(false)}
-                  placeholder={`Search ${catalogField}...`}
+                  maxLength={catalogField === 'program' ? 100 : 50} placeholder={`Search ${catalogField}...`}
                   placeholderTextColor={isDark ? colors.neutral[500] : colors.neutral[400]}
                   returnKeyType="done"
                   onSubmitEditing={() => Keyboard.dismiss()}
@@ -421,17 +447,21 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
                 {programSearching && <ActivityIndicator size="small" color={colors.primary[500]} />}
               </View>
 
-              {pi.program ? (
+              {pi[catalogField] ? (
                 <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6 }}>
                   <Text style={{ fontSize: 12, color: isDark ? colors.neutral[400] : colors.neutral[500] }}>
                     Current selection:
                   </Text>
                   <Text style={{ fontSize: 13, fontWeight: '600', color: isDark ? colors.neutral[200] : colors.secondary[800] }} numberOfLines={1}>
-                    {pi.program}
+                    {pi[catalogField]}
                   </Text>
                 </View>
               ) : null}
 
+              {requests.filter(r => r.kind === catalogField + 's').slice(0, 3).map((r, index) =>
+                <Text key={index} numberOfLines={1} style={{ marginHorizontal: 14, color: isDark ? colors.neutral[300] : colors.neutral[700] }}>
+                  {r.source_name} ({r.state}){r.target_name && ' - Select ' + r.target_name}
+                </Text>)}
               {programSuggestions.length > 0 ? (
                 <FlatList
                   data={programSuggestions.slice(0, 5)}
@@ -462,6 +492,13 @@ export const PersonalInfoStep: React.FC<Props> = ({ formData, onUpdate, isDark, 
                       ? 'Searching...'
                       : catalogError ? 'Search could not be loaded' : 'No matches found'}
                   </Text>
+                  {requestNotice ? <Text accessibilityLiveRegion="polite" style={{ color: isDark ? colors.neutral[200] : colors.neutral[700] }}>{requestNotice}</Text> :
+                    !programSearching && !catalogError && programSearch.trim().length >= (catalogField === 'program' ? 3 : 1) &&
+                    <TouchableOpacity accessibilityRole="button" disabled={sending} onPress={requestMissing} style={{ padding: 14 }}>
+                      <Text style={{ color: isDark ? colors.neutral[200] : colors.neutral[700], textDecorationLine: 'underline' }}>
+                        {sending ? 'Sending...' : 'Request missing ' + catalogField}
+                      </Text>
+                    </TouchableOpacity>}
                 </View>
               )}
             </Pressable>

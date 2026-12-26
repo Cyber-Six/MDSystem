@@ -1,0 +1,42 @@
+BEGIN;
+CREATE TABLE IF NOT EXISTS clinic_queue (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  clinic text NOT NULL CHECK (clinic IN ('Arlegui','Casal','QuezonCity')),
+  lane text NOT NULL CHECK (lane IN ('Medical','Dental')),
+  day date NOT NULL DEFAULT ((now() AT TIME ZONE 'Asia/Manila')::date),
+  number integer NOT NULL CHECK (number > 0),
+  patient integer NOT NULL REFERENCES "Patients"(id) ON DELETE CASCADE,
+  slot integer REFERENCES "patientSlot"(id) ON DELETE CASCADE,
+  priority boolean NOT NULL DEFAULT false,
+  state text NOT NULL DEFAULT 'Waiting' CHECK (state IN
+    ('Waiting','Called','Skipped','Triage','Consultation','Dispensing','Completed','Cancelled')),
+  version integer NOT NULL DEFAULT 1,
+  entered timestamptz NOT NULL DEFAULT now(),
+  called timestamptz,
+  updated timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (clinic, lane, day, number)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS clinic_queue_active
+  ON clinic_queue (patient, day) WHERE state NOT IN ('Completed','Cancelled');
+CREATE UNIQUE INDEX IF NOT EXISTS clinic_queue_visit
+  ON clinic_queue (slot) WHERE slot IS NOT NULL AND state <> 'Cancelled';
+CREATE INDEX IF NOT EXISTS clinic_queue_patient ON clinic_queue(patient, day);
+CREATE TABLE IF NOT EXISTS clinic_queue_counter (
+  clinic text NOT NULL, lane text NOT NULL, day date NOT NULL, number integer NOT NULL,
+  PRIMARY KEY (clinic, lane, day)
+);
+
+-- Keep independently completed and cancelled bookings off the live board.
+CREATE OR REPLACE FUNCTION clinic_queue_close_slot() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE clinic_queue SET state = CASE WHEN NEW.status = 'Completed' THEN 'Completed' ELSE 'Cancelled' END,
+    updated = now(), version = version + 1
+    WHERE slot = NEW.id AND state NOT IN ('Completed','Cancelled');
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS clinic_queue_slot_status ON "patientSlot";
+CREATE TRIGGER clinic_queue_slot_status AFTER UPDATE OF status ON "patientSlot"
+  FOR EACH ROW WHEN (OLD.status = 'InProgress' AND NEW.status <> 'InProgress')
+  EXECUTE FUNCTION clinic_queue_close_slot();
+COMMIT;

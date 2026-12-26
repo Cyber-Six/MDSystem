@@ -84,6 +84,12 @@ const EVENT_MAP = {
     title: 'Prescription Ready',
     message: 'A new prescription has been issued for you.',
   }) : null,
+  'document:status': data => ({
+    type: 'document',
+    route: '/my-documents',
+    title: 'Document status updated',
+    message: data?.message || 'Check My Documents.',
+  }),
   'document:new': (data) => ({
     type: 'document',
     route: '/my-documents',
@@ -222,6 +228,7 @@ const EVENT_MODULE_MAP = {
   'medicine:request:cancelled': 'medicineRequests',
   'medicine:request:pending': 'medicineRequests',
   'medicine:prescription:issued': 'medicineRequests',
+  'document:status': 'documents',
   'document:new': 'documents',
   'document:requested': 'documents',
   'document:approved': 'documents',
@@ -334,6 +341,9 @@ function PatientSessionNotifications({ children, storageKey }) {
       }
 
       socketRef.current = service;
+      service.on('clinic-queue:changed', () => {
+        subscribersRef.current['clinic-queue:changed']?.forEach(callback => callback());
+      });
 
       [...Object.keys(EVENT_MAP), 'medicine:request:dispensed'].forEach((event) => {
         service.on(event, (data, receipt) => {

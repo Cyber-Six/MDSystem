@@ -24,6 +24,7 @@ const { notifyUser } = require('../../../config/sockets/socket-emitter.js');
 const { checkCredentialsStatus } = require("../../../config/middleware/activeCredential.js");
 
 const router = express.Router();
+require('./catalog-review').patientRoutes(router);
 const issuance = require('../../../services/doc-generate-module/issuance');
 router.get('/verify/:token', (req, res) => issuance.verify(db, req, res).catch(() => res.sendStatus(503)));
 const configuredCorsOrigins = process.env.CORS_ALLOWED_ORIGINS
@@ -813,9 +814,11 @@ router.get('/my', jwtProtect("patient"), checkCredentialsStatus, async (req, res
 
     const result = await db.query(
       `SELECT pd.id, pd."templateId", pd."issuedBy", pd."expired_at", pd."created_at",
+              v.status AS "qrStatus", v.expires_at AS "qrExpiresAt",
               LOWER(dt.template) as "templateType", dt.description,
               up.first_name as "issuedByFirstName", up.last_name as "issuedByLastName"
        FROM "PatientDocuments" pd
+       LEFT JOIN document_verification v ON v.document_id=pd.id
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up ON pd."issuedBy" = up.id
        WHERE pd."patientId" = $1
@@ -825,6 +828,8 @@ router.get('/my', jwtProtect("patient"), checkCredentialsStatus, async (req, res
 
     const documents = result.rows.map((row) => ({
       id: row.id,
+      qrStatus: row.qrStatus,
+      qrExpiresAt: row.qrExpiresAt,
       templateType: row.templateType,
       description: row.description,
       issuedBy: {
@@ -860,6 +865,7 @@ router.get('/my/prescription/view/:documentId', jwtProtect("patient"), checkCred
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up_issuer ON up_issuer.id = pd."issuedBy"
        WHERE pd.id = $1 AND pd."patientId" = $2
+         AND NOT EXISTS (SELECT 1 FROM document_verification v WHERE v.document_id=pd.id AND v.status IN ('Removed','Revoked'))
        LIMIT 1`,
       [documentId, patientId]
     );
@@ -916,6 +922,7 @@ router.get('/my/medical-certificate/view/:documentId', jwtProtect("patient"), ch
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up_issuer ON up_issuer.id = pd."issuedBy"
        WHERE pd.id = $1 AND pd."patientId" = $2
+         AND NOT EXISTS (SELECT 1 FROM document_verification v WHERE v.document_id=pd.id AND v.status IN ('Removed','Revoked'))
        LIMIT 1`,
       [documentId, patientId]
     );
@@ -1110,9 +1117,11 @@ router.get('/my/:docType', jwtProtect("patient"), checkCredentialsStatus, async 
 
     const result = await db.query(
       `SELECT pd.id, pd."templateId", pd."issuedBy", pd."expired_at", pd."created_at",
+              v.status AS "qrStatus", v.expires_at AS "qrExpiresAt",
               LOWER(dt.template) as "templateType", dt.description,
               up.first_name as "issuedByFirstName", up.last_name as "issuedByLastName"
        FROM "PatientDocuments" pd
+       LEFT JOIN document_verification v ON v.document_id=pd.id
        JOIN "documentTemplate" dt ON pd."templateId" = dt.id
        LEFT JOIN "UsersPersonal" up ON pd."issuedBy" = up.id
        WHERE pd."patientId" = $1 AND REPLACE(LOWER(dt.template), ' ', '-') = LOWER($2)
@@ -1122,6 +1131,8 @@ router.get('/my/:docType', jwtProtect("patient"), checkCredentialsStatus, async 
 
     const documents = result.rows.map((row) => ({
       id: row.id,
+      qrStatus: row.qrStatus,
+      qrExpiresAt: row.qrExpiresAt,
       templateType: row.templateType,
       description: row.description,
       issuedBy: {

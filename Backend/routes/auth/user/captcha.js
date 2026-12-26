@@ -4,13 +4,20 @@ const { portalBasedIpRateLimiter } = require('../../../config/middleware/ratelim
 
 const router = express.Router();
 
+function getPublicSiteKey() {
+  const siteKey = process.env.RECAPTCHA_SITE_KEY?.trim() || process.env.VITE_RECAPTCHA_SITE_KEY?.trim() || '';
+  return /^[\w-]+$/.test(siteKey) ? siteKey : '';
+}
+
 router.get('/status', portalBasedIpRateLimiter('captcha-status'), (_req, res) => {
-  return res.set('Cache-Control', 'no-store').json({ required: isRecaptchaRequired() });
+  const required = isRecaptchaRequired();
+  const siteKey = required ? getPublicSiteKey() : '';
+  return res.set('Cache-Control', 'no-store').json({ required, ...(siteKey ? { siteKey } : {}) });
 });
 
 router.get('/', portalBasedIpRateLimiter("captcha"), (req, res) => {
-  const siteKey = process.env.RECAPTCHA_SITE_KEY || process.env.VITE_RECAPTCHA_SITE_KEY || '';
-  if (!isRecaptchaRequired() || !/^[\w-]+$/.test(siteKey)) {
+  const siteKey = getPublicSiteKey();
+  if (!isRecaptchaRequired() || !siteKey) {
     return res.status(503).send('The security check is unavailable. Please contact support.');
   }
 

@@ -12,6 +12,7 @@ const {
   deletePermissionTemplate,
   applyTemplateToStaff,
   propagateTemplatePermissions,
+  rescopeStaffGrants,
   isMedicalPermitted,
   MODULE_PERMISSION_MAP,
   MODULE_LABELS,
@@ -49,7 +50,7 @@ const { isTotpAvailable, decryptTotpSecret, totpMatchStep } = require('../../../
 const crypto = require('crypto');
 const { isAccessTokenExpired, getLiveAccessTokens, staffPresenceKey, isValidUserId } = require('../../../../../utils/access-token-session');
 const logger = require('../../../../../utils/logger.js');
-const { throwGraphQLError } = require('../../../../../utils/graphql-helper.js');
+const { throwGraphQLError, GraphQLError } = require('../../../../../utils/graphql-helper.js');
 
 const path = require("path");
 const dotenv = require("dotenv");
@@ -479,6 +480,14 @@ async function getPatientEmailMap(userIds) {
   );
 }
 
+async function auditSessionRevocationRequest(actorId, userId, count, scope) {
+  await db.setSystemAuditLog({
+    eventType: 'ROLE_MANAGEMENT', actorId, actorType: 'Staff', targetId: null,
+    action: 'REQUEST_SESSION_REVOCATION', changedBy: 'Medical',
+    details: JSON.stringify({ targetUserId: userId, sessionCount: count, scope }),
+  });
+}
+
 async function listPatientSessionRecords(userId) {
   const patientAccounts = await getPatientEmailMap([userId]);
   return patientAccounts.has(userId) ? listUserSessionsWithMeta(userId) : [];
@@ -582,6 +591,14 @@ async function getActivePatientRefreshSessions() {
 
 // ─── QUERIES ──────────────────────────────────────────────────────────────────
 
+function staffAccountStatus(row, grants) {
+  if (row.is_active) return 'Active';
+  if (row.identity === 'Employee' && !Object.hasOwn(grants, 'IS_STAFF') && !Object.hasOwn(grants, 'IS_ADMIN')) {
+    return 'Pending';
+  }
+  return 'Suspended';
+}
+
 const Query = {
   _listStaffAccounts: async (_, { status, location }, { user, res }) => {
     const result = await db.query(
@@ -622,12 +639,7 @@ const Query = {
       
       const branchPermissions = labelsAndBranchesToBranchPermissions(labelBranchMap);
 
-      let staffStatus;
-      if (row.is_active) {
-        staffStatus = 'Active';
-      } else {
-        staffStatus = 'Suspended';
-      }
+      const staffStatus = staffAccountStatus(row, labelBranchMap);
 
       const nameParts = [
         row.first_name,
@@ -701,12 +713,7 @@ const Query = {
     
     const branchPermissions = labelsAndBranchesToBranchPermissions(labelBranchMap);
 
-    let staffStatus;
-    if (row.is_active) {
-      staffStatus = 'Active';
-    } else {
-      staffStatus = 'Suspended';
-    }
+    const staffStatus = staffAccountStatus(row, labelBranchMap);
 
     const nameParts = [
       row.first_name,
@@ -1609,12 +1616,23 @@ const Query = {
 
 // ─── MUTATIONS ────────────────────────────────────────────────────────────────
 
+// Keep the label and grants stable until the assignment commits.
+async function assignmentTemplate(client, role, templateId, res) {
+  const { rows } = await client.query(
+    'SELECT id FROM "rolesTemplate" WHERE label = $1 FOR SHARE', [role]
+  );
+  if (rows.length !== 1 || (templateId != null && String(rows[0].id) !== String(templateId))) {
+    throwGraphQLError(res).message('Choose a matching role and permission template.').status(400).throw();
+  }
+  return rows[0].id;
+}
+
 const Mutation = {
   _createMedicalPersonnel: async (_, { input }, { user, res }) => {
     const { userId, title, role, designation, templateId } = input;
 
     // Validate required fields
-    if (!userId || !title || !role || !designation) {
+    if (!userId || !title?.trim() || !role?.trim() || !designation) {
       throwGraphQLError(res).message('userId, title, role, and designation are required.').status(400).throw();
     }
 
@@ -1624,9 +1642,6 @@ const Mutation = {
       throwGraphQLError(res).message('designation must be Manila, QuezonCity, or Both.').status(400).throw();
     }
 
-    // Role is now a free-form string - no validation needed
-    // It can match a template label or be any custom role name
-
     // ⚠️ SECURITY: Block direct Admin role assignment - only transfers allowed
     if (role === 'Admin') {
       throwGraphQLError(res)
@@ -1635,41 +1650,28 @@ const Mutation = {
         .throw();
     }
 
-    // Validate that role matches an existing template label
-    const templatesResult = await listPermissionTemplates();
-    const matchingTemplate = templatesResult.templates.find(t => t.label === role);
-    if (!matchingTemplate && !templateId) {
-      throwGraphQLError(res)
-        .message(`Role "${role}" does not match any existing Role Template. Only roles from Role Templates can be assigned.`)
-        .status(400)
-        .throw();
-    }
-
-    // If no templateId provided, auto-select the matching template
-    const effectiveTemplateId = templateId || matchingTemplate?.id;
-
     // Use client for transaction
     const client = await db.db().connect();
     try {
       await client.query('BEGIN');
+
+      const effectiveTemplateId = await assignmentTemplate(client, role, templateId, res);
 
       // Verify user exists and has Employee identity
       const userResult = await client.query(
         `SELECT uc.id, md.id AS "medicalId", uc.identity FROM "UserCredentials" uc
         LEFT JOIN "MedicalPersonnel" md ON md.id = uc.id
         WHERE uc.id = $1
-        LIMIT 1`,
+        LIMIT 1 FOR UPDATE OF uc`,
         [userId]
       );
 
       if (userResult.rows.length === 0) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res).message('User not found.').status(404).throw();
       }
 
       const targetUser = userResult.rows[0];
       if (targetUser.identity !== 'Employee') {
-        await client.query('ROLLBACK');
         throwGraphQLError(res)
           .message('Only Employee accounts can be elevated to Staff. Students and other identities are not eligible.')
           .status(409)
@@ -1677,7 +1679,6 @@ const Mutation = {
       }
 
       if (targetUser.medicalId) {
-        await client.query('ROLLBACK');
         throwGraphQLError(res).message('MedicalPersonnel record already exists for this user.').status(409).throw();
       }
 
@@ -1730,8 +1731,12 @@ const Mutation = {
       };
     } catch (error) {
       await client.query('ROLLBACK');
-      logger.error(`Error creating MedicalPersonnel: ${error.message}`);
-      throwGraphQLError(res).message(error.message || 'Failed to create MedicalPersonnel record.').status(500).throw();
+      if (error instanceof GraphQLError) throw error;
+      if (error.code === '23505') {
+        throwGraphQLError(res).message('Staff assignment already exists.').status(409).throw();
+      }
+      logger.error('Failed to create MedicalPersonnel record.');
+      throwGraphQLError(res).message('Failed to create MedicalPersonnel record.').status(500).throw();
     } finally {
       client.release();
     }
@@ -2126,7 +2131,9 @@ const Mutation = {
 
     // Verify target user exists and is medical staff
     const userResult = await db.query(
-      `SELECT uc.id, mp.designation, mp.is_active, mp.role
+      `SELECT uc.id, uc.identity, mp.designation, mp.is_active, mp.role,
+              EXISTS (SELECT 1 FROM "rolesMap" rm JOIN "rolesTable" rt ON rt.id = rm."rolesId"
+                      WHERE rm."personnelId" = uc.id AND rt.label IN ('IS_STAFF', 'IS_ADMIN')) AS assigned
        FROM "UserCredentials" uc
        JOIN "MedicalPersonnel" mp ON mp.id = uc.id
        WHERE uc.id = $1`,
@@ -2141,6 +2148,10 @@ const Mutation = {
     const branch = targetUser.designation || 'Both';
     const previousRole = targetUser.role || null;
     const previousBranch = branch;
+    if (status === 'Active' && !targetUser.is_active && targetUser.identity === 'Employee' &&
+        !targetUser.assigned && !role) {
+      throwGraphQLError(res).message('Choose a role before activating a pending account.').status(400).throw();
+    }
 
     // Perform all validations BEFORE starting transaction
 
@@ -2160,16 +2171,6 @@ const Mutation = {
         throwGraphQLError(res)
           .message('Cannot directly assign Admin role. Admin privileges can only be granted through Admin Transfer.')
           .status(403)
-          .throw();
-      }
-
-      // Validate that the role matches an existing template label
-      const templatesResult = await listPermissionTemplates();
-      const matchingTemplate = templatesResult.templates.find(t => t.label === role);
-      if (!matchingTemplate && !templateId) {
-        throwGraphQLError(res)
-          .message(`Role "${role}" does not match any existing Role Template. Only roles from Role Templates can be assigned.`)
-          .status(400)
           .throw();
       }
     }
@@ -2212,6 +2213,7 @@ const Mutation = {
 
       // Handle role change
       if (role) {
+        const effectiveTemplateId = await assignmentTemplate(client, role, templateId, res);
         // Update MedicalPersonnel.role
         await client.query(
           `UPDATE "MedicalPersonnel" SET role = $1 WHERE id = $2`,
@@ -2222,13 +2224,12 @@ const Mutation = {
         await clearMedicalPermits(String(userId), client);
 
         // Apply template permissions
-        const effectiveTemplateId = templateId || (await listPermissionTemplates()).templates.find(t => t.label === role)?.id;
         if (effectiveTemplateId) {
           await applyTemplateToStaff({
             personnelId: userId,
             templateId: effectiveTemplateId,
             assignedBy: user.id,
-            staffBranch: branch,  // Use staff's current branch - all permissions inherit this
+            staffBranch: designation || branch,
             client  // Pass client for transaction participation
           });
         }
@@ -2238,7 +2239,7 @@ const Mutation = {
           personnelId: String(userId),
           permissionsList: [{ key: 'is_staff', enabled: true }],
           assignedBy: String(user.id),
-          defaultBranch: branch,
+          defaultBranch: designation || branch,
           client  // Pass client for transaction participation
         });
 
@@ -2272,13 +2273,10 @@ const Mutation = {
           [designation, userId]
         );
 
-        // Update branch in location-specific permissions only (preserve 'Both')
-        await client.query(
-          `UPDATE "rolesMap"
-           SET branch = $1::"UserDesignation"
-           WHERE "personnelId" = $2`,
-          [designation, userId]
-        );
+        // A new role already applied the template scope for this designation.
+        if (!role && designation !== previousBranch) {
+          await rescopeStaffGrants({ client, personnelId: userId, designation, assignedBy: user.id });
+        }
 
         logger.info(`Staff branch changed to "${designation}" for userId=${userId} by adminId=${user.id}`);
       }
@@ -2336,6 +2334,7 @@ const Mutation = {
       };
     } catch (error) {
       await client.query('ROLLBACK');
+      if (error instanceof GraphQLError) throw error;
       logger.error(`Error updating staff account: ${error.message}`);
       throwGraphQLError(res).message(error.message || 'Failed to update staff account.').status(500).throw();
     } finally {
@@ -2424,6 +2423,7 @@ const Mutation = {
       };
     }
 
+    await auditSessionRevocationRequest(user.id, normalizedUserId, 1, 'single');
     const blacklistEntries = await revokeRefreshSession(normalizedUserId, normalizedDeviceId);
 
     logger.info('User refresh session status toggled by admin', {
@@ -2471,9 +2471,23 @@ const Mutation = {
       };
     }
 
+    await auditSessionRevocationRequest(user.id, normalizedUserId, mutableRecords.length, 'all');
     const blacklistResults = [];
+    let failedCount = 0;
     for (const record of mutableRecords) {
-      blacklistResults.push(...await revokeRefreshSession(normalizedUserId, record.deviceId));
+      try {
+        blacklistResults.push(...await revokeRefreshSession(normalizedUserId, record.deviceId));
+      } catch {
+        failedCount += 1;
+      }
+    }
+    if (failedCount) {
+      logger.warn('Some session revocations could not be confirmed', { userId: normalizedUserId, failedCount });
+      return {
+        ok: false,
+        message: 'Some sessions could not be confirmed as revoked. Refresh the session list before retrying.',
+        results: blacklistResults,
+      };
     }
     const recordsToUpdate = mutableRecords.filter(record => record.status !== 'revoked');
 
@@ -2762,13 +2776,13 @@ const Mutation = {
   _updatePermissionTemplate: async (_, { templateId, input }, { user, res }) => {
     const {
       label,
-      permissions: permissionsList = [],
+      permissions: permissionsList,
       permissionGroups = [],
       defaultBranch = 'Both',
     } = input;
 
     const hasPermissionPayload =
-      (Array.isArray(permissionsList) && permissionsList.length > 0)
+      Array.isArray(permissionsList)
       || (Array.isArray(permissionGroups) && permissionGroups.length > 0);
 
     // Validate at least one field provided
@@ -2820,6 +2834,12 @@ const Mutation = {
         client,
       });
 
+      const previousPermissions = new Map(existingTemplate.permissions.map(permission => [permission.key, permission]));
+      const changedPermissions = template.permissions.flatMap(({ key, enabled, branch }) => {
+        const prior = previousPermissions.get(key);
+        if (prior?.enabled === enabled && prior.branch === branch) return [];
+        return [{ key, previousBranch: prior?.branch ?? null, branch }];
+      });
       const finalRoleLabel = template.label;
       const labelChanged = finalRoleLabel !== existingTemplate.label;
 
@@ -2869,7 +2889,8 @@ const Mutation = {
           templateId: Number(templateId),
           previousLabel: existingTemplate.label,
           label: finalRoleLabel,
-          changedPermissionKeys: normalizedPermissionsList?.map(({ key }) => key) || [],
+          changedPermissionKeys: changedPermissions.map(({ key }) => key),
+          changedPermissions,
           affectedStaffCount,
         }),
         changedBy: 'Medical',
@@ -3036,12 +3057,9 @@ const Mutation = {
 
     const oldAdminId = user.id;
 
-    // 🔍 DEBUG: Log argument types at entry
-    logger.warn(`[ADMIN_TRANSFER_DEBUG] Entry: oldAdminId=${oldAdminId} (${typeof oldAdminId}), newAdminUserId=${newAdminUserId} (${typeof newAdminUserId}), password type=${typeof password}`);
 
     try {
       // ✅ RATE LIMIT 1: Check if admin is locked out from password failures
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 1: isAdminTransferPasswordLocked');
       const { locked: pwLocked, ttl: pwLockTTL } = await isAdminTransferPasswordLocked(oldAdminId);
       if (pwLocked) {
         await db.setSystemAuditLog({
@@ -3067,7 +3085,6 @@ const Mutation = {
       }
 
       // ✅ RATE LIMIT 2: Check initiation cooldown (5-minute minimum between transfers)
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 2: recordAdminTransferAttempt');
       const { allowed: canInitiate, retryAfterSeconds } = await recordAdminTransferAttempt(oldAdminId);
       if (!canInitiate) {
         await db.setSystemAuditLog({
@@ -3093,7 +3110,6 @@ const Mutation = {
       }
 
       // ✅ RATE LIMIT 3: Check for active pending transfer
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 3: getAdminActivePendingTransfer');
       const { hasPending } = await getAdminActivePendingTransfer(oldAdminId);
       if (hasPending) {
         await db.setSystemAuditLog({
@@ -3112,13 +3128,12 @@ const Mutation = {
         logger.warn(`Admin ${oldAdminId} attempted to initiate a transfer while one was pending`);
 
         throwGraphQLError(res)
-          .message('You already have a pending admin transfer. Complete or cancel it first.')
+          .message('You already have a pending admin transfer. Complete it or wait for it to expire.')
           .status(409)
           .throw();
       }
 
       // Get current admin's user record for password verification
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 4: findEmailByUserId');
       const oldAdminEmail = await db.findEmailByUserId(oldAdminId);
       if (!oldAdminEmail) {
         await db.setSystemAuditLog({
@@ -3141,7 +3156,6 @@ const Mutation = {
       }
 
       // Fetch admin credentials to verify password
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 5: findUserByEmail');
       const adminCredentials = await db.findUserByEmail(oldAdminEmail);
 
       if (!adminCredentials || !adminCredentials.password_hash) {
@@ -3165,7 +3179,6 @@ const Mutation = {
       }
 
       // ✅ CRITICAL: Verify password
-      logger.warn(`[ADMIN_TRANSFER_DEBUG] Step 6: verifyPassword, passwordType=${typeof password}, hashType=${typeof adminCredentials.password_hash}, hashLength=${adminCredentials.password_hash?.length}`);
       const passwordValid = await verifyPassword(password, adminCredentials.password_hash);
       if (!passwordValid) {
         // Record the failed attempt and get updated failure count and lockout status
@@ -3207,7 +3220,6 @@ const Mutation = {
       }
 
       // ✅ Password valid - clear failure counter
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 7: clearAdminTransferPasswordFailures');
       await clearAdminTransferPasswordFailures(oldAdminId);
 
       // Validate that new admin user exists and is different from current admin
@@ -3234,7 +3246,6 @@ const Mutation = {
       }
 
       // Check if new admin is an active medical personnel
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 8: isActiveMedicalPersonnel');
       const isActive = await db.isActiveMedicalPersonnel(newAdminUserId);
       if (!isActive) {
         await db.setSystemAuditLog({
@@ -3257,7 +3268,6 @@ const Mutation = {
       }
 
       // Check if new admin is validated
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 9: isUserValidated');
       const isValidated = await db.isUserValidated(newAdminUserId);
       if (!isValidated) {
         await db.setSystemAuditLog({
@@ -3280,7 +3290,6 @@ const Mutation = {
       }
 
       // Check if new admin has 2FA enabled
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 10: findEmailByUserId(newAdminUserId)');
       const newAdminUser = await db.findEmailByUserId(newAdminUserId);
       if (!newAdminUser) {
         await db.setSystemAuditLog({
@@ -3326,7 +3335,6 @@ const Mutation = {
       }
 
       // Check if current admin has 2FA enabled (bypass in bootstrap mode)
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 12: getUserConsentStateByEmail(oldAdminEmail)');
       const oldAdminData = await db.getUserConsentStateByEmail(oldAdminEmail);
 
       if (!oldAdminData?.allow_email_2fa && !oldAdminData?.totp_enabled) {
@@ -3383,12 +3391,10 @@ const Mutation = {
       } else if (requiresTotp) {
         verificationToken = crypto.randomBytes(32).toString('hex');
       } else {
-        logger.warn('[ADMIN_TRANSFER_DEBUG] Step 13: generateOTP');
         verificationToken = generateOTP(8);
       }
 
       // Store transfer session in Redis
-      logger.warn('[ADMIN_TRANSFER_DEBUG] Step 14: createAdminTransferSession');
       const createdTransferToken = await createAdminTransferSession(oldAdminId, newAdminUserId, verificationToken);
       if (!createdTransferToken) {
         throwGraphQLError(res)
@@ -3414,8 +3420,6 @@ const Mutation = {
         targetId: newAdminUserId,
         action: 'INITIATE_ADMIN_TRANSFER',
         details: JSON.stringify({
-            oldAdminEmail,
-            newAdminEmail: newAdminUser,
           bootstrapMode: isBootstrapMode,
           timestamp: new Date().toISOString(),
         }),
@@ -3436,9 +3440,6 @@ const Mutation = {
         bootstrapMode: isBootstrapMode,
       };
     } catch (error) {
-      // 🔍 DEBUG: Full error with stack trace
-      logger.error(`[ADMIN_TRANSFER_DEBUG] CAUGHT ERROR: ${error.message}`);
-      logger.error(`[ADMIN_TRANSFER_DEBUG] STACK: ${error.stack}`);
       // If error wasn't already logged (non-GraphQL errors)
       if (!error.extensions) {
         await db.setSystemAuditLog({
@@ -3604,8 +3605,6 @@ const Mutation = {
           .throw();
       }
 
-      const newAdminEmail = await db.findEmailByUserId(newAdminId);
-      const oldAdminEmail = await db.findEmailByUserId(oldAdminId);
 
       // Perform atomic transfer using database transaction with raw SQL
       await client.query('BEGIN');
@@ -3632,7 +3631,8 @@ const Mutation = {
         [oldAdminId, permissions.is_admin]
       );
 
-      if (!lockedOldAdmin || !lockedNewAdmin || !lockedNewAdmin.is_active ||
+      if (!lockedOldAdmin?.is_active || lockedOldAdmin.credentials_status !== 'Active' ||
+          !lockedNewAdmin?.is_active ||
           lockedNewAdmin.credentials_status !== 'Active' || currentAdminPermission.rowCount === 0) {
         throwGraphQLError(res)
           .message('Admin transfer eligibility changed. Start a new transfer after reviewing both accounts.')
@@ -3720,9 +3720,7 @@ const Mutation = {
         action: 'TRANSFER_ADMIN_PRIVILEGES',
         details: JSON.stringify({
           oldAdminId,
-          oldAdminEmail,
           newAdminId,
-          newAdminEmail,
           bootstrapMode: isBootstrapMode && isBootstrapToken,
           timestamp: new Date().toISOString(),
         }),

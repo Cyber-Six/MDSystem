@@ -180,10 +180,9 @@ export const createAxiosRequestHandler = ({
       if (originalRequest?.accessCheck && error.response?.data?.error !== 'TOKEN_EXPIRED') {
         return Promise.reject(error);
       }
-      const isRefreshEndpoint = originalRequest && resolveApiUrl(originalRequest).pathname.replace(/\/$/, '') === refreshPath;
-      
-      // Handle 401 errors with automatic token refresh (skip if already retrying or is refresh endpoint)
-      if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isRefreshEndpoint) {
+      // Preserve the original error when the adapter supplied no URL to retry.
+      if (error.response?.status === 401 && originalRequest?.url && !originalRequest._retry &&
+          resolveApiUrl(originalRequest).pathname.replace(/\/$/, '') !== refreshPath) {
         // Queued requests also get only one retry, even if the new token is rejected.
         originalRequest._retry = true;
         // Queue request if refresh is already in progress

@@ -1,6 +1,9 @@
 const monitor = require('../status-monitor');
+const { scheduleContext } = require('../../utils/log-context');
+const logger = require('../../utils/logger');
 const pool = require('../../config/db');
 const { nextRun } = require('./catalog');
+const { timingIssue } = require('./policy');
 const { evaluate, rules } = require('./automations');
 const jobs = require('./jobs');
 const { executeAccountOperation } = require('./account-operations');
@@ -22,7 +25,10 @@ async function runAccountSchedule(client, task) {
 
   await client.query('BEGIN');
   try {
-    const detail = await executeAccountOperation(client, { ...task, authorized_by: actor });
+    const detail = await scheduleContext(run.id, () => {
+      logger.info('schedule.account_started');
+      return executeAccountOperation(client, { ...task, authorized_by: actor });
+    });
     monitor.record('Schedules');
     await client.query(`UPDATE schedule_run SET finished=now(),status='Succeeded',detail=$2 WHERE id=$1`, [run.id, detail]);
     await client.query('COMMIT');
@@ -33,8 +39,7 @@ async function runAccountSchedule(client, task) {
       ? 'The authorizing administrator no longer has access.'
       : 'The account operation failed. Check the scheduler logs.';
     await client.query(`UPDATE schedule_run SET finished=now(),status='Failed',detail=$2 WHERE id=$1`, [run.id, detail]);
-    console.error('Account schedule failed', task.account_operation, run.id,
-      /^[A-Z0-9_]{3,30}$/.test(err.code || '') ? err.code : 'JOB_ERROR');
+    logger.error('schedule.account_failed', { runId: run.id });
   }
   return true;
 }
@@ -47,6 +52,17 @@ async function tick(client) {
   if (!task) {
     await client.query('COMMIT');
     return false;
+  }
+  const key = task.account_operation || task.source_job || task.job;
+  const issue = timingIssue(key, Boolean(task.pattern), Boolean(task.operation_config?.ids));
+  if (issue) {
+    await client.query(`UPDATE service_schedule SET enabled=false,next_run=NULL,requested_by=NULL,
+      triggered=false,version=version+1 WHERE job=$1`, [task.job]);
+    await client.query(`INSERT INTO schedule_run(job,source,actor,status,finished,detail)
+      VALUES ($1,$2,$3,'Failed',now(),$4)`, [task.job, task.requested_by ? 'Manual' : 'Timer',
+      task.requested_by ?? task.authorized_by ?? null, issue]);
+    await client.query('COMMIT');
+    return true;
   }
   if (task.account_operation) return runAccountSchedule(client, task);
   const { job, requested_by: actor, parent, pattern } = task;
@@ -62,6 +78,11 @@ async function tick(client) {
     [job, nextRun(pattern)]);
   await client.query('COMMIT');
 
+  return scheduleContext(run.id, () => executeRun(client, { handler, task, job, run }));
+}
+
+async function executeRun(client, { handler, task, job, run }) {
+  logger.info('schedule.started');
   let detail, status = 'Succeeded';
   try {
     if (handler === 'maintenance') {
@@ -69,6 +90,8 @@ async function tick(client) {
     } else if (Object.hasOwn(rules, handler)) {
       const { sent } = await evaluate(handler, task.threshold);
       detail = sent + ' new in-app notices';
+    } else if (handler === 'expired-documents') {
+      detail = await jobs[handler](task.threshold);
     } else detail = await jobs[handler]();
     monitor.record('Schedules');
   }
@@ -86,7 +109,7 @@ async function tick(client) {
       DOCUMENT_PARTIAL: 'Some document references could not be reconciled.',
     };
     detail = code + ' - ' + (reasons[code] || 'Check service availability and worker logs.');
-    console.error('Schedule failed', job, run.id, code);
+    logger.error('schedule.failed', { code });
   }
   await client.query('BEGIN');
   await client.query(`UPDATE schedule_run SET finished=now(),status=$2,detail=$3 WHERE id=$1`,
@@ -94,6 +117,7 @@ async function tick(client) {
   await client.query(`UPDATE service_schedule SET triggered=true
     WHERE parent=$1 AND enabled AND NOT deleted AND after_failure=$2`, [job, status === 'Failed']);
   await client.query('COMMIT');
+  logger.info('schedule.finished', { status });
   return true;
 }
 
@@ -118,8 +142,8 @@ async function main() {
   client.release(true);
   await pool.end();
 }
-if (require.main === module) main().catch(err => {
-  console.error('Scheduler stopped', err.code || 'WORKER_ERROR');
+if (require.main === module) main().catch(() => {
+  logger.error('schedule.stopped');
   process.exit(1);
 });
 module.exports = { tick };

@@ -247,6 +247,7 @@ export default function MyDocumentsPage() {
       loadDocuments();
       loadRequestedDocuments();
     });
+    const unsubscribeStatus = subscribe('document:status', loadDocuments);
     const unsubscribeNew = subscribe('document:new', () => {
       console.log('New document available - refreshing my documents');
       loadDocuments();
@@ -257,6 +258,7 @@ export default function MyDocumentsPage() {
       unsubscribeApproved(); 
       unsubscribeRejected();
       unsubscribeCancelled();
+      unsubscribeStatus();
       unsubscribeNew();
       unsubscribeArchived();
     };
@@ -772,6 +774,7 @@ export default function MyDocumentsPage() {
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-neutral-500 dark:text-neutral-400">
                       <span>Issued: {formatDateTime(doc.createdAt)}</span>
                       {doc.issuedBy?.name && <span>By: {doc.issuedBy.name}</span>}
+                      {doc.qrStatus && <span className="font-semibold">QR {doc.qrStatus} | Expiry {formatDateTime(doc.qrExpiresAt)}</span>}
                       {doc.expiredAt && <span className="font-medium text-amber-600 dark:text-amber-400">Expires: {formatDate(doc.expiredAt)}</span>}
                     </div>
                   </div>
@@ -781,7 +784,7 @@ export default function MyDocumentsPage() {
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     onClick={() => handleView(doc)}
-                    disabled={downloading === doc.id}
+                    disabled={downloading === doc.id || ['Revoked', 'Removed'].includes(doc.qrStatus)}
                     className={`${pillBtn} flex-1 bg-neutral-100 px-4 py-2 text-xs text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600 sm:flex-none`}
                   >
                     <Eye aria-hidden="true" className="h-3.5 w-3.5" />
@@ -789,7 +792,7 @@ export default function MyDocumentsPage() {
                   </button>
                   <button
                     onClick={() => handleDownload(doc)}
-                    disabled={downloading === doc.id}
+                    disabled={downloading === doc.id || ['Revoked', 'Removed'].includes(doc.qrStatus)}
                     className={`${pillBtn} flex-1 bg-primary-500 px-4 py-2 text-xs text-neutral-800 hover:bg-primary-600 sm:flex-none`}
                   >
                     {downloading === doc.id ? (

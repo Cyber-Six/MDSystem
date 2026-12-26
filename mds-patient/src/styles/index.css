@@ -741,13 +741,24 @@ html:has([data-app-shell]) body {
 [data-app-column] { overflow: clip; }
 
 [data-app-shell] {
+  --patient-viewport-height: 100vh;
   position: fixed;
   inset-inline: 0;
   top: var(--patient-viewport-top, 0px);
-  height: 100vh;
-  height: var(--patient-viewport-height, 100dvh);
+  height: var(--patient-viewport-height);
   box-sizing: border-box;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  /* The header paints through the top inset. The shell protects the other
+     edges once for all scrolling content and its sticky actions. */
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+
+@supports (height: 100dvh) {
+  [data-app-shell] { --patient-viewport-height: 100dvh; }
+}
+
+[data-app-column] > header {
+  padding-top: env(safe-area-inset-top, 0px);
+  height: calc(56px + env(safe-area-inset-top, 0px));
 }
 
 [data-app-shell] > aside {

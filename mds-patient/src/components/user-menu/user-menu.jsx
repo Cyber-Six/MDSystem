@@ -1,3 +1,4 @@
+import { ProfileAvatar } from '../../../../packages/core/src/web/profile-avatar';
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User, Settings, Moon, Sun, Monitor, HelpCircle, Info, LogOut, ChevronRight, ChevronLeft, Lock, ShieldCheck, Activity, MessageSquare, Send, Sliders } from 'lucide-react';
@@ -7,7 +8,7 @@ import ChangePasswordModal from '@core/components/settings/change-password-modal
 import LoginActivityModal from '@core/components/settings/login-activity-modal';
 import FAQsModal from '@core/components/help-support/faqs-modal';
 
-const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
+const UserMenu = ({ themeMode, toggleTheme, onLogout, settings = {} }) => {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [currentPanel, setCurrentPanel] = useState('main'); // 'main', 'settings', 'help'
@@ -185,7 +186,7 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
     }
   ];
 
-  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(userData.name)}&bold=true`;
+  const displayName = userData.name || userData.email;
 
   return (
     <>
@@ -201,14 +202,7 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
           aria-label="User menu"
           aria-expanded={isOpen}
         >
-          <picture>
-            <source media="(width < 768px)" srcSet={`${avatarUrl}&background=FFFFFF&color=8B6914`} />
-            <img
-              src={`${avatarUrl}&background=F1C526&color=fff`}
-              alt="User Avatar"
-              className="block w-8 h-8 rounded-full ring-2 ring-white md:ring-0"
-            />
-          </picture>
+          <ProfileAvatar avatar={settings.avatar} />
         </button>
 
         {/* Dropdown Menu with Sliding Panels */}
@@ -229,16 +223,14 @@ const UserMenu = ({ themeMode, toggleTheme, onLogout }) => {
               {/* User Info Header */}
               <div className="px-3 py-2 border-b border-gray-200 dark:border-neutral-700">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-full bg-primary-500 text-white flex items-center justify-center font-bold text-sm flex-shrink-0">
-                    {(userData.name?.charAt(0) || userData.email?.charAt(0) || 'U').toUpperCase()}
-                  </div>
+                  <ProfileAvatar avatar={settings.avatar} size={36} />
                   <div className="flex-1 min-w-0 flex flex-col" style={{ gap: '3px' }}>
                     <p
                       className="text-[13px] font-semibold text-gray-900 dark:text-white truncate m-0"
                       style={{ lineHeight: 1.2, margin: 0 }}
-                      title={userData.name}
+                      title={displayName}
                     >
-                      {userData.name}
+                      {displayName}
                     </p>
                     <p
                       className="text-[11px] text-gray-500 dark:text-neutral-400 truncate m-0"

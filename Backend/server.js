@@ -47,6 +47,7 @@ const { initPatientDashboardGraphQL } = require('./routes/dashboard/graphql.js')
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 
 const app = express();
+app.use(require('./utils/log-context').requestContext('patient'));
 app.locals.authPortal = 'Patient';
 
 // Middleware
@@ -151,6 +152,8 @@ app.use('/settings/password', settingsPasswordRoutes);
 // ======================================
 
 // Serve static assets for the React app
+app.use('/engagement', require('./routes/engagement')('patient'));
+app.use('/clinic-queue', require('./routes/clinic-queue')('patient'));
 app.use(monitor.observeError);
 app.use(express.static(path.join(__dirname, '../mds-patient/dist')));
 

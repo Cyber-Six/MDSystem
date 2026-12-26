@@ -368,19 +368,19 @@
   },
   {
     "id": "labels",
-    "label": "Document Labels",
+    "label": "Document Titles",
     "icon": "document",
     "actions": {
       "labels_allow_view": {
-        "name": "View reusable labels",
+        "name": "View reusable titles",
         "label": "LABELS_ALLOW_VIEW"
       },
       "labels_allow_edit": {
-        "name": "Create or edit labels",
+        "name": "Create or edit titles",
         "label": "LABELS_ALLOW_EDIT"
       },
       "labels_allow_delete": {
-        "name": "Delete labels",
+        "name": "Delete titles",
         "label": "LABELS_ALLOW_DELETE"
       }
     }
@@ -418,11 +418,11 @@
         "label": "ALLOW_TO_EDIT_CATALOGS"
       },
       "catalogs_allow_status": {
-        "name": "Activate or retire entries",
+        "name": "Manage status and review aliases",
         "label": "CATALOGS_ALLOW_STATUS"
       },
       "catalogs_allow_transfer": {
-        "name": "Transfer linked records",
+        "name": "Propose catalog aliases",
         "label": "CATALOGS_ALLOW_TRANSFER"
       },
       "catalogs_allow_delete": {

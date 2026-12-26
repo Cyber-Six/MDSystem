@@ -49,7 +49,7 @@ function encodeSchedulingFlags(days) {
   return uniqueDays.reduce((acc, day) => acc | daysMap[day], 0);
 }
 
-async function validateSchedulerDate(schedulerId, date) {
+async function validateSchedulerDate(schedulerId, date, queryClient = db) {
   // Parse the date-only string as LOCAL midnight (avoids UTC off-by-one in
   // non-UTC timezones — `new Date("YYYY-MM-DD")` is UTC midnight per spec).
   const [y, m, d] = date.split('-').map(Number);
@@ -67,7 +67,7 @@ async function validateSchedulerDate(schedulerId, date) {
     FROM "slotScheduler"
     WHERE id = $1;
   `;
-  const resultScheduler = await db.query(queryScheduler, [schedulerId]);
+  const resultScheduler = await queryClient.query(queryScheduler, [schedulerId]);
 
   if (resultScheduler.rowCount === 0) {
     return false; // scheduler not found
@@ -85,7 +85,7 @@ async function validateSchedulerDate(schedulerId, date) {
     FROM "SlotCustomDate"
     WHERE "slotScheduleId" = $1 AND "scheduledDate" = $2;
   `;
-  const resultCustomDate = await db.query(queryCustomDate, [schedulerId, date]);
+  const resultCustomDate = await queryClient.query(queryCustomDate, [schedulerId, date]);
 
   if (resultCustomDate.rowCount > 0) {
     const customDateType = resultCustomDate.rows[0].type;

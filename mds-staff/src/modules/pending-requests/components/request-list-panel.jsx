@@ -1,3 +1,4 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useId, useState } from 'react';
 import {
@@ -113,7 +114,7 @@ export default function RequestListPanel({ kind, tickets, loading, error, filter
                   </td>
                   <td className="request-patient-cell" role="cell">
                     <div className="request-patient">
-                      <span className="request-avatar" aria-hidden="true">{[ticket.first_name, ticket.last_name].filter(Boolean).map((part) => part.trim().charAt(0)).join('').toUpperCase() || '—'}</span>
+                      <span className="request-avatar" aria-hidden="true"><AccountAvatar userId={ticket.patientId} /></span>
                       <div><span className="request-patient-name">{name || `Patient ID ${ticket.patientId}`}</span><PatientTypeBadge profileType={ticket.profile_type} /></div>
                     </div>
                   </td>

@@ -1,6 +1,25 @@
 const issuance = require('./issuance');
 const crypto = require('node:crypto');
 
+test.each(['Active', 'Expired', 'Revoked', 'Removed'])('verification page handles %s records', async status => {
+  const digest = 'b'.repeat(64);
+  const db = { query: async () => ({ rows: [{ status, digest, issued_at: new Date(), expires_at: new Date() }] }) };
+  const req = { params: { token: 'a'.repeat(64) } };
+  const res = { set: jest.fn(), type: jest.fn().mockReturnThis(), send: jest.fn(), json: jest.fn() };
+  await issuance.verify(db, req, res);
+  const html = res.send.mock.calls[0][0];
+  expect(html.includes(digest)).toBe(status === 'Active');
+  expect(html.includes('type="file"')).toBe(status === 'Active');
+  expect(html).toContain('QR expiry');
+  await issuance.verify(db, { ...req, query: { status: '1' } }, res);
+  expect(res.json).toHaveBeenCalledWith({ active: status === 'Active' });
+});
+
+test.each(['removed_at', 'revoked_at'])('blocks PDF fallback for %s', async field => {
+  const db = { query: async () => ({ rows: [{ [field]: new Date() }] }) };
+  await expect(issuance.original(db, 5)).rejects.toMatchObject({ statusCode: 410 });
+});
+
 test('only the exact issued PDF matches the QR record and ciphertext is bound to its document', async () => {
   const previous = { ...process.env };
   try {

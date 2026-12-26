@@ -516,8 +516,8 @@ WHERE id IN (SELECT id FROM "Users");
 
 - [NOTIFICATION_PREFERENCES_IMPLEMENTATION.md](./NOTIFICATION_PREFERENCES_IMPLEMENTATION.md) — Detailed architecture
 - [NOTIFICATIONS_SYSTEM.md](./NOTIFICATIONS_SYSTEM.md) — Core notification system
-- [USER_PREFERENCES_API.md](../USER_PREFERENCES_API.md) — API reference
-- [sockets.md](../sockets.md) — Socket.IO overview
+- [USER_PREFERENCES_API.md](../features/user-preferences-api.md) — API reference
+- [sockets.md](../architecture/socket-io.md) — Socket.IO overview
 
 ---
 

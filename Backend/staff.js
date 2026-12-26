@@ -48,6 +48,7 @@ require('./config/sockets/notification-events'); // Register notification socket
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 
 const app = express();
+app.use(require('./utils/log-context').requestContext('staff'));
 app.locals.authPortal = 'Medical';
 
 // Middleware
@@ -154,6 +155,8 @@ logger.info(`✅ Chatbot proxy registered at /econsultation/chat → ${process.e
 // ======================================
 
 // Serve static assets for the React app (AFTER API routes)
+app.use('/engagement', require('./routes/engagement')('medical'));
+app.use('/clinic-queue', require('./routes/clinic-queue')('medical'));
 app.use(monitor.observeError);
 app.use(express.static(path.join(__dirname, '../mds-staff/dist')));
 

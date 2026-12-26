@@ -50,6 +50,24 @@ afterEach(() => {
 
 const click = (selector) => act(async () => container.querySelector(selector).click());
 
+test('moves a published announcement to Expired when its deadline arrives', async () => {
+  jest.useFakeTimers();
+  const deadline = Date.now() + 1000;
+  fetchAllAnnouncementsAdmin.mockResolvedValue({
+    data: [{ ...hidden, isActive: true, viewableUntil: new Date(deadline).toISOString() }],
+  });
+  try {
+    await act(async () => root.render(<ActionContext.Provider value={() => true}><AnnouncementManagement /></ActionContext.Provider>));
+    await click('button[aria-expanded]');
+    const details = () => container.querySelector('#announcement-details-4').textContent;
+    expect(details()).toContain('Published');
+    act(() => jest.advanceTimersByTime(1000));
+    expect(details()).toContain('Expired');
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test('expands and edits from the list data without fetching the announcement again', async () => {
   await act(async () => root.render(<ActionContext.Provider value={() => true}><AnnouncementManagement /></ActionContext.Provider>));
 

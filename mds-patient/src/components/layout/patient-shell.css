@@ -110,7 +110,6 @@ html:not(.dark) .patient-panel span[aria-hidden="true"].bg-primary-500.text-whit
 @media (max-width: 767px) {
   main > .container:has(> .patient-dashboard, > .patient-module:not([data-active-chat="true"])) {
     padding-top: 1rem;
-    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
   }
 
   .patient-module :is(input, textarea, select) {

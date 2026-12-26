@@ -1,3 +1,4 @@
+import IssuerProfile from '../../../components/layout/IssuerProfile';
 import { useAction } from '../../../context/action-gate';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
@@ -170,6 +171,7 @@ const MedicalCertificatePanel = ({
     focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20`;
 
   return (
+    <IssuerProfile close={onClose}>
     <div data-tutorial-view="health-chat-medicalcertificate"
       className="flex flex-col h-full bg-white dark:bg-neutral-900 border-l border-neutral-200 dark:border-neutral-700"
       style={{ width: '380px', flexShrink: 0 }}
@@ -429,6 +431,7 @@ const MedicalCertificatePanel = ({
 
       {documentId ? <span className="hidden" data-document-id={documentId} /> : null}
     </div>
+    </IssuerProfile>
   );
 };
 

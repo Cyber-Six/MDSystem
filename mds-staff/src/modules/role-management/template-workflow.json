@@ -267,25 +267,28 @@
       "Health Chat > Assigned chat > Share issued document"
     ],
     "appointment_allow_view_records": [
-      "Appointments > Appointment Queue and Patient Lookup"
+      "Appointments > Bookings",
+      "Appointments > Patient Lookup"
     ],
     "appointment_allow_approval": [
-      "Appointments > Appointment Queue > Booking decision"
+      "Appointments > Bookings > Booking decision"
     ],
     "appointment_allow_attendance": [
-      "Appointments > Appointment Queue > Attendance"
+      "Appointments > Bookings > Attendance",
+      "Appointments > Clinic Queue",
+      "Appointments > Follow-ups & Recalls"
     ],
     "appointment_allow_cancel_bulk": [
-      "Appointments > Appointment Queue > Bulk cancellation"
+      "Appointments > Schedule Management > Bulk cancellation"
     ],
     "appointment_allow_view_configuration": [
-      "Appointments > Availability Manager"
+      "Appointments > Schedule Management"
     ],
     "appointment_allow_edit_configuration": [
-      "Appointments > Availability Manager > Edit schedule"
+      "Appointments > Schedule Management > Edit schedule"
     ],
     "appointment_allow_eligibility": [
-      "Appointments > Availability Manager > Eligibility"
+      "Appointments > Schedule Management > Eligibility"
     ],
     "inventory_allow_view": [
       "Inventory > Overview and Medical Items"

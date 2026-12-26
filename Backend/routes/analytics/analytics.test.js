@@ -5,6 +5,7 @@ jest.mock('../../config/db.js', () => ({ query: jest.fn() }));
 jest.mock('../../services/analytics/analytics-query.js', () => ({
   getAvailableQueries: jest.fn(() => ['patients']), getFilterOptions: jest.fn(),
   getCohortFilterOptions: jest.fn(),
+  getDateBounds: jest.fn(),
   hasQuery: jest.fn(), executeQuery: jest.fn(), executeBatchQueries: jest.fn(),
 }));
 jest.mock('../../services/analytics/analytics-export.js', () => ({ EXPORT_PRESETS: { monthly: { label: 'Monthly' } }, EXPORT_META: { patients: { label: 'Patients' } }, resolveDataTypes: jest.fn(), buildFilename: jest.fn(), fetchExportData: jest.fn(), generatePDF: jest.fn(), generateSingleMetricPDF: jest.fn() }));
@@ -36,6 +37,21 @@ function response() {
 const req = (overrides = {}) => ({ user: { id: 9 }, params: {}, query: {}, body: {}, ...overrides });
 
 beforeEach(() => jest.clearAllMocks());
+
+test('date bounds are returned only for the authorized analytics branch', async () => {
+  const getBounds = handler('get', '/date-bounds');
+  const denied = response();
+  await getBounds(req({ analyticsBranch: 'Manila', query: { branch: 'QuezonCity' } }), denied);
+  expect(denied.status).toHaveBeenCalledWith(403);
+  expect(analytics.getDateBounds).not.toHaveBeenCalled();
+
+  const range = { startDate: '2010-02-03', endDate: '2026-07-11' };
+  analytics.getDateBounds.mockResolvedValueOnce(range);
+  const allowed = response();
+  await getBounds(req({ analyticsBranch: 'Manila', query: { branch: 'Manila' } }), allowed);
+  expect(analytics.getDateBounds).toHaveBeenCalledWith('Manila');
+  expect(allowed.json).toHaveBeenCalledWith({ range });
+});
 
 test.each([
   ['post', '/batch'],
@@ -245,6 +261,8 @@ test('validates export requests and exercises CSV, Excel, PDF, and failure paths
   const pdfResponse = response();
   await run(req({ body: { ...valid, format: 'pdf', preset: 'monthly' } }), pdfResponse);
   expect(pdfResponse.send).toHaveBeenCalledWith(Buffer.from('pdf'));
+  expect(pdfResponse.setHeader).toHaveBeenCalledWith('Access-Control-Expose-Headers', 'Content-Disposition');
+  expect(pdfResponse.setHeader).toHaveBeenCalledWith('Content-Disposition', 'attachment; filename="report.pdf"');
   exportService.resolveDataTypes.mockReturnValue(['patients']);
   exportService.fetchExportData.mockResolvedValueOnce({ patients: [{ count: 2 }] });
   db.query.mockResolvedValueOnce({ rows: [] });
@@ -298,6 +316,8 @@ test('validates and exports a single metric with empty, authorized, and successf
   await run(req({ body: base }), success);
   expect(exportService.generateSingleMetricPDF).toHaveBeenCalledWith('patients', { count: 1 }, expect.objectContaining({ physician: expect.objectContaining({ title: '' }) }));
   expect(success.send).toHaveBeenCalledWith(Buffer.from('single'));
+  expect(success.setHeader).toHaveBeenCalledWith('Access-Control-Expose-Headers', 'Content-Disposition');
+  expect(success.setHeader).toHaveBeenCalledWith('Content-Disposition', 'attachment; filename="single.pdf"');
   exportService.fetchExportData.mockResolvedValueOnce({ patients: { count: 2 } });
   db.query.mockResolvedValueOnce({ rows: [] });
   exportService.generateSingleMetricPDF.mockRejectedValueOnce(new Error('single PDF failed'));
@@ -346,4 +366,13 @@ test('batch rejects employee catalog IDs for the student population', async () =
   expect(res.status).toHaveBeenCalledWith(400);
   expect(res.json).toHaveBeenCalledWith({ error: 'INVALID_POPULATION_FILTERS' });
   expect(analytics.executeBatchQueries).not.toHaveBeenCalled();
+});
+
+test('hourly reports require a valid same-day span of whole hours', async () => {
+  const body = { branch: 'Both', format: 'pdf', groupBy: 'hourly', startDate: '2026-12-21T08:00:00' };
+  for (const endDate of ['2026-12-22T09:59:59.999', '2026-12-21T07:59:59.999', '2026-12-21T24:59:59.999', '2026-12-21T09:00:00']) {
+    const res = response();
+    await handler('post', '/export')(req({ body: { ...body, endDate } }), res);
+    expect(res.json).toHaveBeenCalledWith({ error: 'INVALID_DATE_RANGE' });
+  }
 });

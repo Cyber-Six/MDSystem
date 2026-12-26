@@ -1,3 +1,4 @@
+import AccountAvatar from '../../components/profile/account-avatar';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
@@ -74,7 +75,6 @@ const formatShortDate = (value) => {
   return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleDateString();
 };
 
-const getInitials = (name) => name?.split(' ').filter(Boolean).map((part) => part[0]).join('').slice(0, 2) || '?';
 
 /* ── Card with an uppercase header and an optional link, like the module list cards ── */
 function Panel({ title, linkTo, linkLabel, tutorial, children }) {
@@ -371,7 +371,7 @@ const StaffDashboard = () => {
                           <Link to={`/patient/${patient.id}`} className={rowClass}>
                             <span className="flex min-w-0 items-center gap-2">
                               <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary-100 text-[10px] font-semibold text-primary-950 dark:bg-primary-500/15 dark:text-primary-300">
-                                {getInitials(patient.name)}
+                                <AccountAvatar userId={patient.id} />
                               </span>
                               <span className="min-w-0">
                                 <span className="block truncate text-sm font-semibold text-secondary-800 dark:text-white">{patient.name}</span>

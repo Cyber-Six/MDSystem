@@ -1,15 +1,21 @@
+import PatientTypeBadge from '../../pending-requests/components/patient-type-badge';
+import { useNavigate } from 'react-router-dom';
+import { usePatientTabs } from '../../../context/patient-tabs-context';
+import { usePermissions } from '../../../context/permissions-context';
+import { canExpandPatientDetails, firstPatientSection } from '../../search-patient/superior-access';
+import AccountAvatar from '../../../components/profile/account-avatar';
 import ActionGate from '../../../context/action-gate';
 import React, { useState, useEffect } from 'react';
-import { X, Check, Clock, User, AlertCircle, ArrowRightLeft, ChevronLeft, RefreshCw } from 'lucide-react';
+import { X, Check, Clock, Search, AlertCircle, ArrowRightLeft, ChevronLeft, RefreshCw } from 'lucide-react';
 import { useHealthChat } from '../context/health-chat-store';
 import { useStaffProfile } from '../../../hooks/use-staff-profile';
-import { formatPatientName, getPatientInitials } from '../health-chat-service';
+import { formatPatientName } from '../health-chat-service';
 import { formatBranchLabel } from '../../../utils/branch-utils';
 import TicketStatusBadge from './ticket-status-badge';
 import ConfirmModal from './confirm-modal';
 import TransferModal from './transfer-modal';
 
-export const ChatHeader = ({ onBack, connectionStatus }) => {
+export const ChatHeader = ({ onBack, connectionStatus, patientDialog, onPatientInfo }) => {
   const { selectedTicket, activeTicketId, approveTicket, rejectTicket, closeTicket, transferTicket, refreshMessages } = useHealthChat();
   const { profile } = useStaffProfile();
   const [now, setNow] = useState(Date.now);
@@ -19,7 +25,9 @@ export const ChatHeader = ({ onBack, connectionStatus }) => {
   }, []);
 
   const [actionLoading, setActionLoading] = useState(null);
-  const [showPatientInfo, setShowPatientInfo] = useState(false);
+  const navigate = useNavigate();
+  const { openTab } = usePatientTabs();
+  const { hasSearchPatientAccess, isAdmin, hasPermission, can } = usePermissions();
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [confirmModal, setConfirmModal] = useState({ isOpen: false, type: null, reason: '' });
@@ -34,10 +42,21 @@ export const ChatHeader = ({ onBack, connectionStatus }) => {
   const minutes = Math.max(0, Math.ceil(remaining / 60000));
   const countdown = Number.isFinite(remaining) ? [Math.floor(minutes / 1440), Math.floor((minutes % 1440) / 60), minutes % 60].map(part => String(part).padStart(2, '0')).join(':') : null;
 
-  const getIdLabel = () => {
-    if (!patient?.branch) return 'ID';
-    return patient.branch === 'Student' ? 'Student ID' : 'Employee No.';
-  };
+  const patientId = selectedTicket.patientId ?? patient?.id;
+  const profileType = patient?.profileType || (['Superior', 'Student', 'Employee'].includes(patient?.branch) ? patient.branch : null);
+  const branch = ['Manila', 'QuezonCity', 'Both'].includes(patient?.branch) ? patient.branch : null;
+  const idLabel = profileType === 'Student' ? 'Student ID' : profileType === 'Employee' ? 'Employee No.' : 'Patient ID';
+  const record = { id: patientId, first_name: patient?.firstName, last_name: patient?.lastName, profile_type: profileType, branch };
+  const section = hasSearchPatientAccess && patientId && branch && profileType && selectedTicket.canOpenChat !== false
+    && canExpandPatientDetails(record, isAdmin || hasPermission('superiorAccess'))
+    && firstPatientSection(branch, can);
+
+  function openRecord() {
+    if (!section) return;
+    patientDialog.current.close();
+    openTab(record, section);
+    navigate('/search');
+  }
 
   const handleApprove = async () => {
     if (!activeTicketId) return;
@@ -103,37 +122,23 @@ export const ChatHeader = ({ onBack, connectionStatus }) => {
           >
             <ChevronLeft className="w-5 h-5" aria-hidden="true" />
           </button>
-          {/* Initials avatar — centered against the two-line text block */}
-          <div className="relative flex-shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-xs font-bold self-center bg-primary-500 text-secondary-900">
-            {getPatientInitials(patient)}
+          <button type="button" onClick={onPatientInfo} aria-haspopup="dialog" aria-label="View patient information"
+            className="relative shrink-0 w-9 h-9 self-center rounded-full hover:ring-2 ring-primary-500">
+            <AccountAvatar userId={patientId} />
             <span aria-hidden="true" className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-neutral-900 ${isActive && connectionStatus === 'Connected' ? 'bg-green-500' : 'bg-neutral-400'}`} />
-          </div>
-
-          {/* Name + meta — two-line block */}
+          </button>
           <div className="min-w-0 flex flex-col justify-center gap-0.5">
-            {/* Row 1: name + status + info button */}
             <div className="flex items-center gap-1.5 flex-wrap leading-none">
-              <span className="font-semibold text-sm leading-none text-secondary-900 dark:text-white font-heading">
+              <button type="button" onClick={onPatientInfo} aria-haspopup="dialog"
+                className="text-left font-semibold text-sm leading-tight text-secondary-900 dark:text-white font-heading hover:underline underline-offset-4">
                 {formatPatientName(patient)}
-              </span>
-
-              <TicketStatusBadge status={selectedTicket.status} />
-
-              <button
-                onClick={() => setShowPatientInfo(true)}
-                className="flex items-center gap-1 text-[11px] rounded-md px-1.5 py-1 leading-none transition-colors
-                           text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700
-                           hover:text-neutral-600 dark:hover:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800"
-              >
-                <User className="w-3.5 h-3.5" />
-                Info
               </button>
+              <TicketStatusBadge status={selectedTicket.status} />
             </div>
-
             {/* Row 2: Student ID or Employee No. */}
             {patient?.identifier && (
               <span className="text-xs font-mono leading-none text-neutral-500 dark:text-neutral-400">
-                {getIdLabel()}: {patient.identifier}
+                {idLabel}: {patient.identifier}
               </span>
             )}
             {isActive && <span className="text-[10px] leading-tight text-neutral-600 dark:text-neutral-400"><span className="font-semibold text-green-700 dark:text-green-400">Chat open</span> · {connectionStatus}{countdown && <> · <span role="timer" aria-label={`Inactivity time remaining ${countdown}, days hours minutes`}>{countdown}</span></>}</span>}
@@ -208,63 +213,50 @@ export const ChatHeader = ({ onBack, connectionStatus }) => {
         </div>
       </div>
 
-      {/* Patient Info Modal */}
-      {showPatientInfo && (
-        <div
-          className="fixed inset-0 flex items-center justify-center z-50 bg-black/50"
-          onClick={() => setShowPatientInfo(false)}
-        >
-          <div
-            className="w-full max-w-sm mx-4 rounded-2xl overflow-hidden bg-white dark:bg-neutral-900 shadow-2xl border border-neutral-200 dark:border-neutral-700"
-            onClick={e => e.stopPropagation()}
-          >
-            {/* Modal header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-200 dark:border-neutral-700">
-              <span className="font-semibold text-sm text-secondary-900 dark:text-white font-heading">
-                Patient Information
-              </span>
-              <button
-                onClick={() => setShowPatientInfo(false)}
-                className="p-1 rounded-lg transition-colors text-neutral-400 dark:text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Modal body */}
-            <div className="px-5 py-4 space-y-4">
-              {[
-                { label: 'Full Name',    value: formatPatientName(patient) },
-                patient?.identifier && { label: getIdLabel(), value: patient.identifier, mono: true },
-                patient?.branch && { label: 'Branch',   value: formatBranchLabel(patient.branch) },
-                patient?.email  && { label: 'Email',  value: patient.email },
-              ].filter(Boolean).map((row) => (
-                <div key={row.label}>
-                  <p className="text-[10px] font-semibold uppercase tracking-wider mb-1 text-neutral-400 dark:text-neutral-500">
-                    {row.label}
-                  </p>
-                  <p
-                    className="text-sm text-secondary-900 dark:text-white"
-                    style={{ fontFamily: row.mono ? 'Fira Code, monospace' : 'inherit' }}
-                  >
-                    {row.value}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            {/* Modal footer */}
-            <div className="px-5 py-4 flex justify-end border-t border-neutral-200 dark:border-neutral-700">
-              <button
-                onClick={() => setShowPatientInfo(false)}
-                className="px-4 py-2 rounded-lg text-xs font-semibold transition-all bg-primary-500 hover:bg-primary-600 text-secondary-900"
-              >
-                Close
-              </button>
+      <dialog ref={patientDialog} key={patientId} aria-labelledby="chat-patient-title"
+        className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-auto rounded-2xl bg-white p-0 text-secondary-900 shadow-xl backdrop:bg-black/60 dark:bg-neutral-900 dark:text-white"
+        onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+        <div className="p-5">
+          <header className="flex items-center justify-between">
+            <h2 id="chat-patient-title" className="font-semibold">Patient information</h2>
+            <button type="button" aria-label="Close patient information" className="rounded-lg p-2 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              onClick={() => patientDialog.current.close()}><X size={18} /></button>
+          </header>
+          <div className="my-4 flex items-center gap-3">
+            <AccountAvatar userId={patientId} size={60} />
+            <div className="min-w-0 break-words">
+              <h3 className="font-semibold text-lg">{formatPatientName(patient)}</h3>
+              <div className="flex items-center gap-2 text-xs">
+                {profileType && <PatientTypeBadge profileType={profileType} />}
+                <TicketStatusBadge status={selectedTicket.status} />
+              </div>
             </div>
           </div>
+          <dl className="grid grid-cols-2 gap-4 border-y border-neutral-200 py-4 text-sm dark:border-neutral-700">
+            {[
+              [idLabel, patient?.identifier],
+              ['Branch', branch ? formatBranchLabel(branch) : 'Unavailable'],
+              ['Date of birth', patient?.dateOfBirth],
+              ['Sex', patient?.sex],
+              ['Email', patient?.email, true],
+              ['Handled by', [selectedTicket.medical?.firstName, selectedTicket.medical?.lastName].filter(Boolean).join(' '), true],
+            ].map(([label, value, wide]) => value && (
+              <div key={label} className={wide ? 'col-span-2' : 'min-w-0'}>
+                <dt className="mb-1 text-xs text-neutral-500 dark:text-neutral-400">{label}</dt>
+                <dd className="break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <footer className="mt-4 flex flex-wrap justify-end gap-2 text-sm font-semibold">
+            <button type="button" className="rounded-lg px-3 py-2 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              onClick={() => patientDialog.current.close()}>Close</button>
+            {section && <button type="button" onClick={openRecord}
+              className="inline-flex items-center gap-2 rounded-lg bg-primary-500 px-3 py-2 text-secondary-900 hover:bg-primary-600">
+              <Search size={16} />Open in Search Patient
+            </button>}
+          </footer>
         </div>
-      )}
+      </dialog>
 
       {/* Confirmation Modals */}
       {confirmModal.type === 'reject' && (

@@ -201,8 +201,16 @@ test.describe('patient form controls', () => {
         await page.locator('html').evaluate((html, dark) => html.classList.toggle('dark', dark), dark);
         await program.fill('comput');
         await option.hover();
-        await expect(option).toHaveCSS('background-color', dark ? 'rgb(68, 64, 60)' : 'rgb(254, 243, 199)');
-        await expect(option).toHaveCSS('color', dark ? 'rgb(255, 255, 255)' : 'rgb(41, 37, 36)');
+        const colors = await option.evaluate(el => {
+          const sample = document.createElement('span');
+          sample.style.cssText = 'background-color:var(--dropdown-active);color:var(--dropdown-text)';
+          el.append(sample);
+          const { backgroundColor, color } = getComputedStyle(sample);
+          sample.remove();
+          return { backgroundColor, color };
+        });
+        await expect(option).toHaveCSS('background-color', colors.backgroundColor);
+        await expect(option).toHaveCSS('color', colors.color);
         await program.press('ArrowDown');
         await expect(option).toHaveAttribute('aria-selected', 'true');
         await program.press('Escape');

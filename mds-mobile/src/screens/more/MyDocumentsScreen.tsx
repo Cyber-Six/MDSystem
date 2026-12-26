@@ -162,6 +162,7 @@ const IssuedDocumentCard: React.FC<{
   onOpen: () => void;
   isOpening: boolean;
 }> = ({ doc, isDark, onOpen, isOpening }) => {
+  const unavailable = doc.qrStatus === 'Revoked' || doc.qrStatus === 'Removed';
   const label = TYPE_LABELS[doc.templateType] || doc.templateType;
   const iconConfig = TYPE_ICON[doc.templateType] ?? { lib: 'Ionicons', name: 'document' };
   const badgeColor = TYPE_COLOR[doc.templateType] || colors.neutral[500];
@@ -216,6 +217,11 @@ const IssuedDocumentCard: React.FC<{
               By: {doc.issuedBy.name}
             </Text>
           ) : null}
+          {doc.qrStatus && doc.qrExpiresAt && (
+            <Text style={[styles.metaText, { color: isDark ? colors.neutral[200] : colors.neutral[700] }]}>
+              QR {doc.qrStatus} | Expiry {formatDateTime(doc.qrExpiresAt)}
+            </Text>
+          )}
           {doc.expiredAt ? (
             <Text style={[styles.metaText, { color: isDark ? colors.accent[400] : colors.accent[600] }]}>
               Expires: {formatDate(doc.expiredAt)}
@@ -225,10 +231,10 @@ const IssuedDocumentCard: React.FC<{
       </View>
 
       <TouchableOpacity
-        style={[styles.openBtn, { backgroundColor: colors.primary[500], opacity: isOpening ? 0.65 : 1 }]}
+        style={[styles.openBtn, { backgroundColor: colors.primary[500], opacity: isOpening || unavailable ? 0.65 : 1 }]}
         onPress={onOpen}
         activeOpacity={0.82}
-        disabled={isOpening}
+        disabled={isOpening || unavailable}
       >
         {isOpening ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.openBtnText}>Open</Text>}
       </TouchableOpacity>

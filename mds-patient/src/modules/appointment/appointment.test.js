@@ -8,6 +8,12 @@ jest.mock('../notification/notification-context', () => {
   return { usePatientNotifications: () => ({ subscribe }) };
 });
 jest.mock('../../context/settings-context', () => ({ getPatientSettings: () => ({}) }));
+// Engagement loads separately on mount. Keep its requests inside the test.
+jest.mock('../../packages-core-adapter', () => ({
+  axiosRequest: {
+    get: jest.fn().mockResolvedValue({ data: { tasks: [], visits: [], topics: [], responses: [] } }),
+  },
+}));
 jest.mock('./patient-appointment-service', () => ({
   STATUS: { REJECTED: 'Rejected', EXPIRED: 'Expired' },
   MAX_ACTIVE_APPOINTMENTS: 3,

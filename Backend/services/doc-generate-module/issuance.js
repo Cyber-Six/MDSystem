@@ -83,13 +83,21 @@ async function verification() {
 }
 
 async function archive(client, id, tokenHash, pdf) {
-  await client.query('INSERT INTO document_original(document_id,token_hash,digest,sealed) VALUES ($1,$2,$3,$4)',
-    [id, tokenHash, digest(pdf), seal(pdf, 'pdf:' + id)]);
+  const days = Number(process.env.DOCUMENT_QR_VALID_DAYS || 90);
+  if (!Number.isInteger(days) || days < 1 || days > 3650) throw new Error('Invalid DOCUMENT_QR_VALID_DAYS');
+  await client.query(`INSERT INTO document_original(document_id,token_hash,digest,sealed,qr_expires_at)
+    VALUES ($1,$2,$3,$4,now() + $5::int * interval '24 hours')`,
+    [id, tokenHash, digest(pdf), seal(pdf, 'pdf:' + id), days]);
 }
 
 async function original(db, id) {
-  const { rows } = await db.query('SELECT sealed,digest FROM document_original WHERE document_id=$1', [id]);
+  const { rows } = await db.query('SELECT sealed,digest,revoked_at,removed_at FROM document_original WHERE document_id=$1', [id]);
   if (!rows.length) return null;
+  if (rows[0].removed_at || rows[0].revoked_at) {
+    const removed = Boolean(rows[0].removed_at);
+    throw Object.assign(new Error(removed ? 'This archived PDF has been removed.' : 'This document has been revoked.'),
+      { statusCode: 410, errorCode: removed ? 'DOCUMENT_REMOVED' : 'DOCUMENT_REVOKED' });
+  }
   const buffer = open(rows[0].sealed, 'pdf:' + id);
   if (digest(buffer) !== rows[0].digest) throw new Error('Document integrity check failed');
   return { buffer, filename: 'document-' + id + '.pdf', mode: 'original' };
@@ -99,12 +107,17 @@ async function verify(db, req, res) {
   res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' });
   const token = req.params.token;
   if (!/^[a-f0-9]{64}$/.test(token)) return res.sendStatus(404);
-  const { rows } = await db.query(`SELECT digest,issued_at,expired_at < now() AS expired
-    FROM document_original JOIN "PatientDocuments" ON id=document_id WHERE token_hash=$1`, [digest(token)]);
+  const { rows } = await db.query(`SELECT digest,issued_at,v.expires_at,v.status
+    FROM document_original JOIN document_verification v USING(document_id) WHERE token_hash=$1`, [digest(token)]);
   const row = rows[0];
   if (!row || !/^[a-f0-9]{64}$/.test(row.digest)) return res.status(404).send('No matching issuance record.');
+  const active = row.status === 'Active';
+  if (req.query?.status === '1') return res.json({ active });
+  const heading = { Active: 'Issuance record found', Revoked: 'Document revoked',
+    Expired: 'QR verification expired', Removed: 'Archived PDF removed' }[row.status] || 'Verification unavailable';
+  const date = value => new Date(value).toLocaleString('en-PH', { timeZone:'Asia/Manila', dateStyle:'medium', timeStyle:'short' });
   const nonce = crypto.randomBytes(18).toString('base64');
-  res.set('Content-Security-Policy', "default-src 'none'; style-src 'nonce-" + nonce + "'; script-src 'nonce-" + nonce + "'; frame-ancestors 'none'; base-uri 'none'");
+  res.set('Content-Security-Policy', "default-src 'none'; connect-src 'self'; style-src 'nonce-" + nonce + "'; script-src 'nonce-" + nonce + "'; frame-ancestors 'none'; base-uri 'none'");
   res.type('html').send(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>MDSystem document verification</title><style nonce="${nonce}">
     *{box-sizing:border-box}
@@ -125,8 +138,9 @@ async function verify(db, req, res) {
     </style><main><header>
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 3 6v6q1 7 9 10 8-3 9-10V6Z M8 12l3 3 5-6"/></svg>
     <div><strong>MDSystem</strong><small>Document verification</small></div></header>
-    <section><h1>Issuance record found</h1>
-    <p>Issued ${new Date(row.issued_at).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'})} Manila time ${row.expired ? '<b>Expired</b>' : ''}</p>
+    <section><h1>${heading}</h1>
+    <p>Issued ${date(row.issued_at)}<br>QR expiry ${date(row.expires_at)} · Manila time</p>
+    ${active ? `
     <label>Compare the original PDF<input type="file" accept="application/pdf"></label>
     <small>Your file stays on this device. The check runs in your browser.</small>
     <p role="status">Choose a PDF to check for changes.</p></section>
@@ -142,12 +156,19 @@ async function verify(db, req, res) {
         const file = event.target.files[0];
         const bytes = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
         const hash = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,'0')).join('');
+        const check = await fetch(location.pathname + '?status=1', { cache: 'no-store', credentials: 'omit' });
+        if (!check.ok) throw new Error('Status unavailable');
+        const current = await check.json();
         if (revision !== run) return;
+        if (!current.active) {
+          location.reload();
+          return;
+        }
         statusText.dataset.result = hash === '${row.digest}' ? 'match' : 'different';
         statusText.textContent = hash === '${row.digest}'
           ? 'Exact match with the issued PDF.' : 'File differs from the issued PDF.';
       } catch { if (revision === run) statusText.textContent = 'Unable to check this file.'; }
     };
-    </script></main>`);
+    </script>` : '<p role="status">Do not rely on this QR code. Contact the issuing clinic for a current document.</p></section>'}</main>`);
 }
 module.exports = { isDocumentKeyValid, profile, save, signatureImage, verification, archive, original, verify };

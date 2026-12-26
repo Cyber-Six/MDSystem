@@ -77,3 +77,14 @@ test('rejects unsupported jobs', async () => {
   await jest.runAllTimersAsync(); await assertion;
   expect(transport.sendMail).not.toHaveBeenCalled();
 });
+
+test('worker events never log payloads, SMTP responses or recipients', async () => {
+  const job = { id: '12', name: 'sendEmail2FA', data: { userEmail: 'private@example.test', data: { otp: 'private-code' } } };
+  const logger = require('../../utils/logger');
+  smtpCallback(new Error('private-smtp'));
+  await run(job);
+  for (const [, callback] of worker.on.mock.calls) callback(job, new Error('private-error'));
+  for (const level of ['info', 'debug', 'warn', 'error']) {
+    expect(JSON.stringify(logger[level].mock.calls)).not.toContain('private');
+  }
+});

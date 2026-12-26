@@ -255,6 +255,7 @@ const TopBar = ({ onMenuClick, isSidebarOpen }) => {
 
           {/* User Avatar */}
           <UserMenu 
+            settings={settings}
             themeMode={settings.themeMode}
             toggleTheme={toggleTheme}
             onLogout={handleLogout}

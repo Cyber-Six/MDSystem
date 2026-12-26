@@ -1,3 +1,4 @@
+import { normalizeAvatar } from '../../../packages/core/src/web/profile-avatar';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { tokenService, axiosRequest } from '../packages-core-adapter';
 import { AVAILABLE_SOUNDS } from '../utils/notification-sound';
@@ -146,6 +147,7 @@ const DEFAULT_SETTINGS = {
 const SETTINGS_STORAGE_PREFIX = 'staff_settings_';
 const SETTINGS_BOOTSTRAP_TTL_MS = 10_000;
 
+let bootstrapOwner = null;
 let settingsBootstrapCache = null;
 let settingsBootstrapCacheAt = 0;
 let settingsBootstrapInFlight = null;
@@ -207,6 +209,8 @@ function sanitizeSettings(parsed) {
     channels: { ...DEFAULT_SETTINGS.channels },
     moduleChannels: {},
   };
+  safe.avatar = normalizeAvatar(parsed?.avatar, getUserSettingsKey());
+  safe.availability = ['Online', 'Away', 'Busy'].includes(parsed?.availability) ? parsed.availability : '';
   // Initialise moduleChannels from defaults
   for (const key of NOTIFICATION_MODULE_KEYS) {
     safe.moduleChannels[key] = { ...DEFAULT_SETTINGS.channels };
@@ -317,6 +321,12 @@ function saveSettings(settings) {
 }
 
 async function fetchBootstrapSettings() {
+  const owner = getUserSettingsKey();
+  if (bootstrapOwner !== owner) {
+    bootstrapOwner = owner;
+    settingsBootstrapCache = null;
+    settingsBootstrapInFlight = null;
+  }
   const now = Date.now();
   if (settingsBootstrapCache && now - settingsBootstrapCacheAt < SETTINGS_BOOTSTRAP_TTL_MS) {
     return settingsBootstrapCache;
@@ -329,7 +339,7 @@ async function fetchBootstrapSettings() {
   settingsBootstrapInFlight = axiosRequest
     .get('/settings')
     .then((res) => {
-      if (!res.data?.ok) return null;
+      if (!res.data?.ok || owner !== bootstrapOwner || owner !== getUserSettingsKey()) return null;
       const fromDb = mergeFromBackendPrefs(res.data.preferences);
       settingsBootstrapCache = fromDb;
       settingsBootstrapCacheAt = Date.now();
@@ -337,7 +347,7 @@ async function fetchBootstrapSettings() {
     })
     .catch(() => null)
     .finally(() => {
-      settingsBootstrapInFlight = null;
+      if (bootstrapOwner === owner) settingsBootstrapInFlight = null;
     });
 
   return settingsBootstrapInFlight;
@@ -405,6 +415,14 @@ export function SettingsProvider({ children }) {
       if (newKey !== currentKeyRef.current) {
         currentKeyRef.current = newKey;
         setSettings(loadSettings(userId));
+        if (isAuthenticated()) {
+          fetchBootstrapSettings().then(saved => {
+            if (saved && newKey === currentKeyRef.current) {
+              setSettings(saved);
+              saveSettings(saved);
+            }
+          });
+        }
       }
     };
 
@@ -477,7 +495,19 @@ export function SettingsProvider({ children }) {
     return s.soundByModule[moduleKey] !== false;
   }, []);
 
+  const saveProfile = useCallback(async appearance => {
+    const requestedKey = getUserSettingsKey();
+    await axiosRequest.patch('/settings', { appearance }, { sensitive: true });
+    if (requestedKey !== getUserSettingsKey()) return;
+    const updated = { ...settingsRef.current, ...appearance };
+    settingsBootstrapCache = null;
+    settingsRef.current = updated;
+    setSettings(updated);
+    saveSettings(updated);
+  }, []);
+
   const value = {
+    saveProfile,
     settings,
     updateSettings,
     isModuleSoundEnabled,

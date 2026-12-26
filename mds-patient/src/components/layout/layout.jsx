@@ -20,18 +20,28 @@ const Layout = ({ children, isInactive = false, allowInactiveRecordUpdate = true
     const viewport = window.visualViewport;
     if (!viewport || !shell) return undefined;
 
+    // Let CSS follow browser toolbars. A keyboard can shrink and pan the
+    // visible area without resizing the layout viewport (especially on iOS).
+    const supportsDvh = window.CSS?.supports('height', '100dvh');
     const syncHeight = () => {
-      if (Math.abs(viewport.scale - 1) < 0.01) {
-        shell.style.setProperty('--patient-viewport-top', `${viewport.offsetTop}px`);
-        shell.style.setProperty('--patient-viewport-height', `${Math.floor(viewport.height)}px`);
+      const editing = document.activeElement?.matches('input, textarea, [contenteditable="true"]');
+      const keyboardOverlap = editing && viewport.height < document.documentElement.clientHeight - 1;
+      if (Math.abs(viewport.scale - 1) >= 0.01 || (supportsDvh && !keyboardOverlap)) {
+        shell.style.removeProperty('--patient-viewport-top');
+        shell.style.removeProperty('--patient-viewport-height');
+        return;
       }
+      shell.style.setProperty('--patient-viewport-top', `${Math.max(0, viewport.offsetTop)}px`);
+      shell.style.setProperty('--patient-viewport-height', `${Math.floor(viewport.height)}px`);
     };
     syncHeight();
     viewport.addEventListener('resize', syncHeight);
     viewport.addEventListener('scroll', syncHeight);
+    window.addEventListener('resize', syncHeight);
     return () => {
       viewport.removeEventListener('resize', syncHeight);
       viewport.removeEventListener('scroll', syncHeight);
+      window.removeEventListener('resize', syncHeight);
     };
   }, []);
 
@@ -63,7 +73,7 @@ const Layout = ({ children, isInactive = false, allowInactiveRecordUpdate = true
     setSidebarOpen(false);
   };
 
-  // h-dvh follows the visible height on phones; only <main> scrolls
+  // Only <main> scrolls, keeping the top bar in view.
   return (
     <div ref={shellRef} data-app-shell="" data-resizing={isResizing ? '' : undefined} className="relative flex overflow-hidden bg-stone-100 dark:bg-neutral-900">
       {/* Sidebar */}

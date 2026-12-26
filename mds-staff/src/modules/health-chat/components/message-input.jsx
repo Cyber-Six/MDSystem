@@ -7,6 +7,7 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Send, Paperclip, X, Loader2, File, Image, Film, CheckCircle, XCircle, Pill, Plus, Stethoscope, AlertCircle, FileBadge } from 'lucide-react';
 import { useHealthChat } from '../context/health-chat-store';
 import { createMessageRequestId, uploadFile, unstageFile } from '../health-chat-service';
+import EmojiPicker from '../../../../../packages/core/src/web/chat-emoji-picker';
 
 
 const ACCEPTED_TYPES = 'image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/quicktime';
@@ -48,7 +49,7 @@ const resolveClipboardImageFile = (item) => {
   });
 };
 
-const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate, onOpenConsultation }) => {
+const MessageInput = ({ emitTyping, onBusyChange, onOpenPrescription, onOpenMedicalCertificate, onOpenConsultation }) => {
   const fileSizeMB = useMediaUploadLimit(axiosRequest);
   const uploadLimit = formatMediaUploadLimit(fileSizeMB);
   const { activeTicketId, selectedTicket, sendMessage, approveTicket, rejectTicket } = useHealthChat();
@@ -83,6 +84,9 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
     setShowRejectModal(false);
     setRejectReason('');
   }, [activeTicketId]);
+
+  const busy = Boolean(inputValue || attachedFile || isUploading || isSending || actionLoading || showRejectModal);
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
 
   const isPending = selectedTicket?.status === 'Open';
   const isActive  = selectedTicket?.status === 'Ongoing';
@@ -180,9 +184,9 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
     setAttachedFile(null);
   };
 
-  const handleInputChange = (e) => {
-    setInputValue(e.target.value);
-    if (e.target.value.trim() && activeTicketId) emitTyping(activeTicketId, true);
+  const updateDraft = value => {
+    setInputValue(value);
+    if (value.trim() && activeTicketId) emitTyping(activeTicketId, true);
   };
 
   const handleKeyDown = (e) => {
@@ -446,7 +450,7 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
       )}
 
       {/* Input row */}
-      <div className="flex items-center gap-2 px-4 py-2.5">
+      <div className="relative flex items-center gap-2 px-4 py-2.5">
         {/* Hidden file input */}
         <input ref={fileInputRef} type="file" accept={ACCEPTED_TYPES} onChange={handleFileSelect} className="hidden" />
 
@@ -565,18 +569,20 @@ const MessageInput = ({ emitTyping, onOpenPrescription, onOpenMedicalCertificate
           </button>
         </div>
 
+        <EmojiPicker disabled={isSending} inputRef={textareaRef} onChange={updateDraft} />
+
         {/* Textarea */}
         <textarea
           {...tutorialStep("message", "Reply to the patient", "Write your reply here. Use the plus menu to find available attachments and clinical tools.")}
           ref={textareaRef}
           value={inputValue}
-          onChange={handleInputChange}
+          onChange={event => updateDraft(event.target.value)}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           placeholder="Type a message… (Enter to send, Shift+Enter for newline)"
           disabled={isSending}
           rows={1}
-          className="flex-1 px-3.5 py-2 text-sm resize-none rounded-xl transition-all duration-150
+          className="min-w-0 flex-1 px-3.5 py-2 text-sm resize-none rounded-xl transition-all duration-150
                      bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700
                      text-secondary-900 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500
                      focus:outline-none focus:border-primary-500 dark:focus:border-primary-400 focus:ring-2 focus:ring-primary-500/20

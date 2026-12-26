@@ -64,9 +64,12 @@ const Mutation = {
     // Update the ticket
     const updateResult = await Wrapper._StaffUpdateTicket(
       _,
-      { args, recordId: record.id, scope: record.scope },
+      { args, recordId: record.id, scope: record.scope, expectedStatus: record.status },
       { user, res }
     );
+    if (updateResult === null) {
+      throwGraphQLError(res).message("This request changed. Close it and reopen the latest version.").status(409).throw();
+    }
 
     const newStatus = updateResult;
     const { title, message } = buildStatusNotificationCopy(newStatus, args.notes);
@@ -99,7 +102,7 @@ const Mutation = {
         { forceEmail: true }
       );
 
-      logger.info(`Notification sent to user ${args.userId}: ${notification} (${newStatus})`);
+      logger.info(`Record update notification outcome: ${notification} (${newStatus})`);
     } catch (error) {
       logger.error(`Failed to send notification for update ticket status change: ${error.message}`);
     }

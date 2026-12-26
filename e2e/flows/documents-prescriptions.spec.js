@@ -27,7 +27,7 @@ test('staff records a consultation and issues a prescription the patient can dow
       });
       const saved = await staff.request.put(`${staffUrl}/documents/issuer/profile`, {
         headers: { Authorization: `Bearer ${issuer.accessToken}` },
-        data: { ptrNo: 'TEST-1', licenseNo: 'TEST-2', image, password: process.env.E2E_ACCOUNT_PASSWORD },
+        data: { title: 'MD', ptrNo: 'TEST-1', licenseNo: 'TEST-2', image, password: process.env.E2E_ACCOUNT_PASSWORD },
       });
       expect(saved.status()).toBe(204);
       await staff.goto(`${staffUrl}/patient/${userId}`);

@@ -43,7 +43,7 @@ const updateExistingFields = async (table, fields, recordId, input, res) => {
 };
 
 const Mutation = {
-  _StaffUpdateTicket: async (_, {args, recordId, scope}, { user, res }) => {
+  _StaffUpdateTicket: async (_, {args, recordId, scope, expectedStatus}, { user, res }) => {
     let newStatus = args.status;
     if (newStatus !== "Approved" && newStatus !== "Revision" && newStatus !== "Rejected") {
       throwGraphQLError(res)
@@ -64,9 +64,15 @@ const Mutation = {
     const client = await db.connect();
     try {
       await client.query('BEGIN');
-      await client.query(`UPDATE "patientUpdateLog" SET status = $1, notes = $2 WHERE id = $3;`,
-        [newStatus, args.notes, recordId]
+      const result = await client.query(
+        `UPDATE "patientUpdateLog" SET status = $1, notes = $2
+         WHERE id = $3 AND "patientId" = $4 AND status = $5;`,
+        [newStatus, args.notes, recordId, args.userId, expectedStatus]
       );
+      if (!result.rowCount) {
+        await client.query('ROLLBACK');
+        return null;
+      }
 
       if (newStatus === 'Approved') {
         await client.query(
@@ -1105,9 +1111,9 @@ const Mutation = {
       throwGraphQLError(res).status(403).message("Forbidden").throw();
     }
 
-    // Normalize names to Title Case before storing so display is consistent
+    // Keep the submitted spelling for new patient terms.
     const normalizedNamesByKey = new Map();
-    (names || []).map(n => normalizeName(n)).filter(Boolean).forEach(name => {
+    (names || []).map(n => patientAudit ? n?.trim() : normalizeName(n)).filter(Boolean).forEach(name => {
       const key = String(name).trim().replace(/\s+/g, ' ').toLowerCase();
       if (!normalizedNamesByKey.has(key)) normalizedNamesByKey.set(key, name);
     });
@@ -1140,6 +1146,8 @@ const Mutation = {
           ORDER BY id ASC LIMIT 1;
         `, [domain, key]);
         if (existing.rows[0]) {
+          if (existing.rows[0].archived) throwGraphQLError(res).status(409).message("This entry is archived.").throw();
+          if (patientAudit || existing.rows[0].isValid === true) { rows.push(existing.rows[0]); continue; }
           const reactivated = await client.query(`
             UPDATE "DomainTypeCatalog" SET "isValid" = true
             WHERE id = $1 RETURNING *;
@@ -1150,8 +1158,8 @@ const Mutation = {
         }
         const inserted = await client.query(`
           INSERT INTO "DomainTypeCatalog" (domain, name, "isValid", created_by, code)
-          VALUES ($1, $2, true, $3, $4) RETURNING *;
-        `, [domain, name, user.id, codes[i] ?? null]);
+          VALUES ($1, $2, $5, $3, $4) RETURNING *;
+        `, [domain, name, user.id, codes[i] ?? null, !patientAudit]);
         changed += 1;
         rows.push(inserted.rows[0]);
       }
@@ -1183,7 +1191,7 @@ const Mutation = {
     // lock also prevents case/spacing and cross-type duplicates without a DDL
     // change. Reuse an existing row where possible, preserving its type.
     const uniqueAllergens = [...new Map(allergens.map(entry => {
-      const allergen = normalizeName(entry?.allergen);
+      const allergen = patientAudit ? entry?.allergen?.trim() : normalizeName(entry?.allergen);
       const key = String(allergen || '').trim().replace(/\s+/g, ' ').toLowerCase();
       return [key, { allergen, type: entry?.type, key }];
     }).filter(([key, entry]) => key && entry.allergen)).values()];
@@ -1208,6 +1216,8 @@ const Mutation = {
           LIMIT 1;
         `, [entry.key, entry.type]);
         if (existing.rows[0]) {
+          if (existing.rows[0].archived) throwGraphQLError(res).status(409).message("This entry is archived.").throw();
+          if (patientAudit || existing.rows[0].isValid === true) { rows.push(existing.rows[0]); continue; }
           const reactivated = await client.query(`
             UPDATE "AllergenCatalog" SET "isValid" = true
             WHERE id = $1 RETURNING *;

@@ -1,4 +1,4 @@
-import { useRecaptchaRequired } from '@mdsystem/core/web/use-recaptcha-required';
+import { useRecaptchaConfig } from '@mdsystem/core/web/use-recaptcha-config';
 import { useRecaptcha } from '@mdsystem/core/web/use-recaptcha';
 import VerificationCodeInput from '@mdsystem/core/web/verification-code-input';
 import { useState, useEffect } from 'react';
@@ -36,10 +36,10 @@ const Register = ({ onBackToLogin, onStepChange }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const captchaEnabled = useRecaptchaRequired(axiosRequest, RECAPTCHA_SITE_KEY);
+  const { required: captchaEnabled, siteKey } = useRecaptchaConfig(axiosRequest, RECAPTCHA_SITE_KEY);
   // reCAPTCHA state
   const { container: recaptchaRef, token: recaptchaToken, reset: resetRecaptcha, unavailable: captchaUnavailable } =
-    useRecaptcha(RECAPTCHA_SITE_KEY, captchaEnabled && (currentStep === 1 || (currentStep === 2 && showResendCaptcha)) ? currentStep : false);
+    useRecaptcha(siteKey, captchaEnabled && (currentStep === 1 || (currentStep === 2 && showResendCaptcha)) ? currentStep : false);
 
   useEffect(() => {
     onStepChange?.(currentStep);
@@ -420,8 +420,8 @@ const Register = ({ onBackToLogin, onStepChange }) => {
 
         {/* reCAPTCHA widget */}
         {captchaEnabled && (
-          <div className="flex flex-col items-center mt-2">
-            <div ref={recaptchaRef} className="flex w-full justify-center" />
+          <div className="mt-2 text-center">
+            <div ref={recaptchaRef} className="w-full [&>div]:mx-auto [&>div]:w-fit" />
             {captchaUnavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
           </div>
         )}
@@ -510,7 +510,7 @@ const Register = ({ onBackToLogin, onStepChange }) => {
         {captchaEnabled && showResendCaptcha && (
           <div className="flex flex-col items-center">
             <p className="mb-2 text-sm text-neutral-600">Complete the security check to resend your code.</p>
-            <div ref={recaptchaRef} className="flex w-full justify-center" />
+            <div ref={recaptchaRef} className="w-full [&>div]:mx-auto [&>div]:w-fit" />
             {captchaUnavailable && <p role="alert">The security check is unavailable. Reload the page to try again.</p>}
           </div>
         )}

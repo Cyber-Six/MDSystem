@@ -1,3 +1,5 @@
+import { ChevronRight, Clock3, Monitor, RefreshCw, Users, X } from 'lucide-react';
+import AccountAvatar from '../../../components/profile/account-avatar';
 import ActionGate, { useAction } from '../../../context/action-gate';
 import { formatPatientTypeLabel } from '../../../utils/patient-year-level';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
@@ -189,11 +191,59 @@ const TAB_HEADINGS = {
   },
   'active-sessions': {
     title: 'Current sessions',
-    description: 'Track ongoing sign-ins for patient accounts only. Select Refresh Sessions for an updated snapshot.',
+    description: 'Valid sign-ins for patient accounts only. Select an account to review its devices.',
     step: 'sessions',
     instructions: 'Open a patient account to review device sign-ins and available session controls. Select Refresh Sessions to update the list.',
   },
 };
+
+const sessionButton = 'inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-semibold text-secondary-700 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-700';
+const revokeButton = 'rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20';
+
+function SessionMetric({ icon: Icon, color, label, value, loading, error, children }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-900/50">
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${color}`}><Icon size={19} aria-hidden="true" /></span>
+      <div className="min-w-0 flex-1">
+        <p className="m-0 text-xs font-medium text-secondary-500 dark:text-neutral-400">{label}</p>
+        {loading ? <div className="mt-1 h-6 w-12 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+          : error ? <p role="alert" className="text-xs text-error-600 dark:text-error-400">{error}</p>
+          : <strong className="text-xl tabular-nums text-secondary-900 dark:text-white">{value ?? '—'}</strong>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function SessionStatus({ status }) {
+  const key = getStatusKey(status);
+  const tone = key === 'active' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
+    : 'bg-neutral-100 text-secondary-700 dark:bg-neutral-700 dark:text-neutral-200';
+  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-semibold ${tone}`}>
+    <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT_CLASS[key]}`} />{formatStatusLabel(status)}
+  </span>;
+}
+
+function SessionPager({ id, range, offset, limit, prev, next, disabled, load }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200 px-4 py-3 text-xs text-secondary-500 dark:border-neutral-700 dark:text-neutral-400">
+      <span aria-live="polite">{range}</span>
+      <div className="flex items-center gap-2">
+        <label htmlFor={id}>Rows</label>
+        <select id={id} value={limit} disabled={disabled} onChange={event => load(0, Number(event.target.value))}
+          className="h-8 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-600 dark:bg-neutral-800">
+          {SESSION_LIMIT_OPTIONS.map(option => <option key={option} value={option}>{option}</option>)}
+        </select>
+        <button type="button" className={sessionButton} disabled={!prev || disabled} onClick={() => load(Math.max(0, offset - limit), limit)}>Previous</button>
+        <button type="button" className={sessionButton} disabled={!next || disabled} onClick={() => load(offset + limit, limit)}>Next</button>
+      </div>
+    </div>
+  );
+}
+
+function shortDeviceId(id) {
+  return id.length > 22 ? id.slice(0, 10) + '…' + id.slice(-8) : id;
+}
 
 const UserManagement = ({ tab } = {}) => {
   const can = useAction();
@@ -239,6 +289,9 @@ const UserManagement = ({ tab } = {}) => {
   const [superiorActionUserId, setSuperiorActionUserId] = useState(null);
   const [accountActionConfirm, setAccountActionConfirm] = useState(null);
 
+  const deviceDialog = useRef(null);
+  const deviceRequest = useRef(0);
+  const [confirmRevoke, setConfirmRevoke] = useState(null);
   const [selectedSessionUser, setSelectedSessionUser] = useState(null);
   const [userSessionRows, setUserSessionRows] = useState([]);
   const [userSessionOffset, setUserSessionOffset] = useState(0);
@@ -395,11 +448,13 @@ const UserManagement = ({ tab } = {}) => {
     if (rateLimitedRef.current) return;
     if (!userId) return;
 
+    const request = ++deviceRequest.current;
     setUserSessionsLoading(true);
     setUserSessionsError(null);
 
     try {
       const page = await fetchUserSessions(String(userId), nextOffset, nextLimit);
+      if (request !== deviceRequest.current) return;
       const sessions = Array.isArray(page.sessions) ? page.sessions : [];
 
       const rows = sessions
@@ -428,6 +483,7 @@ const UserManagement = ({ tab } = {}) => {
       setUserSessionLimit(nextLimit);
       setUserSessionHasMore(Boolean(page.hasMore));
     } catch (error) {
+      if (request !== deviceRequest.current) return;
       if (isRateLimitedError(error)) {
         markRateLimited();
         return;
@@ -442,7 +498,7 @@ const UserManagement = ({ tab } = {}) => {
       setUserSessionOffset(0);
       setUserSessionHasMore(false);
     } finally {
-      setUserSessionsLoading(false);
+      if (request === deviceRequest.current) setUserSessionsLoading(false);
     }
   }, [markNetworkError, markRateLimited, userSessionLimit]);
 
@@ -922,7 +978,6 @@ const UserManagement = ({ tab } = {}) => {
   const openSessionDetail = useCallback(async (row) => {
     const normalizedUser = {
       id: String(row.userId || ''),
-      name: row.email || `User ${row.userId}`,
       email: row.email || '--',
     };
 
@@ -948,7 +1003,8 @@ const UserManagement = ({ tab } = {}) => {
     setUserSessionsError(null);
 
     try {
-      await setUserSessionRevoked(String(selectedSessionUser.id), String(row.deviceId), true);
+      const result = await setUserSessionRevoked(String(selectedSessionUser.id), String(row.deviceId), true);
+      if (!result?.ok) throw new Error(result?.message || 'Could not revoke the session.');
 
       setUserSessionRows((currentRows) => currentRows.map((currentRow) => {
         if (currentRow.rowId !== row.rowId) return currentRow;
@@ -959,6 +1015,7 @@ const UserManagement = ({ tab } = {}) => {
         };
       }));
 
+      loadSessionSnapshot(activeUsersWindowHours, sessionLimit);
       setSessionToastMessage('Session revoked successfully.');
     } catch (error) {
       if (isRateLimitedError(error)) {
@@ -970,32 +1027,26 @@ const UserManagement = ({ tab } = {}) => {
         markNetworkError();
       }
 
-      setUserSessionsError(error?.message || 'Failed to revoke this session ticket.');
+      setUserSessionsError(error?.message || 'Failed to revoke this session.');
     } finally {
       setRevokingSessionRowId(null);
     }
   }, [
     markNetworkError,
     markRateLimited,
-    selectedSessionUser,
+    selectedSessionUser, loadSessionSnapshot, activeUsersWindowHours, sessionLimit,
   ]);
 
   const handleBulkSessionAction = useCallback(async () => {
     if (rateLimitedRef.current) return;
     if (!selectedSessionUser?.id) return;
 
-    const hasActiveRows = userSessionRows.some((row) => getStatusKey(row.status) !== 'revoked');
-
-    if (!hasActiveRows) {
-      setSessionToastMessage('All sessions are already revoked.');
-      return;
-    }
-
     setBulkSessionAction('revoke');
     setUserSessionsError(null);
 
     try {
       const result = await setAllUserSessionsRevoked(String(selectedSessionUser.id), true);
+      if (!result?.ok) throw new Error(result?.message || 'Could not revoke all sessions.');
 
       setUserSessionRows((currentRows) => currentRows.map((currentRow) => {
         const currentStatus = getStatusKey(currentRow.status);
@@ -1008,6 +1059,7 @@ const UserManagement = ({ tab } = {}) => {
         };
       }));
 
+      loadSessionSnapshot(activeUsersWindowHours, sessionLimit);
       setSessionToastMessage(result?.message || 'All sessions revoked successfully.');
     } catch (error) {
       if (isRateLimitedError(error)) {
@@ -1019,14 +1071,24 @@ const UserManagement = ({ tab } = {}) => {
         markNetworkError();
       }
 
-      setUserSessionsError(error?.message || 'Failed to revoke all session tickets.');
+      setUserSessionsError(error?.message || 'Failed to revoke all sessions.');
     } finally {
       setBulkSessionAction(null);
     }
-  }, [markNetworkError, markRateLimited, selectedSessionUser, userSessionRows]);
+  }, [markNetworkError, markRateLimited, selectedSessionUser, loadSessionSnapshot, activeUsersWindowHours, sessionLimit]);
 
+
+  useEffect(() => {
+    if (selectedSessionUser) deviceDialog.current?.showModal();
+  }, [selectedSessionUser]);
+
+  const revoking = bulkSessionAction !== null || revokingSessionRowId !== null;
+  const deviceBusy = userSessionsLoading || revoking || isRateLimited;
 
   const closeUserDetail = useCallback(() => {
+    deviceDialog.current?.close();
+    deviceRequest.current += 1;
+    setConfirmRevoke(null);
     setSelectedSessionUser(null);
     setUserSessionRows([]);
     setUserSessionOffset(0);
@@ -1078,9 +1140,9 @@ const UserManagement = ({ tab } = {}) => {
         )}
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-        {isControlled && (activeTab === 'patients-list' || (activeTab === 'active-sessions' && sessionsRequested && can('users_allow_sessions') && !sessionsLoading && !sessionsError)) && (
+        {isControlled && activeTab === 'patients-list' && (
           <p className="m-0 text-xs text-secondary-500 dark:text-neutral-400" aria-live="polite">
-            {activeTab === 'patients-list' ? `${userTotal} matched` : `${sessionRows.length} patient accounts on this page`}
+            {userTotal} matched
           </p>
         )}
         {banner?.type === 'cooldown' && cooldownRemainingSeconds > 0 && (
@@ -1347,48 +1409,28 @@ const UserManagement = ({ tab } = {}) => {
       {activeTab === 'active-sessions' && (
         <section id="user-management-panel" role={panelRole} aria-labelledby="user-management-tab-active-sessions" className="space-y-4">
           {!isControlled && sectionHeading}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <ActionGate action={'users_allow_counts'}><div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 p-3">
-              <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Current Patient Sessions</p>
-              {tokenCountLoading ? (
-                <div className="mt-2 w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
-              ) : tokenCountError ? (
-                <p className="mt-2 text-xs text-error-600 dark:text-error-400 mb-0">{tokenCountError}</p>
-              ) : (
-                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{sessionsRequested ? tokenCount : '\u2014'}</p>
-              )}
-            </div></ActionGate>
-
-            <ActionGate action={'users_allow_counts'}><div className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800/60">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wide m-0">Patients with Sessions Expiring Within</p>
-                <label htmlFor="active-users-days" className="sr-only">Session expiry window</label>
-                <select
-                  id="active-users-days"
-                  value={activeUsersWindowHours}
-                  onChange={(event) => {
+          <div className="grid gap-3 md:grid-cols-3">
+            {can('users_allow_sessions') && (
+              <SessionMetric icon={Users} color="bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"
+                label="Patient accounts" value={sessionsError ? null : sessionTotal} loading={sessionsLoading} />
+            )}
+            {can('users_allow_counts') && <>
+              <SessionMetric icon={Monitor} color="bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                label="Current sessions" value={tokenCount} loading={tokenCountLoading} error={tokenCountError} />
+              <SessionMetric icon={Clock3} color="bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                label="Patients with sessions expiring in" value={activeUsersCount} loading={activeUsersLoading} error={activeUsersError}>
+                <select id="active-users-days" aria-label="Session expiry window" value={activeUsersWindowHours}
+                  disabled={activeUsersLoading || isRateLimited}
+                  className="h-9 rounded-lg border border-neutral-200 bg-white px-2 text-xs font-semibold dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-100"
+                  onChange={event => {
                     const hours = Number(event.target.value);
                     setActiveUsersWindowHours(hours);
                     void loadActiveUsersInHours(hours);
-                  }}
-                  disabled={activeUsersLoading || isRateLimited}
-                  className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {ACTIVE_USER_WINDOW_OPTIONS.map((option) => (
-                    <option key={option} value={option}>{formatWindowLabel(option)}</option>
-                  ))}
+                  }}>
+                  {ACTIVE_USER_WINDOW_OPTIONS.map(option => <option key={option} value={option}>{formatWindowLabel(option)}</option>)}
                 </select>
-              </div>
-
-              {activeUsersLoading ? (
-                <div className="mt-2 w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
-              ) : activeUsersError ? (
-                <p className="mt-2 text-xs text-error-600 dark:text-error-400 mb-0">{activeUsersError}</p>
-              ) : (
-                <p className="mt-1 text-2xl font-bold text-secondary-900 dark:text-white mb-0">{activeUsersCount ?? '\u2014'}</p>
-              )}
-            </div></ActionGate>
-
+              </SessionMetric>
+            </>}
           </div>
 
           {can('users_allow_sessions') && sessionsRequested && (sessionsLoading ? (
@@ -1416,103 +1458,45 @@ const UserManagement = ({ tab } = {}) => {
               <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No current patient sessions found.</p>
             </div>
           ) : (
-            <>
-              <ActionGate action={'users_allow_sessions'}><div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
-                <div className="max-h-[520px] overflow-auto">
-                  <table aria-label="Patient accounts with current sessions" className="w-full min-w-[760px] text-sm">
-                    <thead>
-                      <tr className="bg-neutral-50 dark:bg-neutral-800/50 border-b border-neutral-200 dark:border-neutral-700">
-                        <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">User ID</th>
-                        <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Email</th>
-                        <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Number of Sessions</th>
-                        <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Last Session Update</th>
-                        <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Status</th>
+            <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
+              <div className="max-h-[56vh] overflow-auto">
+                <table aria-label="Patient accounts with current sessions" className="w-full table-fixed text-left text-sm text-secondary-900 dark:text-neutral-100">
+                  <thead className="sticky top-0 z-10 bg-neutral-100 text-xs text-secondary-500 dark:bg-neutral-900 dark:text-neutral-400">
+                    <tr>
+                      <th className="px-4 py-3">Patient account</th>
+                      <th className="w-16 py-3 text-center sm:w-24">Sessions</th>
+                      <th className="hidden w-52 px-3 py-3 md:table-cell">Last updated</th>
+                      <th className="hidden w-28 py-3 sm:table-cell">Status</th>
+                      <th className="w-8"><span className="sr-only">Review devices</span></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-100 dark:divide-neutral-700">
+                    {sessionRows.map(row => (
+                      <tr key={row.rowId} onClick={() => !isRateLimited && openSessionDetail(row)}
+                        className="group cursor-pointer hover:bg-neutral-50 focus-within:bg-neutral-50 dark:hover:bg-neutral-700/40 dark:focus-within:bg-neutral-700/40">
+                        <td className="px-3 py-3 sm:px-4">
+                          <button type="button" aria-label={'Review devices for ' + row.email} disabled={isRateLimited || row.userId === '--'}
+                            className="block w-full min-w-0 rounded-lg text-left">
+                            <span className="block min-w-0">
+                              <span className="block break-all font-semibold sm:truncate" title={row.email}>{row.email}</span>
+                              <span className="text-xs text-secondary-500 dark:text-neutral-400">User ID {row.userId}</span>
+                              <span className="mt-1 block text-xs text-secondary-500 dark:text-neutral-400 md:hidden">Updated {formatDateTime(row.lastActive)}</span>
+                              <span className="mt-1 block sm:hidden"><SessionStatus status={row.status} /></span>
+                            </span>
+                          </button>
+                        </td>
+                        <td className="text-center font-semibold tabular-nums">{row.numberOfSessions}</td>
+                        <td className="hidden px-3 text-xs text-secondary-600 dark:text-neutral-300 md:table-cell">{formatDateTime(row.lastActive)}</td>
+                        <td className="hidden sm:table-cell"><SessionStatus status={row.status} /></td>
+                        <td><ChevronRight size={16} className="text-neutral-400 group-hover:text-primary-500" /></td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {sessionRows.map((row) => {
-                        const statusKey = getStatusKey(row.status);
-                        return (
-                          <tr
-                            key={row.rowId}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => {
-                              void openSessionDetail(row);
-                            }}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter' || event.key === ' ') {
-                                event.preventDefault();
-                                void openSessionDetail(row);
-                              }
-                            }}
-                            aria-label={`Open active tickets for user ${row.userId}`}
-                            className="cursor-pointer border-b border-neutral-100 last:border-b-0 hover:bg-neutral-50 focus:outline-none focus-visible:bg-primary-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 dark:border-neutral-800 dark:hover:bg-neutral-800/50 dark:focus-visible:bg-primary-900/20"
-                          >
-                            <td className="px-3 py-3 text-sm tabular-nums text-secondary-600 dark:text-neutral-300">{row.userId}</td>
-                            <td className="px-3 py-3 text-sm text-secondary-700 dark:text-neutral-200">{row.email}</td>
-                            <td className="px-3 py-3 text-sm tabular-nums text-secondary-600 dark:text-neutral-300">{row.numberOfSessions}</td>
-                            <td className="px-3 py-3 text-sm text-secondary-500 dark:text-neutral-400">{formatDateTime(row.lastActive)}</td>
-                            <td className="px-3 py-3">
-                              <span className="inline-flex items-center gap-1.5 text-xs text-secondary-700 dark:text-neutral-200">
-                                <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT_CLASS[statusKey] || STATUS_DOT_CLASS.unknown}`} />
-                                {formatStatusLabel(row.status)}
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div></ActionGate>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">{sessionRangeLabel}</p>
-
-                <div className="flex items-center gap-2">
-                  <label htmlFor="session-limit" className="text-xs text-secondary-500 dark:text-neutral-400">Rows</label>
-                  <select
-                    id="session-limit"
-                    value={sessionLimit}
-                    onChange={(event) => {
-                      const nextLimit = Number(event.target.value);
-                      void loadSessionsPage(0, nextLimit);
-                    }}
-                    disabled={isRateLimited || sessionsLoading}
-                    className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {SESSION_LIMIT_OPTIONS.map((option) => (
-                      <option key={option} value={option}>{option}</option>
                     ))}
-                  </select>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextOffset = Math.max(0, sessionOffset - sessionLimit);
-                      void loadSessionsPage(nextOffset, sessionLimit);
-                    }}
-                    disabled={!canSessionPrev || sessionsLoading || isRateLimited}
-                    className="px-2.5 py-1 text-xs rounded border border-neutral-200 dark:border-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    Previous
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextOffset = sessionOffset + sessionLimit;
-                      void loadSessionsPage(nextOffset, sessionLimit);
-                    }}
-                    disabled={!canSessionNext || sessionsLoading || isRateLimited}
-                    className="px-2.5 py-1 text-xs rounded border border-neutral-200 dark:border-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    Next
-                  </button>
-                </div>
+                  </tbody>
+                </table>
               </div>
-            </>
+              <SessionPager id="session-limit" range={sessionRangeLabel} offset={sessionOffset} limit={sessionLimit}
+                prev={canSessionPrev} next={canSessionNext} disabled={sessionsLoading || isRateLimited} load={loadSessionsPage} />
+            </div>
           ))}
         </section>
       )}
@@ -1530,13 +1514,7 @@ const UserManagement = ({ tab } = {}) => {
                 </div>
                 <div className="flex items-center gap-3 mt-2.5 pt-2 border-t border-neutral-200 dark:border-neutral-700 min-w-0">
                   <div className="w-7 h-7 rounded-full bg-[#F1C526] text-white flex items-center justify-center text-[10px] font-bold flex-shrink-0">
-                    {String(selectedPatient.name || '')
-                      .split(' ')
-                      .filter(Boolean)
-                      .slice(0, 2)
-                      .map((n) => n[0])
-                      .join('')
-                      .toUpperCase()}
+                    <AccountAvatar userId={selectedPatient.id} />
                   </div>
                   <p className="text-xs text-secondary-500 dark:text-neutral-400 truncate m-0" style={{ lineHeight: 1.2, margin: 0 }}>
                     {selectedPatient.name} ({selectedPatient.email})
@@ -1791,180 +1769,88 @@ const UserManagement = ({ tab } = {}) => {
       />
 
       {selectedSessionUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" data-tutorial-view="management-user-session" aria-labelledby="user-session-title">
-          <div className="absolute inset-0 bg-black/40" onClick={closeUserDetail} aria-hidden="true" />
-          <div className="relative w-full max-w-5xl max-h-[85vh] overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-xl">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
-              <div>
-                <h3 {...tutorialStep("overview", "Account devices", "Check the device and activity details to identify the session you intend to revoke.")} id="user-session-title" className="text-sm font-semibold text-secondary-900 dark:text-white">Patient Device Sessions</h3>
-                <p className="text-xs text-secondary-500 dark:text-neutral-400 mt-0.5 mb-0">{selectedSessionUser.name} ({selectedSessionUser.email})</p>
+        <dialog ref={deviceDialog} aria-labelledby="user-session-title" data-tutorial-view="management-user-session"
+          onCancel={event => {
+            event.preventDefault();
+            if (!revoking) closeUserDetail();
+          }}
+          onClick={event => { if (event.target === event.currentTarget && !revoking) closeUserDetail(); }}
+          className="fixed inset-0 !m-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-2xl overflow-hidden rounded-2xl border border-neutral-200 bg-white p-0 text-secondary-900 shadow-2xl backdrop:bg-black/60 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100">
+          <div className="flex max-h-[90dvh] flex-col">
+            <header className="flex items-center gap-3 border-b border-neutral-200 p-4 dark:border-neutral-700">
+              <div className="min-w-0 flex-1">
+                <h3 {...tutorialStep("overview", "Account devices", "Check the device and activity details to identify the session you intend to revoke.")}
+                  id="user-session-title" className="m-0 text-base font-semibold">Patient device sessions</h3>
+                <p className="m-0 break-words text-xs text-secondary-500 dark:text-neutral-400">{selectedSessionUser.email} <span className="whitespace-nowrap">· ID {selectedSessionUser.id}</span></p>
               </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    void loadUserSessions(selectedSessionUser.id, userSessionOffset, userSessionLimit);
-                  }}
-                  disabled={userSessionsLoading || bulkSessionAction !== null || revokingSessionRowId !== null || isRateLimited}
-                  className="px-2.5 py-1 text-xs rounded border border-neutral-200 dark:border-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Refresh Tickets
-                </button>
-
-                <ActionGate action={'users_allow_revoke_all'}><button
-                  type="button"
-                  onClick={() => {
-                    void handleBulkSessionAction();
-                  }}
-                  disabled={userSessionsLoading || bulkSessionAction !== null || revokingSessionRowId !== null || isRateLimited}
-                  className="px-2.5 py-1 text-xs rounded border border-error-300 dark:border-error-700 text-error-700 dark:text-error-300 hover:bg-error-50 dark:hover:bg-error-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {bulkSessionAction === 'revoke' ? 'Revoking...' : 'Revoke All'}
-                </button></ActionGate>
-
-
-
-                <button
-                  type="button"
-                  onClick={closeUserDetail}
-                  className="px-2.5 py-1 text-xs rounded border border-neutral-200 dark:border-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800"
-                  aria-label="Close user session details"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-
-            <div className="p-4 overflow-auto max-h-[calc(85vh-64px)]">
-              {sessionToastMessage && (
-                <div className="mb-3 rounded border border-success-300 dark:border-success-700 bg-success-50 dark:bg-success-900/20 px-3 py-2" role="status" aria-live="polite">
-                  <p className="text-xs text-success-700 dark:text-success-300 m-0">{sessionToastMessage}</p>
-                </div>
-              )}
-
-              {userSessionsLoading ? (
-                <div className="py-10 text-center">
-                  <div className="w-6 h-6 mx-auto border-2 border-primary-500 border-t-transparent rounded-full animate-spin mb-2" />
-                  <p className="text-xs text-secondary-400 dark:text-neutral-500 m-0">Loading linked sessions...</p>
-                </div>
-              ) : userSessionsError ? (
-                <div className="py-10 text-center">
-                  <p className="text-xs text-error-600 dark:text-error-400 mb-2">{userSessionsError}</p>
-                  {!isRateLimited && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void loadUserSessions(selectedSessionUser.id, userSessionOffset, userSessionLimit);
-                      }}
-                      className="text-xs text-primary-600 dark:text-primary-400 hover:underline"
-                    >
-                      Retry
-                    </button>
-                  )}
-                </div>
-              ) : userSessionRows.length === 0 ? (
-                <div className="py-10 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg">
-                  <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">No session tickets found for this user.</p>
+              <button type="button" className={sessionButton} aria-label="Close device sessions" disabled={revoking} onClick={closeUserDetail}><X size={16} /></button>
+            </header>
+            <div className="min-h-0 overflow-y-auto p-4 text-sm">
+              {confirmRevoke ? (
+                <div role="alert" className="space-y-3">
+                  <strong>{confirmRevoke === 'all' ? 'Revoke all sessions?' : 'Revoke this session?'}</strong>
+                  <p className="break-all text-secondary-600 dark:text-neutral-300">
+                    {confirmRevoke === 'all' ? 'This affects every device for this patient, including sessions on other pages.'
+                      : 'Device ID: ' + confirmRevoke.deviceId}
+                  </p>
+                  <div className="flex justify-end gap-2">
+                    <button type="button" autoFocus className={sessionButton} onClick={() => setConfirmRevoke(null)}>Cancel</button>
+                    <button type="button" className={revokeButton} disabled={deviceBusy} onClick={() => {
+                      setConfirmRevoke(null);
+                      if (confirmRevoke === 'all') void handleBulkSessionAction();
+                      else void handleRevokeSession(confirmRevoke);
+                    }}>{confirmRevoke === 'all' ? 'Confirm revoke all' : 'Confirm revoke'}</button>
+                  </div>
                 </div>
               ) : (
                 <>
-                  <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
-                    <div className="overflow-auto">
-                      <table className="w-full text-xs min-w-[760px]">
-                        <thead>
-                          <tr className="bg-neutral-50 dark:bg-neutral-800/50 border-b border-neutral-200 dark:border-neutral-700">
-                            <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Device ID</th>
-                            <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Status</th>
-                            <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Expiry</th>
-                            <th className="text-left py-2 px-3 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {userSessionRows.map((row) => {
-                            const statusKey = getStatusKey(row.status);
-                            const isRevoking = revokingSessionRowId === row.rowId;
-                            return (
-                              <tr key={row.rowId} className="border-b border-neutral-100 dark:border-neutral-800 last:border-b-0 hover:bg-neutral-50 dark:hover:bg-neutral-800/50">
-                                <td className="py-2.5 px-3 text-xs font-mono text-secondary-700 dark:text-neutral-300">{row.deviceId}</td>
-                                <td className="py-2.5 px-3">
-                                  <span className="inline-flex items-center gap-1.5 text-xs text-secondary-700 dark:text-neutral-200">
-                                    <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT_CLASS[statusKey] || STATUS_DOT_CLASS.unknown}`} />
-                                    {formatStatusLabel(row.status)}
-                                  </span>
-                                </td>
-                                <td className="py-2.5 px-3 text-xs text-secondary-500 dark:text-neutral-400">{formatDateTime(row.expiresAt)}</td>
-                                <td className="py-2.5 px-3">
-                                  <ActionGate action={'users_allow_revoke'}><button
-                                    type="button"
-                                    onClick={() => {
-                                      void handleRevokeSession(row);
-                                    }}
-                                    disabled={isRevoking || bulkSessionAction !== null || isRateLimited || getStatusKey(row.status) === 'revoked'}
-                                    className="px-2.5 py-1 text-xs rounded border border-error-300 dark:border-error-700 text-error-700 dark:text-error-300 hover:bg-error-50 dark:hover:bg-error-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
-                                    aria-label={`Revoke session for device ${row.deviceId}`}
-                                  >
-                                    {isRevoking ? 'Revoking...' : 'Revoke'}
-                                  </button></ActionGate>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                    <p className="text-xs text-secondary-500 dark:text-neutral-400 m-0">{userSessionRangeLabel}</p>
-
-                    <div className="flex items-center gap-2">
-                      <label htmlFor="user-session-limit" className="text-xs text-secondary-500 dark:text-neutral-400">Rows</label>
-                      <select
-                        id="user-session-limit"
-                        value={userSessionLimit}
-                        onChange={(event) => {
-                          const nextLimit = Number(event.target.value);
-                          void loadUserSessions(selectedSessionUser.id, 0, nextLimit);
-                        }}
-                        disabled={isRateLimited || userSessionsLoading}
-                        className="px-2 py-1 text-xs bg-neutral-50 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md text-secondary-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {SESSION_LIMIT_OPTIONS.map((option) => (
-                          <option key={option} value={option}>{option}</option>
-                        ))}
-                      </select>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nextOffset = Math.max(0, userSessionOffset - userSessionLimit);
-                          void loadUserSessions(selectedSessionUser.id, nextOffset, userSessionLimit);
-                        }}
-                        disabled={!canUserSessionPrev || userSessionsLoading || isRateLimited}
-                        className="px-2.5 py-1 text-xs rounded border border-neutral-200 dark:border-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        Previous
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <button type="button" className={sessionButton} disabled={deviceBusy}
+                      onClick={() => loadUserSessions(selectedSessionUser.id, userSessionOffset, userSessionLimit)}>
+                      <RefreshCw size={14} className={userSessionsLoading ? 'animate-spin' : ''} /> Refresh
+                    </button>
+                    {can('users_allow_revoke_all') && (
+                      <button type="button" className={revokeButton} onClick={() => setConfirmRevoke('all')}
+                        disabled={deviceBusy || !!userSessionsError || !(canUserSessionPrev || canUserSessionNext || userSessionRows.some(row => getStatusKey(row.status) === 'active'))}>
+                        {bulkSessionAction ? 'Revoking…' : 'Revoke all'}
                       </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nextOffset = userSessionOffset + userSessionLimit;
-                          void loadUserSessions(selectedSessionUser.id, nextOffset, userSessionLimit);
-                        }}
-                        disabled={!canUserSessionNext || userSessionsLoading || isRateLimited}
-                        className="px-2.5 py-1 text-xs rounded border border-neutral-200 dark:border-neutral-700 text-secondary-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        Next
-                      </button>
-                    </div>
+                    )}
                   </div>
+                  {sessionToastMessage && <p role="status" className="text-emerald-700 dark:text-emerald-300">{sessionToastMessage}</p>}
+                  {userSessionsError ? <p role="alert" className="text-red-700 dark:text-red-300">{userSessionsError}</p>
+                    : userSessionsLoading ? <p role="status">Loading devices…</p>
+                    : !userSessionRows.length ? <p>No device sessions found.</p>
+                    : <ul className="m-0 list-none space-y-2 p-0">
+                      {userSessionRows.map(row => (
+                        <li key={row.rowId} className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-800">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Monitor size={18} className="text-secondary-500 dark:text-neutral-400" />
+                            <span className="font-semibold">Device</span>
+                            <SessionStatus status={row.status} />
+                            {can('users_allow_revoke') && getStatusKey(row.status) === 'active' && (
+                              <button type="button" className={revokeButton + ' ml-auto'} disabled={deviceBusy || row.deviceId === '--'}
+                                onClick={() => setConfirmRevoke(row)}>{revokingSessionRowId === row.rowId ? 'Revoking…' : 'Revoke'}</button>
+                            )}
+                          </div>
+                          <details className="mt-1 break-all text-xs text-secondary-600 dark:text-neutral-300">
+                            <summary className="cursor-pointer py-1">Device ID · <code>{shortDeviceId(row.deviceId)}</code></summary>
+                            <code className="select-all">{row.deviceId}</code>
+                          </details>
+                          <dl className="mb-0 mt-3 grid gap-2 text-xs sm:grid-cols-2">
+                            <div><dt className="text-secondary-500 dark:text-neutral-400">Last updated</dt><dd className="m-0 mt-1">{formatDateTime(row.updatedAt || row.createdAt)}</dd></div>
+                            <div><dt className="text-secondary-500 dark:text-neutral-400">Expires</dt><dd className="m-0 mt-1">{formatDateTime(row.expiresAt)}</dd></div>
+                          </dl>
+                        </li>
+                      ))}
+                    </ul>}
                 </>
               )}
             </div>
+            {!confirmRevoke && <SessionPager id="user-session-limit" range={userSessionRangeLabel}
+              offset={userSessionOffset} limit={userSessionLimit} prev={canUserSessionPrev} next={canUserSessionNext}
+              disabled={deviceBusy} load={(offset, limit) => loadUserSessions(selectedSessionUser.id, offset, limit)} />}
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );

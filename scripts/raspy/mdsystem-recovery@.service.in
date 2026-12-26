@@ -1,0 +1,15 @@
+[Unit]
+Description=MDSystem recovery job %i
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/srv/source/MDSystem
+EnvironmentFile=%h/.config/mdsystem/recovery.env
+ExecStart=/usr/bin/python3 -B scripts/raspy/recovery.py %i
+UMask=0077
+Nice=10
+TimeoutStartSec=2h
+Restart=on-failure
+RestartSec=5min

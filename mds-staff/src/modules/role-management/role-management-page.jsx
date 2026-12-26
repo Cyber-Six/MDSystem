@@ -22,9 +22,9 @@ const icon = (d) => (
 );
 
 const MODULES = [
-  { key: 'roles', label: 'Role Management', icon: icon('M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z') },
-  { key: 'users', label: 'Patient Management', icon: icon('M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z') },
-  { key: 'services', label: 'Service Management', icon: icon('M9 7a3 3 0 110 6 3 3 0 010-6zm6 2a2 2 0 110 4 2 2 0 010-4zM2 18a4 4 0 018 0m4 0a3 3 0 016 0') },
+  { key: 'roles', label: 'Staff & Roles', description: 'Manage staff accounts, role templates and administrator transfer.', icon: icon('M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z') },
+  { key: 'users', label: 'Patients', description: 'Review patient accounts and current sign-ins.', icon: icon('M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z') },
+  { key: 'services', label: 'System', description: 'Manage catalogs and scheduled jobs, and review system health.', icon: icon('M9 7a3 3 0 110 6 3 3 0 010-6zm6 2a2 2 0 110 4 2 2 0 010-4zM2 18a4 4 0 018 0m4 0a3 3 0 016 0') },
 ];
 
 const ROLE_SECTIONS = [
@@ -123,14 +123,15 @@ const RoleManagementPage = () => {
   useEffect(() => { writePersistedViewState(USER_MANAGEMENT_TAB_STORAGE_KEY, activeUserTab); }, [activeUserTab]);
   useEffect(() => { writePersistedViewState(SERVICE_TAB_STORAGE_KEY, activeServiceTab); }, [activeServiceTab]);
 
-  if (!current || isLoading) return null;
+  if (isLoading) return <p role="status">Loading management permissions...</p>;
+  if (!current) return <p role="status">Your account has no available management sections.</p>;
 
   return (
     <div data-tutorial-page="roles" data-tutorial-view="roles" className="space-y-1">
       <ModuleHeader
         tabsTutorial={tutorialStep("sections", "Management workspaces", "Use these tabs to manage roles, patient accounts, and available service settings.")}
         title="Management"
-        description="Manage staff access, permissions, and patient account sessions"
+        description={visibleModules.find(item => item.key === current).description}
         tabs={visibleModules}
         activeKey={current}
         onChange={setActiveModule}

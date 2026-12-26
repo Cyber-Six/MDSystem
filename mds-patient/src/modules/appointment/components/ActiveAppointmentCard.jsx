@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CalendarCheck, Clock, Send, X } from 'lucide-react';
 import { Spinner, statusColor, CancelConfirmModal, STEP_CARD, StepTitle } from './shared';
-import { SESSION } from '../patient-appointment-service';
+import { SESSION, STATUS } from '../patient-appointment-service';
 
 const Row = ({ icon: Icon, label, children }) => (
   <div className="flex items-center gap-3 py-2.5">
@@ -31,7 +31,7 @@ const ActiveAppointmentCard = ({ appointment, onCancel, cancelling }) => {
         icon={CalendarCheck}
         title={schedulerLabel || "Active Appointment"}
         tone="blue"
-        right={<span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${statusColor(status)}`}>{status}</span>}
+        right={<span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${statusColor(status)}`}>{status === STATUS.IN_PROGRESS ? 'Checked in' : status}</span>}
       />
 
       <div className="divide-y divide-solid divide-neutral-200 rounded-xl bg-neutral-100/70 px-3 dark:divide-neutral-700 dark:bg-neutral-700/60 sm:px-4">
@@ -68,7 +68,7 @@ const ActiveAppointmentCard = ({ appointment, onCancel, cancelling }) => {
         </div>
       )}
 
-      <div className="mt-4 flex justify-end border-t border-solid border-neutral-100 pt-4 dark:border-neutral-700">
+      {(status === STATUS.PENDING || status === STATUS.SCHEDULED) && <div className="mt-4 flex justify-end border-t border-solid border-neutral-100 pt-4 dark:border-neutral-700">
         <button
           type="button"
           onClick={() => setShowModal(true)}
@@ -78,7 +78,7 @@ const ActiveAppointmentCard = ({ appointment, onCancel, cancelling }) => {
           {cancelling ? <Spinner className="h-4 w-4" /> : <X aria-hidden="true" className="h-4 w-4" />}
           <span>{cancelling ? 'Cancelling...' : 'Cancel Appointment'}</span>
         </button>
-      </div>
+      </div>}
 
       {showModal && (
         <CancelConfirmModal

@@ -1,3 +1,4 @@
+const { currentContext } = require('../utils/log-context');
 const pool = require("./db.js");
 const { hashPassword } = require("../utils/security.js");
 const { deduceRoleFromEmail } = require("../utils/validator.js");
@@ -409,8 +410,9 @@ async function recordLoginAttempt(emailOrInput, wasSuccessfulLegacy, metadata = 
     loginType = 'Medical';
   }
 
+  const ref = process.env.SECURITY_CORRELATION_ENABLED === 'true' && currentContext().requestId;
   const sql = `
-    INSERT INTO "UserLoginAttempt" (user_id, was_successful, ip_address, user_agent, type)
+    INSERT INTO "UserLoginAttempt" (user_id, was_successful, ip_address, user_agent, type${ref ? ', request_ref' : ''})
     VALUES (
       COALESCE(
         $1::integer,
@@ -419,12 +421,12 @@ async function recordLoginAttempt(emailOrInput, wasSuccessfulLegacy, metadata = 
       $3,
       $4,
       $5,
-      $6::"userType"
+      $6::"userType"${ref ? ', $7' : ''}
     );
   `;
 
   try {
-    await query(sql, [explicitUserId, email, wasSuccessful, ipAddress, userAgent, loginType]);
+    await query(sql, [explicitUserId, email, wasSuccessful, ipAddress, userAgent, loginType, ...(ref ? [ref] : [])]);
   } catch (err) {
     logger.error('Error recording login attempt:', err);
     throw err;
@@ -502,12 +504,13 @@ async function getMedicalPersonnelStatus(userId) {
 }
 
 async function setSystemAuditLog({client=pool, eventType, actorId, actorType, targetId, action, details, changedBy}) {
+  const { requestId, loginRef } = process.env.SECURITY_CORRELATION_ENABLED === 'true' ? currentContext() : {};
   const result = await client.query(
     `INSERT INTO "SystemAuditLog"
-     ("event_type", "actorId", "actorType", "targetId", "action", "details", "changedBy")
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ("event_type", "actorId", "actorType", "targetId", "action", "details", "changedBy"${requestId ? ', request_ref, login_ref' : ''})
+     VALUES ($1, $2, $3, $4, $5, $6, $7${requestId ? ', $8, $9' : ''})
      RETURNING id;`,
-    [eventType, actorId, actorType, targetId, action, details, changedBy]
+    [eventType, actorId, actorType, targetId, action, details, changedBy, ...(requestId ? [requestId, loginRef || null] : [])]
   );
   return result.rows[0].id;
 }

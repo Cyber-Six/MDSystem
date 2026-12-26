@@ -68,12 +68,11 @@ describe('analytics-query chartContext and oral findings prevalence', () => {
 
   test('computes oral findings boolean prevalence and returns yes/no percentages', async () => {
     mockDbQuery
-      .mockResolvedValueOnce({ rows: [{ total_population: 20 }] })
       .mockResolvedValueOnce({
         rows: [
-          { finding_name: 'Calculus', yes_count: 7, no_count: 13, assessed_count: 20 },
-          { finding_name: 'Gingivitis', yes_count: 4, no_count: 16, assessed_count: 20 },
-          { finding_name: 'Dental Caries', yes_count: 3, no_count: 17, assessed_count: 20 },
+          { total_population: 20, finding_name: 'Calculus', yes_count: 7, no_count: 13, assessed_count: 20 },
+          { total_population: 20, finding_name: 'Gingivitis', yes_count: 4, no_count: 16, assessed_count: 20 },
+          { total_population: 20, finding_name: 'Dental Caries', yes_count: 3, no_count: 17, assessed_count: 20 },
         ],
       });
 
@@ -206,7 +205,7 @@ describe('analytics-query chartContext and oral findings prevalence', () => {
     });
   });
 
-  test('returns inventory report summary as two-series stacked payload', async () => {
+  test('returns inventory report summary as a two-series table', async () => {
     mockDbQuery
       .mockResolvedValueOnce({ rows: [{ count: '50' }] })
       .mockResolvedValueOnce({ rows: [{ count: '30' }] })
@@ -228,7 +227,7 @@ describe('analytics-query chartContext and oral findings prevalence', () => {
       { name: 'MedicalSupply', values: [30, 8] },
     ]);
     expect(result.values).toEqual([80, 28]);
-    expect(result.chartVariant).toBe('grouped-bar');
+    expect(result.chartVariant).toBe('data-table');
   });
 
   test('uses top 10 cap for diagnoses by sex ranking', async () => {

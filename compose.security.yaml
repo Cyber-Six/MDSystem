@@ -1,0 +1,26 @@
+services:
+  security-exporter:
+    profiles: [security]
+    image: ${MD_SYSTEM_IMAGE:-mdsystem}:${IMAGE_TAG:-local}
+    entrypoint: ["node", "Backend/services/security-exporter.js"]
+    user: app
+    restart: unless-stopped
+    stop_grace_period: 90s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    env_file:
+      - path: ${SOC_ENV_FILE:-./.deploy/security.env}
+        format: raw
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging:
+      driver: local
+      options:
+        max-size: "${DOCKER_LOG_SIZE:-10m}"
+        max-file: "${DOCKER_LOG_FILES:-3}"

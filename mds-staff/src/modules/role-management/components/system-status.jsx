@@ -179,7 +179,15 @@ function Services({ data, history }) {
       </div>
       {service && (
         <dialog ref={dialog} aria-labelledby="service-reading-title" onClose={() => setSelected(null)}
-          className="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-xl overflow-auto rounded-xl bg-white p-5 text-neutral-900 shadow-xl backdrop:bg-black/60 dark:bg-neutral-900 dark:text-white">
+          onClick={(event) => {
+            const modal = event.currentTarget;
+            if (event.target !== modal) return;
+            const { left, right, top, bottom } = modal.getBoundingClientRect();
+            if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+              modal.close();
+            }
+          }}
+          className="fixed inset-0 m-auto h-fit max-h-[85vh] w-[calc(100%-2rem)] max-w-xl overflow-auto rounded-xl bg-white p-5 text-neutral-900 shadow-xl backdrop:bg-black/60 dark:bg-neutral-900 dark:text-white">
           <header className="flex items-center justify-between gap-3">
             <h4 id="service-reading-title" className="text-xl font-semibold">{service.name}</h4>
             <button type="button" className={button} onClick={() => dialog.current.close()}>Close</button>

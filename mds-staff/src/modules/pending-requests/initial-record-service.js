@@ -185,7 +185,13 @@ export const staffUpdateTicket = async (userId, status, notes, ticketId) => {
        staffUpdateTicket(userId: $userId, status: $status, notes: $notes, ticketId: $ticketId)
      }`,
     { userId, status, notes: notes || null, ...(ticketId == null ? {} : { ticketId }) },
-  );
+  ).catch(error => {
+    if (error.response?.status === 409) {
+      invalidateRequestCaches();
+      throw new Error(error.response.data?.errors?.[0]?.message || 'This request changed. Close it and reopen the latest version.');
+    }
+    throw error;
+  });
   invalidateRequestCaches();
   return data.staffUpdateTicket;
 };

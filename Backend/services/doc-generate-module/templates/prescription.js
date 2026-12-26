@@ -1,26 +1,50 @@
 const fs = require('fs');
+const path = require('path');
 const BaseTemplate = require('../base-template.js');
 const pdf = require('../../rendering/pdfkit.js');
 
-// A5 dimensions in points (1 mm = 2.8346 pt)
-const A5_WIDTH  = 419.53;
-const A5_HEIGHT = 595.28;
-const MM = 2.8346;
+const MARGINS = { top: 24, bottom: 25, left: 25, right: 25 };
+const INK = '#172029';
+const MUTED = '#455360';
+const BODY = 'Helvetica';
+const BOLD = 'Helvetica-Bold';
+const LINE = 11.5;
+const SIZE = 9.5;
+const SIGNATURE_WIDTH = 168;
+const QR_SIZE = 60;
 
-const MARGINS = {
-  top:    Math.round(12 * MM),
-  bottom: Math.round(14 * MM),
-  left:   Math.round(14 * MM),
-  right:  Math.round(14 * MM),
-};
+function field(value) {
+  const text = String(value ?? '').trim();
+  return /^(unknown|not specified|not provided)$/i.test(text) ? '' : text;
+}
 
+function dateLabel(value) {
+  if (!field(value)) return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? field(value) : date.toLocaleDateString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC',
+  });
+}
 
-/**
- * Prescription Template — A5 format matching the TIP prescription layout.
- */
+// Cambria is installed on Windows, or can be mounted read-only on the server.
+function headerFonts(doc) {
+  const dir = process.env.PRESCRIPTION_FONT_DIR ||
+    (process.env.WINDIR && path.join(process.env.WINDIR, 'Fonts'));
+  if (dir) {
+    const regular = path.join(dir, 'cambria.ttc');
+    const bold = path.join(dir, 'cambriab.ttf');
+    if (fs.existsSync(regular) && fs.existsSync(bold)) {
+      doc.registerFont('RxHeader', regular, 'Cambria');
+      doc.registerFont('RxHeaderBold', bold);
+      return { regular: 'RxHeader', bold: 'RxHeaderBold' };
+    }
+  }
+  return { regular: 'Times-Roman', bold: 'Times-Bold' };
+}
+
 class PrescriptionTemplate extends BaseTemplate {
   constructor(options = {}) {
-    super({ size: [A5_WIDTH, A5_HEIGHT], margins: MARGINS, ...options });
+    super({ size: 'A5', margins: MARGINS, ...options });
   }
 
   static get type() { return 'prescription'; }
@@ -70,478 +94,243 @@ class PrescriptionTemplate extends BaseTemplate {
     pdf.downloadToResponse(this.doc, res, filename);
   }
 
-  async build() {
-    this.init();
-    this._drawHeader();
-    this._drawPatientInfo();
-    this._drawClinicalTable();
-    this._drawDiagnosis();
-    this._drawMedicationTable();
-    this._drawAdvice();
-    this._drawFollowUp();
-    this._drawSignature();
+  init() {
+    // This letterhead has its own rules and watermark in place of the shared frame.
+    this.doc = pdf.createDocument({ ...this.options, branded: false });
+    this.header = headerFonts(this.doc);
+    this.left = this.doc.page.margins.left;
+    this.width = this.doc.page.width - this.left - this.doc.page.margins.right;
     return this;
   }
 
-  // ─── helpers ────────────────────────────────────────────────────────────────
+  async build() {
+    this.init();
+    const rx = this.data.prescription || {};
+    const physician = this.data.physician || {};
+    this.issuer = [
+      [physician.firstName, physician.lastName].map(field).filter(Boolean).join(' '),
+      field(physician.title),
+    ].filter(Boolean).join(', ');
+    this.credentials = [
+      field(physician.licenseNo) && 'License No. ' + field(physician.licenseNo),
+      field(physician.ptrNo) && 'PTR No. ' + field(physician.ptrNo),
+    ].filter(Boolean);
 
-  get _lm() { return this.doc.page.margins.left; }
-  get _rm() { return this.doc.page.margins.right; }
-  get _uw() { return this.doc.page.width - this._lm - this._rm; }
-
-  // ─── sections ───────────────────────────────────────────────────────────────
-
-  _drawHeader() {
-    this.doc.y = this.doc.page.margins.top;
-    pdf.addSchoolHeader(this.doc);
+    this._page();
+    this._fields([
+      ['Chief complaints', rx.chiefComplaints],
+      ['PE findings', rx.peFindings],
+      ['Diagnosis', rx.diagnosis],
+    ]);
+    this._medications(rx.medications || []);
+    this._fields([
+      ['Special instructions', rx.specialInstructions],
+      ['Advice', rx.advice],
+      ['Follow-up', dateLabel(rx.followUpDate)],
+    ]);
+    this._signature(physician.signature);
+    return this;
   }
 
-  _drawPatientInfo() {
-    const { doc } = this;
-    const { patient } = this.data;
-    const lm  = this._lm;
-    const uw  = this._uw;
-    const y   = doc.y;
-
-    const fullName = patient
-      ? [patient.firstName, patient.middleName, patient.lastName, patient.suffix]
-          .filter(Boolean).join(' ') || 'Unknown'
-      : 'Unknown';
-
-    const age = patient?.dateOfBirth
-      ? String(this._calculateAge(patient.dateOfBirth))
-      : (patient?.age || 'Unknown');
-
-    const sex = patient?.sex || 'Unknown';
-    const dateStr = this._formatDate(this.data.issuedDate);
-
-    const rowH   = 18;
-    const lblW   = 32;
-    const lineC  = '#555';
-
-    // ── Row 1: Name ──
-    const nameLineX = lm + lblW;
-
-    doc
-      .font('Helvetica-Bold').fontSize(8).fillColor('#444')
-      .text('Name:', lm, y + 4, { width: lblW, lineBreak: false });
-    doc
-      .font('Helvetica').fontSize(8.5).fillColor('#111')
-      .text(fullName, nameLineX + 2, y + 4, { width: uw - lblW - 4, lineBreak: false });
-    doc
-      .strokeColor(lineC).lineWidth(0.5)
-      .moveTo(nameLineX, y + rowH)
-      .lineTo(lm + uw, y + rowH)
-      .stroke();
-
-    // ── Row 2: Age | Sex | Date ──
-    const row2Y = y + rowH + 6;
-    const ageValW = 40;
-    const sexLblX = lm + lblW + ageValW + 12;
-    const sexValW = 40;
-    const dateLblX = sexLblX + lblW + sexValW + 12;
-
-    // Age
-    doc
-      .font('Helvetica-Bold').fontSize(8).fillColor('#444')
-      .text('Age:', lm, row2Y + 4, { width: lblW, lineBreak: false });
-    doc
-      .font('Helvetica').fontSize(8.5).fillColor('#111')
-      .text(age, lm + lblW + 2, row2Y + 4, { width: ageValW - 4, lineBreak: false });
-    doc
-      .strokeColor(lineC).lineWidth(0.5)
-      .moveTo(lm + lblW, row2Y + rowH)
-      .lineTo(lm + lblW + ageValW, row2Y + rowH)
-      .stroke();
-
-    // Sex
-    doc
-      .font('Helvetica-Bold').fontSize(8).fillColor('#444')
-      .text('Sex:', sexLblX, row2Y + 4, { width: lblW, lineBreak: false });
-    doc
-      .font('Helvetica').fontSize(8.5).fillColor('#111')
-      .text(sex, sexLblX + lblW + 2, row2Y + 4, { width: sexValW - 4, lineBreak: false });
-    doc
-      .strokeColor(lineC).lineWidth(0.5)
-      .moveTo(sexLblX + lblW, row2Y + rowH)
-      .lineTo(sexLblX + lblW + sexValW, row2Y + rowH)
-      .stroke();
-
-    // Date
-    doc
-      .font('Helvetica-Bold').fontSize(8).fillColor('#444')
-      .text('Date:', dateLblX, row2Y + 4, { width: lblW, lineBreak: false });
-    doc
-      .font('Helvetica').fontSize(8.5).fillColor('#111')
-      .text(dateStr, dateLblX + lblW + 2, row2Y + 4, {
-        width: lm + uw - dateLblX - lblW - 4, lineBreak: false,
-      });
-    doc
-      .strokeColor(lineC).lineWidth(0.5)
-      .moveTo(dateLblX + lblW, row2Y + rowH)
-      .lineTo(lm + uw, row2Y + rowH)
-      .stroke();
-
-    doc.y = row2Y + rowH + 10;
+  _rule(y, color = INK, weight = 0.55) {
+    this.doc.rect(this.left, y, this.width, weight).fill(color);
   }
 
-  _drawClinicalTable() {
-    const { doc } = this;
-    const { prescription } = this.data;
-    const complaints = prescription?.chiefComplaints;
-    const peFindings = prescription?.peFindings;
+  _text(text, x, y, font = BODY, size = SIZE, color = INK) {
+    this.doc.font(font).fontSize(size).fillColor(color).text(text, x, y, { lineBreak: false });
+  }
 
-    if (!complaints && !peFindings) return;
+  _block(text, x, y, width, font, size, align = 'left') {
+    if (!text) return y;
+    this.doc.font(font).fontSize(size).fillColor(INK)
+      .text(text, x, y, { width, align });
+    return this.doc.y;
+  }
 
-    const lm = this._lm;
-    const uw = this._uw;
-    const y = doc.y;
-    const colW = Math.floor(uw / 2);
-    const col2W = uw - colW;
-    const headerH = 15;
-    const pad = 6;
-    const borderC = '#555';
-    const headerBg = '#E8E8E8';
+  _page(continued = false) {
+    const { doc, left, width, header } = this;
+    if (continued) doc.addPage();
+    const { height, margins } = doc.page;
+    const top = margins.top;
+    const middle = left + width / 2;
+    const side = width / 2 - 33;
+    const right = left + width;
+    doc.save().opacity(0.045).image(require.resolve('../../rendering/mdsystem-logo.png'),
+      middle - 82, height / 2 - 82, { width: 164 }).restore();
+    doc.image(require.resolve('../../rendering/tip-logo.jpg'), middle - 28, top + 1, { width: 56 });
 
-    // Measure content heights for auto-expanding cells
-    doc.font('Helvetica').fontSize(8);
-    const leftH  = complaints ? doc.heightOfString(complaints, { width: colW - pad * 2 }) : 0;
-    const rightH = peFindings ? doc.heightOfString(peFindings, { width: col2W - pad * 2 }) : 0;
-    const contentH = Math.max(leftH, rightH, 24) + pad * 2;
-    if (y + headerH + contentH > doc.page.height - doc.page.margins.bottom) {
-      // Let PDFKit paginate unusually long clinical narratives as full-width text.
-      for (const [label, value] of [['Chief Complaints', complaints], ['Clinical Findings', peFindings]]) {
-        doc.font('Helvetica-Bold').text(label, lm, doc.y, { width: uw });
-        doc.font('Helvetica').text(value || '—', lm, doc.y, { width: uw });
-        doc.y += 8;
-      }
-      return;
+    let issuerBottom = this._block(this.issuer, left, top, side, header.bold, 13);
+    for (const detail of this.credentials) {
+      issuerBottom = this._block(detail, left, issuerBottom + 1, side, header.regular, 9);
     }
+    let schoolBottom = this._block('Technological Institute\nof the Philippines',
+      right - side, top, side, header.bold, 9.6, 'right');
+    for (const line of ['Medical and Dental Services', '363 P. Casal St., Quiapo, Manila']) {
+      schoolBottom = this._block(line, right - side, schoolBottom, side, header.regular, 8.8, 'right');
+    }
+    let y = Math.max(issuerBottom, schoolBottom, top + 38) + 5;
+    this._rule(y, INK, 0.85);
+    const title = continued ? 'Prescription (continued)' : 'Prescription';
+    this._block(title, left, y + 5, width - 110, header.bold, 15);
+    this._block(dateLabel(this.data.issuedDate), right - 105, y + 9, 105, BOLD, 9.6, 'right');
+    y += 26;
 
-    // ── Header row ──
-    doc.save();
-    doc.rect(lm, y, colW, headerH).fill(headerBg);
-    doc.restore();
-    doc.rect(lm, y, colW, headerH).stroke(borderC);
-
-    doc.save();
-    doc.rect(lm + colW, y, col2W, headerH).fill(headerBg);
-    doc.restore();
-    doc.rect(lm + colW, y, col2W, headerH).stroke(borderC);
-
-    doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#111');
-    doc.text('Chief Complaints', lm + pad, y + 3, { width: colW - pad * 2 });
-    doc.text('Clinical Findings', lm + colW + pad, y + 3, { width: col2W - pad * 2 });
-
-    // ── Content row ──
-    const cY = y + headerH;
-    doc.rect(lm, cY, colW, contentH).stroke(borderC);
-    doc.rect(lm + colW, cY, col2W, contentH).stroke(borderC);
-
-    doc.font('Helvetica').fontSize(8).fillColor('#222');
-    if (complaints) doc.text(complaints, lm + pad, cY + pad, { width: colW - pad * 2 });
-    if (peFindings) doc.text(peFindings, lm + colW + pad, cY + pad, { width: col2W - pad * 2 });
-
-    doc.y = cY + contentH + 8;
+    const patient = this.data.patient || {};
+    const name = [patient.firstName, patient.middleName, patient.lastName, patient.suffix]
+      .map(field).filter(Boolean).join(' ');
+    const age = patient.dateOfBirth ? this._calculateAge(patient.dateOfBirth) : Number(field(patient.age));
+    const demographics = [Number.isFinite(age) && age > 0 ? age + (age === 1 ? ' year' : ' years') : '',
+      age === 0 && patient.dateOfBirth ? 'Under 1 year' : '', field(patient.sex)].filter(Boolean).join('    /    ');
+    const infoWidth = demographics ? 114 : 0;
+    if (name) {
+      this._text('Patient', left, y + 1, BOLD);
+      this._text(':', left + 37, y + 1, BOLD);
+    }
+    const nameBottom = this._block(name, left + 45, y, width - infoWidth - 45, BOLD, 10.5);
+    const infoBottom = this._block(demographics, right - infoWidth, y + 1, infoWidth, BODY, SIZE, 'right');
+    y = Math.max(nameBottom, infoBottom) + 3;
+    this._rule(y);
+    this.y = this.bodyTop = y + 7;
+    // The signature, credentials and QR always stay together on the final page.
+    const measure = (text, font, size) => text
+      ? doc.font(font).fontSize(size).heightOfString(text, { width: SIGNATURE_WIDTH }) : 0;
+    const details = measure(this.issuer, BOLD, 10) + measure(this.credentials.join('   /   '), BODY, 8);
+    this.footerTop = height - margins.bottom - Math.max(QR_SIZE + 6, 42 + details);
+    this.bottom = this.footerTop - 9;
   }
 
-  _drawDiagnosis() {
-    const diagnosis = this.data.prescription?.diagnosis;
-    if (!diagnosis) return;
-
-    const { doc } = this;
-    const lm = this._lm;
-    const uw = this._uw;
-
-    doc.font('Helvetica-Bold').fontSize(8).fillColor('#111')
-      .text('Diagnosis:', lm, doc.y);
-
-    doc.font('Helvetica').fontSize(8).fillColor('#333');
-    const items = diagnosis.split(/[;\n]/).map(s => s.trim()).filter(Boolean);
-    items.forEach(item => {
-      doc.text(`  \u2022 ${item}`, lm + 6, doc.y, { width: uw - 6 });
-    });
-
-    doc.y += 8;
+  // Pre-wrap each cell so page breaks keep the text under its value column.
+  _lines(value, width, font = BODY, size = SIZE) {
+    const doc = this.doc.font(font).fontSize(size);
+    const lines = [];
+    for (const paragraph of field(value).split(/\r?\n/)) {
+      let line = '';
+      for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+        const candidate = line ? line + ' ' + word : word;
+        if (doc.widthOfString(candidate) <= width) {
+          line = candidate;
+          continue;
+        }
+        if (line) lines.push(line);
+        line = '';
+        for (const ch of word) {
+          if (doc.widthOfString(line + ch) > width) {
+            lines.push(line);
+            line = '';
+          }
+          line += ch;
+        }
+      }
+      if (line) lines.push(line);
+    }
+    return lines;
   }
 
-  _drawMedicationTable() {
-    const { doc } = this;
-    const { prescription } = this.data;
-    const medications = prescription?.medications || [];
-    const lm  = this._lm;
-    const uw  = this._uw;
+  _fields(fields) {
+    const colon = this.left + 98;
+    const valueX = colon + 8;
+    for (const [label, value] of fields) {
+      const lines = this._lines(value, this.width - 106);
+      if (!lines.length) continue;
+      const height = lines.length * LINE;
+      if (this.y + height > this.bottom && height <= this.bottom - this.bodyTop) this._page(true);
+      for (const [i, line] of lines.entries()) {
+        if (this.y + LINE > this.bottom) this._page(true);
+        if (!i || this.y === this.bodyTop) {
+          this._text(label, this.left, this.y, BOLD);
+          this._text(':', colon, this.y, BOLD);
+        }
+        this._text(line, valueX, this.y);
+        this.y += LINE;
+      }
+      this.y += 2;
+    }
+  }
 
-    // Rx symbol
-    doc.font('Times-BoldItalic').fontSize(22).fillColor('#1a1a1a')
-      .text('Rx', lm, doc.y);
-    doc.y += 2;
-
-    if (medications.length === 0) return;
-
-    // Column widths
-    const col1W = Math.round(uw * 0.50);
-    const col2W = Math.round(uw * 0.22);
-    const col3W = uw - col1W - col2W;
-    const headerH = 15;
-    const pad = 5;
-    const borderC = '#555';
-    const headerBg = '#E8E8E8';
-    let y = doc.y;
-
-    // ── Table header ──
-    const cols = [
-      { x: lm,                    w: col1W, text: 'Medicine Name' },
-      { x: lm + col1W,            w: col2W, text: 'Dosage' },
-      { x: lm + col1W + col2W,    w: col3W, text: 'Duration' },
+  _medications(medications) {
+    const meds = medications.filter(m => field(m?.name));
+    if (!meds.length) return;
+    const has = key => meds.some(m => field(m[key]));
+    const dose = [has('dosage') && 'Dose', has('frequency') && 'Frequency'].filter(Boolean);
+    const course = [has('duration') && 'Duration', meds.some(m => field(m.qty ?? m.quantity)) && 'Qty'].filter(Boolean);
+    const heading = parts => parts.length === 2 ? parts[0] + ' and ' + parts[1].toLowerCase() : parts[0];
+    const courseWidth = course.length ? (course.length === 2 ? 82 : 66) : 0;
+    const doseWidth = dose.length ? (courseWidth ? 128 : 154) : 0;
+    const nameWidth = this.width - doseWidth - courseWidth;
+    const columns = [
+      { title: 'Medicine', x: this.left + 4, width: nameWidth - 8 },
+      { title: heading(dose), x: this.left + nameWidth + 4, width: doseWidth - 8 },
+      { title: heading(course), x: this.left + nameWidth + doseWidth + 4, width: courseWidth - 8 },
     ];
-    function drawHeader() {
-      for (const col of cols) {
-        doc.save();
-        doc.rect(col.x, y, col.w, headerH).fill(headerBg);
-        doc.restore();
-        doc.rect(col.x, y, col.w, headerH).stroke(borderC);
-        doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#111')
-          .text(col.text, col.x + pad, y + 3, { width: col.w - pad * 2, align: 'center' });
+    const header = () => {
+      this._text('Rx', this.left, this.y, 'Times-BoldItalic', 20);
+      this.y += 21;
+      this._rule(this.y, INK, 0.8);
+      for (const col of columns) {
+        if (col.title) this._text(col.title, col.x, this.y + 4, BOLD, 9);
       }
-      y += headerH;
-    }
+      this.y += 15;
+      this._rule(this.y);
+    };
 
-    // ── Table rows ──
-    let needsHeader = true;
-    medications.forEach((med, i) => {
-      // Measure name column content height
-      const nameText = `${i + 1}. ${med.name}`;
-      doc.font('Helvetica-Bold').fontSize(8);
-      let nameH = doc.heightOfString(nameText, { width: col1W - pad * 2 });
-
-      if (med.instructions) {
-        doc.font('Helvetica-Oblique').fontSize(7);
-        nameH += doc.heightOfString(med.instructions, { width: col1W - pad * 2 }) + 2;
-      }
-
-      // Measure duration column content
-      const durParts = [];
-      if (med.frequency) durParts.push(med.frequency);
-      if (med.duration)  durParts.push(med.duration);
-      if (med.quantity)  durParts.push(`Qty: #${med.quantity}`);
-      const durText = durParts.join('\n');
-
-      doc.font('Helvetica').fontSize(7.5);
-      const durH = durText ? doc.heightOfString(durText, { width: col3W - pad * 2 }) : 0;
-
-      const dosageText = med.dosage || '';
-      doc.font('Helvetica').fontSize(8);
-      const dosageH = doc.heightOfString(dosageText, { width: col2W - pad * 2 });
-      const rowH = Math.max(nameH + pad * 2, durH + pad * 2, dosageH + pad * 2, 24);
-      const bottom = doc.page.height - doc.page.margins.bottom;
-      if (rowH + headerH > bottom - doc.page.margins.top) {
-        doc.text([nameText, med.instructions, dosageText, durText].filter(Boolean).join('\n'),
-          lm, y, { width: uw });
-        y = doc.y + 8;
-        needsHeader = true;
-        return;
-      }
-      if (y + rowH + (needsHeader ? headerH : 0) > bottom) {
-        doc.addPage();
-        if (rowH + headerH + 140 <= bottom - doc.page.margins.top) {
-          this._drawHeader();
-          this._drawPatientInfo();
+    this.y += 3;
+    meds.forEach((med, index) => {
+      const qty = field(med.qty ?? med.quantity);
+      const names = this._lines((index + 1) + '. ' + field(med.name), columns[0].width, BOLD);
+      const instructions = this._lines(med.instructions, columns[0].width - 10, BODY, 9);
+      const directions = dose.length ? [med.dosage, med.frequency].flatMap(v => this._lines(v, columns[1].width)) : [];
+      const duration = course.length ? this._lines(med.duration, columns[2].width) : [];
+      if (qty) duration.push(...this._lines(has('duration') ? 'Qty ' + qty : qty, columns[2].width));
+      const count = Math.max(names.length + instructions.length, directions.length, duration.length);
+      const rowHeight = count * LINE + 8;
+      // Keep a normal row intact, and repeat headings for a row longer than a page.
+      const required = Math.min(rowHeight, this.bottom - this.bodyTop - 36);
+      const newPage = this.y + (index ? 0 : 36) + required > this.bottom;
+      if (newPage) this._page(true);
+      if (!index || newPage) header();
+      this.y += 4;
+      for (let i = 0; i < count; i++) {
+        if (this.y + LINE + 4 > this.bottom) {
+          this._page(true);
+          header();
+          this.y += 4;
         }
-        y = doc.y;
-        needsHeader = true;
+        if (names[i]) this._text(names[i], columns[0].x, this.y, BOLD);
+        const instruction = instructions[i - names.length];
+        if (instruction) this._text(instruction, columns[0].x + 10, this.y, BODY, 9, MUTED);
+        if (directions[i]) this._text(directions[i], columns[1].x, this.y);
+        if (duration[i]) this._text(duration[i], columns[2].x, this.y);
+        this.y += LINE;
       }
-      if (needsHeader) {
-        drawHeader();
-        needsHeader = false;
-      }
-
-      // Draw cell borders
-      doc.rect(lm, y, col1W, rowH).stroke(borderC);
-      doc.rect(lm + col1W, y, col2W, rowH).stroke(borderC);
-      doc.rect(lm + col1W + col2W, y, col3W, rowH).stroke(borderC);
-
-      // Medicine name (bold)
-      doc.font('Helvetica-Bold').fontSize(8).fillColor('#111')
-        .text(nameText, lm + pad, y + pad, { width: col1W - pad * 2 });
-
-      // Instructions / generic info (italic, smaller)
-      if (med.instructions) {
-        doc.font('Helvetica-Oblique').fontSize(7).fillColor('#555')
-          .text(med.instructions, lm + pad, doc.y + 1, { width: col1W - pad * 2 });
-      }
-
-      // Dosage (centered vertically in cell)
-      doc.font('Helvetica').fontSize(8).fillColor('#111')
-        .text(dosageText, lm + col1W + pad, y + pad, {
-          width: col2W - pad * 2, align: 'center',
-        });
-
-      // Duration / frequency / qty
-      if (durText) {
-        doc.font('Helvetica').fontSize(7.5).fillColor('#111')
-          .text(durText, lm + col1W + col2W + pad, y + pad, {
-            width: col3W - pad * 2, align: 'center',
-          });
-      }
-
-      y += rowH;
+      this.y += 4;
+      this._rule(this.y, index === meds.length - 1 ? INK : '#BBC5CC');
     });
-
-    doc.y = y + 8;
+    this.y += 8;
   }
 
-  _drawAdvice() {
-    const advice = this.data.prescription?.advice;
-    const notes = this.data.prescription?.specialInstructions;
-    const content = [...new Set([advice, notes].filter(Boolean))].join('\n');
-    if (!content) return;
-
-    const { doc } = this;
-    const lm = this._lm;
-    const uw = this._uw;
-
-    const items = content.split(/[;\n]/).map(s => s.trim()).filter(Boolean);
-    if (this.options.verificationQR) {
-      doc.font('Helvetica').fontSize(8);
-      const adviceHeight = items.reduce((h, item) =>
-        h + doc.heightOfString('  \u2022 ' + item, { width: uw - 6 }), 16);
-      const space = adviceHeight + (this.data.prescription.followUpDate ? 18 : 0) + 105;
-      if (doc.y + space > doc.page.height - doc.page.margins.bottom) {
-        doc.addPage();
-        this._drawHeader();
-        this._drawPatientInfo();
-      }
+  _signature(signature = {}) {
+    const { doc, left, width, footerTop: top } = this;
+    const qr = this.options.verificationQR;
+    const x = left + width - SIGNATURE_WIDTH;
+    const line = top + 34;
+    if (qr) {
+      this._rule(top, MUTED);
+      doc.image(qr, left, top + 4, { width: QR_SIZE });
+      this._text('Scan to verify', left + QR_SIZE + 4, top + 31, BOLD, 8.5);
     }
-    doc.font('Helvetica-Bold').fontSize(8).fillColor('#111')
-      .text('Advice:', lm, doc.y);
-    doc.font('Helvetica').fontSize(8).fillColor('#333');
-    items.forEach(item => {
-      doc.text(`  \u2022 ${item}`, lm + 6, doc.y, { width: uw - 6 });
-    });
-
-    doc.y += 6;
-  }
-
-  _drawFollowUp() {
-    const followUp = this.data.prescription?.followUpDate;
-    if (!followUp) return;
-
-    const { doc } = this;
-    const lm = this._lm;
-    const uw = this._uw;
-
-    doc.font('Helvetica-Bold').fontSize(9).fillColor('#CC0000')
-      .text(`Follow Up: ${this._formatDate(followUp)}`, lm, doc.y, { width: uw });
-
-    doc.y += 6;
-  }
-
-  _drawSignature() {
-    if (this.options.verificationQR) return this.addVerifiedSignature();
-    const { doc } = this;
-    const { physician } = this.data;
-    const lm  = this._lm;
-    const uw  = this._uw;
-    const pageH = doc.page.height;
-    const bm    = doc.page.margins.bottom;
-
-    const doctorName = physician
-      ? `${physician.firstName || ''} ${physician.lastName || ''}`.trim()
-      : '';
-
-    const licenseNo = physician?.licenseNo || '';
-    const ptrNo     = physician?.ptrNo     || '';
-
-    const sigW  = 190;
-    const sigX  = lm + uw - sigW;
-    // Fixed position: anchor block bottom at page bottom margin
-    // Block height ≈ 4 lines: line(0) + name(13) + license(13) + ptr(13) = 39 pt above bm
-    const blockH = 52;
-    const sigY   = pageH - bm - blockH;
-    if (doc.y > sigY - 28) {
-      doc.addPage();
-      this._drawHeader();
-      this._drawPatientInfo();
-    }
-
-    // Render signature image above the signature line when available.
-    let signatureBuffer = null;
-    const signatureMeta = physician?.signature || {};
-    const signatureDataUrl = signatureMeta?.base64 || '';
-    const signaturePath = signatureMeta?.path || '';
-
     try {
-      if (signatureDataUrl && signatureDataUrl.startsWith('data:')) {
-        const base64Part = signatureDataUrl.split(',')[1] || '';
-        if (base64Part) {
-          signatureBuffer = Buffer.from(base64Part, 'base64');
-        }
-      } else if (signatureDataUrl) {
-        signatureBuffer = Buffer.from(signatureDataUrl, 'base64');
-      } else if (signaturePath && fs.existsSync(signaturePath)) {
-        signatureBuffer = fs.readFileSync(signaturePath);
-      }
-    } catch (_) {
-      signatureBuffer = null;
+      const ink = signature?.base64;
+      if (qr && !ink) throw new Error('The issuing clinician needs a saved signature.');
+      const image = ink ? Buffer.from(ink.split(',').pop(), 'base64')
+        : signature?.path && fs.existsSync(signature.path) && fs.readFileSync(signature.path);
+      if (image) doc.image(image, x, line - 29, { fit: [SIGNATURE_WIDTH, 27], align: 'center', valign: 'bottom' });
+    } catch (error) {
+      // Legacy unsigned previews may lack a readable image. Issued copies must have one.
+      if (qr) throw error;
     }
-
-    if (signatureBuffer) {
-      try {
-        doc.image(signatureBuffer, sigX + 8, sigY - 20, {
-          fit: [sigW - 16, 18],
-          align: 'left',
-          valign: 'bottom',
-        });
-      } catch (_) {
-        // Skip invalid signature image payloads and proceed with text signature.
-      }
-    }
-
-    // Signature line
-    doc
-      .strokeColor('#333')
-      .lineWidth(0.8)
-      .moveTo(sigX, sigY)
-      .lineTo(sigX + sigW, sigY)
-      .stroke();
-
-    // Use the issuing clinician's recorded title.
-    doc
-      .font('Helvetica-Bold').fontSize(8.5).fillColor('#111')
-      .text([doctorName, physician?.title].filter(Boolean).join(', '), sigX, sigY + 4, {
-        width: sigW,
-        align: 'center',
-        lineBreak: false,
-      });
-
-    // License No. underline row
-    const licY = sigY + 20;
-    doc
-      .font('Helvetica').fontSize(8).fillColor('#333')
-      .text('License No.', sigX, licY, { width: 62, lineBreak: false });
-    doc
-      .font('Helvetica').fontSize(8).fillColor('#111')
-      .text(licenseNo, sigX + 64, licY, { width: sigW - 66, lineBreak: false });
-    doc
-      .strokeColor('#555').lineWidth(0.4)
-      .moveTo(sigX + 64, licY + 11)
-      .lineTo(sigX + sigW, licY + 11)
-      .stroke();
-
-    // PTR No. underline row
-    const ptrY = licY + 16;
-    doc
-      .font('Helvetica').fontSize(8).fillColor('#333')
-      .text('PTR No.', sigX, ptrY, { width: 62, lineBreak: false });
-    doc
-      .font('Helvetica').fontSize(8).fillColor('#111')
-      .text(ptrNo, sigX + 64, ptrY, { width: sigW - 66, lineBreak: false });
-    doc
-      .strokeColor('#555').lineWidth(0.4)
-      .moveTo(sigX + 64, ptrY + 11)
-      .lineTo(sigX + sigW, ptrY + 11)
-      .stroke();
+    doc.rect(x, line, SIGNATURE_WIDTH, 0.6).fill(INK);
+    const bottom = this._block(this.issuer, x, line + 4, SIGNATURE_WIDTH, BOLD, 10, 'center');
+    this._block(this.credentials.join('   /   '), x, bottom + 2, SIGNATURE_WIDTH, BODY, 8, 'center');
   }
 }
 

@@ -3,6 +3,7 @@ const router = require('express').Router();
 const pool = require('../../config/db');
 const { recordStaffAction } = require('../../services/staff-audit');
 const { nextRun } = require('../../services/scheduler/catalog');
+const { timingIssue } = require('../../services/scheduler/policy');
 const {
   retentionMatches, normalizeConfig, parseManilaDate, previewInactivation, searchCandidates, selectedCandidates, eligibleSelection,
 } = require('../../services/scheduler/account-operations');
@@ -17,7 +18,7 @@ function timing({ pattern, runAt, immediate } = {}) {
     return { pattern: null, runAt: date, due: date };
   }
   try {
-    if (runAt) throw new Error();
+    if (runAt || immediate) throw new Error();
     return { pattern, runAt: null, due: nextRun(pattern) };
   } catch {
     throw Object.assign(new Error('Choose a valid repeat schedule.'), { status: 400 });
@@ -47,7 +48,9 @@ router.get('/candidates', handle(async (req, res) => {
 router.post('/preview/:operation', handle(async (req, res) => {
   const { operation } = req.params;
   const config = normalizeConfig(operation, req.body?.config);
-  timing(req.body);
+  const { pattern } = timing(req.body);
+  const issue = timingIssue(operation, Boolean(pattern), Boolean(config.ids));
+  if (issue) return res.status(400).json({ message: issue });
   if (operation === 'semester-inactivation') return res.json(await previewInactivation(pool, config));
   if (!config.ids) return res.json(await retentionMatches(pool, config));
   const patients = await selectedCandidates(pool, config.ids);
@@ -95,6 +98,9 @@ function change(action) {
       } else if (action === 'pause') {
         await client.query('UPDATE service_schedule SET enabled=false,next_run=NULL,requested_by=NULL,version=version+1 WHERE job=$1', [job]);
       } else if (action === 'resume') {
+        const issue = timingIssue(current.account_operation, Boolean(current.pattern), Boolean(current.operation_config?.ids));
+        if (issue) conflict(issue);
+        if (!current.source_job && !current.pattern) conflict('Choose a new one-time job.');
         if (!current.operation_config) conflict('Configure the account scope first.');
         if (current.enabled) conflict('Only a paused schedule can be resumed.');
         const runAt = current.pattern ? null : req.body?.runAt ? parseManilaDate(req.body.runAt) : new Date(current.run_at);
@@ -106,6 +112,8 @@ function change(action) {
         const operation = current?.account_operation ?? req.body?.operation;
         const config = normalizeConfig(operation, req.body?.config);
         const { pattern, runAt, due } = timing(req.body);
+        const issue = timingIssue(operation, Boolean(pattern), Boolean(config.ids));
+        if (issue) conflict(issue);
         if (action === 'create' && pattern) conflict('Edit the base timer to configure repeating runs.');
         if (current?.source_job && (pattern || req.body.immediate)) conflict('Choose a one-time date.');
         if (current && !current.source_job && !pattern) conflict('Choose a repeat schedule for the base job.');

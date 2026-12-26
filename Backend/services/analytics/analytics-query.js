@@ -20,7 +20,7 @@ const CACHE_TTL = 300; // 5 minutes
 const CACHE_PREFIX = 'analytics:';
 
 function getCacheKey(dataType, branch, startDate, endDate) {
-  return `${CACHE_PREFIX}${dataType}:${branch}:${startDate}:${endDate}`;
+  return `${CACHE_PREFIX}${REGISTRATION_TITLES[dataType] ? 'registrations:' : ''}${dataType}:${branch}:${startDate}:${endDate}`;
 }
 
 async function getCachedResult(key) {
@@ -282,14 +282,14 @@ function employeeDepartmentScopedFilterClause(department, paramIndex, alias = 'e
   };
 }
 
-function studentProgramScopedFilterClause(program, paramIndex, alias = 'spg') {
+function studentProgramScopedFilterClause(program, paramIndex, alias = 'pp') {
   const cleanedProgram = typeof program === 'string' ? program.trim() : '';
   if (!cleanedProgram) {
     return { clause: '', params: [], nextIndex: paramIndex };
   }
 
   return {
-    clause: `AND ${alias}.label = $${paramIndex}`,
+    clause: `AND ${alias}.program = $${paramIndex}`,
     params: [cleanedProgram],
     nextIndex: paramIndex + 1,
   };
@@ -299,7 +299,7 @@ function studentProgramScopedFilterClause(program, paramIndex, alias = 'spg') {
 // DATE GROUPING HELPER
 // ============================================================
 
-const VALID_GROUP_BY = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'];
+const VALID_GROUP_BY = ['hourly', 'daily', 'weekly', 'monthly', 'quarterly', 'yearly'];
 
 /**
  * Returns SQL expression and alias for date grouping.
@@ -309,6 +309,8 @@ const VALID_GROUP_BY = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'];
  */
 function dateGroupExpr(groupBy, dateColumn) {
   switch (groupBy) {
+    case 'hourly':
+      return { expr: `TO_CHAR(${dateColumn}, 'YYYY-MM-DD HH24:00')`, alias: 'period' };
     case 'daily':
       return { expr: `TO_CHAR(${dateColumn}, 'YYYY-MM-DD')`, alias: 'period' };
     case 'weekly':
@@ -345,12 +347,6 @@ function inventoryLocationFilter(branch, alias = 'mb', paramIndex = 3) {
   };
 }
 
-function toFiniteNumbers(values = []) {
-  return values
-    .map((value) => Number(value))
-    .filter((value) => Number.isFinite(value));
-}
-
 function quantile(sortedValues, q) {
   if (!Array.isArray(sortedValues) || sortedValues.length === 0) return 0;
   if (sortedValues.length === 1) return sortedValues[0];
@@ -364,37 +360,22 @@ function quantile(sortedValues, q) {
   return sortedValues[base];
 }
 
-function meanValue(values = []) {
-  if (!Array.isArray(values) || values.length === 0) return 0;
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
-}
-
-function medianValue(values = []) {
-  if (!Array.isArray(values) || values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  return quantile(sorted, 0.5);
-}
-
-function modeValue(values = []) {
-  if (!Array.isArray(values) || values.length === 0) return 0;
-  const counts = new Map();
-  for (const value of values) {
-    const key = String(value);
-    counts.set(key, (counts.get(key) || 0) + 1);
-  }
-
-  let bestValue = null;
-  let bestCount = -1;
-  for (const [key, count] of counts.entries()) {
-    const numeric = Number(key);
-    if (!Number.isFinite(numeric)) continue;
-    if (count > bestCount || (count === bestCount && (bestValue === null || numeric < bestValue))) {
-      bestCount = count;
-      bestValue = numeric;
+function lifestyleSummary(values) {
+  if (!values.length) return { mean: 0, median: 0, mode: 0 };
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  // Reuse the sorted median sample for the mode. On ties the smaller value wins.
+  values.sort((a, b) => a - b);
+  let mode = values[0];
+  let longest = 0;
+  let run = 0;
+  for (let i = 0; i < values.length; i++) {
+    run = values[i] === values[i - 1] ? run + 1 : 1;
+    if (run > longest) {
+      mode = values[i];
+      longest = run;
     }
   }
-
-  return bestValue ?? 0;
+  return { mean: roundNumber(mean), median: roundNumber(quantile(values, 0.5)), mode: roundNumber(mode) };
 }
 
 function roundNumber(value, precision = 2) {
@@ -431,7 +412,7 @@ function titleFromDataType(dataType) {
 
 function buildBoxSummary(values = [], precision = 2) {
   if (!Array.isArray(values) || values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = values.sort((a, b) => a - b);
   return {
     min: roundNumber(sorted[0], precision),
     q1: roundNumber(quantile(sorted, 0.25), precision),
@@ -608,7 +589,8 @@ async function immunizationCoverage(branch, startDate, endDate, options = {}) {
     FROM "ImmunizationRecord" ir
     INNER JOIN "Immunization" i ON ir."immunizationId" = i.id
     INNER JOIN "patientUpdateLog" pul ON i.id = pul.id
-    INNER JOIN "DomainTypeCatalog" dtc ON ir."vaccineTypeId" = dtc.id
+    LEFT JOIN catalog_alias alias_entry ON alias_entry.catalog = 'DomainTypeCatalog' AND alias_entry.source_id = ir."vaccineTypeId"
+    INNER JOIN "DomainTypeCatalog" dtc ON COALESCE(alias_entry.target_id, ir."vaccineTypeId") = dtc.id
     INNER JOIN "UsersPersonal" up ON pul."patientId" = up.id
     WHERE ir."immunizationDate" BETWEEN $1 AND $2 AND dtc.domain = 'Immunization' AND pul.status = 'Approved' ${bf.clause} ${pf.clause}
     GROUP BY dtc.name ORDER BY patient_count DESC LIMIT 10
@@ -632,7 +614,8 @@ async function dentalProcedures(branch, startDate, endDate, options = {}) {
     FROM "DentalProcedureRecord" dpr
     INNER JOIN "DentalProcedure" dp ON dpr."dentalProcedureId" = dp.id
     INNER JOIN "patientUpdateLog" pul ON dp.id = pul.id
-    INNER JOIN "DomainTypeCatalog" dtc ON dpr."procedureTypeId" = dtc.id
+    LEFT JOIN catalog_alias alias_entry ON alias_entry.catalog = 'DomainTypeCatalog' AND alias_entry.source_id = dpr."procedureTypeId"
+    INNER JOIN "DomainTypeCatalog" dtc ON COALESCE(alias_entry.target_id, dpr."procedureTypeId") = dtc.id
     INNER JOIN "UsersPersonal" up ON pul."patientId" = up.id
     WHERE dpr."procedureDate" BETWEEN $1 AND $2 AND dtc.domain = 'DentalProcedure' ${bf.clause} ${pf.clause}
     GROUP BY dtc.name ORDER BY count DESC LIMIT 10
@@ -808,23 +791,48 @@ async function appointmentsBySession(branch, startDate, endDate, options = {}) {
 /**
  * Consultation Trends (supports daily/weekly/monthly/quarterly/yearly grouping)
  */
-async function consultationTrends(branch, startDate, endDate, options = {}) {
+async function consultationCounts(branch, startDate, endDate, options, expression) {
   const bf = branchFilter(branch);
-  const groupBy = VALID_GROUP_BY.includes(options.groupBy) ? options.groupBy : 'monthly';
-  const dg = dateGroupExpr(groupBy, 'c."createdAt"');
   const baseParams = [startDate, endDate, ...bf.params];
   const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
   const result = await db.query(`
-    SELECT ${dg.expr} as ${dg.alias}, COUNT(*) as count
+    SELECT ${expression} as period, COUNT(*) as count
     FROM "Consultation" c
     INNER JOIN "Patients" p ON c."patientId" = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
     WHERE c."createdAt" BETWEEN $1 AND $2 ${bf.clause} ${pf.clause}
-    GROUP BY ${dg.expr} ORDER BY ${dg.alias}
+    GROUP BY ${expression} ORDER BY period
   `, [...baseParams, ...pf.params]);
 
-  const labels = result.rows.map(r => r.period);
-  const values = result.rows.map(r => parseInt(r.count));
+  return result.rows;
+}
+
+async function consultationsByWeekday(branch, startDate, endDate, options = {}) {
+  const rows = await consultationCounts(branch, startDate, endDate, options,
+    'EXTRACT(ISODOW FROM c."createdAt")::int');
+  const counts = new Map(rows.map(row => [Number(row.period), Number(row.count)]));
+  const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  // Only include weekdays that occur in this window. A missing day in scope is zero.
+  const start = new Date(startDate.slice(0, 10));
+  const end = new Date(endDate.slice(0, 10));
+  const days = Math.floor((end - start) / 86400000) + 1;
+  const first = (start.getUTCDay() + 6) % 7;
+  const labels = [];
+  const values = [];
+  weekdays.forEach((day, index) => {
+    if ((index - first + 7) % 7 >= days) return;
+    labels.push(day);
+    values.push(counts.get(index + 1) || 0);
+  });
+  return { labels, values, total: values.reduce((a, b) => a + b, 0) };
+}
+
+async function consultationTrends(branch, startDate, endDate, options = {}) {
+  const groupBy = VALID_GROUP_BY.includes(options.groupBy) ? options.groupBy : 'monthly';
+  const dg = dateGroupExpr(groupBy, 'c."createdAt"');
+  const rows = await consultationCounts(branch, startDate, endDate, options, dg.expr);
+  const labels = rows.map(r => r.period);
+  const values = rows.map(r => parseInt(r.count));
   const total = values.reduce((sum, val) => sum + val, 0);
   return { labels, values, total, groupBy };
 }
@@ -901,53 +909,32 @@ async function lifestyleStatistics(branch, startDate, endDate, options = {}) {
     INNER JOIN "UsersPersonal" up ON up.id = p.id
     WHERE pul.created_at BETWEEN $1 AND $2
       AND pul.status = 'Approved'
+      AND (l.smoker IS TRUE OR l."vapeUser" IS TRUE)
       ${bf.clause} ${pf.clause}
   `, [...baseParams, ...pf.params]);
 
-  const cigaretteValues = toFiniteNumbers(
-    result.rows
-      .filter((row) => row.smoker === true)
-      .map((row) => row.numberOfCigarettesPerDay)
-  ).filter((value) => value > 0);
-
-  const yearsSmokedValues = toFiniteNumbers(
-    result.rows
-      .filter((row) => row.smoker === true)
-      .map((row) => row.yearsSmoked)
-  ).filter((value) => value > 0);
-
-  const yearsVapingValues = toFiniteNumbers(
-    result.rows
-      .filter((row) => row.vapeUser === true)
-      .map((row) => row.yearsVaping)
-  ).filter((value) => value > 0);
+  // Collect each numeric sample once instead of filtering and copying the entire result three times.
+  const cigaretteValues = [];
+  const yearsSmokedValues = [];
+  const yearsVapingValues = [];
+  function collect(list, value) {
+    const n = Number(value);
+    if (Number.isFinite(n) && n > 0) list.push(n);
+  }
+  for (const row of result.rows) {
+    if (row.smoker === true) {
+      collect(cigaretteValues, row.numberOfCigarettesPerDay);
+      collect(yearsSmokedValues, row.yearsSmoked);
+    }
+    if (row.vapeUser === true) collect(yearsVapingValues, row.yearsVaping);
+  }
 
   const labels = ['Cigarettes per day', 'Years smoked', 'Years vaping'];
+  const samples = [cigaretteValues, yearsSmokedValues, yearsVapingValues].map(lifestyleSummary);
   const series = [
-    {
-      name: 'Mean',
-      values: [
-        roundNumber(meanValue(cigaretteValues), 2),
-        roundNumber(meanValue(yearsSmokedValues), 2),
-        roundNumber(meanValue(yearsVapingValues), 2),
-      ],
-    },
-    {
-      name: 'Median',
-      values: [
-        roundNumber(medianValue(cigaretteValues), 2),
-        roundNumber(medianValue(yearsSmokedValues), 2),
-        roundNumber(medianValue(yearsVapingValues), 2),
-      ],
-    },
-    {
-      name: 'Mode',
-      values: [
-        roundNumber(modeValue(cigaretteValues), 2),
-        roundNumber(modeValue(yearsSmokedValues), 2),
-        roundNumber(modeValue(yearsVapingValues), 2),
-      ],
-    },
+    { name: 'Mean', values: samples.map(s => s.mean) },
+    { name: 'Median', values: samples.map(s => s.median) },
+    { name: 'Mode', values: samples.map(s => s.mode) },
   ];
 
   return {
@@ -969,67 +956,40 @@ async function oralFindingsPercentages(branch, startDate, endDate, options = {})
   const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
   const allParams = [...baseParams, ...pf.params];
 
-  const populationResult = await db.query(`
-    SELECT COUNT(DISTINCT p.id)::int AS total_population
-    FROM "DentalRecord" dr
-    INNER JOIN "Patients" p ON p.id = dr."patientId"
-    INNER JOIN "UsersPersonal" up ON up.id = p.id
-    WHERE dr.created_at BETWEEN $1 AND $2 ${bf.clause} ${pf.clause}
-  `, allParams);
-
-  const totalPopulation = parseInt(populationResult.rows[0]?.total_population || 0);
-  if (totalPopulation <= 0) {
-    return {
-      labels: [],
-      values: [],
-      rawCounts: [],
-      noValues: [],
-      oralFindings: {},
-      total: 0,
-      unit: 'percentage',
-      summary: 'Oral Findings Prevalence (Boolean-based percentages).',
-    };
-  }
-
+  // A patient is positive if any visit recorded a positive status. Count distinct positives
+  // before joining the catalog, avoiding the patient x finding cross product.
   const result = await db.query(`
-    WITH filtered_population AS (
-      SELECT DISTINCT p.id
+    WITH visits AS (
+      SELECT dr.id, p.id AS patient_id
       FROM "DentalRecord" dr
       INNER JOIN "Patients" p ON p.id = dr."patientId"
       INNER JOIN "UsersPersonal" up ON up.id = p.id
       WHERE dr.created_at BETWEEN $1 AND $2 ${bf.clause} ${pf.clause}
-    ),
-    patient_finding_flags AS (
-      SELECT
-        fp.id AS patient_id,
-        ofc.id AS finding_id,
-        ofc.name AS finding_name,
-        COALESCE(
-          BOOL_OR(
-            LOWER(TRIM(COALESCE(ofr.status::text, ''))) IN ('true', 't', '1', 'yes', 'present', 'positive', 'active')
-          ),
-          NULL
-        ) AS finding_present
-      FROM filtered_population fp
-      INNER JOIN "oralFindingCatalog" ofc ON COALESCE(ofc."isActive", true) = true
-      LEFT JOIN "DentalRecord" dr
-        ON dr."patientId" = fp.id
-       AND dr.created_at BETWEEN $1 AND $2
-      LEFT JOIN "oralFindingRecord" ofr
-        ON ofr."dentalRecordId" = dr.id
-       AND ofr."oralFindingId" = ofc.id
-      GROUP BY fp.id, ofc.id, ofc.name
+    ), population AS (
+      SELECT COUNT(DISTINCT patient_id)::int AS total_population FROM visits
+    ), positives AS (
+      SELECT ofr."oralFindingId" AS id, COUNT(DISTINCT v.patient_id)::int AS patients
+      FROM visits v
+      INNER JOIN "oralFindingRecord" ofr ON ofr."dentalRecordId" = v.id
+      WHERE LOWER(TRIM(ofr.status::text)) IN ('true', 't', '1', 'yes', 'present', 'positive', 'active')
+      GROUP BY ofr."oralFindingId"
+    ), findings AS (
+      SELECT catalog.name AS finding_name, COALESCE(SUM(pos.patients), 0)::int AS yes_count,
+             COUNT(*)::int AS entries
+      FROM "oralFindingCatalog" catalog
+      LEFT JOIN positives pos ON pos.id = catalog.id
+      WHERE COALESCE(catalog."isActive", true)
+      GROUP BY catalog.name
+      ORDER BY yes_count DESC, finding_name ASC
+      LIMIT 10
     )
-    SELECT
-      finding_name,
-      COUNT(*) FILTER (WHERE finding_present = true)::int AS yes_count,
-      COUNT(*) FILTER (WHERE finding_present = false)::int AS no_count,
-      COUNT(*) FILTER (WHERE finding_present IS NOT NULL)::int AS assessed_count
-    FROM patient_finding_flags
-    GROUP BY finding_name
-    ORDER BY yes_count DESC, finding_name ASC
-    LIMIT 10
+    SELECT p.total_population, f.finding_name, f.yes_count,
+           p.total_population * f.entries AS assessed_count,
+           p.total_population * f.entries - f.yes_count AS no_count
+    FROM population p LEFT JOIN findings f ON p.total_population > 0
+    ORDER BY f.yes_count DESC, f.finding_name ASC
   `, allParams);
+  const totalPopulation = Number(result.rows[0]?.total_population || 0);
 
   const labels = [];
   const values = [];
@@ -1039,6 +999,7 @@ async function oralFindingsPercentages(branch, startDate, endDate, options = {})
   const usedKeys = new Set();
 
   result.rows.forEach((row, index) => {
+    if (row.assessed_count == null) return;
     const findingName = String(row.finding_name || '').trim() || `Finding ${index + 1}`;
     const yesCount = parseInt(row.yes_count || 0);
     const assessedCount = parseInt(row.assessed_count || 0);
@@ -1124,16 +1085,17 @@ async function vitalSignsBoxPlot(branch, startDate, endDate, options = {}) {
     const height = Number(row.height_cm);
     const weight = Number(row.weight_kg);
     if (Number.isFinite(height) && Number.isFinite(weight) && height > 0 && weight > 0) {
-      bmi.push(weight / Math.pow(height / 100, 2));
+      const value = weight / Math.pow(height / 100, 2);
+      if (Number.isFinite(value)) bmi.push(value);
     }
   }
 
   const summaries = [
-    { name: 'Systolic BP', summary: buildBoxSummary(toFiniteNumbers(systolic), 1) },
-    { name: 'Diastolic BP', summary: buildBoxSummary(toFiniteNumbers(diastolic), 1) },
-    { name: 'Heart Rate', summary: buildBoxSummary(toFiniteNumbers(heartRate), 1) },
-    { name: 'Temperature (C)', summary: buildBoxSummary(toFiniteNumbers(temperature), 2) },
-    { name: 'BMI', summary: buildBoxSummary(toFiniteNumbers(bmi), 2) },
+    { name: 'Systolic BP', summary: buildBoxSummary(systolic, 1) },
+    { name: 'Diastolic BP', summary: buildBoxSummary(diastolic, 1) },
+    { name: 'Heart Rate', summary: buildBoxSummary(heartRate, 1) },
+    { name: 'Temperature (C)', summary: buildBoxSummary(temperature, 2) },
+    { name: 'BMI', summary: buildBoxSummary(bmi, 2) },
   ].filter((row) => row.summary);
 
   const boxPlot = summaries.map((row) => ({ name: row.name, ...row.summary }));
@@ -1149,22 +1111,32 @@ async function vitalSignsBoxPlot(branch, startDate, endDate, options = {}) {
   };
 }
 
+// Account creation defines the cohort. Profile attributes and credential status
+// describe those accounts today, including changes made after registration.
+function registrationScope(branch, startDate, endDate, options) {
+  const bf = branchFilter(branch, 'up', 3);
+  const params = [startDate, endDate, ...bf.params];
+  const pf = profileFilterClause(options, 'p.id', params.length + 1);
+  return {
+    clause: `uc.created_at BETWEEN $1 AND $2 ${bf.clause} ${pf.clause}`,
+    params: [...params, ...pf.params],
+  };
+}
+
 /**
  * Active vs Inactive credential status distribution for patients.
  */
 async function patientCredentialStatus(branch, startDate, endDate, options = {}) {
-  const bf = branchFilter(branch, 'up', 1);
-  const baseParams = [...bf.params];
-  const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
+  const scope = registrationScope(branch, startDate, endDate, options);
 
   const result = await db.query(`
     SELECT uc.credentials_status::text AS status, COUNT(DISTINCT p.id)::int AS count
     FROM "Patients" p
     INNER JOIN "UserCredentials" uc ON uc.id = p.id
     INNER JOIN "UsersPersonal" up ON up.id = p.id
-    WHERE 1 = 1 ${bf.clause} ${pf.clause}
+    WHERE ${scope.clause}
     GROUP BY uc.credentials_status
-  `, [...baseParams, ...pf.params]);
+  `, scope.params);
 
   const byStatus = new Map(result.rows.map((row) => [String(row.status || ''), parseInt(row.count)]));
   const active = byStatus.get('Active') || 0;
@@ -1180,9 +1152,7 @@ async function patientCredentialStatus(branch, startDate, endDate, options = {})
  * Total patient population split by branch (Manila vs Quezon City).
  */
 async function patientPopulationByBranch(branch, startDate, endDate, options = {}) {
-  const bf = branchFilter(branch, 'up', 1);
-  const baseParams = [...bf.params];
-  const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
+  const scope = registrationScope(branch, startDate, endDate, options);
 
   const result = await db.query(`
     SELECT
@@ -1193,10 +1163,11 @@ async function patientPopulationByBranch(branch, startDate, endDate, options = {
       END AS campus,
       COUNT(DISTINCT p.id)::int AS count
     FROM "Patients" p
+    INNER JOIN "UserCredentials" uc ON uc.id = p.id
     INNER JOIN "UsersPersonal" up ON up.id = p.id
-    WHERE up.branch::text IN ('Manila', 'QuezonCity') ${bf.clause} ${pf.clause}
+    WHERE up.branch::text IN ('Manila', 'QuezonCity') AND ${scope.clause}
     GROUP BY campus
-  `, [...baseParams, ...pf.params]);
+  `, scope.params);
 
   const byCampus = new Map(result.rows.map((row) => [row.campus, parseInt(row.count)]));
   const labels = ['Manila', 'Quezon City'];
@@ -1431,7 +1402,7 @@ async function inventoryReportSummary(branch, startDate, endDate, options = {}) 
     total: null,
     unit: 'units by item type',
     source: 'SupplyTransactionLog',
-    chartVariant: 'grouped-bar',
+    chartVariant: 'data-table',
   };
 }
 
@@ -1540,8 +1511,7 @@ const POPULATION_BREAKDOWNS = {
 function populationBreakdown(dimension) {
   const { expression, identity } = POPULATION_BREAKDOWNS[dimension];
   return async (branch, startDate, endDate, options = {}) => {
-    const bf = branchFilter(branch, 'up', 1);
-    const pf = profileFilterClause(options, 'p.id', bf.params.length + 1);
+    const scope = registrationScope(branch, startDate, endDate, options);
     const profileJoins = identity ? `
       LEFT JOIN latest_profile lp ON lp."patientId" = p.id
       LEFT JOIN student_profile sp ON sp."profileId" = lp.id AND lp.profile_type = 'Student'
@@ -1558,9 +1528,9 @@ function populationBreakdown(dimension) {
       ${profileJoins}
       WHERE up.branch IN ('Manila', 'QuezonCity')
         AND uc.identity ${identity ? `= '${identity}'` : "IN ('Student', 'Employee')"}
-        ${bf.clause} ${pf.clause}
+        AND ${scope.clause}
       GROUP BY 1 ORDER BY count DESC, label
-    `, [...bf.params, ...pf.params]);
+    `, scope.params);
     const values = result.rows.map(row => Number(row.count));
     return { labels: result.rows.map(row => row.label), values, total: values.reduce((sum, count) => sum + count, 0) };
   };
@@ -1597,16 +1567,15 @@ const AGE_BRACKET_ORDER = `
  * Patient population by sex
  */
 async function patientsBySex(branch, startDate, endDate, options = {}) {
-  const bf = branchFilter(branch, 'up', 1);
-  const baseParams = [...bf.params];
-  const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
+  const scope = registrationScope(branch, startDate, endDate, options);
   const result = await db.query(`
     SELECT up.sex, COUNT(DISTINCT p.id) as count
     FROM "Patients" p
+    INNER JOIN "UserCredentials" uc ON uc.id = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
-    WHERE TRUE ${bf.clause} ${pf.clause}
+    WHERE ${scope.clause}
     GROUP BY up.sex ORDER BY count DESC
-  `, [...baseParams, ...pf.params]);
+  `, scope.params);
 
   const labels = result.rows.map(r => r.sex || 'Unknown');
   const values = result.rows.map(r => parseInt(r.count));
@@ -1705,20 +1674,19 @@ async function topDiagnosesBySex(branch, startDate, endDate, options = {}) {
  * Includes canonical buckets: Freshman, Sophomore, Junior, Senior, Returnee.
  */
 async function studentsByType(branch, startDate, endDate, options = {}) {
-  const bf = branchFilter(branch, 'up', 1);
-  const baseParams = [...bf.params];
-  const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
+  const scope = registrationScope(branch, startDate, endDate, options);
 
   const result = await db.query(`
     WITH latest_profile AS (${LATEST_APPROVED_PROFILE})
     SELECT sp.year::text AS student_year, COUNT(DISTINCT p.id)::int AS count
     FROM "Patients" p
+    INNER JOIN "UserCredentials" uc ON uc.id = p.id
     INNER JOIN "UsersPersonal" up ON up.id = p.id
     INNER JOIN latest_profile lp ON lp."patientId" = p.id AND lp.profile_type = 'Student'
     INNER JOIN student_profile sp ON sp."profileId" = lp.id
-    WHERE sp.year IS NOT NULL ${bf.clause} ${pf.clause}
+    WHERE sp.year IS NOT NULL AND ${scope.clause}
     GROUP BY sp.year
-  `, [...baseParams, ...pf.params]);
+  `, scope.params);
 
   const countsByType = new Map(STUDENT_TYPE_CANONICAL.map((label) => [label, 0]));
   for (const row of result.rows) {
@@ -1739,17 +1707,16 @@ async function studentsByType(branch, startDate, endDate, options = {}) {
  * Patient population by institutional age bracket
  */
 async function patientsByAgeGroup(branch, startDate, endDate, options = {}) {
-  const bf = branchFilter(branch, 'up', 1);
-  const baseParams = [...bf.params];
-  const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
+  const scope = registrationScope(branch, startDate, endDate, options);
   const result = await db.query(`
     SELECT (${AGE_BRACKET_EXPR}) as age_group, COUNT(DISTINCT p.id) as count
     FROM "Patients" p
+    INNER JOIN "UserCredentials" uc ON uc.id = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
-    WHERE TRUE ${bf.clause} ${pf.clause}
+    WHERE ${scope.clause}
     GROUP BY 1
     ORDER BY ${AGE_BRACKET_ORDER}
-  `, [...baseParams, ...pf.params]);
+  `, scope.params);
 
   const labels = result.rows.map(r => r.age_group);
   const values = result.rows.map(r => parseInt(r.count));
@@ -1855,7 +1822,7 @@ async function bmiByAgeGroup(branch, startDate, endDate, options = {}) {
 
   const boxPlot = [];
   for (const ageGroup of AGE_GROUP_CANONICAL) {
-    const valuesForGroup = toFiniteNumbers(groupedValues.get(ageGroup)).filter((value) => value > 0);
+    const valuesForGroup = groupedValues.get(ageGroup);
     if (valuesForGroup.length === 0) continue;
     const summary = buildBoxSummary(valuesForGroup, 2);
     if (!summary) continue;
@@ -1931,6 +1898,28 @@ async function diagnosesByAgeGroup(branch, startDate, endDate, options = {}) {
 
 // ── C. DEPARTMENT / PROGRAM ──────────────────────────────────
 
+// PDF campus comparisons use one grouped scan. Keep the dashboard's ranked result and cache separate.
+const PDF_BREAKDOWNS = new Set(['consultations-by-program', 'consultations-by-department', 'lifestyle-risks-by-department']);
+function campusCounts(branch, options) {
+  if (!options.pdfDetail || branch !== 'Both') return '';
+  return `, COUNT(*) FILTER (WHERE up.branch = 'Manila') AS manila,
+           COUNT(*) FILTER (WHERE up.branch = 'QuezonCity') AS quezon`;
+}
+
+function consultationBreakdown(rows, dimension, branch, options) {
+  const labels = rows.map(row => row[dimension]);
+  const values = rows.map(row => Number(row.count));
+  const result = { labels, values, total: values.reduce((sum, value) => sum + value, 0) };
+  if (options.pdfDetail && branch === 'Both') {
+    const manila = rows.map(row => Number(row.manila));
+    const quezon = rows.map(row => Number(row.quezon));
+    result.series = [{ name: 'Manila', values: manila }, { name: 'Quezon City', values: quezon }];
+    const other = values.map((count, i) => count - manila[i] - quezon[i]);
+    if (other.some(count => count > 0)) result.series.push({ name: 'Unassigned', values: other });
+  }
+  return result;
+}
+
 /**
  * Employee consultation volume per department
  */
@@ -1974,19 +1963,16 @@ async function consultationsByDepartment(branch, startDate, endDate, options = {
       LEFT JOIN employee_departments ed ON ed.id = ep."departmentId"
       WHERE COALESCE(ed.label, ep.department) IS NOT NULL
     )
-    SELECT pd.department, COUNT(*) as count
+    SELECT pd.department, COUNT(*) as count${campusCounts(branch, options)}
     FROM "Consultation" c
     INNER JOIN "Patients" p ON c."patientId" = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
     INNER JOIN patient_dept pd ON pd."patientId" = p.id
     WHERE c."createdAt" BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter} ${scopedDeptFilter.clause} ${cohort.clause}
-    GROUP BY pd.department ORDER BY count DESC LIMIT 15
+    GROUP BY pd.department ORDER BY count DESC, pd.department ${options.pdfDetail ? '' : 'LIMIT 15'}
   `, params);
 
-  const labels = result.rows.map(r => r.department);
-  const values = result.rows.map(r => parseInt(r.count));
-  const total = values.reduce((sum, v) => sum + v, 0);
-  return { labels, values, total };
+  return consultationBreakdown(result.rows, 'department', branch, options);
 }
 
 /**
@@ -2032,19 +2018,16 @@ async function consultationsByProgram(branch, startDate, endDate, options = {}) 
       INNER JOIN "student_programs" spg ON spg.id = sp."programId"
       WHERE spg.label IS NOT NULL
     )
-    SELECT pp.program, COUNT(*) as count
+    SELECT pp.program, COUNT(*) as count${campusCounts(branch, options)}
     FROM "Consultation" c
     INNER JOIN "Patients" p ON c."patientId" = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
     INNER JOIN patient_prog pp ON pp."patientId" = p.id
     WHERE c."createdAt" BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter} ${scopedProgramFilter.clause} ${cohort.clause}
-    GROUP BY pp.program ORDER BY count DESC LIMIT 15
+    GROUP BY pp.program ORDER BY count DESC, pp.program ${options.pdfDetail ? '' : 'LIMIT 15'}
   `, params);
 
-  const labels = result.rows.map(r => r.program);
-  const values = result.rows.map(r => parseInt(r.count));
-  const total = values.reduce((sum, v) => sum + v, 0);
-  return { labels, values, total };
+  return consultationBreakdown(result.rows, 'program', branch, options);
 }
 
 /**
@@ -2101,7 +2084,7 @@ async function lifestyleRisksByDepartment(branch, startDate, endDate, options = 
     INNER JOIN "UsersPersonal" up ON pul."patientId" = up.id
     INNER JOIN patient_dept pd ON pd."patientId" = pul."patientId"
     WHERE pul.created_at BETWEEN $1 AND $2 ${bf.clause} ${sexFilter} ${ageFilter} ${scopedDeptFilter.clause} ${cohort.clause}
-    GROUP BY pd.department ORDER BY total_records DESC LIMIT 15
+    GROUP BY pd.department ORDER BY total_records DESC, pd.department ${options.pdfDetail ? '' : 'LIMIT 15'}
   `, params);
 
   const labels = result.rows.map(r => r.department);
@@ -2121,19 +2104,18 @@ async function lifestyleRisksByDepartment(branch, startDate, endDate, options = 
  * Shape: labels (age groups), series: [{ name: sex, values: [count per age group] }]
  */
 async function sexAgeGroupMatrix(branch, startDate, endDate, options = {}) {
-  const bf = branchFilter(branch, 'up', 1);
-  const baseParams = [...bf.params];
-  const pf = profileFilterClause(options, 'p.id', baseParams.length + 1);
+  const scope = registrationScope(branch, startDate, endDate, options);
   const result = await db.query(`
     SELECT COALESCE(NULLIF(TRIM(up.sex::text), ''), 'Unknown') AS sex,
            (${AGE_BRACKET_EXPR}) as age_group,
            COUNT(DISTINCT p.id) as count
     FROM "Patients" p
+    INNER JOIN "UserCredentials" uc ON uc.id = p.id
     INNER JOIN "UsersPersonal" up ON p.id = up.id
-    WHERE TRUE ${bf.clause} ${pf.clause}
+    WHERE ${scope.clause}
     GROUP BY 1, 2
     ORDER BY 1, ${AGE_BRACKET_ORDER}
-  `, [...baseParams, ...pf.params]);
+  `, scope.params);
 
   const ageGroups = ['Under 17', '17–20', '21–25', '26–30', '31–40', '41+', 'Unknown'].filter(ag =>
     result.rows.some(r => r.age_group === ag)
@@ -2230,6 +2212,10 @@ const QUERY_HANDLERS = {
     handler: consultationsByMode,
     description: 'Consultations by mode of delivery (Onsite vs Virtual)',
   },
+  'consultations-by-weekday': {
+    handler: consultationsByWeekday,
+    description: 'Total consultations by weekday of creation',
+  },
   'consultation-trends': {
     handler: consultationTrends,
     description: 'Consultation trends over time',
@@ -2323,7 +2309,7 @@ const QUERY_HANDLERS = {
   },
   'inventory-report-summary': {
     handler: inventoryReportSummary,
-    description: 'Inventory report summary stacked by Medicine vs MedicalSupply',
+    description: 'Current branch stock and units issued in the selected period',
   },
   'appointments-accommodated-trends': {
     handler: appointmentsAccommodatedTrends,
@@ -2391,7 +2377,23 @@ const QUERY_HANDLERS = {
   },
 };
 
+const REGISTRATION_TITLES = Object.freeze({
+  'patient-credential-status': 'Registrations by Current Credential Status',
+  'patient-population-by-branch': 'Registrations by Current Branch',
+  'patients-by-population': 'Registrations by Patient Type',
+  'patients-by-sex': 'Registrations by Sex',
+  'patients-by-age-group': 'Registrations by Current Age Group',
+  'patients-by-program': 'Student Registrations by Program',
+  'patients-by-department': 'Employee Registrations by Department',
+  'patients-by-position': 'Employee Registrations by Position',
+  'patients-by-employment-category': 'Registrations by Employment Category',
+  'students-by-type': 'Registrations by Student Type',
+  'sex-age-group-matrix': 'Registrations by Sex and Current Age Group',
+});
+
 const CHART_CONTEXT_OVERRIDES = Object.freeze({
+  'immunization-coverage': { title: 'Patients by Vaccine (Top 10)' },
+  'inventory-report-summary': { title: 'Stock and Units Issued' },
   'consultations-by-type': {
     key: 'serviceType',
     title: 'Consultations by Service Type (Medical vs Dental)',
@@ -2401,6 +2403,11 @@ const CHART_CONTEXT_OVERRIDES = Object.freeze({
     key: 'deliveryMode',
     title: 'Consultations by Mode of Delivery (Onsite vs Virtual)',
     datasetContext: 'deliveryMode',
+  },
+  'consultations-by-weekday': {
+    key: 'consultationWeekday',
+    title: 'Consultations by Weekday',
+    datasetContext: 'weekday',
   },
   'consultation-trends': {
     key: 'consultationTrends',
@@ -2440,7 +2447,7 @@ function buildChartContext(dataType, options = {}, result = {}) {
 
   return {
     key: override.key || dataType,
-    title: override.title || defaultTitle,
+    title: REGISTRATION_TITLES[dataType] || override.title || defaultTitle,
     datasetContext: override.datasetContext || override.key || dataType,
     description: QUERY_HANDLERS[dataType]?.description || '',
     filterParameters: {
@@ -2489,6 +2496,8 @@ function toInclusiveEndBound(endDate) {
   return /^\d{4}-\d{2}-\d{2}$/.test(text) ? `${text} 23:59:59.999` : endDate;
 }
 
+const inFlight = new Map();
+
 async function executeQuery(dataType, branch, startDate, endDate, options = {}) {
   const config = QUERY_HANDLERS[dataType];
   if (!config) {
@@ -2501,15 +2510,36 @@ async function executeQuery(dataType, branch, startDate, endDate, options = {}) 
   const sexSuffix = options.sex ? `:sx=${encodeURIComponent(options.sex)}` : '';
   const ageGroupSuffix = options.ageGroup ? `:ag=${encodeURIComponent(options.ageGroup)}` : '';
   const cohortKey = JSON.stringify([options.population, options.programId, options.departmentId, options.positionId]);
-  const cacheKey = getCacheKey(dataType, branch, startDate, endDate) + groupSuffix + deptSuffix + sexSuffix + ageGroupSuffix + `:cohort=${cohortKey}`;
+  const variant = options.pdfDetail && PDF_BREAKDOWNS.has(dataType) ? ':pdf-detail' : '';
+  const cacheKey = getCacheKey(dataType, branch, startDate, endDate) + variant + groupSuffix + deptSuffix + sexSuffix + ageGroupSuffix + `:cohort=${cohortKey}`;
+  // Coalesce identical dashboard and export requests only within the same filter and branch scope.
+  if (inFlight.has(cacheKey)) return inFlight.get(cacheKey);
+  const pending = loadMetric(config, cacheKey, dataType, branch, startDate, endDate, options);
+  inFlight.set(cacheKey, pending);
+  try {
+    return await pending;
+  } finally {
+    inFlight.delete(cacheKey);
+  }
+}
+
+async function loadMetric(config, cacheKey, dataType, branch, startDate, endDate, options) {
   const cached = await getCachedResult(cacheKey);
   if (cached) return cached;
 
   logger.debug(`Executing query: ${dataType}`, { branch, startDate, endDate, options });
-  const result = await config.handler(branch, startDate, toInclusiveEndBound(endDate), options);
+  // Scheduled appointments, immunizations and procedures have calendar dates only.
+  const wholeDay = options.groupBy === 'hourly' && (dataType.startsWith('appointments-')
+    || ['immunization-coverage', 'dental-procedures'].includes(dataType));
+  const effectiveOptions = wholeDay ? { ...options, groupBy: 'daily' } : options;
+  const result = wholeDay
+    ? await config.handler(branch, startDate.slice(0, 10), toInclusiveEndBound(endDate.slice(0, 10)), effectiveOptions)
+    : await config.handler(branch, startDate, toInclusiveEndBound(endDate), options);
+  const context = result?.chartContext || buildChartContext(dataType, effectiveOptions, result);
   const enrichedResult = {
     ...(result || {}),
-    chartContext: result?.chartContext || buildChartContext(dataType, options, result),
+    ...(wholeDay && { groupBy: 'daily' }),
+    chartContext: wholeDay ? { ...context, title: context.title + ' (full day)' } : context,
   };
 
   // Store in cache
@@ -2693,6 +2723,47 @@ async function fetchRecordedDepartmentsAndPrograms(branch = 'Both') {
   };
 }
 
+// Use the same dates and branch assignments that the report queries use.
+async function getDateBounds(branch) {
+  const medicine = inventoryLocationFilter(branch, 'mb', 2);
+  const supply = inventoryLocationFilter(branch, 'sb', medicine.params.length + 2);
+  const { rows: [tables] } = await db.query(`SELECT to_regclass('"SupplyTransactionLog"') AS supply_log`);
+  const { rows: [bounds] } = await db.query(`
+    WITH dated_records AS (
+      SELECT p.id AS patient_id, uc.created_at::date AS day
+        FROM "Patients" p JOIN "UserCredentials" uc ON uc.id = p.id
+      UNION ALL SELECT "patientId", "createdAt"::date FROM "Consultation"
+      UNION ALL SELECT c."patientId", co."recordedAt"::date FROM "ConsultationOutcome" co
+        JOIN "Consultation" c ON c.id = co."consultationId"
+      UNION ALL SELECT "patientId", created_at::date FROM "VitalSigns"
+      UNION ALL SELECT "patientId", created_at::date FROM "DentalRecord"
+      UNION ALL SELECT "patientId", created_at::date FROM "patientUpdateLog"
+      UNION ALL SELECT pul."patientId", ir."immunizationDate"::date FROM "ImmunizationRecord" ir
+        JOIN "patientUpdateLog" pul ON pul.id = ir."immunizationId" WHERE pul.status = 'Approved'
+      UNION ALL SELECT pul."patientId", dpr."procedureDate"::date FROM "DentalProcedureRecord" dpr
+        JOIN "patientUpdateLog" pul ON pul.id = dpr."dentalProcedureId" WHERE pul.status = 'Approved'
+      UNION ALL SELECT ps."patientId", sde."scheduledDate"::date FROM "patientSlot" ps
+        JOIN "ScheduleDateEntity" sde ON sde.id = ps."slotEntityId"
+    ), visible_dates AS (
+      SELECT dr.day FROM dated_records dr JOIN "UsersPersonal" up ON up.id = dr.patient_id
+        WHERE $1 = 'Both' OR up.branch::text = $1
+      UNION ALL
+      SELECT mtl."issuedAt"::date FROM "MedicineTransactionLog" mtl
+        JOIN "MedicineEntity" me ON me."transactionId" = mtl.id
+        JOIN "MedicineBatch" mb ON mb.id = me."batchId"
+        WHERE mtl.action = 'Issue' ${medicine.clause}
+      ${tables.supply_log ? `UNION ALL
+      SELECT stl."issuedAt"::date FROM "SupplyTransactionLog" stl
+        JOIN "SupplyEntity" se ON se."transactionId" = stl.id
+        JOIN "SupplyBatch" sb ON sb.id = se."batchId"
+        WHERE stl.action = 'Issue' ${supply.clause}` : ''}
+    )
+    SELECT TO_CHAR(MIN(day), 'YYYY-MM-DD') AS "startDate", TO_CHAR(MAX(day), 'YYYY-MM-DD') AS "endDate"
+    FROM visible_dates WHERE isfinite(day)
+  `, [branch, ...medicine.params, ...(tables.supply_log ? supply.params : [])]);
+  return bounds.startDate ? bounds : null;
+}
+
 module.exports = {
   // Registry access
   QUERY_HANDLERS,
@@ -2709,6 +2780,7 @@ module.exports = {
   hasQuery,
   getFilterOptions,
   getCohortFilterOptions,
+  getDateBounds,
   getRecordedDepartmentOptions,
   toInclusiveEndBound,
 };

@@ -7,7 +7,7 @@ description: Maintain MDSystem’s staff portal spotlight walkthroughs when a st
 
 ## Locate the feature
 
-Start from the mounted route in `mds-staff/src/pages/Dashboard.jsx`. Trace its rendered components, route guard, granular permissions, branch conditions, and empty states. Search the owning feature for `tutorialStep(`, `data-tutorial-page`, and `data-tutorial-view`. The [maintainer guide](../../../Docs/STAFF_TUTORIALS.md) includes a worked JSX example and coverage by workspace.
+Start from the mounted route in `mds-staff/src/pages/Dashboard.jsx`. Trace its rendered components, route guard, granular permissions, branch conditions, and empty states. Search the owning feature for `tutorialStep(`, `data-tutorial-page`, and `data-tutorial-view`. The [maintainer guide](../../../Docs/development/staff-tutorials.md) includes a worked JSX example and coverage by workspace.
 
 | Symptom or change | Inspect under `mds-staff/src` |
 | --- | --- |

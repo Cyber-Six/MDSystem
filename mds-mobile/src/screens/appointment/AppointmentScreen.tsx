@@ -1,3 +1,5 @@
+import Engagement from './Engagement';
+import ClinicTicket from './ClinicTicket';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import { formatMediaUploadLimit, useMediaUploadLimit } from '../../hooks/useMediaUploadLimit';
 import { axiosRequest } from '../../core';
@@ -779,6 +781,8 @@ export const AppointmentScreen: React.FC = () => {
           />
         }
       >
+        <ClinicTicket />
+        <Engagement />
         {/* Error */}
         {error && (
           <View style={[styles.alertBox, { backgroundColor: isDark ? 'rgba(239,68,68,0.15)' : colors.error[50], borderColor: colors.error[400] }]}>
@@ -808,13 +812,13 @@ export const AppointmentScreen: React.FC = () => {
             <View style={styles.statusRow}>
               <Text style={[styles.statusLabel, { color: isDark ? colors.neutral[400] : colors.neutral[600] }]}>Status:</Text>
               <View style={[styles.statusBadge, { backgroundColor: statusColor(appointment.status).bg }]}>
-                <Text style={[styles.statusText, { color: statusColor(appointment.status).text }]}>{appointment.status}</Text>
+                <Text style={[styles.statusText, { color: statusColor(appointment.status).text }]}>{appointment.status === 'InProgress' ? 'Checked in' : appointment.status}</Text>
               </View>
             </View>
             <Text style={[styles.cardBody, { color: isDark ? colors.neutral[400] : colors.neutral[600] }]}>
               {[appointment.scheduledDate?.slice(0, 10), appointment.session].filter(Boolean).join(' \u00b7 ')}
             </Text>
-            <TouchableOpacity
+            {(appointment.status === 'Pending' || appointment.status === 'Scheduled') && <TouchableOpacity
               style={[styles.dangerButton, { opacity: cancelling ? 0.5 : 1 }]}
               onPress={() => setCancelSlotId(appointment.id)}
               disabled={cancelling}
@@ -822,7 +826,7 @@ export const AppointmentScreen: React.FC = () => {
               <Text style={styles.dangerButtonText}>
                 {cancelling ? 'Cancelling...' : 'Cancel Appointment'}
               </Text>
-            </TouchableOpacity>
+            </TouchableOpacity>}
           </View>
         ))}
         {atLimit ? (

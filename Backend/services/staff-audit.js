@@ -8,12 +8,12 @@ function recordStaffAction(userId, eventType, action, details = {}, client, targ
   });
 }
 
-async function withStaffAudit(userId, eventType, action, write) {
+async function withStaffAudit(userId, eventType, action, write, targetId = userId) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
     const { result, details } = await write(client);
-    if (details) await recordStaffAction(userId, eventType, action, details, client);
+    if (details) await recordStaffAction(userId, eventType, action, details, client, targetId);
     await client.query('COMMIT');
     return result;
   } catch (error) {

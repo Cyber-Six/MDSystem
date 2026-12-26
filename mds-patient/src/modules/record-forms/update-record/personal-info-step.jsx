@@ -18,6 +18,10 @@ const PersonalInfoStep = ({ formData, onChange }) => {
           program={formData.employeeDepartment} programId={formData.employeeDepartmentId}
           onChange={item => onChange({ ...formData, employeeDepartment: item?.label || '', employeeDepartmentId: item?.id || '' })}
         />
+        <ProgramSearch kind="position" label="Position" required={false}
+          program={formData.employeePosition} programId={formData.employeePositionId}
+          onChange={item => onChange({ ...formData, employeePosition: item?.label || '', employeePositionId: item?.id || '' })}
+        />
         <Select
           label="Employment Category" data-record-field="employmentCategory"
           required
@@ -32,10 +36,6 @@ const PersonalInfoStep = ({ formData, onChange }) => {
           ]}
         />
         {formData.employeeRole === 'Other' && <Input label="Specify Employment Category" data-record-field="employmentCategoryOther" required placeholder="Enter your employment category" value={formData.employeeCategoryOther || ''} onChange={(event) => onChange({ ...formData, employeeCategoryOther: event.target.value })} />}
-        <ProgramSearch kind="position" label="Position" required={false}
-          program={formData.employeePosition} programId={formData.employeePositionId}
-          onChange={item => onChange({ ...formData, employeePosition: item?.label || '', employeePositionId: item?.id || '' })}
-        />
       </div>
       ) : (
       <>

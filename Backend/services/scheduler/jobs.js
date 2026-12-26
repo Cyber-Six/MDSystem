@@ -3,19 +3,22 @@ const { statfs } = require('node:fs/promises');
 const today = "(now() AT TIME ZONE 'Asia/Manila')::date";
 
 async function appointments() {
-  const { rows } = await pool.query(`WITH expired AS (
-    UPDATE "patientSlot" p SET status='Expired',updated_at=now()
-    FROM "ScheduleDateEntity" d WHERE d.id=p."slotEntityId" AND d."scheduledDate"::date < ${today}
-    AND p.status='Pending' AND p.arrived_at IS NULL RETURNING p.id,p."patientId"
+  const { rows } = await pool.query(`WITH closed AS (
+    UPDATE "patientSlot" p SET status=CASE WHEN p.status='Pending' THEN 'Expired'::"schedulingStatus"
+      ELSE 'NoShow'::"schedulingStatus" END, updated_at=now()
+    FROM "ScheduleDateEntity" d WHERE d.id=p."slotEntityId" AND d."scheduledDate" < ${today}
+    AND p.status IN ('Pending','Scheduled') AND p.arrived_at IS NULL
+    RETURNING p.id,p."patientId",p.status
   ), audited AS (
     INSERT INTO "SystemAuditLog"(event_type,"actorType","targetId",action,details)
-    SELECT 'APPOINTMENT_MANAGEMENT','System',"patientId",'EXPIRE_APPOINTMENT',
-      jsonb_build_object('slotId',id,'previousStatus','Pending','newStatus','Expired','reason','Past appointment date')
-    FROM expired RETURNING id
-  ) SELECT (SELECT count(*) FROM audited) AS expired,count(*) AS flagged FROM "patientSlot" p
-    JOIN "ScheduleDateEntity" d ON d.id=p."slotEntityId" WHERE d."scheduledDate"::date < ${today}
-    AND p.status='Scheduled' AND p.arrived_at IS NULL`);
-  return rows[0].expired + ' expired, ' + rows[0].flagged + ' potential no-shows';
+    SELECT 'APPOINTMENT_MANAGEMENT','System',"patientId",
+      CASE WHEN status='Expired' THEN 'EXPIRE_APPOINTMENT' ELSE 'APPOINTMENT_NO_SHOW' END,
+      jsonb_build_object('slotId',id,'previousStatus',CASE WHEN status='Expired' THEN 'Pending' ELSE 'Scheduled' END,
+        'newStatus',status,'reason','Past appointment date')
+    FROM closed RETURNING id
+  ) SELECT count(*) FILTER (WHERE status='Expired') AS expired,
+    count(*) FILTER (WHERE status='NoShow') AS missed FROM closed`);
+  return rows[0].expired + ' expired, ' + rows[0].missed + ' no-shows';
 }
 
 async function inventory() {
@@ -53,6 +56,20 @@ module.exports = {
     return result.rows[0].removed + ' expired notifications removed';
   },
   async staging() { return require('../staging-cleanup').cleanupStagedFiles(); },
+  async 'expired-documents'(years) {
+    if (!Number.isInteger(years) || years < 1 || years > 100) throw new Error('Invalid retention period');
+    const result = await pool.query(`WITH eligible AS (
+      SELECT o.document_id FROM document_original o JOIN document_verification v USING(document_id)
+      WHERE o.removed_at IS NULL AND v.expires_at <= now() - make_interval(years => $1)
+      ORDER BY v.expires_at, o.document_id LIMIT 1000 FOR UPDATE OF o SKIP LOCKED
+    ), removed AS (
+      UPDATE document_original o SET sealed=NULL, removed_at=now()
+      FROM eligible e WHERE o.document_id=e.document_id AND o.removed_at IS NULL
+      RETURNING o.document_id
+    ) INSERT INTO document_status_event(document_id,action)
+      SELECT document_id,'remove_pdf' FROM removed`, [years]);
+    return result.rowCount + ' expired PDFs removed after ' + years + ' years';
+  },
   async documents() { return require('../document-storage').reconcileDocumentFiles(); },
   async chat() {
     const { autoExpireTickets } = require('../../routes/health-chat/resolvers/wrapper/helper');

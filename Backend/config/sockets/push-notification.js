@@ -227,6 +227,8 @@ function eventToPushContent(eventName, data) {
     case 'medicine:prescription:issued':
       return toPushPayload('Prescription Ready', 'A new prescription has been issued for you.', 'medicine', eventName, { requestId: data?.requestId });
 
+    case 'document:status':
+      return toPushPayload('Document status updated', data?.message || 'Check My Documents.', 'document', eventName, { documentId: data?.documentId });
     case 'document:new':
       return toPushPayload('New Document Available', data?.message || 'A new document has been issued for you.', 'document', eventName, { documentId: data?.documentId, templateType: data?.templateType });
     case 'document:approved':

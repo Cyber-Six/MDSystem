@@ -1,3 +1,4 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import ReactDOM from 'react-dom';
@@ -11,7 +12,7 @@ import { formatPatientTypeLabel } from '../../../utils/patient-year-level';
 /**
  * Staff Accounts Component
  * Loads staff accounts from the API.
- * Pending = no IS_STAFF role, Active = identity Medical, Suspended = identity Employee + has IS_STAFF.
+ * Pending employees need a first role assignment before activation.
  */
 
 const StaffAccounts = ({ onRoleUpdate = null }) => {
@@ -31,7 +32,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
   const [addSearching, setAddSearching] = useState(false);
   const [addSearchError, setAddSearchError] = useState(null);
   const [selectedUser, setSelectedUser] = useState(null);
-  const [addForm, setAddForm] = useState({ title: '', role: '', designation: 'Both', templateId: '' });
+  const [addForm, setAddForm] = useState({ role: '', designation: 'Both', templateId: '' });
   const [addSubmitting, setAddSubmitting] = useState(false);
   const [addError, setAddError] = useState(null);
   const [templates, setTemplates] = useState([]);
@@ -79,23 +80,26 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
         params.designation = value;
       }
       const result = await updateStaffAccount(staffId, params.status, params.role, params.templateId, params.designation);
-      if (result.staff) {
-        setStaffList(prev => prev.map(s => s.id === staffId ? result.staff : s));
+      if (!result?.staff) throw new Error("Missing updated account");
+      setStaffList(prev => prev.map(s => s.id === staffId ? result.staff : s));
 
-        showBanner({
-          type: 'success',
-          message: 'Staff account updated and staff notified.',
-          duration: 5000,
-        });
+      showBanner({
+        type: 'success',
+        message: 'Staff account updated.',
+        duration: 5000,
+      });
 
-        // Refresh all staff permissions after role change
-        if (onRoleUpdate && field === 'role') {
+      // Refresh all staff permissions after role change
+      if (onRoleUpdate && field === 'role') {
+        try {
           await onRoleUpdate();
+        } catch {
+          showBanner({ type: 'error', message: 'Account saved. Reload the page to refresh permissions.' });
         }
       }
       setOpenDropdown(null);
-    } catch (err) {
-      console.error(`Failed to update ${field}:`, err.message);
+    } catch {
+      showBanner({ type: 'error', message: 'Could not confirm the account update. Refresh the staff list before retrying.' });
     } finally {
       setCellLoading(null);
     }
@@ -110,15 +114,15 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
   const handleAddSearch = useCallback((value, mdsFilter = mdsOnly) => {
     const sequence = ++searchSequenceRef.current;
     setAddSearch(value);
+    setAddSearchResults([]);
     setAddSearchError(null);
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     if (value.trim().length < 2) {
-      setAddSearchResults([]);
       setAddSearching(false);
       return;
     }
+    setAddSearching(true);
     searchTimeoutRef.current = setTimeout(async () => {
-      setAddSearching(true);
       try {
         const results = await searchUsers(value.trim(), mdsFilter);
         if (sequence === searchSequenceRef.current) setAddSearchResults(results);
@@ -131,13 +135,6 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
   }, [mdsOnly]);
 
   useEffect(() => () => { clearTimeout(searchTimeoutRef.current); searchSequenceRef.current += 1; }, []);
-
-  // Re-trigger search when mdsOnly filter changes
-  useEffect(() => {
-    if (showAddModal && addSearch.trim().length >= 2 && !selectedUser) {
-      handleAddSearch(addSearch, mdsOnly);
-    }
-  }, [mdsOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadStaffAccounts = useCallback(async () => {
     setIsLoading(true);
@@ -154,31 +151,32 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
 
   const handleOpenAddModal = useCallback(async () => {
     setShowAddModal(true);
-    setAddSearch('');
-    setAddSearchResults([]);
+    handleAddSearch('', false);
+    setNonMdsWarningUser(null);
     setSelectedUser(null);
-    setAddForm({ title: '', role: '', designation: 'Both', templateId: '' });
+    setAddForm({ role: '', designation: 'Both', templateId: '' });
     setAddError(null);
     setMdsOnly(false);
     if (!templates.length) {
       try { setTemplates(await fetchTemplates()); }
       catch (err) { setAddError(err.message || 'Unable to load role templates.'); }
     }
-  }, [templates.length]);
+  }, [templates.length, handleAddSearch]);
 
   const handleAddStaff = useCallback(async () => {
-    if (!selectedUser) return;
+    if (!selectedUser || addSubmitting || !addForm.templateId || !addForm.role.trim()) return;
     setAddSubmitting(true);
     setAddError(null);
     try {
       const input = {
         userId: selectedUser.id,
-        title: addForm.title || 'Staff',
-        role: addForm.role || 'Staff',
+        title: 'Staff',
+        role: addForm.role,
+        templateId: addForm.templateId,
         designation: addForm.designation,
       };
-      if (addForm.templateId) input.templateId = addForm.templateId;
-      await createMedicalPersonnel(input);
+      const result = await createMedicalPersonnel(input);
+      if (!result?.ok) throw new Error(result?.message || 'Failed to add staff.');
       setShowAddModal(false);
       loadStaffAccounts();
     } catch (err) {
@@ -186,7 +184,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
     } finally {
       setAddSubmitting(false);
     }
-  }, [selectedUser, addForm, loadStaffAccounts]);
+  }, [selectedUser, addSubmitting, addForm, loadStaffAccounts]);
 
   useEffect(() => {
     loadStaffAccounts();
@@ -349,7 +347,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-2">
                         <div className="w-6 h-6 rounded-full bg-[#F1C526] flex items-center justify-center text-[9px] font-bold text-white flex-shrink-0">
-                          {s.name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()}
+                          <AccountAvatar userId={s.id} />
                         </div>
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="text-sm font-medium text-secondary-900 dark:text-white truncate">{s.name}</span>
@@ -390,7 +388,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setOpenDropdown(null);
-                                    setPendingAccountUpdate({ staffId: s.id, field: 'role', role: t.label, templateId: t.id });
+                                    setPendingAccountUpdate({ staffId: s.id, name: s.name, email: s.email, field: 'role', role: t.label, templateId: t.id });
                                   }}
                                   className="w-full text-left px-3 py-1.5 text-xs text-secondary-700 dark:text-neutral-300 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-colors"
                                 >
@@ -439,7 +437,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setOpenDropdown(null);
-                                    setPendingAccountUpdate({ staffId: s.id, field: 'branch', designation: b });
+                                    setPendingAccountUpdate({ staffId: s.id, name: s.name, email: s.email, field: 'branch', designation: b });
                                   }}
                                 className="w-full text-left px-3 py-1.5 text-xs text-secondary-700 dark:text-neutral-300 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-colors"
                               >
@@ -487,7 +485,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       setOpenDropdown(null);
-                                      setPendingAccountUpdate({ staffId: s.id, field: 'status', status: st });
+                                      setPendingAccountUpdate({ staffId: s.id, name: s.name, email: s.email, field: 'status', status: st });
                                     }}
                                     className="w-full text-left px-3 py-1.5 text-xs text-secondary-700 dark:text-neutral-300 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-colors flex items-center gap-1.5"
                                   >
@@ -559,7 +557,10 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                     <input
                       type="checkbox"
                       checked={mdsOnly}
-                      onChange={(e) => setMdsOnly(e.target.checked)}
+                      onChange={(e) => {
+                        setMdsOnly(e.target.checked);
+                        handleAddSearch(addSearch, e.target.checked);
+                      }}
                       className="w-3.5 h-3.5 rounded border-neutral-300 dark:border-neutral-600 text-primary-600 focus:ring-primary-500"
                     />
                     <span className="text-[10px] text-secondary-600 dark:text-neutral-400">
@@ -627,7 +628,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                   {/* Selected user info */}
                   <div className="flex items-center gap-3 p-3 bg-primary-50 dark:bg-primary-900/20 rounded-lg border border-primary-200 dark:border-primary-800">
                     <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-[10px] font-bold text-white flex-shrink-0">
-                      {selectedUser.name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()}
+                      <AccountAvatar userId={selectedUser.id} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-medium text-secondary-900 dark:text-white truncate">{selectedUser.name}</p>
@@ -639,18 +640,6 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                     >
                       Change
                     </button>
-                  </div>
-
-                  {/* Title */}
-                  <div>
-                    <label className="block text-[10px] font-medium text-secondary-600 dark:text-neutral-400 mb-1">Title</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Dr., Nurse, Medical Staff"
-                      value={addForm.title}
-                      onChange={(e) => setAddForm(prev => ({ ...prev, title: e.target.value }))}
-                      className="w-full px-3 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-secondary-800 dark:text-white placeholder-neutral-400 focus:ring-2 focus:ring-primary-500 outline-none"
-                    />
                   </div>
 
                   {/* Role (from templates only) */}
@@ -725,7 +714,7 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
                 </button>
                 <button
                   onClick={handleAddStaff}
-                  disabled={addSubmitting || !addForm.title.trim() || !addForm.role.trim()}
+                  disabled={addSubmitting || !addForm.templateId || !addForm.role.trim()}
                   className="px-3 py-1.5 text-xs font-medium rounded-lg bg-primary-600 hover:bg-primary-700 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {addSubmitting ? 'Adding...' : 'Add Staff'}
@@ -797,8 +786,8 @@ const StaffAccounts = ({ onRoleUpdate = null }) => {
           }
         }}
         title="Confirm Account Update"
-        message="Updating this account will notify the staff and reload their page."
-        description="Proceed with account update?"
+        message={pendingAccountUpdate ? `Change ${pendingAccountUpdate.field} for ${pendingAccountUpdate.name} (${pendingAccountUpdate.email})?` : ''}
+        description={pendingAccountUpdate && `New ${pendingAccountUpdate.field}: ${pendingAccountUpdate.role || pendingAccountUpdate.status || formatBranchLabel(pendingAccountUpdate.designation)}. The staff portal will refresh.`}
         confirmText="Update Account"
         cancelText="Cancel"
         variant="primary"

@@ -2,6 +2,7 @@ import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { usePermissions } from '../../context/permissions-context';
 import { useSettings } from '../../context/settings-context';
+import { reportGrouping, quickRange } from './timeline';
 import AnalyticsFilterBar from './components/analytics-filter-bar';
 import { Download } from 'lucide-react';
 import ModuleHeader from '../../components/ui/ModuleHeader';
@@ -17,7 +18,7 @@ import {
   fetchFilterOptions,
   QUERY_CATEGORIES,
   CHART_TYPE_MAP,
-  getDateRangeForPeriod,
+  toLocalDateString,
 } from './analytics-service';       
 
 // ── All query keys ───────────────────────────────────────────────────────────
@@ -28,7 +29,7 @@ const ALL_QUERY_KEYS = Object.keys(CHART_TYPE_MAP);
 // fetch and the export presets) but is no longer offered as its own sub-section.
 const DEMOGRAPHIC_DIMENSIONS = [
   { key: 'all',        label: 'All' },
-  { key: 'population', label: 'Population' },
+  { key: 'population', label: 'Patient type' },
   { key: 'sex',        label: 'Sex' },
   { key: 'age',        label: 'Age groups' },
   { key: 'studentType', label: 'Student type' },
@@ -44,7 +45,7 @@ const DEMOGRAPHIC_DIMENSION_QUERIES = {
   sex:        ['patients-by-sex', 'consultations-by-sex', 'top-diagnoses-by-sex'],
   age:        ['patients-by-age-group', 'consultations-by-age-group', 'bmi-by-age-group', 'diagnoses-by-age-group'],
   studentType: ['students-by-type'],
-  population: ['patients-by-population', 'patient-population-by-branch'],
+  population: ['patients-by-population'],
   department: ['patients-by-department', 'patients-by-position', 'patients-by-employment-category', 'consultations-by-department', 'lifestyle-risks-by-department'],
   program:    ['patients-by-program', 'consultations-by-program'],
   matrix:     ['sex-age-group-matrix', 'diagnoses-sex-age'],
@@ -63,7 +64,7 @@ const SUB_SECTION_LABELS = {
   vitals: 'Vital signs',
   clinical: 'Clinical data',
   lifestyle: 'Lifestyle & allergies',
-  general: 'Population',
+  general: 'Registrations',
 };
 const getSectionForCategory = (category) => (
   SECTIONS.find((section) => section.categories.includes(category))?.key ?? 'clinical'
@@ -151,13 +152,13 @@ function resolveMetadataChartTitle(metricResult, fallbackQueryKey = '') {
  * Results are cached — switching tabs does not re-fetch unless filters change.
  */
 const StaffAnalytics = () => {
-  const defaults = getDateRangeForPeriod('monthly');
   const { branch: permBranch, allowedBranches, isAdmin } = usePermissions();
   const { isDarkMode } = useSettings();
   const [branch, setBranch] = useState(() => permBranch || 'Both');
-  const [startDate, setStartDate] = useState(defaults.startDate);
-  const [endDate, setEndDate] = useState(defaults.endDate);
-  const [groupBy, setGroupBy] = useState('monthly');
+  const [range, setRange] = useState(() => quickRange('6m', toLocalDateString(new Date())));
+  const { startDate, endDate } = range;
+  const [grouping, setGrouping] = useState('auto');
+  const groupBy = reportGrouping(range, grouping);
   const [activeCategory, setActiveCategory] = useState(() => (
     readPersistedViewState(ANALYTICS_CATEGORY_STORAGE_KEY, DEFAULT_CATEGORY, isAnalyticsCategory)
   ));
@@ -165,21 +166,14 @@ const StaffAnalytics = () => {
     readPersistedViewState(ANALYTICS_DIMENSION_STORAGE_KEY, DEFAULT_DIMENSION, isAnalyticsDimension)
   ));
 
-  // Department / sex filter (global across analytics categories)
-  const [population, setPopulation] = useState('All');
-  const [programId, setProgramId] = useState('');
-  const [departmentId, setDepartmentId] = useState('');
-  const [positionId, setPositionId] = useState('');
-  const [ageGroup, setAgeGroup] = useState('');
-  const [selectedSex, setSelectedSex] = useState('');
+  const [activeFilters, setActiveFilters] = useState({ population: 'All', programId: '', departmentId: '', positionId: '', ageGroup: '', sex: '' });
+  const { sex: selectedSex } = activeFilters;
   const [filterOptions, setFilterOptions] = useState({ departments: [], sexes: [] });
   const [supportedQueryKeys, setSupportedQueryKeys] = useState(() => new Set(ALL_QUERY_KEYS));
   const [queryCatalogReady, setQueryCatalogReady] = useState(false);
 
   // Cache: Map<queryKey, result> — persists across tab switches, cleared on filter change
   const [cache, setCache] = useState(new Map());
-  // Track which categories have been fetched for the current filter combo
-  const [fetchedCategories, setFetchedCategories] = useState(new Set());
   const [loading, setLoading] = useState(false);
   const [initialLoad, setInitialLoad] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);
@@ -199,7 +193,8 @@ const StaffAnalytics = () => {
   // Sync branch when permissions finish loading
   useEffect(() => {
     if (permBranch && !isAdmin && branch === 'Both' && permBranch !== 'Both') {
-      changeBranch(permBranch);
+      setBranch(permBranch);
+      setActiveFilters(previous => ({ ...previous, programId: '', departmentId: '', positionId: '' }));
     }
   }, [permBranch]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -255,27 +250,6 @@ const StaffAnalytics = () => {
     return () => { current = false; };
   }, [branch]);
 
-  const activeFilters = useMemo(() => ({
-    population, programId, departmentId, positionId, ageGroup, sex: selectedSex,
-  }), [population, programId, departmentId, positionId, ageGroup, selectedSex]);
-
-  function changeBranch(nextBranch) {
-    setProgramId('');
-    setDepartmentId('');
-    setPositionId('');
-    setFilterOptions({});
-    setBranch(nextBranch);
-  }
-
-  function changePopulation(nextPopulation) {
-    if (nextPopulation === 'Student') {
-      setDepartmentId('');
-      setPositionId('');
-    }
-    if (nextPopulation === 'Employee') setProgramId('');
-    setPopulation(nextPopulation);
-  }
-
   const getSupportedQueriesForCategory = useCallback((category, demoDimension = 'all') => {
     const categoryQueries = getQueriesForCategory(category, demoDimension);
     if (!supportedQueryKeys || supportedQueryKeys.size === 0) return categoryQueries;
@@ -327,31 +301,16 @@ const StaffAnalytics = () => {
     }
   }, [branch, startDate, endDate, groupBy, cache]);
 
-  /**
-   * Fetch the active category's queries (lazy load on tab switch).
-   * Uses a category-level flag so we don't re-fetch when switching back.
-   */
-  const loadActiveCategory = useCallback(async (force = false) => {
+  // Only completed results enter the cache. A stale response after a timeline
+  // change must never mark an entire category as loaded.
+  const loadActiveCategory = useCallback((force = false) => {
     if (!queryCatalogReady) return;
-
-    const filterKey = JSON.stringify(activeFilters);
-    const catKey = activeCategory === 'demographics'
-      ? `demographics:${demographicDimension}${filterKey}`
-      : `${activeCategory}${filterKey}`;
-
-    if (!force && fetchedCategories.has(catKey)) return;
-
-    const queries = getSupportedQueriesForCategory(activeCategory, demographicDimension);
-    if (queries.length === 0) {
+    if (!visibleQueries.length) {
       setInitialLoad(false);
-      setFetchedCategories(prev => new Set(prev).add(catKey));
       return;
     }
-    const filters = activeFilters;
-    await fetchQueries(queries, { force, filters });
-
-    setFetchedCategories(prev => new Set(prev).add(catKey));
-  }, [queryCatalogReady, activeCategory, demographicDimension, getSupportedQueriesForCategory, activeFilters, fetchedCategories, fetchQueries]);
+    return fetchQueries(visibleQueries, { force, filters: activeFilters });
+  }, [queryCatalogReady, visibleQueries, activeFilters, fetchQueries]);
 
   // If a persisted demographics dimension is no longer supported by the backend, switch to the first available.
   useEffect(() => {
@@ -375,7 +334,6 @@ const StaffAnalytics = () => {
     abortRef.current += 1;
     setLoading(false);
     setCache(new Map());
-    setFetchedCategories(new Set());
     loadActiveCategory(true);
   }, [branch, startDate, endDate, groupBy, activeFilters]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -467,31 +425,17 @@ const StaffAnalytics = () => {
         <div className="px-3 py-2">
           <AnalyticsFilterBar
             branch={branch}
-            startDate={startDate}
-            endDate={endDate}
-            groupBy={groupBy}
-            sex={selectedSex}
+            range={range}
+            onRangeChange={setRange}
+            grouping={grouping}
+            onGroupingChange={setGrouping}
             filters={activeFilters}
             filterOptions={filterOptions}
-            sexOptions={filterOptions.sexes}
-            onPopulationChange={changePopulation}
-            onProgramChange={setProgramId}
-            onDepartmentChange={setDepartmentId}
-            onPositionChange={setPositionId}
-            onAgeGroupChange={setAgeGroup}
             allowedBranches={allowedBranches()}
-            onBranchChange={changeBranch}
-            onStartDateChange={setStartDate}
-            onEndDateChange={setEndDate}
-            onGroupByChange={(g) => {
-              setGroupBy(g);
-              if (g !== 'custom') {
-                const range = getDateRangeForPeriod(g);
-                setStartDate(range.startDate);
-                setEndDate(range.endDate);
-              }
+            onApply={({ branch: nextBranch, ...nextFilters }) => {
+              setBranch(nextBranch);
+              setActiveFilters(nextFilters);
             }}
-            onSexChange={setSelectedSex}
             onRefresh={handleRefresh}
             loading={loading}
           />
@@ -509,6 +453,11 @@ const StaffAnalytics = () => {
       </div>
 
       {/* Summary KPI tiles (Overview only, once data is loaded) */}
+      {activeCategory === 'general' && (
+        <p className="mb-3 text-xs text-secondary-600 dark:text-neutral-300">
+          Patients registered during the selected period, shown by current credential status and branch.
+        </p>
+      )}
       {activeCategory === 'all' && cache.size > 0 && (
         <AnalyticsSummaryCards results={cache} />
       )}
@@ -523,7 +472,7 @@ const StaffAnalytics = () => {
       ) : (
         <>
           {chartQueries.length > 0 && (
-            <div data-tutorial-view={`analytics-${activeCategory}-results`} className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <div data-tutorial-view={`analytics-${activeCategory}-results`} className={chartQueries.length === 1 ? "grid grid-cols-1" : "grid grid-cols-1 gap-3 lg:grid-cols-2"}>
               {chartQueries.map((queryKey, index) => (
                 <AnalyticsChartCard
                   tutorial={index === 0 && !loading ? tutorialStep("results", "Analytics results", "Review the chart for this report and check the active filters when interpreting the results.") : undefined}
@@ -549,7 +498,7 @@ const StaffAnalytics = () => {
           {emptyQueries.length > 0 && (
             <section aria-label="Metrics without data" className="flex flex-wrap items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-800">
               <span className="mr-0.5 text-xs text-secondary-500 dark:text-neutral-400">
-                No data for this period:
+                {activeCategory === 'general' ? 'No matching registrations for this period.' : 'No data for this period:'}
               </span>
               {emptyQueries.map((queryKey) => (
                 <span key={queryKey} className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-secondary-600 dark:bg-neutral-700 dark:text-neutral-300">

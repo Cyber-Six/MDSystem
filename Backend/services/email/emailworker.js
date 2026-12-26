@@ -11,7 +11,7 @@ const { buildEmailTemplate } = require('./emailservice.js');
 const { initRedis, setOTP, createVerificationSession } = require('../../config/redis.js');
 const { redis: redisConfig, smtp: smtpConfig } = require('../../config/config.js');
 const logger = require('../../utils/logger.js');
-const { detectPortalFromSubdomain } = require('../../utils/portal.js');
+const { emailContext } = require('../../utils/log-context');
 
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
@@ -29,7 +29,7 @@ const transporter = nodemailer.createTransport({
 transporter.verify((error) => {
   monitor.record('SMTP',error ? 'CONNECTION_FAILURE' : 'OK');
   if (error) {
-    logger.error('SMTP connection failed:', { error: error });
+    logger.error('smtp.connection_failed');
   } else {
     logger.info('✅ SMTP server is ready to take messages');
   }
@@ -47,7 +47,7 @@ function sleep(ms) {
   await initRedis();
 
   // BullMQ uses its own connection object
-  const worker = new Worker('emailQueue', async job => {
+  const worker = new Worker('emailQueue', job => emailContext(job, async () => {
     await sleep(Number(process.env.EMAIL_DELAY) || 1000);
 
     try {
@@ -69,9 +69,8 @@ function sleep(ms) {
         emailDetails = { to, subject, htmlContent };
       }
 
-      logger.debug('📧 Preparing to send email',  
-        { jobName: job.name });
-        
+      logger.debug('email.sending');
+
       const submitted = performance.now();
       const info = await transporter.sendMail({
         from: { name: 'MDSystem', address: process.env.SMTP_USER },
@@ -92,22 +91,18 @@ function sleep(ms) {
           };
 
           await setOTP(userEmail, data.otp, codeMap[job.name], portal);
-        } catch (redisErr) {
-          logger.error(`⚠️ Email sent but failed to store OTP': ${redisErr.message}`);
+        } catch {
+          logger.error('email.otp_storage_failed');
         }
       }
 
-      logger.debug('✅ Email sent', {
-        messageId: info.messageId,
-        to: emailDetails.to,
-        subject: emailDetails.subject,
-        });
+      logger.debug('email.sent');
       return { status: 'sent', id: info.messageId };
     } catch (error) {
-      logger.error(`❌ Error sending email: ${error.message}`);
+      logger.error('email.send_failed');
       throw error;
-      }
-    }, { connection: redisConfig }
+    }
+    }), { connection: redisConfig }
   );
 
 
@@ -115,24 +110,21 @@ function sleep(ms) {
 
   monitor.start('Email worker', undefined, worker);
   worker.on('active', (job) => {
-    logger.info(`🚀 Job ${job.id} started`, { name: job.name, data: job.data });
+    emailContext(job, () => logger.info('email.started'));
   });
 
-  worker.on('completed', (job, result) => {
+  worker.on('completed', job => {
     monitor.record('Email');
-    logger.info(`✅ Job ${job.id} completed`, { result });
+    emailContext(job, () => logger.info('email.completed'));
   });
 
-  worker.on('failed', (job, err) => {
+  worker.on('failed', job => {
     monitor.record('Email','DELIVERY_FAILURE');
-    logger.error(`❌ Job ${job.id} failed: ${err.message}`, {
-      stack: err.stack,
-      name: job.name,
-    });
+    emailContext(job, () => logger.error('email.failed'));
   });
 
-  worker.on('stalled', (job) => {
-    logger.warn(`⚠️ Job ${job.id} stalled`, { name: job.name });
+  worker.on('stalled', jobId => {
+    emailContext({ id: jobId }, () => logger.warn('email.stalled'));
   });
 
   // -------------------- Graceful Shutdown --------------------

@@ -1,0 +1,29 @@
+﻿@media (prefers-reduced-motion: no-preference) {
+  .chat-request-line {
+    transition: width 160ms ease, background-color 160ms ease;
+  }
+
+  .chat-request-preview {
+    transition: top 120ms ease-out;
+    animation: chat-request-fade 140ms ease-out;
+  }
+
+  .chat-request-banner, .chat-request-messages {
+    animation: chat-request-fade 200ms ease-out;
+  }
+
+  .chat-request-selected {
+    animation: chat-request-grow 180ms ease-out;
+    transform-origin: left;
+  }
+}
+
+@keyframes chat-request-fade {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes chat-request-grow {
+  from { transform: scaleX(.5); }
+  to { transform: scaleX(1); }
+}

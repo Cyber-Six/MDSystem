@@ -1,3 +1,4 @@
+import IssuerProfile from '../../../components/layout/IssuerProfile';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { X, Plus, Trash2, Loader2, CheckCircle, AlertCircle, FileText, Download } from 'lucide-react';
@@ -235,6 +236,7 @@ export default function ConsultationPrescriptionModal({ isOpen, onClose, patient
   const patientAge = normalizedPatient.age;
 
   return (
+    <IssuerProfile close={onClose}>
     <div data-tutorial-view="consultation-prescription-modal" data-tutorial-dialog="" className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-2 sm:p-4">
       <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col">
         {/* Header */}
@@ -374,5 +376,6 @@ export default function ConsultationPrescriptionModal({ isOpen, onClose, patient
         )}
       </div>
     </div>
+    </IssuerProfile>
   );
 }

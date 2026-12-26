@@ -1,3 +1,4 @@
+import AccountAvatar from '../../../components/profile/account-avatar';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React, { useState, useEffect } from 'react';
 import { updateStaffAccount, fetchTemplates, deleteMedicalStaff, sendGraphQL } from '../staff-service';
@@ -126,47 +127,13 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
-  const [staffTitle, setStaffTitle] = useState(null);
-  const [titleDraft, setTitleDraft] = useState(null);
-  const [titleMessage, setTitleMessage] = useState('');
-  const [titleSaving, setTitleSaving] = useState(false);
-
   // Load templates from backend
   useEffect(() => {
-    fetchTemplates().then(setTemplates).catch(() => setTemplates([]));
+    fetchTemplates().then(setTemplates).catch(() => setSaveError('Could not load role templates. Reopen this account to retry.'));
   }, []);
 
   const currentTemplate = templates.find(t => t.label === role);
   const isTargetAdmin = staff.permissions?.is_admin === true;
-
-  useEffect(() => {
-    if (!isCurrentUserAdmin || isPending) return;
-    let active = true;
-    sendGraphQL('query ($id: ID!) { getMedicalPersonnel(userId: $id) { title } }', { id: staff.id })
-      .then(data => { if (active) setStaffTitle(data.getMedicalPersonnel?.title ?? ''); })
-      .catch(() => { if (active) setTitleMessage('Could not load the staff title.'); });
-    return () => { active = false; };
-  }, [staff.id, isCurrentUserAdmin, isPending]);
-
-  async function saveTitle() {
-    setTitleSaving(true);
-    setTitleMessage('');
-    try {
-      const title = titleDraft.trim();
-      const data = await sendGraphQL(
-        'mutation ($id: ID!, $input: UpdateMedicalPersonnelInput!) { updateMedicalPersonnel(userId: $id, input: $input) { ok message } }',
-        { id: staff.id, input: { title } },
-      );
-      if (!data.updateMedicalPersonnel?.ok) throw new Error(data.updateMedicalPersonnel?.message || 'Could not save title.');
-      setStaffTitle(title);
-      setTitleDraft(null);
-      setTitleMessage('Staff title saved.');
-    } catch (error) {
-      setTitleMessage(error.message);
-    } finally {
-      setTitleSaving(false);
-    }
-  }
 
   const handleRoleChange = (newRole) => {
     setRole(newRole);
@@ -210,7 +177,11 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
   const handleSave = async (confirmedAccountUpdate = false) => {
     setSaveError(null);
     try {
-      const roleChanged = role !== originalRole;
+      const roleChanged = isPending || role !== originalRole;
+      if (roleChanged && !currentTemplate) {
+        setSaveError('Choose an available role template before saving.');
+        return;
+      }
       const branchChanged = branch !== originalBranch;
 
       if (!confirmedAccountUpdate) {
@@ -227,6 +198,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
         roleChanged && currentTemplate ? currentTemplate.id : undefined,
         branchChanged ? branch : undefined,
       );
+      if (!result?.ok) throw new Error(result?.message || 'Staff account update failed.');
       const updatedStaff = result.staff
         ? result.staff
         : { ...staff, role, status, branch };
@@ -265,7 +237,7 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
         <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-full bg-[#F1C526] flex items-center justify-center text-[10px] font-bold text-white flex-shrink-0">
-              {staff.name.split(' ').map((n) => n[0]).join('').substring(0, 2)}
+              <AccountAvatar userId={staff.id} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -364,27 +336,6 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
                     <p className="text-[10px] font-medium text-secondary-500 dark:text-neutral-400 uppercase tracking-wider mb-0.5">Last Login</p>
                     <p className="text-xs font-medium text-secondary-900 dark:text-white">{staff.lastLogin || 'Never'}</p>
                   </div>
-                  {isCurrentUserAdmin && !isPending && (
-                    <div className="col-span-full border-t border-neutral-200 pt-2.5 dark:border-neutral-700">
-                      <label htmlFor={titleDraft !== null ? 'staff-title' : undefined} className="block text-[10px] font-medium uppercase tracking-wider text-secondary-500 dark:text-neutral-400">Staff title</label>
-                      {titleDraft !== null ? (
-                        <form onSubmit={event => { event.preventDefault(); saveTitle(); }} className="mt-1 flex flex-wrap gap-2">
-                          <input id="staff-title" autoFocus value={titleDraft} disabled={titleSaving}
-                            onChange={event => setTitleDraft(event.target.value)}
-                            className="min-w-32 flex-1 rounded-md border border-neutral-300 px-2 py-1.5 text-xs dark:border-neutral-600 dark:bg-neutral-800" />
-                          <button type="submit" disabled={titleSaving} className="rounded-md bg-primary-600 px-2.5 py-1.5 text-xs font-semibold text-white">{titleSaving ? 'Saving…' : 'Save title'}</button>
-                          <button type="button" disabled={titleSaving} onClick={() => { setTitleDraft(null); setTitleMessage(''); }} className="rounded-md px-2 py-1.5 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800">Cancel</button>
-                        </form>
-                      ) : staffTitle !== null ? (
-                        <button type="button" onClick={() => { setTitleDraft(staffTitle); setTitleMessage(''); }}
-                          className="mt-0.5 inline-flex max-w-full items-center gap-2 rounded px-1 py-1 text-left text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800">
-                          <span className="break-all font-medium">{staffTitle || 'No title set'}</span>
-                          <span className="shrink-0 font-semibold text-primary-700 dark:text-primary-400">Edit</span>
-                        </button>
-                      ) : !titleMessage ? <p className="text-xs text-secondary-500">Loading title…</p> : null}
-                      {titleMessage && <p role="status" className="mt-1 text-xs">{titleMessage}</p>}
-                    </div>
-                  )}
                 </div>
               </div>
 
@@ -539,8 +490,8 @@ const StaffDetail = ({ staff, onClose, onSave, onDelete }) => {
                 </button>
               )}
               <button
-                onClick={handleSave}
-                disabled={isSaving}
+                onClick={() => handleSave()}
+                disabled={isSaving || ((isPending || role !== originalRole) && !currentTemplate)}
                 className="px-4 py-1.5 text-xs font-medium bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition-colors disabled:opacity-60 flex items-center gap-1.5"
               >
                 {isSaving && <span className="w-3 h-3 border border-white border-t-transparent rounded-full animate-spin" />}

@@ -1,43 +1,9 @@
+import PatientActivity from './patient-activity';
+import PatientTypeBadge from '../../pending-requests/components/patient-type-badge';
 import { tutorialStep } from '../../../tutorial/tutorial-steps';
 import React from 'react';
-import { formatPatientName, getPatientInitials, getProfileLabel, getPatientYearLevelLabel } from '../../../services/patient-search-service';
+import { formatPatientName, getProfileLabel } from '../../../services/patient-search-service';
 import PatientInitialBadge from './patient-initial-badge';
-
-// ── Badge helpers ────────────────────────────────────────────────────────────────
-const STATUS_STYLES = {
-  InProgress:        'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',
-  Pending:           'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300',
-  Revision:          'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300',
-  RevisionSubmitted: 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300',
-  Approved:          'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',
-  Expired:           'bg-neutral-100 text-neutral-500 dark:bg-neutral-700 dark:text-neutral-400',
-  Cancelled:         'bg-neutral-100 text-neutral-500 dark:bg-neutral-700 dark:text-neutral-400',
-};
-
-function StatusBadge({ status }) {
-  if (!status) return null;
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${STATUS_STYLES[status] || STATUS_STYLES.Expired}`}>
-      {status}
-    </span>
-  );
-}
-
-const SCOPE_COLORS = {
-  Medical: 'bg-accent-100 text-accent-700 dark:bg-accent-900/30 dark:text-accent-300',
-  Dental:  'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-300',
-  Both:    'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300',
-};
-const SCOPE_LABELS = { Medical: 'Medical', Dental: 'Dental', Both: 'Both (Medical & Dental)' };
-
-function ScopeBadge({ scope }) {
-  if (!scope) return null;
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${SCOPE_COLORS[scope] || ''}`}>
-      {SCOPE_LABELS[scope] ?? scope}
-    </span>
-  );
-}
 
 const dateLabel = (iso) => {
   if (!iso) return null;
@@ -72,11 +38,11 @@ const SearchResultsList = ({ patients, hasFired, isLoading, error, searchTerm, f
   return (
     <div className="bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
       {/* Table header */}
-      <div {...tutorialStep("results", "Search results", "Check the identifying details and record status before opening a result.")} className="grid grid-cols-[auto_1fr_auto_auto] gap-x-4 px-4 py-2 bg-neutral-50 dark:bg-neutral-800/80 border-b border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">
+      <div {...tutorialStep("results", "Search results", "Check the identifying details and record status before opening a result.")} className="grid grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[auto_minmax(0,1fr)_7rem_12rem] gap-x-4 px-4 py-2 bg-neutral-50 dark:bg-neutral-800/80 border-b border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-secondary-500 dark:text-neutral-400 uppercase tracking-wider">
         <span className="w-9"/>
         <span>Patient</span>
         <span className="text-right">Branch</span>
-        <span className="text-right">Record Status</span>
+        <span className="hidden text-right sm:block">Record activity</span>
       </div>
 
       <ul ref={listRef} className="divide-y divide-neutral-100 dark:divide-neutral-700">
@@ -95,7 +61,7 @@ const SearchResultsList = ({ patients, hasFired, isLoading, error, searchTerm, f
                       : 'hover:bg-neutral-50 dark:hover:bg-neutral-700/50'}`}
               >
                 {/* Avatar */}
-                <PatientInitialBadge initials={getPatientInitials(p)} appearance="solidYellow" />
+                <PatientInitialBadge userId={p.id} />
 
                 {/* Name + meta */}
                 <div className="min-w-0 flex flex-col" style={{ gap: '2px' }}>
@@ -104,21 +70,13 @@ const SearchResultsList = ({ patients, hasFired, isLoading, error, searchTerm, f
                     {p.identifier && (
                       <span className="text-xs font-mono text-secondary-500 dark:text-neutral-400">{p.identifier}</span>
                     )}
-                    {p.profile_type && (
-                      <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${
-                        p.profile_type === 'Student'
-                          ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
-                          : p.profile_type === 'Superior'
-                            ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
-                            : 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300'
-                      }`}>{getPatientYearLevelLabel(p) || (p.profile_type === "Superior" ? "Protected" : p.profile_type)}</span>
-                    )}
+                    <PatientTypeBadge profileType={p.profile_type} />
                     {p.access_denied && (
                       <span className="text-xs px-1.5 py-0.5 rounded font-medium bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-300">
                         Restricted details
                       </span>
                     )}
-                    <span className="text-xs text-secondary-400 dark:text-neutral-500 truncate">{getProfileLabel(p)}</span>
+                    <span className="text-xs text-secondary-400 dark:text-neutral-500 truncate">{p.profile_type === 'Student' ? (p.program || p.year ? getProfileLabel(p) : '') : p.department}</span>
                   </div>
                 </div>
 
@@ -128,16 +86,10 @@ const SearchResultsList = ({ patients, hasFired, isLoading, error, searchTerm, f
                 </div>
 
                 {/* Status */}
-                <div className="text-right">
-                  {p.latest_status ? (
-                    <div className="flex flex-col items-end gap-1">
-                      <StatusBadge status={p.latest_status} />
-                      {p.latest_updated_at && (
-                        <span className="text-xs text-secondary-400 dark:text-neutral-500">{dateLabel(p.latest_updated_at)}</span>
-                      )}
-                    </div>
-                  ) : (
-                    <span className="text-xs text-secondary-400 dark:text-neutral-500">No record</span>
+                <div className="col-span-2 col-start-2 text-left sm:col-auto sm:text-right">
+                  <PatientActivity items={p.activity || []} />
+                  {p.latest_updated_at && (
+                    <span className="block text-xs text-secondary-400 dark:text-neutral-500">Filed {dateLabel(p.latest_updated_at)}</span>
                   )}
                 </div>
               </button>

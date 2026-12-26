@@ -987,6 +987,7 @@ const Query = {
          mp.id,
          mp.designation AS branch,
          mp.role,
+         (SELECT appearance->>'availability' FROM "UsersPreferences" WHERE id = mp.id) AS availability,
          up.first_name,
          up.last_name,
          uc.email
@@ -1058,6 +1059,7 @@ const Query = {
       email: staff.email || null,
       branch: staff.branch || null,
       role: staff.role || null,
+      availability: ['Online', 'Away', 'Busy'].includes(staff.availability) ? staff.availability : null,
     }));
   }
 };

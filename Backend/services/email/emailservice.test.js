@@ -137,3 +137,11 @@ test.each([['patient', 'mdsystem'], ['medical', 'mstaff']])('builds %s reset lin
   const reset = require('./emailservice').buildEmailTemplate('sendPasswordResetLink', 'user@test.invalid', { resetpwlink: 'a/b' }, portal);
   expect(reset.htmlContent).toContain('https://' + host + '.example.org/auth/password/reset-password/a%2Fb');
 });
+
+test('propagates the server request ID into queued mail', async () => {
+  const { requestContext, currentContext } = require('../../utils/log-context');
+  await requestContext('patient')({}, { setHeader: jest.fn(), once: jest.fn() }, async () => {
+    await service.enqueueEmail('fixture@example.test', 'test', 'test');
+    expect(queue.add.mock.calls[0][1].requestId).toBe(currentContext().requestId);
+  });
+});

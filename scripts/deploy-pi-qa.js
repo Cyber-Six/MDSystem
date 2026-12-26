@@ -28,6 +28,11 @@ const qaSqlMigrations = [
   '20261219_system_status.psql',
   '20261219_module_activity_schedule.psql',
   '20261220_document_issuance.psql',
+  '20261222_catalog_review.psql',
+  '20261222_clinic_queue.psql',
+  '20261222_patient_engagement.psql',
+  '20261223_document_lifecycle.psql',
+  '20261222_security_feed.psql',
 ];
 
 function validateOperation(env) {

@@ -59,6 +59,8 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
         jest.doMock(path.join(root, `config/sockets/${module}.js`), () => ({}));
       }
       jest.doMock(path.join(root, 'routes/automation-inbox.js'), () => role => ({ inbox: role }));
+      jest.doMock(path.join(root, 'routes/clinic-queue.js'), () => role => ({ clinicQueue: role }));
+      jest.doMock(path.join(root, 'routes/engagement.js'), () => role => ({ engagement: role }));
       for (const module of routeModules) jest.doMock(path.join(root, `routes/${module}.js`), () => ({ routeModule: module }));
       graphqlInitializers = {};
       for (const [module, names] of Object.entries(graphQL)) {
@@ -84,13 +86,18 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       expect(redis.initRedis).toHaveBeenCalledTimes(1);
       expect(sockets.initSocket).toHaveBeenCalledWith(server);
       expect(app.set).toHaveBeenCalledWith('trust proxy', configured ? ['192.0.2.1', '198.51.100.0/24'] : false);
+      expect(app.use).toHaveBeenCalledWith('/engagement', { engagement: portal === 'staff' ? 'medical' : 'patient' });
+      expect(app.use).toHaveBeenCalledWith('/clinic-queue', { clinicQueue: portal === 'staff' ? 'medical' : 'patient' });
       expect(app.use).toHaveBeenCalledWith('/automation-inbox', { inbox: portal });
       if (portal === 'staff') expect(app.use).toHaveBeenCalledWith('/schedules', { routeModule: 'staff/schedules' });
       expect(app.use.mock.calls.some(([route]) => route === '/system-status')).toBe(portal === 'staff');
       for (const route of requiredRoutes) expect(app.use.mock.calls.map(call => call[0])).toContain(route);
       for (const name of initializers) expect(graphqlInitializers[name]).toHaveBeenCalledWith(app);
       const functions = app.use.mock.calls.map(call => call[0]).filter(value => typeof value === 'function');
-      const normalize = functions.find(fn => fn.length === 3), errors = functions.find(fn => fn.length === 4);
+      const [trace, normalize] = functions.filter(fn => fn.length === 3), errors = functions.find(fn => fn.length === 4);
+      const setHeader = jest.fn();
+      trace({}, { setHeader, once: jest.fn() }, jest.fn());
+      expect(setHeader).toHaveBeenCalledWith('X-Request-Id', expect.stringMatching(/^[a-f0-9-]{36}$/));
       const next = jest.fn(), request = {};
       normalize(request, {}, next);
       expect(request.body).toEqual({});

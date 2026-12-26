@@ -44,7 +44,7 @@ const completeReviewCatalogs = async data => {
     const rows = [...page];
     while (page.length === 200) {
       const result = await sendGraphQL(`query ReviewCatalogPage($offset: Int!) {
-        rows: ${field} offset: $offset, limit: 200) { id ${key === 'allergenCatalog' ? 'allergen type' : 'name'} }
+        rows: ${field} offset: $offset, limit: 200) { id canonicalName ${key === 'allergenCatalog' ? 'allergen type' : 'name'} }
       }`, { offset: rows.length });
       page = result.rows || [];
       if (page.length && page.every(row => rows.some(existing => String(existing.id) === String(row.id)))) {
@@ -503,37 +503,29 @@ export const fetchCatalogsForReview = async () => {
   try {
     const data = await sendGraphQL(`
       query FetchReviewCatalogs {
-        medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, limit: 200) {
-          id
+        medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, limit: 200) { id canonicalName
           name
         }
-        hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, limit: 200) {
-          id
+        hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, limit: 200) { id canonicalName
           name
         }
-        operationCatalog: getDomainCatalogs(domain: Operation, limit: 200) {
-          id
+        operationCatalog: getDomainCatalogs(domain: Operation, limit: 200) { id canonicalName
           name
         }
-        medicationCatalog: getDomainCatalogs(domain: Medication, limit: 200) {
-          id
+        medicationCatalog: getDomainCatalogs(domain: Medication, limit: 200) { id canonicalName
           name
         }
-        immunizationCatalog: getDomainCatalogs(domain: Immunization, limit: 200) {
-          id
+        immunizationCatalog: getDomainCatalogs(domain: Immunization, limit: 200) { id canonicalName
           name
         }
-        allergenCatalog: getAllergenCatalogs(limit: 200) {
-          id
+        allergenCatalog: getAllergenCatalogs(limit: 200) { id canonicalName
           allergen
           type
         }
-        oralApplianceCatalog: getOralApplianceCatalogs(limit: 200) {
-          id
+        oralApplianceCatalog: getOralApplianceCatalogs(limit: 200) { id canonicalName
           name
         }
-        dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, limit: 200) {
-          id
+        dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, limit: 200) { id canonicalName
           name
         }
       }
@@ -660,15 +652,15 @@ export const fetchPatientRecordForReview = async (userId, scope = 'Both', _sex =
       }
       ${medicalFields}
       ${dentalFields}
-      medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, limit: 200) { id name }
-      hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, limit: 200) { id name }
-      operationCatalog: getDomainCatalogs(domain: Operation, limit: 200) { id name }
-      medicationCatalog: getDomainCatalogs(domain: Medication, limit: 200) { id name }
-      immunizationCatalog: getDomainCatalogs(domain: Immunization, limit: 200) { id name }
-      ${includeMedical ? 'visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, limit: 200) { id name }' : ''}
-      allergenCatalog: getAllergenCatalogs(limit: 200) { id allergen type }
-      oralApplianceCatalog: getOralApplianceCatalogs(limit: 200) { id name }
-      dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, limit: 200) { id name }
+      medicalConditionCatalog: getDomainCatalogs(domain: MedicalCondition, limit: 200) { id canonicalName name }
+      hospitalizationCatalog: getDomainCatalogs(domain: Hospitalization, limit: 200) { id canonicalName name }
+      operationCatalog: getDomainCatalogs(domain: Operation, limit: 200) { id canonicalName name }
+      medicationCatalog: getDomainCatalogs(domain: Medication, limit: 200) { id canonicalName name }
+      immunizationCatalog: getDomainCatalogs(domain: Immunization, limit: 200) { id canonicalName name }
+      ${includeMedical ? 'visualAcuityCatalog: getDomainCatalogs(domain: VisualAcuity, limit: 200) { id canonicalName name }' : ''}
+      allergenCatalog: getAllergenCatalogs(limit: 200) { id canonicalName allergen type }
+      oralApplianceCatalog: getOralApplianceCatalogs(limit: 200) { id canonicalName name }
+      dentalProcedureCatalog: getDomainCatalogs(domain: DentalProcedure, limit: 200) { id canonicalName name }
     }`;
 
   // Initial submissions also have a personal profile in a separate endpoint.
