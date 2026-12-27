@@ -71,6 +71,11 @@ module.exports = {
     return result.rowCount + ' expired PDFs removed after ' + years + ' years';
   },
   async documents() { return require('../document-storage').reconcileDocumentFiles(); },
+  async 'data-quality'() {
+    const { scan } = require('../operations');
+    for (const campus of ['Manila','QuezonCity']) await scan(campus);
+    return 'Data quality checks completed';
+  },
   async 'urgent-chat'(minutes = 30) {
     const { autoExpireTickets } = require('../../routes/health-chat/resolvers/wrapper/helper');
     const { CHANNEL } = require('../../routes/health-chat/priority-reminders');

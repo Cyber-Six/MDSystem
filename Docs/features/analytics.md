@@ -76,3 +76,7 @@ The staff and patient routes apply their respective authentication and ownership
 ## Extending analytics
 
 Add a query in `Backend/services/analytics/analytics-query.js`, register its key and metadata there, then confirm that route filtering and export metadata support the new query. Add or update the service tests next to that service. Do not edit a copied endpoint list; query and export metadata should be obtained from the service.
+
+## Staff operations
+
+Open Service Performance to compare first-call and urgent acknowledgement times against campus targets. See [report definitions](../development/staff-workflow-roadmap.md).

@@ -2,6 +2,7 @@
 const policy = {
   appointments: { category: 'Patient care', mode: 'recurring' },
   chat: { category: 'Patient care', mode: 'recurring' },
+  'data-quality': { category: 'Patient care', mode: 'recurring' },
   'urgent-chat': { category: 'Patient care', mode: 'recurring' },
   followups: { category: 'Patient care', mode: 'recurring' },
   reminders: { category: 'Patient care', mode: 'recurring' },

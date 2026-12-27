@@ -34,6 +34,7 @@ const qaSqlMigrations = [
   '20261223_document_lifecycle.psql',
   '20261222_security_feed.psql',
   '20261227_healthchat_priority.psql',
+  '20261227_operations.psql',
 ];
 
 function validateOperation(env) {

@@ -6,7 +6,7 @@ An explicitly empty permission list clears a template’s grants. Saving permiss
 
 Before confirming an administrator transfer, verify the recipient. **Leave verification** removes the form from view. The pending transfer expires ten minutes after initiation.
 
-Open **Management** and choose a workspace. **Staff & Roles** covers staff accounts, templates and administrator transfer. **Patients** covers patient accounts and session monitoring. **System** covers catalogs, schedules and system health. Available tabs depend on permissions.
+Open **Management** and choose a workspace. **Staff & Roles** covers staff accounts, templates and administrator transfer. **Patients** covers patient accounts and session monitoring. **System** covers catalogs, schedules and system health. Available tabs depend on permissions. Administrators can also open **Data Quality**, **Staff & Roles > Access Reviews** and the **Service Targets**, **Recovery** and **Integrations** tabs under **System**. See [staff operations](../development/staff-workflow-roadmap.md) for review and reconciliation steps.
 
 For staff changes, select the account, choose a role, branch or status, then verify the name, email and new value before confirming. If the update cannot be confirmed, reload the list and verify the saved value before retrying.
 

@@ -1,5 +1,9 @@
 # Service schedules
 
+## Data quality
+
+**Check data quality** runs the [three reconciliation checks](../development/staff-workflow-roadmap.md) for both campuses. The recurring job starts disabled with a daily 06:00 Manila schedule. Review the interval before enabling. Inspect findings and scan history in **Management > Data Quality**.
+
 ## Expired staff documents
 
 After applying `20261223_document_lifecycle.psql`, an administrator can configure **Remove expired staff PDFs** in recurring schedules under **Administrative**. The job starts disabled. Set the clinic's approved retention period in whole years (1–100), review the schedule, then enable it. The initial schedule runs at 03:00 Manila time on the first of each month.

@@ -19,3 +19,7 @@ Use the [route setup](../../Backend/routes/dashboard/graphql.js), [schema](../..
 ## Action Center
 
 The staff Action Center uses the existing dashboard approval counts scoped to the signed-in staff member. Nonzero counts link to Record Requests, Appointments or Inventory. Counts reflect the outstanding requests visible to the dashboard and refresh with it each minute. Complete each action in the linked module.
+
+## Staff operations
+
+The Action Center also refreshes authorized waiting room, due follow-up and unacknowledged urgent chat counts every minute. See [operations](../development/staff-workflow-roadmap.md).

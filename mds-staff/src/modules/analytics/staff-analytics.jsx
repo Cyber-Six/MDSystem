@@ -5,6 +5,7 @@ import { useSettings } from '../../context/settings-context';
 import { reportGrouping, quickRange } from './timeline';
 import AnalyticsFilterBar from './components/analytics-filter-bar';
 import { Download } from 'lucide-react';
+import Operations from '../operations';
 import ModuleHeader from '../../components/ui/ModuleHeader';
 import AnalyticsChartCard from './components/analytics-chart-card';
 import { hasMetricData } from './components/metric-data';
@@ -346,6 +347,7 @@ const StaffAnalytics = () => {
   }, [activeCategory, demographicDimension, getSupportedQueriesForCategory, activeFilters, fetchQueries]);
 
   // ── Section / sub-section navigation (view layer over activeCategory + dimension) ──
+  const [showPerformance, setShowPerformance] = useState(false);
   const activeSection = getSectionForCategory(activeCategory);
   const lastCategoryBySectionRef = useRef({});
   useEffect(() => {
@@ -404,11 +406,14 @@ const StaffAnalytics = () => {
         tabsTutorial={tutorialStep("category", "Analytics categories", "Choose a category to focus on the reports relevant to your work.")}
         title="Analytics"
         description="Clinic metrics and health insights"
-        tabs={SECTIONS.map(({ key, label }) => ({ key, label }))}
-        activeKey={activeSection}
-        onChange={handleSectionChange}
+        tabs={[...SECTIONS.map(({ key, label }) => ({ key, label })), { key: 'performance', label: 'Service Performance' }]}
+        activeKey={showPerformance ? 'performance' : activeSection}
+        onChange={key => {
+          setShowPerformance(key === 'performance');
+          if (key !== 'performance') handleSectionChange(key);
+        }}
         ariaLabel="Analytics sections"
-        actions={canExport && (
+        actions={!showPerformance && canExport && (
           <button
             type="button"
             {...tutorialStep("export", "Export reports", "Open Export to choose which reports to download and check the active filters.")} onClick={() => setExportOpen(true)}
@@ -420,6 +425,7 @@ const StaffAnalytics = () => {
         )}
       />
 
+      {showPerformance ? <Operations section="performance" /> : <>
       {/* Toolbar card: filters, then the sub-section switcher where the section has one */}
       <div className="min-w-0 rounded-lg border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-800">
         <div className="px-3 py-2">
@@ -528,6 +534,7 @@ const StaffAnalytics = () => {
         filters={activeFilters}
         sex={selectedSex}
       />}
+      </>}
     </div>
   );
 };

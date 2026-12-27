@@ -76,7 +76,7 @@ Use the [clinical workflow diagrams](architecture/clinical-workflows.md) and [da
 
 ## Planned enhancements
 
-- [Staff workflow and operations roadmap](development/staff-workflow-roadmap.md)
+- [Staff workflow and operations guide](development/staff-workflow-roadmap.md)
 
 ## Find background material
 

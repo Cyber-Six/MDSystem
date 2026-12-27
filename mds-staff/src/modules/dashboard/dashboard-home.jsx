@@ -1,3 +1,4 @@
+import { axiosRequest } from '../../packages-core-adapter';
 import AccountAvatar from '../../components/profile/account-avatar';
 import { tutorialStep } from '../../tutorial/tutorial-steps';
 import React, { useState, useEffect, useCallback } from 'react';
@@ -175,6 +176,22 @@ const StaffDashboard = () => {
   const showAnnouncements = isAdmin || hasPermission('announcements');
   const canSearchPatient  = hasSearchPatientAccess;
 
+  const [work, setWork] = useState({});
+  useEffect(() => {
+    let active = true;
+    async function refresh() {
+      try {
+        const { data } = await axiosRequest.get('/operations/actions');
+        if (active) setWork(data || {});
+      } catch {
+        if (active) setWork({ unavailable: true });
+      }
+    }
+    refresh();
+    const timer = setInterval(refresh, 60000);
+    return () => { active = false; clearInterval(timer); };
+  }, [branch]);
+
   const loadDashboard = useCallback(async () => {
     try {
       setError(null);
@@ -221,11 +238,14 @@ const StaffDashboard = () => {
 
   const { pendingBreakdown } = stats;
   const actions = [
+    { label: 'Urgent chats awaiting acknowledgement', count: work.urgent, to: '/health-chat' },
+    { label: 'Patients waiting today', count: work.waiting, to: '/appointments', section: 'clinic' },
+    { label: 'Follow-ups due or overdue', count: work.due, to: '/appointments', section: 'engagement' },
     { label: 'Medical records awaiting review', count: pendingBreakdown.emr, to: '/pending' },
     { label: 'Appointments awaiting approval', count: pendingBreakdown.appointments, to: '/appointments', section: 'queue' },
     { label: 'Medicine requests awaiting review', count: pendingBreakdown.medicine, to: '/inventory', section: 'dispense' },
   ].filter(({ count }) => count > 0);
-  const showActions = stats.pendingRequests !== null;
+  const showActions = stats.pendingRequests !== null || actions.length > 0 || work.unavailable;
   const statCards = [
     stats.todayAppointments !== null && {
       label: "Today's appointments",
@@ -292,10 +312,11 @@ const StaffDashboard = () => {
 
       {showActions && (
         <Panel title="Action Center">
-          {actions.length === 0 ? <p className="m-0 px-3 py-2 text-xs text-secondary-500 dark:text-neutral-400">No requests awaiting your review.</p> : (
+          {work.unavailable && <p role="status" className="p-2 text-xs">Chat, waiting room and follow-up counts unavailable.</p>}
+          {actions.length === 0 ? !work.unavailable && <p className="m-0 px-3 py-2 text-xs text-secondary-500 dark:text-neutral-400">No requests awaiting your review.</p> : (
             <ul className="m-0 divide-y divide-neutral-200 p-0 dark:divide-neutral-700">
               {actions.map(({ label, count, to, section }) => (
-                <li key={to} className="list-none">
+                <li key={label} className="list-none">
                   <Link to={to} state={section ? { section } : undefined} className="flex items-center justify-between gap-3 rounded px-2 py-2 text-sm text-secondary-800 hover:bg-neutral-100 focus-visible:outline-primary-500 dark:text-neutral-200 dark:hover:bg-neutral-700">
                     {label}
                     <span className="rounded bg-warning-100 px-2 py-0.5 text-xs font-semibold text-warning-800 dark:bg-warning-900/40 dark:text-warning-200">{count}</span>

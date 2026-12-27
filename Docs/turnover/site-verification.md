@@ -19,6 +19,8 @@ No target environment has been accepted by this review. The receiving team shoul
 
 - S9 / Staff QA. Verify the Timeline on patients with existing records and on an empty record. Compare dates and source links, switch between patient tabs, and test restricted records with a limited-role account. Compare Action Center counts and destinations for staff in different campuses.
 
+- S10 / Operations. Test two campuses and a restricted role. Check the data quality scan against known discrepancies, review assignment races, compare service intervals and targets, verify grant changes reopen access reviews, compare directory counts and reconcile recovery entries with independent evidence.
+
 ## Closure rule
 
 For each item record the affected build, target, expected outcome, actual result, evidence location, reviewer and date. Keep blocked, deferred, accepted risk and passed distinct. Update the [production checklist](../operations/production-handover.md) only after site verification.

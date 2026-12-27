@@ -24,3 +24,7 @@ Confirm the incoming administrator is active, validated and enrolled in an authe
 Verify the successor can sign in and administer the intended scope. The former administrator retains staff membership and loses the campus designation. Review remaining grants, set an approved assignment, revoke obsolete sessions and record the audit reference. Transfer infrastructure access separately.
 
 See [role management](../features/role-management.md), [system status](../operations/system-status.md) and [schedules](../operations/scheduler.md).
+
+## Staff operations
+
+See [staff operations](../development/staff-workflow-roadmap.md) for Data Quality scans, campus service targets, access reviews, recovery logs and directory comparisons.

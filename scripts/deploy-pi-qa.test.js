@@ -24,6 +24,7 @@ test('fresh, disposable E2E, and QA setups include both branches’ migrations',
     ['20261222_patient_engagement.psql', /CREATE TABLE IF NOT EXISTS engagement_task/],
     ['20261223_document_lifecycle.psql', /CREATE TABLE IF NOT EXISTS document_status_event/],
     ['20261227_healthchat_priority.psql', /CREATE TABLE IF NOT EXISTS "HealthChatRestriction"/],
+    ['20261227_operations.psql', /CREATE TABLE IF NOT EXISTS operations_target/],
     ['20261222_security_feed.psql', /CREATE TABLE IF NOT EXISTS security_feed_control/],
     ['20261219_system_status.psql', /CREATE TABLE IF NOT EXISTS status_metric/],
     ['20261219_patient_account_access.psql', /ADD COLUMN IF NOT EXISTS "staffDeactivated"[\s\S]*USERS_ALLOW_ACCOUNT_STATUS/],
@@ -261,4 +262,22 @@ test('urgent chat runs after scheduler setup in each initializer', () => {
   const legacy = execFileSync(process.execPath, [runner, '--sql', '--legacy-only'], { encoding: 'utf8' });
   assert.match(legacy, /HealthChat/);
   assert.doesNotMatch(legacy, /HealthChatRestriction/);
+});
+
+test('operations follows chat priority and document lifecycle in all deployment paths', () => {
+  const check = (source, priority, file) => {
+    const operations = source.indexOf('20261227_operations.psql');
+    for (const prerequisite of [priority, '20261223_document_lifecycle.psql']) {
+      const index = source.indexOf(prerequisite);
+      assert.ok(index >= 0 && index < operations, file + ' requires ' + prerequisite);
+    }
+  };
+  const priority = '20261227_healthchat_priority.psql';
+  check(qaSqlMigrations, priority, 'Pi QA');
+  for (const file of ['compose.yaml', 'e2e/compose.yaml', '.github/scripts/deploy-compose.sh']) {
+    const lines = readFileSync(path.join(__dirname, '..', file), 'utf8').split(/\r?\n/);
+    const ssh = file.endsWith('.sh');
+    const sql = lines.filter(line => line.includes(ssh ? '{ cat ' : 'psql -h postgres')).join(' ');
+    check(sql, ssh ? 'apply-health-chat-migrations.js --sql' : priority, file);
+  }
 });

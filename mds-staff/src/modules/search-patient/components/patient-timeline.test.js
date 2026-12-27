@@ -4,6 +4,7 @@ import PatientTimeline from './patient-timeline';
 import { getPatientRecords } from '../../appointment/staff-appointment-service';
 import { fetchPatientMedicineRequests } from '../../medical-inventory/medicine-request-service';
 
+jest.mock('../../../packages-core-adapter', () => ({ axiosRequest: { get: async () => ({ data: { events: [] } }) } }));
 jest.mock('../../appointment/staff-appointment-service', () => ({ getPatientRecords: jest.fn() }));
 jest.mock('../../medical-inventory/medicine-request-service', () => ({ fetchPatientMedicineRequests: jest.fn() }));
 

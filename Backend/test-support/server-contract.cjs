@@ -60,6 +60,7 @@ function serverContract(filename, { portal, defaultPort, portVariable, requiredR
       }
       jest.doMock(path.join(root, 'routes/automation-inbox.js'), () => role => ({ inbox: role }));
       jest.doMock(path.join(root, 'routes/clinic-queue.js'), () => role => ({ clinicQueue: role }));
+      jest.doMock(path.join(root, 'routes/operations.js'), () => ({ operations: true }));
       jest.doMock(path.join(root, 'routes/engagement.js'), () => role => ({ engagement: role }));
       for (const module of routeModules) jest.doMock(path.join(root, `routes/${module}.js`), () => ({ routeModule: module }));
       graphqlInitializers = {};

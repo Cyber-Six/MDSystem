@@ -19,8 +19,10 @@ The [Pi puller](raspy-pull.md) pauses on migration or base Compose changes. Stop
 For an existing site already on milestones 1 to 3, confirm scheduler, system status, queue and engagement migrations are present. Use the release migration procedure once. If applying manually from the release root, the incremental command is
 
 ```sh
+docker compose exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < schemas/migrations/20261223_document_lifecycle.psql
 docker compose exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < schemas/migrations/20261222_security_feed.psql
 docker compose exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < schemas/migrations/20261227_healthchat_priority.psql
+docker compose exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < schemas/migrations/20261227_operations.psql
 ```
 
 The migration is transactional with a five-second lock timeout. On failure stop and review blockers before retrying. Older sites must apply earlier prerequisites in the order in compose.yaml. Keep SECURITY_CORRELATION_ENABLED=false until migration verification. Enable it only with privacy approval and an independent LOG_CORRELATION_KEY of at least 32 characters. Recreate both APIs and workers with the reviewed image and configuration. Docker log defaults are 10m per file and three files per container, configurable with DOCKER_LOG_SIZE and DOCKER_LOG_FILES. Budget separately for database growth, application files, media, snapshots and staging.

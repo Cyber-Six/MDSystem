@@ -1,0 +1,42 @@
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+CREATE TABLE IF NOT EXISTS operations_target (
+  campus text PRIMARY KEY CHECK(campus IN ('Manila','QuezonCity')),
+  wait_minutes integer NOT NULL CHECK(wait_minutes BETWEEN 1 AND 1440),
+  chat_minutes integer NOT NULL CHECK(chat_minutes BETWEEN 1 AND 1440),
+  revision integer NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS operations_finding (
+  campus text NOT NULL, rule text NOT NULL, source_id bigint NOT NULL,
+  detected timestamptz NOT NULL DEFAULT now(), resolved timestamptz,
+  owner integer, PRIMARY KEY(campus,rule,source_id)
+);
+CREATE TABLE IF NOT EXISTS operations_scan (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, campus text NOT NULL,
+  scanned timestamptz NOT NULL DEFAULT now(), total integer NOT NULL
+);
+CREATE TABLE IF NOT EXISTS operations_review (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  staff integer NOT NULL, reviewer integer NOT NULL, reviewed timestamptz NOT NULL DEFAULT now(),
+  decision text NOT NULL CHECK(decision IN ('Confirmed','Review required')), grants jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS operations_review_staff ON operations_review(staff, id DESC);
+CREATE INDEX IF NOT EXISTS operations_scan_campus ON operations_scan(campus, id DESC);
+INSERT INTO service_schedule(job,enabled,pattern) VALUES('data-quality',false,'0 6 * * *') ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS operations_urgency (
+  chat integer REFERENCES "HealthChat"(id) ON DELETE CASCADE,
+  raised timestamptz, acknowledged timestamptz, PRIMARY KEY(chat,raised)
+);
+CREATE OR REPLACE FUNCTION preserve_urgency() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW."urgencyRaisedAt" IS NOT NULL THEN
+    INSERT INTO operations_urgency VALUES(NEW.id,NEW."urgencyRaisedAt",NEW."urgencyAcknowledgedAt")
+    ON CONFLICT(chat,raised) DO UPDATE SET acknowledged=excluded.acknowledged;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER operations_chat AFTER INSERT OR UPDATE OF "urgencyRaisedAt","urgencyAcknowledgedAt"
+ON "HealthChat" FOR EACH ROW EXECUTE FUNCTION preserve_urgency();
+INSERT INTO operations_urgency SELECT id,"urgencyRaisedAt","urgencyAcknowledgedAt" FROM "HealthChat"
+WHERE "urgencyRaisedAt" IS NOT NULL ON CONFLICT DO NOTHING;
+COMMIT;

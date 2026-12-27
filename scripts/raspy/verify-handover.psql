@@ -5,6 +5,7 @@ SELECT request_ref,login_ref FROM "SystemAuditLog" LIMIT 0;
 SELECT request_ref FROM "UserLoginAttempt" LIMIT 0;
 SELECT 1 FROM clinic_queue,engagement_task,engagement_event,engagement_feedback LIMIT 0;
 SELECT event_id FROM security_feed_projection LIMIT 0;
+SELECT 1 FROM operations_scan,operations_target,operations_review,operations_finding,operations_urgency LIMIT 0;
 SELECT urgent, "urgencyRequested", "urgencyAcknowledgedAt" FROM "HealthChat" LIMIT 0;
 SELECT scope FROM "HealthChatRestriction" LIMIT 0;
 DO $$ BEGIN

@@ -43,3 +43,7 @@ Continue with [clinical work](clinical.md) and the [workflow map](workflows.md).
 ![Hand off to the queue](../assets/screenshots/staff/annotated/queue-arrival.png)
 
 5 Select Add to clinic queue on the attended visit if appropriate. Confirm the line, issue one ticket and tell the patient its number.
+
+## Staff operations
+
+The Action Center links to waiting room, follow-up and urgent Health Chat work. Use Timeline to check dated document and visit activity. See [staff operations](../development/staff-workflow-roadmap.md).

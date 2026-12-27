@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 require('./sanitized-artifacts');
+const { skipStaffTutorials } = require('./staff-tutorial');
 const { openLogin, signIn } = require('./auth');
 
 // The patient flow performs three logins, polls email, and verifies two OTPs.
@@ -31,11 +32,33 @@ test('CORE-AUTH-01,02 rejects invalid credentials and OTP, then authenticates th
 });
 
 test('CORE-AUTH-03 startup administrator can authenticate and open role management', async ({ page }) => {
-  await signIn(page, staffUrl, process.env.E2E_ADMIN_EMAIL);
+  const { accessToken } = await signIn(page, staffUrl, process.env.E2E_ADMIN_EMAIL);
+  const headers = { authorization: 'Bearer ' + accessToken };
+  const actions = await page.request.get(staffUrl + '/operations/actions',{headers});
+  expect(actions.status()).toBe(200);
+  const scan = await page.request.post(staffUrl + '/operations/management',{headers,data:{campus:'Manila',action:'scan'}});
+  expect(scan.status()).toBe(200);
+  for (const section of ['quality','targets','reviews','integrations','recovery']) {
+    const response = await page.request.get(staffUrl + '/operations/management?campus=Manila&section=' + section,{headers});
+    expect(response.status(),section).toBe(200);
+  }
   await page.goto(`${staffUrl}/settings/roles`);
   await expect(page.getByRole('main').getByRole('button', { name: 'Staff & Roles', exact: true }))
     .toBeVisible({ timeout: 20_000 });
   await expect(page).toHaveURL(`${staffUrl}/settings/roles`);
+  await skipStaffTutorials(page);
+  const button = name => page.getByRole('main').getByRole('button', { name, exact: true });
+  await button('Data Quality').click();
+  await expect(button('Run scan')).toBeVisible();
+  await button('System').click();
+  await button('Service Targets').click();
+  await expect(button('Save targets')).toBeVisible();
+  await button('Recovery').click();
+  await expect(button('Record check')).toBeVisible();
+  await button('Integrations').click();
+  await expect(button('Compare without importing')).toBeVisible();
+  await page.reload();
+  await expect(button('Compare without importing')).toBeVisible({ timeout: 20_000 });
 });
 
 test('CORE-AUTH-04 branch staff authenticate but cannot access administrator role management', async ({ page }) => {

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { axiosRequest } from '../../../packages-core-adapter';
 import { History } from 'lucide-react';
 import { getPatientRecords } from '../../appointment/staff-appointment-service';
 import { fetchPatientMedicineRequests } from '../../medical-inventory/medicine-request-service';
@@ -9,7 +10,7 @@ const clinicDate = new Intl.DateTimeFormat('en-PH', {
 });
 const labels = {
   medical: 'Medical record', dental: 'Dental record', consultation: 'Consultations',
-  appointments: 'Appointments', medicines: 'Medicine requests',
+  activity: 'Visits and communication', documents: 'Documents', appointments: 'Appointments', medicines: 'Medicine requests',
 };
 
 function TimelineDrawer({ patientId, record, permissions, consultations, consultationError, moreConsultations, onClose, onNavigate }) {
@@ -32,6 +33,10 @@ function TimelineDrawer({ patientId, record, permissions, consultations, consult
   useEffect(() => {
     let mounted = true;
     for (const [key, fetchRows] of [
+      ['activity', async () => {
+        const { data } = await axiosRequest.get('/operations/timeline', { params: { patient: patientId } });
+        return data.events;
+      }],
       ['appointments', appointments && (() => getPatientRecords(String(patientId), 0, pageSize))],
       ['medicines', medicines && (() => fetchPatientMedicineRequests(String(patientId), 0, pageSize))],
     ]) {
@@ -66,14 +71,19 @@ function TimelineDrawer({ patientId, record, permissions, consultations, consult
     add('medicines', sources.medicines?.rows, 'Medicine requested', 'created_at');
     add('medicines', sources.medicines?.rows, 'Medicine dispensed', 'dispensed_at');
   }
+  for (const [index, row] of (sources.activity?.rows ?? []).entries()) {
+    const tab = row.label === 'Document issued' && permissions.document_allow_view ? 'documents' : 'activity';
+    add(tab, [{ ...row, id: index }], row.label, 'stamp');
+  }
   const available = {
+    activity: true, documents: permissions.document_allow_view,
     medical: permissions.emr_allow_view, dental: permissions.dental_allow_view,
     consultation: canViewConsultation, appointments, medicines,
   };
   const filtered = events.filter(event => !filter || event.tab === filter)
     .sort((a, b) => b.timestamp - a.timestamp || a.key.localeCompare(b.key));
-  const loading = (appointments && !sources.appointments) || (medicines && !sources.medicines);
-  const failed = [appointments && sources.appointments?.error && 'Appointments',
+  const loading = !sources.activity || (appointments && !sources.appointments) || (medicines && !sources.medicines);
+  const failed = [sources.activity?.error && 'Additional events', appointments && sources.appointments?.error && 'Appointments',
     medicines && sources.medicines?.error && 'Medicine requests',
     canViewConsultation && consultationError && 'Consultations'].filter(Boolean);
   const hasOlder = (canViewConsultation && moreConsultations)
@@ -107,7 +117,7 @@ function TimelineDrawer({ patientId, record, permissions, consultations, consult
           {failed.length > 0 && (
             <p role="status" className="text-sm text-warning-800 dark:text-warning-200">
               Could not load {failed.join(', ')}.{' '}
-              {(sources.appointments?.error || sources.medicines?.error) && (
+              {(sources.activity?.error || sources.appointments?.error || sources.medicines?.error) && (
                 <button type="button" className="underline" onClick={() => { setSources({}); setAttempt(value => value + 1); }}>Retry</button>
               )}
             </p>
@@ -121,9 +131,9 @@ function TimelineDrawer({ patientId, record, permissions, consultations, consult
                     {clinicDate.format(event.timestamp)}
                   </time>
                   <p className="m-0 text-sm font-medium">{event.title}</p>
-                  <button type="button" className="text-xs underline" onClick={() => { onNavigate(event.tab); onClose(); }}>
+                  {event.tab !== 'activity' && <button type="button" className="text-xs underline" onClick={() => { onNavigate(event.tab); onClose(); }}>
                     Open {labels[event.tab]}
-                  </button>
+                  </button>}
                 </li>
               ))}
             </ol>
@@ -140,7 +150,7 @@ export default function PatientTimeline(props) {
   const [open, setOpen] = useState(false);
   const { permissions } = props;
   if (!(permissions.emr_allow_view || permissions.dental_allow_view || permissions.consultation_allow_view
-    || permissions.appointment_allow_view_records || permissions.medicine_request_allow_view)) return null;
+    || permissions.document_allow_view || permissions.appointment_allow_view_records || permissions.medicine_request_allow_view)) return null;
 
   return (
     <>
@@ -149,7 +159,7 @@ export default function PatientTimeline(props) {
         <History size={14} aria-hidden="true" />
         Timeline
       </button>
-      {open && <TimelineDrawer {...props} onClose={() => setOpen(false)} />}
+      {open && <TimelineDrawer key={props.patientId} {...props} onClose={() => setOpen(false)} />}
     </>
   );
 }

@@ -32,6 +32,8 @@ async function verify() {
   assert.deepEqual(oldChat,{urgent:false,urgencyRequested:false});
   const { rows: [schedule] } = await db.query("SELECT enabled,threshold FROM service_schedule WHERE job='urgent-chat'");
   assert.deepEqual(schedule,{enabled:false,threshold:30});
+  await db.exec('ALTER TABLE service_schedule ADD COLUMN pattern text');
+  await db.exec(sql('schemas/migrations/20261227_operations.psql'));
   const login = 'INSERT INTO "UserLoginAttempt"(was_successful) VALUES(false);';
   await db.exec(login);
   assert.equal(await cycle(db,settings),'disabled');

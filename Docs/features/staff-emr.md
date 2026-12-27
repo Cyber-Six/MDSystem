@@ -665,3 +665,7 @@ const UPDATE_LOCK_MS = UPDATE_LOCK_HOURS * 60 * 60 * 1000;
 Open **Search Patient ? Full Details ? Timeline** in the patient header. The drawer shows dated medical and dental history summaries, consultations, appointment booking and arrival, and medicine requests and dispensing where those sources are available. Each item links to its source tab. The list uses Manila time and sorts newest first.
 
 The drawer reads existing records under existing module and patient permissions. Appointment and medicine sources load on demand and each shows up to 20 recent records. Use the source tabs for full histories. Older records without a usable timestamp are omitted. Check source loading errors before interpreting an empty result.
+
+## Staff operations
+
+The Timeline also loads authorized document issuance, clinic entry, engagement and chat activity from the staff operations service. Each additional event type shows up to 20 timestamped entries. The drawer omits message bodies, clinical content and restriction reasons.
