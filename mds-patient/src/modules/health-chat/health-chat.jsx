@@ -2,13 +2,11 @@ import PatientPageHeader from '../../components/layout/patient-page-header';
 import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, ChevronDown, CircleAlert, History, Lightbulb, MessageCircleHeart, Paperclip, Plus, Send, TriangleAlert, ShieldCheck, Stethoscope } from 'lucide-react';
+import { Check, ChevronDown, CircleAlert, Lightbulb, MessageCircleHeart, Paperclip, Plus, Send, TriangleAlert, ShieldCheck, Stethoscope } from 'lucide-react';
 import ChatBox from './components/ChatBox';
-import TicketDivider from './components/TicketDivider';
+import ConfirmModal from './components/ConfirmModal';
 import TicketStatusBanner from './components/TicketStatusBanner';
 import {
-  getCurrentActiveTicket,
-  getMostRecentTicket,
   getMyTickets,
   getMyTicket,
   getTicketMessages,
@@ -39,7 +37,6 @@ const HealthChat = () => {
   const navigate = useNavigate();
   const [ticket, setTicket] = useState(null);
   const [messages, setMessages] = useState([]);
-  const [, setPreviousTickets] = useState([]);
   const [inputValue, setInputValue] = useState('');
   const [attachedFile, setAttachedFile] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -48,6 +45,7 @@ const HealthChat = () => {
   const [connectionStatus, setConnectionStatus] = useState('checking');
   const [isStaffTyping, setIsStaffTyping] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [priorityPrompt, setPriorityPrompt] = useState(null);
   const [urgent, setUrgent] = useState(false);
   const [restrictions, setRestrictions] = useState([]);
   useEffect(() => {
@@ -57,8 +55,8 @@ const HealthChat = () => {
   }, [showCreateForm]);
   const allRestriction = restrictions.find(row => row.scope === 'ALL' && Date.parse(row.expiresAt) > Date.now());
   const urgentRestriction = allRestriction || restrictions.find(row => row.scope === 'URGENT' && Date.parse(row.expiresAt) > Date.now());
-  const urgencyNotice = 'Use urgent only for a health concern that needs prompt review. For routine questions or documents, send a regular request. Replies may take time. In an emergency, contact local emergency services now.';
-  const urgentConfirmation = 'This requests priority review only. It does not dispatch emergency help or guarantee an immediate reply. In an emergency, contact local emergency services now. Do not wait for chat.';
+  const urgencyNotice = 'Use this for concerns that need prompt clinic review, such as a new side effect after taking medicine from the clinic.';
+  const urgentConfirmation = 'For concerns like a new medication side effect, your request will be flagged as urgent in the clinic queue. Online staff can see an alert right away. A reply may take time.';
   const [ticketPurpose, setTicketPurpose] = useState('');
   const [showCloseModal, setShowCloseModal]       = useState(false);
   const [isExtendingSession, setIsExtendingSession] = useState(false);
@@ -70,7 +68,6 @@ const HealthChat = () => {
   const messagesChatGenerationRef = useRef(0);
 
   const messagesScrollRef = useRef(null);
-  const previousConversationRef = useRef(null);
   const inputRef = useRef(null);
   const hasInitialized = useRef(false);
   const pendingBottomSnapRef = useRef(true);
@@ -179,7 +176,7 @@ const HealthChat = () => {
 
   // Handle ticket approved via socket
   const handleTicketApproved = useCallback((updatedTicket) => {
-    console.log('[HealthChat] Ticket approved event received:', updatedTicket);
+    if (String(updatedTicket?.id) !== activeMessagesChatIdRef.current) return;
     setTicket(updatedTicket);
     // Reload messages in case there's a system message
     if (updatedTicket?.id) {
@@ -189,7 +186,8 @@ const HealthChat = () => {
 
   // Handle ticket closed via socket
   const handleTicketClosed = useCallback((data) => {
-    console.log('[HealthChat] Ticket closed event received:', data);
+    const chatId = data?.chatId ?? data?.chat?.id;
+    if (chatId && String(chatId) !== activeMessagesChatIdRef.current) return;
     setTicket(prev => {
       if (!prev) return null;
       // Prefer the full chat record from the event (has session_end, closedBy, etc.)
@@ -209,7 +207,6 @@ const HealthChat = () => {
       };
     });
     // Reload messages to show system message
-    const chatId = data?.chatId ?? data?.chat?.id;
     if (chatId) {
       loadMessages(chatId);
     }
@@ -254,15 +251,15 @@ const HealthChat = () => {
       skipNextAutoScrollRef.current = false;
       return;
     }
-    const previousConversation = previousConversationRef.current;
-    if (previousConversation) previousConversation.scrollTop = previousConversation.scrollHeight;
-    else scrollToBottom(pendingBottomSnapRef.current ? 'auto' : 'smooth');
+    scrollToBottom(pendingBottomSnapRef.current ? 'auto' : 'smooth');
     pendingBottomSnapRef.current = false;
   }, [messages, scrollToBottom, ticket?.status]);
 
   // Check the current ticket at its deadline and while realtime updates are unavailable.
   useEffect(() => {
-    const { id, status, expiresAt } = ticket || {};
+    const id = ticket?.id;
+    const status = ticket?.status;
+    const expiresAt = ticket?.expiresAt;
     if (!id || !['Open', 'Ongoing'].includes(status)) return;
     let cancelled = false;
     let checking = false;
@@ -316,17 +313,8 @@ const HealthChat = () => {
       }
       setError(null);
 
-      // First, try to get an active ticket
-      const activeTicket = await getCurrentActiveTicket();
-      if (activeTicket) {
-        setTicket(activeTicket);
-        await loadMessages(activeTicket.id, { snapToBottom: !background });
-        setConnectionStatus('connected');
-        return;
-      }
-
-      // If no active ticket, load and show the most recent previous ticket
-      const mostRecent = await getMostRecentTicket();
+      const { chats } = await getMyTickets(null, 0, 1);
+      const mostRecent = chats[0];
       if (mostRecent) {
         setTicket(mostRecent);
         await loadMessages(mostRecent.id, { snapToBottom: !background });
@@ -334,7 +322,8 @@ const HealthChat = () => {
         return;
       }
 
-      // If no active and no previous tickets, just show empty state
+      setTicket(null);
+      setMessages([]);
       setConnectionStatus('connected');
     } catch {
       setError('Failed to load health chat. Please try again.');
@@ -363,25 +352,15 @@ const HealthChat = () => {
     }
   }
 
-  async function loadPreviousTickets() {
-    try {
-      const closedResult = await getMyTickets('Closed', 0, 10);
-      const expiredResult = await getMyTickets('Expired', 0, 10);
-      setPreviousTickets([
-        ...(closedResult?.chats || []),
-        ...(expiredResult?.chats || [])
-      ]);
-    } catch (err) {
-      console.error('[HealthChat] Failed to load previous tickets:', err);
-    }
-  }
-
-  async function handleCreateTicket(e) {
-    e.preventDefault();
+  async function handleCreateTicket(confirmed = false) {
     if (!ticketPurpose.trim()) { setError('Please describe your health concern.'); return; }
     if (isLoading || allRestriction) return;
     const sendUrgent = urgent && !urgentRestriction;
-    if (sendUrgent && !window.confirm(urgentConfirmation + '\n\nSend an urgent request?')) return;
+    if (confirmed && urgentRestriction) return;
+    if (sendUrgent && !confirmed) {
+      setPriorityPrompt('new');
+      return;
+    }
     try {
       setIsLoading(true);
       setError(null);
@@ -408,7 +387,7 @@ const HealthChat = () => {
   }
 
   async function handleRequestPriority() {
-    if (isLoading || urgentRestriction || !window.confirm(urgentConfirmation + '\n\nRequest priority review?')) return;
+    if (isLoading || urgentRestriction || ticket?.id !== priorityPrompt || ticket.urgent || ticket.urgencyRequested || !['Open', 'Ongoing'].includes(ticket.status)) return;
     const id = ticket.id;
     setIsLoading(true);
     setError(null);
@@ -523,11 +502,8 @@ const HealthChat = () => {
       const result = await closeTicket(ticket.id);
 
       if (result.success) {
-        // Clear the ticket and messages
-        setTicket(null);
-        setMessages([]);
-        // Load previous tickets
-        await loadPreviousTickets();
+        setTicket(prev => prev?.id === ticket.id ? { ...prev, ...result.chat, status: 'Closed' } : prev);
+        if (activeMessagesChatIdRef.current === String(ticket.id)) await loadMessages(ticket.id);
       } else {
         setError(result.message || 'Failed to cancel request.');
       }
@@ -564,13 +540,27 @@ const HealthChat = () => {
   return (
     <div data-active-chat={Boolean(ticket && !showCreateForm && ['Open', 'Ongoing', 'Closed', 'Expired'].includes(ticket.status))} className="patient-module space-y-4 font-sans sm:space-y-5">
 
+      <ConfirmModal
+        isOpen={priorityPrompt !== null}
+        title={priorityPrompt === 'new' ? 'Send urgent request?' : 'Request priority review?'}
+        variant="priority"
+        message={urgentConfirmation}
+        guidance="In an emergency, contact local emergency services now. Do not wait for chat."
+        confirmText={priorityPrompt === 'new' ? 'Send urgent request' : 'Request review'}
+        onClose={() => setPriorityPrompt(null)}
+        onConfirm={() => {
+          setPriorityPrompt(null);
+          if (priorityPrompt === 'new') void handleCreateTicket(true);
+          else void handleRequestPriority();
+        }}
+      />
       <PatientPageHeader page="chat" title="Health Chat">
         {!showCreateForm && ['Open', 'Ongoing'].includes(ticket?.status) && ticket.urgent ? (
           <span role="status" className="inline-flex items-center gap-2 font-bold text-red-800 dark:text-red-200">
             <TriangleAlert aria-hidden="true" className="h-5 w-5" />Marked urgent
           </span>
         ) : !showCreateForm && ['Open', 'Ongoing'].includes(ticket?.status) && !ticket.urgencyRequested && !urgentRestriction ? (
-          <button type="button" onClick={handleRequestPriority} disabled={isLoading} className="font-semibold underline">
+          <button type="button" onClick={() => setPriorityPrompt(ticket.id)} disabled={isLoading} className="font-semibold underline">
             Request priority review
           </button>
         ) : 'Share your health concerns with the medical team'}
@@ -587,7 +577,7 @@ const HealthChat = () => {
           <ol id="health-chat-guide" className="m-0 grid list-none grid-cols-1 gap-2 px-4 pb-4 pt-1 lg:grid-cols-2">
             {[
               'Select Start Health Chat and describe your health concern.',
-              'Use Mark as urgent only for concerns that need prompt review. For emergencies, contact local emergency services.',
+              'Mark a concern urgent if you need prompt review, for example after a possible side effect from clinic medicine. For emergencies, contact local emergency services now.',
               'Once approved, exchange messages and share supported files with staff.',
               'Close the conversation when finished. You can review previous conversations later.',
             ].map(step => (
@@ -633,7 +623,7 @@ const HealthChat = () => {
                   { icon: ShieldCheck, label: 'Private & secure', tone: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
                 ].map(({ icon: ChipIcon, label, tone }) => (
                   <span key={label} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${tone}`}>
-                    <ChipIcon aria-hidden="true" className="h-3.5 w-3.5" />
+                    {React.createElement(ChipIcon, { 'aria-hidden': true, className: 'h-3.5 w-3.5' })}
                     {label}
                   </span>
                 ))}
@@ -646,51 +636,6 @@ const HealthChat = () => {
                 {ticket ? 'New Chat' : 'Start Health Chat'}
               </button>
             </div>
-            {/* Previous conversation preview */}
-            {ticket && ['Closed', 'Expired'].includes(ticket.status) && (
-              <div className="border-0 border-t border-solid border-neutral-200 p-4 dark:border-neutral-700 sm:p-5">
-                <p className="m-0 mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                  <History aria-hidden="true" className="h-3.5 w-3.5" />
-                  Previous conversation
-                </p>
-                <div ref={previousConversationRef} className="flex max-h-52 flex-col space-y-2 overflow-y-auto rounded-xl bg-neutral-100/70 p-3 dark:bg-neutral-700/60" role="region" aria-label="Previous conversation messages" tabIndex={0}>
-                  {messages.map((msg) => (
-                    <div key={msg.id} className="flex flex-col">
-                      {msg.promptType === 'system' ? (
-                        <div className="flex justify-center px-4 py-1.5">
-                          <div className="inline-flex items-center gap-1 rounded-full border border-solid border-neutral-200 bg-white px-2.5 py-1 text-xs text-neutral-500 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-400">
-                            {msg.text}
-                          </div>
-                        </div>
-                      ) : (
-                        <>
-                          <div className={`flex gap-2 ${msg.userType === 'Patient' ? 'flex-row-reverse' : 'flex-row'} items-end max-w-[85%] ${msg.userType === 'Patient' ? 'self-end' : 'self-start'}`}>
-                            {msg.userType === 'Patient' ? (
-                              <div className="whitespace-pre-wrap rounded-[18px] rounded-br-[4px] bg-primary-500 px-3 py-1.5 text-sm leading-relaxed text-neutral-800">
-                                {msg.text}
-                              </div>
-                            ) : (
-                              <div className="whitespace-pre-wrap rounded-[18px] rounded-bl-[4px] border border-solid border-neutral-200 bg-white px-3 py-1.5 text-sm leading-relaxed text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100">
-                                {msg.text}
-                              </div>
-                            )}
-                          </div>
-                          <span className={`text-xs text-neutral-400 dark:text-neutral-500 mt-0.5 ${msg.userType === 'Patient' ? 'self-end' : 'self-start'}`}>
-                            {formatTime(msg.stamp)}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <TicketDivider
-                  closedAt={ticket.session_end || ticket.archived_at || ticket.expiresAt}
-                  closedBy={ticket.closedBy || (ticket.status === 'Expired' ? 'System' : 'Unknown')}
-                  ticketStatus={ticket.status}
-                />
-              </div>
-            )}
-
           </div>
         )}
 
@@ -698,11 +643,11 @@ const HealthChat = () => {
         {shouldShowCreateForm && showCreateForm && (
           <div className="patient-panel rounded-2xl border border-solid bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800 sm:p-6">
             {/* Form header */}
-            <div className="mb-4 flex items-center gap-3 sm:mb-5">
+            <div className="mb-4 flex flex-wrap items-center gap-3">
               <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-500 text-white shadow-sm">
                 <MessageCircleHeart className="h-5 w-5" />
               </span>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-[1_1_14rem]">
                 <h2 className="m-0 text-lg font-bold leading-tight text-neutral-800 dark:text-neutral-100 sm:text-xl">
                   Tell us what's on your mind
                 </h2>
@@ -710,14 +655,38 @@ const HealthChat = () => {
                   Be as detailed as you'd like — the more context, the better we can help.
                 </p>
               </div>
+              {!urgentRestriction && (
+                <label className={`relative ml-auto inline-flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${urgent
+                  ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200'
+                  : 'bg-neutral-100 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-100'}`}>
+                  <TriangleAlert aria-hidden="true" size={15} />
+                  Mark as urgent
+                  <input type="checkbox" checked={urgent} disabled={isLoading} className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    aria-describedby={urgent ? 'urgency-guidance' : undefined} onChange={e => setUrgent(e.target.checked)} />
+                  <span aria-hidden="true" className="flex h-5 w-9 items-center rounded-full bg-neutral-400 p-0.5 peer-checked:bg-red-600 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-2">
+                    <span className={`h-4 w-4 rounded-full bg-white shadow transition-transform ${urgent ? 'translate-x-4' : ''}`} />
+                  </span>
+                </label>
+              )}
             </div>
-
-            <form onSubmit={handleCreateTicket}>
+            {urgentRestriction ? (
+              <p role="status" className="mb-3 text-sm">
+                {allRestriction ? 'New' : 'Urgent'} requests are suspended until {new Date(urgentRestriction.expiresAt).toLocaleString()}. Contact the clinic for help.
+              </p>
+            ) : urgent && (
+              <p id="urgency-guidance" role="status" className="mb-3 rounded-lg bg-primary-500/10 px-3 py-2 text-sm leading-5 text-neutral-800 dark:text-neutral-100">
+                <strong>Priority review.</strong> {urgencyNotice}
+              </p>
+            )}
+            <form onSubmit={event => { event.preventDefault(); void handleCreateTicket(); }}>
               <div className="mb-5">
                 <textarea
+                  aria-label="Health concern"
                   value={ticketPurpose}
                   onChange={(e) => setTicketPurpose(e.target.value)}
-                  placeholder="e.g. I've had a headache for 3 days and it's not getting better..."
+                  placeholder={urgent && !urgentRestriction
+                    ? 'Describe what changed and when. For a possible side effect, include the medicine name and when you took it.'
+                    : "e.g. I've had a headache for 3 days and it's not getting better..."}
                   className="min-h-[110px] w-full resize-none rounded-xl border border-solid border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-800 placeholder-neutral-400 transition-colors focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:focus:border-primary-400"
                   rows={4}
                   disabled={isLoading}
@@ -729,35 +698,10 @@ const HealthChat = () => {
                   ) : (
                     <>
                       <Lightbulb aria-hidden="true" className="h-3.5 w-3.5 text-primary-500" />
-                      Tip: include duration, severity, and any relevant history
+                      {urgent && !urgentRestriction ? 'Describe what changed and when it started.' : 'Tip: include duration, severity, and any relevant history'}
                     </>
                   )}
                 </p>
-              </div>
-
-              <div className="mb-4 space-y-2 text-sm">
-                {urgentRestriction ? (
-                  <p role="status">
-                    {allRestriction ? 'New' : 'Urgent'} requests are suspended until {new Date(urgentRestriction.expiresAt).toLocaleString()}.
-                    Contact the clinic for help.
-                  </p>
-                ) : (
-                  <div className={`rounded-xl border p-3 ${urgent
-                    ? 'border-red-700 bg-red-50 ring-1 ring-red-700 dark:border-red-400 dark:bg-red-950 dark:ring-red-400'
-                    : 'border-red-200 bg-red-50/50 dark:border-red-900 dark:bg-red-950/30'}`}>
-                    <label className="flex min-h-10 cursor-pointer items-center gap-2 font-bold text-red-800 dark:text-red-200">
-                      <TriangleAlert aria-hidden="true" className="h-5 w-5 shrink-0" />
-                      Mark as urgent
-                      <input type="checkbox" aria-describedby="urgency-guidance" checked={urgent}
-                        onChange={e => setUrgent(e.target.checked)} disabled={isLoading}
-                        className="ml-auto h-5 w-5 shrink-0 accent-red-700" />
-                    </label>
-                    <p id="urgency-guidance" className="mt-1 text-sm leading-5 text-neutral-800 dark:text-neutral-100">
-                      {urgencyNotice}
-                    </p>
-                  </div>
-                )}
-                {urgentRestriction && <p className="text-sm">{urgencyNotice}</p>}
               </div>
 
               {error && (
@@ -837,10 +781,11 @@ const HealthChat = () => {
                 onLoadOlderMessages={loadOlderMessages}
                 hasOlderMessages={hasOlderMessages}
                 isLoadingOlderMessages={isLoadingOlderMessages}
+                ticketId={ticket.id}
+                staffId={ticket.medical?.id ?? ticket.medicalId}
                 ticketStatus={ticket.status}
                 closedBy={ticket.closedBy}
                 ticketPurpose={ticket.purpose}
-                ticketCreatedAt={ticket.session_start}
                 staffName={ticket.medical?.firstName
                   ? `${ticket.medical.firstName}${ticket.medical.lastName ? ' ' + ticket.medical.lastName : ''}`
                   : null}

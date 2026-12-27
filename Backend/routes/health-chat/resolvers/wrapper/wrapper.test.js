@@ -235,7 +235,10 @@ test.each([true, false])('new ticket preserves patient urgency %s and alerts aut
     return { rowCount: 0, rows: [] };
   }) };
   db.connect.mockResolvedValueOnce(client);
-  mockFormatChatRecord.mockImplementationOnce(async chat => chat);
+  mockFormatChatRecord.mockImplementationOnce(async chat => {
+    expect(staff).toHaveBeenCalledTimes(urgent ? 1 : 0);
+    return chat;
+  });
   const input = { purpose: 'Synthetic purpose', ...(urgent && { urgent }) };
   const result = await Mutation._createTicket(null, { input }, { user: { id: 8 }, res: {} });
   expect(result.chat).toMatchObject({ urgent, status: 'Open' });

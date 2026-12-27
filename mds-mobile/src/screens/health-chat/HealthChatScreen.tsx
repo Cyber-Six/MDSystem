@@ -133,8 +133,8 @@ export const HealthChatScreen: React.FC = () => {
   }, [showCreateForm]));
   const allRestriction = restrictions.find(row => row.scope === 'ALL' && Date.parse(row.expiresAt) > Date.now());
   const urgentRestriction = allRestriction || restrictions.find(row => row.scope === 'URGENT' && Date.parse(row.expiresAt) > Date.now());
-  const urgencyNotice = 'Use urgent only for a health concern that needs prompt review. For routine questions or documents, send a regular request. Replies may take time. In an emergency, contact local emergency services now.';
-  const urgentConfirmation = 'This requests priority review only. It does not dispatch emergency help or guarantee an immediate reply. In an emergency, contact local emergency services now. Do not wait for chat.';
+  const urgencyNotice = 'Mark a concern urgent if you need prompt review, for example after a possible side effect from clinic medicine. For emergencies, contact local emergency services now.';
+  const urgentConfirmation = 'For concerns like a new medication side effect, your request will be flagged as urgent in the clinic queue. Online staff can see an alert right away. A reply may take time.\n\nIn an emergency, contact local emergency services now. Do not wait for chat.';
   const [ticketPurpose, setTicketPurpose] = useState('');
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [isStaffTyping, setIsStaffTyping] = useState(false);

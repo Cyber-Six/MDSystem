@@ -1,10 +1,11 @@
+import { createAccountAvatar } from '../../../../../packages/core/src/web/account-avatar';
 import EmojiPicker from '../../../../../packages/core/src/web/chat-emoji-picker';
 import { sameMessageGroup } from '../../../../../packages/core/src/web/chat-grouping';
 import { formatMediaUploadLimit, useMediaUploadLimit } from '@mdsystem/core/validation/use-media-upload-limit';
 import { axiosRequest } from '../../../packages-core-adapter';
 import { getFileSizeError } from '@mdsystem/core/validation/file-upload';
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, AlertCircle, X, Lock, RefreshCw, Stethoscope, Clock, Pill, Plus, Paperclip, Loader2 } from 'lucide-react';
+import { ClipboardList, Send, AlertCircle, X, Lock, RefreshCw, Stethoscope, Clock, Pill, Plus, Paperclip, Loader2 } from 'lucide-react';
 import MessageBubble from './MessageBubble';
 import TypingIndicator from './TypingIndicator';
 import { FilePreview } from './FileAttachment';
@@ -12,6 +13,8 @@ import { useClipboardPaste } from './use-clipboard-paste';
 import ConfirmModal from './ConfirmModal';
 import ExpiryWarningBanner, { InactivityCountdown } from './ExpiryWarningBanner';
 import { uploadFile } from '../health-chat-service';
+
+const AccountAvatar = createAccountAvatar(axiosRequest);
 
 const ChatBox = ({
   messages,
@@ -39,7 +42,8 @@ const ChatBox = ({
   ticketStatus,
   closedBy,
   ticketPurpose,
-  ticketCreatedAt,
+  ticketId,
+  staffId,
   staffName,
   staffRole,
   isStaffTyping,
@@ -185,14 +189,14 @@ const ChatBox = ({
 
       {/* ── Header ── */}
       <div
-        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-0 border-b border-solid border-neutral-200 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-800 sm:px-4"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-0 border-b border-solid border-neutral-200 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900 sm:px-4"
       >
         {/* Left: avatar + name + status */}
         <div className="flex min-w-0 flex-[1_1_11rem] items-center gap-2">
           <div
-            className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500 text-white shadow-sm"
+            className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-500 text-neutral-900 shadow-sm"
           >
-            <Stethoscope className="w-5 h-5 text-white" />
+            {staffId ? <AccountAvatar userId={staffId} /> : <Stethoscope size={18} />}
             {/* Status dot */}
             <span
               className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-solid border-white dark:border-neutral-900 transition-all duration-300"
@@ -204,6 +208,9 @@ const ChatBox = ({
               className="truncate font-bold text-sm sm:text-base text-neutral-800 dark:text-neutral-100 leading-tight m-0"
             >
               {displayStaffName}
+              <span className="ml-2 inline-block rounded-md bg-neutral-100 px-1.5 py-0.5 align-middle text-xs font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                {isActive ? 'Active' : isPending ? 'Pending' : ticketStatus}
+              </span>
             </p>
             <p
               className="m-0 mt-0.5 text-xs leading-snug text-neutral-600 dark:text-neutral-300"
@@ -262,8 +269,19 @@ const ChatBox = ({
         ref={messagesScrollRef}
         role="region"
         aria-label={isFrozen ? 'Previous conversation messages' : 'Chat messages'}
-        className="flex-1 min-h-0 overflow-y-auto bg-neutral-100/70 dark:bg-neutral-700"
+        className="flex-1 min-h-0 overflow-y-auto bg-neutral-100/70 dark:bg-neutral-800"
       >
+        {ticketPurpose && (
+          <div className="flex items-start gap-3 border-0 border-b border-solid border-primary-500/25 bg-amber-50 px-4 py-2.5 dark:bg-[#29241b] [@media(min-height:600px)]:sticky [@media(min-height:600px)]:top-0 [@media(min-height:600px)]:z-10 [@media(min-height:600px)]:max-h-[30%] [@media(min-height:600px)]:overflow-y-auto">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-500/20 text-primary-800 dark:text-primary-400">
+              <ClipboardList size={17} aria-hidden="true" />
+            </span>
+            <div className="min-w-0 text-neutral-800 dark:text-neutral-100">
+              <p className="m-0 text-xs font-semibold">Consultation request <span className="ml-1 font-normal text-neutral-500 dark:text-neutral-400">Ticket #{ticketId}</span></p>
+              <p className="m-0 mt-1 whitespace-pre-wrap break-words text-sm">{ticketPurpose}</p>
+            </div>
+          </div>
+        )}
         <div className="px-3 py-4 sm:px-5 sm:py-5 space-y-1">
 
           {hasOlderMessages && (
@@ -296,26 +314,6 @@ const ChatBox = ({
               >
                 Retry
               </button>
-            </div>
-          )}
-
-          {/* Ticket purpose as first bubble */}
-          {ticketPurpose && (
-            <div className="flex justify-end mb-1">
-              <div className="max-w-[90%] sm:max-w-[78%]">
-                <div
-                  className="px-4 py-3 rounded-[18px] rounded-br-[4px] text-sm leading-relaxed whitespace-pre-wrap break-words bg-primary-500 text-neutral-800"
-                >
-                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-neutral-800/70">Your concern</span>
-                  {ticketPurpose}
-                </div>
-                {ticketCreatedAt && (
-                  <p className="text-[10px] text-right mt-1 flex items-center justify-end gap-1 text-neutral-400 dark:text-neutral-500">
-                    <Clock className="w-2.5 h-2.5" />
-                    {formatTime(ticketCreatedAt)}
-                  </p>
-                )}
-              </div>
             </div>
           )}
 

@@ -139,8 +139,10 @@ const title = (page) => overlay(page).locator('h2');
 test('acknowledges an urgent Health Chat and sets an urgent-only suspension', async ({ page }) => {
   await mockedStaff(page);
   const patient = { id: 12, firstName: 'Sample', lastName: 'Patient' };
-  const ticket = { id: '42', patientId: 12, patient, status: 'Open', urgent: true, purpose: 'Synthetic request' };
+  const ticket = { id: '42', patientId: 12, patient, status: 'Open', urgent: true, urgencyRequested: true, purpose: 'Synthetic request' };
   let suspension;
+  let canLift = false;
+  const actions = [];
   await page.route('**/healthchat/medical', async route => {
     const { query, variables } = route.request().postDataJSON();
     let data;
@@ -151,14 +153,17 @@ test('acknowledges an urgent Health Chat and sets an urgent-only suspension', as
     } else if (query.includes('getTicket(')) {
       data = { getTicket: ticket };
     } else if (query.includes('chatRestrictions(')) {
-      data = { chatRestrictions: [] };
+      data = { chatRestrictions: suspension?.expiresAt ? [{ ...suspension, canLift }] : [] };
     } else if (query.includes('updateChatPriority(')) {
-      expect(variables).toMatchObject({ chatId: '42', action: 'ACKNOWLEDGE' });
-      ticket.urgencyAcknowledgedAt = new Date().toISOString();
+      expect(variables.chatId).toBe('42');
+      actions.push(variables.action);
+      expect(variables.reason).toBeUndefined();
+      ticket.urgent = variables.action !== 'CLEAR';
+      ticket.urgencyAcknowledgedAt = ticket.urgent ? new Date().toISOString() : null;
       data = { updateChatPriority: true };
     } else if (query.includes('setChatRestriction(')) {
       suspension = variables;
-      data = { setChatRestriction: [{ scope: variables.scope, expiresAt: variables.expiresAt }] };
+      data = { setChatRestriction: variables.expiresAt ? [{ ...variables, canLift: true }] : [] };
     } else {
       data = { getMessages: [], getPatientMessages: [], getPendingTickets: { chats: [], total: 0 } };
     }
@@ -167,16 +172,45 @@ test('acknowledges an urgent Health Chat and sets an urgent-only suspension', as
   await page.goto('/health-chat');
   await skipStaffTutorials(page);
   await page.getByText('Urgent action needed', { exact: true }).click();
-  await page.getByRole('button', { name: 'Acknowledge urgency' }).click();
-  await expect(page.getByText('Acknowledged', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Manage chat access' }).click();
+  const group = page.getByRole('group', { name: 'Ticket urgency' });
+  const urgent = group.getByRole('button', { name: 'Urgent', exact: true });
+  const normal = group.getByRole('button', { name: 'Not urgent' });
+  await expect(page.getByText('Patient flagged urgent')).toBeVisible();
+  await urgent.click();
+  await expect(urgent).toHaveAttribute('aria-pressed', 'true');
+  await normal.click();
+  await expect(normal).toHaveAttribute('aria-pressed', 'true');
+  await urgent.click();
+  await expect(urgent).toHaveAttribute('aria-pressed', 'true');
+  expect(actions).toEqual(['ACKNOWLEDGE', 'CLEAR', 'RAISE']);
+  await page.getByRole('button', { name: 'View patient information' }).click();
+  const access = page.getByRole('dialog', { name: 'Patient information' }).getByRole('button', { name: 'Manage chat access' });
+  await access.click();
   const dialog = page.getByRole('dialog', { name: 'Manage Health Chat access' });
+  await expect(dialog).toBeVisible();
+  const bounds = await dialog.boundingBox();
+  const viewport = page.viewportSize();
+  expect(bounds.x + bounds.width / 2).toBeCloseTo(viewport.width / 2, 0);
+  expect(bounds.y + bounds.height / 2).toBeCloseTo(viewport.height / 2, 0);
+  await page.mouse.click(5, 5);
+  await expect(dialog).toBeHidden();
+  await access.click();
   await dialog.getByLabel('Duration').selectOption('7');
   await dialog.getByLabel('Reason').fill('Synthetic test reason');
   await dialog.getByRole('button', { name: 'Save suspension' }).click();
   await expect(dialog).toBeHidden();
   expect(suspension).toMatchObject({ patientId: 12, scope: 'URGENT', reason: 'Synthetic test reason' });
   expect(Date.parse(suspension.expiresAt)).toBeGreaterThan(Date.now() + 6 * 86_400_000);
+  await access.click();
+  await expect(dialog.getByText(/Only the staff member/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Lift suspension' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  canLift = true;
+  await access.click();
+  await dialog.getByLabel('Reason').fill('Reviewed');
+  await dialog.getByRole('button', { name: 'Lift suspension' }).click();
+  await expect(dialog).toBeHidden();
+  expect(suspension).toMatchObject({ scope: 'URGENT', expiresAt: null, reason: 'Reviewed' });
 });
 
 async function drainTutorials(page) {

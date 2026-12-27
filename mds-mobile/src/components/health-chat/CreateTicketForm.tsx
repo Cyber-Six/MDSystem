@@ -102,7 +102,9 @@ const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
           <TextInput
             value={purpose}
             onChangeText={onPurposeChange}
-            placeholder="e.g. I've had a headache for 3 days and it's not getting better..."
+            placeholder={urgent && !restrictionMessage
+                    ? 'Describe what changed and when. For a possible side effect, include the medicine name and when you took it.'
+                    : "e.g. I've had a headache for 3 days and it's not getting better..."}
             placeholderTextColor={isDark ? colors.neutral[500] : colors.neutral[400]}
             multiline
             numberOfLines={5}
@@ -147,9 +149,7 @@ const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
               <Text style={{ color: isDark ? '#FEF2F2' : '#292524', lineHeight: 20 }}>{urgencyNotice}</Text>
             </View>
           )}
-          {restrictionMessage && (
-            <Text style={{ color: isDark ? colors.neutral[300] : colors.neutral[700], marginBottom: 12 }}>{urgencyNotice}</Text>
-          )}
+
 
           {/* Buttons */}
           <View style={styles.buttons}>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, AlertTriangle } from 'lucide-react';
+import { X, AlertTriangle, BellRing } from 'lucide-react';
 
 /**
  * ConfirmModal - A reusable confirmation dialog
@@ -11,7 +11,7 @@ import { X, AlertTriangle } from 'lucide-react';
  * @param {string} message - Confirmation message
  * @param {string} confirmText - Text for confirm button (default: "Confirm")
  * @param {string} cancelText - Text for cancel button (default: "Cancel")
- * @param {string} variant - "danger" or "warning" (default: "danger")
+ * @param {string} variant - "danger", "priority" or "warning" (default: "danger")
  */
 const ConfirmModal = ({
   isOpen,
@@ -19,13 +19,25 @@ const ConfirmModal = ({
   onConfirm,
   title,
   message,
+  guidance,
   confirmText = 'Confirm',
   cancelText = 'Cancel',
   variant = 'danger'
 }) => {
+  const dialog = React.useRef(null);
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const node = dialog.current;
+    node.showModal();
+    return () => node.close();
+  }, [isOpen]);
   if (!isOpen) return null;
 
   const colors = {
+    priority: {
+      chip: 'bg-primary-500 text-neutral-900',
+      button: 'bg-red-600 hover:bg-red-700 text-white'
+    },
     danger: {
       chip: 'bg-red-500',
       button: 'bg-red-600 hover:bg-red-700 text-white'
@@ -39,17 +51,16 @@ const ConfirmModal = ({
   const colorScheme = colors[variant];
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+    <dialog ref={dialog} aria-label={title} onCancel={onClose}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-auto rounded-2xl border-0 bg-transparent p-0 shadow-xl backdrop:bg-black/60">
       <div
-        role="dialog"
-        aria-modal="true"
-        className="w-full max-w-md rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800 sm:p-6"
-        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-2xl border border-solid border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 sm:p-6"
       >
         {/* Header */}
         <div className="mb-5 flex items-start gap-3">
-          <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white ${colorScheme.chip}`}>
-            <AlertTriangle className="h-5 w-5" />
+          <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${variant === 'priority' ? '' : 'text-white'} ${colorScheme.chip}`}>
+            {variant === 'priority' ? <BellRing size={20} /> : <AlertTriangle className="h-5 w-5" />}
           </span>
           <div className="min-w-0 flex-1 pt-0.5">
             <h2 className="m-0 text-base font-bold text-neutral-800 dark:text-neutral-100 sm:text-lg">
@@ -68,6 +79,12 @@ const ConfirmModal = ({
           </button>
         </div>
 
+        {guidance && (
+          <p className="mb-4 flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium leading-5 text-red-800 dark:bg-red-950/50 dark:text-red-200">
+            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+            {guidance}
+          </p>
+        )}
         {/* Footer */}
         <div className="flex items-center gap-2">
           <button
@@ -84,7 +101,7 @@ const ConfirmModal = ({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };
 

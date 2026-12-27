@@ -32,7 +32,7 @@ function requestFor(row, requestId) {
 
 function needsUrgentAction(row) {
   const ticket = row.latestTicket || row;
-  if (!ticket.urgent || ticket.urgencyAcknowledgedAt || !['Open', 'Ongoing'].includes(ticket.status)) return 0;
+  if (!ticket.urgent || !ticket.urgencyRequested || ticket.urgencyAcknowledgedAt || !['Open', 'Ongoing'].includes(ticket.status)) return 0;
   return ticket.urgencyRemindedAt ? 2 : 1;
 }
 
@@ -231,6 +231,7 @@ export function HealthChatProvider({ children }) {
         purpose: conv.latestTicket?.purpose,
         status: conv.latestTicket?.status,
         urgent: conv.latestTicket?.urgent,
+        urgencyRequested: conv.latestTicket?.urgencyRequested,
         urgencyAcknowledgedAt: conv.latestTicket?.urgencyAcknowledgedAt,
         urgencyRemindedAt: conv.latestTicket?.urgencyRemindedAt,
         medicalId: conv.latestTicket?.medicalId,

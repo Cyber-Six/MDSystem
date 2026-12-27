@@ -38,11 +38,11 @@ const sendGraphQL = async (query, variables = {}) => {
 };
 
 export const getChatRestrictions = async patientId =>
-  (await sendGraphQL('query ($patientId: Int!) { chatRestrictions(patientId: $patientId) { scope expiresAt } }', { patientId })).chatRestrictions;
+  (await sendGraphQL('query ($patientId: Int!) { chatRestrictions(patientId: $patientId) { scope expiresAt canLift } }', { patientId })).chatRestrictions;
 
 export const setChatRestriction = async variables =>
   (await sendGraphQL(`mutation ($patientId: Int!, $scope: ChatRestrictionScope!, $expiresAt: String, $reason: String!) {
-    setChatRestriction(patientId: $patientId, scope: $scope, expiresAt: $expiresAt, reason: $reason) { scope expiresAt }
+    setChatRestriction(patientId: $patientId, scope: $scope, expiresAt: $expiresAt, reason: $reason) { scope expiresAt canLift }
   }`, variables)).setChatRestriction;
 
 export const updateChatPriority = async (chatId, action, reason) =>
@@ -80,6 +80,7 @@ export const getPendingTickets = async (offset = 0, limit = 50, location = 'Both
           notes
           status
           urgent
+          urgencyRequested
           urgencyRemindedAt
           urgencyAcknowledgedAt
           urgencyAcknowledgedBy
@@ -147,6 +148,7 @@ export const getActiveTickets = async (offset = 0, limit = 50, location = 'Both'
           notes
           status
           urgent
+          urgencyRequested
           urgencyRemindedAt
           urgencyAcknowledgedAt
           urgencyAcknowledgedBy
@@ -204,6 +206,7 @@ export const getAllTickets = async (status = null, offset = 0, limit = 50, locat
           notes
           status
           urgent
+          urgencyRequested
           urgencyRemindedAt
           urgencyAcknowledgedAt
           urgencyAcknowledgedBy
@@ -277,6 +280,7 @@ export const getTicket = async (chatId) => {
         notes
         status
         urgent
+        urgencyRequested
         urgencyRemindedAt
         urgencyAcknowledgedAt
         urgencyAcknowledgedBy
@@ -355,6 +359,7 @@ export const approveTicket = async (chatId, notes = null) => {
           notes
           status
           urgent
+          urgencyRequested
           urgencyRemindedAt
           urgencyAcknowledgedAt
           urgencyAcknowledgedBy
@@ -411,6 +416,7 @@ export const rejectTicket = async (chatId, reason = null) => {
           id
           status
           urgent
+          urgencyRequested
           urgencyRemindedAt
           urgencyAcknowledgedAt
           urgencyAcknowledgedBy
@@ -479,6 +485,7 @@ export const closeTicket = async (chatId, notes = null) => {
           id
           status
           urgent
+          urgencyRequested
           urgencyRemindedAt
           urgencyAcknowledgedAt
           urgencyAcknowledgedBy
@@ -511,6 +518,7 @@ export const transferTicket = async (chatId, toMedicalId) => {
           medicalId
           status
           urgent
+          urgencyRequested
           urgencyRemindedAt
           urgencyAcknowledgedAt
           urgencyAcknowledgedBy
@@ -557,6 +565,7 @@ export const takeoverOngoingTicket = async (chatId) => {
           medicalId
           status
           urgent
+          urgencyRequested
           urgencyRemindedAt
           urgencyAcknowledgedAt
           urgencyAcknowledgedBy
@@ -636,6 +645,7 @@ export const extendSession = async (chatId) => {
           id
           status
           urgent
+          urgencyRequested
           urgencyRemindedAt
           urgencyAcknowledgedAt
           urgencyAcknowledgedBy
@@ -679,6 +689,7 @@ export const getPatientConversations = async (statuses = null, offset = 0, limit
             notes
             status
             urgent
+            urgencyRequested
             urgencyRemindedAt
             urgencyAcknowledgedAt
             urgencyAcknowledgedBy
@@ -714,6 +725,7 @@ export const getPatientConversations = async (statuses = null, offset = 0, limit
             purpose
             status
             urgent
+            urgencyRequested
             urgencyRemindedAt
             urgencyAcknowledgedAt
             urgencyAcknowledgedBy

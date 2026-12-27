@@ -17,6 +17,7 @@ async function openChat(page, status, messages, submissions = []) {
   }, access);
 
   let refreshed = false;
+  let raised = false;
   await page.route('**/*', route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
@@ -41,7 +42,11 @@ async function openChat(page, status, messages, submissions = []) {
       submissions.push(variables.input);
       data.createTicket = { success: true, chat: { ...chat, ...variables.input, status: 'Open' } };
     }
-    if (query.includes('getMyTicket(')) data.getMyTicket = chat;
+    if (query.includes('requestChatPriority(')) {
+      raised = true;
+      data.requestChatPriority = true;
+    }
+    if (query.includes('getMyTicket(')) data.getMyTicket = { ...chat, urgent: raised, urgencyRequested: raised };
     if (query.includes('getTicketMessages')) {
       data.getTicketMessages = variables.before ? [message(1)] : messages;
       if (refreshed && !variables.before) {
@@ -150,24 +155,51 @@ test('patient confirms urgency before submitting a new Health Chat request', asy
   const submissions = [];
   await openChat(page, null, [], submissions);
   await page.getByRole('button', { name: 'Start Health Chat' }).click();
-  const purpose = 'My concern has worsened since my visit.';
+  const purpose = 'I noticed a possible side effect after taking my medicine.';
   await page.locator('form textarea').fill(purpose);
   const urgent = page.getByRole('checkbox', { name: 'Mark as urgent' });
   await expect(urgent).not.toBeChecked();
+  const guidance = page.locator('#urgency-guidance');
+  await expect(guidance).toBeHidden();
+  await urgent.check();
+  await expect(guidance).toContainText('new side effect');
+  await expect(page.getByRole('textbox', { name: 'Health concern' })).toHaveAttribute('placeholder', /medicine name/);
+  await urgent.uncheck();
+  await expect(guidance).toBeHidden();
   await urgent.check();
   const send = page.getByRole('button', { name: 'Send Urgent Request' });
-  let warning;
-  page.once('dialog', dialog => {
-    warning = dialog.message();
-    return dialog.dismiss();
-  });
+  const modal = page.getByRole('dialog', { name: 'Send urgent request?' });
   await send.click();
-  expect(warning).toContain('does not dispatch emergency help or guarantee an immediate reply');
-  expect(warning).toContain('Do not wait for chat');
+  await expect(modal).toContainText('medication side effect');
+  await expect(modal).toContainText('flagged as urgent in the clinic queue');
+  await expect(modal).toContainText('A reply may take time');
+  await expect(modal).toContainText('Do not wait for chat');
+  await modal.getByRole('button', { name: 'Cancel' }).click();
   await expect(urgent).toBeChecked();
+  await expect(page.locator('form textarea')).toHaveValue(purpose);
   expect(submissions).toHaveLength(0);
-  page.once('dialog', dialog => dialog.accept());
   await send.click();
+  await modal.getByRole('button', { name: 'Send urgent request' }).click();
   await expect(page.getByText('Marked urgent', { exact: true })).toBeVisible();
   expect(submissions).toEqual([expect.objectContaining({ purpose, urgent: true })]);
+});
+
+test('patient reviews priority on the latest ticket without opening history', async ({ page }) => {
+  const queries = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.postData()?.includes('getMyTickets(')) queries.push(request.postDataJSON().variables);
+  });
+  await openChat(page, 'Ongoing', []);
+  await expect(page.getByText('Ticket #1')).toBeVisible();
+  expect(queries.length).toBeGreaterThan(0);
+  for (const query of queries) expect(query).toMatchObject({ status: null, offset: 0, limit: 1 });
+  const review = page.getByRole('button', { name: 'Request priority review' });
+  await review.click();
+  const modal = page.getByRole('dialog', { name: 'Request priority review?' });
+  await expect(modal).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  await review.click();
+  await modal.getByRole('button', { name: 'Request review' }).click();
+  await expect(page.getByText('Marked urgent', { exact: true })).toBeVisible();
 });

@@ -85,7 +85,7 @@ module.exports = {
     const { rows } = await pool.query(`WITH due AS (
       SELECT id FROM "HealthChat"
       WHERE urgent AND status IN ('Open', 'Ongoing') AND "patientId" IS NOT NULL
-        AND "urgencyAcknowledgedAt" IS NULL AND "urgencyRemindedAt" IS NULL
+        AND "urgencyRequested" AND "urgencyAcknowledgedAt" IS NULL AND "urgencyRemindedAt" IS NULL
         AND "urgencyRaisedAt" <= now() - make_interval(mins => $1)
       ORDER BY "urgencyRaisedAt", id LIMIT 100 FOR UPDATE SKIP LOCKED
     ) UPDATE "HealthChat" hc SET "urgencyRemindedAt" = now()

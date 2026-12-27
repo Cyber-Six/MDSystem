@@ -133,6 +133,7 @@ input CreateTicketInput {
 enum ChatRestrictionScope { URGENT ALL }
 enum ChatPriorityAction { RAISE ACKNOWLEDGE CLEAR }
 type ChatRestriction {
+  canLift: Boolean
   scope: ChatRestrictionScope!
   expiresAt: String!
 }

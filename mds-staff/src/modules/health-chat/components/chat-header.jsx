@@ -1,3 +1,4 @@
+import { ChatAccess, UrgencyToggle } from './triage-controls';
 import PatientTypeBadge from '../../pending-requests/components/patient-type-badge';
 import { useNavigate } from 'react-router-dom';
 import { usePatientTabs } from '../../../context/patient-tabs-context';
@@ -16,7 +17,7 @@ import ConfirmModal from './confirm-modal';
 import TransferModal from './transfer-modal';
 
 export const ChatHeader = ({ onBack, connectionStatus, patientDialog, onPatientInfo }) => {
-  const { selectedTicket, activeTicketId, approveTicket, rejectTicket, closeTicket, transferTicket, refreshMessages } = useHealthChat();
+  const { selectedTicket, activeTicketId, selectedPatientId, refreshConversationList, approveTicket, rejectTicket, closeTicket, transferTicket, refreshMessages } = useHealthChat();
   const { profile } = useStaffProfile();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -42,6 +43,7 @@ export const ChatHeader = ({ onBack, connectionStatus, patientDialog, onPatientI
   const minutes = Math.max(0, Math.ceil(remaining / 60000));
   const countdown = Number.isFinite(remaining) ? [Math.floor(minutes / 1440), Math.floor((minutes % 1440) / 60), minutes % 60].map(part => String(part).padStart(2, '0')).join(':') : null;
 
+  const canTriage = can('health_chat_allow_triage') && !!selectedPatientId && !!activeTicketId;
   const patientId = selectedTicket.patientId ?? patient?.id;
   const profileType = patient?.profileType || (['Superior', 'Student', 'Employee'].includes(patient?.branch) ? patient.branch : null);
   const branch = ['Manila', 'QuezonCity', 'Both'].includes(patient?.branch) ? patient.branch : null;
@@ -111,7 +113,7 @@ export const ChatHeader = ({ onBack, connectionStatus, patientDialog, onPatientI
       )}
 
       {/* Main header bar */}
-      <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 flex-shrink-0 bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-700">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 flex-shrink-0 bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-700">
         {/* Left — patient identity block */}
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -134,6 +136,9 @@ export const ChatHeader = ({ onBack, connectionStatus, patientDialog, onPatientI
                 {formatPatientName(patient)}
               </button>
               <TicketStatusBadge status={selectedTicket.status} />
+              {canTriage && (isPending || isActive) && (
+                <UrgencyToggle key={activeTicketId} ticket={selectedTicket} chatId={activeTicketId} onPriorityChanged={refreshConversationList} />
+              )}
             </div>
             {/* Row 2: Student ID or Employee No. */}
             {patient?.identifier && (
@@ -146,7 +151,7 @@ export const ChatHeader = ({ onBack, connectionStatus, patientDialog, onPatientI
         </div>
 
         {/* Right — action buttons */}
-        <div className="health-chat-header-actions flex items-center gap-2 flex-shrink-0">
+        <div className="health-chat-header-actions ml-auto flex flex-wrap items-center gap-2">
           {isPending && (
             <>
               <ActionGate action={'health_chat_allow_triage'}><button
@@ -248,8 +253,10 @@ export const ChatHeader = ({ onBack, connectionStatus, patientDialog, onPatientI
             ))}
           </dl>
           <footer className="mt-4 flex flex-wrap justify-end gap-2 text-sm font-semibold">
-            <button type="button" className="rounded-lg px-3 py-2 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              onClick={() => patientDialog.current.close()}>Close</button>
+            {canTriage ? <ChatAccess patientId={selectedPatientId} /> : (
+              <button type="button" className="rounded-lg px-3 py-2 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                onClick={() => patientDialog.current.close()}>Close</button>
+            )}
             {section && <button type="button" onClick={openRecord}
               className="inline-flex items-center gap-2 rounded-lg bg-primary-500 px-3 py-2 text-secondary-900 hover:bg-primary-600">
               <Search size={16} />Open in Search Patient

@@ -77,6 +77,7 @@ Use the [clinical workflow diagrams](architecture/clinical-workflows.md) and [da
 ## Planned enhancements
 
 - [Staff workflow and operations guide](development/staff-workflow-roadmap.md)
+- [Implementation and turnover checklist](turnover/implementation-checklist.md)
 
 ## Find background material
 

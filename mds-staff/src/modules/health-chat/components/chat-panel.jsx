@@ -14,7 +14,6 @@ import MessageInput from './message-input';
 import TypingIndicator from './typing-indicator';
 import EmptyChatState from './empty-chat-state';
 import RequestBanner from './request-banner';
-import TriageControls from './triage-controls';
 import RequestHistory from './request-history';
 import PrescriptionPanel from './PrescriptionPanel';
 import MedicalCertificatePanel from './MedicalCertificatePanel';
@@ -29,7 +28,6 @@ const ChatPanel = ({ emitTyping, connectionStatus, requestGesture }) => {
     selectedTicket,
     error,
     refreshMessages,
-    refreshConversationList,
     selectChat,
     messages,
     messagesLoading,
@@ -244,9 +242,6 @@ const ChatPanel = ({ emitTyping, connectionStatus, requestGesture }) => {
     >
       {/* Header */}
       <ChatHeader patientDialog={patientDialog} onPatientInfo={openPatientInfo} onBack={() => selectChat(null)} connectionStatus={connectionStatus} />
-      {can('health_chat_allow_triage') && selectedTicket && selectedPatientId && activeTicketId && (
-        <TriageControls ticket={selectedTicket} chatId={activeTicketId} patientId={selectedPatientId} onPriorityChanged={refreshConversationList} />
-      )}
       <RequestBanner ticketId={activeTicketId} purpose={selectedTicket?.purpose}
         previous={position > 0} onLatest={() => selectChat(selectedPatientId, requests[0].id)} />
 

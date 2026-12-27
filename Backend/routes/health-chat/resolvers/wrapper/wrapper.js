@@ -358,7 +358,7 @@ const Query = {
       params.push(location);
     }
 
-    query += ` ORDER BY (urgent AND "urgencyAcknowledgedAt" IS NULL) DESC, ("urgencyRemindedAt" IS NOT NULL) DESC, id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    query += ` ORDER BY (urgent AND "urgencyRequested" AND "urgencyAcknowledgedAt" IS NULL) DESC, ("urgencyRequested" AND "urgencyAcknowledgedAt" IS NULL AND "urgencyRemindedAt" IS NOT NULL) DESC, id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
     params.push(limit || 10, offset || 0);
 
     const result = await db.query(query, params);
@@ -730,8 +730,8 @@ const Query = {
       FROM LatestTickets lt
       LEFT JOIN TicketCounts tc ON lt."patientId" = tc."patientId"
       ORDER BY
-        (lt.urgent AND lt."urgencyAcknowledgedAt" IS NULL AND lt.status IN ('Open', 'Ongoing')) DESC,
-        (lt.urgent AND lt."urgencyAcknowledgedAt" IS NULL AND lt."urgencyRemindedAt" IS NOT NULL AND lt.status IN ('Open', 'Ongoing')) DESC,
+        (lt.urgent AND lt."urgencyRequested" AND lt."urgencyAcknowledgedAt" IS NULL AND lt.status IN ('Open', 'Ongoing')) DESC,
+        (lt.urgent AND lt."urgencyRequested" AND lt."urgencyAcknowledgedAt" IS NULL AND lt."urgencyRemindedAt" IS NOT NULL AND lt.status IN ('Open', 'Ongoing')) DESC,
         CASE
           WHEN lt.status = 'Ongoing' THEN 0
           WHEN lt.status = 'Open' THEN 1
@@ -1124,14 +1124,17 @@ const Mutation = {
       client.release();
     }
 
-    const chatId = created.id;
-
+    // Dispatch patient flags immediately after commit, before participant and message lookups.
+    if (created.urgent) {
+      await emitHealthChatStaffEventByPatient(created.patientId, 'healthchat:ticket-created', {
+        chat: { id: created.id, patientId: created.patientId, urgent: true },
+        urgentActionNeeded: true,
+      });
+    }
     const chat = await formatChatRecord(created);
-
-    // Notify only health-chat permitted staff about new ticket
-    await emitHealthChatStaffEventByPatient(chat.patientId, 'healthchat:ticket-created', chat.urgent
-      ? { chat: { id: chat.id, patientId: chat.patientId, urgent: true }, urgentActionNeeded: true }
-      : { chat });
+    if (!created.urgent) {
+      await emitHealthChatStaffEventByPatient(chat.patientId, 'healthchat:ticket-created', { chat });
+    }
 
     return {
       success: true,

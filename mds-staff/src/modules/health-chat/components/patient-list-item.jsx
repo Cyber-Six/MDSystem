@@ -137,7 +137,7 @@ const PatientListItem = ({ ticket, isSelected, isTyping, needsReply, hideStatus 
             )}
             {ticket.urgent && ['Open', 'Ongoing'].includes(effectiveStatus) && (
               <span className="rounded bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">
-                {ticket.urgencyAcknowledgedAt ? 'Urgent' : ticket.urgencyRemindedAt ? 'Urgent review overdue' : 'Urgent action needed'}
+                {!ticket.urgencyRequested || ticket.urgencyAcknowledgedAt ? 'Urgent' : ticket.urgencyRemindedAt ? 'Urgent review overdue' : 'Urgent action needed'}
               </span>
             )}
             {!hideStatus && <TicketStatusBadge status={effectiveStatus} />}

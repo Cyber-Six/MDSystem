@@ -11,7 +11,7 @@ async function subscribeToPriorityReminders(redis) {
       const { rows: [chat] } = await db.query(
         `SELECT "patientId" FROM "HealthChat" WHERE id = $1 AND urgent
          AND status IN ('Open', 'Ongoing') AND "urgencyRemindedAt" IS NOT NULL
-         AND "urgencyAcknowledgedAt" IS NULL AND "patientId" IS NOT NULL`, [chatId]
+         AND "urgencyRequested" AND "urgencyAcknowledgedAt" IS NULL AND "patientId" IS NOT NULL`, [chatId]
       );
       if (!chat) return;
       const { emitToAuthorizedHealthChatStaffByPatient } = require('../../config/sockets/socket-emitter');

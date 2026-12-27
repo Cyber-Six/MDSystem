@@ -23,12 +23,13 @@ async function withPatientLock(patientId, write) {
   }
 }
 
-async function currentRestrictions(patientId, client = db) {
+async function currentRestrictions(patientId, client = db, actor) {
   const { rows } = await client.query(
-    `SELECT scope, MAX("expiresAt") AS "expiresAt"
+    `SELECT scope, MAX("expiresAt") AS "expiresAt",
+            ($3::boolean OR BOOL_AND("createdBy" = $2)) AS "canLift"
      FROM "HealthChatRestriction"
      WHERE "patientId" = $1 AND "revokedAt" IS NULL AND "expiresAt" > clock_timestamp()
-     GROUP BY scope`, [patientId]
+     GROUP BY scope`, [patientId, actor?.id ?? null, actor?.admin === true]
   );
   return rows.map(row => ({ ...row, expiresAt: new Date(row.expiresAt).toISOString() }));
 }
@@ -42,13 +43,18 @@ async function assertRequestAllowed(patientId, urgent, res, client) {
   fail(res, `${feature} are suspended until ${blocked.expiresAt}. Contact the clinic for help.`, 403);
 }
 
-async function writeRestriction(patientId, { scope, expiresAt, reason }, { user, res }) {
+async function writeRestriction(patientId, { scope, expiresAt, reason }, { user, res }, admin = false) {
   const expiry = expiresAt == null ? null : new Date(expiresAt);
   const explanation = reason?.trim();
   if (!explanation || explanation.length > 500 || (expiry && !(expiry.getTime() > Date.now()))) {
     fail(res, 'Enter a reason of up to 500 characters and a future end time for suspensions.', 400);
   }
   const changed = await withPatientLock(patientId, async client => {
+    // Recheck ownership under the same patient lock for restores and replacements.
+    const active = await currentRestrictions(patientId, client, { id: user.id, admin });
+    if (active.some(row => row.scope === scope && !row.canLift)) {
+      fail(res, 'Only the staff member who applied this suspension or an admin can change it.', 403);
+    }
     const revoked = await client.query(
       `UPDATE "HealthChatRestriction" SET "revokedAt" = clock_timestamp(), "revokedBy" = $3
        WHERE "patientId" = $1 AND scope = $2 AND "revokedAt" IS NULL AND "expiresAt" > clock_timestamp()`,
@@ -78,12 +84,12 @@ async function writeRestriction(patientId, { scope, expiresAt, reason }, { user,
       title: 'Health Chat access updated', message,
     }, { moduleKey: 'healthChat' }).catch(() => logger.warn('[HEALTHCHAT] Restriction notice delivery failed'));
   }
-  return currentRestrictions(patientId);
+  return currentRestrictions(patientId, db, { id: user.id, admin });
 }
 
 async function updatePriority(patientId, chatId, action, reason, { user, res }, patient = false) {
   const explanation = reason?.trim();
-  if (action === 'CLEAR' && (!explanation || explanation.length > 500)) {
+  if (explanation?.length > 500) {
     fail(res, 'Enter a reason of up to 500 characters.', 400);
   }
   await autoExpireTickets(patientId);
@@ -97,7 +103,7 @@ async function updatePriority(patientId, chatId, action, reason, { user, res }, 
       await assertRequestAllowed(patientId, true, res, client);
     }
     if (action === 'RAISE' ? chat.urgent : !chat.urgent) return false;
-    if (action === 'ACKNOWLEDGE' && chat.urgencyAcknowledgedAt) return false;
+    if (action === 'ACKNOWLEDGE' && (!chat.urgencyRequested || chat.urgencyAcknowledgedAt)) return false;
     if (action === 'ACKNOWLEDGE') {
       await client.query(
         `UPDATE "HealthChat" SET "urgencyAcknowledgedAt" = clock_timestamp(), "urgencyAcknowledgedBy" = $2 WHERE id = $1`,
@@ -107,8 +113,9 @@ async function updatePriority(patientId, chatId, action, reason, { user, res }, 
       await client.query(
         `UPDATE "HealthChat" SET urgent = $2, "urgencyRequested" = "urgencyRequested" OR $3,
          "urgencyRaisedAt" = CASE WHEN $2 THEN clock_timestamp() ELSE NULL END, "urgencyRemindedAt" = NULL,
-         "urgencyAcknowledgedAt" = NULL, "urgencyAcknowledgedBy" = NULL WHERE id = $1`,
-        [chatId, action === 'RAISE', patient]
+         "urgencyAcknowledgedAt" = CASE WHEN $4::integer IS NOT NULL THEN clock_timestamp() ELSE NULL END,
+         "urgencyAcknowledgedBy" = $4 WHERE id = $1`,
+        [chatId, action === 'RAISE', patient, action === 'RAISE' && !patient ? user.id : null]
       );
     }
     await db.setSystemAuditLog({
@@ -122,7 +129,7 @@ async function updatePriority(patientId, chatId, action, reason, { user, res }, 
   if (changed) {
     const { emitToAuthorizedHealthChatStaffByPatient } = require('../../config/sockets');
     await emitToAuthorizedHealthChatStaffByPatient(patientId, 'healthchat:priority-changed', {
-      chatId, patientId, urgentActionNeeded: action === 'RAISE',
+      chatId, patientId, urgentActionNeeded: patient && action === 'RAISE',
     });
   }
   return true;

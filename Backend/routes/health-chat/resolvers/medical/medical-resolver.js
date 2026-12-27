@@ -106,7 +106,7 @@ async function assertChatTriage(patientId, { user, res }) {
 const Query = {
   chatRestrictions: async (_, { patientId }, context) => {
     await assertChatTriage(patientId, context);
-    return currentRestrictions(patientId);
+    return currentRestrictions(patientId, db, { id: context.user.id, admin: await isMedicalAdmin(context.user.id) });
   },
   getPendingTickets: async (_, { location='Both', offset, limit }, { user, res }) => {
     const { permitted, branch } = await isMedicalPermitted(user.id, permissions.health_chat_allow_queue);
@@ -246,7 +246,7 @@ const Mutation = {
   },
   setChatRestriction: async (_, { patientId, ...input }, context) => {
     await assertChatTriage(patientId, context);
-    return writeRestriction(patientId, input, context);
+    return writeRestriction(patientId, input, context, await isMedicalAdmin(context.user.id));
   },
   approveTicket: async (_, args, { user, res }) => {
     const patientId = await getPatientIdFromChatId(args.input.chatId);
