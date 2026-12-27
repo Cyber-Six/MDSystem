@@ -8,6 +8,7 @@ import {
   View,
   Text,
   TextInput,
+  Switch,
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
@@ -25,6 +26,11 @@ interface CreateTicketFormProps {
   onCancel: () => void;
   isLoading: boolean;
   error: string | null;
+  urgent: boolean;
+  onUrgentChange: (value: boolean) => void;
+  urgencyNotice: string;
+  restrictionMessage: string | null;
+  blocked: boolean;
 }
 
 const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
@@ -34,6 +40,11 @@ const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
   onCancel,
   isLoading,
   error,
+  urgent,
+  onUrgentChange,
+  urgencyNotice,
+  restrictionMessage,
+  blocked,
 }) => {
   const { isDark } = useTheme();
 
@@ -118,6 +129,28 @@ const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
               : 'Tip: include duration, severity, and any relevant history'}
           </Text>
 
+          {restrictionMessage ? (
+            <Text accessibilityLiveRegion="polite" style={{ color: isDark ? colors.neutral[100] : colors.neutral[800] }}>
+              {restrictionMessage}
+            </Text>
+          ) : (
+            <View style={[styles.warning, {
+              backgroundColor: isDark ? '#450A0A' : '#FEF2F2',
+              borderColor: urgent ? (isDark ? '#FCA5A5' : '#B91C1C') : (isDark ? '#7F1D1D' : '#FECACA'),
+            }]}>
+              <View style={styles.warningRow}>
+                <Ionicons name="warning-outline" size={22} color={isDark ? '#FECACA' : '#991B1B'} />
+                <Text style={[styles.warningTitle, { color: isDark ? '#FECACA' : '#991B1B' }]}>Mark as urgent</Text>
+                <Switch accessibilityLabel="Mark as urgent" accessibilityHint={urgencyNotice}
+                  trackColor={{ true: '#B91C1C' }} value={urgent} onValueChange={onUrgentChange} disabled={isLoading} />
+              </View>
+              <Text style={{ color: isDark ? '#FEF2F2' : '#292524', lineHeight: 20 }}>{urgencyNotice}</Text>
+            </View>
+          )}
+          {restrictionMessage && (
+            <Text style={{ color: isDark ? colors.neutral[300] : colors.neutral[700], marginBottom: 12 }}>{urgencyNotice}</Text>
+          )}
+
           {/* Buttons */}
           <View style={styles.buttons}>
             <TouchableOpacity
@@ -142,16 +175,17 @@ const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
             <TouchableOpacity
               style={[
                 styles.submitBtn,
-                { opacity: isLoading || !purpose.trim() ? 0.4 : 1 },
+                urgent && { backgroundColor: '#B91C1C', shadowColor: '#991B1B' },
+                { opacity: blocked || isLoading || !purpose.trim() ? 0.4 : 1 },
               ]}
               onPress={onSubmit}
-              disabled={isLoading || !purpose.trim()}
+              disabled={blocked || isLoading || !purpose.trim()}
               activeOpacity={0.7}
             >
               {isLoading ? (
                 <ActivityIndicator size="small" color={colors.secondary[900]} />
               ) : (
-                <Text style={styles.submitBtnText}>Send Request →</Text>
+                <Text style={[styles.submitBtnText, urgent && { color: '#FFFFFF', textAlign: 'center' }]}>{urgent ? 'Send Urgent Request' : 'Send Request'} →</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -221,6 +255,9 @@ const styles = StyleSheet.create({
     marginTop: 8,
     marginBottom: 20,
   },
+  warning: { borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 16 },
+  warningRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
+  warningTitle: { flex: 1, fontSize: 15, fontWeight: '700' },
   buttons: {
     flexDirection: 'row',
     gap: 12,

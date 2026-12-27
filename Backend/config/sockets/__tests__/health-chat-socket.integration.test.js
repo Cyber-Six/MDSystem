@@ -17,11 +17,14 @@ jest.mock('../notification-preferences', () => ({ resolveChannelsForEvent: jest.
 jest.mock('../../../services/email/emailservice', () => ({ enqueueNotificationEmail: jest.fn() }));
 jest.mock('../push-notification', () => ({}));
 jest.mock('../../db', () => ({ query: jest.fn(async () => ({ rows: [{ until: null }] })) }));
-jest.mock('../../query', () => ({}));
+jest.mock('../../query', () => ({ query: jest.fn(async () => ({ rows: [{ branch: 'Manila' }] })) }));
 jest.mock('../../../services/authorization/permit', () => ({
   isMedicalAdmin: jest.fn(async () => false),
   isMedicalPermittedPatientBased: jest.fn(async () => true),
-  permissions: { health_chat_allow_access: 'ALLOW_TO_ACCESS_HEALTH_CHAT' },
+  permissions: { health_chat_allow_read: 'READ' },
+  getStaffBranch: jest.fn(async id => Number(id) === 204 ? 'QuezonCity' : 'Manila'),
+  getAuthorizedInventoryLocations: jest.fn(async () => []),
+  isMedicalPermitted: jest.fn(async (_, key) => ({ permitted: key === 'READ', branch: 'Both' })),
 }));
 jest.mock('../../../routes/health-chat/resolvers/wrapper/helper', () => ({
   verifyPatientOwnsChat: jest.fn(),
@@ -34,6 +37,7 @@ const { initSocket } = require('../socket-server');
 const { emitToAuthorizedHealthChatRoom } = require('../socket-emitter');
 const { verifyPatientOwnsChat, verifyMedicalAssignedToChat } = require('../../../routes/health-chat/resolvers/wrapper/helper');
 require('../health-chat-events');
+require('../notification-events');
 
 function nextEvent(socket, event) {
   return new Promise((resolve, reject) => {
@@ -99,6 +103,19 @@ test('delivers chat messages to authorized room members and checks session and a
     const staffSecondSocket = openClient(202, 'medical', { sid: 'staff-session' });
     const otherPatient = openClient(303, 'patient');
     await Promise.all(sockets.map(socket => connectAndWait(socket)));
+    const otherCampus = openClient(204, 'medical', { sid: 'staff-session' });
+    await connectAndWait(otherCampus);
+    for (const client of [staff, otherCampus]) {
+      await expect(client.timeout(3000).emitWithAck('notification:join-branch', {}))
+        .resolves.toMatchObject({ success: true });
+    }
+    const { emitToAuthorizedHealthChatStaffByPatient } = require('../socket-emitter');
+    const event = 'healthchat:ticket-created';
+    const urgent = { chat: { id: chatId, patientId: 101, urgent: true }, urgentActionNeeded: true };
+    const delivery = Promise.all([nextEvent(staff, event), expectNoEvent(otherCampus, event), expectNoEvent(patient, event)]);
+    await emitToAuthorizedHealthChatStaffByPatient(101, event, urgent);
+    await expect(delivery).resolves.toEqual([urgent, true, true]);
+
     await expect(join(otherPatient)).resolves.toMatchObject({ error: 'ACCESS_DENIED' });
     await expect(join(patient)).resolves.toEqual({ success: true, room });
     await expect(join(staff)).resolves.toEqual({ success: true, room });

@@ -1,5 +1,11 @@
 # Scheduled work and monitoring
 
+## Urgent Health Chat review
+
+The **Escalate urgent Health Chats** timer starts disabled. Configure it for staffed hours in Manila time and set how many minutes an urgent ticket can wait before the queue marks it overdue and sends one reminder. Verify campus coverage and check the Health Chat queue when beginning a shift.
+
+The scheduler marks a request overdue before publishing the reminder. A Redis outage can leave the flag visible without a live alert. Check both API connections, the queue and campus handoff after an outage. Do not assume the reminder will retry.
+
 ## When a job did not run
 
 1. Ask the authorized administrator to check System Schedules, the worker heartbeat and Run history. Confirm the job, clinic, enabled state, due time in Manila and applicable trigger. Separate a future schedule from a failed run.

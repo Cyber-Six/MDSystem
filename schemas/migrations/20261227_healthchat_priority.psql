@@ -1,0 +1,31 @@
+BEGIN;
+
+UPDATE "rolesTable" SET data = 'Decide tickets, manage urgency and suspend or restore requests'
+WHERE label = 'HEALTH_CHAT_ALLOW_TRIAGE' AND data = 'Accept or reject tickets';
+
+ALTER TABLE "HealthChat"
+  ADD COLUMN IF NOT EXISTS urgent boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS "urgencyRequested" boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS "urgencyRaisedAt" timestamptz,
+  ADD COLUMN IF NOT EXISTS "urgencyRemindedAt" timestamptz,
+  ADD COLUMN IF NOT EXISTS "urgencyAcknowledgedAt" timestamptz,
+  ADD COLUMN IF NOT EXISTS "urgencyAcknowledgedBy" integer;
+
+CREATE TABLE IF NOT EXISTS "HealthChatRestriction" (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  "patientId" integer NOT NULL REFERENCES "UsersPersonal"(id) ON DELETE CASCADE,
+  scope text NOT NULL CHECK (scope IN ('URGENT', 'ALL')),
+  reason text NOT NULL,
+  "createdBy" integer NOT NULL,
+  "createdAt" timestamptz NOT NULL DEFAULT now(),
+  "expiresAt" timestamptz NOT NULL,
+  "revokedAt" timestamptz,
+  "revokedBy" integer
+);
+
+CREATE INDEX IF NOT EXISTS health_chat_restriction_current_idx
+  ON "HealthChatRestriction" ("patientId", scope, "expiresAt") WHERE "revokedAt" IS NULL;
+
+INSERT INTO service_schedule(job, enabled, threshold) VALUES ('urgent-chat', false, 30) ON CONFLICT DO NOTHING;
+
+COMMIT;

@@ -1,4 +1,5 @@
 const db = require("../../../../config/query.js");
+const { assertRequestAllowed } = require('../../priority');
 const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
 const { promoteFile, copyStagedFile, unstageFile, deleteFile } = require("../../../../config/multer.js");
 const { emitToUser, emitToAuthorizedHealthChatRoom, emitToAuthorizedHealthChatStaffByPatient, emitToAuthorizedHealthChatUser, removeUserFromRoom, notifyUser } = require("../../../../config/sockets");
@@ -357,7 +358,7 @@ const Query = {
       params.push(location);
     }
 
-    query += ` ORDER BY id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    query += ` ORDER BY (urgent AND "urgencyAcknowledgedAt" IS NULL) DESC, ("urgencyRemindedAt" IS NOT NULL) DESC, id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
     params.push(limit || 10, offset || 0);
 
     const result = await db.query(query, params);
@@ -729,6 +730,8 @@ const Query = {
       FROM LatestTickets lt
       LEFT JOIN TicketCounts tc ON lt."patientId" = tc."patientId"
       ORDER BY
+        (lt.urgent AND lt."urgencyAcknowledgedAt" IS NULL AND lt.status IN ('Open', 'Ongoing')) DESC,
+        (lt.urgent AND lt."urgencyAcknowledgedAt" IS NULL AND lt."urgencyRemindedAt" IS NOT NULL AND lt.status IN ('Open', 'Ongoing')) DESC,
         CASE
           WHEN lt.status = 'Ongoing' THEN 0
           WHEN lt.status = 'Open' THEN 1
@@ -1082,6 +1085,8 @@ const Mutation = {
       await client.query('BEGIN');
       // Serialize ticket creation for this patient across all app instances.
       await client.query('SELECT pg_advisory_xact_lock(41027, $1::int)', [user.id]);
+      const urgent = input.urgent === true;
+      await assertRequestAllowed(user.id, urgent, res, client);
       const activeTicket = await client.query(
         `SELECT 1 FROM "HealthChat"
          WHERE "patientId" = $1 AND status IN ('Open', 'Ongoing')
@@ -1097,9 +1102,9 @@ const Mutation = {
       }
 
       const result = await client.query(
-        `INSERT INTO "HealthChat" ("patientId", "purpose", "notes", "status")
-         VALUES ($1, $2, $3, 'Open') RETURNING *`,
-        [user.id, input.purpose, input.notes || null]
+        `INSERT INTO "HealthChat" ("patientId", "purpose", "notes", "status", urgent, "urgencyRequested", "urgencyRaisedAt")
+         VALUES ($1, $2, $3, 'Open', $4, $4, CASE WHEN $4 THEN clock_timestamp() END) RETURNING *`,
+        [user.id, input.purpose, input.notes || null, urgent]
       );
       created = result.rows[0];
       if (!created) throw new Error('Failed to create ticket');
@@ -1110,7 +1115,7 @@ const Mutation = {
          VALUES ($1, 'Consultation request submitted. Waiting for staff response.', 'system', NULL, 'Medical')`,
         [created.id]
       );
-      await auditPatientChat(client, user.id, 'OPEN_HEALTHCHAT_TICKET', { chatId: created.id });
+      await auditPatientChat(client, user.id, 'OPEN_HEALTHCHAT_TICKET', { chatId: created.id, urgent });
       await client.query('COMMIT');
     } catch (error) {
       try { await client.query('ROLLBACK'); } catch {}
@@ -1124,7 +1129,9 @@ const Mutation = {
     const chat = await formatChatRecord(created);
 
     // Notify only health-chat permitted staff about new ticket
-    await emitHealthChatStaffEventByPatient(chat.patientId, 'healthchat:ticket-created', { chat });
+    await emitHealthChatStaffEventByPatient(chat.patientId, 'healthchat:ticket-created', chat.urgent
+      ? { chat: { id: chat.id, patientId: chat.patientId, urgent: true }, urgentActionNeeded: true }
+      : { chat });
 
     return {
       success: true,

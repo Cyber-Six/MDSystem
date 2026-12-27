@@ -224,6 +224,28 @@ test.each(['success', 'insert failure', 'uncertain commit'])('keyed attachment h
   expect(media.deleteFile).toHaveBeenCalledTimes(outcome === 'insert failure' ? 1 : 0);
 });
 
+test.each([true, false])('new ticket preserves patient urgency %s and alerts authorized staff after commit', async urgent => {
+  const staff = require('../../../../config/sockets').emitToAuthorizedHealthChatStaffByPatient;
+  const client = { release: jest.fn(), query: jest.fn(async (sql, values) => {
+    if (sql.includes('INSERT INTO "HealthChat"')) {
+      expect(values).toEqual([8, 'Synthetic purpose', null, urgent]);
+      return { rows: [{ id: 7, patientId: 8, status: 'Open', purpose: values[1], urgent: values[3] }] };
+    }
+    if (sql === 'COMMIT') expect(staff).not.toHaveBeenCalled();
+    return { rowCount: 0, rows: [] };
+  }) };
+  db.connect.mockResolvedValueOnce(client);
+  mockFormatChatRecord.mockImplementationOnce(async chat => chat);
+  const input = { purpose: 'Synthetic purpose', ...(urgent && { urgent }) };
+  const result = await Mutation._createTicket(null, { input }, { user: { id: 8 }, res: {} });
+  expect(result.chat).toMatchObject({ urgent, status: 'Open' });
+  expect(client.query).toHaveBeenCalledWith('COMMIT');
+  expect(staff).toHaveBeenCalledTimes(1);
+  expect(staff).toHaveBeenCalledWith(8, 'healthchat:ticket-created', urgent
+    ? { chat: { id: 7, patientId: 8, urgent: true }, urgentActionNeeded: true }
+    : { chat: result.chat });
+});
+
 test('ticket creation serializes by patient and rejects an existing active ticket', async () => {
   const client = { query: jest.fn(async sql => sql.includes('SELECT 1 FROM "HealthChat"')
     ? { rowCount: 1, rows: [{ id: 6 }] } : { rowCount: 0, rows: [] }), release: jest.fn() };

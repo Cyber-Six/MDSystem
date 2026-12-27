@@ -1,4 +1,5 @@
 const Wrapper = require("../wrapper/wrapper.js");
+const { currentRestrictions, updatePriority, writeRestriction } = require('../../priority');
 const { throwGraphQLError } = require("../../../../utils/graphql-helper.js");
 const db = require("../../../../config/query.js");
 const { isMedicalPermitted, permissions,
@@ -95,7 +96,18 @@ async function assertTargetDesignationScopeForPatient({ staffId, patientId, res 
   }
 }
 
+async function assertChatTriage(patientId, { user, res }) {
+  if (!patientId) throwGraphQLError(res).message('Patient not found').status(404).throw();
+  const permitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_triage, patientId);
+  if (!permitted) throwGraphQLError(res).message('Access denied').status(403).throw();
+  await assertDesignationScopeForPatient({ userId: user.id, patientId, res });
+}
+
 const Query = {
+  chatRestrictions: async (_, { patientId }, context) => {
+    await assertChatTriage(patientId, context);
+    return currentRestrictions(patientId);
+  },
   getPendingTickets: async (_, { location='Both', offset, limit }, { user, res }) => {
     const { permitted, branch } = await isMedicalPermitted(user.id, permissions.health_chat_allow_queue);
     if (!permitted) {
@@ -227,6 +239,15 @@ const Query = {
 };
 
 const Mutation = {
+  updateChatPriority: async (_, { chatId, action, reason }, context) => {
+    const patientId = await getPatientIdFromChatId(chatId);
+    await assertChatTriage(patientId, context);
+    return updatePriority(patientId, chatId, action, reason, context);
+  },
+  setChatRestriction: async (_, { patientId, ...input }, context) => {
+    await assertChatTriage(patientId, context);
+    return writeRestriction(patientId, input, context);
+  },
   approveTicket: async (_, args, { user, res }) => {
     const patientId = await getPatientIdFromChatId(args.input.chatId);
     const isPermitted = await isMedicalPermittedPatientBased(user.id, permissions.health_chat_allow_triage, patientId);

@@ -136,6 +136,49 @@ async function mockedStaff(page, options = {}) {
 const overlay = (page) => page.locator('dialog[data-tutorial-overlay]');
 const title = (page) => overlay(page).locator('h2');
 
+test('acknowledges an urgent Health Chat and sets an urgent-only suspension', async ({ page }) => {
+  await mockedStaff(page);
+  const patient = { id: 12, firstName: 'Sample', lastName: 'Patient' };
+  const ticket = { id: '42', patientId: 12, patient, status: 'Open', urgent: true, purpose: 'Synthetic request' };
+  let suspension;
+  await page.route('**/healthchat/medical', async route => {
+    const { query, variables } = route.request().postDataJSON();
+    let data;
+    if (query.includes('getPatientConversations(')) {
+      data = { getPatientConversations: { totalCount: 1, hasMore: false, conversations: [
+        { patientId: 12, patient, latestTicket: ticket, tickets: [ticket], canOpenChat: true },
+      ] } };
+    } else if (query.includes('getTicket(')) {
+      data = { getTicket: ticket };
+    } else if (query.includes('chatRestrictions(')) {
+      data = { chatRestrictions: [] };
+    } else if (query.includes('updateChatPriority(')) {
+      expect(variables).toMatchObject({ chatId: '42', action: 'ACKNOWLEDGE' });
+      ticket.urgencyAcknowledgedAt = new Date().toISOString();
+      data = { updateChatPriority: true };
+    } else if (query.includes('setChatRestriction(')) {
+      suspension = variables;
+      data = { setChatRestriction: [{ scope: variables.scope, expiresAt: variables.expiresAt }] };
+    } else {
+      data = { getMessages: [], getPatientMessages: [], getPendingTickets: { chats: [], total: 0 } };
+    }
+    await route.fulfill({ json: { data } });
+  });
+  await page.goto('/health-chat');
+  await skipStaffTutorials(page);
+  await page.getByText('Urgent action needed', { exact: true }).click();
+  await page.getByRole('button', { name: 'Acknowledge urgency' }).click();
+  await expect(page.getByText('Acknowledged', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Manage chat access' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manage Health Chat access' });
+  await dialog.getByLabel('Duration').selectOption('7');
+  await dialog.getByLabel('Reason').fill('Synthetic test reason');
+  await dialog.getByRole('button', { name: 'Save suspension' }).click();
+  await expect(dialog).toBeHidden();
+  expect(suspension).toMatchObject({ patientId: 12, scope: 'URGENT', reason: 'Synthetic test reason' });
+  expect(Date.parse(suspension.expiresAt)).toBeGreaterThan(Date.now() + 6 * 86_400_000);
+});
+
 async function drainTutorials(page) {
   for (let attempts = 0; attempts < 12; attempts++) {
     const shown = await overlay(page).waitFor({ state: 'visible', timeout: 650 })

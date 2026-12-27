@@ -71,6 +71,35 @@ module.exports = {
     return result.rowCount + ' expired PDFs removed after ' + years + ' years';
   },
   async documents() { return require('../document-storage').reconcileDocumentFiles(); },
+  async 'urgent-chat'(minutes = 30) {
+    const { autoExpireTickets } = require('../../routes/health-chat/resolvers/wrapper/helper');
+    const { CHANNEL } = require('../../routes/health-chat/priority-reminders');
+    const { createClient } = require('redis');
+    const { redis } = require('../../config/config');
+    await autoExpireTickets();
+    const { rows } = await pool.query(`WITH due AS (
+      SELECT id FROM "HealthChat"
+      WHERE urgent AND status IN ('Open', 'Ongoing') AND "patientId" IS NOT NULL
+        AND "urgencyAcknowledgedAt" IS NULL AND "urgencyRemindedAt" IS NULL
+        AND "urgencyRaisedAt" <= now() - make_interval(mins => $1)
+      ORDER BY "urgencyRaisedAt", id LIMIT 100 FOR UPDATE SKIP LOCKED
+    ) UPDATE "HealthChat" hc SET "urgencyRemindedAt" = now()
+      FROM due WHERE hc.id = due.id RETURNING hc.id`, [minutes]);
+    if (rows.length) {
+      const publisher = createClient({
+        socket: { host: redis.host, port: redis.port, connectTimeout: 3000, reconnectStrategy: false },
+        username: redis.username, password: redis.password, database: redis.database,
+      });
+      publisher.on('error', () => {});
+      try {
+        await publisher.connect();
+        for (const { id } of rows) await publisher.publish(CHANNEL, String(id));
+      } finally {
+        if (publisher.isOpen) await publisher.quit();
+      }
+    }
+    return rows.length + ' urgent chats escalated';
+  },
   async chat() {
     const { autoExpireTickets } = require('../../routes/health-chat/resolvers/wrapper/helper');
     return (await autoExpireTickets()) + ' chats expired';

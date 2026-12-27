@@ -253,7 +253,7 @@
         "label": "HEALTH_CHAT_ALLOW_READ"
       },
       "health_chat_allow_triage": {
-        "name": "Accept or reject tickets",
+        "name": "Decide tickets, manage urgency and suspend or restore requests",
         "label": "HEALTH_CHAT_ALLOW_TRIAGE"
       },
       "health_chat_allow_reply": {

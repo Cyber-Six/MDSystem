@@ -34,6 +34,11 @@ enum Designation {
 
 # Types
 type HealthChat {
+  urgent: Boolean
+  urgencyRequested: Boolean
+  urgencyRemindedAt: String
+  urgencyAcknowledgedAt: String
+  urgencyAcknowledgedBy: Int
   id: ID!
   patientId: Int!
   medicalId: Int
@@ -122,6 +127,14 @@ type TicketResult {
 input CreateTicketInput {
   purpose: String!
   notes: String
+  urgent: Boolean = false
+}
+
+enum ChatRestrictionScope { URGENT ALL }
+enum ChatPriorityAction { RAISE ACKNOWLEDGE CLEAR }
+type ChatRestriction {
+  scope: ChatRestrictionScope!
+  expiresAt: String!
 }
 
 input SendMessageInput {
@@ -163,6 +176,8 @@ type MedicalQuery {
 
 # Unified queries exposed to appropriate role
 type Query {
+  myChatRestrictions: [ChatRestriction!]!
+  chatRestrictions(patientId: Int!): [ChatRestriction!]!
   # Patient queries
   getMyTickets(status: ChatStatus, offset: Int, limit: Int): HealthChatList!
   getMyTicket(chatId: ID!): HealthChat
@@ -181,6 +196,9 @@ type Query {
 
 # Mutations
 type Mutation {
+  requestChatPriority(chatId: ID!): Boolean!
+  updateChatPriority(chatId: ID!, action: ChatPriorityAction!, reason: String): Boolean!
+  setChatRestriction(patientId: Int!, scope: ChatRestrictionScope!, expiresAt: String, reason: String!): [ChatRestriction!]!
   # Patient mutations
   createTicket(input: CreateTicketInput!): TicketResult!
   sendPatientMessage(input: SendMessageInput!): MessageResult!

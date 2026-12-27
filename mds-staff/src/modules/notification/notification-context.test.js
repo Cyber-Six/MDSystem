@@ -1,9 +1,12 @@
+jest.mock('react-router-dom', () => ({
+  Link: ({ to, ...props }) => <a href={to} {...props} />,
+}));
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { StaffNotificationProvider, useStaffNotifications } from './notification-context';
 
 jest.mock('@mdsystem/core/services/socket-service', () => ({
-  createSocketService: () => ({ connect: async () => {}, on: jest.fn(), emit: jest.fn(), disconnect: jest.fn(), receivePendingNotifications: jest.fn() }),
+  createSocketService: () => ({ connect: async () => {}, on: (event, callback) => mockHandlers.set(event, callback), emit: jest.fn(), disconnect: jest.fn(), receivePendingNotifications: jest.fn() }),
 }));
 jest.mock('../../packages-core-adapter', () => ({ apiBaseUrlProvider: {}, tokenService: { TokenStorage: {} } }));
 jest.mock('../../hooks/use-staff-profile', () => ({ useStaffProfile: () => ({ profile: mockProfile }) }));
@@ -14,6 +17,7 @@ jest.mock('../medical-inventory/medical-inventory-service', () => ({
   fetchAllBatchesForItems: async () => [],
 }));
 jest.mock('../medical-inventory/inventory-seed-data', () => ({ computeItemStats: items => items }));
+const mockHandlers = new Map();
 let mockProfile = null;
 jest.mock('../../context/use-staff-account', () => ({
   __esModule: true, default: () => mockAccount, getStaffAccountId: () => mockAccount,
@@ -110,6 +114,30 @@ test('inventory actions survive sign-in and stay scoped to the account', async (
   } finally {
     act(() => root.unmount());
     mockProfile = null;
+    localStorage.clear();
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+});
+
+test('urgent staff alert links to the queue and clears when staff acknowledge', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  mockAccount = 'urgent-test';
+  mockBranch = 'Manila';
+  mockLoading = false;
+  mockHasPermission = key => key === 'healthChat';
+  try {
+    await act(async () => root.render(<StaffNotificationProvider><div /></StaffNotificationProvider>));
+    const created = mockHandlers.get('healthchat:ticket-created');
+    await act(async () => created({ chat: { id: 41 } }));
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await act(async () => created({ chat: { id: 42, patientId: 101 }, urgentActionNeeded: true }));
+    expect(host.querySelector('[role="alert"] a')?.getAttribute('href')).toBe('/health-chat');
+    await act(async () => mockHandlers.get('healthchat:priority-changed')({ chatId: '42', urgentActionNeeded: false }));
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  } finally {
+    act(() => root.unmount());
     localStorage.clear();
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   }

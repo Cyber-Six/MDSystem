@@ -103,6 +103,7 @@ services:
           /schema/migrations/20261207_appointment_scheduler_deletion.psql \
           /schema/migrations/20261215_scheduler.psql \
           /schema/migrations/20261129_healthchat_active_ticket_unique.psql \
+          /schema/migrations/20261227_healthchat_priority.psql \
           /schema/migrations/20261129_healthchat_message_cursor_index.psql \
           /schema/migrations/20261216_staff_actions.psql \
           /schema/migrations/20261217_employee_profile_catalogs.psql \
@@ -145,6 +146,7 @@ services:
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261207_appointment_scheduler_deletion.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261215_scheduler.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261129_healthchat_active_ticket_unique.psql
+        psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261227_healthchat_priority.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261129_healthchat_message_cursor_index.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261216_staff_actions.psql
         psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /schema/migrations/20261217_employee_profile_catalogs.psql

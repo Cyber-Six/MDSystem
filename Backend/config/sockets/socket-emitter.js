@@ -272,12 +272,19 @@ async function emitToAuthorizedHealthChatRoom(chatId, eventName, data, { exclude
   return true;
 }
 
-async function emitToAuthorizedHealthChatStaffByPatient(patientId, eventName, data) {
+async function emitToAuthorizedHealthChatStaffByPatient(patientId, eventName, data, { localOnly = false } = {}) {
   const io = getIO();
   if (!io) return false;
   let sockets;
   try {
-    sockets = await io.in(['notif:healthchat:Manila', 'notif:healthchat:QuezonCity', 'notif:healthchat:Both']).fetchSockets();
+    let branches = ['Manila', 'QuezonCity', 'Both'];
+    if (eventName === 'healthchat:priority-changed' || data?.urgentActionNeeded) {
+      const { rows: [patient] } = await query.query('SELECT branch FROM "UsersPersonal" WHERE id = $1', [patientId]);
+      if (!branches.includes(patient?.branch)) return false;
+      if (patient.branch !== 'Both') branches = [patient.branch, 'Both'];
+    }
+    const audience = localOnly ? io.local : io;
+    sockets = await audience.in(branches.map(branch => `notif:healthchat:${branch}`)).fetchSockets();
   } catch (error) {
     logger.error(`[HEALTHCHAT_SOCKET] Could not verify staff recipients for patient:${patientId}; event dropped: ${error.message}`);
     return false;

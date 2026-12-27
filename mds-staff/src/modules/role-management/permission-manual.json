@@ -47,7 +47,7 @@
   "inventory_allow_dispense": "Dispense stock for an approved medicine request. This affects inventory quantities and the request's fulfillment status.",
   "health_chat_allow_queue": "See health chat requests in the staff queue.",
   "health_chat_allow_read": "Open permitted patient health chat conversations and read their messages.",
-  "health_chat_allow_triage": "Accept or reject incoming health chat tickets.",
+  "health_chat_allow_triage": "Accept or reject incoming health chat tickets, manage urgency, and temporarily suspend or restore urgent requests or all new requests within scope. Existing conversations remain available.",
   "health_chat_allow_reply": "Send messages, extend a conversation, or close a chat assigned to the staff member.",
   "health_chat_allow_transfer": "Hand off an assigned conversation to another staff member.",
   "health_chat_allow_takeover": "Take ownership of an active conversation that is assigned to another staff member.",

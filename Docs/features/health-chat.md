@@ -72,6 +72,22 @@ Backend/routes/health-chat/
 
 ---
 
+## Urgent requests and access restrictions
+
+**Priority review is not emergency dispatch.** A patient reporting a worsening concern after a visit can ask for prompt review. For routine paperwork, use regular priority. Anyone needing emergency help should contact local emergency services immediately without waiting for chat.
+
+**Clinic workflow.** On submission the server commits the flag and immediately attempts a live alert. Connected staff need Health Chat read access and the appropriate campus scope. Staff with read-only access should notify the responsible triage clinician under the clinic's handoff procedure. Confirm the current ticket in the queue before acting. Opening or dismissing a banner does not accept a ticket, acknowledge it or message the patient. See [delivery limits](notifications.md#health-chat-priority-notices).
+
+**Site acceptance check.** Use synthetic accounts on an isolated deployment. Submit an urgent request from the patient server with staff connected to the other server. Verify the matching campus receives the alert and the other campus does not. Check muted sound, disabled web notices, reconnect and queue ordering. Verify acknowledgement stops reminders without accepting the ticket. In a separate run leave the request unacknowledged and verify one overdue reminder during a configured staffed window.
+
+- Patient web and mobile offer **Mark as urgent** on a new request and **Request priority review** on an active ticket. Both ask for confirmation and show emergency guidance. Patients can raise a given ticket once. Existing tickets default to standard priority.
+- An unacknowledged urgent request moves ahead of regular requests in the staff queue. Connected authorized staff receive an **Urgent Health Chat: Action Needed** alert containing no symptoms or message text. The queue retains the request if staff connect later. Staff with **Decide tickets, manage urgency and suspend or restore requests** can acknowledge, raise, or clear urgency within their patient and campus scope. Clearing urgency requires a reason. Approval and acknowledgement are separate actions.
+- Under **Manage chat access**, authorized triage staff can suspend urgent requests or all new Health Chat requests for 24 hours, 7 days, or until a custom end time. Staff record a reason and can restore either scope early. A suspension of all new requests also blocks patient-initiated escalation. Existing threads and messages remain available according to their original permissions and status.
+- The server checks restrictions during ticket creation and patient escalation. Both operations and restriction changes serialize on the same patient lock. Expiry is enforced against database time. Restriction changes and priority decisions are recorded in the audit log. An access notice follows the patient's Health Chat notification preferences.
+- **Escalate urgent Health Chats** in Schedules starts disabled. Set the timer to run during staffed coverage and choose the wait in minutes. The job records one overdue escalation per unacknowledged urgency period and sends a generic live reminder. The queue shows overdue requests first. Acknowledgement, clearing urgency, or terminal ticket status removes the item from urgent action.
+
+Patient operations are `myChatRestrictions`, `createTicket(input: { purpose, urgent })`, and `requestChatPriority`. Staff operations are `chatRestrictions`, `setChatRestriction`, and `updateChatPriority`. Use a null `expiresAt` with a reason to restore a restriction. The priority and restriction schema migration is `20261227_healthchat_priority.psql` and requires the scheduler schema.
+
 ## Database Schema
 
 ### Tables

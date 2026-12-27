@@ -37,6 +37,9 @@ import {
   getMyTicket,
   getTicketMessages,
   createTicket,
+  getChatRestrictions,
+  requestChatPriority,
+  type ChatRestriction,
   sendMessage,
   createMessageRequestId,
   closeTicket,
@@ -120,6 +123,18 @@ export const HealthChatScreen: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [urgent, setUrgent] = useState(false);
+  const [priorityConfirm, setPriorityConfirm] = useState<'create' | 'raise' | null>(null);
+  const [restrictions, setRestrictions] = useState<ChatRestriction[]>([]);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    getChatRestrictions().then(rows => { if (active) setRestrictions(rows); }).catch(() => {});
+    return () => { active = false; };
+  }, [showCreateForm]));
+  const allRestriction = restrictions.find(row => row.scope === 'ALL' && Date.parse(row.expiresAt) > Date.now());
+  const urgentRestriction = allRestriction || restrictions.find(row => row.scope === 'URGENT' && Date.parse(row.expiresAt) > Date.now());
+  const urgencyNotice = 'Use urgent only for a health concern that needs prompt review. For routine questions or documents, send a regular request. Replies may take time. In an emergency, contact local emergency services now.';
+  const urgentConfirmation = 'This requests priority review only. It does not dispatch emergency help or guarantee an immediate reply. In an emergency, contact local emergency services now. Do not wait for chat.';
   const [ticketPurpose, setTicketPurpose] = useState('');
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [isStaffTyping, setIsStaffTyping] = useState(false);
@@ -402,6 +417,7 @@ export const HealthChatScreen: React.FC = () => {
   }
 
   async function handleCreateTicket() {
+    if (isLoading || allRestriction) return;
     if (!ticketPurpose.trim()) {
       setError('Please describe your health concern.');
       return;
@@ -410,12 +426,13 @@ export const HealthChatScreen: React.FC = () => {
     try {
       setIsLoading(true);
       setError(null);
-      const result = await createTicket(ticketPurpose.trim());
+      const result = await createTicket(ticketPurpose.trim(), null, urgent && !urgentRestriction);
       if (result.success && result.chat) {
         setTicket(result.chat);
         setMessages([]);
         setShowCreateForm(false);
         setTicketPurpose('');
+        setUrgent(false);
         if (result.chat.id) {
           await loadMessages(result.chat.id);
         }
@@ -424,6 +441,22 @@ export const HealthChatScreen: React.FC = () => {
       }
     } catch (err: any) {
       setError(err.message || 'Failed to create ticket. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function handleRequestPriority() {
+    if (!ticket || isLoading || urgentRestriction) return;
+    const id = ticket.id;
+    setIsLoading(true);
+    setError(null);
+    try {
+      await requestChatPriority(id);
+      const updated = await getMyTicket(id);
+      setTicket(current => current?.id === id && updated ? updated : current);
+    } catch (err: any) {
+      setError(err.message || 'Could not request priority review.');
     } finally {
       setIsLoading(false);
     }
@@ -766,10 +799,18 @@ export const HealthChatScreen: React.FC = () => {
         <CreateTicketForm
           purpose={ticketPurpose}
           onPurposeChange={setTicketPurpose}
-          onSubmit={handleCreateTicket}
+          urgent={urgent && !urgentRestriction}
+          onUrgentChange={setUrgent}
+          urgencyNotice={urgencyNotice}
+          restrictionMessage={urgentRestriction
+            ? `${allRestriction ? 'New' : 'Urgent'} requests are suspended until ${new Date(urgentRestriction.expiresAt).toLocaleString()}. Contact the clinic for help.`
+            : null}
+          blocked={Boolean(allRestriction)}
+          onSubmit={() => urgent && !urgentRestriction ? setPriorityConfirm('create') : handleCreateTicket()}
           onCancel={() => {
             setShowCreateForm(false);
             setTicketPurpose('');
+            setUrgent(false);
             setError(null);
           }}
           isLoading={isLoading}
@@ -831,6 +872,13 @@ export const HealthChatScreen: React.FC = () => {
             </View>
           )}
 
+          {ticket.urgent ? (
+            <Text style={{ color: isDark ? '#FECACA' : '#991B1B', fontWeight: '700', paddingHorizontal: 16 }}>Marked urgent</Text>
+          ) : !ticket.urgencyRequested && !urgentRestriction && (
+            <TouchableOpacity accessibilityRole="button" disabled={isLoading} onPress={() => setPriorityConfirm('raise')}>
+              <Text style={{ color: isDark ? '#93C5FD' : '#1D4ED8', padding: 12 }}>Request priority review</Text>
+            </TouchableOpacity>
+          )}
           {/* Status Banner */}
           <TicketStatusBanner
             status={ticket.status}
@@ -951,6 +999,21 @@ export const HealthChatScreen: React.FC = () => {
           />
         </KeyboardAvoidingView>
       )}
+      <ConfirmModal
+        isOpen={priorityConfirm !== null}
+        onClose={() => setPriorityConfirm(null)}
+        onConfirm={() => {
+          const action = priorityConfirm;
+          setPriorityConfirm(null);
+          if (action === 'create') void handleCreateTicket();
+          if (action === 'raise') void handleRequestPriority();
+        }}
+        title={priorityConfirm === 'create' ? 'Send an urgent request?' : 'Request priority review?'}
+        message={urgentConfirmation}
+        confirmText={priorityConfirm === 'create' ? 'Send Urgent Request' : 'Request Priority'}
+        cancelText="Cancel"
+        variant="warning"
+      />
     </SafeAreaView>
   );
 };

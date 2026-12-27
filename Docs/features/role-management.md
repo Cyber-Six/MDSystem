@@ -295,7 +295,9 @@ All granular permission keys (mapped to modules):
 
 **Inventory:** `inventory_allow_view`, `inventory_allow_edit`, `inventory_allow_dispense`, `inventory_allow_manage_requests`, `inventory_allow_prescribe`
 
-**Health Chat:** *(no keys mapped yet)*
+**Health Chat** uses `health_chat_allow_queue`, `health_chat_allow_read`, `health_chat_allow_triage`, `health_chat_allow_reply`, `health_chat_allow_transfer` and `health_chat_allow_takeover`.
+
+The role editor requires queue and read access for triage. Triage includes ticket decisions, urgency changes and temporary suspension or restoration of patient requests. Existing triage grants include all these actions within patient and branch scope. See [Health Chat](health-chat.md) and the [administrator guide](../manuals/admin-roles.md#health-chat-access).
 
 **Analytics:** *(no keys mapped yet)*
 

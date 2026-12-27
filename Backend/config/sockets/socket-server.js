@@ -78,6 +78,8 @@ async function initSocket(server, options = {}) {
     const subClient = getClient().duplicate();
     await Promise.all([pubClient.connect(), subClient.connect()]);
     io.adapter(createAdapter(pubClient, subClient));
+    await require('../../routes/health-chat/priority-reminders').subscribeToPriorityReminders(subClient)
+      .catch(() => logger.warn('[HEALTHCHAT] Live priority reminder subscription failed'));
     logger.info('[SOCKET] Redis adapter attached (cross-node fan-out enabled)');
   } catch (err) {
     logger.warn('[SOCKET] Redis adapter failed — running in single-node mode:', err.message);

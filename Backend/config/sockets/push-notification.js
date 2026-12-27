@@ -150,6 +150,11 @@ function eventToPushContent(eventName, data) {
         HEALTH_CHAT_CHANNEL_ID,
       );
     }
+    case 'healthchat:restriction-changed':
+      return toPushPayload(
+        'Health Chat access updated', 'Open Health Chat to review your access.',
+        'health-chat', eventName, {}, HEALTH_CHAT_CHANNEL_ID,
+      );
     case 'healthchat:ticket-approved':
       return toPushPayload(
         '✅ Health Chat Approved',

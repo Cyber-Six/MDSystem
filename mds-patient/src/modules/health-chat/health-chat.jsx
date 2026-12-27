@@ -2,7 +2,7 @@ import PatientPageHeader from '../../components/layout/patient-page-header';
 import { usePatientRefresh } from '../../components/layout/patient-refresh';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, ChevronDown, CircleAlert, History, Lightbulb, MessageCircleHeart, Paperclip, Plus, Send, ShieldCheck, Stethoscope } from 'lucide-react';
+import { Check, ChevronDown, CircleAlert, History, Lightbulb, MessageCircleHeart, Paperclip, Plus, Send, TriangleAlert, ShieldCheck, Stethoscope } from 'lucide-react';
 import ChatBox from './components/ChatBox';
 import TicketDivider from './components/TicketDivider';
 import TicketStatusBanner from './components/TicketStatusBanner';
@@ -13,6 +13,8 @@ import {
   getMyTicket,
   getTicketMessages,
   createTicket,
+  getChatRestrictions,
+  requestChatPriority,
   sendMessage,
   createMessageRequestId,
   closeTicket,
@@ -46,6 +48,17 @@ const HealthChat = () => {
   const [connectionStatus, setConnectionStatus] = useState('checking');
   const [isStaffTyping, setIsStaffTyping] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [urgent, setUrgent] = useState(false);
+  const [restrictions, setRestrictions] = useState([]);
+  useEffect(() => {
+    let active = true;
+    getChatRestrictions().then(rows => { if (active) setRestrictions(rows); }).catch(() => {});
+    return () => { active = false; };
+  }, [showCreateForm]);
+  const allRestriction = restrictions.find(row => row.scope === 'ALL' && Date.parse(row.expiresAt) > Date.now());
+  const urgentRestriction = allRestriction || restrictions.find(row => row.scope === 'URGENT' && Date.parse(row.expiresAt) > Date.now());
+  const urgencyNotice = 'Use urgent only for a health concern that needs prompt review. For routine questions or documents, send a regular request. Replies may take time. In an emergency, contact local emergency services now.';
+  const urgentConfirmation = 'This requests priority review only. It does not dispatch emergency help or guarantee an immediate reply. In an emergency, contact local emergency services now. Do not wait for chat.';
   const [ticketPurpose, setTicketPurpose] = useState('');
   const [showCloseModal, setShowCloseModal]       = useState(false);
   const [isExtendingSession, setIsExtendingSession] = useState(false);
@@ -366,15 +379,19 @@ const HealthChat = () => {
   async function handleCreateTicket(e) {
     e.preventDefault();
     if (!ticketPurpose.trim()) { setError('Please describe your health concern.'); return; }
+    if (isLoading || allRestriction) return;
+    const sendUrgent = urgent && !urgentRestriction;
+    if (sendUrgent && !window.confirm(urgentConfirmation + '\n\nSend an urgent request?')) return;
     try {
       setIsLoading(true);
       setError(null);
-      const result = await createTicket(ticketPurpose.trim());
+      const result = await createTicket(ticketPurpose.trim(), null, sendUrgent);
       if (result.success && result.chat) {
         setTicket(result.chat);
         setMessages([]);
         setShowCreateForm(false);
         setTicketPurpose('');
+        setUrgent(false);
         setConnectionStatus('connected');
         // Load any initial messages (like system messages)
         if (result.chat.id) {
@@ -385,6 +402,22 @@ const HealthChat = () => {
       }
     } catch (err) {
       setError(err.message || 'Failed to create ticket. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function handleRequestPriority() {
+    if (isLoading || urgentRestriction || !window.confirm(urgentConfirmation + '\n\nRequest priority review?')) return;
+    const id = ticket.id;
+    setIsLoading(true);
+    setError(null);
+    try {
+      await requestChatPriority(id);
+      const updated = await getMyTicket(id);
+      setTicket(current => current?.id === id && updated ? updated : current);
+    } catch (err) {
+      setError(err.message || 'Could not request priority review.');
     } finally {
       setIsLoading(false);
     }
@@ -532,7 +565,15 @@ const HealthChat = () => {
     <div data-active-chat={Boolean(ticket && !showCreateForm && ['Open', 'Ongoing', 'Closed', 'Expired'].includes(ticket.status))} className="patient-module space-y-4 font-sans sm:space-y-5">
 
       <PatientPageHeader page="chat" title="Health Chat">
-        Share your health concerns with the medical team
+        {!showCreateForm && ['Open', 'Ongoing'].includes(ticket?.status) && ticket.urgent ? (
+          <span role="status" className="inline-flex items-center gap-2 font-bold text-red-800 dark:text-red-200">
+            <TriangleAlert aria-hidden="true" className="h-5 w-5" />Marked urgent
+          </span>
+        ) : !showCreateForm && ['Open', 'Ongoing'].includes(ticket?.status) && !ticket.urgencyRequested && !urgentRestriction ? (
+          <button type="button" onClick={handleRequestPriority} disabled={isLoading} className="font-semibold underline">
+            Request priority review
+          </button>
+        ) : 'Share your health concerns with the medical team'}
       </PatientPageHeader>
 
       <section className="patient-guide shrink-0 rounded-2xl border border-solid dark:border-neutral-700 dark:bg-neutral-800">
@@ -545,8 +586,8 @@ const HealthChat = () => {
         {guideOpen && (
           <ol id="health-chat-guide" className="m-0 grid list-none grid-cols-1 gap-2 px-4 pb-4 pt-1 lg:grid-cols-2">
             {[
-              'Select New Chat and describe your health concern.',
-              'Submit your request and wait for staff to respond.',
+              'Select Start Health Chat and describe your health concern.',
+              'Use Mark as urgent only for concerns that need prompt review. For emergencies, contact local emergency services.',
               'Once approved, exchange messages and share supported files with staff.',
               'Close the conversation when finished. You can review previous conversations later.',
             ].map(step => (
@@ -694,6 +735,31 @@ const HealthChat = () => {
                 </p>
               </div>
 
+              <div className="mb-4 space-y-2 text-sm">
+                {urgentRestriction ? (
+                  <p role="status">
+                    {allRestriction ? 'New' : 'Urgent'} requests are suspended until {new Date(urgentRestriction.expiresAt).toLocaleString()}.
+                    Contact the clinic for help.
+                  </p>
+                ) : (
+                  <div className={`rounded-xl border p-3 ${urgent
+                    ? 'border-red-700 bg-red-50 ring-1 ring-red-700 dark:border-red-400 dark:bg-red-950 dark:ring-red-400'
+                    : 'border-red-200 bg-red-50/50 dark:border-red-900 dark:bg-red-950/30'}`}>
+                    <label className="flex min-h-10 cursor-pointer items-center gap-2 font-bold text-red-800 dark:text-red-200">
+                      <TriangleAlert aria-hidden="true" className="h-5 w-5 shrink-0" />
+                      Mark as urgent
+                      <input type="checkbox" aria-describedby="urgency-guidance" checked={urgent}
+                        onChange={e => setUrgent(e.target.checked)} disabled={isLoading}
+                        className="ml-auto h-5 w-5 shrink-0 accent-red-700" />
+                    </label>
+                    <p id="urgency-guidance" className="mt-1 text-sm leading-5 text-neutral-800 dark:text-neutral-100">
+                      {urgencyNotice}
+                    </p>
+                  </div>
+                )}
+                {urgentRestriction && <p className="text-sm">{urgencyNotice}</p>}
+              </div>
+
               {error && (
                 <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-solid border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-300">
                   <CircleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -704,7 +770,7 @@ const HealthChat = () => {
               <div className="flex flex-col gap-3 sm:flex-row">
                 <button
                   type="button"
-                  onClick={() => { setShowCreateForm(false); setTicketPurpose(''); setError(null); }}
+                  onClick={() => { setShowCreateForm(false); setTicketPurpose(''); setUrgent(false); setError(null); }}
                   disabled={isLoading}
                   className="sm:flex-1 cursor-pointer rounded-full border-0 bg-neutral-100 py-2.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600"
                 >
@@ -712,8 +778,10 @@ const HealthChat = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isLoading || !ticketPurpose.trim()}
-                  className="flex sm:flex-[2] cursor-pointer items-center justify-center gap-2 rounded-full border-0 bg-primary-500 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:bg-primary-600 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={isLoading || Boolean(allRestriction) || !ticketPurpose.trim()}
+                  className={`flex sm:flex-[2] cursor-pointer items-center justify-center gap-2 rounded-full border-0 py-2.5 text-sm font-semibold transition-colors active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${urgent && !urgentRestriction
+                    ? 'bg-red-700 text-white hover:bg-red-800'
+                    : 'bg-primary-500 text-neutral-800 hover:bg-primary-600'}`}
                 >
                   {isLoading ? (
                     <>
@@ -723,7 +791,7 @@ const HealthChat = () => {
                   ) : (
                     <>
                       <Send aria-hidden="true" className="h-4 w-4" />
-                      Send Request
+                      {urgent && !urgentRestriction ? 'Send Urgent Request' : 'Send Request'}
                     </>
                   )}
                 </button>

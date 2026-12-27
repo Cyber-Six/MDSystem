@@ -14,6 +14,12 @@ const sendHealthChatRequest = (query, variables = {}) => {
   return sendGraphQLRequest(query, variables, { endpoint: ENDPOINT });
 };
 
+export const getChatRestrictions = async () =>
+  (await sendHealthChatRequest('{ myChatRestrictions { scope expiresAt } }')).myChatRestrictions;
+
+export const requestChatPriority = async chatId =>
+  (await sendHealthChatRequest('mutation ($chatId: ID!) { requestChatPriority(chatId: $chatId) }', { chatId })).requestChatPriority;
+
 // ==================== QUERIES ====================
 
 /**
@@ -32,6 +38,8 @@ export const getMyTickets = async (status = null, offset = 0, limit = 10) => {
           medicalId
           purpose
           notes
+        urgent
+        urgencyRequested
           status
           session_start
           session_end
@@ -74,6 +82,8 @@ export const getMyTicket = async (chatId) => {
         medicalId
         purpose
         notes
+        urgent
+        urgencyRequested
         status
         session_start
         session_end
@@ -145,7 +155,7 @@ export const getTicketMessages = async (chatId, offsetOrBefore = 0, limit = 50) 
  * @param {string} purpose - The reason for the consultation
  * @param {string|null} notes - Optional additional notes
  */
-export const createTicket = async (purpose, notes = null) => {
+export const createTicket = async (purpose, notes = null, urgent = false) => {
   const mutation = `
     mutation CreateTicket($input: CreateTicketInput!) {
       createTicket(input: $input) {
@@ -156,6 +166,8 @@ export const createTicket = async (purpose, notes = null) => {
           patientId
           purpose
           notes
+        urgent
+        urgencyRequested
           status
           session_start
           expiresAt
@@ -165,7 +177,7 @@ export const createTicket = async (purpose, notes = null) => {
   `;
 
   const data = await sendHealthChatRequest(mutation, {
-    input: { purpose, notes }
+    input: { purpose, notes, urgent }
   });
   return data.createTicket;
 };
@@ -392,6 +404,8 @@ export const getMyPrescriptions = async (offset = 0, limit = 50) => {
         quantity
         issuedAt
         notes
+        urgent
+        urgencyRequested
       }
     }
   `;

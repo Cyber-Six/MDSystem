@@ -295,6 +295,11 @@ export const HealthChatNotificationProvider: React.FC<{ children: React.ReactNod
           );
         });
 
+        socketService.on('healthchat:restriction-changed', (data: any) =>
+          handleEvent('healthChat', 'Health Chat access updated',
+            data?.message || 'Open Health Chat to review your access.', { type: 'health-chat' }, true)
+        );
+
         // Listen for ticket rejection
         socketService.on('healthchat:ticket-rejected', async (data: any) => {
           await handleEvent(

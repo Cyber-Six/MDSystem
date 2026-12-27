@@ -15,6 +15,14 @@ Opening a notice marks it read. Mark as read, Mark as unread and Delete work wit
 
 The effective defaults and event-to-module mapping are implemented in `Backend/config/sockets/notification-preferences.js`. Delivery decisions are implemented in `Backend/config/sockets/socket-emitter.js`.
 
+## Health Chat priority notices
+
+Urgent creation and escalation send a generic **Urgent Health Chat: Action Needed** alert to authorized connected staff. The staff bell opens the Health Chat queue. With web notices and banners enabled, a red alert also appears over the current workspace with **Open Health Chat** and **Dismiss**. Sound follows the staff member's Health Chat sound settings. The alert contains no clinical text. Dismissing it does not acknowledge urgency. The Health Chat queue holds the pending action when staff connect later. With the staffed-hours escalation timer enabled, an unacknowledged request can generate one **Review Overdue** alert per urgency period. Reading a notice leaves the ticket awaiting acknowledgement until a staff member records it.
+
+These are live web alerts. They do not page an on-call clinician, send staff SMS or email, or dispatch emergency help. A saved request does not prove anyone saw it. The queue is the source of truth after a disconnect or missed alert.
+
+Suspension and restoration notices go to the patient under Health Chat notification preferences. Push notifications use a generic title and point patients to Health Chat for details.
+
 ## Staff notification endpoints
 
 The staff router mounts these paths under `/staff`:

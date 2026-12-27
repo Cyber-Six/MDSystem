@@ -40,6 +40,8 @@ export interface Ticket {
   medicalId?: string;
   purpose: string;
   notes?: string;
+  urgent?: boolean;
+  urgencyRequested?: boolean;
   status: ChatStatus;
   session_start?: string;
   session_end?: string;
@@ -83,6 +85,8 @@ export const getMyTickets = async (
           medicalId
           purpose
           notes
+        urgent
+        urgencyRequested
           status
           session_start
           session_end
@@ -123,6 +127,8 @@ export const getMyTicket = async (chatId: string): Promise<Ticket | null> => {
         medicalId
         purpose
         notes
+        urgent
+        urgencyRequested
         status
         session_start
         session_end
@@ -191,9 +197,21 @@ export const getTicketMessages = async (
 /**
  * Create a new health chat ticket
  */
+export interface ChatRestriction {
+  scope: 'ALL' | 'URGENT';
+  expiresAt: string;
+}
+
+export const getChatRestrictions = async (): Promise<ChatRestriction[]> =>
+  (await sendHealthChatRequest('{ myChatRestrictions { scope expiresAt } }')).myChatRestrictions;
+
+export const requestChatPriority = async (chatId: string): Promise<boolean> =>
+  (await sendHealthChatRequest('mutation ($chatId: ID!) { requestChatPriority(chatId: $chatId) }', { chatId })).requestChatPriority;
+
 export const createTicket = async (
   purpose: string,
-  notes: string | null = null
+  notes: string | null = null,
+  urgent = false
 ): Promise<{ success: boolean; message?: string; chat?: Ticket }> => {
   const mutation = `
     mutation CreateTicket($input: CreateTicketInput!) {
@@ -205,6 +223,8 @@ export const createTicket = async (
           patientId
           purpose
           notes
+        urgent
+        urgencyRequested
           status
           session_start
           expiresAt
@@ -214,7 +234,7 @@ export const createTicket = async (
   `;
 
   const data = await sendHealthChatRequest(mutation, {
-    input: { purpose, notes },
+    input: { purpose, notes, urgent },
   });
   return data.createTicket;
 };

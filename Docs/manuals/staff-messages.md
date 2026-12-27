@@ -3,10 +3,21 @@
 ## Handle a Health Chat request
 
 1. Open Health Chat. View chat queue shows requests. Read conversations permits opening authorized threads. Verify the patient and request before making a decision.
-2. With Accept or reject tickets, decide whether to take the request. Check the assigned staff member before replying. A pending request is different from an active conversation.
+2. With triage access, decide whether to take the request. Check the assigned staff member before replying. A pending request is different from an active conversation.
 3. Reply, extend and close assigned chats covers active conversations assigned to you. Verify the recipient before adding an attachment. Check that the message appeared once. Issuing or sharing clinical documents may require additional grants.
 4. To hand over your own conversation, use Transfer assigned chats. Check who now owns it. Take over active chats is a separate permission for assuming another staff member's conversation. Follow your clinic's handoff procedure.
 5. Confirm closure when the work is complete. An expired thread is read-only. An ongoing conversation normally expires after 72 hours of inactivity. Extension is available during the last 48 hours.
+
+## Review urgent Health Chats
+
+A red alert can appear while you work elsewhere. Choose **Open Health Chat** to check the queue. **Dismiss** only hides the alert. If you cannot acknowledge, contact the assigned triage clinician using the clinic handoff procedure. Check the queue at shift start and after reconnecting. Live alerts depend on web and banner settings. Sound can be muted.
+
+1. Open **Urgent Health Chat: Action Needed** from the bell or look for urgent requests at the top of the Health Chat queue. Review the patient's concern, then select **Acknowledge urgency**. Follow the clinic's triage procedure.
+2. Use **Mark as urgent** to escalate a regular request. Use **Clear urgency** and enter a reason when priority review is no longer needed. A request that turns out to be routine can still have been raised in good faith.
+3. For confirmed misuse, use **Manage chat access**. Select urgent requests only or all new requests. Choose 1 day, 7 days, or a custom end time and record the reason. Keep regular requests available when an urgent-only suspension is sufficient.
+4. To end a suspension early, open the same restriction scope and select **Restore access** with a reason. Access changes are audited and trigger a patient notice subject to delivery preferences.
+
+These controls use **Decide tickets, manage urgency and suspend or restore requests** within the assigned campus scope. Urgent requests awaiting acknowledgement can be marked overdue when the clinic enables the escalation schedule.
 
 ## Send a notice
 

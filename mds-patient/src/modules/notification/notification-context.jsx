@@ -40,6 +40,12 @@ const EVENT_MAP = {
     title: 'Health Chat Approved',
     message: 'Your health chat request has been approved.',
   }),
+  'healthchat:restriction-changed': data => ({
+    type: 'chat',
+    route: '/health-chat',
+    title: 'Health Chat access updated',
+    message: data?.message || 'Open Health Chat to review your access.',
+  }),
   'healthchat:ticket-rejected': () => ({
     type: 'chat',
     route: '/health-chat',
@@ -222,6 +228,7 @@ const EVENT_MODULE_MAP = {
   'healthchat:new-message': 'healthChat',
   'healthchat:ticket-approved': 'healthChat',
   'healthchat:ticket-rejected': 'healthChat',
+  'healthchat:restriction-changed': 'healthChat',
   'healthchat:ticket-closed': 'healthChat',
   'medicine:request:approved': 'medicineRequests',
   'medicine:request:rejected': 'medicineRequests',

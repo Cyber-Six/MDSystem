@@ -86,6 +86,10 @@ export function useHealthChatSocket() {
   // This keeps the list reactive even if the dedicated health-chat socket reconnects slowly.
   useEffect(() => {
     const unsubCreated = subscribe('healthchat:ticket-created', (data) => {
+      if (data?.urgentActionNeeded) {
+        refreshConversationListRef.current();
+        return;
+      }
       const chatPayload = data?.chat || data;
 
       if (chatPayload?.id || chatPayload?.chatId) {
@@ -100,7 +104,9 @@ export function useHealthChatSocket() {
       refreshConversationListRef.current();
     });
 
+    const unsubPriority = subscribe('healthchat:priority-changed', () => refreshConversationListRef.current());
     return () => {
+      unsubPriority?.();
       unsubCreated?.();
       unsubStatusChanged?.();
     };
@@ -238,6 +244,10 @@ export function useHealthChatSocket() {
 
         // Listen for new ticket created by patient
         socketService.on('healthchat:ticket-created', (data) => {
+          if (data?.urgentActionNeeded) {
+            refreshConversationListRef.current();
+            return;
+          }
           const chatPayload = data?.chat || data;
 
           if (chatPayload?.id || chatPayload?.chatId) {
@@ -246,6 +256,10 @@ export function useHealthChatSocket() {
           }
 
           // Fallback to source-of-truth fetch if payload is partial.
+          refreshConversationListRef.current();
+        });
+
+        socketService.on('healthchat:priority-changed', () => {
           refreshConversationListRef.current();
         });
 

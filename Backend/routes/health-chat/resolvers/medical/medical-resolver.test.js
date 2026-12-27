@@ -3,7 +3,7 @@ const mockMutationDelegates = {};
 const proxy = delegates => new Proxy({}, { get(_target, name) { return delegates[name] ||= jest.fn(); } });
 jest.mock('../wrapper/wrapper.js', () => ({ Query: proxy(mockQueryDelegates), Mutation: proxy(mockMutationDelegates) }));
 jest.mock('../../../../config/query.js', () => ({ query: jest.fn() }));
-jest.mock('../../../../services/authorization/permit.js', () => ({ permissions: { health_chat_allow_read: 'CHAT', health_chat_allow_reply: 'REPLY', health_chat_allow_takeover: 'TAKEOVER', health_chat_allow_transfer: 'TRANSFER' }, isMedicalPermitted: jest.fn(), isMedicalPermittedPatientBased: jest.fn(), isMedicalAdmin: jest.fn(), getStaffBranch: jest.fn() }));
+jest.mock('../../../../services/authorization/permit.js', () => ({ permissions: { health_chat_allow_triage: 'TRIAGE', health_chat_allow_read: 'CHAT', health_chat_allow_reply: 'REPLY', health_chat_allow_takeover: 'TAKEOVER', health_chat_allow_transfer: 'TRANSFER' }, isMedicalPermitted: jest.fn(), isMedicalPermittedPatientBased: jest.fn(), isMedicalAdmin: jest.fn(), getStaffBranch: jest.fn() }));
 jest.mock('../wrapper/helper.js', () => ({ getPatientIdFromChatId: jest.fn() }));
 
 const Wrapper = require('../wrapper/wrapper.js'); const db = require('../../../../config/query.js'); const permit = require('../../../../services/authorization/permit.js');
@@ -14,6 +14,21 @@ beforeEach(() => {
   jest.clearAllMocks(); permit.isMedicalPermitted.mockResolvedValue({ permitted: true, branch: 'Both' }); permit.isMedicalPermittedPatientBased.mockResolvedValue(true);
   permit.isMedicalAdmin.mockResolvedValue(false); permit.getStaffBranch.mockResolvedValue('Manila'); helper.getPatientIdFromChatId.mockResolvedValue(9);
   db.query.mockResolvedValue({ rows: [{ branch: 'Manila' }] });
+});
+
+test('priority, suspension and restoration require triage and matching patient scope', async () => {
+  for (const [resolve, input] of [
+    [Query.chatRestrictions, args],
+    [Mutation.updateChatPriority, { ...args, action: 'ACKNOWLEDGE' }],
+    [Mutation.setChatRestriction, { ...args, scope: 'URGENT', expiresAt: '2099-01-01', reason: 'Test' }],
+    [Mutation.setChatRestriction, { ...args, scope: 'ALL', expiresAt: null, reason: 'Test' }],
+  ]) {
+    permit.isMedicalPermittedPatientBased.mockResolvedValueOnce(false);
+    await expect(resolve(null, input, ctx())).rejects.toThrow('Access denied');
+    expect(permit.isMedicalPermittedPatientBased).toHaveBeenLastCalledWith(5, 'TRIAGE', 9);
+    permit.getStaffBranch.mockResolvedValueOnce('QuezonCity');
+    await expect(resolve(null, input, ctx())).rejects.toThrow('Access denied by branch scope');
+  }
 });
 
 test('ticket lists enforce chat permission and effective branch before delegation', async () => {

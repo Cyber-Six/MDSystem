@@ -37,6 +37,19 @@ const sendGraphQL = async (query, variables = {}) => {
   return body.data;
 };
 
+export const getChatRestrictions = async patientId =>
+  (await sendGraphQL('query ($patientId: Int!) { chatRestrictions(patientId: $patientId) { scope expiresAt } }', { patientId })).chatRestrictions;
+
+export const setChatRestriction = async variables =>
+  (await sendGraphQL(`mutation ($patientId: Int!, $scope: ChatRestrictionScope!, $expiresAt: String, $reason: String!) {
+    setChatRestriction(patientId: $patientId, scope: $scope, expiresAt: $expiresAt, reason: $reason) { scope expiresAt }
+  }`, variables)).setChatRestriction;
+
+export const updateChatPriority = async (chatId, action, reason) =>
+  (await sendGraphQL(`mutation ($chatId: ID!, $action: ChatPriorityAction!, $reason: String) {
+    updateChatPriority(chatId: $chatId, action: $action, reason: $reason)
+  }`, { chatId, action, reason })).updateChatPriority;
+
 // ==================== QUERIES ====================
 
 /**
@@ -66,6 +79,10 @@ export const getPendingTickets = async (offset = 0, limit = 50, location = 'Both
           purpose
           notes
           status
+          urgent
+          urgencyRemindedAt
+          urgencyAcknowledgedAt
+          urgencyAcknowledgedBy
           session_start
           session_end
           archived_at
@@ -129,6 +146,10 @@ export const getActiveTickets = async (offset = 0, limit = 50, location = 'Both'
           purpose
           notes
           status
+          urgent
+          urgencyRemindedAt
+          urgencyAcknowledgedAt
+          urgencyAcknowledgedBy
           session_start
           session_end
           archived_at
@@ -182,6 +203,10 @@ export const getAllTickets = async (status = null, offset = 0, limit = 50, locat
           purpose
           notes
           status
+          urgent
+          urgencyRemindedAt
+          urgencyAcknowledgedAt
+          urgencyAcknowledgedBy
           session_start
           session_end
           archived_at
@@ -251,6 +276,10 @@ export const getTicket = async (chatId) => {
         purpose
         notes
         status
+        urgent
+        urgencyRemindedAt
+        urgencyAcknowledgedAt
+        urgencyAcknowledgedBy
         session_start
         session_end
         archived_at
@@ -325,6 +354,10 @@ export const approveTicket = async (chatId, notes = null) => {
           purpose
           notes
           status
+          urgent
+          urgencyRemindedAt
+          urgencyAcknowledgedAt
+          urgencyAcknowledgedBy
           session_start
           session_end
           archived_at
@@ -377,6 +410,10 @@ export const rejectTicket = async (chatId, reason = null) => {
         chat {
           id
           status
+          urgent
+          urgencyRemindedAt
+          urgencyAcknowledgedAt
+          urgencyAcknowledgedBy
         }
       }
     }
@@ -441,6 +478,10 @@ export const closeTicket = async (chatId, notes = null) => {
         chat {
           id
           status
+          urgent
+          urgencyRemindedAt
+          urgencyAcknowledgedAt
+          urgencyAcknowledgedBy
           session_end
         }
       }
@@ -469,6 +510,10 @@ export const transferTicket = async (chatId, toMedicalId) => {
           patientId
           medicalId
           status
+          urgent
+          urgencyRemindedAt
+          urgencyAcknowledgedAt
+          urgencyAcknowledgedBy
           purpose
           session_start
           expiresAt
@@ -511,6 +556,10 @@ export const takeoverOngoingTicket = async (chatId) => {
           patientId
           medicalId
           status
+          urgent
+          urgencyRemindedAt
+          urgencyAcknowledgedAt
+          urgencyAcknowledgedBy
           purpose
           session_start
           expiresAt
@@ -586,6 +635,10 @@ export const extendSession = async (chatId) => {
         chat {
           id
           status
+          urgent
+          urgencyRemindedAt
+          urgencyAcknowledgedAt
+          urgencyAcknowledgedBy
           session_start
           expiresAt
         }
@@ -625,6 +678,10 @@ export const getPatientConversations = async (statuses = null, offset = 0, limit
             purpose
             notes
             status
+            urgent
+            urgencyRemindedAt
+            urgencyAcknowledgedAt
+            urgencyAcknowledgedBy
             session_start
             session_end
             archived_at
@@ -656,6 +713,10 @@ export const getPatientConversations = async (statuses = null, offset = 0, limit
             expiresAt
             purpose
             status
+            urgent
+            urgencyRemindedAt
+            urgencyAcknowledgedAt
+            urgencyAcknowledgedBy
             session_start
             session_end
             archived_at

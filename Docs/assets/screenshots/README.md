@@ -20,7 +20,7 @@ For a refresh, use a disposable target with synthetic identities and blocked out
 | Account security | [Raw](patient/raw/account-security.png) | [Annotated](patient/annotated/account-security.png) | [Password or authenticator](../../manuals/patient-settings.md) |
 | Alert channels | [Raw](patient/raw/alert-channels.png) | [Annotated](patient/annotated/alert-channels.png) | [Synthetic patient / Settings](../../manuals/maintainer-delivery.md) · [Check notice delivery](../../manuals/patient-communication.md) · [Notification preferences](../../manuals/patient-settings.md) |
 | Certificate actions | [Raw](patient/raw/certificate-actions.png) | [Annotated](patient/annotated/certificate-actions.png) | [Issued Documents](../../quick-reference/patient-quick-guide.md) |
-| Contact clinic | [Raw](patient/raw/contact-clinic.png) | [Annotated](patient/annotated/contact-clinic.png) | [Request a conversation](../../manuals/patient-communication.md) |
+| Contact clinic (urgent request) | [Raw](patient/raw/contact-clinic.png) | [Annotated](patient/annotated/contact-clinic.png) | [Request a conversation](../../manuals/patient-communication.md) |
 | Date session | [Raw](patient/raw/date-session.png) | [Annotated](patient/annotated/date-session.png) | [Choose an open slot](../../manuals/patient-appointments.md) |
 | Display | [Raw](patient/raw/display.png) | [Annotated](patient/annotated/display.png) | [Preview display changes](../../manuals/patient-settings.md) |
 | First record | [Raw](patient/raw/first-record.png) | [Annotated](patient/annotated/first-record.png) | [Start intake after sign-in](../../manuals/patient-sign-in.md) · [First visit](../../manuals/patient.md) |

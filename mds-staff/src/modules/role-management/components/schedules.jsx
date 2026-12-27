@@ -29,6 +29,7 @@ const jobDescriptions = {
   maintenance: 'Pauses patient web and mobile access for the selected range. Staff access stays available.',
   appointments: 'Expires past pending appointments and counts unattended scheduled visits as potential no-shows.',
   chat: 'Closes inactive health chat tickets.',
+  'urgent-chat': 'Escalates urgent requests that are still waiting for acknowledgement.',
   'expired-documents': 'Remove expired staff PDFs after the retention period.',
   documents: 'Checks document records against stored files and quarantines unreferenced files.',
   email: 'Reports waiting and failed email jobs.',
@@ -51,6 +52,7 @@ const explanations = {
   'account-deletion': 'Both periods must be met. A successful patient login restarts the login period. For someone who never signed in, it starts at account creation. Review the count carefully because deletion is permanent.',
   maintenance: 'Patients see a maintenance notice until the last overlapping window ends. Staff can still sign in and manage schedules. Disabling a window ends its effect immediately.',
   appointments: 'Past pending requests without an arrival expire. Scheduled visits without attendance are counted for review and keep their scheduled status.',
+  'urgent-chat': 'Run during staffed hours. Each urgent request can escalate once while awaiting acknowledgement.',
   chat: 'Inactive tickets are closed so they leave the active chat queue. The execution result shows how many closed.',
   'expired-documents': 'Permanently removes up to 1,000 signed PDFs per run. The clinic retains medical records, verification status and audit history. Revocation alone does not start retention.',
   documents: 'Compares stored files with document records. Unreferenced files go into quarantine and missing files are reported for review.',
@@ -79,6 +81,7 @@ const shortNames = {
   reminders: 'Send appointment reminders',
   overdue: 'Pending appointment alert',
   chat: 'Close inactive chats',
+  'urgent-chat': 'Escalate urgent Health Chats',
   inventory: 'Check medicine expiry',
   lowStock: 'Low stock alert',
   expiry: 'Medicine expiry alert',
@@ -332,6 +335,12 @@ export default function Schedules() {
         {oneTime && !draft.copy && !draft.enabled && <p className={muted}>This job will stay paused after saving.</p>}
       </fieldset>
       {draft.account_operation ? <AccountEditor key={draft.job} row={draft} timing={timing} onSaved={saved} onClose={closeEditor} busy={busy} setBusy={setBusy} /> : <>
+      {draftKey === 'urgent-chat' && (
+        <label className="flex flex-wrap items-center gap-3">Minutes before escalating urgent requests
+          <input className={field + ' w-28'} type="number" required min={1} max={1440}
+            value={draft.threshold ?? ''} onChange={event => update({ threshold: Number(event.target.value) || '' })} />
+        </label>
+      )}
       {draftKey === 'expired-documents' && (
         <label className="flex flex-wrap items-center gap-3">Full years to keep PDFs after QR expiry
           <input className={field + ' w-28'} type="number" required min={1} max={100}

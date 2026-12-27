@@ -12,6 +12,11 @@ const rules = {
 };
 
 function thresholdFor(job, value) {
+  if (job === 'urgent-chat') {
+    const minutes = value ?? 30;
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new RangeError('Invalid urgent chat threshold');
+    return minutes;
+  }
   if (!Object.hasOwn(rules, job)) return null;
   const rule = rules[job];
   const n = value ?? rule.initial;

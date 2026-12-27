@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useNotificationHistory } from '@mdsystem/core/web/notification-history';
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { createSocketService } from '@mdsystem/core/services/socket-service';
@@ -19,6 +20,7 @@ import { useBanner } from '../../context/use-banner';
  */
 const EVENT_PERMISSION_MAP = {
   'healthchat:ticket-created': 'healthChat',
+  'healthchat:priority-changed': 'healthChat',
   'healthchat:new-message': 'healthChat',
   'healthchat:ticket-closed': 'healthChat',
   'healthchat:ticket-status-changed': 'healthChat',
@@ -47,10 +49,18 @@ const EVENT_MAP = {
     type: 'chat',
     route: '/health-chat',
     routeState: { chatId: data?.chat?.id ?? null, patientId: data?.chat?.patientId ?? data?.patientId },
-    title: 'New Chat Request',
+    title: data?.urgentActionNeeded ? 'Urgent Health Chat: Action Needed' : 'New Chat Request',
     message: 'A patient submitted a new health chat request.',
     refId: data?.chat?.id ?? null,
   }),
+  'healthchat:priority-changed': (data) => data?.urgentActionNeeded ? ({
+    type: 'chat',
+    route: '/health-chat',
+    routeState: { chatId: data.chatId, patientId: data.patientId },
+    title: data.reminded ? 'Urgent Health Chat: Review Overdue' : 'Urgent Health Chat: Action Needed',
+    message: 'A Health Chat request needs priority review.',
+    refId: data.chatId,
+  }) : null,
   'healthchat:new-message': (data) => ({
     type: 'chat',
     route: '/health-chat',
@@ -340,6 +350,7 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
   const isCurrent = useCallback(() => accountId === getStaffAccountId(), [accountId]);
   const { notifications: localNotices, addEntry, updateHistory, markAsRead, markAsUnread, deleteNotification, markAllAsRead, clearAll, automated } = useNotificationHistory(storageKey, isCurrent, axiosRequest);
   const notifications = isAdmin ? [...localNotices, ...automated].sort((a,b) => Date.parse(b.time) - Date.parse(a.time)) : localNotices;
+  const [urgentAlert, setUrgentAlert] = useState(null);
   const [inventoryAlerts, setInventoryAlerts] = useState([]);
   const alertKey = storageKey && storageKey + ':inventory';
   const [alertActions, setAlertActions] = useState(() => alertKey ? loadAlertActions(alertKey) : new Map());
@@ -406,7 +417,11 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
       accountUpdated: 'roleManagement',
     })[event] ?? (event.startsWith('healthchat:') ? 'healthChat' : 'general');
     if ((settings.moduleChannels?.[moduleKey]?.web ?? settings.channels?.web) === false) return;
+    if (event === 'healthchat:priority-changed' && !data?.urgentActionNeeded) {
+      setUrgentAlert(current => current && String(current.refId) === String(data?.chatId) ? null : current);
+    }
     const notif = factory(data);
+    if (!notif) return;
     const entry = {
       id: receipt?.notificationId ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       ...notif,
@@ -415,6 +430,10 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
     };
 
     if (!addEntry(entry).changed) return;
+
+    if (data?.urgentActionNeeded && notif.type === 'chat' && settings.showBanners !== false) {
+      setUrgentAlert(entry);
+    }
 
     // Play notification sound honoring per-module settings
     const soundModuleKey = TYPE_TO_SOUND_MODULE[notif.type] ?? 'general';
@@ -738,6 +757,16 @@ function StaffSessionNotifications({ children, accountId, storageKey }) {
   return (
     <NotificationContext.Provider value={{ notifications: visibleNotifications, unreadCount, markAsRead, markAsUnread, deleteNotification, markAllAsRead, clearAll, clearNotificationsByType, removeNotificationByRefId, subscribe, emit, inventoryAlerts: menuAlerts, setInventoryAction, unseenInventoryCount, markInventoryAlertsAsSeen, refreshInventoryAlerts }}>
       {children}
+      {urgentAlert && visibleNotifications.some(n => n.id === urgentAlert.id && n.unread) && (
+        <aside role="alert" className="fixed bottom-4 right-4 z-50 max-w-[calc(100vw-2rem)] rounded-xl border-2 border-red-700 bg-white p-4 text-red-900 shadow-lg dark:bg-red-950 dark:text-red-100">
+          <strong>{urgentAlert.title}</strong>
+          <p className="my-1 text-sm">Check the queue for requests awaiting review.</p>
+          <div className="flex items-center justify-between gap-4">
+            <Link to="/health-chat" className="font-semibold underline" onClick={() => setUrgentAlert(null)}>Open Health Chat</Link>
+            <button type="button" className="rounded border px-3 py-2" onClick={() => setUrgentAlert(null)}>Dismiss</button>
+          </div>
+        </aside>
+      )}
     </NotificationContext.Provider>
   );
 }

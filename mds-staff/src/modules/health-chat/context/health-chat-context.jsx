@@ -30,6 +30,12 @@ function requestFor(row, requestId) {
     || requests[0];
 }
 
+function needsUrgentAction(row) {
+  const ticket = row.latestTicket || row;
+  if (!ticket.urgent || ticket.urgencyAcknowledgedAt || !['Open', 'Ongoing'].includes(ticket.status)) return 0;
+  return ticket.urgencyRemindedAt ? 2 : 1;
+}
+
 function requestView(row, request) {
   return { ...row, ...request, id: row.id };
 }
@@ -224,6 +230,9 @@ export function HealthChatProvider({ children }) {
         patient: conv.patient,
         purpose: conv.latestTicket?.purpose,
         status: conv.latestTicket?.status,
+        urgent: conv.latestTicket?.urgent,
+        urgencyAcknowledgedAt: conv.latestTicket?.urgencyAcknowledgedAt,
+        urgencyRemindedAt: conv.latestTicket?.urgencyRemindedAt,
         medicalId: conv.latestTicket?.medicalId,
         medical: conv.latestTicket?.medical,
         session_start: conv.latestTicket?.session_start,
@@ -313,6 +322,8 @@ export function HealthChatProvider({ children }) {
 
         // Sort by effective time: pending uses creation time, active uses last message time
         conversationsWithReadState.sort((a, b) => {
+          const priority = needsUrgentAction(b) - needsUrgentAction(a);
+          if (priority) return priority;
           const aTime = getEffectiveSortTime(
             a.latestTicket?.status, a.lastMessageAt,
             a.latestTicket?.session_start, a.latestTicket?.session_end, a.latestTicket?.archived_at
@@ -677,6 +688,8 @@ export function HealthChatProvider({ children }) {
 
       // Re-sort by effective time (status-aware)
       newArr.sort((a, b) => {
+        const priority = needsUrgentAction(b) - needsUrgentAction(a);
+        if (priority) return priority;
         const aTime = getEffectiveSortTime(a.status, a.lastMessageAt, a.session_start, a.session_end, a.archived_at);
         const bTime = getEffectiveSortTime(b.status, b.lastMessageAt, b.session_start, b.session_end, b.archived_at);
         const aMs = aTime ? new Date(aTime).getTime() : 0;
@@ -728,6 +741,8 @@ export function HealthChatProvider({ children }) {
       newArr[idx] = updated;
 
       newArr.sort((a, b) => {
+        const priority = needsUrgentAction(b) - needsUrgentAction(a);
+        if (priority) return priority;
         const aTime = getEffectiveSortTime(
           a.latestTicket?.status, a.lastMessageAt,
           a.latestTicket?.session_start, a.latestTicket?.session_end, a.latestTicket?.archived_at
@@ -828,6 +843,8 @@ export function HealthChatProvider({ children }) {
 
     const sortTicketRows = (rows) => {
       rows.sort((a, b) => {
+        const priority = needsUrgentAction(b) - needsUrgentAction(a);
+        if (priority) return priority;
         const aTime = getEffectiveSortTime(a.status, a.lastMessageAt, a.session_start, a.session_end, a.archived_at);
         const bTime = getEffectiveSortTime(b.status, b.lastMessageAt, b.session_start, b.session_end, b.archived_at);
         const aMs = aTime ? new Date(aTime).getTime() : 0;
@@ -840,6 +857,8 @@ export function HealthChatProvider({ children }) {
 
     const sortConversationRows = (rows) => {
       rows.sort((a, b) => {
+        const priority = needsUrgentAction(b) - needsUrgentAction(a);
+        if (priority) return priority;
         const aTime = getEffectiveSortTime(
           a.latestTicket?.status,
           a.lastMessageAt,
@@ -1133,6 +1152,8 @@ export function HealthChatProvider({ children }) {
 
           // Re-sort by effective time
           updated.sort((a, b) => {
+            const priority = needsUrgentAction(b) - needsUrgentAction(a);
+            if (priority) return priority;
             const aTime = getEffectiveSortTime(a.status, a.lastMessageAt, a.session_start, a.session_end, a.archived_at);
             const bTime = getEffectiveSortTime(b.status, b.lastMessageAt, b.session_start, b.session_end, b.archived_at);
             const aMs = aTime ? new Date(aTime).getTime() : 0;

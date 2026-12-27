@@ -9,6 +9,10 @@ Use the patient account you already use on the web. Obtain the supported app and
 3. Open Appointments for bookings, the current clinic ticket and follow-up tasks. Return to the screen or refresh it after a desk action. Use the medicine and chat areas for requests and conversations.
 4. Open More for My Documents, announcements, profile, settings and login activity. For uploads, use the device picker and grant access only to the intended item. Verify the status after sending.
 
+## Ask for priority review
+
+In Health Chat, use the red **Mark as urgent** switch only for a health concern that needs prompt review. Choose **Send Urgent Request** and confirm. For routine questions and documents, leave the switch off. If a concern worsens after you send it, use **Request priority review** on the open or ongoing chat when offered. Priority review cannot dispatch help or guarantee a reply time. In an emergency, contact local emergency services now. Do not wait for chat. Access notices show when a suspension ends and which requests it affects.
+
 ## When a notice is missing
 
 Open the relevant feature and check the current request. Refresh while online. Review both the app's notification preferences and device permissions. If the app was reinstalled, sign in again. A notice on another browser may be stored only in that browser.

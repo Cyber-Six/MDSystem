@@ -8,7 +8,7 @@ const message = id => {
   return { id: String(id), text: `Synthetic message ${id}`, stamp, cursor: `${stamp}|${id}`, userType: 'Patient', userId: '42' };
 };
 
-async function openChat(page, status, messages) {
+async function openChat(page, status, messages, submissions = []) {
   await page.setViewportSize({ width: 393, height: 852 });
   const access = `fixture.${Buffer.from(JSON.stringify({ id: 42, exp: Math.floor(Date.now() / 1000) + 300 })).toString('base64url')}.fixture`;
   await page.addInitScript(token => {
@@ -19,6 +19,13 @@ async function openChat(page, status, messages) {
   let refreshed = false;
   await page.route('**/*', route => {
     const request = route.request();
+    const { pathname } = new URL(request.url());
+    if (request.method() === 'GET' && pathname === '/media/upload-limit') {
+      return route.fulfill({ json: { fileSizeMB: 5 } });
+    }
+    if (request.method() === 'GET' && ['/settings', '/info/maintenance', '/automation-inbox', '/documents/my', '/documents/requests', '/announcement', '/auth/session'].includes(pathname)) {
+      return route.fulfill({ json: {} });
+    }
     if (request.method() !== 'POST') return new URL(request.url()).origin === portal.origin ? route.continue() : route.abort();
     const { query = '', variables = {} } = request.postDataJSON() || {};
     const chat = { id: '1', patientId: '42', status, purpose: 'Synthetic consultation' };
@@ -26,8 +33,13 @@ async function openChat(page, status, messages) {
     if (query.includes('getCredentialStatus')) data.getCredentialStatus = 'Active';
     if (query.includes('getUpdateTicket')) data.getUpdateTicket = null;
     if (query.includes('getMyTickets')) {
-      const matches = !variables.status || variables.status === status;
+      const matches = status && (!variables.status || variables.status === status);
       data.getMyTickets = { chats: matches ? [chat] : [], total: matches ? 1 : 0 };
+    }
+    if (query.includes('myChatRestrictions')) data.myChatRestrictions = [];
+    if (query.includes('createTicket(')) {
+      submissions.push(variables.input);
+      data.createTicket = { success: true, chat: { ...chat, ...variables.input, status: 'Open' } };
     }
     if (query.includes('getMyTicket(')) data.getMyTicket = chat;
     if (query.includes('getTicketMessages')) {
@@ -132,4 +144,30 @@ test('the dashboard follows a keyboard-sized visual viewport when it pans', asyn
   await expect.poll(() => shell.boundingBox()).toEqual(initialBounds);
   expect(await page.evaluate(() => visualViewport.scale)).toBe(initialScale);
   await expect(composer).toHaveValue('Synthetic keyboard draft');
+});
+
+test('patient confirms urgency before submitting a new Health Chat request', async ({ page }) => {
+  const submissions = [];
+  await openChat(page, null, [], submissions);
+  await page.getByRole('button', { name: 'Start Health Chat' }).click();
+  const purpose = 'My concern has worsened since my visit.';
+  await page.locator('form textarea').fill(purpose);
+  const urgent = page.getByRole('checkbox', { name: 'Mark as urgent' });
+  await expect(urgent).not.toBeChecked();
+  await urgent.check();
+  const send = page.getByRole('button', { name: 'Send Urgent Request' });
+  let warning;
+  page.once('dialog', dialog => {
+    warning = dialog.message();
+    return dialog.dismiss();
+  });
+  await send.click();
+  expect(warning).toContain('does not dispatch emergency help or guarantee an immediate reply');
+  expect(warning).toContain('Do not wait for chat');
+  await expect(urgent).toBeChecked();
+  expect(submissions).toHaveLength(0);
+  page.once('dialog', dialog => dialog.accept());
+  await send.click();
+  await expect(page.getByText('Marked urgent', { exact: true })).toBeVisible();
+  expect(submissions).toEqual([expect.objectContaining({ purpose, urgent: true })]);
 });

@@ -8,6 +8,12 @@
 4. Review protected-patient access and any confirmation carefully. Select Save Template. Reopen the template to verify the saved actions.
 5. Assign it through Staff Accounts. Verify the selected staff member's role, designation and activation. Test the resulting access with a synthetic account of the same scope.
 
+## Health Chat access
+
+Under **Health Chat**, select **Decide tickets, manage urgency and suspend or restore requests** only for staff who need all of these duties. It requires **View chat queue** and **Read conversations**. Existing triage grants include this authority. Review those assignments before rollout.
+
+Within the assigned campus, **Manage chat access** lets staff suspend urgent requests only or all new requests and restore each scope early. Both actions require a reason. Existing chats stay available. Verify that a read-only account cannot see these controls.
+
 ## Edit an existing template
 
 List the assigned staff and affected locations first. A saved template change can update everyone assigned to that template. Record the previous actions and scopes in the restricted change record. If only one duty group should change, consider a separate role.

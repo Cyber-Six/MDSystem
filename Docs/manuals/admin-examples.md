@@ -16,7 +16,7 @@ A receiving clerk may need View stock and batches plus Receive stock. A request 
 
 ## Communication and reporting
 
-A chat coordinator may need View chat queue, Read conversations and Accept or reject tickets. Add reply access for the assigned clinician. Consider transfer and takeover separately. For a report reader, start with View reports. Check that export remains unavailable until Export reports is granted.
+A chat coordinator may need View chat queue, Read conversations and **Decide tickets, manage urgency and suspend or restore requests**. Grant this only to staff authorized to suspend and restore patient requests. Add reply access for the assigned clinician. Consider transfer and takeover separately. For a report reader, start with View reports. Check that export remains unavailable until Export reports is granted.
 
 ## Account support
 

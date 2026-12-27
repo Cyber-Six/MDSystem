@@ -8,7 +8,11 @@
 4. If staff transfer the conversation, check who is responding. Follow the clinic's instructions. A message about a document or appointment should be checked in the corresponding feature.
 5. After closure, check the previous conversation before opening a new request. If declined or expired, review the information shown and follow the available next step.
 
-Automated assistance, where available, is a separate service. For urgent concerns follow the clinic's published urgent assistance procedure rather than waiting for a reply.
+The red **Mark as urgent** option starts unchecked. Select it only for a health concern that needs prompt review. Leave it unchecked for routine questions or documents. Read the notice and confirm **Send Urgent Request**. If your concern worsens while a request is open or a chat is ongoing, use **Request priority review** when available. Review depends on staff availability. Marking a request urgent cannot dispatch emergency help or guarantee an immediate reply. In an emergency, contact local emergency services now. Do not wait for chat.
+
+If access is suspended, check the notice for the end time. An urgent-only suspension still allows regular requests. An all-new-request suspension blocks new requests and priority requests. You can still open existing conversations. Contact the clinic through its published channels if you need help during a suspension.
+
+Automated assistance, where available, is a separate service.
 
 ## Check a notice
 
@@ -32,7 +36,7 @@ Refresh the feature while connected. Check the account and notification settings
 
 ![Request a conversation](../assets/screenshots/patient/annotated/contact-clinic.png)
 
-2 Briefly explain your purpose. 3 Select Send Request and wait for staff acceptance. Check the responder before sharing a file.
+2 Briefly describe your concern. 3 Select **Mark as urgent** if it needs priority review. 4 Choose **Send Urgent Request** and confirm. Look for **Marked urgent** while waiting for staff acceptance. For a regular request, leave the box unchecked and choose **Send Request**.
 
 ![Check notice delivery](../assets/screenshots/patient/annotated/alert-channels.png)
 

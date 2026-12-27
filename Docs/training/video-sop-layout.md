@@ -40,7 +40,7 @@ For automation, wait for visible labels and the expected saved state between act
 | Time | Patient route | Action | Frame and callouts | Narration / caption |
 | --- | --- | --- | --- | --- |
 | 00:00–00:32 | `/health-chat` | Check active threads and choose Start Health Chat. | 1 [`Docs/assets/screenshots/patient/annotated/start-chat.png`](../assets/screenshots/patient/annotated/start-chat.png) | Use the school’s urgent assistance procedure for urgent concerns. |
-| 00:32–01:04 | `/health-chat` | Type a short pickup question and choose Send Request. | 2–3 [`Docs/assets/screenshots/patient/annotated/contact-clinic.png`](../assets/screenshots/patient/annotated/contact-clinic.png) | Wait for acceptance. Check the responder before sharing anything. |
+| 00:32–01:04 | `/health-chat` | Describe a worsening concern, select Mark as urgent, choose Send Urgent Request and confirm. | 2–4 [`Docs/assets/screenshots/patient/annotated/contact-clinic.png`](../assets/screenshots/patient/annotated/contact-clinic.png) | Wait for acceptance. Check the responder before sharing anything. |
 | 01:04–01:36 | `/my-documents` | Open a Requested title. Choose a synthetic PDF or image and complete the submission. | 1–2 [`Docs/assets/screenshots/patient/annotated/requested-file.png`](../assets/screenshots/patient/annotated/requested-file.png) | Pending awaits review. A rejection needs a new request before replacement. |
 | 01:36–02:08 | `/my-documents` | Locate the dated Medical Certificate. Select View and Download in the sandbox. | 1–3 [`Docs/assets/screenshots/patient/annotated/issued-certificate.png`](../assets/screenshots/patient/annotated/issued-certificate.png) | Check the name and QR status. Store the original privately. |
 

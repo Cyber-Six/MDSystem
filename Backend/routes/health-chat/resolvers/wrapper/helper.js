@@ -161,6 +161,8 @@ async function formatChatRecord(chat, client = db) {
 
   return {
     ...chat,
+    urgencyRemindedAt: chat.urgencyRemindedAt ? new Date(chat.urgencyRemindedAt).toISOString() : null,
+    urgencyAcknowledgedAt: chat.urgencyAcknowledgedAt ? new Date(chat.urgencyAcknowledgedAt).toISOString() : null,
     patient,
     medical,
     closedBy: chat.closed_by_type === 'Medical' ? 'Staff' : chat.closed_by_type || null,
@@ -394,6 +396,8 @@ async function formatChatRecordsBatch(chats) {
     const expiresAt = chat.status === 'Ongoing' ? calculateExpiryDate(lastActivityAt) : null;
     return {
       ...chat,
+      urgencyRemindedAt: chat.urgencyRemindedAt ? new Date(chat.urgencyRemindedAt).toISOString() : null,
+      urgencyAcknowledgedAt: chat.urgencyAcknowledgedAt ? new Date(chat.urgencyAcknowledgedAt).toISOString() : null,
       patient: participantMap.get(chat.patientId) || null,
       medical: participantMap.get(chat.medicalId) || null,
       closedBy: chat.closed_by_type === 'Medical' ? 'Staff' : chat.closed_by_type || null,

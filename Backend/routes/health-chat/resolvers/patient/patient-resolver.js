@@ -1,6 +1,8 @@
 const Wrapper = require("../wrapper/wrapper.js");
+const { currentRestrictions, updatePriority } = require('../../priority');
 
 const Query = {
+  myChatRestrictions: (_, args, { user }) => currentRestrictions(user.id),
   getMyTickets: async (_, args, context) => {
     return await Wrapper.Query._getMyTickets(_, args, context);
   },
@@ -15,6 +17,8 @@ const Query = {
 };
 
 const Mutation = {
+  requestChatPriority: (_, { chatId }, context) =>
+    updatePriority(context.user.id, chatId, 'RAISE', null, context, true),
   createTicket: async (_, args, context) => {
     return await Wrapper.Mutation._createTicket(_, args, context);
   },
