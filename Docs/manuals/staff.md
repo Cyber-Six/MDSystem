@@ -1,5 +1,11 @@
 # Front desk and record review
 
+## Patient Timeline and Action Center
+
+In **Search Patient ? Full Details**, select **Timeline** in the patient header. Filter recent dated events by type and open the source tab to review the full record. Your existing patient and module permissions determine what is available.
+
+The **Action Center** on the staff dashboard links to queues with records, appointments or medicine requests that you can review. Use the linked module to make decisions and record changes.
+
 ## Start the shift
 
 Sign in with your own staff account. Confirm your branch and assigned workspaces. Check pending work in the underlying module before acting on a dashboard count. If an expected control is absent, ask the administrator to check your role and campus scope.

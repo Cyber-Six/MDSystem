@@ -5,6 +5,13 @@ SELECT request_ref,login_ref FROM "SystemAuditLog" LIMIT 0;
 SELECT request_ref FROM "UserLoginAttempt" LIMIT 0;
 SELECT 1 FROM clinic_queue,engagement_task,engagement_event,engagement_feedback LIMIT 0;
 SELECT event_id FROM security_feed_projection LIMIT 0;
+SELECT urgent, "urgencyRequested", "urgencyAcknowledgedAt" FROM "HealthChat" LIMIT 0;
+SELECT scope FROM "HealthChatRestriction" LIMIT 0;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM service_schedule WHERE job = 'urgent-chat') THEN
+    RAISE EXCEPTION 'Urgent Health Chat schedule missing';
+  END IF;
+END $$;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM scheduler_health WHERE seen BETWEEN now()-interval '3 minutes' AND now()) THEN

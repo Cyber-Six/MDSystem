@@ -659,3 +659,9 @@ const UPDATE_LOCK_MS = UPDATE_LOCK_HOURS * 60 * 60 * 1000;
 - [Consultations](consultations.md) use /consultation.
 - [Role management](role-management.md) uses /rolemanagement/admin.
 - [Analytics](analytics.md) uses /analytics.
+
+## Patient Timeline
+
+Open **Search Patient ? Full Details ? Timeline** in the patient header. The drawer shows dated medical and dental history summaries, consultations, appointment booking and arrival, and medicine requests and dispensing where those sources are available. Each item links to its source tab. The list uses Manila time and sorts newest first.
+
+The drawer reads existing records under existing module and patient permissions. Appointment and medicine sources load on demand and each shows up to 20 recent records. Use the source tabs for full histories. Older records without a usable timestamp are omitted. Check source loading errors before interpreting an empty result.

@@ -20,6 +20,7 @@ For an existing site already on milestones 1 to 3, confirm scheduler, system sta
 
 ```sh
 docker compose exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < schemas/migrations/20261222_security_feed.psql
+docker compose exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < schemas/migrations/20261227_healthchat_priority.psql
 ```
 
 The migration is transactional with a five-second lock timeout. On failure stop and review blockers before retrying. Older sites must apply earlier prerequisites in the order in compose.yaml. Keep SECURITY_CORRELATION_ENABLED=false until migration verification. Enable it only with privacy approval and an independent LOG_CORRELATION_KEY of at least 32 characters. Recreate both APIs and workers with the reviewed image and configuration. Docker log defaults are 10m per file and three files per container, configurable with DOCKER_LOG_SIZE and DOCKER_LOG_FILES. Budget separately for database growth, application files, media, snapshots and staging.
@@ -33,7 +34,7 @@ docker compose ps
 docker compose exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/raspy/verify-handover.psql
 ```
 
-The read-only check verifies selected tables and columns, six active triggers, scheduler heartbeat, four recent snapshots and exporter health if enabled. It fails on missing or stale snapshots. Check dependency states and errors in the staff status view separately. Inspect counter increases and verify receiver delivery if applicable. Follow [optional export](../security/soc-integration.md) only after separate approval.
+The read-only check verifies the urgent Health Chat columns, restrictions table and schedule entry, selected tables and columns, six active triggers, scheduler heartbeat, four recent snapshots and exporter health if enabled. It fails on missing or stale snapshots. Check dependency states and errors in the staff status view separately. Inspect counter increases and verify receiver delivery if applicable. Follow [optional export](../security/soc-integration.md) only after separate approval.
 
 | Required evidence | Responsible owner | Result, date and restricted reference |
 | --- | --- | --- |

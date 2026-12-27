@@ -220,17 +220,13 @@ const StaffDashboard = () => {
   }, [loadDashboard]);
 
   const { pendingBreakdown } = stats;
+  const actions = [
+    { label: 'Medical records awaiting review', count: pendingBreakdown.emr, to: '/pending' },
+    { label: 'Appointments awaiting approval', count: pendingBreakdown.appointments, to: '/appointments', section: 'queue' },
+    { label: 'Medicine requests awaiting review', count: pendingBreakdown.medicine, to: '/inventory', section: 'dispense' },
+  ].filter(({ count }) => count > 0);
+  const showActions = stats.pendingRequests !== null;
   const statCards = [
-    stats.pendingRequests !== null && {
-      label: 'Pending requests',
-      tint: 'amber',
-      value: stats.pendingRequests,
-      detail: stats.pendingRequests > 0
-        ? `${pendingBreakdown.emr} EMR · ${pendingBreakdown.appointments} Appt · ${pendingBreakdown.medicine} Rx`
-        : 'Nothing waiting',
-      tone: stats.pendingRequests > 0 ? 'warning' : null,
-      link: '/pending',
-    },
     stats.todayAppointments !== null && {
       label: "Today's appointments",
       tint: 'blue',
@@ -261,7 +257,7 @@ const StaffDashboard = () => {
 
   const hasMainColumn = canViewRequests || canViewPatients;
   const hasSideColumn = showAnnouncements || canViewAvailability;
-  const hasAnyContent = statCards.length > 0 || hasMainColumn || hasSideColumn;
+  const hasAnyContent = showActions || statCards.length > 0 || hasMainColumn || hasSideColumn;
   const showEmpty = !loading && !permLoading && !hasAnyContent;
 
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
@@ -292,6 +288,23 @@ const StaffDashboard = () => {
             Retry
           </button>
         </div>
+      )}
+
+      {showActions && (
+        <Panel title="Action Center">
+          {actions.length === 0 ? <p className="m-0 px-3 py-2 text-xs text-secondary-500 dark:text-neutral-400">No requests awaiting your review.</p> : (
+            <ul className="m-0 divide-y divide-neutral-200 p-0 dark:divide-neutral-700">
+              {actions.map(({ label, count, to, section }) => (
+                <li key={to} className="list-none">
+                  <Link to={to} state={section ? { section } : undefined} className="flex items-center justify-between gap-3 rounded px-2 py-2 text-sm text-secondary-800 hover:bg-neutral-100 focus-visible:outline-primary-500 dark:text-neutral-200 dark:hover:bg-neutral-700">
+                    {label}
+                    <span className="rounded bg-warning-100 px-2 py-0.5 text-xs font-semibold text-warning-800 dark:bg-warning-900/40 dark:text-warning-200">{count}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
       )}
 
       {/* Stat tiles */}

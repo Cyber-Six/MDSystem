@@ -20,3 +20,10 @@ test('filters categories and severity independently', () => {
   expect(allowed({...event,severity:'info'},settings)).toBe(false);
   expect(allowed({...event,category:'records'},settings)).toBe(false);
 });
+
+test.each(['HEALTHCHAT_PRIORITY_RAISE', 'HEALTHCHAT_PRIORITY_ACKNOWLEDGE', 'HEALTHCHAT_PRIORITY_CLEAR',
+  'SUSPEND_CHAT_REQUESTS', 'RESTORE_CHAT_REQUESTS'])('exports %s with no clinical content', action => {
+  const event = project({ ...base, event_type: 'HEALTHCHAT_MANAGEMENT', action, details: 'private' }, settings);
+  expect(event).toMatchObject({ category: 'chat', action: action.toLowerCase() });
+  expect(JSON.stringify(event)).not.toContain('private');
+});

@@ -12,7 +12,9 @@ const migrations = [
 ];
 const sql = migrations.map(name => fs.readFileSync(
   path.join(__dirname, '../schemas/migrations', `20261129_healthchat_${name}.psql`), 'utf8'
-)).concat(fs.readFileSync(path.join(__dirname, '../schemas/migrations/20261227_healthchat_priority.psql'), 'utf8')).join('\n');
+)).concat(process.argv.includes('--legacy-only') ? [] : [
+  fs.readFileSync(path.join(__dirname, '../schemas/migrations/20261227_healthchat_priority.psql'), 'utf8'),
+]).join('\n');
 
 if (process.argv.includes('--sql')) {
   process.stdout.write(sql);

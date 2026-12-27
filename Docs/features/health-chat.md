@@ -2080,7 +2080,7 @@ All list queries support:
 
 ---
 
-**Last Updated**: November 29, 2026
+**Last updated** December 27, 2026
 **Maintained by**: Development Team
 **Status**: Release verification incomplete. Database-backed migrations, concurrency,
 Redis adapter behavior, document retrieval, and the complete patient-to-staff workflow

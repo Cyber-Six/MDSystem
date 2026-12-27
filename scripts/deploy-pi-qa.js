@@ -229,7 +229,7 @@ function main(env = process.env) {
       script('apply-employee-category-migration.js', path.join(__dirname, '../schemas/migrations/20261015_employee_category_other.psql'));
       script('apply-document-label-migration.js');
       script('apply-prescription-template.js');
-      script('apply-health-chat-migrations.js');
+      script('apply-health-chat-migrations.js', '--legacy-only');
       for (const file of [...qaSqlMigrations.map(name => path.join(schemaDir, 'migrations', name)), additions]) {
         run('docker', [
           'compose', 'exec', '-T', 'postgres', 'sh', '-ec',

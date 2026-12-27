@@ -529,6 +529,7 @@ export const getConsultationsWithDetailsOptimized = async (patientId, offset = 0
 
         return {
           id: consultation.id,
+          createdAt: consultation.createdAt,
           type: consultation.type,
           date: new Date(consultation.createdAt).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: 'numeric' }),
           time: new Date(consultation.createdAt).toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' }),
@@ -548,6 +549,7 @@ export const getConsultationsWithDetailsOptimized = async (patientId, offset = 0
         console.error('Error processing consultation details:', err);
         return {
           id: consultation.id,
+          createdAt: consultation.createdAt,
           type: consultation.type,
           date: new Date(consultation.createdAt).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: 'numeric' }),
           time: new Date(consultation.createdAt).toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' }),
@@ -673,6 +675,7 @@ export const getConsultationWithDetails = async (patientId) => {
 
         return {
           id: consultation.id,
+          createdAt: consultation.createdAt,
           type: consultation.type,
           date: new Date(consultation.createdAt).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: 'numeric' }),
           time: new Date(consultation.createdAt).toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' }),
@@ -692,6 +695,7 @@ export const getConsultationWithDetails = async (patientId) => {
         console.error('Error fetching consultation details:', err);
         return {
           id: consultation.id,
+          createdAt: consultation.createdAt,
           type: consultation.type,
           date: new Date(consultation.createdAt).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: 'numeric' }),
           time: new Date(consultation.createdAt).toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' }),

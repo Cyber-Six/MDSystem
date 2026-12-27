@@ -15,3 +15,7 @@ Use the [route setup](../../Backend/routes/dashboard/graphql.js), [schema](../..
 1. Compare the same account, filters, branch and reporting day. Refresh both the dashboard and source module after an update.
 2. Check the GraphQL errors array as well as HTTP status. If a request failed, preserve sanitized request identifiers and check [service health](../operations/system-status.md).
 3. Test an empty account, an authorized staff account and an account without the corresponding permission. Verify no previous account's data survives sign-out. Start with the [patient integration tests](../../Backend/routes/dashboard/__tests__/dashboard-patient.integration.test.js) and [staff resolver tests](../../Backend/routes/dashboard/resolvers/dashboard-resolver.test.js).
+
+## Action Center
+
+The staff Action Center uses the existing dashboard approval counts scoped to the signed-in staff member. Nonzero counts link to Record Requests, Appointments or Inventory. Counts reflect the outstanding requests visible to the dashboard and refresh with it each minute. Complete each action in the linked module.

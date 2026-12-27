@@ -12,7 +12,7 @@ Check these cases in disposable QA using synthetic users. Compare committed sour
 | Inventory and medicine requests | inventory audits | Process a synthetic request and compare audit totals. |
 | Appointments and clinic queue | appointments, clinic_queue_issue and clinic_queue_update | Issue and update a ticket. Roll back a fixture and check no delivery. |
 | Patient engagement | appointments for create, update, response and rating, records for view | Confirm a reminder response and verify that no rating or note escapes. |
-| Health chat | chat audit types, service metrics | Check access and reconnection. Message content stays local. |
+| Health chat | Chat audit types, priority raised, acknowledged and cleared, request access suspended or restored, service metrics | Check access, reconnection and triage. Message content and suspension reasons stay local. |
 | Reports and audit history | reporting, analytics export or denial | Verify export warning and explicit analytics denial high severity. |
 | Notices and announcements | communication audit types | Acknowledge a synthetic notice. |
 | Scheduler and email | schedule completion, delivery failures and service transitions | Check failed and successful synthetic runs, reconcile job logs separately. |

@@ -15,6 +15,10 @@ No target environment has been accepted by this review. The receiving team shoul
 - S6 / Administrators. Compare assigned templates with the [action catalog](../../Backend/services/authorization/actions.json). Exercise permitted and denied actions across campuses. The [privilege review](../archive/reviews/staff-privilege-review.md) includes proposals, not proof of rollout.
 - S7 / Operations. Review [monitoring gaps](../security/logging-gaps.md). Prove backup restoration, off-device alerts, retained history, rollback, capacity and any enabled export with synthetic evidence.
 
+- S8 / Clinic QA and operations. Verify urgent Health Chat on a migrated installation. Exercise requests, staff acknowledgement, campus-restricted alerts and reminders, and patient access restrictions. Verify native mobile and browser behavior. Assign backup coverage, confirm staffed hours, and agree on acknowledgement targets before enabling the escalation schedule.
+
+- S9 / Staff QA. Verify the Timeline on patients with existing records and on an empty record. Compare dates and source links, switch between patient tabs, and test restricted records with a limited-role account. Compare Action Center counts and destinations for staff in different campuses.
+
 ## Closure rule
 
 For each item record the affected build, target, expected outcome, actual result, evidence location, reviewer and date. Keep blocked, deferred, accepted risk and passed distinct. Update the [production checklist](../operations/production-handover.md) only after site verification.

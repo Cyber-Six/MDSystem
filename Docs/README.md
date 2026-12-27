@@ -74,6 +74,10 @@ Use the [clinical workflow diagrams](architecture/clinical-workflows.md) and [da
 - **Diagnose and recover** — [System status](operations/system-status.md) · [Scheduled jobs](operations/scheduler.md) · [Logging, backups and recovery](operations/recovery.md) · [Incident response](security/incident-response-plan.md)
 - **Monitor security** — [Architecture](security/security-monitoring.md) · [Event coverage](security/security-event-coverage.md) · [Known gaps](security/logging-gaps.md) · [Privacy boundaries](security/data-privacy-boundaries.md) · [Event schema](security/security-event-schema.md) · [SOC exporter](security/soc-integration.md)
 
+## Planned enhancements
+
+- [Staff workflow and operations roadmap](development/staff-workflow-roadmap.md)
+
 ## Find background material
 
 - [Archive](archive/README.md) contains investigations, proposals, old contracts and test snapshots. Consult it only for historical questions. Verify current behavior against the mounted routes, clients, schemas and tests.

@@ -23,6 +23,7 @@ test('fresh, disposable E2E, and QA setups include both branches’ migrations',
     ['20261222_clinic_queue.psql', /CREATE TABLE IF NOT EXISTS clinic_queue/],
     ['20261222_patient_engagement.psql', /CREATE TABLE IF NOT EXISTS engagement_task/],
     ['20261223_document_lifecycle.psql', /CREATE TABLE IF NOT EXISTS document_status_event/],
+    ['20261227_healthchat_priority.psql', /CREATE TABLE IF NOT EXISTS "HealthChatRestriction"/],
     ['20261222_security_feed.psql', /CREATE TABLE IF NOT EXISTS security_feed_control/],
     ['20261219_system_status.psql', /CREATE TABLE IF NOT EXISTS status_metric/],
     ['20261219_patient_account_access.psql', /ADD COLUMN IF NOT EXISTS "staffDeactivated"[\s\S]*USERS_ALLOW_ACCOUNT_STATUS/],
@@ -243,4 +244,21 @@ test('reset validates direct mounts and nested migration files before taking dow
   const script = readFileSync(path.join(__dirname, 'deploy-pi-qa.js'), 'utf8');
   assert.ok(script.indexOf('validateSchemaInputs(config)') > 0);
   assert.ok(script.indexOf('validateSchemaInputs(config)') < script.indexOf("compose('--profile', 'setup', 'down'"));
+});
+
+test('urgent chat runs after scheduler setup in each initializer', () => {
+  const scheduler = '20261215_scheduler.psql';
+  const urgency = '20261227_healthchat_priority.psql';
+  assert.ok(qaSqlMigrations.indexOf(scheduler) < qaSqlMigrations.indexOf(urgency));
+  for (const file of ['compose.yaml', 'e2e/compose.yaml']) {
+    const yaml = readFileSync(path.join(__dirname, '..', file), 'utf8');
+    const migrate = yaml.split(/\r?\n/).filter(line => line.includes('psql -h postgres'));
+    const schedulerIndex = migrate.findIndex(line => line.includes(scheduler));
+    assert.ok(schedulerIndex >= 0 && schedulerIndex < migrate.findIndex(line => line.includes(urgency)), file);
+  }
+  const { execFileSync } = require('node:child_process');
+  const runner = path.join(__dirname, 'apply-health-chat-migrations.js');
+  const legacy = execFileSync(process.execPath, [runner, '--sql', '--legacy-only'], { encoding: 'utf8' });
+  assert.match(legacy, /HealthChat/);
+  assert.doesNotMatch(legacy, /HealthChatRestriction/);
 });

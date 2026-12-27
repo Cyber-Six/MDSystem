@@ -1,4 +1,5 @@
 import { catalogDisplay } from '../catalog-display';
+import PatientTimeline from './components/patient-timeline';
 import PatientActivity from './components/patient-activity';
 import PatientTypeBadge from '../pending-requests/components/patient-type-badge';
 import { readVisionGrades } from './visual-acuity';
@@ -1244,12 +1245,22 @@ export default function PatientRecordView({ patientId, initialTab: initialTabPro
             </div>
           </div>
 
+          <div className="flex shrink-0 items-center gap-2">
+            {!isMockPatient && !isAccessDenied && (
+              <PatientTimeline key={patientId} patientId={patientId} record={recordData}
+                permissions={tabPermissions} consultations={consultations} consultationError={consultationsError}
+                moreConsultations={consultationsHasMore} onNavigate={(tab) => {
+                  if (tab === 'consultation') setConsultationSubTab('consultation-history');
+                  setActiveTab(tab);
+                }} />
+            )}
           {!embedded && (
             <div className="hidden sm:flex gap-2">
               <button className="px-3 py-1.5 text-xs font-medium text-secondary-700 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700 border border-neutral-200 dark:border-neutral-600 rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-600">Print</button>
               <button className="px-3 py-1.5 text-xs font-medium text-white bg-primary-500 hover:bg-primary-600 rounded-md">Edit Record</button>
             </div>
           )}
+          </div>
         </div>
       </section>
 
